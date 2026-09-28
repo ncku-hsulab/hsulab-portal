@@ -1,0 +1,273 @@
+# 專案 A：單一入口、統一帳號與基礎設施管理
+
+狀態：需求與架構草案，加上本機第一批實作；詳細可執行範圍見 `README.md`。已確認：自行開發，禁止使用 authentik；第一版同時需要 OIDC、SAML 與 Traefik 前置驗證；portal dashboard 前後端分離，身份與管理後端採 Node.js／TypeScript、PostgreSQL／Prisma，透過明確版本化 API 溝通。新服務用 Bun 管理依賴；身份服務先以 Node.js 執行，Bun runtime 須另驗證協定套件相容性與安全性。使用者偏好以工具自動產生、檢查型別，避免手寫兩份資料庫與前後端契約。先前 Go 協定 PoC 已因方向變更移除；目前沒有正式部署或供應商帳號變更。文中的數值為建議驗收目標，非現有系統測量結果。
+
+## 1. 兩個專案與責任
+
+| 專案 | 負責資料與功能 | 對另一方的依賴 |
+| --- | --- | --- |
+| A：portal | 中央 User、登入方式、session、角色與應用授權、應用目錄、第三方整合、infra 期望設定與同步紀錄 | 可選擇顯示網站摘要；網站故障不阻擋登入／infra |
+| B：website | Member、個人展示、文章、研究、論文、專案、自訂頁、預約與通知 | 登入及中央帳號狀態來自 A；公開內容獨立提供 |
+
+兩個 repo 各自建置、部署、資料庫、備份與版本；可用同一 PostgreSQL 叢集的不同 database／帳號，但不能跨庫查表、共享 Prisma schema 或共用資料庫管理憑證。共用 UI 規則、skills 與 MCP 屬開發設定，來源在 A 的 `devtools/`，不造成正式服務的程式碼依賴。
+
+```mermaid
+flowchart LR
+  Person[使用者] --> Portal[A 應用入口與帳號管理]
+  Portal --> Auth[A 自製身份服務]
+  Website[B 實驗室網站] -->|OIDC 登入與續期| Auth
+  Other[其他應用] -->|OIDC 或 SAML| Auth
+  Proxy[實驗室 Traefik] --> Gate[本地前置驗證元件]
+  Gate -->|登入、金鑰、撤銷同步| Auth
+  Portal --> Jobs[A 整合與設定同步工作]
+  Jobs --> GH[GitHub API]
+  Jobs --> CF[Cloudflare API]
+  Jobs -->|版本化配置| Agent[實驗室設定代理]
+  Agent -->|已驗證本機配置| Proxy
+  Portal -.可選資料摘要.-> Website
+```
+
+身份服務、入口 API 與整合 worker 可在同一 repo 中以有限程序分工；整合 API 卡住不能耗盡登入的執行資源。登入網域、DNS 與必要路由採固定部署基線，不能只靠本平台登入後才能修復的動態設定啟動。
+
+## 2. 使用者入口與頁面
+
+```text
+未登入
+├── 登入：Passkey、GitHub、Discord、帳號／email code
+├── 啟用帳號／驗證通知信箱
+└── 復原登入方式
+
+登入後
+├── 我的應用：分類、搜尋、收藏、最近使用、快速開啟
+├── 我的帳號：基本資料、驗證信箱、第三方綁定
+├── 安全：Passkey、TOTP、復原碼、登入裝置與 session
+└── 通知：開通、綁定／安全異動、組織邀請狀態
+
+管理員
+├── 帳號與角色：新增、停用、重設驗證方式、應用角色
+├── 應用目錄：分類、書籤、OIDC、SAML、前置驗證、圖示
+├── 基礎設施：網域與代理、Tunnel、私有網段、裝置分流
+├── 整合：GitHub org、Cloudflare account、S3、通知寄送
+├── 同步中心：差異、待執行、結果、衝突、重試
+└── 稽核與維運：操作紀錄、憑證到期、備份／恢復狀態
+```
+
+使用者首頁以「我要前往哪個工具」為主，分類可為研究、開發、文件、行政，分類由管理員維護。收藏與最近使用在前，完整目錄在後。顯示應用用途及 SSO／外部連結標記；維護中能看原因與替代連結。管理首頁突出失敗同步、待接受邀請、即將到期憑證與需處理異動，不把所有資源排成等權重的入口。
+
+## 3. 無密碼帳號與登入
+
+### 3.1 帳號生命週期
+
+- 管理員輸入 username、email、顯示名稱與角色建立帳號，username 唯一，內部用不可變 User ID。狀態為待啟用、啟用、停用；沒有密碼欄位、密碼重設或隱藏的密碼登入備援。
+- 啟用流程：收到通知 → 驗證指定 email → 建立 Passkey（建議）→ 可綁定 GitHub／Discord → 進入獲准的應用目錄。驗證碼只能一次使用、有到期、嘗試次數與重寄上限。
+- GitHub／Discord 首次登入且未綁定時，不憑 email 相同就合併帳號，也不自動註冊為成員。先完成現有帳號的登入／核准，再證明對第三方帳號的控制權。
+- email 更新需要重新驗證新地址，通知舊地址；username、email 或第三方改名不影響 User ID 與網站 Member 關聯。
+
+### 3.2 登入方式與驗證強度
+
+| 方式 | 使用體驗 | 規則 |
+| --- | --- | --- |
+| Passkey | 指紋／臉部／裝置 PIN 或安全金鑰 | WebAuthn 驗證 challenge、RP ID、origin、使用者驗證；可註冊多把與逐一撤銷 |
+| Email code | 輸入帳號或 email → 收一次性驗證碼 | 發送至已驗證的指定地址；統一回覆避免枚舉；到期、失敗次數、重寄冷卻與配額 |
+| GitHub／Discord | 前往供應商授權後回站 | 只連到已核准綁定；provider 的穩定 ID 為識別；本平台不收第三方密碼 |
+| TOTP 2FA | 輸入驗證器產生的代碼 | 作為額外驗證；僅「帳號＋TOTP」是一個持有因素，不宣稱兩因素 |
+| 復原碼 | 使用預先保存的一次性代碼 | 限定復原流程、強限流；雜湊儲存、一次用完即失效 |
+
+- 一般使用者可用上述無密碼入口；已啟用的 MFA 規則須覆蓋 email 與社群登入，不能換個登入按鈕就繞過。Email code 不能同時作第一與第二個因素。
+- 已確認：管理介面的讀寫以有效 session 與伺服器端角色授權為準，不額外要求近期 Passkey；Passkey 仍是可選的登入方式。這降低管理員對受入侵 email session 的抵抗力，不可宣稱具備強制 MFA。角色調整、停權、憑證與基礎設施變更仍須保留權限檢查、明確確認、版本／衝突檢查及稽核。登入時仍記錄實際驗證方式／時間，不假設 GitHub／Discord 回傳已通過 MFA。
+- 使用 OIDC／WebAuthn 等函式庫的伺服器驗證；關閉瀏覽器 UI 不代表第二因素完成，尚未完成驗證的 session 不能拿到應用 token。
+- RP ID 建議限定登入網域，例如待核定的 `login.hsulab.net`；Passkey 在中央登入完成即可供各應用 SSO，無須擴到所有子網域。
+
+### 3.3 帳號自助與管理員復原
+
+- 個人頁可綁定／解除 GitHub、Discord，管理多把 Passkey、TOTP 與復原碼，查看登入裝置並撤銷單一或全部 session。
+- 綁定／解除與更改 email 需要近期重新驗證；解除最後一種可用登入方式前必須有已驗證的復原管道。第三方 identity 不能同時綁多個帳號。
+- 管理員可停用帳號、解除指定綁定、撤銷 Passkey、重設 TOTP、要求重新註冊與撤銷全部 session。操作有原因、影響摘要與稽核；管理員只能重設，不能讀取他人的驗證秘密。
+- 重設將帳號置入需要重新註冊驗證方式的狀態，撤銷舊 session／refresh token，向已驗證通知地址告知。清除 MFA 後不能默默恢復完整管理權。
+- 保留至少一個可復原的管理帳號；最後一位管理員的移除／降權要阻止。身份服務完全故障的復原需有獨立於本網站的主機管理與備份程序。
+
+## 4. 角色與應用目錄
+
+- 平台預設 `member`、`admin`，可新增少量具名角色。角色對應應用可見／可進入、infra 可管理範圍及應用角色；不建立複雜條件語言。
+- `website:member`、`website:editor`、`website:admin` 等應用角色由中央指派，網站實作具體功能與物件權限。學術身分（教授／學生／校友）屬網站 Member，不等於管理權。
+- 應用的「目錄顯示」、「允許登入」和「應用內角色」分開。某應用不放在首頁仍可允許已授權者直達。
+- 書籤類別只控制顯示；使用者知道網址後是否能存取，由目的網站決定。管理頁要明示此效果。
+- 應用欄位：名稱、說明、類型、分類、網址、圖示、排序、目錄可見角色、存取角色、維護狀態及負責人。支援草稿、啟用、停用與預覽成員所見。
+- SSO 應用依 OIDC／SAML／代理類型顯示所需欄位，不將三種協定塞進同一張長表單。建立後提供接入資訊、測試登入與測試結果。
+- 圖示上傳後由伺服器驗證格式／大小／像素，解碼重編碼為固定尺寸的 WebP／PNG，維持比例與安全邊距、移除中繼資料，存入既有 S3 相容儲存。拒絕或安全轉換含主動內容的 SVG；不直接公開原始上傳檔。S3 endpoint、bucket 與憑證另由部署設定提供。
+
+## 5. 第一版 SSO 協定
+
+自製平台同時具備「向 GitHub／Discord 登入的 client」與「供其他網站登入的 Identity Provider」兩種角色。OIDC 登入、API access token、SSO session、SAML assertion 不能混用。
+
+### OIDC
+
+- 支援 discovery、JWKS、Authorization Code + PKCE、token、UserInfo、token revocation、必要的 introspection 與登出流程；先支援核准註冊的應用，動態公開 client registration 預設關閉。
+- 每個 app 獨立 client ID、精確 redirect URI／post-logout URI、允許 scopes、角色與 token 壽命；依公開／機密 client 選擇驗證方式，管理 client secret 輪替。
+- subject 穩定，不以 email／username 當識別；若採 pairwise subject，各 client 的識別可能不同，跨系統關聯使用明確契約，不推定 `sub` 全站相同。
+- JWT 嚴格驗證簽章、演算法白名單、issuer、audience、exp、nbf 與 token 用途；ID token 不當作 API access token。Signing key 有版本、輪替重疊期及緊急撤銷方式。
+- 權限撤銷同步與 refresh token 重用偵測／撤銷按協定函式庫能力設計並測試。平台 cookie 採 host-only、Secure、HttpOnly，不把一顆 `.hsulab.net` cookie 發給所有服務。
+
+### SAML IdP
+
+- 管理每個 SP 的 entity ID、允許的 ACS／SLO URL、metadata、NameID、屬性對照、簽章要求與憑證；生成本平台 IdP metadata。
+- 第一版支援 SP-initiated login、HTTP-Redirect AuthnRequest／HTTP-POST Response 與簽署 assertion／response 的相容組合；依 SP 要求啟用 assertion 加密。IdP-initiated 預設關閉，有明確需求再逐 app 啟用。
+- 驗證 request 簽章／issuer／destination，限制 ACS 為已登錄值；設定 audience、recipient、InResponseTo、到期與時鐘容忍。request／assertion ID 防重放，XML schema 驗證不能略過，防外部實體與簽章包裝問題。
+- 登出包括本地 session、中央 session、OIDC RP logout／back-channel，以及 SP 支援時的 SAML SLO；顯示未支援登出的 app，不能承諾任意第三方 session 都會立即消失。
+- 至少以兩個實際 SP 測試登入、角色、錯誤 ACS、過期、重放、憑證輪替及登出，通過才標示可用。
+
+### Traefik 前置驗證與 JWT 元件
+
+- 使用者訪問受保護網站 → Traefik 呼叫本地驗證元件 → 檢查 session／短效 JWT 與 app 角色 → 放行；未登入或需要重新登入的瀏覽器 GET 導回中央登入，完成後返回原頁。
+- API 請求回 401／403；已登入但沒有角色回 403。身份服務故障回可理解的暫時不可用狀態，避免無限跳轉；過期的寫入請求不可自動重放。返回 URL 綁定登入交易並檢查允許 host／path。
+- 驗證元件依 app audience、角色與撤銷期限本地驗證，不在每次請求查 GitHub／Cloudflare。JWKS 使用可信固定 issuer、快取及限流刷新；未知 kid／過期 token 不可降級放行。
+- 外來身份 headers 清除後才注入可信 user ID／roles；來源服務只接受可信代理或自行驗證簽章，封住繞過代理的直連入口。信任 forwarded headers 僅限核准代理。
+- 優先用 Traefik 原生 ForwardAuth 連自製元件；如果仍要打包成 in-process middleware plugin，沿用同一驗證契約，先實測所選 Traefik runtime 的密碼學與網路能力。插件與同步代理本階段隸屬 A，未另開第三個 repo。
+- 此功能屬身份感知的存取閘道。WAF 的 SQL injection／XSS／惡意流量偵測另外使用適當的邊界防護，JWT 驗證本身不等於完整 WAF。
+
+## 6. GitHub 與 Cloudflare 帳號整合
+
+### GitHub
+
+1. 成員登入 A → 重新驗證 → 綁定 GitHub → 以 provider 穩定 user ID 保存唯一關聯。
+2. 檢查中央帳號啟用、角色符合 org 映射 → 建立去重的邀請工作 → 查本地已知 membership／pending invitation，必要時核對單一對象 → 發送尚不存在的邀請。
+3. UI 分別顯示未綁定、待同步、邀請已送出、已加入、失敗／需處理。GitHub 使用者接受後才顯示已加入；綁定成功不等待 GitHub API 邀請完成。
+4. org 安裝的 GitHub App 以必要的 Members write 管理邀請；社群登入憑證與 org 管理憑證分開。指定 org／team 映射與一般成員角色，不能把平台 admin 自動升為 org owner。
+5. 支援 org membership webhook，驗證簽章、delivery ID 去重，再有限度補抓；定期對帳補 webhook 遺漏。不以每次登入重寄邀請。
+6. 解除綁定、停用帳號、移除角色時建立明確的外部存取處理工作；只移除平台確實管理的成員資格／team，不碰手動維護的關係。移除失敗顯示尚有外部權限，不能標示已全面撤銷。
+
+GitHub REST 可依 user ID／email 建立 org invitation，管理權限與通知限流依當前官方規則核對。
+
+### Cloudflare 帳號邀請
+
+- 可將核准的平台角色映射為指定 Cloudflare account 的受限成員角色，使用其已驗證且指定的 Cloudflare email 發送邀請。預設不授予 Super Administrator；不因是平台 admin 就授予所有 Cloudflare 權限。
+- 狀態分成待發送、邀請待接受、已接受、失敗。提供前往 Cloudflare 接受的指引，遵守冷卻時間，避免每次同步重寄。
+- 官方文件目前允許 Enterprise 且對象已有 Cloudflare 帳號時略過 email confirmation；一般情況以待接受邀請為準，不假定可替人接受。
+- API 對 member 管理的憑證類型、scope 與可授予角色必須在實際 account 驗證；文件的 Security 區段與 token 支援不完全一致時，不默默退回廣權 Global API Key。缺少權限要顯示原因。
+- Cloudflare dashboard 帳號成員、WARP 裝置使用者、Access IdP 是不同資源。WARP／Access 可另接本平台 generic OIDC，dashboard 邀請本身不代表已設定 WARP／Access。
+
+## 7. Cloudflare Tunnel／VPN 管理
+
+`cloudflared` 是實驗室內的連線程式，控制服務使用 Cloudflare API。第一版依現有資源讀取後再納管，不自動改建既有隧道。
+
+- 顯示 account、Tunnel、connector 健康狀態、virtual network、CIDR routes 與裝置 profile；私人 hostname 如需使用，另配置正確 DNS／resolver 路徑。
+- 新增網段流程：填名稱與 CIDR → 選 Tunnel／VNet → 選適用 device profile 與存取角色 → 預覽目前與期望差異 → 執行 → 顯示設定核對與連線測試結果。
+- 檢查合法 IPv4／IPv6 CIDR、包含／重疊、預設路由、既有優先權與實驗室本地可達性。不同 VNet 的重疊網段可能合法，不能全域禁止重疊。
+- route、WARP Split Tunnel 與 Access／Gateway 授權需一起檢查；Include／Exclude 是整個 profile 的模式，不能逐筆混用。修改清單採讀取現況、合併平台管理項目、檢查外部異動，保留其他設定。
+- 為 VPN 使用情境優先評估 scoped Include profile，但先遵守既有 profile；切換整體模式會影響所有目的地，必須顯示影響與回復設定。
+- 寫 API 成功、connector 健康與終端實際可連線分開顯示；由測試 WARP 用戶端驗證 DNS、路由、權限與實際 origin 連線，不能只看 Cloudflare 成功訊息就判定可用。
+
+## 8. 動態網域與反向代理
+
+新增畫面示意：`[ notebook ] [ apps.hsulab.net ▾ ]`，完整預覽 `notebook.apps.hsulab.net`。下拉也可選 `hsulab.net`；候選來自已核准且已驗證控制權的 suffix 清單，suffix 對應實際 zone，不假定每個 suffix 都是獨立 Cloudflare zone。
+
+- 表單：名稱、域名前綴、suffix、目的服務 scheme／host／port、必要 path、HTTPS 策略、SSO 應用／角色、是否公開、是否顯示於應用入口、健康檢查與維護狀態。
+- 允許的 upstream 依已核准實驗室網段與目的服務管理，支援需要的私有 IP；阻擋 metadata、管理 socket、未授權網段與任意公開轉送。檢查重導向／DNS 重綁風險，不將此功能做成 open proxy。
+- 驗證完整 hostname 唯一、保留登入／管理網域、合法 label、DNS 記錄衝突與憑證覆蓋。沒有顯式授權不能覆蓋已存在記錄；以 provider resource ID 管理。
+- 顯示路徑：使用者 → DNS／Cloudflare（如有代理／Tunnel）→ Traefik → origin，並區分入口憑證與 origin 憑證。`*.hsulab.net` 不覆蓋 `notebook.apps.hsulab.net`；Cloudflare full setup 的 Universal SSL 一般只涵蓋 apex 與第一層，巢狀子網域另核對 Total TLS／其他適用憑證方案。
+- 保存草稿 → 預覽 DNS、TLS、路由與權限 diff → 發布版本 → 本地代理驗證 schema／簽章／版本 → 原子替換本機動態檔 → Traefik 載入 → 健康檢查 → 標示生效。整合測試須確認該版本 Traefik 的檔案監看行為。
+- 先備妥受保護路由與憑證再發布對外入口，避免短暫裸露 origin；部分成功分項呈現，不聲稱多個供應商 API 可共同交易。補償／回復只處理本次擁有的修改，偵測新外部異動就停止覆蓋。
+- 保留上一個已驗證配置於本地磁碟，管理平台故障或代理重啟仍能載入；新設定錯誤時拒絕替換。可透過 Traefik File Provider 載入，管理頁不能把 Traefik dashboard API 當一般路由寫入 API。
+- 設定代理使用專用服務身份、可輪替憑證與最小權限，支援有界限的長連線／輪詢與重連補同步；不給前端 Docker socket 或主機 shell。
+
+## 9. 外部 API 同步與即時狀態
+
+平台持有「期望設定」、外部「最近觀察值」與「最後套用值」，記錄 resource ID、版本／hash、來源與更新時間。對外部 API 寫入只由背景工作執行；前端讀平台的快照與工作狀態。
+
+| 觸發來源 | 處理方式 | 使用者看到什麼 |
+| --- | --- | --- |
+| 開啟管理頁 | 先讀本地快照；過期時合併成一個刷新工作 | 立即顯示、附上次確認時間／正在更新 |
+| 管理員新增或修改 | 交易保存期望值與工作 → 比對 → 最小變更 → 定點讀回 | 排隊、套用中、待核對、生效／部分失敗 |
+| GitHub webhook 等支援的事件 | 驗簽、去重，標記相關物件需核對 | 狀態更新推送到已開啟頁面 |
+| 外部 dashboard 的變更 | 有事件則處理；無事件以排程核對發現 | 顯示外部異動 diff／衝突 |
+| 按「立即更新」 | 單一物件或清單範圍的強制刷新，合併同時請求並冷卻 | 真正重新確認時間；限流時顯示重試時間 |
+| 供應商異常／429 | 遵守 Retry-After，退避加隨機延遲、限制重試 | 保留已知資料並明示過期／待重試 |
+
+- 同一 provider／account／resource 同時間只有一個核對工作，鎖有期限；新變更到來以版本比較保留較新的期望值，不能因去重丟掉更新。
+- 有 webhook 就優先使用；不假設 Cloudflare 每一種 DNS／route／member 設定都有可即時觸發的 webhook。沒有事件的範圍以有限排程、手動更新與寫後核對補足。
+- 支援端點的 ETag／Last-Modified 才用 conditional GET；GitHub 正確授權的 304 可節省 primary quota，仍要遵守 secondary limit。不能假設所有 Cloudflare 端點都支援條件式讀寫。
+- 控制每個 provider／account 的全域預算、並行、分頁與批次大小，保留前台操作預算。初始建議：活躍 infra 清單 2–5 分鐘核對、低頻參考資料 30–60 分鐘、每日完整對帳；按實際 quota 與資源量調整，這些不是供應商承諾。
+- 平台自己的寫入即刻排程定點核對，正常供應商狀態下以 5–15 秒內在介面呈現結果為初始目標；超時繼續顯示待核對。外部手動變更的最新程度取決於事件或核對間隔，不能宣稱零延遲。
+- SSE 將本地工作進度／狀態變動送到已授權的 UI；重連用事件 cursor 補齊或重取快照。瀏覽器即時更新不代表重新打外部 API。
+- `desired`、`observed`、`last-applied` 做欄位級 diff，忽略無關排序等非語意差異。平台未管理的欄位保留；雙方同時改同欄位時標示衝突，讓管理員採用外部值或明確重套，不用同步迴圈互相覆蓋。
+- timeout 不能推定寫入失敗；重試前核對資源／邀請是否已建立。Provider 有 idempotency key 才使用；沒有則依 resource identity 與核對防重複。永久權限錯誤停止熱重試，要求處理權限。
+
+## 10. 跨系統契約與故障行為
+
+- 中央身份事件至少包含 event ID、不可變 subject 對應、事件類型、物件版本與發生時間。支援驗證來源、防重放、重送去重與 cursor 補拉；重複／亂序事件不能恢復已停用帳號。
+- B 只保存必要的身份／角色快照與 Member 關聯。個人公開自介、論文作者、部落格與行事曆由 B 維護；A 不複製研究正文或私人行程。
+- A 可透過 B 版本化 API 讀公開近期成果，或經明確 user delegation 取得本人摘要。服務之間用特定 audience／scopes 的服務身份或委派 token，不能轉送一顆無限制的管理員 JWT。
+- 所有可選跨系統區塊有 timeout、快取與降級呈現；B 摘要 API 故障不阻擋 A 應用清單，A 入口頁故障不阻擋 B 公開網站。超連結帶允許的返回位置，不攜帶 access token。
+
+| 故障 | 預期行為 |
+| --- | --- |
+| B 故障 | A 登入、應用入口與 infra 照常，B 區塊顯示暫時不可用 |
+| A 入口／整合 worker 故障，身份服務正常 | 既有應用直接網址與登入可用，暫停新的 infra 套用 |
+| GitHub／Cloudflare API 故障 | Passkey／email 登入及既有網站可用，整合顯示過期／待重試；既有代理用本機配置 |
+| 中央身份服務故障 | 新登入／續期不可用；公開網站照常；既有 session 僅在下述有效期限內使用 |
+| 身份事件失聯 | 短效授權到期後拒絕受保護操作，不無限延長舊角色 |
+| 本地驗證元件故障 | 受保護服務拒絕通過，公開服務依已核准路由運作 |
+| Traefik 主機／網路故障 | 仍可能使其後方服務中斷；需額外主機／入口冗餘才解決，保存配置不等於高可用 |
+
+建議初始期限：中央停權即撤銷中央 session／續期；已連線的自有應用在 60 秒內收到撤銷或停止授權。一般存取授權／JWT 最長 5 分鐘，最後可用期限取 session、JWT 與授權租約的最早到期；管理操作使用有效 session，於伺服器端重新核對目前角色，不加近期 Passkey step-up。事件失聯／中央故障時不超期放行。這是明確的安全與可用性取捨，須測試並可調整，不能同時承諾完全離線與即時撤銷。
+
+SAML／第三方 OIDC 應用可能建立自己的較長 session；需逐 app 核對 SLO／back-channel／停用 API／前置驗證。未支援的 app 必須顯示實際撤銷上限，不能沿用自有 app 的 60 秒目標宣稱全球登出成功。
+
+## 11. 自製實作的技術方向
+
+| 部分 | 優先候選 | 必要驗證 |
+| --- | --- | --- |
+| 入口／管理介面 | TanStack Start + React + TypeScript | 與 website 共用 UI 原則；實際版本與 SSR／部署相容性 |
+| 身份與管理後端 | Node.js + TypeScript；Bun 管理依賴，前端獨立部署單元 | 自製 domain／session／角色服務；身份流程與 infra worker 資源隔離，不用成品 IdP；Bun runtime 尚未驗證 |
+| OIDC provider | `oidc-provider` 為待核定候選 | 自行實作無密碼登入、持久儲存、角色／claims／logout；套件認證不代表本平台通過互通或安全驗收 |
+| SAML IdP | `samlify` 為待核定候選 | 須使用修補安全公告的版本，驗證 XML schema、簽章、加密、重放與兩個實際 SP；不可直接當正式依賴承諾 |
+| WebAuthn | TypeScript 協定庫待評估 | challenge 一次性消耗、origin／RP、UV、註冊／復原與多裝置情境 |
+| JWT／JWK | OIDC 協定庫及受維護的 TypeScript 加密函式庫 | 用途、演算法、audience、輪替、未知 kid 與撤銷行為 |
+| 持久化 | PostgreSQL + Prisma Client／Migrate | Prisma schema 產生型別安全的 client；唯一鍵、交易、protocol 儲存模型與期限清理仍須驗證 |
+| 背景同步 | 起步用 PostgreSQL 工作表／outbox + 有界 worker | 原子領取、逾時重領、去重與 rate budget；有吞吐證據再加專用 broker |
+| 圖示與檔案 | 伺服器圖像重編碼 + 既有 S3 | 資源限制、安全格式、object key 與過期清理 |
+| 開發工具 | Oxlint + Oxfmt + TypeScript | 不加入 ESLint；依各 repo lockfile 與 mise 維持可重現性 |
+
+Node.js 身份服務與 dashboard 不共用 server function 或資料庫直連；入口以版本化 API 契約傳遞必要資料，身份核心是帳號／session／角色的唯一寫入方。前端框架可沿用 TanStack Start 候選，但不得讓 Start 的伺服器層變成第二個身份後端。API 須從單一契約產生前端型別與可供另一 repo 使用的 OpenAPI 文件；契約採 TypeScript／Zod 優先或 OpenAPI 規格優先，待使用者確認。同源 `/api/v1` 反向代理是優先方案，正式部署拓撲仍待核定。Cloudflare API 管理不要求本平台部署在 Cloudflare。
+
+資料庫以 Prisma schema 與版本化 migration 為來源，由 Prisma 產生 TypeScript client；特殊 SQL 需要時才評估 Prisma TypedSQL，避免再維護第二套通用查詢框架。API DTO 不直接從 Prisma 資料列公開生成，以免將秘密欄位帶到前端。產生型別只檢查程式契約，不替代伺服器端輸入驗證、session／CSRF、物件授權、交易與資料庫約束。首批資料表、套件版本與 generator 流程待核定；未核定 schema 前，不建立示範用正式資料表。
+
+2026-09-26 本機相容性試驗：Bun 1.3.14 安裝 Prisma 7.10.0／TypeScript 5.9.3；`prisma generate`、嚴格型別檢查、兩筆 migration、本機 PostgreSQL／Mailpit 與身份 API 已驗證。Email code 登入及應用目錄 API 已做本機流程測試；這仍不是正式資料模型、協定互通或部署驗收。
+
+最少領域資料：User、ExternalIdentity、PasskeyCredential、MfaEnrollment、Session、Role／UserRole、Application／ApplicationRole、OIDC client／grant／token records、SAML SP／request records、ProviderConnection、ExternalMembership、DomainSuffix、ProxyRoute、NetworkRoute、ObservedResource、SyncJob／Outbox、AuditEvent。實際 schema 依協定庫 adapter 與需求收斂，不先建所有可能擴充的空表。
+
+## 12. 安全、維運與驗收
+
+- 依 OWASP ASVS 適用 L2 控制建立證據，身份 provider、帳號復原及管理面另做威脅分析與必要的高強度控制。上線前完成獨立安全檢查；沒有實測不標示通過。
+- 伺服器每次驗證 session、角色、app audience、資料物件與允許欄位；輸入大小、XML 深度、重寄、登入嘗試、匯出、上傳和 provider 用量各有上限。Cookie 寫入防 CSRF；不可信的 SAML XML／URL 不進入任意網路抓取。
+- 私鑰、TOTP seed、provider refresh token／client secret 加密保存，金鑰與密文備份分離；session／OTP／復原碼等按用途保存不可逆值，OTP 低熵需有 server secret 保護與嘗試上限。瀏覽器與稽核不含秘密。
+- 重要操作記錄操作者、目標、版本、變更摘要、來源與結果，具存取控制及保留期限。稽核失敗、寄信失敗與 provider 失敗不可默默標成成功。
+- 寄信有 outbox、重試與退信狀態；寄信服務被接受不等於收件匣送達。驗證碼／安全通知與低優先整合通知分配獨立預算，避免邀請轟炸影響登入。
+- 備份身份資料、signing key、SAML 憑證、配置版本與 S3 metadata，實測恢復；明確部署的 RPO／RTO、時鐘同步與到期告警。登入服務、DB、Traefik 的真正高可用需另外驗證多節點與故障切換。
+
+必須能重現的驗收：
+
+1. 管理員新增帳號 → email 啟用 → Passkey → 綁 GitHub／Discord → 三種 SSO 接入成功；無密碼備援端點。
+2. 不同 email／provider identity 不能錯誤合併；解除最後方式、遺失金鑰、管理員重設與最後管理員保護符合規則。
+3. MFA 未完成不能換社群／email 路徑繞過；過期 challenge、重放 OTP／SAML request、錯 issuer／audience／redirect 均拒絕。
+4. OIDC 與 SAML 各接真實 client／SP；登入、登出、角色變更、client 停用、憑證輪替都有證據。
+5. 前置驗證處理 browser redirect、API 401、無權限 403、provider 故障、未知 kid、寫入過期與 header 偽造；沒有 redirect loop 或 origin bypass。
+6. 同時多次 GitHub 綁定／邀請不重寄；pending 與 accepted 分開，Cloudflare 管理邀請依實際 account 權限生效。
+7. 大量使用者同時開管理頁、webhook 重送與按刷新，只產生有界 provider 請求；429、timeout 後重試、外部同欄位修改均不覆蓋或建立重複資源。
+8. 新增巢狀網域時同時核對 DNS、TLS、代理與 SSO；新配置損壞或 A 離線時本地代理仍保留有效配置。
+9. CIDR route／profile／存取政策核對後，使用實際 WARP client 驗證；其他既有網段不被清單更新覆蓋。
+10. 關閉 A 的非身份 worker、B、供應商 API、身份服務與 gateway 分別測試故障表；確認撤銷上限、恢復補同步與私人資料不外洩。
+
+## 13. 交付順序與尚缺部署資訊
+
+第一階段先完成 TypeScript 身份流程與協定互通原型（含 OIDC、SAML、Passkey、email、MFA、前置驗證與撤銷），並驗證所選協定套件在 Node.js 上的行為；先前 Go PoC 不適用於這條路線，不能挪作驗收證據。第二階段完成帳號管理、角色、應用目錄、S3 圖示與 B 的接入。第三階段實作 GitHub／Cloudflare 同步、網域／CIDR 管理與本地配置發布。第四階段完成故障演練、安全驗收與正式部署。以上三種 SSO 都在第一版範圍內，分階段不等於延後刪減。
+
+部署前再決定：登入與入口正式網域、Node.js 服務／資料庫主機與冗餘、S3 endpoint／bucket、郵件供應商、GitHub org／GitHub App、Cloudflare account／plan／zone／Tunnel／VNet／profile、需測試的 SAML SP，以及管理員可核准的 suffix／upstream。現在沒有實際帳號 ID、憑證或既有設定的完整盤點，不把範例值套入正式環境。
+
+## 14. 研究來源
+
+- TypeScript 候選：[oidc-provider](https://github.com/panva/node-oidc-provider)、[samlify](https://github.com/tngan/samlify)、[Prisma Client 產生](https://www.prisma.io/docs/orm/v7/prisma-client/setup-and-configuration/generating-prisma-client)；SAML 安全公告與套件版本須於採用前重新核對。
+- [GitHub org invitation](https://docs.github.com/en/rest/orgs/members#create-an-organization-invitation)、[REST 最佳實務](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api)、[webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads)。
+- [Cloudflare 新增帳號成員 API](https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/create/)、[帳號邀請與 Enterprise 限制](https://developers.cloudflare.com/fundamentals/manage-members/manage/)、[API rate limits](https://developers.cloudflare.com/fundamentals/api/reference/limits/)。
+- [Tunnel routes API](https://developers.cloudflare.com/api/resources/zero_trust/subresources/networks/subresources/routes/methods/create/)、[Split Tunnels](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/configure/route-traffic/split-tunnels/)、[Generic OIDC](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/generic-oidc/)、[Universal SSL 限制](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/)。
+- [Traefik ForwardAuth](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/forwardauth/)、[File Provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/)、[HTTP Provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/others/http/)。

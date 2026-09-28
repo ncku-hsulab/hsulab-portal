@@ -1,0 +1,70 @@
+# HsuLab Portal（本機開發）
+
+這是獨立於實驗室公開網站的帳號與應用入口。Dashboard 是 React/Vite 單頁應用；Node.js/TypeScript API 擁有帳號、session、角色與資料庫，Prisma schema 產生 client，Zod/OpenAPI 產生前端型別。Bun 只用於套件管理與任務執行；身份服務以 Node.js 執行。沒有密碼登入，也沒有 authentik。
+
+**網站角色隔離尚未完成：**Portal 現在把全域 `admin` 送入網站的 OIDC 角色宣告，網站據此授予管理權。Portal 管理員不應自動管理網站資料；修正並驗證前不得正式使用這組跨系統授權。
+
+## 啟動
+
+使用本 repo 的 `mise.toml`（Node 24.20.0、Bun 1.3.14），保留 `bun.lock`。複製 `.env.example` 為 Git 忽略的 `.env.local`，設定本機專用資料庫密碼和至少 32 字元的 OTP secret；範例值不能用於正式部署。下列指令在 portal 根目錄執行：
+
+```sh
+mise trust
+mise install
+mise exec -- bun install --frozen-lockfile
+docker compose --env-file .env.local up -d
+mise exec -- bun run db:generate
+mise exec -- bunx prisma migrate deploy
+mise exec -- node --env-file=.env.local apps/api/src/bootstrap.ts local-admin admin@hsulab.test 'Local Admin'
+mise exec -- bun run dev:api
+```
+
+`bootstrap` 僅能在完全沒有使用者的資料庫執行一次；`admin@hsulab.test` 是本機展示帳號，不是實驗室的真實管理員。另開終端機啟動 Dashboard：
+
+```sh
+cd apps/dashboard
+mise exec -- bun run dev --port 5174
+```
+
+開啟 [Portal](http://127.0.0.1:5174/)；一次性驗證碼只進入本機 [Mailpit](http://127.0.0.1:8025/)。管理操作使用有效登入 session 與 admin 角色，不強制註冊或重新驗證 Passkey；仍可在「帳號安全」自行註冊 Passkey 作為登入方式。公開網站另在 `http://127.0.0.1:5173/`；目前這台電腦的本機資料庫已放入一個啟用的網站 OIDC 應用與精確回跳設定，供兩系統登入測試。新建資料庫不會自動建立該應用。不要把本機示範帳號、郵件服務或 HTTP 設定暴露到外網。
+
+## 驗證與契約
+
+```sh
+mise exec -- bun run typecheck
+mise exec -- bun run lint
+mise exec -- bun run test
+mise exec -- bun run format:check
+mise exec -- bun run openapi
+cd apps/dashboard && mise exec -- bun run typecheck && mise exec -- bun run lint && mise exec -- bun run test && mise exec -- bun run build
+```
+
+API 的 `apps/api/openapi.json` 與 Dashboard 的 `src/api/schema.gen.ts` 是從 API 契約生成的；修改端點後重跑 `bun run openapi`，不要手改產物。`bun run typecheck` 會先以唯讀方式執行 `openapi:check`，產物過期時直接失敗。API 路徑以 `/api/v1` 版本化，Dashboard 透過同源代理呼叫。Prisma migration 是資料庫變更來源，不用 `db push` 跳過 migration。開發時改 schema 用 `prisma migrate dev --name <名稱>`；啟動已有環境用 `migrate deploy`。
+
+## 已接通與尚未完成
+
+OIDC 撤銷缺口已由隔離測試確認：撤銷中央 session 後，該次登入已核發的 access token 在有效期內仍可存取 UserInfo（HTTP 200）。目前 token 未綁定核發時的中央 session，故不符合自有應用 60 秒撤銷目標；正式使用前須設計、實作並驗收這個關聯與撤銷流程。這不影響下述「不能再核發新 code」的驗證結論。
+
+本機已接通 email code、Passkey 登入／註冊、session、角色保護、帳號建立／停用／角色更新、應用目錄、稽核與書籤。OIDC provider 的本機合成 client 已通過 Authorization Code + PKCE、簽署 ID Token 及 UserInfo 端到端測試；已登錄的自家 OIDC 應用在中央 session 有效且具應用角色時，登入與同意在伺服器端一步完成並直接導回，不顯示確認頁（使用者已確認此行為）；未登入時先到 Portal 登入再直接回到應用。已完成或過期的 interaction 顯示中文說明頁與回到單一入口的連結。機密 client（`grant_types` 含 `refresh_token`）可取得 refresh token（30 天、不輪替）；每個 grant 綁定核准它的中央 session，refresh、UserInfo 與 token 交換都會重新檢查該 session 未撤銷未過期、帳號啟用且仍有應用角色，因此中央登出或撤銷會讓已發出的 token 失效。中央 session 改為 30 天（`SESSION_SECONDS`）。修改 `.env.local` 後須完整重啟 `dev:api`（`--watch` 不會重新讀取 env 檔）。可重跑的檢查在 `apps/api/test/oidc-flow.integration.ts`，要求容器中先建立全新的 `portal_oidc_flow_test` database 並套用 migrations，且只接受 `127.0.0.1:55432` 的資料庫。中央 session 撤銷後，即使瀏覽器保留 OIDC cookie，新的授權流程也會回到登入，不再核發新的 code；已核發 token 與第三方應用 session 的撤銷時限仍未驗收。SAML IdP 與 Traefik ForwardAuth 有協定測試，但尚未接兩個實際 SP 或 Traefik。Gateway 的一次性 code 綁定核發時的中央 session，交換前重新檢查 session、帳號與應用角色；舊版未綁定的 code 拒絕交換。應用 cookie 的到期不超過中央 session，之後每次 ForwardAuth 請求仍在本地資料庫核對 session 撤銷、帳號狀態與角色；不向外部供應商查詢。舊版不帶 session ID 的應用 cookie 不再放行。這只涵蓋經過 Gateway 的新請求，實際 Traefik 部署、持續連線與其他應用自身 session 的 60 秒撤銷目標仍未驗收。預設不配置正式密鑰、SP、client 或代理，不能宣稱外部互通驗收。OIDC/SAML 正式使用時必須讓 Dashboard 與 IdP 共用同一主機名稱，因為 session cookie 是 host-only；原點可由反向代理分流。SAML 單一登出尚未實作。
+
+帳號安全頁可經 `GET /api/v1/me/passkeys` 查看本人的 Passkey 裝置類型、建立與最近使用時間；不回傳 WebAuthn credential ID、公鑰或計數器。未登入拒絕存取，回應禁止快取。`POST /api/v1/me/passkeys/{id}/revoke` 只撤銷本人指定的憑證，並記錄稽核；它不會清除已建立的 session 或裝置儲存的 Passkey，須另行撤銷登入紀錄／在裝置移除。最後登入方式保護仍未實作。
+
+帳號安全頁可列出本人的有效 session、逐筆撤銷或撤銷全部；`GET /api/v1/me/sessions` 只提供登入方式、建立／到期時間與目前登入標記，不推測裝置名稱或 IP。`POST /api/v1/me/sessions/{id}/revoke` 只接受本人 session，`POST /api/v1/me/sessions/revoke-all` 只處理本人帳號；兩者都寫入稽核。撤銷目前或全部 session 會清除 cookie 並回登入頁。隔離資料庫檢查：`node --env-file=.env.local apps/api/test/session-flow.integration.ts`。裝置辨識仍未實作。
+
+稽核紀錄管理頁目前每頁顯示 50 筆，可用游標逐頁往回查看；API 保留 `AuditEvent[]` 回應契約，最多回傳 51 筆供介面判斷是否有下一頁。只有有效 admin session 可讀，回應禁止快取。隔離資料庫驗證指令：`node --env-file=.env.local apps/api/test/audit-flow.integration.ts`；測試會刪除自己建立的帳號及事件。稽核查閱不是備份或不可竄改封存，正式保留期限與異地保存仍待規劃。
+
+Email code 的資料庫交易檢查可用 `node --env-file=.env.local apps/api/test/email-flow.integration.ts` 重跑；須先在本機 `127.0.0.1:55432` 建立 `portal_email_flow_test` database 並套用 migrations。測試會建立並清除專用帳號，驗證 session 寫入失敗時驗證碼仍可重試、成功後不能重放，以及並發寄送請求不會越過每帳號冷卻時間。
+
+Passkey 登入／註冊的交易檢查可用 `node --env-file=.env.local apps/api/test/passkey-flow.integration.ts` 在同一隔離測試資料庫重跑，涵蓋寫入失敗回滾、挑戰重放、認證器計數器衝突、並發發出 challenge 時的每分鐘上限，以及撤銷時的帳號隔離與稽核；測試會清理自己新增的 challenge。這不取代真實瀏覽器與認證器的 WebAuthn 互通驗收。
+
+管理員並行建立帳號／應用的唯一鍵與 409 回應可用 `node --env-file=.env.local apps/api/test/admin-create.integration.ts` 在同一隔離測試資料庫檢查；成功操作各留一筆稽核，私人 API 回應禁止快取。
+
+兩位僅存的管理員同時停用自己的交易驗證可用 `node --env-file=.env.local apps/api/test/last-admin.integration.ts` 重跑；它要求隔離測試資料庫起初沒有其他有效管理員，驗證僅一筆停用成功、另一筆回 409，並保留一位有效管理員。PostgreSQL adapter 的交易寫入衝突與 Prisma `P2034` 都按既有端點語意處理，不回傳未處理的 500。
+
+GitHub／Discord 綁定、TOTP／復原碼、S3 圖示、Cloudflare／GitHub 同步、infra 設定發布、服務間撤銷事件、正式郵件與備份／恢復仍待實作。Dashboard 對尚未接通的地方顯示狀態，不提供假資料。正式啟用前需真實 OIDC client、至少兩個 SAML SP、Traefik 整合、威脅分析與獨立安全測試；不能僅憑目前測試就部署。
+
+管理介面另有「反向代理路由草稿」：伺服器只接受環境檔明列的網域尾碼與私有 IPv4 上游，依有效管理員 session 讀寫，提供草稿版本衝突保護及本地語意差異預覽。它**不會**探測或變更 DNS、TLS、Traefik 或實際上游，也沒有發布功能。未配置 `ROUTE_PLANNER_SUFFIXES` 及 `ROUTE_PLANNER_UPSTREAMS_JSON` 時禁止建立草稿；此功能不是 infra 管理的完成驗收。
+
+`bun audit` 目前仍有 `deepmerge-ts@7.1.5` 與 `mysql2@3.15.3` 警示，來自 Prisma CLI／設定工具的間接開發依賴；應用程式使用 PostgreSQL，未將它們引入 API 執行路徑。這不等於風險已消除；升級 Prisma 或上游修復後須重跑稽核，正式交付前要把剩餘警示逐一關閉或完成安全審核。
+
+外部 GitHub/Cloudflare/DNS/Traefik/正式環境均未修改。

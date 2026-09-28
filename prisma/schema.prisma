@@ -1,0 +1,224 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../apps/api/src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+}
+
+enum AuthMethod {
+  EMAIL
+  PASSKEY
+  GITHUB
+  DISCORD
+}
+
+enum AppType {
+  BOOKMARK
+  OIDC
+  SAML
+  FORWARD_AUTH
+}
+
+model User {
+  id               String           @id @default(uuid()) @db.Uuid
+  username         String           @unique
+  email            String           @unique
+  displayName      String
+  status           UserStatus       @default(PENDING)
+  emailVerifiedAt  DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  roles            UserRole[]
+  sessions         Session[]
+  emailChallenges  EmailChallenge[]
+  passkeys         PasskeyCredential[]
+  passkeyChallenges PasskeyChallenge[]
+  gatewayCodes     GatewayCode[]
+}
+
+model Role {
+  id       String     @id @default(uuid()) @db.Uuid
+  key      String     @unique
+  label    String
+  users    UserRole[]
+  appRules ApplicationRole[]
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model Session {
+  id          String     @id @default(uuid()) @db.Uuid
+  tokenHash   String     @unique
+  userId      String     @db.Uuid
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authMethod  AuthMethod
+  verifiedAt  DateTime   @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime   @default(now())
+  gatewayCodes GatewayCode[]
+
+  @@index([userId, expiresAt])
+}
+
+model EmailChallenge {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash    String
+  attempts    Int      @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model PasskeyCredential {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String   @unique
+  publicKey    Bytes
+  counter      Int
+  transports   String[]
+  deviceType   String
+  backedUp     Boolean
+  createdAt    DateTime @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId])
+}
+
+model PasskeyChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String?   @db.Uuid
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge  String
+  purpose    String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+model Application {
+  id          String            @id @default(uuid()) @db.Uuid
+  slug        String            @unique
+  name        String
+  description String            @default("")
+  category    String
+  type        AppType
+  url         String
+  oidcClientId String?           @unique
+  enabled     Boolean           @default(false)
+  listed      Boolean           @default(true)
+  sortOrder   Int               @default(0)
+  roles       ApplicationRole[]
+  gatewayCodes GatewayCode[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model ApplicationRole {
+  applicationId String      @db.Uuid
+  roleId        String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  role          Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, roleId])
+}
+
+model AuditEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @db.Uuid
+  action      String
+  targetType  String
+  targetId    String?
+  outcome     String
+  detail      Json?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model OidcArtifact {
+  kind       String
+  id         String
+  ciphertext Bytes
+  uid        String?
+  userCode   String?
+  grantId    String?
+  expiresAt  DateTime?
+  consumedAt DateTime?
+
+  @@id([kind, id])
+  @@index([kind, uid])
+  @@index([kind, userCode])
+  @@index([grantId])
+  @@index([expiresAt])
+}
+
+model SamlRequest {
+  requestId   String   @id
+  spSlug      String
+  requestHash String
+  requestQuery String
+  relayState  String?
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model GatewayCode {
+  codeHash   String   @id
+  stateHash  String
+  userId     String   @db.Uuid
+  appId      String   @db.Uuid
+  sessionId  String?  @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app        Application @relation(fields: [appId], references: [id], onDelete: Cascade)
+  session    Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  returnUrl  String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([sessionId])
+}
+
+// Planning records only. No publication state or infrastructure credentials are stored here.
+model ProxyRouteDraft {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  hostnameLabel String
+  suffix        String
+  upstreamKey   String
+  upstreamOrigin String
+  revision      Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([hostnameLabel, suffix])
+  @@index([updatedAt])
+}

@@ -1,0 +1,11 @@
+# Shared project configuration for website and portal.
+# Both repos link .codex/config.toml to this file. No credentials belong here.
+# Existing client-installed connectors and user MCP settings remain inherited.
+
+[mcp_servers.cloudflare]
+url = "https://mcp.cloudflare.com/mcp"
+tool_timeout_sec = 60
+
+[mcp_servers.cloudflare-docs]
+url = "https://docs.mcp.cloudflare.com/mcp"
+tool_timeout_sec = 45

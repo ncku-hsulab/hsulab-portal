@@ -1,0 +1,93 @@
+import { afterEach, expect, test } from "bun:test";
+import { getUsers, updateUser, type UpdateUserInput } from "../src/api/client";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+const input = { status: "DISABLED", roles: ["member"] } satisfies UpdateUserInput;
+
+test("GET sends search and cursor and parses the next page", async () => {
+  let path = "";
+  globalThis.fetch = async (requestPath) => {
+    path = String(requestPath);
+    return Response.json({
+      items: [
+        {
+          id: "user-1",
+          username: "henry",
+          email: "henry@example.org",
+          displayName: "Henry",
+          status: "ACTIVE",
+          roles: ["admin"],
+        },
+      ],
+      nextCursor: null,
+    });
+  };
+  const page = await getUsers("Henry Lab", "cursor-1");
+  expect(path).toBe("/api/v1/admin/users?query=Henry+Lab&before=cursor-1");
+  expect(page.items[0]?.username).toBe("henry");
+  expect(page.nextCursor).toBeNull();
+});
+
+test("PATCH uses the generated UpdateUser body and parses the updated user", async () => {
+  let path = "";
+  let options: RequestInit | undefined;
+  globalThis.fetch = async (requestPath, requestOptions) => {
+    path = String(requestPath);
+    options = requestOptions;
+    return Response.json({
+      id: "user-1",
+      username: "member1",
+      email: "member@example.org",
+      displayName: "Member One",
+      status: "DISABLED",
+      roles: ["member"],
+    });
+  };
+
+  const updated = await updateUser("user-1", input);
+  expect(path).toBe("/api/v1/admin/users/user-1");
+  expect(options?.method).toBe("PATCH");
+  expect(options?.credentials).toBe("same-origin");
+  expect(JSON.parse(String(options?.body))).toEqual(input);
+  expect(updated.status).toBe("DISABLED");
+  expect(updated.roles).toEqual(["member"]);
+});
+
+test("409 last_admin reports the server guard and never retries", async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json({ error: "last_admin" }, { status: 409 });
+  };
+
+  await expect(updateUser("user-1", { roles: ["member"] })).rejects.toMatchObject({
+    status: 409,
+    code: "last_admin",
+    message: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",
+  });
+  expect(calls).toBe(1);
+});
+
+test("400 email_unverified reports that activation is server-rejected", async () => {
+  globalThis.fetch = async () => Response.json({ error: "email_unverified" }, { status: 400 });
+
+  await expect(updateUser("user-1", { status: "ACTIVE" })).rejects.toMatchObject({
+    status: 400,
+    code: "email_unverified",
+    message: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
+  });
+});
+
+test("403 forbidden reports missing permission instead of asking for Passkey", async () => {
+  globalThis.fetch = async () => Response.json({ error: "forbidden" }, { status: 403 });
+
+  await expect(updateUser("user-1", { status: "DISABLED" })).rejects.toMatchObject({
+    status: 403,
+    code: "forbidden",
+    message: "目前帳號沒有執行此操作的權限。",
+  });
+});

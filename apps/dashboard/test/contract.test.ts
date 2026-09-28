@@ -1,0 +1,109 @@
+import { expect, test } from "bun:test";
+import {
+  parseAdminApps,
+  parseApps,
+  parseAudit,
+  parseMe,
+  parsePasskeys,
+  parseSessions,
+  parseUsers,
+} from "../src/api/contract";
+
+test("accepts the API core's user and array response shapes", () => {
+  const user = {
+    id: "user-1",
+    username: "henry",
+    email: "henry@example.org",
+    displayName: "Henry",
+    status: "ACTIVE",
+    roles: ["admin"],
+  };
+  expect(parseMe(user).status).toBe("ACTIVE");
+  expect(parseUsers([user])).toHaveLength(1);
+  expect(
+    parseApps([
+      {
+        id: "app-1",
+        slug: "docs",
+        name: "Docs",
+        description: "",
+        category: "文件",
+        type: "BOOKMARK",
+        url: "https://example.org/docs",
+      },
+    ]),
+  ).toHaveLength(1);
+});
+
+test("rejects unsafe application URLs at the API boundary", () => {
+  expect(() =>
+    parseApps([
+      {
+        id: "app-1",
+        name: "Unsafe",
+        description: "",
+        category: "研究",
+        url: "javascript:alert(1)",
+        slug: "unsafe",
+        type: "BOOKMARK",
+      },
+    ]),
+  ).toThrow("應用網址不安全");
+});
+
+test("rejects incomplete session data", () => {
+  expect(() => parseMe({ id: "u-1", roles: ["admin"] })).toThrow("API 回應格式不符");
+});
+
+test("accepts safe Passkey metadata and rejects incomplete records", () => {
+  const passkey = {
+    id: "key-1",
+    deviceType: "multiDevice",
+    backedUp: true,
+    createdAt: "2026-09-26T00:00:00.000Z",
+    lastUsedAt: null,
+  };
+  expect(parsePasskeys([passkey])).toEqual([passkey]);
+  expect(() => parsePasskeys([{ ...passkey, backedUp: undefined }])).toThrow("API 回應格式不符");
+});
+
+test("accepts session metadata and rejects unknown login methods", () => {
+  const session = {
+    id: "session-1",
+    authMethod: "EMAIL",
+    createdAt: "2026-09-26T00:00:00.000Z",
+    expiresAt: "2026-09-27T00:00:00.000Z",
+    current: true,
+  };
+  expect(parseSessions([session])).toEqual([session]);
+  expect(() => parseSessions([{ ...session, authMethod: "UNKNOWN" }])).toThrow("API 回應格式不符");
+});
+
+test("accepts current admin app and audit shapes", () => {
+  const app = {
+    id: "app-1",
+    slug: "docs",
+    name: "Docs",
+    description: "",
+    category: "文件",
+    type: "BOOKMARK",
+    url: "https://example.org/docs",
+    enabled: false,
+    listed: false,
+    oidcClientId: null,
+  };
+  expect(parseAdminApps([app])[0]?.enabled).toBe(false);
+  const event = {
+    id: "event-1",
+    actorId: null,
+    actorName: null,
+    action: "user.create",
+    targetType: "user",
+    targetId: "user-1",
+    outcome: "success",
+    createdAt: "2026-09-26T00:00:00.000Z",
+  };
+  expect(parseAudit([event])[0]?.actorId).toBeNull();
+  expect(parseAudit([{ ...event, actorName: "Audit admin" }])[0]?.actorName).toBe("Audit admin");
+  expect(() => parseAudit([{ ...event, actorName: undefined }])).toThrow();
+});

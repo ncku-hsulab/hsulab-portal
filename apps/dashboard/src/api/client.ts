@@ -1,0 +1,262 @@
+import {
+  parseApps,
+  parseAdminApps,
+  parseAudit,
+  parseMe,
+  parsePasskeys,
+  parseSessions,
+  parseSyncJobs,
+  parseUsers,
+  parseUserPage,
+  type AdminUser,
+  type UserPage,
+  type AdminApp,
+  type AuditEvent,
+  type DirectoryApp,
+  type Me,
+  type Passkey,
+  type AccountSession,
+  type SyncJob,
+} from "./contract";
+import type { components, paths } from "./schema.gen";
+
+export type CreateApplicationInput = NonNullable<
+  paths["/api/v1/admin/apps"]["post"]["requestBody"]
+>["content"]["application/json"];
+export type UpdateUserInput = NonNullable<
+  paths["/api/v1/admin/users/{id}"]["patch"]["requestBody"]
+>["content"]["application/json"];
+type EnableApplicationId =
+  paths["/api/v1/admin/apps/{id}/enable"]["post"]["parameters"]["path"]["id"];
+type UpdateUserId = paths["/api/v1/admin/users/{id}"]["patch"]["parameters"]["path"]["id"];
+type AuditCursor = NonNullable<
+  paths["/api/v1/admin/audit"]["get"]["parameters"]["query"]
+>["before"];
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function request(path: string, options: RequestInit = {}): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      credentials: "same-origin",
+      cache: "no-store",
+      ...options,
+      headers: { Accept: "application/json", ...options.headers },
+    });
+  } catch {
+    throw new ApiError(0, "無法連線至入口服務。請稍後重試。");
+  }
+
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => undefined);
+    const code =
+      typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
+        ? body.error
+        : undefined;
+    if (response.status === 401) throw new ApiError(401, "登入已失效，請重新登入。");
+    if (response.status === 403) {
+      throw new ApiError(
+        403,
+        code === "recent_login_required"
+          ? "登入時間已過，請重新登入後再試。"
+          : code === "step_up_required"
+            ? "這項操作需要重新驗證。"
+            : "目前帳號沒有執行此操作的權限。",
+        code,
+      );
+    }
+    const knownErrors: Record<string, string> = {
+      invalid_application_url: "網址需使用 HTTPS（本機可用 HTTP），且不可含帳密、查詢參數或片段。",
+      oidc_client_required_or_unexpected: "OIDC 應用必須填寫 client ID；其他類型不可使用。",
+      oidc_client_not_configured: "伺服器尚未配置對應的 OIDC client，無法啟用。",
+      saml_sp_not_configured: "伺服器尚未配置對應的 SAML SP 與 issuer，無法啟用。",
+      gateway_not_configured: "伺服器尚未配置 ForwardAuth gateway，無法啟用。",
+      protocol_not_configured: "伺服器尚未配置此接入類型，無法啟用。",
+      application_exists: "應用 slug 或 OIDC client ID 已存在。",
+      identity_exists: "帳號或電子郵件已存在。",
+      last_admin: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",
+      email_unverified: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
+      not_found: "資料不存在或已移除，請重新載入列表。",
+      planner_not_configured: "伺服器尚未設定核准的網域尾碼與上游清單，暫時無法儲存草稿。",
+      suffix_not_approved: "所選網域尾碼不在伺服器核准清單中。",
+      upstream_not_approved: "所選上游不在伺服器核准清單中。",
+      reserved_hostname: "這個主機名稱已保留給登入或管理用途。",
+      hostname_exists: "這個主機名稱已有另一筆草稿。",
+      draft_revision_conflict: "草稿已被其他人更新，請重新載入後再比較變更。",
+    };
+    throw new ApiError(
+      response.status,
+      (code && knownErrors[code]) ||
+        (response.status === 400
+          ? "伺服器拒絕這筆資料，請檢查欄位與設定。"
+          : `入口服務暫時無法完成請求（${response.status}）。`),
+      code,
+    );
+  }
+
+  if (response.status === 204) return undefined;
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new ApiError(response.status, "API 未回傳 JSON。請確認 /api/v1 代理設定。");
+  }
+  return response.json() as Promise<unknown>;
+}
+
+function post(path: string, body?: object): Promise<unknown> {
+  return request(path, {
+    method: "POST",
+    headers: body
+      ? { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }
+      : { "X-Requested-With": "XMLHttpRequest" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+function parseOk(value: unknown): void {
+  if (typeof value !== "object" || value === null || !("ok" in value) || value.ok !== true) {
+    throw new Error("API 回應格式不符。請確認前後端契約。");
+  }
+}
+
+function parsePasskeyOptions(value: unknown): { challengeId: string; options: unknown } {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("challengeId" in value) ||
+    !("options" in value) ||
+    typeof value.challengeId !== "string" ||
+    typeof value.options !== "object" ||
+    value.options === null ||
+    !("challenge" in value.options) ||
+    typeof value.options.challenge !== "string"
+  ) {
+    throw new Error("Passkey 選項格式不符。請確認前後端契約。");
+  }
+  return { challengeId: value.challengeId, options: value.options };
+}
+
+export async function getMe(signal?: AbortSignal): Promise<Me> {
+  return parseMe(await request("/me", { signal }));
+}
+
+export async function getPasskeys(signal?: AbortSignal): Promise<Passkey[]> {
+  return parsePasskeys(await request("/me/passkeys", { signal }));
+}
+
+export async function revokePasskey(
+  id: paths["/api/v1/me/passkeys/{id}/revoke"]["post"]["parameters"]["path"]["id"],
+): Promise<void> {
+  parseOk(await post(`/me/passkeys/${encodeURIComponent(id)}/revoke`));
+}
+
+export async function getSessions(signal?: AbortSignal): Promise<AccountSession[]> {
+  return parseSessions(await request("/me/sessions", { signal }));
+}
+
+export async function revokeSession(
+  id: paths["/api/v1/me/sessions/{id}/revoke"]["post"]["parameters"]["path"]["id"],
+): Promise<void> {
+  parseOk(await post(`/me/sessions/${encodeURIComponent(id)}/revoke`));
+}
+
+export async function revokeAllSessions(): Promise<void> {
+  parseOk(await post("/me/sessions/revoke-all"));
+}
+
+export async function startEmailLogin(identity: string): Promise<void> {
+  parseOk(await post("/auth/email/start", { identity }));
+}
+
+export async function verifyEmailLogin(identity: string, code: string): Promise<Me> {
+  return parseMe(await post("/auth/email/verify", { identity, code }));
+}
+
+export async function logout(): Promise<void> {
+  parseOk(await post("/auth/logout"));
+}
+
+export async function getPasskeyLoginOptions(): Promise<{ challengeId: string; options: unknown }> {
+  return parsePasskeyOptions(await post("/auth/passkey/options"));
+}
+
+export async function verifyPasskeyLogin(
+  challengeId: string,
+  credential: PublicKeyCredentialJSON,
+): Promise<Me> {
+  return parseMe(await post("/auth/passkey/verify", { challengeId, credential }));
+}
+
+export async function getPasskeyRegistrationOptions(): Promise<{
+  challengeId: string;
+  options: unknown;
+}> {
+  return parsePasskeyOptions(await post("/me/passkeys/options"));
+}
+
+export async function verifyPasskeyRegistration(
+  challengeId: string,
+  credential: PublicKeyCredentialJSON,
+): Promise<void> {
+  parseOk(await post("/me/passkeys/verify", { challengeId, credential }));
+}
+
+export async function getApps(signal?: AbortSignal): Promise<DirectoryApp[]> {
+  return parseApps(await request("/apps", { signal }));
+}
+
+export async function getUsers(
+  query = "",
+  before?: string,
+  signal?: AbortSignal,
+): Promise<UserPage> {
+  const search = new URLSearchParams();
+  if (query) search.set("query", query);
+  if (before) search.set("before", before);
+  return parseUserPage(await request(`/admin/users?${search}`, { signal }));
+}
+
+export async function getAdminApps(signal?: AbortSignal): Promise<AdminApp[]> {
+  return parseAdminApps(await request("/admin/apps", { signal }));
+}
+
+export async function createApplication(input: CreateApplicationInput): Promise<DirectoryApp> {
+  return parseApps([await post("/admin/apps", input)])[0];
+}
+
+export async function enableApplication(id: EnableApplicationId): Promise<void> {
+  parseOk(await post(`/admin/apps/${encodeURIComponent(id)}/enable`));
+}
+
+export async function createUser(input: components["schemas"]["CreateUser"]): Promise<AdminUser> {
+  return parseUsers([await post("/admin/users", input)])[0];
+}
+
+export async function updateUser(id: UpdateUserId, input: UpdateUserInput): Promise<AdminUser> {
+  return parseUsers([
+    await request(`/admin/users/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+      body: JSON.stringify(input),
+    }),
+  ])[0];
+}
+
+export async function getAudit(before: AuditCursor, signal?: AbortSignal): Promise<AuditEvent[]> {
+  return parseAudit(
+    await request(before ? `/admin/audit?before=${encodeURIComponent(before)}` : "/admin/audit", {
+      signal,
+    }),
+  );
+}
+
+export async function getSyncJobs(signal?: AbortSignal): Promise<SyncJob[]> {
+  return parseSyncJobs(await request("/admin/sync-jobs", { signal }));
+}

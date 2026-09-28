@@ -1,0 +1,50 @@
+# Portal dashboard
+
+Private React, TypeScript, Tailwind, and Vite SPA. It only calls the portal API through same-origin `/api/v1` requests. It has no database, provider credentials, or infrastructure write access.
+
+## Local development
+
+Dependencies are declared in this directory. This change intentionally includes no lockfile and did not alter the workspace root. Once dependencies are available, run `bun run dev`, `bun run build`, `bun run lint`, `bun run format:check`, and `bun run test` from this directory.
+
+Vite proxies `/api` to `http://127.0.0.1:3001` during development. Configure the API's `PUBLIC_ORIGIN` as `http://127.0.0.1:5174` when using this proxy so POST origin checks match the browser origin. Production needs an equivalent same-origin `/api/v1` reverse proxy and SPA route fallback.
+
+## Current API contract
+
+The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bun run openapi` at the portal root. Dashboard response parsers validate the JSON boundary against those generated TypeScript shapes; the dashboard does not import backend runtime code.
+
+| Route                                  | Request                                                        | Response used here                            |
+| -------------------------------------- | -------------------------------------------------------------- | --------------------------------------------- |
+| `GET /api/v1/me`                       | session cookie                                                 | `User`                                        |
+| `POST /api/v1/auth/email/start`        | `{ identity }`                                                 | `{ ok: true }`                                |
+| `POST /api/v1/auth/email/verify`       | `{ identity, code }`, eight-digit code                         | `User`, plus session cookie                   |
+| `POST /api/v1/auth/logout`             | session cookie                                                 | `{ ok: true }`                                |
+| `GET /api/v1/apps`                     | session cookie                                                 | `Application[]`                               |
+| `GET /api/v1/admin/users`              | valid admin session                                            | `User[]`                                      |
+| `POST /api/v1/admin/users`             | `{ username, email, displayName, roles }`; valid admin session | `User`                                        |
+| `PATCH /api/v1/admin/users/{id}`       | generated `UpdateUser` body; valid admin session               | updated `User`                                |
+| `POST /api/v1/auth/passkey/options`    | none                                                           | `{ challengeId, options }`                    |
+| `POST /api/v1/auth/passkey/verify`     | `{ challengeId, credential }`                                  | `User`, plus session cookie                   |
+| `POST /api/v1/me/passkeys/options`     | recent session                                                 | `{ challengeId, options }`                    |
+| `POST /api/v1/me/passkeys/verify`      | `{ challengeId, credential }`                                  | `{ ok: true }`                                |
+| `GET /api/v1/me/passkeys`              | valid session                                                  | `Passkey[]` metadata                          |
+| `POST /api/v1/me/passkeys/{id}/revoke` | valid session, owned Passkey ID                                | `{ ok: true }`                                |
+| `GET /api/v1/admin/apps`               | valid admin session                                            | `AdminApplication[]`                          |
+| `POST /api/v1/admin/apps`              | generated `CreateApplication` body; valid admin session        | `Application` (new draft, initially disabled) |
+| `POST /api/v1/admin/apps/{id}/enable`  | generated path `id`; valid admin session                       | `{ ok: true }`                                |
+| `GET /api/v1/admin/audit`              | valid admin session                                            | `AuditEvent[]`                                |
+
+稽核 API 可帶 `before=<event UUID>` 取得較舊一頁；每次最多 51 筆，畫面顯示 50 筆並以額外一筆判斷有無下一頁。排序以時間與事件 ID 決定，管理員可返回上一頁或刷新至最新紀錄。
+
+`User` contains `id`, `username`, `email`, `displayName`, `status` (`PENDING`, `ACTIVE`, `DISABLED`), and `roles`. `Application` contains `id`, `slug`, `name`, `description`, `category`, `type` (`BOOKMARK`, `OIDC`, `SAML`, `FORWARD_AUTH`), and `url`. Responses are checked at the browser trust boundary, including application URL schemes.
+
+`AdminApplication` extends `Application` with `enabled`, `listed`, and nullable `oidcClientId`. `AuditEvent` contains `id`, nullable `actorId`, `action`, `targetType`, nullable `targetId`, `outcome`, and `createdAt`. The browser handles Passkey ceremonies with native WebAuthn JSON methods; the API still verifies challenges and credentials.
+
+User updates send only changed `status` (`ACTIVE` or `DISABLED`) and/or `roles` (`member`, `admin`) from the generated OpenAPI contract. The UI requires a separate impact confirmation and never retries a failed PATCH automatically. The API decides whether email is verified and whether removing/disabling an admin would leave no active admin. A successful update revokes the target user's sessions, including the current admin's own session when self-edited. Unknown future roles are not silently overwritten by this form.
+
+The admin application form uses `src/api/schema.gen.ts` OpenAPI request types and sends only the fields accepted by the current endpoint. Creation does not auto-enable. Enabling is a separate confirmed request, and the list is refetched after either write. BOOKMARK controls portal directory visibility only, not access to the target site. The API checks configured OIDC clients, SAML SP/issuer, or ForwardAuth gateway settings before enabling those types; a successful response does not prove an end-to-end login or route test. Management requires a valid session and admin role; the dashboard never silently retries a write.
+
+`GET /api/v1/admin/sync-jobs` is requested by its screen but is not implemented in the current API core. Its local response shape is provisional; a 404 is shown as “not connected.” Account changes, application editing/disabling, infrastructure, and service status have no connected UI yet; their screens show that fact without sample operational data. Passkey 撤銷只停止該憑證未來登入；現有 session 需在「有效登入」另外撤銷，裝置上的憑證也可能仍顯示。
+
+Server-side session, role, CSRF/origin, and resource authorization remain the API's responsibility. The frontend role check only controls navigation visibility.
+
+After login, the dashboard shows a “Continue SSO” link only for a validated OIDC interaction (`VITE_OIDC_ISSUER_ORIGIN`), signed SAML request (`VITE_SAML_ISSUER_ORIGIN`), or same-origin gateway authorization continuation. It never redirects automatically or accepts arbitrary destinations. Set the issuer origins to the actual trusted origins for deployment.

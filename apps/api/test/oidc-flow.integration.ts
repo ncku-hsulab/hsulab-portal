@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
+import { importJWK, jwtVerify } from "jose";
+import { readConfig } from "../src/config.ts";
+import { createDb } from "../src/db.ts";
+import { createOidcServer } from "../src/oidc.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/security.ts";
+
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432")
+  throw new Error("This integration check runs only against the local container");
+databaseUrl.pathname = "/portal_oidc_flow_test";
+const issuer = "http://127.0.0.1:33002";
+const redirect = "http://127.0.0.1:5173/auth/callback";
+const clientSecret = randomBytes(32).toString("hex");
+const clientAuth = `Basic ${Buffer.from(`flow-client:${clientSecret}`).toString("base64")}`;
+const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const key = { ...privateKey.export({ format: "jwk" }), kid: "local-flow-key" };
+const config = readConfig({
+  ...process.env,
+  DATABASE_URL: databaseUrl.href,
+  OIDC_ISSUER: issuer,
+  OIDC_PORT: "33002",
+  OIDC_STORAGE_KEY: randomBytes(32).toString("base64"),
+  OIDC_COOKIE_KEYS: JSON.stringify([
+    randomBytes(32).toString("hex"),
+    randomBytes(32).toString("hex"),
+  ]),
+  OIDC_JWKS_JSON: JSON.stringify({ keys: [key] }),
+  OIDC_CLIENTS_JSON: JSON.stringify([
+    {
+      client_id: "flow-client",
+      redirect_uris: [redirect],
+      token_endpoint_auth_method: "client_secret_basic",
+      client_secret: clientSecret,
+      id_token_signed_response_alg: "ES256",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    },
+  ]),
+});
+const db = createDb(databaseUrl.href);
+if ((await db.user.count()) !== 0) throw new Error("OIDC flow database must be empty");
+const role = await db.role.create({ data: { key: "admin", label: "Administrator" } });
+const user = await db.user.create({
+  data: {
+    username: "flow-user",
+    email: "flow@hsulab.test",
+    displayName: "OIDC Flow",
+    status: "ACTIVE",
+    emailVerifiedAt: new Date(),
+    roles: { create: { roleId: role.id } },
+  },
+});
+await db.application.create({
+  data: {
+    slug: "flow-app",
+    name: "Flow app",
+    category: "Test",
+    type: "OIDC",
+    url: redirect,
+    oidcClientId: "flow-client",
+    enabled: true,
+    roles: { create: { roleId: role.id } },
+  },
+});
+const centralToken = sessionToken();
+await db.session.create({
+  data: {
+    userId: user.id,
+    tokenHash: sessionDigest(centralToken),
+    authMethod: "PASSKEY",
+    expiresAt: new Date(Date.now() + 600_000),
+  },
+});
+const server = createOidcServer(config, db);
+await new Promise<void>((resolve) => server.listen(33002, "127.0.0.1", resolve));
+const cookies = new Map([[sessionCookieName(config.PUBLIC_ORIGIN), centralToken]]);
+
+async function request(target: string, options: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(options.headers);
+  headers.set("Cookie", [...cookies].map(([name, value]) => `${name}=${value}`).join("; "));
+  const response = await fetch(target, { ...options, headers, redirect: "manual" });
+  for (const entry of response.headers.getSetCookie()) {
+    const pair = entry.split(";")[0] ?? "";
+    const index = pair.indexOf("=");
+    if (index < 0) continue;
+    const name = pair.slice(0, index);
+    if (/Max-Age=0/i.test(entry)) cookies.delete(name);
+    else cookies.set(name, pair.slice(index + 1));
+  }
+  return response;
+}
+
+try {
+  const discovery = await request(`${issuer}/.well-known/openid-configuration`);
+  assert.equal(discovery.status, 200);
+  const metadata = (await discovery.json()) as Record<string, string>;
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const authorize = new URL(metadata.authorization_endpoint ?? "");
+  for (const [name, value] of Object.entries({
+    client_id: "flow-client",
+    redirect_uri: redirect,
+    response_type: "code",
+    scope: "openid email",
+    state: "local-flow-state",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+  }))
+    authorize.searchParams.set(name, value);
+  let current = authorize.href;
+  let code: string | null = null;
+  for (let step = 0; step < 12; step++) {
+    const response = await request(current);
+    if ([302, 303].includes(response.status)) {
+      const next = new URL(response.headers.get("location") ?? "", current).href;
+      if (next.startsWith(redirect)) {
+        code = new URL(next).searchParams.get("code");
+        break;
+      }
+      current = next;
+      continue;
+    }
+    // First-party apps with a valid central session and app role complete without a page.
+    assert.ok(
+      !(response.status === 200 && current.includes("/interaction/")),
+      "interaction must not render a confirmation page",
+    );
+    throw new Error(
+      `Authorization step ${step}: ${response.status} ${(await response.text()).slice(-300)}`,
+    );
+  }
+  assert.ok(code, "authorization code was not issued");
+  const tokenResponse = await request(metadata.token_endpoint ?? "", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: clientAuth },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirect,
+      code_verifier: verifier,
+    }),
+  });
+  const tokens = (await tokenResponse.json()) as Record<string, string>;
+  assert.equal(tokenResponse.status, 200, JSON.stringify(tokens));
+  assert.ok(tokens.id_token && tokens.access_token && tokens.refresh_token);
+  const refresh = () =>
+    request(metadata.token_endpoint ?? "", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: clientAuth },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token!,
+      }),
+    });
+  const userInfo = (token: string) =>
+    request(metadata.userinfo_endpoint ?? "", { headers: { Authorization: `Bearer ${token}` } });
+  const { d: _privatePart, ...publicJwk } = key;
+  const verified = await jwtVerify(tokens.id_token, await importJWK(publicJwk, "ES256"), {
+    issuer,
+    audience: "flow-client",
+    algorithms: ["ES256"],
+  });
+  assert.equal(verified.payload.sub, user.id);
+  const profile = await request(metadata.userinfo_endpoint ?? "", {
+    headers: { Authorization: `Bearer ${tokens.access_token}` },
+  });
+  assert.equal(profile.status, 200);
+  assert.equal(((await profile.json()) as { sub: string }).sub, user.id);
+  const renewed = await refresh();
+  const renewedTokens = (await renewed.json()) as Record<string, string>;
+  assert.equal(renewed.status, 200, JSON.stringify(renewedTokens));
+  assert.ok(renewedTokens.access_token, "refresh issues a new access token");
+  assert.equal((await userInfo(renewedTokens.access_token!)).status, 200);
+
+  await db.user.update({ where: { id: user.id }, data: { status: "DISABLED" } });
+  assert.equal(
+    (await userInfo(tokens.access_token)).status,
+    401,
+    "disabled accounts lose UserInfo",
+  );
+  assert.equal((await refresh()).status, 400, "disabled accounts cannot refresh");
+  await db.user.update({ where: { id: user.id }, data: { status: "ACTIVE" } });
+  await db.userRole.deleteMany({ where: { userId: user.id } });
+  assert.equal((await userInfo(tokens.access_token)).status, 401, "removed roles lose UserInfo");
+  assert.equal((await refresh()).status, 400, "removed roles cannot refresh");
+  await db.userRole.create({ data: { userId: user.id, roleId: role.id } });
+  await db.application.update({ where: { slug: "flow-app" }, data: { enabled: false } });
+  assert.equal((await userInfo(tokens.access_token)).status, 401, "disabled apps lose UserInfo");
+  await db.application.update({ where: { slug: "flow-app" }, data: { enabled: true } });
+  assert.equal((await userInfo(tokens.access_token)).status, 200, "restored access works again");
+
+  await db.session.updateMany({
+    where: { tokenHash: sessionDigest(centralToken) },
+    data: { revokedAt: new Date() },
+  });
+  assert.equal(
+    (await userInfo(tokens.access_token)).status,
+    401,
+    "central logout revokes issued access tokens",
+  );
+  assert.equal((await refresh()).status, 400, "central logout stops refresh");
+  authorize.searchParams.set("state", "after-central-logout");
+  let next = authorize.href;
+  let returnedToLogin = false;
+  for (let step = 0; step < 8; step++) {
+    const response = await request(next);
+    if (![302, 303].includes(response.status)) break;
+    next = new URL(response.headers.get("location") ?? "", next).href;
+    assert.ok(!next.startsWith(redirect), "revoked central sessions must not issue new codes");
+    if (next.startsWith(`${config.PUBLIC_ORIGIN}/login`)) {
+      returnedToLogin = true;
+      break;
+    }
+  }
+  assert.ok(returnedToLogin, "revoked central sessions must return to login");
+  process.stdout.write(
+    "OIDC code + PKCE, ID token, UserInfo and refresh verified; central logout, account, role and app revocation deny UserInfo and refresh.\n",
+  );
+} finally {
+  await new Promise<void>((resolve, reject) =>
+    server.close((error) => (error ? reject(error) : resolve())),
+  );
+  await db.$disconnect();
+}

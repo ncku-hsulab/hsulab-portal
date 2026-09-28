@@ -1,0 +1,115 @@
+import type { Db } from "./db.ts";
+
+type RegisteredCredential = {
+  id: string;
+  publicKey: Uint8Array;
+  counter: number;
+  transports: string[];
+  deviceType: string;
+  backedUp: boolean;
+};
+
+export async function finalizePasskeyRegistration(
+  db: Db,
+  input: {
+    challengeId: string;
+    sessionId: string;
+    userId: string;
+    credential: RegisteredCredential;
+  },
+): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const now = new Date();
+    const session = await tx.session.count({
+      where: {
+        id: input.sessionId,
+        userId: input.userId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        user: { status: "ACTIVE" },
+      },
+    });
+    if (!session) return false;
+    const consumed = await tx.passkeyChallenge.updateMany({
+      where: {
+        id: input.challengeId,
+        userId: input.userId,
+        purpose: "REGISTER",
+        consumedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { consumedAt: now },
+    });
+    if (consumed.count !== 1) return false;
+    await tx.passkeyCredential.create({
+      data: {
+        userId: input.userId,
+        credentialId: input.credential.id,
+        publicKey: Buffer.from(input.credential.publicKey),
+        counter: input.credential.counter,
+        transports: input.credential.transports,
+        deviceType: input.credential.deviceType,
+        backedUp: input.credential.backedUp,
+      },
+    });
+    return true;
+  });
+}
+
+export async function finalizePasskeyLogin(
+  db: Db,
+  input: {
+    challengeId: string;
+    credentialId: string;
+    userId: string;
+    oldCounter: number;
+    newCounter: number;
+    tokenHash: string;
+    expiresAt: Date;
+  },
+): Promise<boolean> {
+  const stale = new Error("stale_passkey_credential");
+  try {
+    return await db.$transaction(async (tx) => {
+      const now = new Date();
+      const active = await tx.user.count({ where: { id: input.userId, status: "ACTIVE" } });
+      if (!active) return false;
+      const consumed = await tx.passkeyChallenge.updateMany({
+        where: {
+          id: input.challengeId,
+          purpose: "AUTHENTICATE",
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { consumedAt: now },
+      });
+      if (consumed.count !== 1) return false;
+      const credential = await tx.passkeyCredential.updateMany({
+        where: { id: input.credentialId, userId: input.userId, counter: input.oldCounter },
+        data: { counter: input.newCounter, lastUsedAt: now },
+      });
+      if (credential.count !== 1) throw stale;
+      await tx.session.create({
+        data: {
+          userId: input.userId,
+          tokenHash: input.tokenHash,
+          authMethod: "PASSKEY",
+          expiresAt: input.expiresAt,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: input.userId,
+          action: "auth.passkey",
+          targetType: "user",
+          targetId: input.userId,
+          outcome: "success",
+        },
+      });
+      return true;
+    });
+  } catch (error) {
+    if (error === stale) return false;
+    throw error;
+  }
+}

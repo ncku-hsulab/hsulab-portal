@@ -1,0 +1,187 @@
+// Generated OpenAPI types define the contract; these parsers validate untrusted JSON at runtime.
+import type { components } from "./schema.gen";
+
+export type Me = components["schemas"]["User"];
+export type Passkey = components["schemas"]["Passkey"];
+export type AccountSession = components["schemas"]["Session"];
+export type DirectoryApp = components["schemas"]["Application"];
+export type AdminApp = components["schemas"]["AdminApplication"];
+export type AdminUser = components["schemas"]["User"];
+export type UserPage = components["schemas"]["UserPage"];
+export type AuditEvent = components["schemas"]["AuditEvent"];
+
+export interface SyncJob {
+  id: string;
+  provider: string;
+  target: string;
+  status: "queued" | "running" | "verifying" | "succeeded" | "failed" | "conflict";
+  updatedAt: string;
+  summary?: string;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("API 回應格式不符。請確認前後端契約。");
+  }
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw new Error("API 回應格式不符。請確認前後端契約。");
+  return value;
+}
+
+function choice<T extends string>(value: unknown, options: readonly T[]): T {
+  if (typeof value !== "string" || !options.some((option) => option === value)) {
+    throw new Error("API 回應格式不符。請確認前後端契約。");
+  }
+  return value as T;
+}
+
+function strings(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new Error("API 回應格式不符。請確認前後端契約。");
+  return value.map(text);
+}
+
+function items<T>(value: unknown, parse: (item: unknown) => T): T[] {
+  if (!Array.isArray(value)) throw new Error("API 回應格式不符。請確認前後端契約。");
+  return value.map(parse);
+}
+
+export function parseMe(value: unknown): Me {
+  const data = record(value);
+  return {
+    id: text(data.id),
+    username: text(data.username),
+    displayName: text(data.displayName),
+    email: text(data.email),
+    status: choice(data.status, ["PENDING", "ACTIVE", "DISABLED"]),
+    roles: strings(data.roles),
+  };
+}
+
+export function parsePasskeys(value: unknown): Passkey[] {
+  return items(value, (item) => {
+    const data = record(item);
+    if (typeof data.backedUp !== "boolean") {
+      throw new Error("API 回應格式不符。請確認前後端契約。");
+    }
+    return {
+      id: text(data.id),
+      deviceType: text(data.deviceType),
+      backedUp: data.backedUp,
+      createdAt: text(data.createdAt),
+      lastUsedAt: data.lastUsedAt === null ? null : text(data.lastUsedAt),
+    };
+  });
+}
+
+export function parseSessions(value: unknown): AccountSession[] {
+  return items(value, (item) => {
+    const data = record(item);
+    if (typeof data.current !== "boolean") {
+      throw new Error("API 回應格式不符。請確認前後端契約。");
+    }
+    return {
+      id: text(data.id),
+      authMethod: choice(data.authMethod, ["EMAIL", "PASSKEY", "GITHUB", "DISCORD"]),
+      createdAt: text(data.createdAt),
+      expiresAt: text(data.expiresAt),
+      current: data.current,
+    };
+  });
+}
+
+export function parseApps(value: unknown): DirectoryApp[] {
+  return items(value, (item) => {
+    const data = record(item);
+    const url = text(data.url);
+    try {
+      if (!["http:", "https:"].includes(new URL(url).protocol)) throw new Error("unsafe");
+    } catch {
+      throw new Error("應用網址不安全或格式不符。");
+    }
+    return {
+      id: text(data.id),
+      slug: text(data.slug),
+      name: text(data.name),
+      description: text(data.description),
+      category: text(data.category),
+      url,
+      type: choice(data.type, ["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]),
+    };
+  });
+}
+
+export function parseAdminApps(value: unknown): AdminApp[] {
+  const apps = parseApps(value);
+  return apps.map((app, index) => {
+    const data = record((value as unknown[])[index]);
+    if (typeof data.enabled !== "boolean" || typeof data.listed !== "boolean") {
+      throw new Error("API 回應格式不符。請確認前後端契約。");
+    }
+    if (data.oidcClientId !== null && typeof data.oidcClientId !== "string") {
+      throw new Error("API 回應格式不符。請確認前後端契約。");
+    }
+    return { ...app, enabled: data.enabled, listed: data.listed, oidcClientId: data.oidcClientId };
+  });
+}
+
+export function parseUsers(value: unknown): AdminUser[] {
+  return items(value, (item) => {
+    const data = record(item);
+    return {
+      id: text(data.id),
+      username: text(data.username),
+      displayName: text(data.displayName),
+      email: text(data.email),
+      roles: strings(data.roles),
+      status: choice(data.status, ["PENDING", "ACTIVE", "DISABLED"]),
+    };
+  });
+}
+
+export function parseUserPage(value: unknown): UserPage {
+  const data = record(value);
+  return {
+    items: parseUsers(data.items),
+    nextCursor: data.nextCursor === null ? null : text(data.nextCursor),
+  };
+}
+
+export function parseAudit(value: unknown): AuditEvent[] {
+  return items(value, (item) => {
+    const data = record(item);
+    return {
+      id: text(data.id),
+      actorId: data.actorId === null ? null : text(data.actorId),
+      actorName: data.actorName === null ? null : text(data.actorName),
+      action: text(data.action),
+      targetType: text(data.targetType),
+      targetId: data.targetId === null ? null : text(data.targetId),
+      outcome: text(data.outcome),
+      createdAt: text(data.createdAt),
+    };
+  });
+}
+
+export function parseSyncJobs(value: unknown): SyncJob[] {
+  return items(value, (item) => {
+    const data = record(item);
+    return {
+      id: text(data.id),
+      provider: text(data.provider),
+      target: text(data.target),
+      status: choice(data.status, [
+        "queued",
+        "running",
+        "verifying",
+        "succeeded",
+        "failed",
+        "conflict",
+      ]),
+      updatedAt: text(data.updatedAt),
+      summary: data.summary === undefined ? undefined : text(data.summary),
+    };
+  });
+}

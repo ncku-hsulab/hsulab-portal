@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import { readConfig } from "../src/config.ts";
+import { createDb } from "../src/db.ts";
+import { finalizePasskeyLogin, finalizePasskeyRegistration } from "../src/passkey-flow.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/security.ts";
+
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432")
+  throw new Error("This integration check runs only against the local container");
+databaseUrl.pathname = "/portal_email_flow_test";
+const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
+const db = createDb(databaseUrl.href);
+const authChallengeIds: string[] = [];
+let otherUserId: string | undefined;
+const suffix = randomUUID().slice(0, 8);
+const user = await db.user.create({
+  data: {
+    username: `passkey-flow-${suffix}`,
+    email: `passkey-flow-${suffix}@hsulab.test`,
+    displayName: "Passkey Flow Test",
+    status: "ACTIVE",
+    emailVerifiedAt: new Date(),
+  },
+});
+
+try {
+  const rawSessionToken = sessionToken();
+  const session = await db.session.create({
+    data: {
+      userId: user.id,
+      tokenHash: sessionDigest(rawSessionToken),
+      authMethod: "EMAIL",
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  const registration = await db.passkeyChallenge.create({
+    data: {
+      userId: user.id,
+      purpose: "REGISTER",
+      challenge: randomUUID(),
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  const credential = {
+    id: `passkey-flow-${suffix}`,
+    publicKey: new Uint8Array([1, 2, 3]),
+    counter: 0,
+    transports: ["internal"],
+    deviceType: "singleDevice",
+    backedUp: false,
+  };
+  const register = () =>
+    finalizePasskeyRegistration(db, {
+      challengeId: registration.id,
+      sessionId: session.id,
+      userId: user.id,
+      credential,
+    });
+
+  await db.$executeRaw`ALTER TABLE "PasskeyCredential" ADD CONSTRAINT passkey_flow_test_failure CHECK ("credentialId" NOT LIKE 'passkey-flow-%')`;
+  try {
+    await assert.rejects(register(), "credential write failure must roll back challenge use");
+    assert.equal(
+      (await db.passkeyChallenge.findUniqueOrThrow({ where: { id: registration.id } })).consumedAt,
+      null,
+    );
+  } finally {
+    await db.$executeRaw`ALTER TABLE "PasskeyCredential" DROP CONSTRAINT IF EXISTS passkey_flow_test_failure`;
+  }
+  assert.equal(await register(), true);
+  assert.equal(await register(), false, "registration challenge is one-use");
+  const saved = await db.passkeyCredential.findUniqueOrThrow({
+    where: { credentialId: credential.id },
+  });
+  const otherUser = await db.user.create({
+    data: {
+      username: `passkey-other-${suffix}`,
+      email: `passkey-other-${suffix}@hsulab.test`,
+      displayName: "Other Passkey Test",
+      status: "ACTIVE",
+      emailVerifiedAt: new Date(),
+    },
+  });
+  otherUserId = otherUser.id;
+  const otherCredential = await db.passkeyCredential.create({
+    data: {
+      userId: otherUser.id,
+      credentialId: `other-${suffix}`,
+      publicKey: credential.publicKey,
+      counter: 0,
+      transports: credential.transports,
+      deviceType: credential.deviceType,
+      backedUp: credential.backedUp,
+    },
+  });
+  const app = createApp({ db, config, mailer: { async sendCode() {} } });
+  const list = await app.request("/api/v1/me/passkeys", {
+    headers: { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${rawSessionToken}` },
+  });
+  assert.equal(list.status, 200);
+  assert.equal(list.headers.get("cache-control"), "private, no-store");
+  const listed: unknown = await list.json();
+  assert.deepEqual(listed, [
+    {
+      id: saved.id,
+      deviceType: saved.deviceType,
+      backedUp: saved.backedUp,
+      createdAt: saved.createdAt.toISOString(),
+      lastUsedAt: null,
+    },
+  ]);
+  assert.equal((await app.request("/api/v1/me/passkeys")).status, 401);
+
+  const login = await db.passkeyChallenge.create({
+    data: {
+      purpose: "AUTHENTICATE",
+      challenge: randomUUID(),
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  authChallengeIds.push(login.id);
+  const tokenHash = sessionDigest(sessionToken());
+  const signIn = (challengeId: string, oldCounter = 0) =>
+    finalizePasskeyLogin(db, {
+      challengeId,
+      credentialId: saved.id,
+      userId: user.id,
+      oldCounter,
+      newCounter: 1,
+      tokenHash,
+      expiresAt: new Date(Date.now() + 600_000),
+    });
+
+  await db.$executeRaw`ALTER TABLE "Session" ADD CONSTRAINT passkey_flow_test_failure CHECK ("authMethod" <> 'PASSKEY')`;
+  try {
+    await assert.rejects(signIn(login.id), "session failure must roll back challenge and counter");
+    assert.equal(
+      (await db.passkeyChallenge.findUniqueOrThrow({ where: { id: login.id } })).consumedAt,
+      null,
+    );
+    assert.equal(
+      (await db.passkeyCredential.findUniqueOrThrow({ where: { id: saved.id } })).counter,
+      0,
+    );
+  } finally {
+    await db.$executeRaw`ALTER TABLE "Session" DROP CONSTRAINT IF EXISTS passkey_flow_test_failure`;
+  }
+  assert.equal(await signIn(login.id), true);
+  assert.equal(await signIn(login.id), false, "authentication challenge is one-use");
+  assert.equal(await db.session.count({ where: { userId: user.id, authMethod: "PASSKEY" } }), 1);
+
+  const stale = await db.passkeyChallenge.create({
+    data: {
+      purpose: "AUTHENTICATE",
+      challenge: randomUUID(),
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  authChallengeIds.push(stale.id);
+  assert.equal(await signIn(stale.id), false, "stale authenticator counter must not sign in");
+  assert.equal(
+    (await db.passkeyChallenge.findUniqueOrThrow({ where: { id: stale.id } })).consumedAt,
+    null,
+  );
+
+  const recent = await db.passkeyChallenge.count({
+    where: { purpose: "AUTHENTICATE", createdAt: { gt: new Date(Date.now() - 60_000) } },
+  });
+  assert.ok(recent < 999, "isolated test database must have room below the minute limit");
+  const fillerIds = Array.from({ length: 999 - recent }, () => randomUUID());
+  authChallengeIds.push(...fillerIds);
+  await db.passkeyChallenge.createMany({
+    data: fillerIds.map((id) => ({
+      id,
+      purpose: "AUTHENTICATE",
+      challenge: id,
+      expiresAt: new Date(Date.now() + 120_000),
+    })),
+  });
+  const options = () =>
+    app.request("/api/v1/auth/passkey/options", {
+      method: "POST",
+      headers: { origin: config.PUBLIC_ORIGIN },
+    });
+  const responses = await Promise.all(Array.from({ length: 8 }, () => options()));
+  for (const response of responses.filter((item) => item.status === 200)) {
+    const body: unknown = await response.json();
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "challengeId" in body &&
+      typeof body.challengeId === "string"
+    )
+      authChallengeIds.push(body.challengeId);
+  }
+  assert.equal(responses.filter((response) => response.status === 200).length, 1);
+  assert.equal(responses.filter((response) => response.status === 429).length, 7);
+  assert.equal(
+    await db.passkeyChallenge.count({
+      where: { purpose: "AUTHENTICATE", createdAt: { gt: new Date(Date.now() - 60_000) } },
+    }),
+    1000,
+  );
+  const revokePath = (id: string) => `/api/v1/me/passkeys/${id}/revoke`;
+  const revoke = (id: string, origin = config.PUBLIC_ORIGIN) =>
+    app.request(revokePath(id), {
+      method: "POST",
+      headers: {
+        cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${rawSessionToken}`,
+        origin,
+      },
+    });
+  assert.equal((await revoke(saved.id, "https://untrusted.example")).status, 403);
+  assert.equal(
+    (
+      await app.request(revokePath(saved.id), {
+        method: "POST",
+        headers: { origin: config.PUBLIC_ORIGIN },
+      })
+    ).status,
+    401,
+  );
+  assert.equal((await revoke(otherCredential.id)).status, 404);
+  assert.equal((await revoke(saved.id)).status, 200);
+  assert.equal((await revoke(saved.id)).status, 404);
+  assert.equal(await db.passkeyCredential.count({ where: { id: saved.id } }), 0);
+  assert.equal(await db.passkeyCredential.count({ where: { id: otherCredential.id } }), 1);
+  assert.equal(
+    await db.auditEvent.count({
+      where: { actorId: user.id, action: "passkey.revoke", targetId: saved.id },
+    }),
+    1,
+  );
+  assert.equal(
+    (
+      await app.request("/api/v1/me/passkeys", {
+        headers: { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${rawSessionToken}` },
+      })
+    ).status,
+    200,
+    "credential removal must not silently revoke existing sessions",
+  );
+  process.stdout.write(
+    "Passkey rollback, replay, counter, issue limit, and owned revocation verified.\n",
+  );
+} finally {
+  await db.passkeyChallenge.deleteMany({ where: { id: { in: authChallengeIds } } });
+  await db.auditEvent.deleteMany({ where: { actorId: user.id } });
+  if (otherUserId) await db.user.delete({ where: { id: otherUserId } });
+  await db.user.delete({ where: { id: user.id } });
+  await db.$disconnect();
+}

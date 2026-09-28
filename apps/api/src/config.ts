@@ -1,0 +1,40 @@
+import { z } from "zod";
+
+const envSchema = z.object({
+  DATABASE_URL: z.string().url(),
+  PUBLIC_ORIGIN: z.string().url(),
+  OTP_SECRET: z.string().min(32),
+  SMTP_URL: z.string().url().optional(),
+  MAIL_FROM: z.email().optional(),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  OIDC_ISSUER: z.string().url().optional(),
+  OIDC_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
+  WEBSITE_DIRECTORY_CLIENT_ID: z.string().min(1).default("lab-website"),
+  OIDC_STORAGE_KEY: z.string().optional(),
+  OIDC_COOKIE_KEYS: z.string().optional(),
+  OIDC_JWKS_JSON: z.string().optional(),
+  OIDC_CLIENTS_JSON: z.string().optional(),
+  SAML_ISSUER: z.string().url().optional(),
+  SAML_PORT: z.coerce.number().int().min(1).max(65535).default(3003),
+  SAML_PRIVATE_KEY_PEM: z.string().optional(),
+  SAML_SIGNING_CERT_PEM: z.string().optional(),
+  SAML_SP_JSON: z.string().optional(),
+  FORWARD_AUTH_SECRET: z.string().min(32).optional(),
+  GATEWAY_TOKEN_KEY: z.string().optional(),
+});
+
+export type Config = z.infer<typeof envSchema>;
+
+export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
+  const config = envSchema.parse(source);
+  const publicUrl = new URL(config.PUBLIC_ORIGIN);
+  if (config.PUBLIC_ORIGIN !== publicUrl.origin)
+    throw new Error("PUBLIC_ORIGIN must be an origin without a path");
+  if (publicUrl.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(publicUrl.hostname))
+    throw new Error("PUBLIC_ORIGIN requires HTTPS");
+  for (const issuer of [config.OIDC_ISSUER, config.SAML_ISSUER]) {
+    if (issuer && new URL(issuer).hostname !== publicUrl.hostname)
+      throw new Error("SSO issuer and dashboard must use the same host for host-only sessions");
+  }
+  return config;
+}
