@@ -22,10 +22,6 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px
 .mark::after{content:"";position:absolute;right:4px;bottom:4px;width:6px;height:6px;border-radius:50%;background:#cdf04f}
 .brand b{font-size:15px;letter-spacing:.08em}
 .brand .sub{font-size:12px;color:#676c63}
-.icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;margin-bottom:18px}
-.icon svg{width:22px;height:22px}
-.icon.warn{background:#f7ecd6;color:#97600f}
-.icon.go{background:#e8eee1;color:#1d3528}
 h1{margin:0 0 6px;font-size:22px;line-height:1.35;font-weight:650;letter-spacing:-.01em}
 p{margin:0;color:#676c63}
 .actions{display:grid;gap:10px;margin-top:26px}
@@ -36,8 +32,6 @@ p{margin:0;color:#676c63}
 :focus-visible{outline:2px solid #4b7a5c;outline-offset:3px}
 form{margin:0}`;
 
-const warnIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`;
-const keyIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>`;
 const arrow = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
 
 function frame(title: string, body: string): string {
@@ -51,7 +45,7 @@ function frame(title: string, body: string): string {
 export function statusPage(title: string, message: string, portalOrigin: string): string {
   return frame(
     title,
-    `<div class="icon warn">${warnIcon}</div><h1>${title}</h1><p>${message}</p><div class="actions"><a class="primary" href="${escapeHtml(portalOrigin)}/">回到單一入口 ${arrow}</a></div>`,
+    `<h1>${title}</h1><p>${message}</p><div class="actions"><a class="primary" href="${escapeHtml(portalOrigin)}/">回到單一入口 ${arrow}</a></div>`,
   );
 }
 
@@ -71,6 +65,6 @@ export function continuePage(options: {
     .join("");
   return frame(
     `繼續前往 ${name}`,
-    `<div class="icon go">${keyIcon}</div><h1>繼續前往 ${name}</h1><p>${options.note ?? "以 HsuLab 帳號登入此應用。"}</p><form method="post" action="${escapeHtml(options.action)}">${fields}<div class="actions"><button class="primary" type="submit">繼續前往 ${name} ${arrow}</button></div></form>`,
+    `<h1>繼續前往 ${name}</h1><p>${options.note ?? "以 HsuLab 帳號登入此應用。"}</p><form method="post" action="${escapeHtml(options.action)}">${fields}<div class="actions"><button class="primary" type="submit">繼續前往 ${name} ${arrow}</button></div></form>`,
   );
 }

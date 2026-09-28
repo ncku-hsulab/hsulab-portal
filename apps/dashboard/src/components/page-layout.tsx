@@ -1,4 +1,4 @@
-import { CircleAlert, Plug, RefreshCw } from "lucide-react";
+import { CircleAlert, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,7 +36,7 @@ export function PageHeader({
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-card shadow-soft", className)}>
+    <section className={cn("rounded-2xl border border-border bg-card ", className)}>
       {children}
     </section>
   );
@@ -112,14 +112,9 @@ export function DataState({
 /** A capability the API does not offer yet; says so instead of faking it. */
 export function NotConnected({ title, description }: { title: string; description: string }) {
   return (
-    <div className="flex items-start gap-4 rounded-2xl border border-dashed border-border bg-card/60 p-5">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-        <Plug className="size-[18px]" aria-hidden />
-      </span>
-      <div className="min-w-0">
-        <p className="font-medium">{title}</p>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p>
-      </div>
+    <div className="rounded-xl border border-dashed border-border px-4 py-3.5">
+      <p className="text-sm font-medium">{title}</p>
+      <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">{description}</p>
     </div>
   );
 }

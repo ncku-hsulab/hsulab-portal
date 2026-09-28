@@ -33,12 +33,7 @@ export function SyncPage() {
   const [resource, reload] = useResource(getSyncJobs);
   return (
     <>
-      <PageHeader
-        eyebrow="管理"
-        title="同步中心"
-        description="顯示本地同步工作狀態。"
-        actions={<RefreshButton onClick={reload} />}
-      />
+      <PageHeader title="同步中心" actions={<RefreshButton onClick={reload} />} />
       {resource.status === "error" && resource.httpStatus === 404 ? (
         <NotConnected
           title="同步工作 API 尚未接入"
@@ -60,7 +55,7 @@ export function SyncPage() {
         <ul className="grid gap-2">
           {resource.value.map((job, index) => (
             <CardItem key={job.id} index={index}>
-              <article className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <article className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                 <div className="min-w-0">
                   <p className="font-mono text-[11px] tracking-wider text-muted-foreground uppercase">
                     {job.provider}

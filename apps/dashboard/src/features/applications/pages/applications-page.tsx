@@ -98,9 +98,7 @@ export function ApplicationsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="管理"
         title="應用目錄"
-        description="建立與啟用入口中的應用。"
         actions={
           <>
             <RefreshButton onClick={reload} />
@@ -119,7 +117,7 @@ export function ApplicationsPage() {
           </>
         }
       />
-      <div className="mb-6 flex gap-3 rounded-2xl border border-border bg-card p-4 text-sm leading-6 shadow-soft">
+      <div className="mb-6 flex gap-3 rounded-2xl border border-border bg-card p-4 text-sm leading-6">
         <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div>
           <p>
@@ -157,7 +155,7 @@ export function ApplicationsPage() {
         <ul className="grid gap-3 md:grid-cols-2">
           {apps.map((app, index) => (
             <CardItem key={app.id} index={index}>
-              <article className="flex h-full flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft">
+              <article className="flex h-full flex-col gap-4 rounded-2xl border border-border bg-card p-5">
                 <div className="flex items-start gap-3.5">
                   <span
                     aria-hidden

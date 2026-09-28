@@ -153,9 +153,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
   return (
     <>
       <PageHeader
-        eyebrow="管理"
         title="帳號與角色"
-        description="建立與維護中央帳號及平台角色。"
         actions={
           <Button
             className="rounded-full"
@@ -235,7 +233,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
                   setEditingId(user.id);
                   setFeedback(null);
                 }}
-                className="group flex w-full items-center gap-4 rounded-2xl border border-border bg-card p-4 text-left shadow-soft transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-primary/25 hover:shadow-float disabled:opacity-60 motion-reduce:hover:translate-y-0"
+                className="group flex w-full items-center gap-4 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/20 disabled:opacity-60"
               >
                 <InitialAvatar name={user.displayName} />
                 <span className="min-w-0 flex-1">

@@ -103,7 +103,7 @@ export function FilterTabs<T extends string>({
           aria-haspopup="dialog"
           aria-label={filtered ? "搜尋與篩選（已套用）" : "搜尋與篩選"}
           onClick={onSearch}
-          className="relative grid size-10 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground shadow-soft transition-transform active:scale-95 lg:hidden"
+          className="relative grid size-10 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground transition-transform active:scale-95 lg:hidden"
         >
           <Search className="size-[18px]" aria-hidden />
           {filtered && (
@@ -115,20 +115,7 @@ export function FilterTabs<T extends string>({
   );
 }
 
-/** Staggered, reduced-motion aware entry for list cards. */
-export function CardItem({ index, children }: { index: number; children: ReactNode }) {
-  const reduced = useReducedMotion();
-  return (
-    <motion.li
-      initial={reduced ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 8) * 0.035, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      className="min-w-0"
-    >
-      {children}
-    </motion.li>
-  );
+/** A list item wrapper for card grids. */
+export function CardItem({ children }: { index?: number; children: ReactNode }) {
+  return <li className="min-w-0">{children}</li>;
 }
-
-export const cardClass =
-  "group relative flex h-full w-full flex-col gap-2.5 rounded-2xl border border-border bg-card p-4 text-left shadow-soft transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-float focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.99] disabled:cursor-wait sm:p-5";

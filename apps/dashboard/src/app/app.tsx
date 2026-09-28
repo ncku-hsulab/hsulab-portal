@@ -43,7 +43,7 @@ function continuation(): string | null {
 function Screen({ route, me, onLogout }: { route: RoutePath; me: Me; onLogout: () => void }) {
   if (route.startsWith("/admin/") && !me.roles.includes("admin"))
     return (
-      <div className="flex flex-col items-center rounded-2xl border border-border bg-card px-6 py-14 text-center shadow-soft">
+      <div className="flex flex-col items-center rounded-2xl border border-border bg-card px-6 py-14 text-center">
         <span className="mb-3 grid size-11 place-items-center rounded-full bg-warning-soft text-warning">
           <ShieldAlert className="size-5" aria-hidden />
         </span>
@@ -71,7 +71,7 @@ function Screen({ route, me, onLogout }: { route: RoutePath; me: Me; onLogout: (
     case "/admin/audit":
       return <AuditPage />;
     default:
-      return <AppsPage me={me} />;
+      return <AppsPage />;
   }
 }
 
@@ -174,7 +174,7 @@ export function App() {
   else if (session.status === "error")
     screen = (
       <CenteredScreen>
-        <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
+        <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 text-center">
           <BrandMark className="mx-auto size-11 rounded-xl text-base" />
           <h1 className="mt-5 text-xl font-semibold">暫時無法開啟入口</h1>
           <p role="alert" className="mt-2 text-sm leading-6 text-muted-foreground">

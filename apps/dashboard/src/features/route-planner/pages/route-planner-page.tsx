@@ -131,12 +131,7 @@ export function RoutePlannerPage() {
 
   return (
     <>
-      <PageHeader
-        eyebrow="管理"
-        title="反向代理路由草稿"
-        description="僅限本機草稿，不會發布路由。"
-        actions={<RefreshButton onClick={reload} />}
-      />
+      <PageHeader title="反向代理路由草稿" actions={<RefreshButton onClick={reload} />} />
       <div
         role="note"
         className="mb-6 flex gap-3 rounded-2xl border border-warning/25 bg-warning-soft/70 p-4 text-sm leading-6 text-foreground"
@@ -336,7 +331,7 @@ export function RoutePlannerPage() {
                     <CardItem key={draft.id} index={index}>
                       <article
                         className={cn(
-                          "rounded-2xl border bg-card p-4 shadow-soft",
+                          "rounded-2xl border bg-card p-4 ",
                           selected?.id === draft.id ? "border-primary/40" : "border-border",
                         )}
                       >

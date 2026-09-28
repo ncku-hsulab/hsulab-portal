@@ -1,7 +1,6 @@
 import { LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
 import { getApps } from "@/api/client";
-import type { Me } from "@/api/contract";
 import { CardItem, FilterTabs } from "@/components/filter-tabs";
 import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
@@ -10,12 +9,8 @@ import { AppCard } from "../components/app-card";
 
 const all = "全部";
 
-function greeting(hour: number) {
-  return hour < 5 ? "夜深了" : hour < 11 ? "早安" : hour < 18 ? "午安" : "晚安";
-}
-
 /** The signed-in person's apps, grouped by category, with search. */
-export function AppsPage({ me }: { me: Me }) {
+export function AppsPage() {
   const [resource, reload] = useResource(getApps);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(all);
@@ -34,12 +29,7 @@ export function AppsPage({ me }: { me: Me }) {
 
   return (
     <>
-      <PageHeader
-        eyebrow={`${greeting(new Date().getHours())}，${me.displayName}`}
-        title="我的應用"
-        description="用同一個帳號登入實驗室的服務。"
-        actions={<RefreshButton onClick={reload} />}
-      />
+      <PageHeader title="我的應用" actions={<RefreshButton onClick={reload} />} />
       {resource.status !== "ready" ? (
         <DataState
           status={resource.status}

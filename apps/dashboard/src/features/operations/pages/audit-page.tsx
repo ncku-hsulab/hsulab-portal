@@ -29,12 +29,7 @@ export function AuditPage() {
   const hasMore = resource.status === "ready" && resource.value.length > 50;
   return (
     <>
-      <PageHeader
-        eyebrow="管理"
-        title="稽核紀錄"
-        description="帳號、應用與登入相關操作的紀錄。"
-        actions={<RefreshButton onClick={refresh} />}
-      />
+      <PageHeader title="稽核紀錄" actions={<RefreshButton onClick={refresh} />} />
       {resource.status === "error" && resource.httpStatus === 404 ? (
         <NotConnected
           title="稽核 API 尚未接入"

@@ -1,4 +1,4 @@
-import { Fingerprint, KeyRound, Laptop, Loader2, LogOut, Mail, Plus } from "lucide-react";
+import { Loader2, LogOut, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -11,7 +11,7 @@ import {
 import type { AccountSession } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CardItem } from "@/components/filter-tabs";
-import { Card, DataState, NotConnected, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, NotConnected, Notice, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
@@ -88,32 +88,30 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
 
   return (
     <>
-      <PageHeader title="帳號安全" description="管理登入方式，以及目前仍有效的登入。" />
+      <PageHeader title="帳號安全" />
 
-      <Card className="relative overflow-hidden p-6 sm:p-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground">
-              <Fingerprint className="size-6" aria-hidden />
-            </span>
-            <div>
-              <h2 className="text-lg font-semibold">註冊 Passkey</h2>
-              <p className="mt-1 max-w-xl text-sm leading-6 text-pretty text-muted-foreground">
-                使用裝置解鎖或安全金鑰建立新的登入方式。伺服器要求近期登入；註冊完成後才可使用
-                Passkey 登入。
-              </p>
-            </div>
-          </div>
-          <Button
-            onClick={() => void addPasskey()}
-            disabled={registering}
-            className="shrink-0 rounded-full"
-          >
-            {registering ? <Loader2 className="animate-spin" /> : <Plus />}
-            {registering ? "註冊中…" : "註冊 Passkey"}
-          </Button>
+      <section
+        aria-labelledby="passkey-heading"
+        className="flex flex-wrap items-center justify-between gap-3"
+      >
+        <div>
+          <h2 id="passkey-heading" className="text-sm font-semibold">
+            Passkey
+          </h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
+            以裝置解鎖或安全金鑰登入。註冊需要近期登入。
+          </p>
         </div>
-      </Card>
+        <Button
+          variant="outline"
+          onClick={() => void addPasskey()}
+          disabled={registering}
+          className="rounded-full"
+        >
+          {registering ? <Loader2 className="animate-spin" /> : <Plus />}
+          {registering ? "註冊中…" : "註冊 Passkey"}
+        </Button>
+      </section>
 
       {error && (
         <Notice tone="error" className="mt-4">
@@ -121,10 +119,7 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
         </Notice>
       )}
 
-      <section className="mt-8" aria-labelledby="registered-passkeys">
-        <h2 id="registered-passkeys" className="mb-3 text-sm font-semibold">
-          已註冊的 Passkey
-        </h2>
+      <section className="mt-4" aria-label="已註冊的 Passkey">
         {passkeys.status !== "ready" ? (
           <DataState
             status={passkeys.status}
@@ -133,17 +128,14 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
             rows={1}
           />
         ) : passkeys.value.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border bg-card/60 p-5 text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed border-border px-4 py-3.5 text-sm text-muted-foreground">
             目前尚未註冊 Passkey。
           </p>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="divide-y divide-border rounded-xl border border-border bg-card">
             {passkeys.value.map((passkey, index) => (
               <CardItem key={passkey.id} index={index}>
-                <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft">
-                  <span className="grid size-10 place-items-center rounded-full bg-accent text-accent-foreground">
-                    <KeyRound className="size-[18px]" aria-hidden />
-                  </span>
+                <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
                       {passkey.deviceType === "multiDevice" ? "可同步 Passkey" : "裝置 Passkey"}
@@ -196,24 +188,15 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
             rows={2}
           />
         ) : sessions.value.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border bg-card/60 p-5 text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed border-border px-4 py-3.5 text-sm text-muted-foreground">
             目前沒有有效的登入紀錄。
           </p>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="divide-y divide-border rounded-xl border border-border bg-card">
             {sessions.value.map((session, index) => {
-              const Icon =
-                session.authMethod === "PASSKEY"
-                  ? Fingerprint
-                  : session.authMethod === "EMAIL"
-                    ? Mail
-                    : Laptop;
               return (
                 <CardItem key={session.id} index={index}>
-                  <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft">
-                    <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
-                      <Icon className="size-[18px]" aria-hidden />
-                    </span>
+                  <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 font-medium">
                         {authMethodLabels[session.authMethod]}
