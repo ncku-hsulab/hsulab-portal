@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from "motion/react";
 import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ export function OtpInput({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
+  const reduced = useReducedMotion();
   const active = Math.min(value.length, length - 1);
   return (
     <div className="relative">
@@ -54,11 +56,24 @@ export function OtpInput({
                 digit ? "border-foreground/25" : "border-input",
                 current && "border-ring ring-3 ring-ring/20",
                 invalid && "border-destructive/50",
-                digit && "scale-100",
                 index === 3 && "mr-1 sm:mr-2",
               )}
             >
-              {digit ?? (current ? <span className="h-6 w-px animate-pulse bg-foreground" /> : "")}
+              {digit ? (
+                // Keyed by position and digit, so each new digit pops in once.
+                <motion.span
+                  key={`${index}-${digit}`}
+                  initial={reduced ? false : { scale: 0.4, opacity: 0, y: 6 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  transition={{ type: "spring", stiffness: 600, damping: 22 }}
+                >
+                  {digit}
+                </motion.span>
+              ) : current ? (
+                <span className="h-6 w-px animate-pulse bg-foreground" />
+              ) : (
+                ""
+              )}
             </span>
           );
         })}
