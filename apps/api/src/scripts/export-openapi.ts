@@ -1,9 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 import openapiTS, { astToString } from "openapi-typescript";
 import type { OpenAPI3 } from "openapi-typescript";
-import { createApp } from "./app.ts";
-import { readConfig } from "./config.ts";
-import { createDb } from "./db.ts";
+import { createApp } from "../app.ts";
+import { readConfig } from "../lib/config.ts";
+import { createDb } from "../lib/db.ts";
 
 const config = readConfig({
   DATABASE_URL: "postgresql://localhost:5432/portal_schema",
@@ -22,8 +22,8 @@ if (!document || typeof document !== "object" || !("openapi" in document))
   throw new Error("Invalid OpenAPI document");
 const definitions = astToString(await openapiTS(document as OpenAPI3));
 const outputs = [
-  [new URL("../openapi.json", import.meta.url), `${JSON.stringify(document, null, 2)}\n`],
-  [new URL("../../dashboard/src/api/schema.gen.ts", import.meta.url), definitions],
+  [new URL("../../openapi.json", import.meta.url), `${JSON.stringify(document, null, 2)}\n`],
+  [new URL("../../../dashboard/src/api/schema.gen.ts", import.meta.url), definitions],
 ] as const;
 if (process.argv.includes("--check")) {
   for (const [path, expected] of outputs) {

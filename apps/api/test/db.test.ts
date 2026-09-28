@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isTransactionWriteConflict } from "../src/db.ts";
+import { isTransactionWriteConflict } from "../src/lib/db.ts";
 import { Prisma } from "../src/generated/prisma/client.ts";
 
 test("serializable write conflicts are recognized from Prisma and the PostgreSQL adapter", () => {

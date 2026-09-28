@@ -1,10 +1,10 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { readConfig } from "./config.ts";
-import { createDb } from "./db.ts";
-import { createMailer } from "./mail.ts";
-import { createOidcServer } from "./oidc.ts";
-import { createSamlServer } from "./saml.ts";
+import { readConfig } from "./lib/config.ts";
+import { createDb } from "./lib/db.ts";
+import { createMailer } from "./lib/mail.ts";
+import { createOidcServer } from "./idp/oidc.ts";
+import { createSamlServer } from "./idp/saml.ts";
 
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);

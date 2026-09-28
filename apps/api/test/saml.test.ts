@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import * as saml from "samlify";
-import { readConfig } from "../src/config.ts";
-import { createDb } from "../src/db.ts";
-import { createSamlServer } from "../src/saml.ts";
-import { sessionDigest } from "../src/security.ts";
-import type { Db } from "../src/db.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { createSamlServer } from "../src/idp/saml.ts";
+import { sessionDigest } from "../src/lib/security.ts";
+import type { Db } from "../src/lib/db.ts";
 
 test("SAML IdP exposes metadata only for a pinned, signed-request SP", async () => {
   const directory = mkdtempSync(join(tmpdir(), "hsulab-saml-test-"));

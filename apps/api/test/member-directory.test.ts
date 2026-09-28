@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test, { type TestContext } from "node:test";
 import type Provider from "oidc-provider";
-import type { Db } from "../src/db.ts";
+import type { Db } from "../src/lib/db.ts";
 import type { Prisma } from "../src/generated/prisma/client.ts";
-import { serveMemberDirectory } from "../src/member-directory.ts";
+import { serveMemberDirectory } from "../src/idp/member-directory.ts";
 
 // Run: mise exec -- node --test apps/api/test/member-directory.test.ts
 // Typed boundary stubs only: no credentials, real provider storage, or database I/O.

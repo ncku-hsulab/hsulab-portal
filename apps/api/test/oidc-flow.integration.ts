@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { importJWK, jwtVerify } from "jose";
-import { readConfig } from "../src/config.ts";
-import { createDb } from "../src/db.ts";
-import { createOidcServer } from "../src/oidc.ts";
-import { sessionCookieName, sessionDigest, sessionToken } from "../src/security.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { createOidcServer } from "../src/idp/oidc.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")

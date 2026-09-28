@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { Adapter, AdapterPayload } from "oidc-provider";
-import type { Db } from "./db.ts";
+import type { Db } from "../lib/db.ts";
 
 function seal(key: Buffer, aad: string, value: AdapterPayload): Buffer {
   const iv = randomBytes(12);

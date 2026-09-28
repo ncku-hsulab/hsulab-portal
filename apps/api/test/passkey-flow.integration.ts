@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
-import { readConfig } from "../src/config.ts";
-import { createDb } from "../src/db.ts";
-import { finalizePasskeyLogin, finalizePasskeyRegistration } from "../src/passkey-flow.ts";
-import { sessionCookieName, sessionDigest, sessionToken } from "../src/security.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import {
+  finalizePasskeyLogin,
+  finalizePasskeyRegistration,
+} from "../src/features/auth/passkey-flow.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")

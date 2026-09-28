@@ -15,7 +15,7 @@ mise exec -- bun install --frozen-lockfile
 docker compose --env-file .env.local up -d
 mise exec -- bun run db:generate
 mise exec -- bunx prisma migrate deploy
-mise exec -- node --env-file=.env.local apps/api/src/bootstrap.ts local-admin admin@hsulab.test 'Local Admin'
+mise exec -- node --env-file=.env.local apps/api/src/scripts/bootstrap.ts local-admin admin@hsulab.test 'Local Admin'
 mise exec -- bun run dev:api
 ```
 

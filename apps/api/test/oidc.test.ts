@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import test from "node:test";
-import { readConfig } from "../src/config.ts";
-import { createDb } from "../src/db.ts";
-import { createOidcProvider } from "../src/oidc.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { createOidcProvider } from "../src/idp/oidc.ts";
 
 test("OIDC provider exposes discovery only with explicit persistent secrets and a pinned client", async () => {
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });

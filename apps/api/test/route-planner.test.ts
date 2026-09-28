@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { Db } from "../src/db.ts";
+import type { Db } from "../src/lib/db.ts";
 import {
   parsePlannerConfig,
   registerRoutePlanner,
   semanticPreview,
   validateDraft,
-} from "../src/route-planner.ts";
+} from "../src/features/route-planner/routes.ts";
 
 const origin = "http://127.0.0.1:5173";
 const source = {

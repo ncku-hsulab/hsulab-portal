@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApp } from "../src/app.ts";
-import { readConfig } from "../src/config.ts";
-import { createDb } from "../src/db.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
 
 const config = readConfig({
   DATABASE_URL: "postgresql://localhost:5432/portal_test",

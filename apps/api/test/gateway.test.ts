@@ -3,9 +3,9 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { SignJWT, jwtVerify } from "jose";
 import { createApp } from "../src/app.ts";
-import { readConfig } from "../src/config.ts";
-import type { Db } from "../src/db.ts";
-import { sessionDigest } from "../src/security.ts";
+import { readConfig } from "../src/lib/config.ts";
+import type { Db } from "../src/lib/db.ts";
+import { sessionDigest } from "../src/lib/security.ts";
 
 test("gateway exchanges a single-use code for an app-audience cookie", async () => {
   const userId = "00000000-0000-4000-8000-000000000001";

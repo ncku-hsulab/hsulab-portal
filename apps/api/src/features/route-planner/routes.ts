@@ -1,8 +1,8 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import { getCookie } from "hono/cookie";
-import type { Db } from "./db.ts";
-import { errorSchema } from "./contracts.ts";
-import { hasAdminRole, sessionCookieName } from "./security.ts";
+import type { Db } from "../../lib/db.ts";
+import { errorSchema } from "../../http/contracts.ts";
+import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
 
 const labelPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const suffixPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;

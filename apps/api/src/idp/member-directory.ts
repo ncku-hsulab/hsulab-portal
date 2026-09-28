@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type Provider from "oidc-provider";
-import type { Db } from "./db.ts";
+import type { Db } from "../lib/db.ts";
 import { z } from "zod";
 
 const querySchema = z

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { createDb } from "./db.ts";
-import { normalizedIdentity } from "./security.ts";
+import { createDb } from "../lib/db.ts";
+import { normalizedIdentity } from "../lib/security.ts";
 
 const args = z
   .tuple([z.string().min(1), z.email(), z.string().min(1)])

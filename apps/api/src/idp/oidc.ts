@@ -9,12 +9,12 @@ import type {
   JWKS,
 } from "oidc-provider";
 import { z } from "zod";
-import type { Config } from "./config.ts";
-import type { Db } from "./db.ts";
+import type { Config } from "../lib/config.ts";
+import type { Db } from "../lib/db.ts";
 import { oidcAdapter } from "./oidc-adapter.ts";
-import { sessionCookieName, sessionDigest } from "./security.ts";
+import { sessionCookieName, sessionDigest } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
-import { escapeHtml, statusPage } from "./idp-pages.ts";
+import { escapeHtml, statusPage } from "./pages.ts";
 
 const clientSchema = z
   .array(

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readConfig } from "../src/config.ts";
+import { readConfig } from "../src/lib/config.ts";
 import {
   codeDigest,
   equalHex,
@@ -11,7 +11,7 @@ import {
   removesActiveAdmin,
   sessionDigest,
   sessionToken,
-} from "../src/security.ts";
+} from "../src/lib/security.ts";
 
 test("email code digest is challenge-bound and uses constant-time comparison", () => {
   const key = "01234567890123456789012345678901";
