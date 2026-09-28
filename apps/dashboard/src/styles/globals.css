@@ -1,0 +1,137 @@
+/* Portal stylesheet: the same tokens as the website workspace, so both admin surfaces
+   read as one product. System fonts only: the sign-in portal makes no third-party requests. */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Design tokens: warm paper neutrals, deep moss primary, lime used only as a marker. */
+:root {
+  --radius: 0.625rem;
+  --background: #f6f5f0;
+  --foreground: #191c18;
+  --card: #ffffff;
+  --card-foreground: #191c18;
+  --popover: #ffffff;
+  --popover-foreground: #191c18;
+  --primary: #213c2e;
+  --primary-foreground: #f6f5f0;
+  --secondary: #ebeae3;
+  --secondary-foreground: #232821;
+  --muted: #efeee8;
+  --muted-foreground: #676c63;
+  --accent: #e8eee1;
+  --accent-foreground: #1d3528;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --success: #2e7048;
+  --success-soft: #e3efe4;
+  --warning: #97600f;
+  --warning-soft: #f7ecd6;
+  --border: #e3e1d9;
+  --input: #d9d7ce;
+  --ring: #4b7a5c;
+  /* Links must read as links against near-black body text. */
+  --link: #1d7a4c;
+  --marker: #cdf04f;
+  --sidebar: #efeee7;
+  --sidebar-foreground: #2c3129;
+  --sidebar-accent: #e4e3db;
+  --sidebar-border: #e1dfd6;
+  --shadow-soft: 0 1px 2px rgb(25 28 24 / 0.05), 0 1px 1px rgb(25 28 24 / 0.03);
+  --shadow-float: 0 12px 32px -12px rgb(25 28 24 / 0.22), 0 2px 6px rgb(25 28 24 / 0.06);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@theme inline {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", system-ui,
+    sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-marker: var(--marker);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-float: var(--shadow-float);
+  --ease-out: var(--ease-out);
+}
+
+/* Horizontal tab/filter rails scroll by touch or wheel without a visible bar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-synthesis: none;
+    min-width: 320px;
+  }
+  ::selection {
+    background: var(--marker);
+    color: var(--foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}

@@ -14,6 +14,7 @@ import type { Db } from "./db.ts";
 import { oidcAdapter } from "./oidc-adapter.ts";
 import { sessionCookieName, sessionDigest } from "./security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
+import { escapeHtml, statusPage } from "./idp-pages.ts";
 
 const clientSchema = z
   .array(
@@ -161,7 +162,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       );
-      ctx.body = page(
+      ctx.body = statusPage(
         "登入無法完成",
         "登入要求無效或已過期，請返回原應用重新開始。",
         config.PUBLIC_ORIGIN,
@@ -243,19 +244,6 @@ function readSessionCookie(req: IncomingMessage, name: string): string | undefin
   return undefined;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-/** Minimal self-contained status page for the IdP origin (no scripts, no external assets). */
-function page(title: string, message: string, portalOrigin: string): string {
-  return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · HsuLab</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:clamp(20px,4vw,56px);background:#0b0d0b radial-gradient(60vmax 42vmax at 80% 38%,#d1fa5514,transparent 60%);color:#ecebe5;font:15px/1.8 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",system-ui,sans-serif}header,footer{font:500 12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;color:#9aa093}header{display:flex;justify-content:space-between}header b{color:#ecebe5;font:800 18px/1 "Arial Narrow",system-ui,sans-serif;letter-spacing:.08em}main{align-self:center;max-width:40rem}.code{margin:0;color:#ecebe5;font:900 clamp(96px,18vw,220px)/.85 "Arial Narrow","Helvetica Neue",system-ui,sans-serif;letter-spacing:-.03em}.code i{font-style:normal;color:#d1fa55}h1{margin:28px 0 10px;font-size:clamp(24px,3vw,38px);line-height:1.25}p{margin:0;color:#b9beb2}a{display:inline-flex;gap:12px;align-items:center;margin-top:30px;min-height:48px;padding:0 22px;border-radius:999px;background:#d1fa55;color:#0b0d0b;font-weight:600;text-decoration:none}a:focus-visible{outline:3px solid #a2e235;outline-offset:4px}</style><header><b>HSULAB</b><span>SSO / STATUS</span></header><main><p class="code" aria-hidden="true">SSO<i>.</i></p><h1>${title}</h1><p>${message}</p><a href="${escapeHtml(portalOrigin)}/">回到單一入口 <span aria-hidden="true">↗</span></a></main><footer>HsuLab Identity</footer></html>`;
-}
-
 function respond(res: ServerResponse, status: number, html: string): void {
   res.writeHead(status, {
     "content-type": "text/html; charset=utf-8",
@@ -281,7 +269,11 @@ export function createOidcServer(config: Config, db: Db) {
       return serveMemberDirectory(req, res, provider, db, config.WEBSITE_DIRECTORY_CLIENT_ID);
     if (!/^\/interaction\/[A-Za-z0-9_-]+$/.test(path)) return callback(req, res);
     if (req.method !== "GET" && req.method !== "POST")
-      return respond(res, 405, page("無法完成登入", "不支援的請求方式。", config.PUBLIC_ORIGIN));
+      return respond(
+        res,
+        405,
+        statusPage("無法完成登入", "不支援的請求方式。", config.PUBLIC_ORIGIN),
+      );
     try {
       const details = await provider.interactionDetails(req, res);
       const clientId = details.params.client_id;
@@ -289,7 +281,7 @@ export function createOidcServer(config: Config, db: Db) {
         return respond(
           res,
           400,
-          page("無法完成登入", "登入要求無效，請返回原應用重新開始。", config.PUBLIC_ORIGIN),
+          statusPage("無法完成登入", "登入要求無效，請返回原應用重新開始。", config.PUBLIC_ORIGIN),
         );
       const app = await db.application.findUnique({
         where: { oidcClientId: clientId },
@@ -299,7 +291,11 @@ export function createOidcServer(config: Config, db: Db) {
         return respond(
           res,
           403,
-          page("應用暫停使用", "這個應用目前未開放單一登入，請聯絡管理員。", config.PUBLIC_ORIGIN),
+          statusPage(
+            "應用暫停使用",
+            "這個應用目前未開放單一登入，請聯絡管理員。",
+            config.PUBLIC_ORIGIN,
+          ),
         );
       const token = readSessionCookie(req, sessionCookieName(config.PUBLIC_ORIGIN));
       const session = token
@@ -326,7 +322,7 @@ export function createOidcServer(config: Config, db: Db) {
         return respond(
           res,
           403,
-          page(
+          statusPage(
             "無法前往此應用",
             `你的帳號沒有 ${escapeHtml(app.name)} 的使用權限。請聯絡管理員，或回到單一入口選擇其他應用。`,
             config.PUBLIC_ORIGIN,
@@ -339,7 +335,7 @@ export function createOidcServer(config: Config, db: Db) {
         return respond(
           res,
           403,
-          page("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN),
+          statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN),
         );
       const result: InteractionResults = {};
       if (details.prompt.name === "login")
@@ -353,7 +349,11 @@ export function createOidcServer(config: Config, db: Db) {
         return respond(
           res,
           400,
-          page("無法完成登入", "登入狀態已變更，請返回原應用重新登入。", config.PUBLIC_ORIGIN),
+          statusPage(
+            "無法完成登入",
+            "登入狀態已變更，請返回原應用重新登入。",
+            config.PUBLIC_ORIGIN,
+          ),
         );
       if (details.prompt.name === "login" || details.prompt.name === "consent") {
         const grant = details.grantId
@@ -363,7 +363,11 @@ export function createOidcServer(config: Config, db: Db) {
           return respond(
             res,
             400,
-            page("無法完成登入", "授權資料無效，請返回原應用重新登入。", config.PUBLIC_ORIGIN),
+            statusPage(
+              "無法完成登入",
+              "授權資料無效，請返回原應用重新登入。",
+              config.PUBLIC_ORIGIN,
+            ),
           );
         grant.addOIDCScope(
           typeof details.params.scope === "string" ? details.params.scope : "openid",
@@ -377,13 +381,17 @@ export function createOidcServer(config: Config, db: Db) {
       return respond(
         res,
         400,
-        page("無法完成登入", "不支援的登入步驟，請返回原應用重新開始。", config.PUBLIC_ORIGIN),
+        statusPage(
+          "無法完成登入",
+          "不支援的登入步驟，請返回原應用重新開始。",
+          config.PUBLIC_ORIGIN,
+        ),
       );
     } catch {
       return respond(
         res,
         400,
-        page(
+        statusPage(
           "登入連結已失效",
           "這個登入步驟已完成或已過期（例如重新整理、返回上一頁或停留太久）。請回到原本的應用重新登入；若已登入，直接重新開啟應用即可。",
           config.PUBLIC_ORIGIN,

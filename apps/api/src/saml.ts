@@ -8,6 +8,7 @@ import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
 import { sessionCookieName, sessionDigest } from "./security.ts";
 import { validateSamlXml } from "./saml-validator.ts";
+import { continuePage, statusPage } from "./idp-pages.ts";
 
 const spSchema = z
   .array(
@@ -22,15 +23,6 @@ const spSchema = z
 function required(value: string | undefined, name: string): string {
   if (!value) throw new Error(`${name} is required when SAML is enabled`);
   return value;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function page(res: ServerResponse, status: number, html: string, formOrigin = "'self'"): void {
@@ -80,6 +72,9 @@ function signedQuery(rawSearch: string): { query: Record<string, string>; octetS
 }
 
 export function createSamlServer(config: Config, db: Db) {
+  /** A sign-in error in the portal's page style, with the same HTTP status as before. */
+  const fail = (res: ServerResponse, status: number, message: string): void =>
+    page(res, status, statusPage("無法完成登入", message, config.PUBLIC_ORIGIN));
   const issuer = new URL(required(config.SAML_ISSUER, "SAML_ISSUER"));
   if (issuer.pathname !== "/" || issuer.search || issuer.hash)
     throw new Error("SAML issuer must be an origin without a path");
@@ -190,7 +185,7 @@ export function createSamlServer(config: Config, db: Db) {
       const metadataMatch = /^\/metadata\/([a-z][a-z0-9-]{2,63})$/.exec(url.pathname);
       if (req.method === "GET" && metadataMatch) {
         const item = providers.get(metadataMatch[1] ?? "");
-        if (!item) return page(res, 404, "Unknown SP");
+        if (!item) return fail(res, 404, "找不到這個應用的登入設定。");
         res.writeHead(200, {
           "content-type": "application/samlmetadata+xml; charset=utf-8",
           "cache-control": "public, max-age=300",
@@ -199,25 +194,26 @@ export function createSamlServer(config: Config, db: Db) {
         return res.end(item.idp.getMetadata());
       }
       const match = /^\/sso\/([a-z][a-z0-9-]{2,63})$/.exec(url.pathname);
-      if (!match) return page(res, 404, "Not found");
+      if (!match) return fail(res, 404, "找不到這個應用的登入設定。");
       const slug = match[1] ?? "";
       const item = providers.get(slug);
-      if (!item) return page(res, 404, "Unknown SP");
+      if (!item) return fail(res, 404, "找不到這個應用的登入設定。");
       const app = await db.application.findUnique({
         where: { slug },
         include: { roles: { include: { role: true } } },
       });
       if (!app || !app.enabled || app.type !== "SAML")
-        return page(res, 403, "Application unavailable");
+        return fail(res, 403, "這個應用目前未開放單一登入，請聯絡管理員。");
       let rawSearch: string;
       let requestId: string;
       let relayState: string | undefined;
       if (req.method === "GET") {
         const payload = url.searchParams.get("SAMLRequest");
-        if (!payload || url.search.length > 20_000) return page(res, 400, "Invalid request");
+        if (!payload || url.search.length > 20_000)
+          return fail(res, 400, "登入要求無效，請返回原應用重新開始。");
         relayState = url.searchParams.get("RelayState") ?? undefined;
         if (relayState && Buffer.byteLength(relayState) > 80)
-          return page(res, 400, "RelayState too long");
+          return fail(res, 400, "登入要求無效，請返回原應用重新開始。");
         rawSearch = url.search;
         const checked = await validateRequest(
           rawSearch,
@@ -232,7 +228,7 @@ export function createSamlServer(config: Config, db: Db) {
           existing &&
           (existing.requestHash !== requestHash || existing.spSlug !== slug || existing.consumedAt)
         )
-          return page(res, 400, "Replayed request");
+          return fail(res, 400, "這個登入要求已使用過，請返回原應用重新開始。");
         if (!existing)
           await db.samlRequest.create({
             data: {
@@ -245,14 +241,15 @@ export function createSamlServer(config: Config, db: Db) {
             },
           });
       } else if (req.method === "POST") {
-        if (req.headers.origin !== issuer.origin) return page(res, 403, "Invalid origin");
+        if (req.headers.origin !== issuer.origin)
+          return fail(res, 403, "請求來源不符，請返回原應用重新開始。");
         requestId = url.searchParams.get("requestId") ?? "";
         const row = await db.samlRequest.findUnique({ where: { requestId } });
         if (!row || row.spSlug !== slug || row.consumedAt || row.expiresAt <= new Date())
-          return page(res, 400, "Expired request");
+          return fail(res, 400, "登入要求已過期，請返回原應用重新開始。");
         rawSearch = row.requestQuery;
         relayState = row.relayState ?? undefined;
-      } else return page(res, 405, "Method not allowed");
+      } else return fail(res, 405, "不支援的請求方式。");
       const session = await authenticated(req);
       if (!session) {
         const returnTo = `${issuer.origin}${req.url ?? "/"}`;
@@ -264,12 +261,19 @@ export function createSamlServer(config: Config, db: Db) {
       }
       const roles = new Set(session.user.roles.map((role) => role.role.key));
       if (!app.roles.some((rule) => roles.has(rule.role.key)))
-        return page(res, 403, "Application access denied");
+        return fail(
+          res,
+          403,
+          "你的帳號沒有這個應用的使用權限。請聯絡管理員，或回到單一入口選擇其他應用。",
+        );
       if (req.method === "GET") {
         return page(
           res,
           200,
-          `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>HsuLab SSO</title><style>body{font:16px system-ui;max-width:36rem;margin:15vh auto;padding:2rem;background:#f7f8f3;color:#172016}button{padding:.8rem 1.5rem;border:0;border-radius:2rem;background:#ceef67;font:inherit}</style><h1>繼續前往 ${escapeHtml(app.name)}</h1><p>以 HsuLab 帳號登入此應用。</p><form method="post" action="/sso/${slug}?requestId=${encodeURIComponent(requestId)}"><button>繼續</button></form></html>`,
+          continuePage({
+            appName: app.name,
+            action: `/sso/${slug}?requestId=${encodeURIComponent(requestId)}`,
+          }),
         );
       }
       const checked = await validateRequest(
@@ -278,7 +282,8 @@ export function createSamlServer(config: Config, db: Db) {
         item.sp,
         `${issuer.origin}/sso/${slug}`,
       );
-      if (checked.requestId !== requestId) return page(res, 400, "Mismatched request");
+      if (checked.requestId !== requestId)
+        return fail(res, 400, "登入要求不一致，請返回原應用重新開始。");
       const response = await item.idp.createLoginResponse(
         item.sp,
         { extract: checked.parsed.extract },
@@ -290,9 +295,10 @@ export function createSamlServer(config: Config, db: Db) {
         where: { requestId, consumedAt: null, expiresAt: { gt: new Date() } },
         data: { consumedAt: new Date() },
       });
-      if (consumed.count !== 1) return page(res, 400, "Replayed request");
+      if (consumed.count !== 1)
+        return fail(res, 400, "這個登入要求已使用過，請返回原應用重新開始。");
       const acs = item.sp.entityMeta.getAssertionConsumerService("post");
-      if (typeof acs !== "string") return page(res, 500, "Invalid SP configuration");
+      if (typeof acs !== "string") return fail(res, 500, "這個應用的登入設定有誤，請聯絡管理員。");
       await db.auditEvent.create({
         data: {
           actorId: session.userId,
@@ -305,11 +311,19 @@ export function createSamlServer(config: Config, db: Db) {
       return page(
         res,
         200,
-        `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>繼續登入</title><form method="post" action="${escapeHtml(acs)}"><input type="hidden" name="SAMLResponse" value="${escapeHtml(response.context)}">${relayState ? `<input type="hidden" name="RelayState" value="${escapeHtml(relayState)}">` : ""}<button>繼續前往 ${escapeHtml(app.name)}</button></form></html>`,
+        continuePage({
+          appName: app.name,
+          action: acs,
+          hiddenFields: {
+            SAMLResponse: response.context,
+            ...(relayState ? { RelayState: relayState } : {}),
+          },
+          note: "登入已完成，按下按鈕把登入結果送回應用。",
+        }),
         new URL(acs).origin,
       );
     } catch {
-      return page(res, 400, "Invalid or expired SAML request");
+      return fail(res, 400, "登入要求無效或已過期，請返回原應用重新開始。");
     }
   });
 }

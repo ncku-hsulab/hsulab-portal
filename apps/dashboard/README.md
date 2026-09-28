@@ -4,7 +4,26 @@ Private React, TypeScript, Tailwind, and Vite SPA. It only calls the portal API 
 
 ## Local development
 
-Dependencies are declared in this directory. This change intentionally includes no lockfile and did not alter the workspace root. Once dependencies are available, run `bun run dev`, `bun run build`, `bun run lint`, `bun run format:check`, and `bun run test` from this directory.
+Dependencies are declared in this directory and locked in the workspace root `bun.lock`. From this directory run `bun run dev --port 5174`, `bun run build`, `bun run lint`, `bun run format:check`, `bun run typecheck` and `bun run test`.
+
+`.env.development` holds the local, non-secret issuer origins (`VITE_OIDC_ISSUER_ORIGIN`, `VITE_SAML_ISSUER_ORIGIN`) that a sign-in may continue to; Vite only reads it for the dev server. Production builds must set the real origins. After a sign-in started by an app, a successful login returns straight to that app's validated sign-in step; opening the portal while already signed in shows a "繼續前往應用" card instead.
+
+## Structure
+
+Same conventions as the website workspace (Tailwind CSS v4, shadcn/ui on Radix, Motion, Sonner):
+
+```
+src/
+  main.tsx            entry
+  app/                app.tsx (session, routing), routes.ts, components/ (shell, brand, SSO card)
+  components/         ui/ (shadcn), page layout, status badge, confirm dialog, filter tabs
+  hooks/ lib/         use-resource, use-media-query; cn, format-date, return-to
+  api/                API client and parsers; schema.gen.ts is generated (`bun run openapi` at the root)
+  styles/globals.css  design tokens shared with the website workspace
+  features/<name>/    pages/ and components/ (and lib/ where needed):
+                      auth (login), apps, account (account, security), users,
+                      applications, route-planner, operations (sync, audit, infra, status)
+```
 
 Vite proxies `/api` to `http://127.0.0.1:3001` during development. Configure the API's `PUBLIC_ORIGIN` as `http://127.0.0.1:5174` when using this proxy so POST origin checks match the browser origin. Production needs an equivalent same-origin `/api/v1` reverse proxy and SPA route fallback.
 
