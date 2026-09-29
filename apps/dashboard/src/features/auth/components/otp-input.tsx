@@ -60,12 +60,12 @@ export function OtpInput({
               )}
             >
               {digit ? (
-                // Keyed by position and digit, so each new digit pops in once.
+                // Keyed by position and digit, so each new digit fades in once.
                 <motion.span
                   key={`${index}-${digit}`}
-                  initial={reduced ? false : { scale: 0.4, opacity: 0, y: 6 }}
-                  animate={{ scale: 1, opacity: 1, y: 0 }}
-                  transition={{ type: "spring", stiffness: 600, damping: 22 }}
+                  initial={reduced ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.15 }}
                 >
                   {digit}
                 </motion.span>
