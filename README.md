@@ -55,6 +55,8 @@ OIDC 撤銷缺口已由隔離測試確認：撤銷中央 session 後，該次登
 
 Email code 的資料庫交易檢查可用 `node --env-file=.env.local apps/api/test/email-flow.integration.ts` 重跑；須先在本機 `127.0.0.1:55432` 建立 `portal_email_flow_test` database 並套用 migrations。測試會建立並清除專用帳號，驗證 session 寫入失敗時驗證碼仍可重試、成功後不能重放，以及並發寄送請求不會越過每帳號冷卻時間。
 
+GitHub／Discord：在「安全」頁連結後可用來登入；只以供應商的穩定 ID 對應，不依 email 合併，未連結的帳號不能登入也不會自動建立帳號。連結需近期登入（5 分鐘內），state 單次使用、10 分鐘到期、以 PKCE 與瀏覽器 cookie 綁定。啟用方式：在 GitHub（OAuth App）與 Discord（Developer Portal → OAuth2）各自建立應用，回呼網址設為 `http://localhost:5174/api/v1/auth/oauth/github/callback` 與 `…/discord/callback`（正式環境換成入口網域），再把 `GITHUB_CLIENT_ID`／`GITHUB_CLIENT_SECRET`、`DISCORD_CLIENT_ID`／`DISCORD_CLIENT_SECRET` 寫入 `.env.local` 並重啟 `dev:api`；未設定的供應商不顯示登入按鈕。GitHub 不要求任何 scope（只讀公開資料），Discord 只要求 `identify`。流程檢查：`node --env-file=.env.local apps/api/test/oauth-flow.integration.ts`（同一隔離測試資料庫，以假供應商驗證連結、登入、重放、偽造 state、重複連結、停用帳號與解除連結；不取代對真實 GitHub／Discord 的驗收）。
+
 Passkey 登入／註冊的交易檢查可用 `node --env-file=.env.local apps/api/test/passkey-flow.integration.ts` 在同一隔離測試資料庫重跑，涵蓋寫入失敗回滾、挑戰重放、認證器計數器衝突、並發發出 challenge 時的每分鐘上限，以及撤銷時的帳號隔離與稽核；測試會清理自己新增的 challenge。這不取代真實瀏覽器與認證器的 WebAuthn 互通驗收。
 
 管理員並行建立帳號／應用的唯一鍵與 409 回應可用 `node --env-file=.env.local apps/api/test/admin-create.integration.ts` 在同一隔離測試資料庫檢查；成功操作各留一筆稽核，私人 API 回應禁止快取。

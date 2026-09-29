@@ -1,0 +1,44 @@
+import type { ProviderKey } from "@/api/contract";
+import { providerLabel } from "@/components/provider-icons";
+
+/** What the portal reported after a GitHub / Discord round trip, taken once from the URL. */
+export type OAuthResult =
+  | { kind: "linked"; provider: ProviderKey }
+  | { kind: "signed-in" }
+  | { kind: "error"; message: string };
+
+const errorText = (code: string, name: string): string =>
+  ({
+    not_linked: `這個 ${name} 帳號還沒有連結到 HsuLab 帳號。請先用其他方式登入，再到「安全」頁連結。`,
+    denied: `已取消 ${name} 授權。`,
+    provider: `${name} 暫時無法完成驗證，請稍後再試。`,
+    state: "這次登入流程已過期或無效，請重新開始。",
+    session: "登入狀態已變更，請重新登入後再連結。",
+    identity_taken: `這個 ${name} 帳號已連結到另一個 HsuLab 帳號。`,
+    already_linked: `你已經連結過 ${name} 帳號。`,
+  })[code] ?? `${name} 驗證沒有完成，請再試一次。`;
+
+/**
+ * Reads and removes the result parameters, so a reload does not show the message again.
+ * `returnTo` stays: the app continuation still needs it.
+ */
+export function takeOAuthResult(): OAuthResult | null {
+  const url = new URL(window.location.href);
+  const provider = url.searchParams.get("provider") ?? url.searchParams.get("linked");
+  const name =
+    provider === "github" || provider === "discord" ? providerLabel[provider] : "外部帳號";
+  let result: OAuthResult | null = null;
+  const error = url.searchParams.get("oauth_error");
+  if (error) result = { kind: "error", message: errorText(error, name) };
+  else if (
+    url.searchParams.get("linked") === "github" ||
+    url.searchParams.get("linked") === "discord"
+  )
+    result = { kind: "linked", provider: url.searchParams.get("linked") as ProviderKey };
+  else if (url.searchParams.has("signed_in")) result = { kind: "signed-in" };
+  if (!result) return null;
+  for (const key of ["oauth_error", "provider", "linked", "signed_in"])
+    url.searchParams.delete(key);
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return result;
+}

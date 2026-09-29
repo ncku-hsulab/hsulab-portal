@@ -7,6 +7,7 @@ import type { Me } from "@/api/contract";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { AccountPage } from "@/features/account/pages/account-page";
 import { SecurityPage } from "@/features/account/pages/security-page";
@@ -30,6 +31,10 @@ type Session =
   | { status: "guest" }
   | { status: "ready"; me: Me }
   | { status: "error"; message: string };
+
+// Read once, when the page loads after a GitHub / Discord round trip.
+const oauthResult = takeOAuthResult();
+let pendingOAuthNotice = oauthResult;
 
 /** A continuation URL for the app that sent the visitor here, if it is one we trust. */
 function continuation(): string | null {
@@ -78,6 +83,13 @@ function Screen({ route, me, onLogout }: { route: RoutePath; me: Me; onLogout: (
 
 function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const reduced = useReducedMotion();
+  useEffect(() => {
+    // Once per page load, even when React re-runs effects in development.
+    const notice = pendingOAuthNotice;
+    pendingOAuthNotice = null;
+    if (notice?.kind === "linked") toast.success("已連結帳號，之後可以用它登入。");
+    else if (notice?.kind === "error") toast.error(notice.message);
+  }, []);
   const [route, setRoute] = useState<RoutePath>(currentRoute);
   const [signingOut, setSigningOut] = useState(false);
   const returnTo = continuation();
@@ -148,7 +160,11 @@ export function App() {
     const controller = new AbortController();
     getMe(controller.signal)
       .then((me) => {
-        if (!controller.signal.aborted) setSession({ status: "ready", me });
+        if (controller.signal.aborted) return;
+        // Signed in through GitHub / Discord for a waiting app: continue straight to it.
+        const next = oauthResult?.kind === "signed-in" ? continuation() : null;
+        if (next) return window.location.assign(next);
+        setSession({ status: "ready", me });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -198,6 +214,7 @@ export function App() {
     screen = (
       <LoginPage
         continuing={continuation() !== null}
+        initialError={oauthResult?.kind === "error" ? oauthResult.message : undefined}
         onAuthenticated={(me) => {
           // Signed in on behalf of an app: go straight back to its (validated) sign-in step.
           const next = continuation();

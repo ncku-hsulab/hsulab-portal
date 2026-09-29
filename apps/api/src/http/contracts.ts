@@ -39,6 +39,25 @@ export const sessionSchema = z
     current: z.boolean(),
   })
   .openapi("Session");
+export const oauthProviderSchema = z
+  .object({ provider: z.enum(["github", "discord"]), configured: z.boolean() })
+  .openapi("OAuthProvider");
+export const startOAuthSchema = z
+  .object({
+    purpose: z.enum(["login", "link"]),
+    // Where a sign-in continues afterwards; the dashboard validates it again before use.
+    returnTo: z.string().max(2048).optional(),
+  })
+  .openapi("StartOAuth");
+export const oauthRedirectSchema = z.object({ url: z.url() }).openapi("OAuthRedirect");
+export const identitySchema = z
+  .object({
+    provider: z.enum(["github", "discord"]),
+    username: z.string(),
+    createdAt: z.iso.datetime(),
+    lastUsedAt: z.iso.datetime().nullable(),
+  })
+  .openapi("LinkedIdentity");
 export const appSchema = z
   .object({
     id: z.uuid(),

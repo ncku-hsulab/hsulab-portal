@@ -1,8 +1,15 @@
 import { ArrowLeft, ArrowRight, Fingerprint, Loader2, Mail } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, startEmailLogin, verifyEmailLogin } from "@/api/client";
-import type { Me } from "@/api/contract";
+import {
+  ApiError,
+  getOAuthProviders,
+  startEmailLogin,
+  startOAuth,
+  verifyEmailLogin,
+} from "@/api/client";
+import type { Me, ProviderKey } from "@/api/contract";
+import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,16 +67,48 @@ function BrandPanel() {
 export function LoginPage({
   onAuthenticated,
   continuing,
+  initialError,
 }: {
   onAuthenticated: (me: Me) => void;
   /** An app is waiting for this sign-in (a validated returnTo is present). */
   continuing: boolean;
+  /** Why the last GitHub / Discord round trip did not sign in. */
+  initialError?: string | undefined;
 }) {
   const [identity, setIdentity] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"identity" | "code">("identity");
   const [busy, setBusy] = useState<"passkey" | "submit" | "resend" | null>(null);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(
+    initialError ? { text: initialError, error: true } : null,
+  );
+  const [providers, setProviders] = useState<ProviderKey[]>([]);
+  const [leaving, setLeaving] = useState<ProviderKey | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getOAuthProviders(controller.signal)
+      .then((list) =>
+        setProviders(list.filter((item) => item.configured).map((item) => item.provider)),
+      )
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
+  async function providerLogin(provider: ProviderKey) {
+    setLeaving(provider);
+    setMessage(null);
+    try {
+      const returnTo = new URLSearchParams(window.location.search).get("returnTo") ?? undefined;
+      window.location.assign(await startOAuth(provider, "login", returnTo));
+    } catch (error) {
+      setLeaving(null);
+      setMessage({
+        error: true,
+        text: errorMessage(error, `暫時無法前往 ${providerLabel[provider]}，請稍後再試。`),
+      });
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -188,7 +227,7 @@ export function LoginPage({
                   <p className="mt-2 text-sm text-muted-foreground">
                     {continuing
                       ? "登入後會返回原本的應用。"
-                      : "使用 Passkey 或電子郵件驗證碼登入 HsuLab 帳號。"}
+                      : "登入你的 HsuLab 帳號。"}
                   </p>
                   <div>
                     <Button
@@ -211,6 +250,27 @@ export function LoginPage({
                       </span>
                     </Button>
                   </div>
+                  {providers.length > 0 && (
+                    <div className="mt-3 grid auto-cols-fr grid-flow-col gap-3">
+                      {providers.map((provider) => (
+                        <Button
+                          key={provider}
+                          type="button"
+                          variant="outline"
+                          disabled={busy !== null || leaving !== null}
+                          onClick={() => void providerLogin(provider)}
+                          className="h-11 rounded-full bg-card transition-[background-color,border-color,scale] active:scale-[0.985]"
+                        >
+                          {leaving === provider ? (
+                            <Loader2 className="animate-spin" />
+                          ) : (
+                            <ProviderIcon provider={provider} className="size-[18px]" />
+                          )}
+                          {providerLabel[provider]}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                   <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
                     <span className="h-px flex-1 bg-border" />或
                     <span className="h-px flex-1 bg-border" />

@@ -21,6 +21,16 @@ enum AuthMethod {
   DISCORD
 }
 
+enum IdentityProvider {
+  GITHUB
+  DISCORD
+}
+
+enum OAuthPurpose {
+  LOGIN
+  LINK
+}
+
 enum AppType {
   BOOKMARK
   OIDC
@@ -43,6 +53,7 @@ model User {
   passkeys         PasskeyCredential[]
   passkeyChallenges PasskeyChallenge[]
   gatewayCodes     GatewayCode[]
+  identities       ExternalIdentity[]
 }
 
 model Role {
@@ -104,6 +115,39 @@ model PasskeyCredential {
   lastUsedAt   DateTime?
 
   @@index([userId])
+}
+
+/// A GitHub or Discord account linked by its owner; identified by the provider's stable ID only.
+model ExternalIdentity {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       IdentityProvider
+  providerUserId String
+  username       String
+  createdAt      DateTime         @default(now())
+  lastUsedAt     DateTime?
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+}
+
+/// One authorization round trip to GitHub/Discord: single use, short lived, PKCE bound.
+/// A LINK state is bound to the account and session that started it.
+model OAuthState {
+  id           String           @id @default(uuid()) @db.Uuid
+  stateHash    String           @unique
+  provider     IdentityProvider
+  purpose      OAuthPurpose
+  userId       String?          @db.Uuid
+  sessionId    String?          @db.Uuid
+  codeVerifier String
+  returnTo     String?
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime         @default(now())
+
+  @@index([expiresAt])
 }
 
 model PasskeyChallenge {

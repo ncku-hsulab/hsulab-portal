@@ -10,6 +10,10 @@ export type AdminApp = components["schemas"]["AdminApplication"];
 export type AdminUser = components["schemas"]["User"];
 export type UserPage = components["schemas"]["UserPage"];
 export type AuditEvent = components["schemas"]["AuditEvent"];
+export type OAuthProvider = components["schemas"]["OAuthProvider"];
+export type LinkedIdentity = components["schemas"]["LinkedIdentity"];
+export type ProviderKey = OAuthProvider["provider"];
+const providerKeys = ["github", "discord"] as const satisfies readonly ProviderKey[];
 
 export interface SyncJob {
   id: string;
@@ -75,6 +79,35 @@ export function parsePasskeys(value: unknown): Passkey[] {
       lastUsedAt: data.lastUsedAt === null ? null : text(data.lastUsedAt),
     };
   });
+}
+
+export function parseOAuthProviders(value: unknown): OAuthProvider[] {
+  return items(value, (item) => {
+    const data = record(item);
+    if (typeof data.configured !== "boolean")
+      throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
+    return { provider: choice(data.provider, providerKeys), configured: data.configured };
+  });
+}
+
+export function parseIdentities(value: unknown): LinkedIdentity[] {
+  return items(value, (item) => {
+    const data = record(item);
+    return {
+      provider: choice(data.provider, providerKeys),
+      username: text(data.username),
+      createdAt: text(data.createdAt),
+      lastUsedAt: data.lastUsedAt === null ? null : text(data.lastUsedAt),
+    };
+  });
+}
+
+/** A provider authorization URL; only the two known provider hosts are accepted. */
+export function parseOAuthRedirect(value: unknown): string {
+  const url = new URL(text(record(value).url));
+  if (url.protocol !== "https:" || !["github.com", "discord.com"].includes(url.hostname))
+    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
+  return url.href;
 }
 
 export function parseSessions(value: unknown): AccountSession[] {

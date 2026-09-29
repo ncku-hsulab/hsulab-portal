@@ -2,14 +2,19 @@ import { Loader2, LogOut, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+  getIdentities,
+  getOAuthProviders,
   getPasskeys,
   getSessions,
   revokeAllSessions,
   revokePasskey,
   revokeSession,
+  startOAuth,
+  unlinkIdentity,
 } from "@/api/client";
-import type { AccountSession } from "@/api/contract";
+import type { AccountSession, ProviderKey } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { CardItem } from "@/components/filter-tabs";
 import { DataState, NotConnected, Notice, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
@@ -30,12 +35,16 @@ type Pending =
   | { kind: "passkey"; id: string }
   | { kind: "session"; session: AccountSession }
   | { kind: "all-sessions" }
+  | { kind: "identity"; provider: ProviderKey }
   | null;
 
 /** Passkeys and active sign-ins for the signed-in person. */
 export function SecurityPage({ onLogout }: { onLogout: () => void }) {
   const [passkeys, reloadPasskeys] = useResource(getPasskeys);
   const [sessions, reloadSessions] = useResource(getSessions);
+  const [identities, reloadIdentities] = useResource(getIdentities);
+  const [providers] = useResource(getOAuthProviders);
+  const [linking, setLinking] = useState<ProviderKey | null>(null);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Pending>(null);
@@ -55,6 +64,17 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
     }
   }
 
+  async function link(provider: ProviderKey) {
+    setLinking(provider);
+    setError("");
+    try {
+      window.location.assign(await startOAuth(provider, "link"));
+    } catch (failure) {
+      setLinking(null);
+      setError(errorMessage(failure, `暫時無法前往 ${providerLabel[provider]}，請稍後再試。`));
+    }
+  }
+
   async function confirmPending() {
     if (!pending) return;
     setWorking(true);
@@ -64,6 +84,10 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
         await revokePasskey(pending.id);
         reloadPasskeys();
         toast.success("Passkey 已撤銷，不能再用它登入。裝置上可能仍會顯示這把 Passkey。");
+      } else if (pending.kind === "identity") {
+        await unlinkIdentity(pending.provider);
+        reloadIdentities();
+        toast.success(`已解除 ${providerLabel[pending.provider]} 連結。`);
       } else if (pending.kind === "session") {
         await revokeSession(pending.session.id);
         if (pending.session.current) onLogout();
@@ -77,7 +101,11 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
       setError(
         errorMessage(
           failure,
-          pending.kind === "passkey" ? "暫時無法撤銷 Passkey。" : "暫時無法撤銷登入紀錄。",
+          pending.kind === "passkey"
+            ? "暫時無法撤銷 Passkey。"
+            : pending.kind === "identity"
+              ? "暫時無法解除連結。"
+              : "暫時無法撤銷登入紀錄。",
         ),
       );
       setPending(null);
@@ -163,6 +191,75 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
         </p>
       </section>
 
+      <section className="mt-8" aria-labelledby="linked-accounts">
+        <h2 id="linked-accounts" className="text-sm font-semibold">
+          連結的帳號
+        </h2>
+        <p className="mt-0.5 mb-3 text-[13px] text-muted-foreground">
+          連結後可以用 GitHub 或 Discord 登入。連結需要近期登入。
+        </p>
+        {identities.status !== "ready" || providers.status !== "ready" ? (
+          <DataState
+            status={
+              identities.status === "error" || providers.status === "error" ? "error" : "loading"
+            }
+            message={
+              identities.status === "error"
+                ? identities.message
+                : providers.status === "error"
+                  ? providers.message
+                  : undefined
+            }
+            onRetry={reloadIdentities}
+            rows={2}
+          />
+        ) : (
+          <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+            {providers.value.map(({ provider, configured }) => {
+              const identity = identities.value.find((item) => item.provider === provider);
+              return (
+                <li key={provider} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
+                    <ProviderIcon provider={provider} className="size-[18px]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{providerLabel[provider]}</p>
+                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                      {identity
+                        ? `@${identity.username} · 連結於 ${formatDate(identity.createdAt)}`
+                        : configured
+                          ? "尚未連結"
+                          : "伺服器尚未開放"}
+                    </p>
+                  </div>
+                  {identity ? (
+                    <Button
+                      variant="ghost"
+                      className="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setPending({ kind: "identity", provider })}
+                    >
+                      解除連結
+                    </Button>
+                  ) : (
+                    configured && (
+                      <Button
+                        variant="outline"
+                        className="rounded-full"
+                        disabled={linking !== null}
+                        onClick={() => void link(provider)}
+                      >
+                        {linking === provider && <Loader2 className="animate-spin" />}
+                        連結
+                      </Button>
+                    )
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       <section className="mt-8" aria-labelledby="active-sessions">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 id="active-sessions" className="text-sm font-semibold">
@@ -235,22 +332,32 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
         busy={working}
         onConfirm={() => void confirmPending()}
         title={
-          pending?.kind === "passkey"
-            ? "撤銷這把 Passkey？"
-            : pending?.kind === "all-sessions"
-              ? "撤銷全部登入？"
-              : "撤銷這筆登入？"
+          pending?.kind === "identity"
+            ? `解除 ${providerLabel[pending.provider]} 連結？`
+            : pending?.kind === "passkey"
+              ? "撤銷這把 Passkey？"
+              : pending?.kind === "all-sessions"
+                ? "撤銷全部登入？"
+                : "撤銷這筆登入？"
         }
         description={
-          pending?.kind === "passkey"
-            ? "撤銷後不能再用它登入；已建立的登入不受影響。"
-            : pending?.kind === "all-sessions"
-              ? "所有裝置都會被登出，包含目前這個瀏覽器，需要重新登入。"
-              : pending?.kind === "session" && pending.session.current
-                ? "這是目前的登入；撤銷後會立即登出。"
-                : "該裝置下次操作時需要重新登入。"
+          pending?.kind === "identity"
+            ? "解除後不能再用這個帳號登入；已建立的登入不受影響，之後可以重新連結。"
+            : pending?.kind === "passkey"
+              ? "撤銷後不能再用它登入；已建立的登入不受影響。"
+              : pending?.kind === "all-sessions"
+                ? "所有裝置都會被登出，包含目前這個瀏覽器，需要重新登入。"
+                : pending?.kind === "session" && pending.session.current
+                  ? "這是目前的登入；撤銷後會立即登出。"
+                  : "該裝置下次操作時需要重新登入。"
         }
-        confirmLabel={pending?.kind === "all-sessions" ? "確認全部撤銷" : "確認撤銷"}
+        confirmLabel={
+          pending?.kind === "all-sessions"
+            ? "確認全部撤銷"
+            : pending?.kind === "identity"
+              ? "確認解除"
+              : "確認撤銷"
+        }
       />
     </>
   );

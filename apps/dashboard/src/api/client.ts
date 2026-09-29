@@ -3,7 +3,10 @@ import {
   parseApps,
   parseAdminApps,
   parseAudit,
+  parseIdentities,
   parseMe,
+  parseOAuthProviders,
+  parseOAuthRedirect,
   parsePasskeys,
   parseSessions,
   parseSyncJobs,
@@ -14,8 +17,11 @@ import {
   type AdminApp,
   type AuditEvent,
   type DirectoryApp,
+  type LinkedIdentity,
   type Me,
+  type OAuthProvider,
   type Passkey,
+  type ProviderKey,
   type AccountSession,
   type SyncJob,
 } from "./contract";
@@ -95,6 +101,9 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       reserved_hostname: "這個主機名稱已保留給登入或管理用途。",
       hostname_exists: "這個主機名稱已有另一筆草稿。",
       draft_revision_conflict: "草稿已被其他人更新，請重新載入後再比較變更。",
+      provider_not_configured: "伺服器尚未設定這個登入方式。",
+      already_linked: "這個帳號已經連結過同一個服務。",
+      rate_limited: "請求太頻繁，請稍後再試。",
     };
     throw new ApiError(
       response.status,
@@ -158,6 +167,32 @@ export async function revokePasskey(
   id: paths["/api/v1/me/passkeys/{id}/revoke"]["post"]["parameters"]["path"]["id"],
 ): Promise<void> {
   parseOk(await post(`/me/passkeys/${encodeURIComponent(id)}/revoke`));
+}
+
+export async function getOAuthProviders(signal?: AbortSignal): Promise<OAuthProvider[]> {
+  return parseOAuthProviders(await request("/auth/oauth/providers", { signal }));
+}
+
+/**
+ * Starts a GitHub / Discord round trip and returns the provider URL to open.
+ * `login` signs in with a linked account; `link` attaches one to the signed-in account.
+ */
+export async function startOAuth(
+  provider: ProviderKey,
+  purpose: "login" | "link",
+  returnTo?: string,
+): Promise<string> {
+  return parseOAuthRedirect(
+    await post(`/auth/oauth/${provider}/start`, returnTo ? { purpose, returnTo } : { purpose }),
+  );
+}
+
+export async function getIdentities(signal?: AbortSignal): Promise<LinkedIdentity[]> {
+  return parseIdentities(await request("/me/identities", { signal }));
+}
+
+export async function unlinkIdentity(provider: ProviderKey): Promise<void> {
+  parseOk(await post(`/me/identities/${provider}/unlink`));
 }
 
 export async function getSessions(signal?: AbortSignal): Promise<AccountSession[]> {

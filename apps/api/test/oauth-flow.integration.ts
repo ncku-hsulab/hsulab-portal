@@ -1,0 +1,181 @@
+// GitHub / Discord linking and sign-in against the local test database, with a fake provider.
+// Run: node --env-file=.env.local apps/api/test/oauth-flow.integration.ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import type { OAuthProvider, ProviderKey, ProviderProfile } from "../src/features/auth/oauth.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
+
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432")
+  throw new Error("This integration check runs only against the local container");
+databaseUrl.pathname = "/portal_email_flow_test";
+const config = readConfig({
+  ...process.env,
+  DATABASE_URL: databaseUrl.href,
+  PUBLIC_ORIGIN: "http://localhost:5174",
+});
+const origin = "http://localhost:5174";
+const db = createDb(databaseUrl.href);
+
+// The provider account the next callback returns; the fake checks state like the real one.
+let nextProfile: ProviderProfile = { id: "0", username: "none" };
+const fakeGitHub: OAuthProvider = {
+  key: "github",
+  async authorizationUrl(state) {
+    return new URL(`https://github.test/authorize?state=${state}`);
+  },
+  async profileFromCallback(callback, expectedState) {
+    if (callback.searchParams.get("state") !== expectedState) throw new Error("state");
+    return nextProfile;
+  },
+};
+const app = createApp({
+  db,
+  config,
+  mailer: { async sendCode() {} },
+  oauthProviders: new Map<ProviderKey, OAuthProvider>([["github", fakeGitHub]]),
+});
+
+const sessionCookie = sessionCookieName(config.PUBLIC_ORIGIN);
+const suffix = randomUUID().slice(0, 8);
+const githubId = `9${Date.now()}`;
+const users: string[] = [];
+
+async function member(name: string) {
+  const user = await db.user.create({
+    data: {
+      username: `oauth-${name}-${suffix}`,
+      email: `oauth-${name}-${suffix}@hsulab.test`,
+      displayName: `OAuth ${name}`,
+      status: "ACTIVE",
+      emailVerifiedAt: new Date(),
+    },
+  });
+  users.push(user.id);
+  const token = sessionToken();
+  await db.session.create({
+    data: {
+      userId: user.id,
+      tokenHash: sessionDigest(token),
+      authMethod: "EMAIL",
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  return { user, token };
+}
+
+/** POST start, then follow the provider back to the callback, as a browser would. */
+async function roundTrip(
+  purpose: "login" | "link",
+  cookies: Record<string, string>,
+  options: { returnTo?: string; tamperState?: boolean; replay?: boolean } = {},
+) {
+  const cookieHeader = (extra: Record<string, string> = {}) =>
+    Object.entries({ ...cookies, ...extra })
+      .map(([name, value]) => `${name}=${value}`)
+      .join("; ");
+  const start = await app.request("/api/v1/auth/oauth/github/start", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", cookie: cookieHeader() },
+    body: JSON.stringify({ purpose, returnTo: options.returnTo }),
+  });
+  if (start.status !== 200) return { start, callback: null };
+  const { url } = (await start.json()) as { url: string };
+  const state = new URL(url).searchParams.get("state")!;
+  const stateCookie = /hsulab_oauth=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")![1]!;
+  const call = () =>
+    app.request(`/api/v1/auth/oauth/github/callback?code=abc&state=${state}`, {
+      headers: {
+        cookie: cookieHeader({ hsulab_oauth: options.tamperState ? "forged" : stateCookie }),
+      },
+    });
+  const callback = await call();
+  const replay = options.replay ? await call() : null;
+  return { start, callback, replay };
+}
+
+const redirect = (response: Response | null | undefined) => new URL(response!.headers.get("location")!);
+
+try {
+  const alice = await member("alice");
+  const bob = await member("bob");
+
+  // Unlinked GitHub accounts cannot sign in, and the continuation is kept for another try.
+  nextProfile = { id: githubId, username: "alice-gh" };
+  const unlinked = await roundTrip(
+    "login",
+    {},
+    { returnTo: "http://localhost:3002/interaction/x" },
+  );
+  assert.equal(redirect(unlinked.callback).searchParams.get("oauth_error"), "not_linked");
+  assert.equal(
+    redirect(unlinked.callback).searchParams.get("returnTo"),
+    "http://localhost:3002/interaction/x",
+  );
+
+  // Linking needs a signed-in, recent session.
+  const anonymousLink = await roundTrip("link", {});
+  assert.equal(anonymousLink.start.status, 401);
+
+  const linked = await roundTrip("link", { [sessionCookie]: alice.token }, { replay: true });
+  assert.equal(redirect(linked.callback).pathname, "/security");
+  assert.equal(redirect(linked.callback).searchParams.get("linked"), "github");
+  const identity = await db.externalIdentity.findFirst({ where: { userId: alice.user.id } });
+  assert.equal(identity?.providerUserId, githubId);
+  // A state is single use.
+  assert.equal(redirect(linked.replay).searchParams.get("oauth_error"), "state");
+
+  // Linking twice is refused before leaving for the provider.
+  const again = await roundTrip("link", { [sessionCookie]: alice.token });
+  assert.equal(again.start.status, 409);
+
+  // Someone else cannot claim the same GitHub account.
+  const taken = await roundTrip("link", { [sessionCookie]: bob.token });
+  assert.equal(redirect(taken.callback).searchParams.get("oauth_error"), "identity_taken");
+
+  // A callback without this browser's state cookie is rejected (login CSRF).
+  const forged = await roundTrip("login", {}, { tamperState: true });
+  assert.equal(redirect(forged.callback).searchParams.get("oauth_error"), "state");
+
+  // The linked account signs in and returns to the waiting app.
+  const login = await roundTrip("login", {}, { returnTo: "http://localhost:3002/interaction/y" });
+  assert.equal(redirect(login.callback).pathname, "/");
+  assert.equal(redirect(login.callback).searchParams.get("signed_in"), "github");
+  assert.equal(
+    redirect(login.callback).searchParams.get("returnTo"),
+    "http://localhost:3002/interaction/y",
+  );
+  const newSession = new RegExp(`${sessionCookie}=([^;]+)`).exec(
+    login.callback!.headers.get("set-cookie") ?? "",
+  )?.[1];
+  assert.ok(newSession);
+  const me = await app.request("/api/v1/me", {
+    headers: { cookie: `${sessionCookie}=${newSession}` },
+  });
+  assert.equal(((await me.json()) as { id: string }).id, alice.user.id);
+
+  // A disabled account cannot sign in through its linked GitHub account.
+  await db.user.update({ where: { id: alice.user.id }, data: { status: "DISABLED" } });
+  const disabled = await roundTrip("login", {});
+  assert.equal(redirect(disabled.callback).searchParams.get("oauth_error"), "not_linked");
+  await db.user.update({ where: { id: alice.user.id }, data: { status: "ACTIVE" } });
+
+  // Unlinking removes it; the provider account can no longer sign in.
+  const unlink = await app.request("/api/v1/me/identities/github/unlink", {
+    method: "POST",
+    headers: { origin, cookie: `${sessionCookie}=${alice.token}` },
+  });
+  assert.equal(unlink.status, 200);
+  const afterUnlink = await roundTrip("login", {});
+  assert.equal(redirect(afterUnlink.callback).searchParams.get("oauth_error"), "not_linked");
+
+  console.log("OAuth flow passed: linking, sign-in, replay, forged state, taken, disabled, unlink");
+} finally {
+  await db.oAuthState.deleteMany({ where: { createdAt: { gt: new Date(Date.now() - 600_000) } } });
+  await db.auditEvent.deleteMany({ where: { actorId: { in: users } } });
+  await db.user.deleteMany({ where: { id: { in: users } } });
+  await db.$disconnect();
+}

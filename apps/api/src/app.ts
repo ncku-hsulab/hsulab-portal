@@ -1,11 +1,18 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
+import { registerAccountIdentityRoutes } from "./features/account/identity-routes.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
 import { registerAdminUserRoutes } from "./features/admin/users-routes.ts";
+import {
+  configuredProviders,
+  type OAuthProvider,
+  type ProviderKey,
+} from "./features/auth/oauth.ts";
+import { registerOAuthRoutes } from "./features/auth/oauth-routes.ts";
 import { registerPasskeyLoginRoutes } from "./features/auth/passkey-routes.ts";
 import { registerAuthRoutes } from "./features/auth/routes.ts";
 import { registerDirectoryRoutes } from "./features/directory/routes.ts";
@@ -17,13 +24,19 @@ import type { Config } from "./lib/config.ts";
 import type { Db } from "./lib/db.ts";
 import type { Mailer } from "./lib/mail.ts";
 
-type Dependencies = { db: Db; config: Config; mailer: Mailer };
+type Dependencies = {
+  db: Db;
+  config: Config;
+  mailer: Mailer;
+  /** GitHub / Discord clients; tests pass fakes, otherwise built from the config. */
+  oauthProviders?: Map<ProviderKey, OAuthProvider>;
+};
 
 /**
  * The portal API: shared middleware (security headers, body limit, same-origin writes,
  * no caching), then each feature registers its routes.
  */
-export function createApp({ db, config, mailer }: Dependencies): OpenAPIHono {
+export function createApp({ db, config, mailer, oauthProviders }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono();
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
   app.use("*", secureHeaders());
@@ -59,8 +72,10 @@ export function createApp({ db, config, mailer }: Dependencies): OpenAPIHono {
 
   registerAuthRoutes(context);
   registerPasskeyLoginRoutes(context);
+  registerOAuthRoutes(context, oauthProviders ?? configuredProviders(config));
   registerAccountRoutes(context);
   registerAccountPasskeyRoutes(context);
+  registerAccountIdentityRoutes(context);
   registerDirectoryRoutes(context);
   registerAdminUserRoutes(context);
   registerAdminAuditRoutes(context);

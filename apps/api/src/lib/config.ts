@@ -21,6 +21,11 @@ const envSchema = z.object({
   SAML_SP_JSON: z.string().optional(),
   FORWARD_AUTH_SECRET: z.string().min(32).optional(),
   GATEWAY_TOKEN_KEY: z.string().optional(),
+  // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
+  GITHUB_CLIENT_ID: z.string().min(1).optional(),
+  GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+  DISCORD_CLIENT_ID: z.string().min(1).optional(),
+  DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof envSchema>;
