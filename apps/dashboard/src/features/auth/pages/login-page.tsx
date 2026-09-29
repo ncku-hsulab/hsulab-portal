@@ -225,9 +225,7 @@ export function LoginPage({
                 <>
                   <h1 className="text-[32px] leading-tight font-bold tracking-tight">登入</h1>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    {continuing
-                      ? "登入後會返回原本的應用。"
-                      : "登入你的 HsuLab 帳號。"}
+                    {continuing ? "登入後會返回原本的應用。" : "登入你的 HsuLab 帳號。"}
                   </p>
                   <div>
                     <Button

@@ -17,7 +17,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between lg:mb-8">
+    <header className="mb-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-4 sm:items-end lg:mb-8">
       <div className="min-w-0">
         {eyebrow && <p className="mb-1.5 text-xs font-medium text-muted-foreground">{eyebrow}</p>}
         <h1 className="text-2xl font-semibold tracking-tight text-balance lg:text-[28px]">
@@ -158,7 +158,7 @@ export function RefreshButton({ onClick }: { onClick: () => void }) {
   return (
     <Button
       variant="outline"
-      className="rounded-full max-sm:size-10 max-sm:px-0"
+      className="rounded-full max-sm:size-9 max-sm:px-0"
       onClick={onClick}
       aria-label="重新載入"
     >

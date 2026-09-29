@@ -184,8 +184,8 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
           {feedback.message}
         </Notice>
       )}
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <form onSubmit={search} className="flex w-full max-w-md gap-2">
+      <div className="mb-5 flex items-center justify-between gap-2">
+        <form onSubmit={search} className="flex min-w-0 max-w-md flex-1 gap-2">
           <div className="relative block min-w-0 flex-1">
             <label htmlFor="users-search" className="sr-only">
               搜尋帳號

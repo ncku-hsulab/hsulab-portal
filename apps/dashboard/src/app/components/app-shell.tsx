@@ -13,8 +13,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { adminNav, memberNav, routeLabel, type NavItem, type RoutePath } from "../routes";
-import { BrandLockup, BrandMark } from "./brand-mark";
+import { adminNav, memberNav, type NavItem, type RoutePath } from "../routes";
+import { BrandLockup } from "./brand-mark";
 
 type Navigate = (path: RoutePath) => void;
 
@@ -269,11 +269,16 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md lg:hidden">
-          <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
-            <BrandMark />
-            <span className="sr-only">回到我的應用</span>
+          {/* The page's own heading names the page; the bar carries the brand. */}
+          <NavAnchor
+            path="/apps"
+            goTo={navigate}
+            current={false}
+            className="mr-auto min-w-0 rounded-md"
+          >
+            <BrandLockup />
+            <span className="sr-only">，回到我的應用</span>
           </NavAnchor>
-          <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{routeLabel(route)}</p>
           <AccountMenu
             me={me}
             goTo={navigate}

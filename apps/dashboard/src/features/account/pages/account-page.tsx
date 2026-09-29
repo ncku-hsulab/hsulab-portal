@@ -53,8 +53,8 @@ export function AccountPage({ me }: { me: Me }) {
       </p>
       <div className="mt-8">
         <NotConnected
-          title="帳號連結尚未開放"
-          description="GitHub、Discord 綁定與電子郵件變更目前不可用。"
+          title="電子郵件變更尚未開放"
+          description="GitHub、Discord 連結在「帳號安全」頁。"
         />
       </div>
     </>

@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { formatDate } from "@/lib/format-date";
+import { formatDate, formatShortDate } from "@/lib/format-date";
 
 const authMethodLabels: Record<AccountSession["authMethod"], string> = {
   EMAIL: "電子郵件驗證",
@@ -45,6 +45,7 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
   const [identities, reloadIdentities] = useResource(getIdentities);
   const [providers] = useResource(getOAuthProviders);
   const [linking, setLinking] = useState<ProviderKey | null>(null);
+  const [allSessions, setAllSessions] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Pending>(null);
@@ -290,7 +291,7 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
           </p>
         ) : (
           <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-            {sessions.value.map((session, index) => {
+            {(allSessions ? sessions.value : sessions.value.slice(0, 3)).map((session, index) => {
               return (
                 <CardItem key={session.id} index={index}>
                   <div className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -300,7 +301,8 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
                         {session.current && <StatusBadge label="目前登入" tone="good" />}
                       </p>
                       <p className="mt-0.5 text-[13px] text-muted-foreground">
-                        {formatDate(session.createdAt)} · 到期 {formatDate(session.expiresAt)}
+                        登入 {formatShortDate(session.createdAt)} · 到期{" "}
+                        {formatShortDate(session.expiresAt)}
                       </p>
                     </div>
                     <Button
@@ -315,6 +317,16 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
               );
             })}
           </ul>
+        )}
+        {sessions.status === "ready" && sessions.value.length > 3 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-2 rounded-full text-muted-foreground"
+            onClick={() => setAllSessions((open) => !open)}
+          >
+            {allSessions ? "只顯示最近 3 筆" : `顯示其餘 ${sessions.value.length - 3} 筆`}
+          </Button>
         )}
       </section>
 
