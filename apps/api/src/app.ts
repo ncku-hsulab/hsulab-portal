@@ -2,16 +2,19 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { registerAccountIdentityRoutes } from "./features/account/identity-routes.ts";
+import { registerAccountMfaRoutes } from "./features/account/mfa-routes.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
+import { registerAdminSecurityRoutes } from "./features/admin/security-routes.ts";
 import { registerAdminUserRoutes } from "./features/admin/users-routes.ts";
 import {
   configuredProviders,
   type OAuthProvider,
   type ProviderKey,
 } from "./features/auth/oauth.ts";
+import { registerMfaRoutes } from "./features/auth/mfa-routes.ts";
 import { registerOAuthRoutes } from "./features/auth/oauth-routes.ts";
 import { registerPasskeyLoginRoutes } from "./features/auth/passkey-routes.ts";
 import { registerAuthRoutes } from "./features/auth/routes.ts";
@@ -72,12 +75,15 @@ export function createApp({ db, config, mailer, oauthProviders }: Dependencies):
 
   registerAuthRoutes(context);
   registerPasskeyLoginRoutes(context);
+  registerMfaRoutes(context);
   registerOAuthRoutes(context, oauthProviders ?? configuredProviders(config));
   registerAccountRoutes(context);
   registerAccountPasskeyRoutes(context);
   registerAccountIdentityRoutes(context);
+  registerAccountMfaRoutes(context);
   registerDirectoryRoutes(context);
   registerAdminUserRoutes(context);
+  registerAdminSecurityRoutes(context);
   registerAdminAuditRoutes(context);
   registerAdminAppRoutes(context);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);

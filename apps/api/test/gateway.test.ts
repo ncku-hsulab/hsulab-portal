@@ -88,7 +88,7 @@ test("gateway exchanges a single-use code for an app-audience cookie", async () 
     FORWARD_AUTH_SECRET: randomBytes(32).toString("hex"),
     GATEWAY_TOKEN_KEY: randomBytes(32).toString("base64"),
   });
-  const app = createApp({ db, config, mailer: { async sendCode() {} } });
+  const app = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
   const forwardHeaders = {
     "x-hsulab-proxy-secret": config.FORWARD_AUTH_SECRET ?? "",
     "x-forwarded-proto": "http",

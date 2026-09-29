@@ -4,6 +4,7 @@ import { errorSchema, okSchema, sessionSchema, userSchema } from "../../http/con
 import { sessionCookieName } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
+import { deviceLabel } from "../../lib/device.ts";
 
 /** The signed-in person: profile and active sessions. */
 export function registerAccountRoutes({
@@ -48,12 +49,21 @@ export function registerAccountRoutes({
       const sessions = await db.session.findMany({
         where: { userId: auth.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: "desc" },
-        select: { id: true, authMethod: true, createdAt: true, expiresAt: true },
+        select: {
+          id: true,
+          authMethod: true,
+          userAgent: true,
+          ipAddress: true,
+          createdAt: true,
+          expiresAt: true,
+        },
       });
       return c.json(
         sessions.map((session) => ({
           id: session.id,
           authMethod: session.authMethod,
+          device: deviceLabel(session.userAgent),
+          ipAddress: session.ipAddress,
           createdAt: session.createdAt.toISOString(),
           expiresAt: session.expiresAt.toISOString(),
           current: session.id === auth.sessionId,

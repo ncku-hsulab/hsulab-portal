@@ -98,7 +98,7 @@ try {
       backedUp: credential.backedUp,
     },
   });
-  const app = createApp({ db, config, mailer: { async sendCode() {} } });
+  const app = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
   const list = await app.request("/api/v1/me/passkeys", {
     headers: { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${rawSessionToken}` },
   });
@@ -134,6 +134,8 @@ try {
       newCounter: 1,
       tokenHash,
       expiresAt: new Date(Date.now() + 600_000),
+      userAgent: null,
+      ipAddress: null,
     });
 
   await db.$executeRaw`ALTER TABLE "Session" ADD CONSTRAINT passkey_flow_test_failure CHECK ("authMethod" <> 'PASSKEY')`;

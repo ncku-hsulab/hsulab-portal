@@ -12,7 +12,7 @@ if (databaseUrl.host !== "127.0.0.1:55432")
 databaseUrl.pathname = "/portal_email_flow_test";
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const db = createDb(databaseUrl.href);
-const app = createApp({ db, config, mailer: { async sendCode() {} } });
+const app = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const suffix = randomUUID().slice(0, 8);
 const userIds: string[] = [];
 

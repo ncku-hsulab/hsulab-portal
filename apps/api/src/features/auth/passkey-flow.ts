@@ -66,6 +66,8 @@ export async function finalizePasskeyLogin(
     newCounter: number;
     tokenHash: string;
     expiresAt: Date;
+    userAgent: string | null;
+    ipAddress: string | null;
   },
 ): Promise<boolean> {
   const stale = new Error("stale_passkey_credential");
@@ -94,6 +96,8 @@ export async function finalizePasskeyLogin(
           userId: input.userId,
           tokenHash: input.tokenHash,
           authMethod: "PASSKEY",
+          userAgent: input.userAgent,
+          ipAddress: input.ipAddress,
           expiresAt: input.expiresAt,
         },
       });

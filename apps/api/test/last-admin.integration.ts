@@ -46,7 +46,7 @@ try {
       },
     });
   }
-  const api = createApp({ db, config, mailer: { async sendCode() {} } });
+  const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
   const responses = await Promise.all(
     users.map(({ id, token }) =>
       api.request(`/api/v1/admin/users/${id}`, {

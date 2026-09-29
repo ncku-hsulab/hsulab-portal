@@ -54,6 +54,9 @@ model User {
   passkeyChallenges PasskeyChallenge[]
   gatewayCodes     GatewayCode[]
   identities       ExternalIdentity[]
+  totp             TotpCredential?
+  recoveryCodes    RecoveryCode[]
+  mfaChallenges    MfaChallenge[]
 }
 
 model Role {
@@ -79,6 +82,9 @@ model Session {
   userId      String     @db.Uuid
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   authMethod  AuthMethod
+  /// Device identification shown in the sign-in list: raw User-Agent (truncated) and client IP.
+  userAgent   String?
+  ipAddress   String?
   verifiedAt  DateTime   @default(now())
   expiresAt   DateTime
   revokedAt   DateTime?
@@ -148,6 +154,45 @@ model OAuthState {
   createdAt    DateTime         @default(now())
 
   @@index([expiresAt])
+}
+
+/// An authenticator app (TOTP). The seed is AES-GCM encrypted; unconfirmed until a first code.
+model TotpCredential {
+  userId           String    @id @db.Uuid
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretCiphertext String
+  confirmedAt      DateTime?
+  /// The last accepted 30-second step, so a code cannot be replayed.
+  lastUsedStep     Int?
+  createdAt        DateTime  @default(now())
+}
+
+/// Single-use recovery codes, stored as keyed hashes only.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// A sign-in whose first factor succeeded and now waits for the authenticator or a recovery code.
+model MfaChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  tokenHash  String     @unique
+  userId     String     @db.Uuid
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method     AuthMethod
+  returnTo   String?
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model PasskeyChallenge {

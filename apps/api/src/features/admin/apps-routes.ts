@@ -6,13 +6,46 @@ import {
   createAppSchema,
   errorSchema,
   okSchema,
+  updateAppSchema,
 } from "../../http/contracts.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 
-/** The app directory: list, create drafts and enable. */
+/** HTTPS (HTTP only on this machine), without credentials, query or fragment. */
+function isAllowedAppUrl(value: string): boolean {
+  const url = new URL(value);
+  return (
+    ["https:", "http:"].includes(url.protocol) &&
+    (url.protocol === "https:" || ["127.0.0.1", "localhost"].includes(url.hostname)) &&
+    !url.username &&
+    !url.password &&
+    !url.search &&
+    !url.hash
+  );
+}
+
+type AppRecord = Prisma.ApplicationGetPayload<{
+  include: { roles: { include: { role: true } } };
+}>;
+const adminView = (record: AppRecord) => ({
+  id: record.id,
+  slug: record.slug,
+  name: record.name,
+  description: record.description,
+  category: record.category,
+  type: record.type,
+  url: record.url,
+  enabled: record.enabled,
+  listed: record.listed,
+  oidcClientId: record.oidcClientId,
+  roles: record.roles.map((row) => row.role.key),
+  sortOrder: record.sortOrder,
+  updatedAt: record.updatedAt.toISOString(),
+});
+
+/** The app directory: list, create drafts, edit, enable and disable. */
 export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteContext): void {
   app.openapi(
     createRoute({
@@ -32,17 +65,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const input = c.req.valid("json");
-      const parsedUrl = new URL(input.url);
-      if (
-        !["https:", "http:"].includes(parsedUrl.protocol) ||
-        (parsedUrl.protocol === "http:" &&
-          !["127.0.0.1", "localhost"].includes(parsedUrl.hostname)) ||
-        parsedUrl.username ||
-        parsedUrl.password ||
-        parsedUrl.search ||
-        parsedUrl.hash
-      )
-        return c.json({ error: "invalid_application_url" }, 400);
+      if (!isAllowedAppUrl(input.url)) return c.json({ error: "invalid_application_url" }, 400);
       if ((input.type === "OIDC") !== Boolean(input.oidcClientId))
         return c.json({ error: "oidc_client_required_or_unexpected" }, 400);
       let createdApp;
@@ -106,36 +129,10 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const apps = await db.application.findMany({
-        orderBy: [{ category: "asc" }, { name: "asc" }],
+        orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+        include: { roles: { include: { role: true } } },
       });
-      return c.json(
-        apps.map(
-          ({
-            id,
-            slug,
-            name,
-            description,
-            category,
-            type,
-            url,
-            enabled,
-            listed,
-            oidcClientId,
-          }) => ({
-            id,
-            slug,
-            name,
-            description,
-            category,
-            type,
-            url,
-            enabled,
-            listed,
-            oidcClientId,
-          }),
-        ),
-        200,
-      );
+      return c.json(apps.map(adminView), 200);
     },
   );
 
@@ -195,6 +192,98 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         });
       });
       return c.json({ ok: true as const }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "patch",
+      path: "/api/v1/admin/apps/{id}",
+      request: { params: z.object({ id: z.uuid() }), body: json(updateAppSchema) },
+      responses: {
+        200: json(adminAppSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      const { id } = c.req.valid("param");
+      const { roles, ...fields } = c.req.valid("json");
+      if (fields.url !== undefined && !isAllowedAppUrl(fields.url))
+        return c.json({ error: "invalid_application_url" }, 400);
+      const data = Object.fromEntries(
+        Object.entries(fields).filter(([, value]) => value !== undefined),
+      ) as Prisma.ApplicationUpdateInput;
+      const updated = await db.$transaction(async (tx) => {
+        const existing = await tx.application.findUnique({ where: { id } });
+        if (!existing) return null;
+        if (roles) {
+          await tx.applicationRole.deleteMany({ where: { applicationId: id } });
+          await tx.applicationRole.createMany({
+            data: (await tx.role.findMany({ where: { key: { in: roles } } })).map((role) => ({
+              applicationId: id,
+              roleId: role.id,
+            })),
+          });
+        }
+        const record = await tx.application.update({
+          where: { id },
+          data,
+          include: { roles: { include: { role: true } } },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: auth.user.id,
+            action: "application.update",
+            targetType: "application",
+            targetId: id,
+            outcome: "success",
+            detail: { fields: [...Object.keys(data), ...(roles ? ["roles"] : [])] },
+          },
+        });
+        return record;
+      });
+      return updated ? c.json(adminView(updated), 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/apps/{id}/disable",
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: {
+        200: json(okSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      const { id } = c.req.valid("param");
+      const done = await db.$transaction(async (tx) => {
+        const result = await tx.application.updateMany({ where: { id }, data: { enabled: false } });
+        if (result.count !== 1) return false;
+        await tx.auditEvent.create({
+          data: {
+            actorId: auth.user.id,
+            action: "application.disable",
+            targetType: "application",
+            targetId: id,
+            outcome: "success",
+          },
+        });
+        return true;
+      });
+      return done ? c.json({ ok: true as const }, 200) : c.json({ error: "not_found" }, 404);
     },
   );
 }

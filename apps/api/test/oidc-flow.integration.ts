@@ -19,6 +19,8 @@ const key = { ...privateKey.export({ format: "jwk" }), kid: "local-flow-key" };
 const config = readConfig({
   ...process.env,
   DATABASE_URL: databaseUrl.href,
+  // Its own dashboard origin on the issuer's host: host-only sessions must share it.
+  PUBLIC_ORIGIN: "http://127.0.0.1:5174",
   OIDC_ISSUER: issuer,
   OIDC_PORT: "33002",
   OIDC_STORAGE_KEY: randomBytes(32).toString("base64"),

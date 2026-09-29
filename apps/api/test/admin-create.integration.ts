@@ -40,7 +40,7 @@ await db.session.create({
 const api = createApp({
   db,
   config,
-  mailer: { async sendCode() {} },
+  mailer: { async sendCode() {}, async sendNotice() {} },
 });
 
 function post(path: string, body: object) {

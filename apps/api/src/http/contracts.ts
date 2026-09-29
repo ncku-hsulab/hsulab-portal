@@ -18,6 +18,48 @@ export const userSchema = z
     roles: z.array(z.string()),
   })
   .openapi("User");
+/** The first factor passed; the authenticator or a recovery code comes next. */
+export const mfaRequiredSchema = z.object({ mfa: z.literal("required") }).openapi("MfaRequired");
+export const mfaVerifySchema = z
+  .object({
+    code: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+    recoveryCode: z.string().min(8).max(20).optional(),
+  })
+  .refine((value) => (value.code === undefined) !== (value.recoveryCode === undefined), {
+    message: "Send either an authenticator code or a recovery code",
+  })
+  .openapi("MfaVerify");
+export const mfaStatusSchema = z
+  .object({
+    /** The server has an encryption key, so authenticators can be set up. */
+    available: z.boolean(),
+    totpEnabled: z.boolean(),
+    confirmedAt: z.iso.datetime().nullable(),
+    recoveryCodesRemaining: z.number().int(),
+  })
+  .openapi("MfaStatus");
+export const totpSetupSchema = z
+  .object({ secret: z.string(), uri: z.string() })
+  .openapi("TotpSetup");
+export const totpCodeSchema = z.object({ code: z.string().regex(/^\d{6}$/) }).openapi("TotpCode");
+export const recoveryCodesSchema = z
+  .object({ codes: z.array(z.string()) })
+  .openapi("RecoveryCodes");
+export const resetMfaSchema = z
+  .object({ reason: z.string().trim().min(2).max(200) })
+  .openapi("ResetMfa");
+export const userSecuritySchema = z
+  .object({
+    totpEnabled: z.boolean(),
+    recoveryCodesRemaining: z.number().int(),
+    passkeys: z.number().int(),
+    identities: z.array(z.enum(["github", "discord"])),
+    activeSessions: z.number().int(),
+  })
+  .openapi("UserSecurity");
 export const userPageSchema = z
   .object({ items: z.array(userSchema), nextCursor: z.uuid().nullable() })
   .openapi("UserPage");
@@ -34,6 +76,8 @@ export const sessionSchema = z
   .object({
     id: z.uuid(),
     authMethod: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD"]),
+    device: z.string(),
+    ipAddress: z.string().nullable(),
     createdAt: z.iso.datetime(),
     expiresAt: z.iso.datetime(),
     current: z.boolean(),
@@ -115,8 +159,30 @@ export const createAppSchema = z
   .openapi("CreateApplication");
 
 export const adminAppSchema = appSchema
-  .extend({ enabled: z.boolean(), listed: z.boolean(), oidcClientId: z.string().nullable() })
+  .extend({
+    enabled: z.boolean(),
+    listed: z.boolean(),
+    oidcClientId: z.string().nullable(),
+    roles: z.array(z.string()),
+    sortOrder: z.number().int(),
+    updatedAt: z.iso.datetime(),
+  })
   .openapi("AdminApplication");
+/** Editable after creation; slug, type and OIDC client stay fixed (enabling checks them). */
+export const updateAppSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    description: z.string().trim().max(500).optional(),
+    category: z.string().trim().min(1).max(80).optional(),
+    url: z.url().optional(),
+    roles: z
+      .array(z.enum(["member", "admin"]))
+      .min(1)
+      .optional(),
+    listed: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(9999).optional(),
+  })
+  .openapi("UpdateApplication");
 export const auditSchema = z
   .object({
     id: z.uuid(),

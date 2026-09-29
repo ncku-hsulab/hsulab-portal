@@ -1,8 +1,9 @@
 import { createRoute } from "@hono/zod-openapi";
-import { getCookie, setCookie } from "hono/cookie";
+import { getCookie } from "hono/cookie";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
 import {
   errorSchema,
+  mfaRequiredSchema,
   okSchema,
   startEmailSchema,
   userSchema,
@@ -15,10 +16,10 @@ import {
   randomCode,
   sessionCookieName,
   sessionDigest,
-  sessionToken,
-  SESSION_SECONDS,
 } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
+import { clientInfo } from "../../lib/device.ts";
+import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 
@@ -28,7 +29,6 @@ export function registerAuthRoutes({
   db,
   config,
   mailer,
-  origin,
   clearSessionCookie,
 }: RouteContext): void {
   app.openapi(
@@ -107,7 +107,11 @@ export function registerAuthRoutes({
       method: "post",
       path: "/api/v1/auth/email/verify",
       request: { body: json(verifyEmailSchema) },
-      responses: { 200: json(userSchema), 401: json(errorSchema) },
+      responses: {
+        200: json(userSchema),
+        202: json(mfaRequiredSchema),
+        401: json(errorSchema),
+      },
     }),
     async (c) => {
       const { identity, code } = c.req.valid("json");
@@ -139,8 +143,7 @@ export function registerAuthRoutes({
         !equalHex(challenge.codeHash, codeDigest(config.OTP_SECRET, challenge.id, code))
       )
         return c.json({ error: "invalid_code" }, 401);
-      const token = sessionToken();
-      const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000);
+      const meta = clientInfo(c, config.TRUST_PROXY);
       let updated;
       try {
         updated = await db.$transaction(async (tx) => {
@@ -154,14 +157,7 @@ export function registerAuthRoutes({
             data: { status: "ACTIVE", emailVerifiedAt: new Date() },
             include: { roles: { include: { role: true } } },
           });
-          await tx.session.create({
-            data: {
-              userId: user.id,
-              tokenHash: sessionDigest(token),
-              authMethod: "EMAIL",
-              expiresAt,
-            },
-          });
+          const signIn = await prepareSignIn(tx, { userId: user.id, method: "EMAIL", meta });
           await tx.auditEvent.create({
             data: {
               actorId: user.id,
@@ -171,7 +167,7 @@ export function registerAuthRoutes({
               outcome: "success",
             },
           });
-          return updatedUser;
+          return { user: updatedUser, signIn };
         });
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")
@@ -179,21 +175,16 @@ export function registerAuthRoutes({
         throw error;
       }
       if (!updated) return c.json({ error: "invalid_code" }, 401);
-      setCookie(c, sessionCookieName(config.PUBLIC_ORIGIN), token, {
-        path: "/",
-        httpOnly: true,
-        secure: origin.startsWith("https:"),
-        sameSite: "Lax",
-        maxAge: SESSION_SECONDS,
-      });
+      applySignIn(c, config.PUBLIC_ORIGIN, updated.signIn);
+      if (updated.signIn.kind === "mfa") return c.json({ mfa: "required" as const }, 202);
       return c.json(
         {
-          id: updated.id,
-          username: updated.username,
-          email: updated.email,
-          displayName: updated.displayName,
-          status: updated.status,
-          roles: updated.roles.map((row) => row.role.key),
+          id: updated.user.id,
+          username: updated.user.username,
+          email: updated.user.email,
+          displayName: updated.user.displayName,
+          status: updated.user.status,
+          roles: updated.user.roles.map((row) => row.role.key),
         },
         200,
       );

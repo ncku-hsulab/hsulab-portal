@@ -13,6 +13,7 @@ import {
   sessionToken,
   SESSION_SECONDS,
 } from "../../lib/security.ts";
+import { clientInfo } from "../../lib/device.ts";
 import { finalizePasskeyLogin } from "./passkey-flow.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -112,6 +113,7 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
         newCounter: verification.authenticationInfo.newCounter,
         tokenHash: sessionDigest(token),
         expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
+        ...clientInfo(c, config.TRUST_PROXY),
       });
       if (!saved) return c.json({ error: "invalid_credential" }, 401);
       setCookie(c, sessionCookieName(config.PUBLIC_ORIGIN), token, {

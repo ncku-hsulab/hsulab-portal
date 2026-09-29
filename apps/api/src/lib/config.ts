@@ -26,6 +26,13 @@ const envSchema = z.object({
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
   DISCORD_CLIENT_ID: z.string().min(1).optional(),
   DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
+  // Encrypts authenticator (TOTP) seeds: 32 random bytes, base64. Without it TOTP stays off.
+  MFA_ENCRYPTION_KEY: z.string().optional(),
+  // Take the client IP from X-Forwarded-For; only behind a proxy that sets it.
+  TRUST_PROXY: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
 });
 
 export type Config = z.infer<typeof envSchema>;

@@ -17,6 +17,9 @@ const app = createApp({
     async sendCode() {
       throw new Error("not called");
     },
+    async sendNotice() {
+      throw new Error("not called");
+    },
   },
 });
 

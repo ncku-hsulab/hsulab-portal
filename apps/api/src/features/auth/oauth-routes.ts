@@ -10,14 +10,10 @@ import {
 } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import {
-  equalHex,
-  sessionCookieName,
-  sessionDigest,
-  sessionToken,
-  SESSION_SECONDS,
-} from "../../lib/security.ts";
+import { equalHex, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
+import { clientInfo } from "../../lib/device.ts";
+import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import {
   providerEnum,
   providerKeys,
@@ -234,22 +230,13 @@ export function registerOAuthRoutes(
     });
     if (!identity || identity.user.status !== "ACTIVE")
       return back(c, "/", failParams("not_linked"));
-    const token = sessionToken();
-    await db.$transaction([
-      db.session.create({
-        data: {
-          userId: identity.userId,
-          tokenHash: sessionDigest(token),
-          authMethod: providerEnum[key],
-          expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
-        },
-      }),
-      db.externalIdentity.update({
+    const signIn = await db.$transaction(async (tx) => {
+      await tx.externalIdentity.update({
         where: { id: identity.id },
         // Keep the handle current; the stable ID stays the only match key.
         data: { lastUsedAt: now, username: profile.username },
-      }),
-      db.auditEvent.create({
+      });
+      await tx.auditEvent.create({
         data: {
           actorId: identity.userId,
           action: `auth.${key}`,
@@ -257,15 +244,18 @@ export function registerOAuthRoutes(
           targetId: identity.userId,
           outcome: "success",
         },
-      }),
-    ]);
-    setCookie(c, sessionCookieName(config.PUBLIC_ORIGIN), token, {
-      path: "/",
-      httpOnly: true,
-      secure: origin.startsWith("https:"),
-      sameSite: "Lax",
-      maxAge: SESSION_SECONDS,
+      });
+      return prepareSignIn(tx, {
+        userId: identity.userId,
+        method: providerEnum[key],
+        meta: clientInfo(c, config.TRUST_PROXY),
+        returnTo: record.returnTo,
+      });
     });
+    applySignIn(c, config.PUBLIC_ORIGIN, signIn);
+    // With an authenticator, the dashboard asks for the second step before continuing.
+    if (signIn.kind === "mfa")
+      return back(c, "/", { mfa: "required", returnTo: record.returnTo ?? undefined });
     return back(c, "/", { signed_in: key, returnTo: record.returnTo ?? undefined });
   });
 }

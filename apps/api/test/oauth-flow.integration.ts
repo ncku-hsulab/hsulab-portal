@@ -35,7 +35,7 @@ const fakeGitHub: OAuthProvider = {
 const app = createApp({
   db,
   config,
-  mailer: { async sendCode() {} },
+  mailer: { async sendCode() {}, async sendNotice() {} },
   oauthProviders: new Map<ProviderKey, OAuthProvider>([["github", fakeGitHub]]),
 });
 
@@ -97,7 +97,8 @@ async function roundTrip(
   return { start, callback, replay };
 }
 
-const redirect = (response: Response | null | undefined) => new URL(response!.headers.get("location")!);
+const redirect = (response: Response | null | undefined) =>
+  new URL(response!.headers.get("location")!);
 
 try {
   const alice = await member("alice");

@@ -11,7 +11,7 @@ if (databaseUrl.host !== "127.0.0.1:55432")
 databaseUrl.pathname = "/portal_email_flow_test";
 const db = createDb(databaseUrl.href);
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
-const api = createApp({ db, config, mailer: { async sendCode() {} } });
+const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const prefix = `page-${randomUUID().slice(0, 8)}`;
 const ids = Array.from({ length: 54 }, () => randomUUID());
 const adminToken = sessionToken();

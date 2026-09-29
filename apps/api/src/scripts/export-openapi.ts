@@ -13,7 +13,7 @@ const config = readConfig({
 const app = createApp({
   db: createDb(config.DATABASE_URL),
   config,
-  mailer: { async sendCode() {} },
+  mailer: { async sendCode() {}, async sendNotice() {} },
 });
 const response = await app.request("/api/openapi.json");
 if (!response.ok) throw new Error("OpenAPI generation failed");

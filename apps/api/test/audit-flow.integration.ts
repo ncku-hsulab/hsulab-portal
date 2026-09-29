@@ -14,7 +14,7 @@ const db = createDb(databaseUrl.href);
 const suffix = randomUUID().slice(0, 8);
 const userIds: string[] = [];
 const eventIds = Array.from({ length: 53 }, () => randomUUID());
-const api = createApp({ db, config, mailer: { async sendCode() {} } });
+const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 
 async function account(role: "admin" | "member") {
   await db.role.upsert({ where: { key: role }, update: {}, create: { key: role, label: role } });

@@ -36,6 +36,9 @@ const app = createApp({
     async sendCode() {
       throw new Error("not used");
     },
+    async sendNotice() {
+      throw new Error("not used");
+    },
   },
 });
 
@@ -79,6 +82,7 @@ try {
       async sendCode(_recipient, nextCode) {
         sent.push(nextCode);
       },
+      async sendNotice() {},
     },
   });
   const start = () =>
