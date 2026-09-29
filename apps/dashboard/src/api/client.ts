@@ -1,3 +1,4 @@
+import { UserFacingError } from "@/lib/errors";
 import {
   parseApps,
   parseAdminApps,
@@ -33,7 +34,7 @@ type AuditCursor = NonNullable<
   paths["/api/v1/admin/audit"]["get"]["parameters"]["query"]
 >["before"];
 
-export class ApiError extends Error {
+export class ApiError extends UserFacingError {
   constructor(
     public readonly status: number,
     message: string,
@@ -122,7 +123,7 @@ function post(path: string, body?: object): Promise<unknown> {
 
 function parseOk(value: unknown): void {
   if (typeof value !== "object" || value === null || !("ok" in value) || value.ok !== true) {
-    throw new Error("API 回應格式不符。請確認前後端契約。");
+    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   }
 }
 
@@ -138,7 +139,7 @@ function parsePasskeyOptions(value: unknown): { challengeId: string; options: un
     !("challenge" in value.options) ||
     typeof value.options.challenge !== "string"
   ) {
-    throw new Error("Passkey 選項格式不符。請確認前後端契約。");
+    throw new UserFacingError("Passkey 選項格式不符。請確認前後端契約。");
   }
   return { challengeId: value.challengeId, options: value.options };
 }

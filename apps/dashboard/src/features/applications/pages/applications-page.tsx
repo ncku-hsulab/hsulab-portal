@@ -15,6 +15,7 @@ import { DataState, EmptyState, Notice, PageHeader, RefreshButton } from "@/comp
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useResource } from "@/hooks/use-resource";
+import { errorMessage } from "@/lib/errors";
 import { CreateApplicationDialog } from "../components/create-application-dialog";
 
 type Feedback = { kind: "success" | "error"; message: string; signIn?: boolean };
@@ -22,7 +23,7 @@ type Feedback = { kind: "success" | "error"; message: string; signIn?: boolean }
 function failureFeedback(error: unknown): Feedback {
   return {
     kind: "error",
-    message: error instanceof Error ? error.message : "操作暫時無法完成。",
+    message: errorMessage(error, "操作暫時無法完成。"),
     signIn: error instanceof ApiError && error.status === 401,
   };
 }

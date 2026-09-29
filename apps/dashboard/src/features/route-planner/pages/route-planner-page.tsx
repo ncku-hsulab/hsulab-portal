@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useResource } from "@/hooks/use-resource";
+import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 const emptyForm: RouteDraftInput = { name: "", hostnameLabel: "", suffix: "", upstreamKey: "" };
@@ -86,7 +87,7 @@ export function RoutePlannerPage() {
   function report(error: unknown) {
     setMessage({
       ok: false,
-      text: error instanceof Error ? error.message : "草稿操作暫時無法完成。",
+      text: errorMessage(error, "草稿操作暫時無法完成。"),
     });
   }
   async function showPreview(event: FormEvent<HTMLFormElement>) {

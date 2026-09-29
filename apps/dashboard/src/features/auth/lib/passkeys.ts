@@ -5,6 +5,7 @@ import {
   verifyPasskeyRegistration,
 } from "@/api/client";
 import type { Me } from "@/api/contract";
+import { errorMessage, UserFacingError } from "@/lib/errors";
 
 function ensureWebAuthn(): void {
   if (
@@ -13,12 +14,14 @@ function ensureWebAuthn(): void {
     typeof PublicKeyCredential.parseRequestOptionsFromJSON !== "function" ||
     typeof PublicKeyCredential.parseCreationOptionsFromJSON !== "function"
   ) {
-    throw new Error("此瀏覽器尚未支援所需的 Passkey 功能；請改用電子郵件登入或更新瀏覽器。");
+    throw new UserFacingError(
+      "此瀏覽器尚未支援所需的 Passkey 功能；請改用電子郵件登入或更新瀏覽器。",
+    );
   }
 }
 
 function credentialJSON(value: Credential | null): PublicKeyCredentialJSON {
-  if (!(value instanceof PublicKeyCredential)) throw new Error("未取得 Passkey 憑證。");
+  if (!(value instanceof PublicKeyCredential)) throw new UserFacingError("未取得 Passkey 憑證。");
   return value.toJSON();
 }
 
@@ -42,8 +45,19 @@ export async function registerPasskey(): Promise<void> {
   await verifyPasskeyRegistration(challengeId, credential);
 }
 
+/** Browser WebAuthn failures arrive as English DOMExceptions; say what happened in Chinese. */
+const passkeyFailures: Record<string, string> = {
+  NotAllowedError: "Passkey 操作已取消或逾時。",
+  AbortError: "Passkey 操作已中止。",
+  SecurityError:
+    "目前的網址無法使用 Passkey。Passkey 需要以網域名稱開啟入口（本機開發請用 localhost，不能用 127.0.0.1 等 IP 位址）。",
+  InvalidStateError: "這個裝置或密碼管理器已經註冊過此帳號的 Passkey。",
+  NotSupportedError: "此裝置或瀏覽器不支援入口要求的 Passkey 類型。",
+  ConstraintError: "此裝置無法完成使用者驗證；請確認已設定螢幕鎖定或生物辨識。",
+};
+
 export function passkeyError(error: unknown): string {
-  if (error instanceof DOMException && error.name === "NotAllowedError")
-    return "Passkey 操作已取消或逾時。";
-  return error instanceof Error ? error.message : "Passkey 操作暫時無法完成。";
+  if (error instanceof DOMException && passkeyFailures[error.name])
+    return passkeyFailures[error.name];
+  return errorMessage(error, "Passkey 操作暫時無法完成，請稍後再試或改用電子郵件登入。");
 }

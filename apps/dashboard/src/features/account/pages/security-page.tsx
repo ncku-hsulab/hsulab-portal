@@ -16,6 +16,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
+import { errorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
 
 const authMethodLabels: Record<AccountSession["authMethod"], string> = {
@@ -74,11 +75,10 @@ export function SecurityPage({ onLogout }: { onLogout: () => void }) {
       setPending(null);
     } catch (failure) {
       setError(
-        failure instanceof Error
-          ? failure.message
-          : pending.kind === "passkey"
-            ? "暫時無法撤銷 Passkey。"
-            : "暫時無法撤銷登入紀錄。",
+        errorMessage(
+          failure,
+          pending.kind === "passkey" ? "暫時無法撤銷 Passkey。" : "暫時無法撤銷登入紀錄。",
+        ),
       );
       setPending(null);
     } finally {

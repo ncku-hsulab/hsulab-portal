@@ -6,6 +6,7 @@ import type { Me } from "@/api/contract";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { OtpInput } from "../components/otp-input";
 import { loginWithPasskey, passkeyError } from "../lib/passkeys";
@@ -202,9 +203,7 @@ export function LoginPage({
         text:
           error instanceof ApiError && error.status === 401
             ? "驗證碼無效或已過期，請重新確認。"
-            : error instanceof Error
-              ? error.message
-              : "登入暫時無法完成。",
+            : errorMessage(error, "登入暫時無法完成，請稍後再試。"),
       });
     } finally {
       setBusy(null);
@@ -231,7 +230,7 @@ export function LoginPage({
     } catch (error) {
       setMessage({
         error: true,
-        text: error instanceof Error ? error.message : "目前無法重新寄送。",
+        text: errorMessage(error, "目前無法重新寄送。"),
       });
     } finally {
       setBusy(null);

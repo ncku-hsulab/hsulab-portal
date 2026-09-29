@@ -1,4 +1,5 @@
 // Generated OpenAPI types define the contract; these parsers validate untrusted JSON at runtime.
+import { UserFacingError } from "@/lib/errors";
 import type { components } from "./schema.gen";
 
 export type Me = components["schemas"]["User"];
@@ -21,30 +22,30 @@ export interface SyncJob {
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("API 回應格式不符。請確認前後端契約。");
+    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   }
   return value as Record<string, unknown>;
 }
 
 function text(value: unknown): string {
-  if (typeof value !== "string") throw new Error("API 回應格式不符。請確認前後端契約。");
+  if (typeof value !== "string") throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   return value;
 }
 
 function choice<T extends string>(value: unknown, options: readonly T[]): T {
   if (typeof value !== "string" || !options.some((option) => option === value)) {
-    throw new Error("API 回應格式不符。請確認前後端契約。");
+    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   }
   return value as T;
 }
 
 function strings(value: unknown): string[] {
-  if (!Array.isArray(value)) throw new Error("API 回應格式不符。請確認前後端契約。");
+  if (!Array.isArray(value)) throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   return value.map(text);
 }
 
 function items<T>(value: unknown, parse: (item: unknown) => T): T[] {
-  if (!Array.isArray(value)) throw new Error("API 回應格式不符。請確認前後端契約。");
+  if (!Array.isArray(value)) throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   return value.map(parse);
 }
 
@@ -64,7 +65,7 @@ export function parsePasskeys(value: unknown): Passkey[] {
   return items(value, (item) => {
     const data = record(item);
     if (typeof data.backedUp !== "boolean") {
-      throw new Error("API 回應格式不符。請確認前後端契約。");
+      throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
     }
     return {
       id: text(data.id),
@@ -80,7 +81,7 @@ export function parseSessions(value: unknown): AccountSession[] {
   return items(value, (item) => {
     const data = record(item);
     if (typeof data.current !== "boolean") {
-      throw new Error("API 回應格式不符。請確認前後端契約。");
+      throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
     }
     return {
       id: text(data.id),
@@ -97,9 +98,9 @@ export function parseApps(value: unknown): DirectoryApp[] {
     const data = record(item);
     const url = text(data.url);
     try {
-      if (!["http:", "https:"].includes(new URL(url).protocol)) throw new Error("unsafe");
+      if (!["http:", "https:"].includes(new URL(url).protocol)) throw new TypeError("unsafe");
     } catch {
-      throw new Error("應用網址不安全或格式不符。");
+      throw new UserFacingError("應用網址不安全或格式不符。");
     }
     return {
       id: text(data.id),
@@ -118,10 +119,10 @@ export function parseAdminApps(value: unknown): AdminApp[] {
   return apps.map((app, index) => {
     const data = record((value as unknown[])[index]);
     if (typeof data.enabled !== "boolean" || typeof data.listed !== "boolean") {
-      throw new Error("API 回應格式不符。請確認前後端契約。");
+      throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
     }
     if (data.oidcClientId !== null && typeof data.oidcClientId !== "string") {
-      throw new Error("API 回應格式不符。請確認前後端契約。");
+      throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
     }
     return { ...app, enabled: data.enabled, listed: data.listed, oidcClientId: data.oidcClientId };
   });

@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useResource } from "@/hooks/use-resource";
+import { errorMessage } from "@/lib/errors";
 import { CreateUserDialog } from "../components/create-user-dialog";
 import { UpdateUserSheet } from "../components/update-user-sheet";
 
@@ -26,7 +27,7 @@ type Feedback = { kind: "success" | "error"; message: string; signIn?: boolean }
 function failureFeedback(error: unknown): Feedback {
   return {
     kind: "error",
-    message: error instanceof Error ? error.message : "帳號變更暫時無法完成。",
+    message: errorMessage(error, "帳號變更暫時無法完成。"),
     signIn: error instanceof ApiError && error.status === 401,
   };
 }
@@ -93,7 +94,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
       }));
     } catch (error) {
       if (revision === listRevision.current)
-        setPageError(error instanceof Error ? error.message : "無法載入更多帳號。");
+        setPageError(errorMessage(error, "無法載入更多帳號。"));
     } finally {
       if (revision === listRevision.current) setPageBusy(false);
     }

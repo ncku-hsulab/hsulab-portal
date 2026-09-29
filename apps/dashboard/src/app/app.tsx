@@ -18,6 +18,7 @@ import { StatusPage } from "@/features/operations/pages/status-page";
 import { SyncPage } from "@/features/operations/pages/sync-page";
 import { RoutePlannerPage } from "@/features/route-planner/pages/route-planner-page";
 import { UsersPage } from "@/features/users/pages/users-page";
+import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
@@ -103,7 +104,7 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
       await logout();
       onLogout();
     } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : "登出失敗，請稍後重試。");
+      toast.error(errorMessage(failure, "登出失敗，請稍後重試。"));
     } finally {
       setSigningOut(false);
     }
@@ -155,7 +156,7 @@ export function App() {
         else
           setSession({
             status: "error",
-            message: error instanceof Error ? error.message : "入口服務暫時無法連線。",
+            message: errorMessage(error, "入口服務暫時無法連線。"),
           });
       });
     return () => controller.abort();

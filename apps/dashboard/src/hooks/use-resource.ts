@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "@/api/client";
+import { errorMessage } from "@/lib/errors";
 
 type Resource<T> =
   | { status: "loading" }
@@ -22,7 +23,7 @@ export function useResource<T>(
         if (!controller.signal.aborted) {
           setResource({
             status: "error",
-            message: error instanceof Error ? error.message : "資料暫時無法載入。",
+            message: errorMessage(error, "資料暫時無法載入。"),
             httpStatus: error instanceof ApiError ? error.status : undefined,
           });
         }
