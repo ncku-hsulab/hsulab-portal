@@ -71,6 +71,8 @@ test("accepts session metadata and rejects unknown login methods", () => {
   const session = {
     id: "session-1",
     authMethod: "EMAIL",
+    device: "Chrome · macOS",
+    ipAddress: "127.0.0.1",
     createdAt: "2026-09-26T00:00:00.000Z",
     expiresAt: "2026-09-27T00:00:00.000Z",
     current: true,
@@ -91,8 +93,12 @@ test("accepts current admin app and audit shapes", () => {
     enabled: false,
     listed: false,
     oidcClientId: null,
+    roles: ["member"],
+    sortOrder: 0,
+    updatedAt: "2026-09-26T00:00:00.000Z",
   };
   expect(parseAdminApps([app])[0]?.enabled).toBe(false);
+  expect(parseAdminApps([app])[0]?.roles).toEqual(["member"]);
   const event = {
     id: "event-1",
     actorId: null,

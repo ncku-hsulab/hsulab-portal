@@ -1,6 +1,9 @@
+import { Shield } from "lucide-react";
 import type { Me } from "@/api/contract";
+import type { RoutePath } from "@/app/routes";
+import { DrillList } from "@/components/drill-list";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Card, NotConnected, PageHeader } from "@/components/page-layout";
+import { Card, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 
 const statusLabels: Record<Me["status"], string> = {
@@ -10,7 +13,7 @@ const statusLabels: Record<Me["status"], string> = {
 };
 
 /** The signed-in person's account: profile, identifiers and platform roles. */
-export function AccountPage({ me }: { me: Me }) {
+export function AccountPage({ me, goTo }: { me: Me; goTo: (path: RoutePath) => void }) {
   return (
     <>
       <PageHeader title="我的帳號" />
@@ -23,11 +26,11 @@ export function AccountPage({ me }: { me: Me }) {
           </div>
         </div>
         <dl className="divide-y divide-border px-5 text-sm">
-          <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-4 py-3.5">
             <dt className="text-muted-foreground">電子郵件</dt>
-            <dd className="break-all">{me.email}</dd>
+            <dd className="min-w-0 truncate text-right">{me.email}</dd>
           </div>
-          <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-4 py-3.5">
             <dt className="text-muted-foreground">狀態</dt>
             <dd>
               <StatusBadge
@@ -36,15 +39,17 @@ export function AccountPage({ me }: { me: Me }) {
               />
             </dd>
           </div>
-          <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-4 py-3.5">
             <dt className="text-muted-foreground">平台角色</dt>
             <dd className="font-mono text-[13px]">
               {me.roles.length ? me.roles.join(", ") : "未提供角色資訊"}
             </dd>
           </div>
-          <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-4 py-3.5">
             <dt className="text-muted-foreground">帳號 ID</dt>
-            <dd className="font-mono text-xs break-all text-muted-foreground">{me.id}</dd>
+            <dd className="min-w-0 truncate text-right font-mono text-xs text-muted-foreground">
+              {me.id}
+            </dd>
           </div>
         </dl>
       </Card>
@@ -52,10 +57,19 @@ export function AccountPage({ me }: { me: Me }) {
         角色由入口平台管理；各應用內的資料權限依該應用設定。
       </p>
       <div className="mt-8">
-        <NotConnected
-          title="電子郵件變更尚未開放"
-          description="GitHub、Discord 連結在「帳號安全」頁。"
+        <DrillList
+          label="相關設定"
+          onOpen={(href) => goTo(href as RoutePath)}
+          items={[
+            {
+              href: "/security",
+              icon: Shield,
+              title: "登入與安全",
+              summary: "Passkey、驗證器、連結的帳號與登入裝置",
+            },
+          ]}
         />
+        <p className="mt-3 text-[13px] text-muted-foreground">電子郵件變更尚未開放。</p>
       </div>
     </>
   );

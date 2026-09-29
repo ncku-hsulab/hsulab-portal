@@ -1,0 +1,52 @@
+import { Activity, ClipboardList, Gauge, Server } from "lucide-react";
+import type { RoutePath } from "@/app/routes";
+import { DrillList } from "@/components/drill-list";
+import { PageHeader } from "@/components/page-layout";
+
+/** Less frequent administration, one level down: sync, infrastructure, health and audit. */
+export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
+  const open = (href: string) => goTo(href as RoutePath);
+  return (
+    <>
+      <PageHeader title="系統" />
+      <h2 className="mb-2 px-1 text-[13px] font-medium text-muted-foreground">紀錄</h2>
+      <DrillList
+        label="紀錄"
+        onOpen={open}
+        items={[
+          {
+            href: "/admin/audit",
+            icon: ClipboardList,
+            title: "稽核紀錄",
+            summary: "登入與管理操作的紀錄",
+          },
+        ]}
+      />
+      <h2 className="mt-7 mb-2 px-1 text-[13px] font-medium text-muted-foreground">維運</h2>
+      <DrillList
+        label="維運"
+        onOpen={open}
+        items={[
+          {
+            href: "/admin/sync",
+            icon: Activity,
+            title: "同步中心",
+            summary: "與 GitHub、Cloudflare 等服務的同步工作",
+          },
+          {
+            href: "/admin/status",
+            icon: Gauge,
+            title: "服務狀態",
+            summary: "服務健康、憑證與備份檢查",
+          },
+          {
+            href: "/admin/infra",
+            icon: Server,
+            title: "基礎設施",
+            summary: "網域、Tunnel 與本地代理",
+          },
+        ]}
+      />
+    </>
+  );
+}

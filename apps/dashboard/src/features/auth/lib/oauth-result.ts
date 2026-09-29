@@ -5,6 +5,7 @@ import { providerLabel } from "@/components/provider-icons";
 export type OAuthResult =
   | { kind: "linked"; provider: ProviderKey }
   | { kind: "signed-in" }
+  | { kind: "second-step" }
   | { kind: "error"; message: string };
 
 const errorText = (code: string, name: string): string =>
@@ -36,8 +37,9 @@ export function takeOAuthResult(): OAuthResult | null {
   )
     result = { kind: "linked", provider: url.searchParams.get("linked") as ProviderKey };
   else if (url.searchParams.has("signed_in")) result = { kind: "signed-in" };
+  else if (url.searchParams.get("mfa") === "required") result = { kind: "second-step" };
   if (!result) return null;
-  for (const key of ["oauth_error", "provider", "linked", "signed_in"])
+  for (const key of ["oauth_error", "provider", "linked", "signed_in", "mfa"])
     url.searchParams.delete(key);
   window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   return result;

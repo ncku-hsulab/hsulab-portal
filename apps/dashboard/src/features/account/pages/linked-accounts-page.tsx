@@ -1,0 +1,141 @@
+import { Loader2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { getIdentities, getOAuthProviders, startOAuth, unlinkIdentity } from "@/api/client";
+import type { ProviderKey } from "@/api/contract";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CardItem } from "@/components/filter-tabs";
+import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { ProviderIcon, providerLabel } from "@/components/provider-icons";
+import { Button } from "@/components/ui/button";
+import { useResource } from "@/hooks/use-resource";
+import { errorMessage } from "@/lib/errors";
+import { formatShortDate } from "@/lib/format-date";
+
+/** GitHub / Discord accounts that can be used to sign in. */
+export function LinkedAccountsPage() {
+  const [identities, reload] = useResource(getIdentities);
+  const [providers, reloadProviders] = useResource(getOAuthProviders);
+  const [linking, setLinking] = useState<ProviderKey | null>(null);
+  const [pending, setPending] = useState<ProviderKey | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+
+  async function link(provider: ProviderKey) {
+    setLinking(provider);
+    setError("");
+    try {
+      window.location.assign(await startOAuth(provider, "link"));
+    } catch (failure) {
+      setLinking(null);
+      setError(errorMessage(failure, `暫時無法前往 ${providerLabel[provider]}，請稍後再試。`));
+    }
+  }
+
+  async function unlink() {
+    if (!pending) return;
+    setWorking(true);
+    try {
+      await unlinkIdentity(pending);
+      reload();
+      toast.success(`已解除 ${providerLabel[pending]} 連結。`);
+    } catch (failure) {
+      setError(errorMessage(failure, "暫時無法解除連結。"));
+    } finally {
+      setPending(null);
+      setWorking(false);
+    }
+  }
+
+  const loading = identities.status !== "ready" || providers.status !== "ready";
+  return (
+    <>
+      <PageHeader
+        title="連結的帳號"
+        description="連結後可以用 GitHub 或 Discord 登入。連結需要近期登入。"
+      />
+      {error && (
+        <Notice tone="error" className="mb-4">
+          {error}
+        </Notice>
+      )}
+      {loading ? (
+        <DataState
+          status={
+            identities.status === "error" || providers.status === "error" ? "error" : "loading"
+          }
+          message={
+            identities.status === "error"
+              ? identities.message
+              : providers.status === "error"
+                ? providers.message
+                : undefined
+          }
+          onRetry={() => {
+            reload();
+            reloadProviders();
+          }}
+          rows={2}
+        />
+      ) : (
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+          {providers.value.map(({ provider, configured }, index) => {
+            const identity = identities.value.find((item) => item.provider === provider);
+            return (
+              <CardItem key={provider} index={index}>
+                <div className="flex items-center gap-3.5 px-4 py-3.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
+                    <ProviderIcon provider={provider} className="size-[18px]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{providerLabel[provider]}</p>
+                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                      {identity
+                        ? `@${identity.username} · 連結於 ${formatShortDate(identity.createdAt)}`
+                        : configured
+                          ? "尚未連結"
+                          : "伺服器尚未開放"}
+                    </p>
+                  </div>
+                  {identity ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setPending(provider)}
+                    >
+                      解除
+                    </Button>
+                  ) : (
+                    configured && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full"
+                        disabled={linking !== null}
+                        onClick={() => void link(provider)}
+                      >
+                        {linking === provider && <Loader2 className="animate-spin" />}
+                        連結
+                      </Button>
+                    )
+                  )}
+                </div>
+              </CardItem>
+            );
+          })}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => !open && setPending(null)}
+        destructive
+        busy={working}
+        onConfirm={() => void unlink()}
+        title={pending ? `解除 ${providerLabel[pending]} 連結？` : ""}
+        description="解除後不能再用這個帳號登入；已建立的登入不受影響，之後可以重新連結。"
+        confirmLabel="確認解除"
+      />
+    </>
+  );
+}

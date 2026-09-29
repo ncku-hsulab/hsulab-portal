@@ -5,6 +5,10 @@ import {
   parseAudit,
   parseIdentities,
   parseMe,
+  parseMfaStatus,
+  parseRecoveryCodes,
+  parseTotpSetup,
+  parseUserSecurity,
   parseOAuthProviders,
   parseOAuthRedirect,
   parsePasskeys,
@@ -19,6 +23,9 @@ import {
   type DirectoryApp,
   type LinkedIdentity,
   type Me,
+  type MfaStatus,
+  type TotpSetup,
+  type UserSecurity,
   type OAuthProvider,
   type Passkey,
   type ProviderKey,
@@ -69,7 +76,16 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
         ? body.error
         : undefined;
-    if (response.status === 401) throw new ApiError(401, "登入已失效，請重新登入。");
+    if (response.status === 401)
+      throw new ApiError(
+        401,
+        code === "invalid_code"
+          ? "代碼不正確或已使用過，請再試一次。"
+          : code === "mfa_expired"
+            ? "這次登入已逾時，請重新登入。"
+            : "登入已失效，請重新登入。",
+        code,
+      );
     if (response.status === 403) {
       throw new ApiError(
         403,
@@ -104,6 +120,13 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       provider_not_configured: "伺服器尚未設定這個登入方式。",
       already_linked: "這個帳號已經連結過同一個服務。",
       rate_limited: "請求太頻繁，請稍後再試。",
+      invalid_code: "代碼不正確或已使用過，請再試一次。",
+      mfa_expired: "這次登入已逾時，請重新登入。",
+      too_many_attempts: "嘗試次數過多，請重新登入。",
+      mfa_not_configured: "伺服器尚未設定驗證器功能。",
+      already_enabled: "驗證器已經啟用。",
+      setup_not_started: "設定已逾時，請重新開始。",
+      mfa_not_enabled: "尚未啟用驗證器。",
     };
     throw new ApiError(
       response.status,
@@ -213,8 +236,36 @@ export async function startEmailLogin(identity: string): Promise<void> {
   parseOk(await post("/auth/email/start", { identity }));
 }
 
-export async function verifyEmailLogin(identity: string, code: string): Promise<Me> {
-  return parseMe(await post("/auth/email/verify", { identity, code }));
+/** The account, or "mfa" when the authenticator or a recovery code is needed next. */
+export async function verifyEmailLogin(identity: string, code: string): Promise<Me | "mfa"> {
+  const body = await post("/auth/email/verify", { identity, code });
+  return typeof body === "object" && body !== null && "mfa" in body ? "mfa" : parseMe(body);
+}
+
+/** The second sign-in step: a 6-digit authenticator code or a recovery code. */
+export async function verifyMfa(input: { code: string } | { recoveryCode: string }): Promise<Me> {
+  return parseMe(await post("/auth/mfa/verify", input));
+}
+
+export async function getMfaStatus(signal?: AbortSignal): Promise<MfaStatus> {
+  return parseMfaStatus(await request("/me/mfa", { signal }));
+}
+
+export async function startTotpSetup(): Promise<TotpSetup> {
+  return parseTotpSetup(await post("/me/mfa/totp/setup"));
+}
+
+/** Confirms the authenticator with its first code; returns the recovery codes, shown once. */
+export async function confirmTotp(code: string): Promise<string[]> {
+  return parseRecoveryCodes(await post("/me/mfa/totp/confirm", { code }));
+}
+
+export async function disableTotp(): Promise<void> {
+  parseOk(await post("/me/mfa/totp/disable"));
+}
+
+export async function regenerateRecoveryCodes(): Promise<string[]> {
+  return parseRecoveryCodes(await post("/me/mfa/recovery-codes"));
 }
 
 export async function logout(): Promise<void> {
@@ -271,6 +322,37 @@ export async function createApplication(input: CreateApplicationInput): Promise<
 
 export async function enableApplication(id: EnableApplicationId): Promise<void> {
   parseOk(await post(`/admin/apps/${encodeURIComponent(id)}/enable`));
+}
+
+export async function disableApplication(id: EnableApplicationId): Promise<void> {
+  parseOk(await post(`/admin/apps/${encodeURIComponent(id)}/disable`));
+}
+
+export async function updateApplication(
+  id: EnableApplicationId,
+  input: components["schemas"]["UpdateApplication"],
+): Promise<AdminApp> {
+  return parseAdminApps([
+    await request(`/admin/apps/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+      body: JSON.stringify(input),
+    }),
+  ])[0]!;
+}
+
+export async function getUserSecurity(
+  id: UpdateUserId,
+  signal?: AbortSignal,
+): Promise<UserSecurity> {
+  return parseUserSecurity(
+    await request(`/admin/users/${encodeURIComponent(id)}/security`, { signal }),
+  );
+}
+
+/** Removes someone's authenticator and recovery codes and signs them out everywhere. */
+export async function resetUserMfa(id: UpdateUserId, reason: string): Promise<void> {
+  parseOk(await post(`/admin/users/${encodeURIComponent(id)}/mfa/reset`, { reason }));
 }
 
 export async function createUser(input: components["schemas"]["CreateUser"]): Promise<AdminUser> {

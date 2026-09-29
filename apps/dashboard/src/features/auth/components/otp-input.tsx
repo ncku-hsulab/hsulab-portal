@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * An 8-digit code shown as boxes. One real input underneath keeps paste, one-time-code
+ * A numeric code (8 digits by default) shown as boxes. One real input underneath keeps paste, one-time-code
  * autofill, the numeric keyboard and screen readers working as for a normal field.
  */
 export function OtpInput({
@@ -56,7 +56,7 @@ export function OtpInput({
                 digit ? "border-foreground/25" : "border-input",
                 current && "border-ring ring-3 ring-ring/20",
                 invalid && "border-destructive/50",
-                index === 3 && "mr-1 sm:mr-2",
+                index === length / 2 - 1 && "mr-1 sm:mr-2",
               )}
             >
               {digit ? (

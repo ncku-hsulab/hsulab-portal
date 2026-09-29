@@ -13,6 +13,9 @@ export type AuditEvent = components["schemas"]["AuditEvent"];
 export type OAuthProvider = components["schemas"]["OAuthProvider"];
 export type LinkedIdentity = components["schemas"]["LinkedIdentity"];
 export type ProviderKey = OAuthProvider["provider"];
+export type MfaStatus = components["schemas"]["MfaStatus"];
+export type TotpSetup = components["schemas"]["TotpSetup"];
+export type UserSecurity = components["schemas"]["UserSecurity"];
 const providerKeys = ["github", "discord"] as const satisfies readonly ProviderKey[];
 
 export interface SyncJob {
@@ -110,6 +113,48 @@ export function parseOAuthRedirect(value: unknown): string {
   return url.href;
 }
 
+const bad = () => new UserFacingError("API 回應格式不符。請確認前後端契約。");
+const integer = (value: unknown) => {
+  if (typeof value !== "number" || !Number.isInteger(value)) throw bad();
+  return value;
+};
+const flag = (value: unknown) => {
+  if (typeof value !== "boolean") throw bad();
+  return value;
+};
+
+export function parseMfaStatus(value: unknown): MfaStatus {
+  const data = record(value);
+  return {
+    available: flag(data.available),
+    totpEnabled: flag(data.totpEnabled),
+    confirmedAt: data.confirmedAt === null ? null : text(data.confirmedAt),
+    recoveryCodesRemaining: integer(data.recoveryCodesRemaining),
+  };
+}
+
+export function parseTotpSetup(value: unknown): TotpSetup {
+  const data = record(value);
+  const uri = text(data.uri);
+  if (!uri.startsWith("otpauth://totp/")) throw bad();
+  return { secret: text(data.secret), uri };
+}
+
+export function parseRecoveryCodes(value: unknown): string[] {
+  return strings(record(value).codes);
+}
+
+export function parseUserSecurity(value: unknown): UserSecurity {
+  const data = record(value);
+  return {
+    totpEnabled: flag(data.totpEnabled),
+    recoveryCodesRemaining: integer(data.recoveryCodesRemaining),
+    passkeys: integer(data.passkeys),
+    identities: strings(data.identities).map((item) => choice(item, providerKeys)),
+    activeSessions: integer(data.activeSessions),
+  };
+}
+
 export function parseSessions(value: unknown): AccountSession[] {
   return items(value, (item) => {
     const data = record(item);
@@ -119,6 +164,8 @@ export function parseSessions(value: unknown): AccountSession[] {
     return {
       id: text(data.id),
       authMethod: choice(data.authMethod, ["EMAIL", "PASSKEY", "GITHUB", "DISCORD"]),
+      device: text(data.device),
+      ipAddress: data.ipAddress === null ? null : text(data.ipAddress),
       createdAt: text(data.createdAt),
       expiresAt: text(data.expiresAt),
       current: data.current,
@@ -157,7 +204,18 @@ export function parseAdminApps(value: unknown): AdminApp[] {
     if (data.oidcClientId !== null && typeof data.oidcClientId !== "string") {
       throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
     }
-    return { ...app, enabled: data.enabled, listed: data.listed, oidcClientId: data.oidcClientId };
+    if (typeof data.sortOrder !== "number") {
+      throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
+    }
+    return {
+      ...app,
+      enabled: data.enabled,
+      listed: data.listed,
+      oidcClientId: data.oidcClientId,
+      roles: strings(data.roles),
+      sortOrder: data.sortOrder,
+      updatedAt: text(data.updatedAt),
+    };
   });
 }
 

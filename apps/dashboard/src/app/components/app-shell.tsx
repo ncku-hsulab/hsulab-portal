@@ -1,5 +1,5 @@
-import { LogOut, Settings2, Shield, UserRound } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { ChevronLeft, LogOut, Settings2, Shield, UserRound } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import type { Me } from "@/api/contract";
 import { InitialAvatar } from "@/components/initial-avatar";
@@ -13,7 +13,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { adminNav, memberNav, type NavItem, type RoutePath } from "../routes";
+import {
+  adminNav,
+  memberNav,
+  parentOf,
+  routeLabel,
+  sectionOf,
+  type NavItem,
+  type RoutePath,
+} from "../routes";
 import { BrandLockup } from "./brand-mark";
 
 type Navigate = (path: RoutePath) => void;
@@ -70,7 +78,7 @@ function SidebarGroup({
       <ul className="grid gap-0.5">
         {items.map((item) => {
           const Icon = item.icon;
-          const active = item.path === route;
+          const active = item.path === sectionOf(route);
           return (
             <li key={item.path}>
               <NavAnchor
@@ -188,7 +196,7 @@ function MobileTabBar({
               <NavAnchor
                 path={item.path}
                 goTo={goTo}
-                current={route === item.path}
+                current={sectionOf(route) === item.path}
                 className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
               >
                 <Icon className="size-5" aria-hidden />
@@ -235,6 +243,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const isAdmin = me.roles.includes("admin");
+  const reduced = useReducedMotion();
+  const parent = parentOf[route];
   const [adminOpen, setAdminOpen] = useState(false);
   const navigate = (path: RoutePath) => {
     setAdminOpen(false);
@@ -269,16 +279,43 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md lg:hidden">
-          {/* The page's own heading names the page; the bar carries the brand. */}
-          <NavAnchor
-            path="/apps"
-            goTo={navigate}
-            current={false}
-            className="mr-auto min-w-0 rounded-md"
-          >
-            <BrandLockup />
-            <span className="sr-only">，回到我的應用</span>
-          </NavAnchor>
+          {/* The brand on first-level pages; on a second-level page, the way back to its parent. */}
+          <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {parent ? (
+                <motion.div
+                  key="back"
+                  initial={reduced ? false : { opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 12 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <NavAnchor
+                    path={parent}
+                    goTo={navigate}
+                    current={false}
+                    className="-ml-2 flex h-10 items-center gap-0.5 rounded-full pr-3 pl-1 text-[15px] font-medium hover:bg-accent"
+                  >
+                    <ChevronLeft className="size-5" aria-hidden />
+                    {routeLabel(parent)}
+                  </NavAnchor>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="brand"
+                  initial={reduced ? false : { opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
+                    <BrandLockup />
+                    <span className="sr-only">，回到應用列表</span>
+                  </NavAnchor>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
           <AccountMenu
             me={me}
             goTo={navigate}
@@ -316,7 +353,7 @@ export function AppShell({
                     <NavAnchor
                       path={item.path}
                       goTo={navigate}
-                      current={route === item.path}
+                      current={sectionOf(route) === item.path}
                       className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-border bg-card px-3 text-sm font-medium aria-[current=page]:border-primary/30 aria-[current=page]:bg-accent"
                     >
                       <Icon className="size-4 text-muted-foreground" aria-hidden />

@@ -1,12 +1,15 @@
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
+import { toast } from "sonner";
+import { resetUserMfa } from "@/api/client";
 import type { UpdateUserInput } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -22,6 +25,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { errorMessage } from "@/lib/errors";
+import { UserSecurityPanel } from "./user-security-panel";
 
 type Role = NonNullable<UpdateUserInput["roles"]>[number];
 type StatusChoice = "unchanged" | NonNullable<UpdateUserInput["status"]>;
@@ -76,6 +81,25 @@ function UpdateUserForm({
   const [statusChoice, setStatusChoice] = useState<StatusChoice>("unchanged");
   const [selectedRoles, setSelectedRoles] = useState<Role[]>(user.roles.filter(isEditableRole));
   const [confirming, setConfirming] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [securityRevision, setSecurityRevision] = useState(0);
+
+  async function resetMfa() {
+    setResetBusy(true);
+    try {
+      await resetUserMfa(user.id, reason.trim());
+      toast.success("已重設驗證器並登出此人的所有裝置，通知信已寄出。");
+      setResetting(false);
+      setReason("");
+      setSecurityRevision((value) => value + 1);
+    } catch (failure) {
+      toast.error(errorMessage(failure, "暫時無法重設驗證器。"));
+    } finally {
+      setResetBusy(false);
+    }
+  }
   const hasOtherRoles = user.roles.some((role) => !isEditableRole(role));
   const statusChanged = statusChoice !== "unchanged" && statusChoice !== user.status;
   const rolesChanged =
@@ -113,8 +137,53 @@ function UpdateUserForm({
         </div>
       </SheetHeader>
       <div className="relative overflow-hidden p-4">
-        <AnimatePresence mode="popLayout" initial={false} custom={confirming ? 1 : -1}>
-          {!confirming ? (
+        <AnimatePresence mode="popLayout" initial={false}>
+          {resetting ? (
+            <motion.div
+              key="reset"
+              initial={{ opacity: 0, x: offset }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: offset }}
+              transition={{ type: "spring", stiffness: 420, damping: 40 }}
+              className="grid gap-5"
+            >
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => setResetting(false)}
+                className="-ml-2 inline-flex h-9 w-fit items-center gap-1.5 rounded-full px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <ArrowLeft className="size-4" aria-hidden />
+                返回
+              </button>
+              <div className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm leading-6">
+                <h3 className="font-semibold">重設「{user.displayName}」的驗證器</h3>
+                <p className="mt-1.5">
+                  會移除驗證器與所有復原碼，並登出此人的所有裝置；此人重新登入後需要自行重新設定。系統會寄通知信並記錄原因。
+                </p>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="mfa-reset-reason">原因</Label>
+                <Textarea
+                  id="mfa-reset-reason"
+                  value={reason}
+                  maxLength={200}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="例如：成員遺失手機，已當面確認身分"
+                  className="min-h-24 rounded-xl"
+                />
+              </div>
+              <Button
+                variant="destructive"
+                className="rounded-full"
+                disabled={resetBusy || reason.trim().length < 2}
+                onClick={() => void resetMfa()}
+              >
+                {resetBusy && <Loader2 className="animate-spin" />}
+                重設驗證器
+              </Button>
+            </motion.div>
+          ) : !confirming ? (
             <motion.div
               key="edit"
               initial={{ opacity: 0, x: -offset }}
@@ -176,6 +245,11 @@ function UpdateUserForm({
                   </p>
                 )}
               </fieldset>
+              <UserSecurityPanel
+                user={user}
+                revision={securityRevision}
+                onReset={() => setResetting(true)}
+              />
               <ul className="grid gap-1.5 rounded-xl bg-muted px-4 py-3 text-[13px] leading-6 text-muted-foreground">
                 <li>最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。</li>
                 <li>未驗證 email 的帳號不可啟用；列表不提供驗證資訊，由伺服器判定。</li>

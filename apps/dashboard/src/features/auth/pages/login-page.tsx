@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { OtpInput } from "../components/otp-input";
+import { SecondStep } from "../components/second-step";
 import { conditionalPasskeyLogin, loginWithPasskey, passkeyError } from "../lib/passkeys";
 
 const ease = [0.16, 1, 0.3, 1] as const;
@@ -63,21 +64,29 @@ function BrandPanel() {
   );
 }
 
-/** Sign in with a Passkey, or with an 8-digit code sent by email. */
+/**
+ * Sign in with a Passkey, GitHub / Discord, or an 8-digit code sent by email; accounts with
+ * an authenticator then enter its code (except after a Passkey).
+ */
 export function LoginPage({
   onAuthenticated,
   continuing,
   initialError,
+  needsSecondStep = false,
 }: {
   onAuthenticated: (me: Me) => void;
   /** An app is waiting for this sign-in (a validated returnTo is present). */
   continuing: boolean;
   /** Why the last GitHub / Discord round trip did not sign in. */
   initialError?: string | undefined;
+  /** Back from GitHub / Discord with an authenticator to enter next. */
+  needsSecondStep?: boolean;
 }) {
   const [identity, setIdentity] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"identity" | "code">("identity");
+  const [step, setStep] = useState<"identity" | "code" | "mfa">(
+    needsSecondStep ? "mfa" : "identity",
+  );
   const [busy, setBusy] = useState<"passkey" | "submit" | "resend" | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(
     initialError ? { text: initialError, error: true } : null,
@@ -119,7 +128,9 @@ export function LoginPage({
         await startEmailLogin(identity.trim());
         setStep("code");
       } else {
-        onAuthenticated(await verifyEmailLogin(identity.trim(), code));
+        const result = await verifyEmailLogin(identity.trim(), code);
+        if (result === "mfa") setStep("mfa");
+        else onAuthenticated(result);
       }
     } catch (error) {
       setMessage({
@@ -197,7 +208,7 @@ export function LoginPage({
   }
 
   const reduced = useReducedMotion() ?? false;
-  const direction = step === "code" ? 1 : -1;
+  const direction = step === "identity" ? -1 : 1;
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -221,162 +232,177 @@ export function LoginPage({
               exit="exit"
               transition={{ duration: 0.28, ease }}
             >
-              {step === "identity" ? (
-                <>
-                  <h1 className="text-[32px] leading-tight font-bold tracking-tight">登入</h1>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {continuing ? "登入後會返回原本的應用。" : "登入你的 HsuLab 帳號。"}
-                  </p>
-                  <div>
-                    <Button
-                      type="button"
-                      onClick={() => void passkeyLogin()}
-                      disabled={busy !== null}
-                      // Lime sweeps in as a background layer (no dark hairline at the rounded edge).
-                      className="group mt-8 h-12 w-full justify-between rounded-full bg-[linear-gradient(var(--marker),var(--marker))] bg-size-[0%_100%] bg-left bg-no-repeat px-5 text-[15px] transition-[background-size,color,scale] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-primary hover:bg-size-[100%_100%] hover:text-primary active:scale-[0.985]"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {busy === "passkey" ? (
-                          <Loader2 className="size-[18px] animate-spin" />
-                        ) : (
-                          <Fingerprint className="size-[18px]" />
-                        )}
-                        使用 Passkey
-                      </span>
-                      <span className="-mr-2.5 grid size-8 place-items-center rounded-full bg-primary-foreground/12 transition-[background-color,color,rotate] duration-300 group-hover:-rotate-45 group-hover:bg-primary group-hover:text-marker">
-                        <ArrowRight className="size-4" />
-                      </span>
-                    </Button>
-                  </div>
-                  {providers.length > 0 && (
-                    <div className="mt-3 grid auto-cols-fr grid-flow-col gap-3">
-                      {providers.map((provider) => (
-                        <Button
-                          key={provider}
-                          type="button"
-                          variant="outline"
-                          disabled={busy !== null || leaving !== null}
-                          onClick={() => void providerLogin(provider)}
-                          className="h-11 rounded-full bg-card transition-[background-color,border-color,scale] active:scale-[0.985]"
-                        >
-                          {leaving === provider ? (
-                            <Loader2 className="animate-spin" />
-                          ) : (
-                            <ProviderIcon provider={provider} className="size-[18px]" />
-                          )}
-                          {providerLabel[provider]}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-                    <span className="h-px flex-1 bg-border" />或
-                    <span className="h-px flex-1 bg-border" />
-                  </div>
-                </>
+              {step === "mfa" ? (
+                <SecondStep
+                  onAuthenticated={onAuthenticated}
+                  onRestart={(text) => {
+                    setStep("identity");
+                    setCode("");
+                    setMessage(text ? { text, error: true } : null);
+                  }}
+                />
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep("identity");
-                      setCode("");
-                      setMessage(null);
-                    }}
-                    className="group -ml-1 mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-                  >
-                    <ArrowLeft
-                      className="size-4 transition-transform group-hover:-translate-x-0.5"
-                      aria-hidden
-                    />
-                    返回
-                  </button>
-                  <h1 className="text-[28px] leading-tight font-bold tracking-tight">輸入驗證碼</h1>
-                  <p className="mt-1.5 text-sm text-muted-foreground">
-                    若 <span className="text-foreground">{identity}</span>{" "}
-                    可使用電子郵件登入，驗證碼已寄出。
-                  </p>
-                </>
-              )}
-
-              <form onSubmit={submit} className={cn("grid gap-4", step === "code" && "mt-7")}>
-                {step === "identity" ? (
-                  <div className="grid gap-2">
-                    <Label htmlFor="login-identity">帳號或電子郵件</Label>
-                    <div className="relative">
-                      <Mail
-                        aria-hidden
-                        className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-                      />
-                      <Input
-                        id="login-identity"
-                        required
-                        minLength={2}
-                        maxLength={254}
-                        value={identity}
-                        onChange={(event) => setIdentity(event.target.value)}
-                        autoComplete="username webauthn"
-                        className="h-12 rounded-full bg-card pl-11 transition-[border-color,box-shadow]"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="login-code" className="sr-only">
-                      8 位數驗證碼
-                    </Label>
-                    <OtpInput
-                      id="login-code"
-                      value={code}
-                      onChange={setCode}
-                      disabled={busy === "submit"}
-                      invalid={message?.error}
-                    />
-                  </div>
-                )}
-
-                <AnimatePresence initial={false}>
-                  {message && (
-                    <motion.p
-                      key={message.text}
-                      role={message.error ? "alert" : "status"}
-                      initial={reduced ? false : { opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={reduced ? undefined : { opacity: 0, height: 0 }}
-                      transition={{ duration: 0.25, ease }}
-                      className={cn(
-                        "overflow-hidden text-sm",
-                        message.error ? "text-destructive" : "text-muted-foreground",
+                  {step === "identity" ? (
+                    <>
+                      <h1 className="text-[32px] leading-tight font-bold tracking-tight">登入</h1>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        {continuing ? "登入後會返回原本的應用。" : "登入你的 HsuLab 帳號。"}
+                      </p>
+                      <div>
+                        <Button
+                          type="button"
+                          onClick={() => void passkeyLogin()}
+                          disabled={busy !== null}
+                          // Lime sweeps in as a background layer (no dark hairline at the rounded edge).
+                          className="group mt-8 h-12 w-full justify-between rounded-full bg-[linear-gradient(var(--marker),var(--marker))] bg-size-[0%_100%] bg-left bg-no-repeat px-5 text-[15px] transition-[background-size,color,scale] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-primary hover:bg-size-[100%_100%] hover:text-primary active:scale-[0.985]"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            {busy === "passkey" ? (
+                              <Loader2 className="size-[18px] animate-spin" />
+                            ) : (
+                              <Fingerprint className="size-[18px]" />
+                            )}
+                            使用 Passkey
+                          </span>
+                          <span className="-mr-2.5 grid size-8 place-items-center rounded-full bg-primary-foreground/12 transition-[background-color,color,rotate] duration-300 group-hover:-rotate-45 group-hover:bg-primary group-hover:text-marker">
+                            <ArrowRight className="size-4" />
+                          </span>
+                        </Button>
+                      </div>
+                      {providers.length > 0 && (
+                        <div className="mt-3 grid auto-cols-fr grid-flow-col gap-3">
+                          {providers.map((provider) => (
+                            <Button
+                              key={provider}
+                              type="button"
+                              variant="outline"
+                              disabled={busy !== null || leaving !== null}
+                              onClick={() => void providerLogin(provider)}
+                              className="h-11 rounded-full bg-card transition-[background-color,border-color,scale] active:scale-[0.985]"
+                            >
+                              {leaving === provider ? (
+                                <Loader2 className="animate-spin" />
+                              ) : (
+                                <ProviderIcon provider={provider} className="size-[18px]" />
+                              )}
+                              {providerLabel[provider]}
+                            </Button>
+                          ))}
+                        </div>
                       )}
+                      <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+                        <span className="h-px flex-1 bg-border" />或
+                        <span className="h-px flex-1 bg-border" />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStep("identity");
+                          setCode("");
+                          setMessage(null);
+                        }}
+                        className="group -ml-1 mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                      >
+                        <ArrowLeft
+                          className="size-4 transition-transform group-hover:-translate-x-0.5"
+                          aria-hidden
+                        />
+                        返回
+                      </button>
+                      <h1 className="text-[28px] leading-tight font-bold tracking-tight">
+                        輸入驗證碼
+                      </h1>
+                      <p className="mt-1.5 text-sm text-muted-foreground">
+                        若 <span className="text-foreground">{identity}</span>{" "}
+                        可使用電子郵件登入，驗證碼已寄出。
+                      </p>
+                    </>
+                  )}
+
+                  <form onSubmit={submit} className={cn("grid gap-4", step === "code" && "mt-7")}>
+                    {step === "identity" ? (
+                      <div className="grid gap-2">
+                        <Label htmlFor="login-identity">帳號或電子郵件</Label>
+                        <div className="relative">
+                          <Mail
+                            aria-hidden
+                            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+                          />
+                          <Input
+                            id="login-identity"
+                            required
+                            minLength={2}
+                            maxLength={254}
+                            value={identity}
+                            onChange={(event) => setIdentity(event.target.value)}
+                            autoComplete="username webauthn"
+                            className="h-12 rounded-full bg-card pl-11 transition-[border-color,box-shadow]"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="login-code" className="sr-only">
+                          8 位數驗證碼
+                        </Label>
+                        <OtpInput
+                          id="login-code"
+                          value={code}
+                          onChange={setCode}
+                          disabled={busy === "submit"}
+                          invalid={message?.error}
+                        />
+                      </div>
+                    )}
+
+                    <AnimatePresence initial={false}>
+                      {message && (
+                        <motion.p
+                          key={message.text}
+                          role={message.error ? "alert" : "status"}
+                          initial={reduced ? false : { opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={reduced ? undefined : { opacity: 0, height: 0 }}
+                          transition={{ duration: 0.25, ease }}
+                          className={cn(
+                            "overflow-hidden text-sm",
+                            message.error ? "text-destructive" : "text-muted-foreground",
+                          )}
+                        >
+                          {message.text}
+                        </motion.p>
+                      )}
+                    </AnimatePresence>
+
+                    <Button
+                      type="submit"
+                      variant={step === "identity" ? "outline" : "default"}
+                      disabled={busy !== null || (step === "code" && code.length < 8)}
+                      className="group h-12 w-full rounded-full text-[15px] transition-[background-color,border-color,scale] active:scale-[0.985]"
                     >
-                      {message.text}
-                    </motion.p>
-                  )}
-                </AnimatePresence>
+                      {busy === "submit" && <Loader2 className="animate-spin" />}
+                      {step === "identity" ? "寄送驗證碼" : "登入"}
+                      {busy !== "submit" && (
+                        <ArrowRight className="-ml-1 transition-transform duration-300 group-hover:translate-x-0.5" />
+                      )}
+                    </Button>
+                  </form>
 
-                <Button
-                  type="submit"
-                  variant={step === "identity" ? "outline" : "default"}
-                  disabled={busy !== null || (step === "code" && code.length < 8)}
-                  className="group h-12 w-full rounded-full text-[15px] transition-[background-color,border-color,scale] active:scale-[0.985]"
-                >
-                  {busy === "submit" && <Loader2 className="animate-spin" />}
-                  {step === "identity" ? "寄送驗證碼" : "登入"}
-                  {busy !== "submit" && (
-                    <ArrowRight className="-ml-1 transition-transform duration-300 group-hover:translate-x-0.5" />
+                  {step === "code" && (
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void resend()}
+                      className="mt-4 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+                    >
+                      {busy === "resend" ? "寄送中…" : "重新寄送"}
+                    </button>
                   )}
-                </Button>
-              </form>
-
-              {step === "code" && (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void resend()}
-                  className="mt-4 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
-                >
-                  {busy === "resend" ? "寄送中…" : "重新寄送"}
-                </button>
+                </>
               )}
             </motion.div>
           </AnimatePresence>

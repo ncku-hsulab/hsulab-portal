@@ -1,6 +1,6 @@
-import { RefreshCw, ShieldAlert } from "lucide-react";
+import { ChevronLeft, RefreshCw, ShieldAlert } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
 import type { Me } from "@/api/contract";
@@ -10,10 +10,15 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { AccountPage } from "@/features/account/pages/account-page";
-import { SecurityPage } from "@/features/account/pages/security-page";
+import { AuthenticatorPage } from "@/features/account/pages/authenticator-page";
+import { LinkedAccountsPage } from "@/features/account/pages/linked-accounts-page";
+import { PasskeysPage } from "@/features/account/pages/passkeys-page";
+import { SecurityOverviewPage } from "@/features/account/pages/security-overview-page";
+import { SessionsPage } from "@/features/account/pages/sessions-page";
 import { AppsPage } from "@/features/apps/pages/apps-page";
 import { ApplicationsPage } from "@/features/applications/pages/applications-page";
 import { AuditPage } from "@/features/operations/pages/audit-page";
+import { SystemPage } from "@/features/operations/pages/system-page";
 import { InfraPage } from "@/features/operations/pages/infra-page";
 import { StatusPage } from "@/features/operations/pages/status-page";
 import { SyncPage } from "@/features/operations/pages/sync-page";
@@ -24,7 +29,7 @@ import { safeReturnTo } from "@/lib/return-to";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
 import { SsoContinue } from "./components/sso-continue";
-import { currentRoute, routeLabel, type RoutePath } from "./routes";
+import { currentRoute, depthOf, parentOf, routeLabel, type RoutePath } from "./routes";
 
 type Session =
   | { status: "loading" }
@@ -46,7 +51,17 @@ function continuation(): string | null {
   );
 }
 
-function Screen({ route, me, onLogout }: { route: RoutePath; me: Me; onLogout: () => void }) {
+function Screen({
+  route,
+  me,
+  onLogout,
+  goTo,
+}: {
+  route: RoutePath;
+  me: Me;
+  onLogout: () => void;
+  goTo: (path: RoutePath) => void;
+}) {
   if (route.startsWith("/admin/") && !me.roles.includes("admin"))
     return (
       <div className="flex flex-col items-center rounded-2xl border border-border bg-card px-6 py-14 text-center">
@@ -59,15 +74,25 @@ function Screen({ route, me, onLogout }: { route: RoutePath; me: Me; onLogout: (
     );
   switch (route) {
     case "/account":
-      return <AccountPage me={me} />;
+      return <AccountPage me={me} goTo={goTo} />;
     case "/security":
-      return <SecurityPage onLogout={onLogout} />;
+      return <SecurityOverviewPage goTo={goTo} />;
+    case "/security/passkeys":
+      return <PasskeysPage />;
+    case "/security/authenticator":
+      return <AuthenticatorPage />;
+    case "/security/linked":
+      return <LinkedAccountsPage />;
+    case "/security/sessions":
+      return <SessionsPage onLogout={onLogout} />;
     case "/admin/users":
       return <UsersPage currentUserId={me.id} />;
     case "/admin/apps":
       return <ApplicationsPage />;
     case "/admin/routes":
       return <RoutePlannerPage />;
+    case "/admin/system":
+      return <SystemPage goTo={goTo} />;
     case "/admin/sync":
       return <SyncPage />;
     case "/admin/infra":
@@ -81,6 +106,17 @@ function Screen({ route, me, onLogout }: { route: RoutePath; me: Me; onLogout: (
   }
 }
 
+/** Deeper pages slide in from the right, going back slides from the left; siblings rise. */
+const pageMotion = {
+  enter: (direction: number) =>
+    direction === 0 ? { opacity: 0, y: 8 } : { opacity: 0, x: 28 * direction },
+  center: { opacity: 1, x: 0, y: 0 },
+  exit: (direction: number) =>
+    direction === 0
+      ? { opacity: 0, transition: { duration: 0.08 } }
+      : { opacity: 0, x: -28 * direction, transition: { duration: 0.14 } },
+};
+
 function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -91,11 +127,22 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
     else if (notice?.kind === "error") toast.error(notice.message);
   }, []);
   const [route, setRoute] = useState<RoutePath>(currentRoute);
+  const [direction, setDirection] = useState(0);
+  const parent = parentOf[route];
+  // The page on screen, for working out the slide direction when history moves.
+  const shown = useRef(route);
+  useEffect(() => {
+    shown.current = route;
+  }, [route]);
   const [signingOut, setSigningOut] = useState(false);
   const returnTo = continuation();
 
   useEffect(() => {
-    const onPopState = () => setRoute(currentRoute());
+    const onPopState = () => {
+      const next = currentRoute();
+      setDirection(Math.sign(depthOf(next) - depthOf(shown.current)));
+      setRoute(next);
+    };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -105,6 +152,7 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
 
   function goTo(next: RoutePath) {
     if (window.location.pathname !== next) window.history.pushState(null, "", next);
+    setDirection(Math.sign(depthOf(next) - depthOf(route)));
     setRoute(next);
     window.scrollTo({ top: 0, behavior: "instant" });
     document.getElementById("main-content")?.focus();
@@ -131,15 +179,35 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
       signingOut={signingOut}
     >
       {returnTo && <SsoContinue href={returnTo} />}
-      <AnimatePresence mode="wait" initial={false}>
+      <AnimatePresence mode="wait" initial={false} custom={direction}>
         <motion.div
           key={route}
-          initial={reduced ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, transition: { duration: 0.08 } }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          custom={direction}
+          variants={reduced ? undefined : pageMotion}
+          initial="enter"
+          animate="center"
+          exit="exit"
+          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
         >
-          <Screen route={route} me={me} onLogout={onLogout} />
+          {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
+          {parent && (
+            <a
+              href={parent}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                goTo(parent);
+              }}
+              className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex"
+            >
+              <ChevronLeft
+                className="size-4 transition-transform group-hover:-translate-x-0.5"
+                aria-hidden
+              />
+              {routeLabel(parent)}
+            </a>
+          )}
+          <Screen route={route} me={me} onLogout={onLogout} goTo={goTo} />
         </motion.div>
       </AnimatePresence>
     </AppShell>
@@ -215,6 +283,7 @@ export function App() {
       <LoginPage
         continuing={continuation() !== null}
         initialError={oauthResult?.kind === "error" ? oauthResult.message : undefined}
+        needsSecondStep={oauthResult?.kind === "second-step"}
         onAuthenticated={(me) => {
           // Signed in on behalf of an app: go straight back to its (validated) sign-in step.
           const next = continuation();

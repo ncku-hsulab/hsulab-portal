@@ -1,0 +1,413 @@
+import { ArrowLeft, ArrowUpRight, Loader2, Pencil, Power, PowerOff } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useState, type ReactNode } from "react";
+import type { AdminApp } from "@/api/contract";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { useMediaQuery } from "@/hooks/use-media-query";
+
+export type AppChanges = {
+  name?: string;
+  description?: string;
+  category?: string;
+  url?: string;
+  roles?: ("member" | "admin")[];
+  listed?: boolean;
+  sortOrder?: number;
+};
+
+const typeLabel: Record<AdminApp["type"], string> = {
+  BOOKMARK: "書籤",
+  OIDC: "OIDC 登入",
+  SAML: "SAML 登入",
+  FORWARD_AUTH: "前置驗證",
+};
+
+/** What enabling means for each type, shown before it is confirmed. */
+function typeNote(app: AdminApp): string {
+  switch (app.type) {
+    case "BOOKMARK":
+      return "書籤只決定誰在入口看得到它，不保護目的網址。";
+    case "OIDC":
+      return `需要伺服器已配置 OIDC client「${app.oidcClientId ?? "未提供"}」。啟用不代表登入互通已測試。`;
+    case "SAML":
+      return `需要伺服器已配置 SAML issuer 與 slug「${app.slug}」的 SP。啟用不代表斷言互通已測試。`;
+    case "FORWARD_AUTH":
+      return "需要伺服器已配置 ForwardAuth gateway 與金鑰。啟用不代表代理路由已部署。";
+  }
+}
+
+type View = "detail" | "edit" | "enable" | "disable";
+const depth: Record<View, number> = { detail: 0, edit: 1, enable: 1, disable: 1 };
+
+/**
+ * One app, one level below the list: its details first, then editing or enabling slide in.
+ * A sheet from the right on wide screens and from the bottom on phones.
+ */
+export function ApplicationSheet({
+  app,
+  categories,
+  busy,
+  onClose,
+  onSave,
+  onEnable,
+  onDisable,
+}: {
+  app: AdminApp | null;
+  categories: string[];
+  busy: boolean;
+  onClose: () => void;
+  onSave: (app: AdminApp, changes: AppChanges) => Promise<boolean>;
+  onEnable: (app: AdminApp) => Promise<boolean>;
+  onDisable: (app: AdminApp) => Promise<boolean>;
+}) {
+  const desktop = useMediaQuery("(min-width: 640px)");
+  return (
+    <Sheet open={app !== null} onOpenChange={(open) => !open && !busy && onClose()}>
+      <SheetContent
+        side={desktop ? "right" : "bottom"}
+        className={
+          desktop
+            ? "w-full gap-0 overflow-y-auto sm:max-w-md"
+            : "max-h-[90dvh] gap-0 overflow-y-auto rounded-t-[28px] border-0"
+        }
+      >
+        {app && (
+          <ApplicationPanel
+            key={app.id}
+            app={app}
+            categories={categories}
+            busy={busy}
+            onSave={onSave}
+            onEnable={onEnable}
+            onDisable={onDisable}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-3">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right break-words">{children}</dd>
+    </div>
+  );
+}
+
+function ApplicationPanel({
+  app,
+  categories,
+  busy,
+  onSave,
+  onEnable,
+  onDisable,
+}: {
+  app: AdminApp;
+  categories: string[];
+  busy: boolean;
+  onSave: (app: AdminApp, changes: AppChanges) => Promise<boolean>;
+  onEnable: (app: AdminApp) => Promise<boolean>;
+  onDisable: (app: AdminApp) => Promise<boolean>;
+}) {
+  const reduced = useReducedMotion();
+  const [view, setView] = useState<View>("detail");
+  const [direction, setDirection] = useState(1);
+  const go = (next: View) => {
+    setDirection(depth[next] >= depth[view] ? 1 : -1);
+    setView(next);
+  };
+
+  // Edit form state, starting from the saved values.
+  const [name, setName] = useState(app.name);
+  const [description, setDescription] = useState(app.description);
+  const [category, setCategory] = useState(app.category);
+  const [url, setUrl] = useState(app.url);
+  const [roles, setRoles] = useState(
+    app.roles.filter((role) => role === "member" || role === "admin"),
+  );
+  const [listed, setListed] = useState(app.listed);
+  const [sortOrder, setSortOrder] = useState(String(app.sortOrder));
+
+  const changes: AppChanges = {
+    ...(name.trim() !== app.name ? { name: name.trim() } : {}),
+    ...(description.trim() !== app.description ? { description: description.trim() } : {}),
+    ...(category.trim() !== app.category ? { category: category.trim() } : {}),
+    ...(url.trim() !== app.url ? { url: url.trim() } : {}),
+    ...(roles.length !== app.roles.length || roles.some((role) => !app.roles.includes(role))
+      ? { roles: roles as ("member" | "admin")[] }
+      : {}),
+    ...(listed !== app.listed ? { listed } : {}),
+    ...(Number(sortOrder) !== app.sortOrder && sortOrder !== ""
+      ? { sortOrder: Number(sortOrder) }
+      : {}),
+  };
+  const invalid = !name.trim() || !category.trim() || !url.trim() || roles.length === 0;
+  const changed = Object.keys(changes).length > 0;
+
+  const back = (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => go("detail")}
+      className="-ml-2 inline-flex h-9 w-fit items-center gap-1.5 rounded-full px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      返回
+    </button>
+  );
+
+  let body: ReactNode;
+  if (view === "detail")
+    body = (
+      <div className="grid gap-5">
+        <dl className="divide-y divide-border rounded-2xl border border-border bg-card px-4 text-sm">
+          <Row label="網址">
+            <a
+              href={app.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:underline"
+            >
+              <span className="break-all">{app.url}</span>
+              <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
+            </a>
+          </Row>
+          <Row label="類別">{app.category}</Row>
+          <Row label="接入方式">{typeLabel[app.type]}</Row>
+          {app.oidcClientId && <Row label="OIDC client">{app.oidcClientId}</Row>}
+          <Row label="可使用的角色">
+            <span className="font-mono text-[13px]">{app.roles.join(", ") || "無"}</span>
+          </Row>
+          <Row label="顯示於應用列表">{app.listed ? "是" : "否"}</Row>
+          <Row label="識別碼">
+            <span className="font-mono text-[13px]">{app.slug}</span>
+          </Row>
+        </dl>
+        {app.description && (
+          <p className="px-1 text-sm leading-6 text-muted-foreground">{app.description}</p>
+        )}
+        <p className="rounded-xl bg-muted px-4 py-3 text-[13px] leading-6 text-muted-foreground">
+          {typeNote(app)}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" className="rounded-full" onClick={() => go("edit")}>
+            <Pencil />
+            編輯
+          </Button>
+          {app.enabled ? (
+            <Button
+              variant="outline"
+              className="rounded-full text-destructive hover:text-destructive"
+              onClick={() => go("disable")}
+            >
+              <PowerOff />
+              停用
+            </Button>
+          ) : (
+            <Button className="rounded-full" onClick={() => go("enable")}>
+              <Power />
+              檢查並啟用
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  else if (view === "edit")
+    body = (
+      <form
+        className="grid gap-4"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (await onSave(app, changes)) go("detail");
+        }}
+      >
+        {back}
+        <div className="grid gap-1.5">
+          <Label htmlFor="app-name">名稱</Label>
+          <Input
+            id="app-name"
+            value={name}
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="app-description">說明</Label>
+          <Textarea
+            id="app-description"
+            value={description}
+            maxLength={500}
+            onChange={(event) => setDescription(event.target.value)}
+            className="min-h-20"
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="app-category">類別</Label>
+          <Input
+            id="app-category"
+            value={category}
+            maxLength={80}
+            list="app-categories"
+            onChange={(event) => setCategory(event.target.value)}
+          />
+          <datalist id="app-categories">
+            {categories.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </datalist>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="app-url">網址</Label>
+          <Input
+            id="app-url"
+            type="url"
+            inputMode="url"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            HTTPS；本機可用 HTTP。不可含帳密、查詢參數或片段。
+          </p>
+        </div>
+        <fieldset className="grid gap-2">
+          <legend className="mb-1.5 text-sm font-medium">可使用的角色</legend>
+          {(["member", "admin"] as const).map((role) => (
+            <label
+              key={role}
+              htmlFor={`app-role-${role}`}
+              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-3.5 has-data-[state=checked]:border-primary/30 has-data-[state=checked]:bg-accent/60"
+            >
+              <Checkbox
+                id={`app-role-${role}`}
+                checked={roles.includes(role)}
+                onCheckedChange={() =>
+                  setRoles((current) =>
+                    current.includes(role)
+                      ? current.filter((item) => item !== role)
+                      : [...current, role],
+                  )
+                }
+              />
+              <span className="font-mono text-sm">{role}</span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-3.5 py-3">
+          <Label htmlFor="app-listed" className="font-normal">
+            顯示於應用列表
+          </Label>
+          <Switch id="app-listed" checked={listed} onCheckedChange={setListed} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="app-order">排序（數字小的在前）</Label>
+          <Input
+            id="app-order"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={9999}
+            value={sortOrder}
+            onChange={(event) => setSortOrder(event.target.value)}
+            className="w-32"
+          />
+        </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          識別碼、接入方式與 OIDC client 建立後不能更改；需要時請建立新的應用。
+        </p>
+        <Button type="submit" className="rounded-full" disabled={busy || invalid || !changed}>
+          {busy && <Loader2 className="animate-spin" />}
+          儲存變更
+        </Button>
+      </form>
+    );
+  else
+    body = (
+      <div className="grid gap-5">
+        {back}
+        <div
+          className={
+            view === "disable"
+              ? "rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm leading-6"
+              : "rounded-2xl border border-warning/30 bg-warning-soft/60 p-4 text-sm leading-6"
+          }
+        >
+          <h3 className="font-semibold">
+            {view === "enable" ? `啟用「${app.name}」` : `停用「${app.name}」`}
+          </h3>
+          <p className="mt-1.5">
+            {view === "enable"
+              ? typeNote(app)
+              : "停用後它不會出現在應用列表，也不能再透過入口登入；已發出的登入不會立即失效。"}
+          </p>
+          {view === "enable" && (
+            <p className="mt-2 text-xs text-muted-foreground">伺服器會再次檢查權限與設定。</p>
+          )}
+        </div>
+        <Button
+          variant={view === "disable" ? "destructive" : "default"}
+          className="rounded-full"
+          disabled={busy}
+          onClick={async () => {
+            if (await (view === "enable" ? onEnable(app) : onDisable(app))) go("detail");
+          }}
+        >
+          {busy && <Loader2 className="animate-spin" />}
+          {view === "enable" ? "確認啟用" : "確認停用"}
+        </Button>
+      </div>
+    );
+
+  return (
+    <>
+      <SheetHeader className="border-b border-border pb-4">
+        {/* Room on the right for the sheet's close button. */}
+        <div className="flex items-center gap-3 pr-8">
+          <span
+            aria-hidden
+            className="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent text-base font-semibold text-accent-foreground"
+          >
+            {app.name.slice(0, 1)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <SheetTitle className="truncate">{app.name}</SheetTitle>
+            <SheetDescription className="truncate">{app.category}</SheetDescription>
+          </div>
+          <StatusBadge
+            label={app.enabled ? "已啟用" : "未啟用"}
+            tone={app.enabled ? "good" : "neutral"}
+          />
+        </div>
+      </SheetHeader>
+      <div className="relative overflow-hidden p-4">
+        <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+          <motion.div
+            key={view}
+            initial={reduced ? false : { opacity: 0, x: 28 * direction }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduced ? undefined : { opacity: 0, x: -28 * direction }}
+            transition={{ type: "spring", stiffness: 420, damping: 40 }}
+          >
+            {body}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </>
+  );
+}
