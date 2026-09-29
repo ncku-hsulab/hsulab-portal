@@ -1,10 +1,32 @@
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+/**
+ * Local dev runs on localhost (Passkeys refuse IP origins, and cookies are per host), so a
+ * page opened at 127.0.0.1 is redirected there. Only browser page loads; API calls pass.
+ */
+const localhostOnly: Plugin = {
+  name: "localhost-only",
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const [host, port] = (req.headers.host ?? "").split(":");
+      if (
+        host === "127.0.0.1" &&
+        req.method === "GET" &&
+        req.headers.accept?.includes("text/html")
+      ) {
+        res.writeHead(307, { Location: `http://localhost:${port}${req.url ?? "/"}` }).end();
+        return;
+      }
+      next();
+    });
+  },
+};
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [localhostOnly, react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     proxy: { "/api": "http://127.0.0.1:3001" },

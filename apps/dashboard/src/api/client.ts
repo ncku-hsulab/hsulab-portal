@@ -67,11 +67,13 @@ export async function request(path: string, options: RequestInit = {}): Promise<
     if (response.status === 403) {
       throw new ApiError(
         403,
-        code === "recent_login_required"
-          ? "登入時間已過，請重新登入後再試。"
-          : code === "step_up_required"
-            ? "這項操作需要重新驗證。"
-            : "目前帳號沒有執行此操作的權限。",
+        code === "invalid_origin"
+          ? "目前開啟的網址與入口設定不符，請從入口的正式網址重新開啟此頁。"
+          : code === "recent_login_required"
+            ? "登入時間已過，請重新登入後再試。"
+            : code === "step_up_required"
+              ? "這項操作需要重新驗證。"
+              : "目前帳號沒有執行此操作的權限。",
         code,
       );
     }
