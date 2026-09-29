@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Fingerprint, Loader2, Mail } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, startEmailLogin, verifyEmailLogin } from "@/api/client";
 import type { Me } from "@/api/contract";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { OtpInput } from "../components/otp-input";
-import { loginWithPasskey, passkeyError } from "../lib/passkeys";
+import { conditionalPasskeyLogin, loginWithPasskey, passkeyError } from "../lib/passkeys";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -95,7 +95,41 @@ export function LoginPage({
     }
   }
 
+  // Passkey autofill on the identity field, re-armed before each challenge expires.
+  // Only one WebAuthn request may be open, so the Passkey button aborts it first.
+  const autofill = useRef<AbortController | null>(null);
+  const authenticated = useRef(onAuthenticated);
+  useEffect(() => {
+    authenticated.current = onAuthenticated;
+  });
+  const [autofillRound, setAutofillRound] = useState(0);
+  useEffect(() => {
+    if (step !== "identity") return;
+    const controller = new AbortController();
+    autofill.current = controller;
+    const rearm = window.setTimeout(() => {
+      controller.abort();
+      setAutofillRound((round) => round + 1);
+    }, 100_000);
+    // A tick later, so a mount that is immediately undone (React dev mode) sends nothing.
+    const start = window.setTimeout(() => {
+      conditionalPasskeyLogin(controller.signal)
+        .then((me) => {
+          if (me) authenticated.current(me);
+        })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) setMessage({ error: true, text: passkeyError(error) });
+        });
+    });
+    return () => {
+      window.clearTimeout(start);
+      window.clearTimeout(rearm);
+      controller.abort();
+    };
+  }, [step, autofillRound]);
+
   async function passkeyLogin() {
+    autofill.current?.abort();
     setBusy("passkey");
     setMessage(null);
     try {
@@ -104,6 +138,7 @@ export function LoginPage({
       setMessage({ error: true, text: passkeyError(error) });
     } finally {
       setBusy(null);
+      setAutofillRound((round) => round + 1);
     }
   }
 
@@ -222,7 +257,7 @@ export function LoginPage({
                         maxLength={254}
                         value={identity}
                         onChange={(event) => setIdentity(event.target.value)}
-                        autoComplete="username"
+                        autoComplete="username webauthn"
                         className="h-12 rounded-full bg-card pl-11 transition-[border-color,box-shadow]"
                       />
                     </div>

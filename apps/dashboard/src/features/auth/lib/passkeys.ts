@@ -35,6 +35,42 @@ export async function loginWithPasskey(): Promise<Me> {
   return verifyPasskeyLogin(challengeId, credential);
 }
 
+/**
+ * Passkey autofill: while the sign-in field is focused, the browser lists every account on
+ * this device that has a Passkey for this site, and the person picks one there.
+ * Resolves with the signed-in account, or null when unsupported, unavailable or aborted:
+ * it is opportunistic, so only a failure after someone picked an account is reported.
+ * The challenge lives two minutes, so the caller re-arms it on a timer.
+ */
+export async function conditionalPasskeyLogin(signal: AbortSignal): Promise<Me | null> {
+  if (
+    !window.isSecureContext ||
+    typeof PublicKeyCredential === "undefined" ||
+    typeof PublicKeyCredential.parseRequestOptionsFromJSON !== "function" ||
+    !(await PublicKeyCredential.isConditionalMediationAvailable?.())
+  )
+    return null;
+  let issued: Awaited<ReturnType<typeof getPasskeyLoginOptions>>;
+  try {
+    issued = await getPasskeyLoginOptions();
+  } catch {
+    return null;
+  }
+  if (signal.aborted) return null;
+  const { challengeId, options } = issued;
+  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
+    options as PublicKeyCredentialRequestOptionsJSON,
+  );
+  let credential: Credential | null;
+  try {
+    credential = await navigator.credentials.get({ publicKey, mediation: "conditional", signal });
+  } catch (error) {
+    if (signal.aborted) return null;
+    throw error;
+  }
+  return verifyPasskeyLogin(challengeId, credentialJSON(credential));
+}
+
 export async function registerPasskey(): Promise<void> {
   ensureWebAuthn();
   const { challengeId, options } = await getPasskeyRegistrationOptions();

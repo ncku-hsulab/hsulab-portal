@@ -99,7 +99,7 @@ export function registerAccountPasskeyRoutes({
         userID: Buffer.from(auth.user.id),
         attestationType: "none",
         timeout: 60_000,
-        authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
         excludeCredentials: credentials.map((credential) => ({
           id: credential.credentialId,
           transports: credential.transports,
