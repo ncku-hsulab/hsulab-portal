@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+FROM oven/bun:1.3.14 AS bun
+FROM node:24.20.0-bookworm-slim AS dependencies
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY apps/dashboard/package.json ./apps/dashboard/package.json
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
+
+FROM dependencies AS build
+COPY . .
+ARG VITE_OIDC_ISSUER_ORIGIN=https://protal.hsulab.net
+ARG VITE_SAML_ISSUER_ORIGIN=https://protal.hsulab.net
+RUN bun run db:generate && bun run build
+
+FROM node:24.20.0-bookworm-slim AS api
+RUN apt-get update && apt-get install -y --no-install-recommends libxml2-utils && rm -rf /var/lib/apt/lists/*
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/apps/api ./apps/api
+COPY --from=build --chown=node:node /app/prisma ./prisma
+COPY --from=build --chown=node:node /app/package.json /app/prisma.config.ts ./
+USER node
+EXPOSE 3001 3002 3003
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s CMD node -e 'fetch("http://127.0.0.1:3001/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'
+CMD ["bun", "run", "start:api"]
+
+FROM nginx:1.28-alpine AS dashboard
+COPY --from=build /app/apps/dashboard/dist /usr/share/nginx/html
+COPY deploy/dashboard.conf /etc/nginx/conf.d/default.conf
+HEALTHCHECK --interval=10s --timeout=5s CMD wget -qO- http://127.0.0.1/healthz || exit 1

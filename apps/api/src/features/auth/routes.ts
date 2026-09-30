@@ -143,7 +143,7 @@ export function registerAuthRoutes({
         !equalHex(challenge.codeHash, codeDigest(config.OTP_SECRET, challenge.id, code))
       )
         return c.json({ error: "invalid_code" }, 401);
-      const meta = clientInfo(c, config.TRUST_PROXY);
+      const meta = clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS);
       let updated;
       try {
         updated = await db.$transaction(async (tx) => {

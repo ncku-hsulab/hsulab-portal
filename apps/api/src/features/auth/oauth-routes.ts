@@ -248,7 +248,7 @@ export function registerOAuthRoutes(
       return prepareSignIn(tx, {
         userId: identity.userId,
         method: providerEnum[key],
-        meta: clientInfo(c, config.TRUST_PROXY),
+        meta: clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
         returnTo: record.returnTo,
       });
     });

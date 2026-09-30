@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+node_modules
+**/node_modules
+**/dist
+apps/api/src/generated
+.agents
+.codex
+devtools/skills
+secrets
+backups
+.DS_Store
+*.log

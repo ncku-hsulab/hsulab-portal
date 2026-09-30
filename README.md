@@ -55,7 +55,7 @@ OIDC 撤銷缺口已由隔離測試確認：撤銷中央 session 後，該次登
 
 Email code 的資料庫交易檢查可用 `node --env-file=.env.local apps/api/test/email-flow.integration.ts` 重跑；須先在本機 `127.0.0.1:55432` 建立 `portal_email_flow_test` database 並套用 migrations。測試會建立並清除專用帳號，驗證 session 寫入失敗時驗證碼仍可重試、成功後不能重放，以及並發寄送請求不會越過每帳號冷卻時間。
 
-驗證器（TOTP）與復原碼：在「帳號安全 → 驗證器與復原碼」設定。啟用後，電子郵件與 GitHub／Discord 登入需再輸入驗證器代碼或一組復原碼；Passkey 登入不需要（已含裝置與使用者驗證）。第二步 5 分鐘內有效、最多 5 次嘗試；每個 30 秒代碼只能用一次；10 組復原碼以伺服器密鑰做 HMAC 後保存、各用一次。TOTP 種子以 `MFA_ENCRYPTION_KEY`（32 bytes，base64）AES-GCM 加密；未設定時無法啟用驗證器。管理員可在帳號面板重設某人的驗證器（需填原因），會移除驗證器與復原碼、登出其所有裝置、寄通知信並記入稽核。登入紀錄保存瀏覽器／系統（User-Agent）與 IP；`TRUST_PROXY=true` 時取 `X-Forwarded-For` 第一個位址（本機 dev server 的代理會設定），IP 的保存期限尚待決定。流程檢查：`node --env-file=.env.local apps/api/test/mfa-flow.integration.ts`。
+驗證器（TOTP）與復原碼：在「帳號安全 → 驗證器與復原碼」設定。啟用後，電子郵件與 GitHub／Discord 登入需再輸入驗證器代碼或一組復原碼；Passkey 登入不需要（已含裝置與使用者驗證）。第二步 5 分鐘內有效、最多 5 次嘗試；每個 30 秒代碼只能用一次；10 組復原碼以伺服器密鑰做 HMAC 後保存、各用一次。TOTP 種子以 `MFA_ENCRYPTION_KEY`（32 bytes，base64）AES-GCM 加密；未設定時無法啟用驗證器。管理員可在帳號面板重設某人的驗證器（需填原因），會移除驗證器與復原碼、登出其所有裝置、寄通知信並記入稽核。登入紀錄保存瀏覽器／系統（User-Agent）與 IP；`TRUST_PROXY=true` 且 socket peer 在 `TRUSTED_PROXY_IPS` 白名單時，優先取合法 `CF-Connecting-IP`；本機代理可用 `X-Forwarded-For` 最後一跳，IP 的保存期限尚待決定。流程檢查：`node --env-file=.env.local apps/api/test/mfa-flow.integration.ts`。
 
 GitHub／Discord：在「安全」頁連結後可用來登入；只以供應商的穩定 ID 對應，不依 email 合併，未連結的帳號不能登入也不會自動建立帳號。連結需近期登入（5 分鐘內），state 單次使用、10 分鐘到期、以 PKCE 與瀏覽器 cookie 綁定。啟用方式：在 GitHub（OAuth App）與 Discord（Developer Portal → OAuth2）各自建立應用，回呼網址設為 `http://localhost:5174/api/v1/auth/oauth/github/callback` 與 `…/discord/callback`（正式環境換成入口網域），再把 `GITHUB_CLIENT_ID`／`GITHUB_CLIENT_SECRET`、`DISCORD_CLIENT_ID`／`DISCORD_CLIENT_SECRET` 寫入 `.env.local` 並重啟 `dev:api`；未設定的供應商不顯示登入按鈕。GitHub 不要求任何 scope（只讀公開資料），Discord 只要求 `identify`。流程檢查：`node --env-file=.env.local apps/api/test/oauth-flow.integration.ts`（同一隔離測試資料庫，以假供應商驗證連結、登入、重放、偽造 state、重複連結、停用帳號與解除連結；不取代對真實 GitHub／Discord 的驗收）。
 
@@ -71,4 +71,8 @@ GitHub／Discord 綁定、TOTP／復原碼、S3 圖示、Cloudflare／GitHub 同
 
 `bun audit` 目前仍有 `deepmerge-ts@7.1.5` 與 `mysql2@3.15.3` 警示，來自 Prisma CLI／設定工具的間接開發依賴；應用程式使用 PostgreSQL，未將它們引入 API 執行路徑。這不等於風險已消除；升級 Prisma 或上游修復後須重跑稽核，正式交付前要把剩餘警示逐一關閉或完成安全審核。
 
-外部 GitHub/Cloudflare/DNS/Traefik/正式環境均未修改。
+GitHub 私有 repo 與 CI/CD 依 2026-09-30 核定方向建立；NAS／Cloudflare 的實際安裝狀態見 DEPLOYMENT.md，不能以部署檔案存在當作已上線。
+
+## NAS 發佈
+
+私有 repo：`ncku-hsulab/hsulab-protal`。`bun run check` 同時檢查 API 與 Dashboard；`bun run build` 建置 Dashboard。乾淨且已推送的 checkout 用 `./release.sh v0.1.0` 發佈新版本（可先加 `--dry-run`），Actions 推送 GHCR immutable digest，再由 NAS runner 備份、migrate 與更新。安裝、私密設定、Traefik／Tunnel、runner 與復原流程見 [DEPLOYMENT.md](DEPLOYMENT.md)。

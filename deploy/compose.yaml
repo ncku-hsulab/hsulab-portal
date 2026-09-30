@@ -1,0 +1,34 @@
+name: hsulab-protal
+services:
+  api:
+    image: ${APP_IMAGE:?Use an immutable GHCR digest}
+    restart: unless-stopped
+    env_file: ${HSULAB_ROOT:?}/secrets/hsulab-protal.env
+    environment:
+      HOST: 0.0.0.0
+      TRUST_PROXY: "true"
+      TRUSTED_PROXY_IPS: ${TRAEFIK_APP_IP:?}
+    networks:
+      apps:
+        aliases: [hsulab-protal-api]
+      database: {}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+  dashboard:
+    image: ${DASHBOARD_IMAGE:?Use an immutable GHCR digest}
+    restart: unless-stopped
+    networks:
+      apps:
+        aliases: [hsulab-protal-dashboard]
+    security_opt: [no-new-privileges:true]
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+networks:
+  apps:
+    external: true
+    name: hsulab-apps
+  database:
+    external: true
+    name: hsulab-protal-data

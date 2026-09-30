@@ -1,7 +1,17 @@
-/* Portal stylesheet: the same tokens as the website workspace, so both admin surfaces
-   read as one product. System fonts only: the sign-in portal makes no third-party requests. */
+/* Portal stylesheet: the sign-in portal makes no third-party font requests. */
 @import "tailwindcss";
 @import "tw-animate-css";
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlow-condensed-800.ttf") format("truetype");
+  font-weight: 800;
+  font-display: swap;
+}
+
+.font-brand {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+}
 
 @custom-variant dark (&:is(.dark *));
 

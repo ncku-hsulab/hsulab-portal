@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+export PATH="/usr/local/bin:$PATH"
+[[ $(id -u) == 0 ]] || { echo "Run setup with NAS administrator privileges." >&2; exit 1; }
+root=${HSULAB_ROOT:-/volume1/hsulab-services}
+test -f "$root/settings.env"
+test -f "$root/secrets/infra.env"
+set -a
+# shellcheck source=/dev/null
+source "$root/settings.env"
+# shellcheck source=/dev/null
+source "$root/secrets/infra.env"
+set +a
+[[ "$HSULAB_ROOT" == "$root" ]] || exit 1
+docker info >/dev/null
+mkdir -p "$root/config/traefik" "$root/bin" "$root/state" "$root/releases" "$root/backups"
+for record in \
+  'hsulab-web-postgresql-17-DO-NOT-DELETE:hsulab-web/postgresql/17' \
+  'hsulab-protal-postgresql-17-DO-NOT-DELETE:hsulab-protal/postgresql/17' \
+  'hsulab-web-s3-DO-NOT-DELETE:hsulab-web/s3'; do
+  name=${record%%:*}
+  directory="$root/persistent/${record#*:}"
+  mkdir -p "$directory"
+  if docker volume inspect "$name" >/dev/null 2>&1; then
+    [[ $(docker volume inspect "$name" --format '{{index .Options "device"}}') == "$directory" ]] || { echo "Existing volume path mismatch: $name" >&2; exit 1; }
+  else
+    docker volume create --driver local --opt type=none --opt o=bind --opt "device=$directory" \
+      --label hsulab.preserve=true --label hsulab.purpose=persistent-data "$name"
+  fi
+done
+chown 10001:10001 "$root/persistent/hsulab-web/s3"
+cp compose.yaml "$root/config/compose.yaml"
+sed "s|172.29.47.3/32|$TUNNEL_IP/32|" routes.yaml > "$root/config/traefik/routes.yaml.next"
+mv "$root/config/traefik/routes.yaml.next" "$root/config/traefik/routes.yaml"
+install -m 700 deploy.sh "$root/bin/deploy.sh"
+infra=(docker compose --env-file "$root/settings.env" --env-file "$root/secrets/infra.env" -f "$root/config/compose.yaml")
+"${infra[@]}" config --quiet
+"${infra[@]}" up -d --wait --wait-timeout 120 web-postgres portal-postgres rustfs traefik
+"${infra[@]}" run --rm s3-init
+if [[ -s "$root/secrets/tunnel-token" ]]; then
+  "${infra[@]}" up -d cloudflared
+else
+  echo "Tunnel pending: place its token in $root/secrets/tunnel-token (mode 600)."
+fi
+echo "Persistent NAS infrastructure prepared. Register runners separately."

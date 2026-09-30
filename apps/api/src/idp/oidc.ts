@@ -208,7 +208,9 @@ export function createOidcProvider(config: Config, db: Db): Provider {
     },
     interactions: { policy, url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
   };
-  return new Provider(issuer, configuration);
+  const provider = new Provider(issuer, configuration);
+  provider.proxy = config.TRUST_PROXY;
+  return provider;
 }
 
 /** Records which central session approved an OIDC grant (stored beside provider artifacts). */

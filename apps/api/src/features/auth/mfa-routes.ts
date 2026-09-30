@@ -94,7 +94,7 @@ export function registerMfaRoutes({ app, db, config }: RouteContext): void {
         return createSession(tx, {
           userId,
           method: challenge.method,
-          meta: clientInfo(c, config.TRUST_PROXY),
+          meta: clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
         });
       });
       if (!sessionToken) return c.json({ error: "mfa_expired" }, 401);

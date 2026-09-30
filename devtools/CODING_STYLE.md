@@ -39,5 +39,5 @@
 ## Bun 與執行環境
 
 - 新的 JavaScript／TypeScript 專案優先以 Bun 安裝依賴、執行腳本並提交 `bun.lock`；工具版本使用該 repo 的 `mise.toml` 固定，不做全域安裝。
-- 先看現有鎖檔及 `package.json`。現有 `website` 視覺原型使用 `package-lock.json` 與 Node；在明確遷移前繼續用 npm，不混用 Bun 與 npm 更新鎖檔。遷移時一併更新腳本、開發文件和 CI，完成安裝、型別檢查、測試與建置驗證。
+- 先看現有鎖檔及 `package.json`。2026-09-30 使用者已核定兩個 repo 統一 Bun 套件管理；`website` 從 npm lock 遷移為 `bun.lock`。使用 `bun install --frozen-lockfile`，不混用 npm 更新鎖檔；腳本、mise、文件與 CI 一併維護。
 - 套件管理器與正式服務的執行時分開決定。`portal` 的身份與管理後端採 Node.js／TypeScript／Prisma，Bun 管理新服務依賴並提交鎖檔；身份服務先由 Node.js 執行，只有通過協定相容性與安全驗證後才考慮改用 Bun runtime。Prisma 產生資料庫 client，API 契約產生跨前後端型別；資料庫模型型別不能直接當公開 API DTO 或授權證據。

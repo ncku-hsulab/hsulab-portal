@@ -1,23 +1,28 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { isIP } from "node:net";
 import type { Context } from "hono";
 
 /**
  * Device details stored with a session. The IP comes from the socket, or from the first
- * X-Forwarded-For hop only when the portal sits behind a trusted proxy (TRUST_PROXY).
+ * Cloudflare visitor headers only from an explicitly trusted socket peer.
  */
 export function clientInfo(
   c: Context,
   trustProxy: boolean,
+  trustedProxyIps: readonly string[] = ["127.0.0.1", "::1"],
 ): { userAgent: string | null; ipAddress: string | null } {
   const userAgent = c.req.header("user-agent")?.slice(0, 512) ?? null;
   let ipAddress: string | null = null;
-  if (trustProxy) ipAddress = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null;
-  if (!ipAddress) {
-    try {
-      ipAddress = getConnInfo(c).remote.address ?? null;
-    } catch {
-      // No socket in tests (app.request); leave it empty.
-    }
+  try {
+    ipAddress = getConnInfo(c).remote.address?.replace(/^::ffff:/, "") ?? null;
+  } catch {
+    // No socket in tests (app.request); forwarded headers remain untrusted.
+  }
+  if (trustProxy && ipAddress && trustedProxyIps.includes(ipAddress)) {
+    const forwarded =
+      c.req.header("cf-connecting-ip") ??
+      c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
+    if (forwarded && isIP(forwarded)) ipAddress = forwarded;
   }
   return { userAgent, ipAddress: ipAddress?.replace(/^::ffff:/, "").slice(0, 64) ?? null };
 }

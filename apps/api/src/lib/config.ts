@@ -7,6 +7,7 @@ const envSchema = z.object({
   SMTP_URL: z.string().url().optional(),
   MAIL_FROM: z.email().optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  HOST: z.ipv4().default("127.0.0.1"),
   OIDC_ISSUER: z.string().url().optional(),
   OIDC_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
   WEBSITE_DIRECTORY_CLIENT_ID: z.string().min(1).default("lab-website"),
@@ -28,7 +29,12 @@ const envSchema = z.object({
   DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
   // Encrypts authenticator (TOTP) seeds: 32 random bytes, base64. Without it TOTP stays off.
   MFA_ENCRYPTION_KEY: z.string().optional(),
-  // Take the client IP from X-Forwarded-For; only behind a proxy that sets it.
+  // Forwarded addresses are accepted only from these exact socket peers.
+  TRUSTED_PROXY_IPS: z
+    .string()
+    .default("127.0.0.1,::1")
+    .transform((value) => value.split(",").map((ip) => ip.trim()))
+    .pipe(z.array(z.union([z.ipv4(), z.ipv6()]))),
   TRUST_PROXY: z
     .enum(["true", "false"])
     .default("false")

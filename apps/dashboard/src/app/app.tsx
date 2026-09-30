@@ -251,7 +251,7 @@ export function App() {
     screen = (
       <CenteredScreen>
         <output className="flex flex-col items-center gap-4 text-sm text-muted-foreground">
-          <BrandMark className="size-11 animate-pulse rounded-xl text-base" />
+          <BrandMark className="size-11" />
           正在確認登入狀態…
         </output>
       </CenteredScreen>
@@ -260,7 +260,7 @@ export function App() {
     screen = (
       <CenteredScreen>
         <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 text-center">
-          <BrandMark className="mx-auto size-11 rounded-xl text-base" />
+          <BrandMark className="mx-auto size-11" />
           <h1 className="mt-5 text-xl font-semibold">暫時無法開啟入口</h1>
           <p role="alert" className="mt-2 text-sm leading-6 text-muted-foreground">
             {session.message}

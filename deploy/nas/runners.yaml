@@ -1,0 +1,28 @@
+name: hsulab-runners
+services:
+  web:
+    image: hsulab-nas-runner:2.337.0
+    restart: unless-stopped
+    environment: {RUNNER_REPO: hsulab-web}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HSULAB_ROOT:?}:${HSULAB_ROOT:?}
+      - ${HSULAB_ROOT:?}/persistent/runners/hsulab-web:/runner
+      - ${HSULAB_ROOT:?}/secrets/runner-web-token:/run/secrets/registration-token:ro
+    cpus: 0.5
+    mem_limit: 768m
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+  portal:
+    image: hsulab-nas-runner:2.337.0
+    restart: unless-stopped
+    environment: {RUNNER_REPO: hsulab-protal}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HSULAB_ROOT:?}:${HSULAB_ROOT:?}
+      - ${HSULAB_ROOT:?}/persistent/runners/hsulab-protal:/runner
+      - ${HSULAB_ROOT:?}/secrets/runner-portal-token:/run/secrets/registration-token:ro
+    cpus: 0.5
+    mem_limit: 768m
+    logging:
+      options: {max-size: "10m", max-file: "3"}

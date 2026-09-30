@@ -113,7 +113,7 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
         newCounter: verification.authenticationInfo.newCounter,
         tokenHash: sessionDigest(token),
         expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
-        ...clientInfo(c, config.TRUST_PROXY),
+        ...clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
       });
       if (!saved) return c.json({ error: "invalid_credential" }, 401);
       setCookie(c, sessionCookieName(config.PUBLIC_ORIGIN), token, {

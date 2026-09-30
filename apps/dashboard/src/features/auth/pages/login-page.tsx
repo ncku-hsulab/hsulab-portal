@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { BrandMark } from "@/app/components/brand-mark";
 import { OtpInput } from "../components/otp-input";
 import { SecondStep } from "../components/second-step";
 import { conditionalPasskeyLogin, loginWithPasskey, passkeyError } from "../lib/passkeys";
@@ -35,28 +36,17 @@ function BrandPanel() {
       aria-hidden
       className="relative isolate flex min-h-52 flex-col justify-between gap-8 overflow-hidden bg-primary p-6 text-primary-foreground sm:p-10 lg:min-h-0 xl:p-14"
     >
-      {/* Graph-paper dots and the logo's ring, enlarged. */}
+      {/* Quiet texture behind the approved mark and wordmark. */}
       <span className="absolute -inset-6 -z-10 bg-[radial-gradient(circle,rgb(255_255_255/0.14)_1px,transparent_1.4px)] bg-size-[24px_24px] mask-[radial-gradient(120%_90%_at_85%_10%,#000_20%,transparent_75%)]" />
-      <span className="absolute -top-[18%] -right-[22%] -z-10 hidden aspect-square w-[min(78%,620px)] text-primary-foreground/20 lg:block">
-        <svg viewBox="0 0 200 200" fill="none" className="size-full">
-          <circle cx="100" cy="100" r="99" stroke="currentColor" strokeWidth="0.5" />
-          <circle cx="100" cy="100" r="72" stroke="currentColor" strokeWidth="0.35" />
-        </svg>
-        <span className="absolute top-[70%] left-[4.2%] size-2.5 rounded-full bg-marker shadow-[0_0_0_6px_rgb(205_240_79/0.14)]" />
-      </span>
-
-      <span className="relative grid size-11 place-items-center rounded-full border-[2px] border-current">
-        <span className="text-[22px] leading-none font-extrabold">H</span>
-        <span className="absolute -right-0.5 bottom-px size-2.5 rounded-full bg-marker" />
-      </span>
+      <BrandMark tone="dark" className="size-14" />
 
       <div>
         <p className="mb-4 flex items-center gap-3 font-mono text-[11px] tracking-[0.12em] text-primary-foreground/60">
           <span className="h-[1.5px] w-7 bg-marker" />
           國立成功大學 / 敏求智慧運算學院
         </p>
-        <p className="text-[64px] leading-[0.8] font-extrabold tracking-[-0.04em] sm:text-[88px] xl:text-[128px]">
-          HSU<span className="text-marker">LAB.</span>
+        <p className="font-brand text-[72px] leading-[0.8] font-extrabold tracking-[0.035em] sm:text-[96px] xl:text-[128px]">
+          HSULAB
         </p>
         <p className="mt-4 text-sm text-primary-foreground/70">單一入口</p>
       </div>

@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+
+// Exercise failure boundaries with a fake Docker command; never touch a real daemon.
+for (const failure of ["none", "backup", "migration", "healthcheck"]) {
+  const root = mkdtempSync(join(tmpdir(), "hsulab-deploy-check-"));
+  try {
+    for (const dir of ["secrets", "config", "state", "fake-bin"]) mkdirSync(join(root, dir));
+    writeFileSync(join(root, "settings.env"), `HSULAB_ROOT=${root}\nTRAEFIK_APP_IP=172.29.46.2\n`);
+    writeFileSync(join(root, "secrets/infra.env"), "# No real credentials\n");
+    writeFileSync(join(root, "config/compose.yaml"), "services: {}\n");
+    writeFileSync(join(root, "state/hsulab-protal.env"), "previous-success\n");
+    const compose = join(root, "app.yaml");
+    writeFileSync(compose, "services: {}\n");
+    writeFileSync(join(root, "fake-bin/flock"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    writeFileSync(
+      join(root, "fake-bin/docker"),
+      `#!/bin/sh
+printf '%s\\n' "$*" >> "$HSULAB_ROOT/commands"
+case "$*" in
+  *pg_dump*) [ "$CHECK_FAILURE" != backup ] || exit 1; echo 'mock dump';;
+  *pg_restore*) cat >/dev/null; echo 'mock archive contents';;
+  *'bun run db:deploy'*) [ "$CHECK_FAILURE" != migration ] || exit 1;;
+  *'up -d --wait'*) [ "$CHECK_FAILURE" != healthcheck ] || exit 1;;
+esac
+exit 0
+`,
+      { mode: 0o700 },
+    );
+    const digest = "a".repeat(64);
+    const result = spawnSync(
+      "bash",
+      [
+        "deploy/nas/deploy.sh",
+        "hsulab-protal",
+        "v0.1.0",
+        `ghcr.io/ncku-hsulab/hsulab-protal@sha256:${digest}`,
+        compose,
+        `ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:${digest}`,
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          HSULAB_ROOT: root,
+          CHECK_FAILURE: failure,
+          PATH: `${root}/fake-bin:${process.env.PATH}`,
+        },
+      },
+    );
+    const commands = readFileSync(join(root, "commands"), "utf8");
+    const state = readFileSync(join(root, "state/hsulab-protal.env"), "utf8");
+    if (failure === "none") {
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(state.includes(digest));
+      assert.equal(
+        readFileSync(join(root, "state/hsulab-protal.previous.env"), "utf8"),
+        "previous-success\n",
+      );
+      assert.ok(existsSync(join(root, "releases/hsulab-protal/v0.1.0/deployed-at")));
+      assert.ok(commands.indexOf("pg_dump") < commands.indexOf("bun run db:deploy"));
+      assert.ok(commands.indexOf("bun run db:deploy") < commands.indexOf("up -d --wait"));
+    } else {
+      assert.notEqual(result.status, 0);
+      assert.equal(state, "previous-success\n");
+      assert.ok(!existsSync(join(root, "releases/hsulab-protal/v0.1.0/deployed-at")));
+      if (failure === "backup") {
+        assert.ok(!commands.includes("bun run db:deploy"));
+        assert.ok(commands.trim().endsWith("start"));
+      } else {
+        assert.ok(commands.trim().endsWith("stop"));
+      }
+    }
+    assert.ok(!commands.includes("down") && !commands.includes("prune"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+console.log("Deploy checks passed: order, backup/migration/health failures and successful state.");

@@ -3,6 +3,7 @@
  * scripts and no external assets, so they work under `default-src 'none'` with inline
  * styles only. The look follows the portal dashboard: warm paper, white card, moss green.
  */
+import { brandMark } from "./brand-mark.ts";
 
 export function escapeHtml(value: string): string {
   return value
@@ -18,8 +19,8 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:#f6f5f0;color:#191c18;font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Noto Sans TC",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .card{width:100%;max-width:440px;border:1px solid #e3e1d9;border-radius:24px;background:#fff;padding:28px;box-shadow:0 12px 32px -12px rgb(25 28 24/.18),0 2px 6px rgb(25 28 24/.05)}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:28px}
-.mark{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#213c2e;color:#f6f5f0;font-weight:700;font-size:13px}
-.mark::after{content:"";position:absolute;right:4px;bottom:4px;width:6px;height:6px;border-radius:50%;background:#cdf04f}
+.mark{display:block;width:32px;height:32px;flex:none}
+.mark svg{display:block;width:100%;height:100%}
 .brand b{font-size:15px;letter-spacing:.08em}
 .brand .sub{font-size:12px;color:#676c63}
 h1{margin:0 0 6px;font-size:22px;line-height:1.35;font-weight:650;letter-spacing:-.01em}
@@ -35,7 +36,7 @@ form{margin:0}`;
 const arrow = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
 
 function frame(title: string, body: string): string {
-  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} · HsuLab</title><style>${styles}</style></head><body><main class="card"><div class="brand"><span class="mark" aria-hidden="true">H</span><b>HSULAB</b><span class="sub">單一入口</span></div>${body}</main></body></html>`;
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} · HsuLab</title><style>${styles}</style></head><body><main class="card"><div class="brand"><span class="mark" aria-hidden="true">${brandMark}</span><b>HSULAB</b><span class="sub">單一入口</span></div>${body}</main></body></html>`;
 }
 
 /**

@@ -1,0 +1,128 @@
+name: hsulab-infra
+services:
+  web-postgres:
+    image: ${POSTGRES_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hsulab_web
+      POSTGRES_USER: hsulab_web
+      POSTGRES_PASSWORD: ${WEB_DB_PASSWORD:?}
+    volumes: [web-postgres:/var/lib/postgresql/data]
+    networks:
+      web-data:
+        aliases: [hsulab-web-postgres]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U hsulab_web -d hsulab_web"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  portal-postgres:
+    image: ${POSTGRES_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hsulab_protal
+      POSTGRES_USER: hsulab_protal
+      POSTGRES_PASSWORD: ${PORTAL_DB_PASSWORD:?}
+    volumes: [portal-postgres:/var/lib/postgresql/data]
+    networks:
+      portal-data:
+        aliases: [hsulab-protal-postgres]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U hsulab_protal -d hsulab_protal"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  rustfs:
+    image: ${RUSTFS_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes: [web-s3:/data]
+    networks:
+      web-data:
+        aliases: [hsulab-web-s3]
+  s3-init:
+    image: ${AWS_CLI_IMAGE:?}
+    depends_on: [rustfs]
+    networks: [web-data]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        for i in $$(seq 1 30); do
+          aws --endpoint-url http://hsulab-web-s3:9000 s3api head-bucket --bucket hsulab-web-media && exit 0
+          aws --endpoint-url http://hsulab-web-s3:9000 s3api create-bucket --bucket hsulab-web-media && exit 0
+          sleep 2
+        done
+        exit 1
+  traefik:
+    image: ${TRAEFIK_IMAGE:?}
+    restart: unless-stopped
+    command:
+      - --entrypoints.tunnel.address=:8080
+      - --entrypoints.tunnel.forwardedheaders.trustedips=${TUNNEL_IP:?}/32
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --providers.file.watch=true
+      - --accesslog=true
+      - --accesslog.format=json
+      - --accesslog.fields.headers.defaultmode=drop
+      - --accesslog.fields.headers.names.CF-Connecting-IP=keep
+      - --api.dashboard=false
+    volumes:
+      - type: bind
+        source: ${HSULAB_ROOT:?}/config/traefik
+        target: /etc/traefik
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      apps: {ipv4_address: "${TRAEFIK_APP_IP:?}"}
+      edge: {ipv4_address: "${TRAEFIK_EDGE_IP:?}"}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:?}
+    # Read the root-owned 600 token file without making it world-readable.
+    user: "0:0"
+    restart: unless-stopped
+    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/tunnel-token]
+    volumes:
+      - type: bind
+        source: ${HSULAB_ROOT:?}/secrets/tunnel-token
+        target: /run/secrets/tunnel-token
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      edge: {ipv4_address: "${TUNNEL_IP:?}"}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+networks:
+  apps:
+    name: hsulab-apps
+    ipam:
+      config: [{subnet: "${APP_SUBNET:?}"}]
+  edge:
+    name: hsulab-tunnel-edge
+    ipam:
+      config: [{subnet: "${EDGE_SUBNET:?}"}]
+  web-data:
+    name: hsulab-web-data
+    internal: true
+  portal-data:
+    name: hsulab-protal-data
+    internal: true
+volumes:
+  web-postgres:
+    external: true
+    name: hsulab-web-postgresql-17-DO-NOT-DELETE
+  portal-postgres:
+    external: true
+    name: hsulab-protal-postgresql-17-DO-NOT-DELETE
+  web-s3:
+    external: true
+    name: hsulab-web-s3-DO-NOT-DELETE

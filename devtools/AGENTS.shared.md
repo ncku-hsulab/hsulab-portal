@@ -1,6 +1,6 @@
 # HsuLab 兩個專案的共用開發規則
 
-工作區有兩個獨立 repo：`website` 是實驗室網站，`portal` 是自行開發的統一入口與基礎設施管理。各 repo 的 `REQUIREMENTS.md` 記錄功能與待決事項。網站名稱、logo、內容、視覺識別及部分技術選型仍在討論；不要自行捏造研究成果、人員或品牌素材。開始實作前先確認專案既有設定與鎖檔，遵守已選的套件管理器。
+工作區有兩個獨立 repo：`website` 是實驗室網站，`portal` 是自行開發的統一入口與基礎設施管理。各 repo 的 `REQUIREMENTS.md` 記錄功能與待決事項。H015-01 logo 已於 2026-09-30 確認，幾何與配色以 `website/src/features/brand/lib/mark.ts` 為準；其餘網站名稱、內容、視覺識別及部分技術選型仍在討論。不要自行捏造研究成果、人員或品牌素材。開始實作前先確認專案既有設定與鎖檔，遵守已選的套件管理器。
 
 共用來源由 `portal/devtools/` 保存：`skills/`、`skills-lock.json`、`codex.toml` 與本檔。工作區根目錄及兩個 repo 的標準探索路徑以符號連結使用同一份來源。不要建立會分歧的副本；這些是開發工具，不是網站執行期依賴。現有 8 個 GSAP skills 對兩個 repo 都可見；只在任務相關時使用。MCP 設定限於專案，OAuth 憑證留在使用者的客戶端憑證儲存，不複製進 repo。
 
@@ -33,7 +33,7 @@
 
 ## 暫定技術方向
 
-前端優先評估 TanStack Start、React、TypeScript；portal 身份／管理後端已確認採 Node.js／TypeScript／PostgreSQL／Prisma，Prisma schema 產生資料存取型別，API 契約產生前端型別與 OpenAPI 文件，避免手寫重複型別；契約來源與套件版本待核定。網站後端也可評估 PostgreSQL／Prisma，但其現有 npm 原型暫不因 portal 選型遷移。先讀 [TanStack llms.txt](https://tanstack.com/llms.txt) → [Start 文件索引](https://tanstack.com/start/latest/llms.txt) → 本次工作相關頁面，勿把整套生態全部安裝。Query、Form、Table 依實際互動使用；TanStack DB 不是 PostgreSQL 的替代品。2026-09-26 的獨立 Start 相容性試驗僅驗證基本 SSR，尚未建立正式應用程式或核定部署方式。
+前端優先評估 TanStack Start、React、TypeScript；portal 身份／管理後端已確認採 Node.js／TypeScript／PostgreSQL／Prisma，Prisma schema 產生資料存取型別，API 契約產生前端型別與 OpenAPI 文件，避免手寫重複型別；契約來源與套件版本待核定。2026-09-30 使用者已核定兩個 repo 統一 Bun 套件管理、GitHub Actions 打包與 NAS self-hosted runner 部署；網站使用 Bun 正式 SSR server，身份服務的 runtime 相容邊界仍依驗證處理。先讀 [TanStack llms.txt](https://tanstack.com/llms.txt) → [Start 文件索引](https://tanstack.com/start/latest/llms.txt) → 本次工作相關頁面，勿把整套生態全部安裝。Query、Form、Table 依實際互動使用；TanStack DB 不是 PostgreSQL 的替代品。
 
 Great UI 範例的 `next/link` 應改接所選路由與正常的 HTML 連結語意，不以元件範例反過來限定整個框架。保留現有 Motion 動效或以更簡單的 CSS 達成，不重寫無必要的動畫系統。
 
