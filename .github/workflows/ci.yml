@@ -37,6 +37,8 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-1.3.14-
       - run: bun install --frozen-lockfile
       - run: bun run db:generate && bun run db:deploy
+      - name: Install the SAML schema validator runtime
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
       - run: bun run check
       - run: bun deploy/nas/check-deploy.mjs
       - run: node apps/api/test/oidc-flow.integration.ts
