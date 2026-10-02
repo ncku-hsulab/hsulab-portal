@@ -59,7 +59,7 @@ OIDC 與 API 共用實際 socket peer 白名單。`TRUST_PROXY=true` 仍須符�
 
 稽核紀錄管理頁目前每頁顯示 50 筆，可用游標逐頁往回查看；API 保留 `AuditEvent[]` 回應契約，最多回傳 51 筆供介面判斷是否有下一頁。只有有效 admin session 可讀，回應禁止快取。隔離資料庫驗證指令：`node --env-file=.env.local apps/api/test/audit-flow.integration.ts`；測試會刪除自己建立的帳號及事件。稽核查閱不是備份或不可竄改封存，正式保留期限與異地保存仍待規劃。
 
-Email code 的資料庫交易檢查可用 `node --env-file=.env.local apps/api/test/email-flow.integration.ts` 重跑；須先在本機 `127.0.0.1:55432` 建立 `portal_email_flow_test` database 並套用 migrations。測試會建立並清除專用帳號，驗證 session 寫入失敗時驗證碼仍可重試、成功後不能重放，以及並發寄送請求不會越過每帳號冷卻時間。
+Email code 的資料庫交易檢查可用 `mise exec -- node apps/api/test/email-flow.integration.ts` 重跑；須先在本機 `127.0.0.1:55432` 建立 `portal_email_flow_test` database 並套用 migrations。測試會建立並清除專用帳號，驗證 session 寫入失敗回滾、成功後不能重放、並發冷卻及寄信失敗仍計入每日上限。明確拒絕／429 會使該碼失效，接受結果不明保留原本 10 分鐘期限；稽核區分 unknown／failure，且新碼消耗後不能退回舊碼。此檢查已納入 CI；完整 durable outbox／重試仍待完成。
 
 驗證器（TOTP）與復原碼：在「帳號安全 → 驗證器與復原碼」設定。啟用後，電子郵件與 GitHub／Discord 登入需再輸入驗證器代碼或一組復原碼；Passkey 登入不需要（已含裝置與使用者驗證）。第二步 5 分鐘內有效、最多 5 次嘗試；每個 30 秒代碼只能用一次；10 組復原碼以伺服器密鑰做 HMAC 後保存、各用一次。TOTP 種子以 `MFA_ENCRYPTION_KEY`（32 bytes，base64）AES-GCM 加密；未設定時無法啟用驗證器。管理員可在帳號面板重設某人的驗證器（需填原因），會移除驗證器與復原碼、登出其所有裝置、寄通知信並記入稽核。登入紀錄保存瀏覽器／系統（User-Agent）與 IP；`TRUST_PROXY=true` 且 socket peer 在 `TRUSTED_PROXY_IPS` 白名單時，優先取合法 `CF-Connecting-IP`；本機代理可用 `X-Forwarded-For` 最後一跳，IP 的保存期限尚待決定。流程檢查：`node --env-file=.env.local apps/api/test/mfa-flow.integration.ts`。
 

@@ -43,6 +43,17 @@ jobs:
       - run: bun deploy/nas/check-deploy.mjs
       - name: Check the manual NAS rehearsal scripts
         run: bunx --no-install oxfmt --check deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs && bunx --no-install oxlint deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs
+      - name: Check email login transactions and failed-send quotas
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_email_flow_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_email_flow_test bun run db:deploy
+          node apps/api/test/email-flow.integration.ts
       - run: node apps/api/test/oidc-flow.integration.ts
       - run: node apps/api/test/oidc-adapter.integration.ts
       - run: node apps/api/test/operator-admin.integration.ts

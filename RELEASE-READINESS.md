@@ -22,6 +22,7 @@
 | 建立管理員命令 | `bootstrap --add-admin` 可補建；隔離 DB 檢查驗證待啟用、唯一鍵與預設空庫限制 |
 | 自助登入方式變更 | 解除第三方綁定、撤銷／註冊 Passkey、MFA 設定與 OAuth 綁定沿用統一五分鐘近期登入檢查；OAuth 回跳、Passkey 完成端點及註冊交易亦重新核對。最後登入方式以 PostgreSQL 帳號 row lock 保護：沒有已驗證信箱時保留另一把 Passkey 或已配置 OAuth 綁定；不將 TOTP／復原碼或未配置供應商算為備援。真實隔離 DB 已驗證跨帳號、跨類型／同類型併發及稽核失敗回滾，納入 CI；信箱變更與管理員復原仍待完成 |
 | MFA 交易 | TOTP／復原碼消耗與 challenge、session、成功稽核同交易；真實隔離 PostgreSQL 已驗證 session 寫入失敗回滾、保留因素供重試，以及併發只成功一次，並加入 CI。管理員重設後受限重新註冊仍缺，不能宣稱復原安全驗收完成 |
+| Email 登入失敗處理 | 寄信失敗保留申請紀錄，仍受 60 秒冷卻／每日 10 次上限；明確拒絕／429 使該碼失效，接受結果不明保留原本 10 分鐘期限且不自動重寄。稽核保存 unknown／failure 與安全分類，無驗證碼／provider 錯誤內容；只驗證最新申請，避免新碼消耗後舊碼復活。真實隔離 PostgreSQL 已驗證上述行為、未分類錯誤、session 失敗回滾及並發冷卻，已加入 CI；完整 durable outbox、期限／重試政策與正式投遞仍待完成 |
 | 最後管理員 | 真實隔離 PostgreSQL 已驗證 PENDING 更新被契約拒絕、待啟用管理員不算備援、最後有效管理員停用／降權被阻止，以及第二位驗證啟用後的停用／恢復與 session 撤銷稽核；主機端獨立復原仍待 NAS 安裝與演練 |
 | SAML 登入交易 | 要求消耗與成功稽核同交易；真實隔離 PostgreSQL 已驗證稽核失敗回滾、不送出 assertion、可重試、簽署回應驗證與併發只成功一次，並加入 CI。協定測試拒絕已簽署的過期／異常時間／未登錄 ACS／錯誤 destination；兩個實際 SP 與 SLO 仍待完成 |
 | OIDC 單次使用 | 共用 adapter 已檢查原子更新筆數及消耗時到期，重放／到期／不存在回應 invalid_grant。真實 HTTP 已驗證同一授權碼併發交換只有一筆成功、錯誤 PKCE 不消耗代碼；隔離 PostgreSQL adapter 檢查涵蓋 AuthorizationCode／RefreshToken 的單次消耗、kind 隔離與讀取後到期，均納入 CI。正式設定仍不輪替 refresh token，重用偵測與撤銷政策待確認 |

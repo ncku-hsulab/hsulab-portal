@@ -19,6 +19,7 @@ import {
 } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
+import { MailFailure } from "../../lib/mail.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
@@ -79,17 +80,28 @@ export function registerAuthRoutes({
       if (!challenge) return c.json({ ok: true as const }, 200);
       try {
         await mailer.sendCode(user.email, challenge.code);
-      } catch {
+      } catch (error) {
+        const delivery = error instanceof MailFailure ? error.kind : "unknown";
         try {
           await db.$transaction([
-            db.emailChallenge.delete({ where: { id: challenge.id } }),
+            // Keep failed requests in the cooldown/quota history. An unknown receipt may
+            // follow an accepted message, so its code retains the original expiry.
+            ...(delivery === "unknown"
+              ? []
+              : [
+                  db.emailChallenge.updateMany({
+                    where: { id: challenge.id, consumedAt: null },
+                    data: { consumedAt: new Date() },
+                  }),
+                ]),
             db.auditEvent.create({
               data: {
                 actorId: user.id,
                 action: "auth.email.send",
                 targetType: "user",
                 targetId: user.id,
-                outcome: "failure",
+                outcome: delivery === "unknown" ? "unknown" : "failure",
+                detail: { delivery },
               },
             }),
           ]);
@@ -124,10 +136,15 @@ export function registerAuthRoutes({
       });
       if (!user) return c.json({ error: "invalid_code" }, 401);
       const challenge = await db.emailChallenge.findFirst({
-        where: { userId: user.id, consumedAt: null },
+        where: { userId: user.id },
         orderBy: { createdAt: "desc" },
       });
-      if (!challenge || challenge.expiresAt <= new Date() || challenge.attempts >= 5)
+      if (
+        !challenge ||
+        challenge.consumedAt ||
+        challenge.expiresAt <= new Date() ||
+        challenge.attempts >= 5
+      )
         return c.json({ error: "invalid_code" }, 401);
       const attempt = await db.emailChallenge.updateMany({
         where: {
