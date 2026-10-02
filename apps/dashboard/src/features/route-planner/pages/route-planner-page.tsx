@@ -139,9 +139,8 @@ export function RoutePlannerPage() {
       >
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
         <p>
-          <strong className="font-semibold">尚未發布。</strong>
-          此功能沒有發布按鈕或外部供應商連線。DNS、憑證、Traefik、上游可達性與 SSO
-          權限均未檢查；儲存草稿不會使路由生效。
+          <strong className="font-semibold">路由設定。</strong>
+          儲存草稿只保留設定，不會建立 DNS 或啟用代理；實際路由由管理者發布。
         </p>
       </div>
       {resource.status !== "ready" ? (
@@ -244,8 +243,7 @@ export function RoutePlannerPage() {
                   </Select>
                 </div>
                 <p className="text-xs leading-6 text-muted-foreground sm:col-span-2">
-                  這裡僅選擇預先核准的上游；不能輸入任意 URL。路徑、公開存取、SSO
-                  與發布策略尚不在此草稿切片。
+                  請選擇管理者核准的上游。
                 </p>
                 <div className="sm:col-span-2">
                   <Button

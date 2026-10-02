@@ -9,7 +9,7 @@
     "dev:api": "node --env-file=.env.local --watch apps/api/src/server.ts",
     "start:api": "node apps/api/src/server.ts",
     "build": "bun run --cwd apps/dashboard build",
-    "check": "bun audit && bun run format:check && bun run lint && bun run typecheck && bun run test && bun run --cwd apps/dashboard format:check && bun run --cwd apps/dashboard lint && bun run --cwd apps/dashboard typecheck && bun run --cwd apps/dashboard test && bun run mail:check",
+    "check": "bun audit && bun run format:check && bun run lint && bun run typecheck && bun run test && bun run --cwd apps/dashboard format:check && bun run --cwd apps/dashboard lint && bun run --cwd apps/dashboard typecheck && bun run --cwd apps/dashboard test && bun run mail:check && bun run inbox:check",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
@@ -23,7 +23,11 @@
     "mail:types": "wrangler types apps/mail-worker/worker-configuration.d.ts --config apps/mail-worker/wrangler.jsonc",
     "mail:check": "bun run mail:types && oxfmt --check apps/mail-worker/worker.ts apps/mail-worker/worker.test.mjs && oxlint apps/mail-worker/worker.ts apps/mail-worker/worker.test.mjs && tsc -p apps/mail-worker/tsconfig.json && node --test apps/mail-worker/worker.test.mjs && wrangler deploy --config apps/mail-worker/wrangler.jsonc --dry-run --outdir dist",
     "mail:dev": "wrangler dev --config apps/mail-worker/wrangler.jsonc",
-    "mail:deploy": "wrangler deploy --config apps/mail-worker/wrangler.jsonc"
+    "mail:deploy": "wrangler deploy --config apps/mail-worker/wrangler.jsonc",
+    "mailbox:configure": "node apps/api/src/scripts/mailbox.ts",
+    "inbox:types": "wrangler types apps/inbound-mail/worker-configuration.d.ts --config apps/inbound-mail/wrangler.jsonc",
+    "inbox:check": "bun run inbox:types && oxfmt --check apps/inbound-mail/worker.ts apps/inbound-mail/worker.test.mjs packages/mail-auth.ts && oxlint apps/inbound-mail/worker.ts packages/mail-auth.ts && tsc -p apps/inbound-mail/tsconfig.json && node apps/inbound-mail/worker.test.mjs && wrangler deploy --config apps/inbound-mail/wrangler.jsonc --dry-run --outdir dist/inbound",
+    "inbox:deploy": "wrangler deploy --config apps/inbound-mail/wrangler.jsonc"
   },
   "dependencies": {
     "@authenio/samlify-validate-with-xmllint": "1.0.2",
@@ -40,6 +44,7 @@
     "oidc-provider": "9.12.2",
     "otpauth": "9.5.2",
     "pg": "8.16.3",
+    "postal-mime": "4.0.2",
     "samlify": "2.13.1",
     "sharp": "0.35.5",
     "zod": "4.6.5"

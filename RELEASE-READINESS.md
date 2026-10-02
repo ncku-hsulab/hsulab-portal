@@ -14,9 +14,9 @@
 
 ## 2026-10-02 新增收件匣需求與驗證範圍
 
-使用者新增 Cloudflare catch-all → Email Worker → Portal 收件匣，要求可按信箱篩選，並明確指定 Worker 直接提供 API、取消 NAS 信件匯入／同步。更新設計見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)：Portal 既有登入後端驗證 session、短效簽章呼叫 Worker，Worker 每次檢查信箱／信件／附件 ACL；NAS PostgreSQL／私有 S3 即時 API 與 D1／私人 R2 雲端儲存為兩個未選定候選，兩者都不做輪詢同步，其他網站／身份資料維持 NAS。已核定垃圾桶保留 30 天、可還原或確認永久刪除，本人管理個人信箱、共用信箱僅管理者可刪除；讀取 ACL、雲端費用與備份未定，現有 catch-all 仍轉寄 Gmail。Claude 僅負責合成資料 UI，主代理負責 Cloudflare 憑證、API 與部署。
+2026-10-03 已核定 Cloudflare catch-all → Email Worker → NAS 即時 API，沿用 Portal PostgreSQL／私有 S3，保留既有 Gmail 副本，不做同步。個人地址及擁有者由管理員指定，共用 read/manage ACL 明確配置，未知地址進管理員隔離匣。刪除保留 30 天、到期及手動清理共享同一租約／物件刪除流程。第一批地址／擁有者待提供；正式設計見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)。
 
-Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell 導覽，補上垃圾桶／還原／永久刪除確認；正常入口需真實登入。`http://localhost:5174/mailbox-preview.html` 使用同一 Shell 與明確合成 member，供不登入的視覺評審，不建立 local-admin。可按信箱篩選、搜尋、閱讀、已讀／星號／封存，具手機列表與閱讀切換；介面改為最後更新／API 無法連線，不再顯示 NAS 同步延遲。這些都是合成信件，不是正式 catch-all 收妥或 Worker 自動清理證據；當前檢查與限制見 `apps/dashboard/src/features/mailbox/HANDOFF.md`，啟動指令已補入工作區 `LOCAL-STARTUP.md`。
+已保留 Claude 最新信箱 UI，正常 `/mailbox` 接入登入 session、正式列表／計數／搜尋、已讀／星號／封存、私有附件下載與垃圾桶 API；型別由 OpenAPI 生成。合成資料只供本機 mailbox-preview.html，正式 Vite build 只有 index.html。新增有界 postal-mime 4.0.2（MIT-0）、Worker 簽章驗證與 NAS 權限重查。一個隔離 PostgreSQL／私有 S3 檢查涵蓋 ACL、MIME、CSRF、CAS、30 天期限、附件寫入失敗保留原始信及清理中斷重試；實際 Cloudflare catch-all 投遞仍需另外觀察。
 
 使用者指出重複驗證已耗時八小時：停止擴大及反覆重跑全套測試。後續只執行新增/異動範圍必要的單次檢查，不把未決部署與產品需求轉成無限測試。最後一次本機隔離 Traefik/API 演練已通過：登入、單次 callback、角色/session/帳號撤銷、身份標頭覆寫，以及身份 API 停止時拒絕存取；原生 ForwardAuth 故障回應約 30.8 秒，重啟恢復。合成帳號、無公開 port、PG tmpfs，清理無錯誤。這是 `deploy/nas/check-gateway.mjs` 的本機證據，並非 NAS 路由已上線。
 
@@ -88,7 +88,7 @@ Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell �
 
 ## 尚需外部條件／明確選擇
 
-- NAS root 權限已驗證可用；繼續確認實際資料服務、Tunnel、runner 與應用 migration／備份／健康狀態。
+- NAS root 權限、四個持久資料服務、新 NAS tunnel 與受限 Access SSH 已配置；正式 image migration／備份／健康仍以實際 Actions deploy 結果為準。
 - 待確認寄信期限與結果不明的處理規則：登入碼加密保存且 10 分鐘到期；安全／預約通知重試期限建議 24 小時；接受結果不明先待核對，避免盲目重寄。這是提案，尚未當成已核定規則。
 - OIDC refresh token 輪替待確認：建議每次續期換新 token，重用舊 token 時由協定庫撤銷該次應用授權（grant），需重新登入；不撤銷其他裝置的中央 session。網站現有去重限同程序，尚須驗證輪替下的併發、回應遺失與重啟行為，不能只改一個設定就宣稱完成。[oidc-provider 9.12.2 rotation policy](https://github.com/panva/node-oidc-provider/blob/v9.12.2/docs/README.md#rotaterefreshtoken)。目前仍維持不輪替，此項是提案。
 - 收件匣與原始信頭的實際投遞驗收；受限 Cloudflare Worker CI 部署 token。兩位已完成 destination 驗證，NAS 不再需要 SMTP PTR／VPS。

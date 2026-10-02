@@ -39,19 +39,19 @@ export interface SyncJob {
   summary?: string;
 }
 
-function record(value: unknown): Record<string, unknown> {
+export function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   }
   return value as Record<string, unknown>;
 }
 
-function text(value: unknown): string {
+export function text(value: unknown): string {
   if (typeof value !== "string") throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   return value;
 }
 
-function choice<T extends string>(value: unknown, options: readonly T[]): T {
+export function choice<T extends string>(value: unknown, options: readonly T[]): T {
   if (typeof value !== "string" || !options.some((option) => option === value)) {
     throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   }
@@ -63,7 +63,7 @@ function strings(value: unknown): string[] {
   return value.map(text);
 }
 
-function items<T>(value: unknown, parse: (item: unknown) => T): T[] {
+export function items<T>(value: unknown, parse: (item: unknown) => T): T[] {
   if (!Array.isArray(value)) throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
   return value.map(parse);
 }
@@ -126,11 +126,11 @@ export function parseOAuthRedirect(value: unknown): string {
 }
 
 const bad = () => new UserFacingError("API 回應格式不符。請確認前後端契約。");
-const integer = (value: unknown) => {
+export const integer = (value: unknown) => {
   if (typeof value !== "number" || !Number.isInteger(value)) throw bad();
   return value;
 };
-const flag = (value: unknown) => {
+export const flag = (value: unknown) => {
   if (typeof value !== "boolean") throw bad();
   return value;
 };

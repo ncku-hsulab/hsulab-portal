@@ -58,6 +58,9 @@ model User {
   recoveryCodes    RecoveryCode[]
   mfaChallenges    MfaChallenge[]
   appPreferences   ApplicationPreference[]
+  mailboxAccess MailboxAccess[]
+  mailStates MailUserState[]
+  ownedMailboxes Mailbox[] @relation("MailOwner")
 }
 
 model Role {
@@ -352,4 +355,66 @@ model ProxyRouteDraft {
 
   @@unique([hostnameLabel, suffix])
   @@index([updatedAt])
+}
+
+model Mailbox {
+  id       String @id @default(uuid()) @db.Uuid
+  label    String
+  address  String? @unique
+  kind     String
+  ownerId  String? @db.Uuid
+  ownerUser User? @relation("MailOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  enabled  Boolean @default(true)
+  access   MailboxAccess[]
+  messages MailMessage[]
+  createdAt DateTime @default(now())
+}
+
+model MailboxAccess {
+  mailboxId String @db.Uuid
+  userId String @db.Uuid
+  canManage Boolean @default(false)
+  mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([mailboxId, userId])
+  @@index([userId])
+}
+
+model MailMessage {
+  id String @id @db.Uuid
+  mailboxId String @db.Uuid
+  mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Restrict)
+  recipient String
+  sender String
+  senderName String
+  subject String
+  body String @default("")
+  remoteContentBlocked Boolean @default(false)
+  parseStatus String @default("raw_only")
+  objectKeys String[]
+  attachments Json @default("[]")
+  rawBytes Int
+  ready Boolean @default(false)
+  receivedAt DateTime @default(now())
+  trashedAt DateTime?
+  purgeAfter DateTime?
+  purgeLeaseUntil DateTime?
+  purgedAt DateTime?
+  version Int @default(1)
+  states MailUserState[]
+  @@index([mailboxId, receivedAt, id])
+  @@index([purgeAfter, purgeLeaseUntil])
+}
+
+model MailUserState {
+  messageId String @db.Uuid
+  userId String @db.Uuid
+  message MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  read Boolean @default(false)
+  starred Boolean @default(false)
+  archived Boolean @default(false)
+  version Int @default(0)
+  @@id([messageId, userId])
+  @@index([userId])
 }

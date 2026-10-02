@@ -76,6 +76,12 @@ jobs:
           S3_ACCESS_KEY_ID: ci-icon-access-key
           S3_SECRET_ACCESS_KEY: ci-icon-secret-key-only-not-production
         run: node apps/api/test/application-icons.integration.ts
+      - name: Check mailbox permissions, MIME and recoverable deletion against private S3
+        env:
+          S3_ENDPOINT: http://127.0.0.1:59000
+          S3_ACCESS_KEY_ID: ci-icon-access-key
+          S3_SECRET_ACCESS_KEY: ci-icon-secret-key-only-not-production
+        run: node apps/api/test/mailbox-flow.integration.ts
       - run: node apps/api/test/operator-admin.integration.ts
       - run: node apps/api/test/passkey-flow.integration.ts
       - run: node apps/api/test/sign-in-removal.integration.ts

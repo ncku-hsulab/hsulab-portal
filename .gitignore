@@ -11,6 +11,7 @@ coverage/
 .wrangler/
 .dev.vars*
 apps/mail-worker/worker-configuration.d.ts
+apps/inbound-mail/worker-configuration.d.ts
 *.key
 secrets/
 backups/

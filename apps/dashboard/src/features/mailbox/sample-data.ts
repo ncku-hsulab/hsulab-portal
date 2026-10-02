@@ -1,10 +1,10 @@
-import type { PreviewMailbox, PreviewMessage } from "./model";
+import type { Mailbox, MailMessage } from "./model";
 
 /**
  * Synthetic data for the design review. Every address uses the reserved `.example` domain and
  * every sender is invented; none of it reflects real mail, members or aliases.
  */
-export const sampleMailboxes: PreviewMailbox[] = [
+const mailboxSamples: Omit<Mailbox, "unread">[] = [
   {
     id: "box-office",
     label: "實驗室公用",
@@ -37,7 +37,7 @@ export const sampleMailboxes: PreviewMailbox[] = [
 
 export const sampleCheckedAt = "2026-10-02T09:12:00+08:00";
 
-export const sampleMessages: PreviewMessage[] = [
+const messageSamples: Omit<MailMessage, "version" | "stateVersion" | "parseStatus">[] = [
   {
     id: "m-01",
     mailboxId: "box-office",
@@ -204,3 +204,16 @@ export const sampleMessages: PreviewMessage[] = [
     trashedAt: "2026-10-01T09:00:00+08:00",
   },
 ];
+
+export const sampleMessages: MailMessage[] = messageSamples.map((message) => ({
+  ...message,
+  version: 1,
+  stateVersion: 0,
+  parseStatus: "parsed",
+}));
+export const sampleMailboxes: Mailbox[] = mailboxSamples.map((box) => ({
+  ...box,
+  unread: sampleMessages.filter(
+    (m) => m.mailboxId === box.id && !m.read && !m.archived && !m.trashedAt,
+  ).length,
+}));

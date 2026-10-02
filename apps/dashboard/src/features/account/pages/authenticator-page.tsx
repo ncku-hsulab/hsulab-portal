@@ -264,7 +264,7 @@ export function AuthenticatorPage() {
       </>
     );
   else if (!status.value.available)
-    body = <Notice tone="info">伺服器尚未設定驗證器功能（需要 MFA_ENCRYPTION_KEY）。</Notice>;
+    body = <Notice tone="info">驗證器服務暫時無法使用，請聯絡管理員。</Notice>;
   else if (!status.value.totpEnabled)
     body = (
       <div className="rounded-2xl border border-border bg-card p-5">

@@ -1,14 +1,7 @@
 import { ChevronLeft, ChevronRight, ClipboardList } from "lucide-react";
 import { useCallback, useState } from "react";
 import { getAudit } from "@/api/client";
-import {
-  Card,
-  DataState,
-  EmptyState,
-  NotConnected,
-  PageHeader,
-  RefreshButton,
-} from "@/components/page-layout";
+import { Card, DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useResource } from "@/hooks/use-resource";
@@ -30,12 +23,7 @@ export function AuditPage() {
   return (
     <>
       <PageHeader title="稽核紀錄" actions={<RefreshButton onClick={refresh} />} />
-      {resource.status === "error" && resource.httpStatus === 404 ? (
-        <NotConnected
-          title="稽核 API 尚未接入"
-          description="/api/v1/admin/audit 尚未提供資料。沒有可供展示的真實操作紀錄。"
-        />
-      ) : resource.status !== "ready" ? (
+      {resource.status !== "ready" ? (
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
@@ -45,7 +33,7 @@ export function AuditPage() {
         <EmptyState
           icon={<ClipboardList />}
           title="沒有稽核紀錄"
-          description="API 已回應，目前沒有事件。"
+          description="登入與管理操作會記錄在這裡。"
         />
       ) : (
         <Card className="overflow-hidden">

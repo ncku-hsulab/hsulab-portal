@@ -1,8 +1,9 @@
 import { Paperclip, Star } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { useId, type KeyboardEvent } from "react";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
-import type { PreviewMessage } from "@/features/mailbox/model";
+import type { MailMessage } from "@/features/mailbox/model";
 
 /** Arrow keys and j/k move between rows; Enter or Space opens the focused one. */
 function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
@@ -24,13 +25,15 @@ export function MessageList({
   label,
   onOpen,
 }: {
-  messages: PreviewMessage[];
+  messages: MailMessage[];
   selectedId: string | null;
   /** Shows which address received each message when several mailboxes are mixed. */
   showRecipient: boolean;
   label: string;
   onOpen: (id: string) => void;
 }) {
+  const highlight = useId();
+  const reduced = useReducedMotion();
   return (
     <ul aria-label={label} className="divide-y divide-border">
       {messages.map((message) => {
@@ -45,10 +48,20 @@ export function MessageList({
               onClick={() => onOpen(message.id)}
               onKeyDown={moveFocus}
               className={cn(
-                "relative flex w-full gap-3 px-4 py-3 text-left transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
-                current ? "bg-accent" : "hover:bg-muted/70",
+                "relative isolate flex w-full gap-3 px-4 py-3 text-left transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+                !current && "hover:bg-muted/70",
               )}
             >
+              {current && (
+                <motion.span
+                  layoutId={highlight}
+                  aria-hidden
+                  className="absolute inset-0 -z-10 bg-accent"
+                  transition={
+                    reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 44 }
+                  }
+                />
+              )}
               <span className="mt-1.5 w-2 shrink-0" aria-hidden>
                 {!message.read && <span className="block size-2 rounded-full bg-primary" />}
               </span>

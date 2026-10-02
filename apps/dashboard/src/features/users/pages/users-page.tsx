@@ -5,14 +5,7 @@ import { ApiError, createUser, getUsers, updateUser, type UpdateUserInput } from
 import type { AdminUser } from "@/api/contract";
 import { CardItem } from "@/components/filter-tabs";
 import { InitialAvatar } from "@/components/initial-avatar";
-import {
-  DataState,
-  EmptyState,
-  NotConnected,
-  Notice,
-  PageHeader,
-  RefreshButton,
-} from "@/components/page-layout";
+import { DataState, EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -288,12 +281,6 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
           {pageError}
         </Notice>
       )}
-      <div className="mt-8">
-        <NotConnected
-          title="其他帳號操作尚未接入"
-          description="重設驗證方式與個別 session 撤銷尚無此頁可用的管理 API；目前不提供這些操作。"
-        />
-      </div>
 
       <CreateUserDialog
         open={creating}

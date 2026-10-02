@@ -37,7 +37,7 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
             href: "/admin/status",
             icon: Gauge,
             title: "服務狀態",
-            summary: "服務健康、憑證與備份檢查",
+            summary: "資料庫、私有儲存與郵件服務的即時狀態",
           },
           {
             href: "/admin/infra",

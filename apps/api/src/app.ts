@@ -6,6 +6,7 @@ import { registerAccountMfaRoutes } from "./features/account/mfa-routes.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
+import { registerAdminStatusRoutes } from "./features/admin/status-routes.ts";
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
 import { registerAdminSecurityRoutes } from "./features/admin/security-routes.ts";
 import { registerAdminUserRoutes } from "./features/admin/users-routes.ts";
@@ -23,6 +24,8 @@ import { registerAuthRoutes } from "./features/auth/routes.ts";
 import { registerDirectoryRoutes } from "./features/directory/routes.ts";
 import { registerGateway } from "./features/gateway/gateway.ts";
 import { registerRoutePlanner } from "./features/route-planner/routes.ts";
+import { registerMailRoutes } from "./features/mailbox/routes.ts";
+import { maxMailBytes } from "./features/mailbox/storage.ts";
 import { okSchema } from "./http/contracts.ts";
 import { json, sessionHelpers, type RouteContext } from "./http/context.ts";
 import type { Config } from "./lib/config.ts";
@@ -60,16 +63,26 @@ export function createApp({
     maxSize: maxIconBytes,
     onError: (c) => c.json({ error: "icon_too_large" }, 413),
   });
+  const mailLimit = bodyLimit({
+    maxSize: maxMailBytes,
+    onError: (c) => c.json({ error: "mail_too_large" }, 413),
+  });
   app.use("/api/v1/*", (c, next) =>
-    (c.req.method === "POST" && /^\/api\/v1\/admin\/apps\/[^/]+\/icon$/.test(c.req.path)
-      ? iconLimit
-      : normalLimit)(c, next),
+    (c.req.method === "POST" && c.req.path === "/api/v1/internal/mail/ingest"
+      ? mailLimit
+      : c.req.method === "POST" && /^\/api\/v1\/admin\/apps\/[^/]+\/icon$/.test(c.req.path)
+        ? iconLimit
+        : normalLimit)(c, next),
   );
   app.use("/api/v1/*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       const requestOrigin = c.req.header("origin");
-      if (c.req.path !== "/api/v1/forward-auth" && requestOrigin !== origin)
+      if (
+        c.req.path !== "/api/v1/forward-auth" &&
+        !c.req.path.startsWith("/api/v1/internal/mail/") &&
+        requestOrigin !== origin
+      )
         return c.json({ error: "invalid_origin" }, 403);
     }
     await next();
@@ -105,9 +118,11 @@ export function createApp({
   registerAdminUserRoutes(context);
   registerAdminSecurityRoutes(context);
   registerAdminAuditRoutes(context);
+  registerAdminStatusRoutes(context);
   registerAdminAppRoutes(context);
   registerIconRoutes(context, iconStorage);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);
+  registerMailRoutes(context);
   app.doc("/api/openapi.json", {
     openapi: "3.1.0",
     info: { title: "HsuLab Portal API", version: "1.0.0" },

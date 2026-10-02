@@ -1,39 +1,36 @@
-import { Inbox, MailSearch, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { CircleAlert, Inbox, MailSearch, RefreshCw } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { FilterTabs } from "@/components/filter-tabs";
-import { DataState, EmptyState, Notice, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
-import {
-  folders,
-  MailboxSelect,
-  MailboxSidebar,
-} from "@/features/mailbox/components/mailbox-filters";
+import { ListToolbar } from "@/features/mailbox/components/list-toolbar";
+import { MailboxSidebar } from "@/features/mailbox/components/mailbox-filters";
 import { MessageList } from "@/features/mailbox/components/message-list";
 import { MessageReader, type ReaderAction } from "@/features/mailbox/components/message-reader";
+import { PaneMessage } from "@/features/mailbox/components/pane-message";
 import {
   ALL_MAILBOXES,
   filterMessages,
   folderLabel,
   unreadCount,
   type Folder,
-  type PreviewMailbox,
-  type PreviewMessage,
+  type Mailbox,
+  type MailMessage,
+  type MailboxFilter,
 } from "@/features/mailbox/model";
 
 /** Review states the preview can show; the real page derives these from its API calls. */
 export type MailboxScenario = "ready" | "loading" | "error" | "empty" | "unavailable";
 
-const folderOptions = folders.map((value) => ({ value, label: folderLabel[value] }));
+const ease = [0.22, 1, 0.36, 1] as const;
 
 /**
- * Mailbox reading and triage over synthetic messages. All changes stay in component state;
- * nothing here calls an API, and the mailbox list is not an authorization boundary.
+ * Reading and triage layout; the live controller persists actions through the authenticated API.
+ * The standalone design entry provides its own synthetic input.
  */
 export function MailboxPage({
   mailboxes,
@@ -41,41 +38,89 @@ export function MailboxPage({
   checkedAt,
   scenario,
   onRetry,
+  banner,
+  remote,
 }: {
-  mailboxes: PreviewMailbox[];
-  initialMessages: PreviewMessage[];
+  mailboxes: Mailbox[];
+  initialMessages: MailMessage[];
   checkedAt: string;
   scenario: MailboxScenario;
   onRetry: () => void;
+  /** A strip above the panes, e.g. the preview notice. */
+  banner?: ReactNode;
+  remote?: {
+    open: (id: string) => Promise<MailMessage>;
+    act: (message: MailMessage, action: ReaderAction) => Promise<MailMessage | "pending" | null>;
+    filter: (filter: MailboxFilter) => void;
+    unread: (id: string) => number;
+    next?: () => void;
+    refresh: () => void;
+  };
 }) {
-  const desktop = useMediaQuery("(min-width: 1280px)");
+  // From lg the Portal sidebar is shown and the mailbox fills the rest of the window as
+  // side-by-side panes; xl adds a mailbox column. Narrower screens scroll as one page.
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  const roomy = useMediaQuery("(min-width: 1280px)");
   const [messages, setMessages] = useState(initialMessages);
+  const [detail, setDetail] = useState<MailMessage | null>(null);
+  const [busy, setBusy] = useState(false);
+  const requestGeneration = useRef(0);
+  useEffect(() => {
+    setMessages(initialMessages);
+  }, [initialMessages]);
   const [mailboxId, setMailboxId] = useState(ALL_MAILBOXES);
   const [folder, setFolder] = useState<Folder>("inbox");
   const [query, setQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnFocusTo = useRef<string | null>(null);
+  const listScroll = useRef(0);
+  const reduced = useReducedMotion();
 
   const source = scenario === "empty" ? [] : messages;
-  const visible = filterMessages(source, mailboxes, { mailboxId, folder, query, unreadOnly });
-  const selected = source.find((message) => message.id === selectedId) ?? null;
+  const visible = remote
+    ? source
+    : filterMessages(source, mailboxes, { mailboxId, folder, query, unreadOnly });
+  const remoteFilter = useRef(remote?.filter);
+  remoteFilter.current = remote?.filter;
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => remoteFilter.current?.({ mailboxId, folder, query, unreadOnly }),
+      query ? 250 : 0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [mailboxId, folder, query, unreadOnly]);
+  const selected =
+    detail?.id === selectedId
+      ? detail
+      : (source.find((message) => message.id === selectedId) ?? null);
   const mailboxName = (id: string) =>
-    id === ALL_MAILBOXES ? "全部可存取信箱" : (mailboxes.find((box) => box.id === id)?.label ?? "");
-  const unread = (id: string) => unreadCount(source, mailboxes, id);
+    id === ALL_MAILBOXES ? "全部信箱" : (mailboxes.find((box) => box.id === id)?.label ?? "");
+  const unread = (id: string) => {
+    if (!remote) return unreadCount(source, mailboxes, id);
+    const change = unreadCount(source, mailboxes, id) - unreadCount(initialMessages, mailboxes, id);
+    return Math.max(0, remote.unread(id) + change);
+  };
   const filtered = query.trim() !== "" || unreadOnly;
   const readingOnPhone = !desktop && selected !== null;
 
+  // Phones swap list and reader in one page scroll: the reader starts at the top, and going
+  // back restores the list's scroll position before focus returns to the row.
+  useLayoutEffect(() => {
+    if (desktop) return;
+    window.scrollTo({ top: readingOnPhone ? 0 : listScroll.current });
+  }, [desktop, readingOnPhone]);
+
   // Follow the reader on phones; return to the row or empty list after back/deletion.
   useEffect(() => {
-    if (readingOnPhone) headingRef.current?.focus();
+    if (readingOnPhone) headingRef.current?.focus({ preventScroll: true });
     else if (returnFocusTo.current !== null) {
       const row = listRef.current?.querySelector<HTMLButtonElement>(
         `[data-mail-id="${returnFocusTo.current}"]`,
       );
-      (row ?? listRef.current)?.focus();
+      (row ?? listRef.current)?.focus({ preventScroll: !desktop });
       returnFocusTo.current = null;
     }
   }, [desktop, readingOnPhone, selectedId]);
@@ -90,18 +135,50 @@ export function MailboxPage({
     return () => document.removeEventListener("keydown", leave);
   });
 
-  function update(id: string, change: (message: PreviewMessage) => Partial<PreviewMessage>) {
+  function update(id: string, change: (message: MailMessage) => Partial<MailMessage>) {
     setMessages((current) =>
       current.map((message) => (message.id === id ? { ...message, ...change(message) } : message)),
     );
   }
 
   function open(id: string) {
+    if (busy) return;
+    if (!desktop && selectedId === null) listScroll.current = window.scrollY;
     setSelectedId(id);
-    update(id, () => ({ read: true }));
+    setDetail(null);
+    if (!remote) {
+      update(id, () => ({ read: true }));
+      return;
+    }
+    const generation = ++requestGeneration.current;
+    setBusy(true);
+    remote
+      .open(id)
+      .then(async (message) => {
+        if (!message.read && !message.trashedAt) {
+          const read = await remote.act(message, "toggle-read");
+          if (read && read !== "pending") message = read;
+        }
+        if (requestGeneration.current === generation) {
+          setDetail(message);
+          update(id, () => message);
+        }
+      })
+      .catch(() => {
+        if (requestGeneration.current === generation) {
+          setSelectedId(null);
+          toast.error("無法讀取信件，請重新整理後再試。");
+        }
+      })
+      .finally(() => {
+        if (requestGeneration.current === generation) setBusy(false);
+      });
   }
 
   function back() {
+    requestGeneration.current++;
+    setBusy(false);
+    setDetail(null);
     returnFocusTo.current = selectedId;
     setSelectedId(null);
   }
@@ -109,19 +186,46 @@ export function MailboxPage({
   function changeView(next: { mailboxId?: string; folder?: Folder }) {
     if (next.mailboxId !== undefined) setMailboxId(next.mailboxId);
     if (next.folder !== undefined) setFolder(next.folder);
+    requestGeneration.current++;
+    setBusy(false);
+    setDetail(null);
     setSelectedId(null);
   }
 
-  function act(action: ReaderAction) {
-    if (!selected) return;
+  async function act(action: ReaderAction) {
+    if (!selected || busy) return;
     const id = selected.id;
+    if (remote) {
+      setBusy(true);
+      try {
+        const changed = await remote.act(selected, action);
+        if (changed && changed !== "pending") {
+          setDetail(changed);
+          update(id, () => changed);
+        }
+        if (["trash", "restore", "purge", "toggle-archive"].includes(action)) {
+          setSelectedId(null);
+          setDetail(null);
+          remote.refresh();
+        }
+        if (action === "purge") toast(changed === "pending" ? "永久刪除處理中" : "已永久刪除");
+        else if (action === "trash") toast("已移到垃圾桶，保留 30 天");
+        else if (action === "restore") toast("已還原信件");
+      } catch {
+        toast.error("操作未能確認，請重新整理後再試。");
+        remote.refresh();
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (action === "toggle-read") update(id, (message) => ({ read: !message.read }));
     if (action === "toggle-star") update(id, (message) => ({ starred: !message.starred }));
     if (action === "toggle-archive") {
       const archived = !selected.archived;
       update(id, () => ({ archived }));
       if (folder !== "starred") leaveSelection();
-      toast(archived ? "已封存（僅存在本預覽）" : "已移回收件匣（僅存在本預覽）", {
+      toast(archived ? "已封存" : "已移回收件匣", {
         action: { label: "復原", onClick: () => update(id, () => ({ archived: !archived })) },
       });
     }
@@ -131,17 +235,17 @@ export function MailboxPage({
       if (action === "trash" && selected.trashedAt === null) {
         update(id, () => ({ trashedAt: new Date().toISOString() }));
         leaveSelection();
-        toast("已移到垃圾桶，保留 30 天（僅存在本預覽）", {
+        toast("已移到垃圾桶，保留 30 天", {
           action: { label: "復原", onClick: () => update(id, () => ({ trashedAt: null })) },
         });
       } else if (action === "restore" && selected.trashedAt !== null) {
         update(id, () => ({ trashedAt: null }));
         leaveSelection();
-        toast("已還原到原資料夾（僅存在本預覽）");
+        toast("已還原到原資料夾");
       } else if (action === "purge" && selected.trashedAt !== null) {
         setMessages((current) => current.filter((message) => message.id !== id));
         leaveSelection();
-        toast("已永久刪除這封範例信件");
+        toast("已永久刪除");
       }
     }
   }
@@ -154,172 +258,222 @@ export function MailboxPage({
     else setSelectedId(null);
   }
 
-  const listPane = (
-    <div ref={listRef} tabIndex={-1} className="flex min-h-0 flex-col outline-none">
-      <div className="flex items-center gap-2 border-b border-border p-3">
-        <div className="relative min-w-0 flex-1">
-          <label htmlFor="mail-search" className="sr-only">
-            搜尋信件
-          </label>
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            id="mail-search"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="寄件者、收件地址或主旨"
-            maxLength={100}
-            className="h-9 rounded-full bg-background pl-9"
-          />
+  const toolbar = (
+    <ListToolbar
+      mailboxes={mailboxes}
+      mailboxId={mailboxId}
+      folder={folder}
+      unread={unread}
+      onMailbox={(id) => changeView({ mailboxId: id })}
+      onFolder={(value) => changeView({ folder: value })}
+      query={query}
+      onQuery={setQuery}
+      unreadOnly={unreadOnly}
+      onUnreadOnly={setUnreadOnly}
+      showMailboxPicker={!roomy}
+      collapsibleSearch={!desktop}
+      pickerSide={desktop ? "left" : "bottom"}
+      status={scenario === "unavailable" ? "信箱服務暫時無法連線，請重新整理後再試。" : undefined}
+    />
+  );
+
+  const listContent =
+    scenario === "loading" ? (
+      <output aria-label="正在讀取信件" className="grid gap-px">
+        {Array.from({ length: 8 }, (_, index) => (
+          <div key={index} className="grid gap-2 px-4 py-3.5">
+            <Skeleton className="h-3.5 w-2/5" />
+            <Skeleton className="h-3.5 w-4/5" />
+          </div>
+        ))}
+      </output>
+    ) : scenario === "error" ? (
+      <PaneMessage
+        alert
+        icon={<CircleAlert />}
+        title="目前無法顯示信件"
+        description="信件列表暫時無法讀取，請稍後重試。"
+        action={
+          <Button variant="outline" className="rounded-full" onClick={onRetry}>
+            <RefreshCw />
+            再試一次
+          </Button>
+        }
+      />
+    ) : visible.length === 0 ? (
+      filtered ? (
+        <PaneMessage
+          icon={<MailSearch />}
+          title="沒有符合的信件"
+          description="目前只比對寄件者、收件地址與主旨。"
+          action={
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => {
+                setQuery("");
+                setUnreadOnly(false);
+              }}
+            >
+              清除搜尋與篩選
+            </Button>
+          }
+        />
+      ) : (
+        <PaneMessage
+          icon={<Inbox />}
+          title={`${folderLabel[folder]}沒有信件`}
+          description={`${mailboxName(mailboxId)}目前沒有這個資料夾的信。`}
+        />
+      )
+    ) : (
+      <>
+        <MessageList
+          messages={visible}
+          selectedId={selectedId}
+          showRecipient={mailboxId === ALL_MAILBOXES}
+          label={`${mailboxName(mailboxId)}・${folderLabel[folder]}，${visible.length} 封`}
+          onOpen={open}
+        />
+        <p className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
+          最後更新 {formatShortDate(checkedAt)}
+        </p>
+      </>
+    );
+
+  // Switching mailbox, folder or state fades the new list in instead of swapping abruptly.
+  const listBody = (
+    <motion.div
+      key={`${mailboxId}:${folder}:${scenario}`}
+      initial={reduced ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease }}
+    >
+      {listContent}
+      {remote && (
+        <div className="flex justify-center gap-2 px-4 py-3">
+          <Button variant="ghost" size="sm" onClick={remote.refresh}>
+            <RefreshCw />
+            重新整理
+          </Button>
+          {remote.next && (
+            <Button variant="outline" size="sm" onClick={remote.next}>
+              較早的信件
+            </Button>
+          )}
         </div>
-        <Button
-          variant={unreadOnly ? "default" : "outline"}
-          size="sm"
-          aria-pressed={unreadOnly}
-          onClick={() => setUnreadOnly((value) => !value)}
-          className="rounded-full"
-        >
-          未讀
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {scenario === "loading" ? (
-          <output aria-label="正在讀取信件" className="grid gap-3 p-4">
-            {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} className="h-14 rounded-xl" />
-            ))}
-          </output>
-        ) : scenario === "error" ? (
-          <div className="p-4">
-            <DataState
-              status="error"
-              message="範例錯誤：信件列表暫時無法讀取。"
-              onRetry={onRetry}
-            />
-          </div>
-        ) : visible.length === 0 ? (
-          <div className="p-4">
-            {filtered ? (
-              <EmptyState
-                icon={<MailSearch />}
-                title="沒有符合的信件"
-                description="目前只比對寄件者、收件地址與主旨。"
-                action={
-                  <Button
-                    variant="outline"
-                    className="rounded-full"
-                    onClick={() => {
-                      setQuery("");
-                      setUnreadOnly(false);
-                    }}
-                  >
-                    清除搜尋與篩選
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                icon={<Inbox />}
-                title={`${folderLabel[folder]}沒有信件`}
-                description={`${mailboxName(mailboxId)}目前沒有這個資料夾的信。`}
-              />
-            )}
-          </div>
-        ) : (
-          <MessageList
-            messages={visible}
-            selectedId={selectedId}
-            showRecipient={mailboxId === ALL_MAILBOXES}
-            label={`${mailboxName(mailboxId)}・${folderLabel[folder]}，${visible.length} 封`}
-            onOpen={open}
-          />
-        )}
-      </div>
-    </div>
+      )}
+    </motion.div>
   );
 
   const reader = selected && (
     <MessageReader
+      key="reader"
       message={selected}
       mailboxLabel={mailboxName(selected.mailboxId)}
       canManage={mailboxes.find((box) => box.id === selected.mailboxId)?.canManage ?? false}
       shared={mailboxes.find((box) => box.id === selected.mailboxId)?.kind === "shared"}
       headingRef={headingRef}
-      onAction={act}
+      onAction={(action) => void act(action)}
+      busy={busy}
+      live={Boolean(remote)}
       onBack={desktop ? undefined : back}
     />
   );
 
+  // The Portal nav already names this page; the heading stays for assistive technology.
+  const heading = <h1 className="sr-only">收件匣</h1>;
+
+  if (!desktop) {
+    // Reading moves forward (in from the right); going back reverses it.
+    const forward = readingOnPhone ? 1 : -1;
+    return (
+      // Bleeds past the shell's page padding; the document is the only scroll container.
+      <div className="relative -mx-4 -mt-5 overflow-x-clip sm:-mx-6">
+        {heading}
+        {banner}
+        <AnimatePresence mode="popLayout" initial={false} custom={forward}>
+          <motion.div
+            key={readingOnPhone ? "reader" : "list"}
+            custom={forward}
+            variants={{
+              enter: (direction: number) => ({ x: reduced ? 0 : `${direction * 28}%`, opacity: 0 }),
+              center: { x: 0, opacity: 1 },
+              exit: (direction: number) => ({ x: reduced ? 0 : `${direction * -18}%`, opacity: 0 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={reduced ? { duration: 0 } : { duration: 0.26, ease }}
+            className={cn(readingOnPhone && "-mb-28 min-h-[calc(100dvh-3.5rem)] bg-card pb-28")}
+          >
+            {readingOnPhone ? (
+              reader
+            ) : (
+              <section ref={listRef} tabIndex={-1} aria-label="信件" className="outline-none">
+                {/* Filters stay under the shell's top bar while the list scrolls. */}
+                <div className="sticky top-14 z-20 bg-background/95 backdrop-blur-md">
+                  {toolbar}
+                </div>
+                {listBody}
+              </section>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    );
+  }
+
   return (
-    <>
-      <PageHeader
-        title="收件匣"
-        description="依收件信箱整理實驗室來信。只顯示你可存取的信箱；第一版只收信與整理，不提供寄信或回覆。"
-      />
-      <Notice tone={scenario === "unavailable" ? "warning" : "info"} className="mb-4 text-[13px]">
-        {scenario === "unavailable"
-          ? `信箱服務暫時無法連線。畫面保留 ${formatShortDate(checkedAt)} 的範例資料，操作不會送出。`
-          : `最後更新 ${formatShortDate(checkedAt)}（範例時間）`}
-      </Notice>
-      {folder === "trash" && (
-        <Notice className="mb-4 text-[13px]">
-          垃圾桶保留 30 天，可還原或立即永久刪除。預覽不執行自動清理；共用信箱僅管理者可刪除與還原。
-        </Notice>
-      )}
-
-      {!desktop && !readingOnPhone && (
-        <div className="mb-3 grid gap-2">
-          <MailboxSelect
-            mailboxes={mailboxes}
-            mailboxId={mailboxId}
-            unread={unread}
-            onMailbox={(id) => changeView({ mailboxId: id })}
-          />
-          <FilterTabs
-            label="資料夾"
-            value={folder}
-            options={folderOptions}
-            onChange={(value) => changeView({ folder: value })}
-          />
-        </div>
-      )}
-
-      <section
-        aria-label="信件"
+    // Fills the window beside the Portal's 256px sidebar so only the panes scroll, side by side.
+    <div className="fixed inset-y-0 right-0 left-64 z-10 flex flex-col bg-background">
+      {heading}
+      {banner}
+      <div
         className={cn(
-          "overflow-hidden rounded-2xl border border-border bg-card",
-          desktop &&
-            "grid h-[calc(100dvh-15rem)] min-h-[560px] grid-cols-[220px_340px_minmax(0,1fr)]",
+          "grid min-h-0 flex-1",
+          roomy
+            ? "grid-cols-[232px_minmax(300px,380px)_minmax(0,1fr)]"
+            : "grid-cols-[minmax(300px,360px)_minmax(0,1fr)]",
         )}
       >
-        {desktop ? (
-          <>
-            <div className="min-h-0 border-r border-border bg-sidebar">
-              <MailboxSidebar
-                mailboxes={mailboxes}
-                mailboxId={mailboxId}
-                folder={folder}
-                unread={unread}
-                onMailbox={(id) => changeView({ mailboxId: id })}
-                onFolder={(value) => changeView({ folder: value })}
-              />
-            </div>
-            <div className="flex min-h-0 flex-col border-r border-border">{listPane}</div>
-            <div className="min-h-0 overflow-y-auto">
-              {reader ?? (
-                <div className="grid h-full place-items-center p-8 text-center text-sm text-muted-foreground">
-                  選擇一封信閱讀。可用 ↑↓ 或 j／k 在列表間移動。
-                </div>
-              )}
-            </div>
-          </>
-        ) : (
-          (reader ?? listPane)
+        {roomy && (
+          <div className="flex min-h-0 flex-col border-r border-border">
+            <MailboxSidebar
+              mailboxes={mailboxes}
+              mailboxId={mailboxId}
+              folder={folder}
+              unread={unread}
+              onMailbox={(id) => changeView({ mailboxId: id })}
+              onFolder={(value) => changeView({ folder: value })}
+            />
+          </div>
         )}
-      </section>
-    </>
+        <section
+          ref={listRef}
+          tabIndex={-1}
+          aria-label="信件"
+          className="flex min-h-0 flex-col border-r border-border outline-none"
+        >
+          <div className="shrink-0">{toolbar}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto">{listBody}</div>
+        </section>
+        <div className="min-h-0 overflow-y-auto bg-card">
+          <AnimatePresence mode="wait" initial={false}>
+            {reader ?? (
+              <motion.div
+                key="placeholder"
+                initial={reduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12 } }}
+                className="grid h-full place-items-center p-8 text-center text-sm text-muted-foreground"
+              >
+                選擇一封信閱讀。可用 ↑↓ 或 j／k 在列表間移動。
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
   );
 }

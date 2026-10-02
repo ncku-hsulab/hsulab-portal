@@ -69,7 +69,6 @@ export function AccountPage({ me, goTo }: { me: Me; goTo: (path: RoutePath) => v
             },
           ]}
         />
-        <p className="mt-3 text-[13px] text-muted-foreground">電子郵件變更尚未開放。</p>
       </div>
     </>
   );

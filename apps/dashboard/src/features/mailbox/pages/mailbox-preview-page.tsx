@@ -24,13 +24,19 @@ export function MailboxPreviewPage() {
   const [scenario, setScenario] = useState<MailboxScenario>("ready");
   const [revision, setRevision] = useState(0);
   return (
-    <>
-      <div className="border-b border-warning/30 bg-warning-soft">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-[13px] text-warning sm:px-6 lg:px-10">
+    <MailboxPage
+      key={revision}
+      mailboxes={sampleMailboxes}
+      initialMessages={sampleMessages}
+      checkedAt={sampleCheckedAt}
+      scenario={scenario}
+      onRetry={() => setScenario("ready")}
+      banner={
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning-soft px-4 py-1.5 text-[13px] text-warning">
           <FlaskConical className="size-4 shrink-0" aria-hidden />
           <p className="min-w-0 flex-1">
             <strong className="font-semibold">設計預覽・範例信件</strong>
-            <span className="max-sm:hidden">
+            <span className="max-xl:hidden">
               。不連線 Cloudflare、NAS 或 API；讀取權限與雲端儲存尚未定案，操作只存在本頁。
             </span>
           </p>
@@ -59,17 +65,7 @@ export function MailboxPreviewPage() {
             重設
           </Button>
         </div>
-      </div>
-      <div className="pt-5 pb-10">
-        <MailboxPage
-          key={revision}
-          mailboxes={sampleMailboxes}
-          initialMessages={sampleMessages}
-          checkedAt={sampleCheckedAt}
-          scenario={scenario}
-          onRetry={() => setScenario("ready")}
-        />
-      </div>
-    </>
+      }
+    />
   );
 }

@@ -9,6 +9,19 @@ const envSchema = z.object({
   S3_ENDPOINT: z.url().optional(),
   S3_REGION: z.string().min(1).default("us-east-1"),
   S3_BUCKET: z.string().min(3).max(63).optional(),
+  S3_MAIL_BUCKET: z.string().min(3).max(63).optional(),
+  MAILBOX_STORAGE_LIMIT_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(10 * 1024 ** 3),
+  MAILBOX_WORKER_ORIGIN: z.url().optional(),
+  MAILBOX_SIGNING_JWK: z.string().optional(),
+  MAILBOX_VERIFY_JWK: z.string().optional(),
+  MAILBOX_STORAGE_TOKEN: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   S3_ACCESS_KEY_ID: z.string().min(1).optional(),
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   S3_FORCE_PATH_STYLE: z
@@ -59,6 +72,20 @@ export type Config = z.infer<typeof envSchema>;
 
 export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema.parse(source);
+  const mailbox = [
+    config.MAILBOX_WORKER_ORIGIN,
+    config.MAILBOX_SIGNING_JWK,
+    config.MAILBOX_VERIFY_JWK,
+    config.MAILBOX_STORAGE_TOKEN,
+    config.S3_MAIL_BUCKET,
+  ];
+  if (mailbox.some(Boolean) && !mailbox.every(Boolean))
+    throw new Error("Configure all mailbox settings");
+  if (config.MAILBOX_WORKER_ORIGIN) {
+    const url = new URL(config.MAILBOX_WORKER_ORIGIN);
+    if (url.protocol !== "https:" || url.origin !== config.MAILBOX_WORKER_ORIGIN)
+      throw new Error("Mailbox Worker requires an HTTPS origin");
+  }
   const s3 = [config.S3_BUCKET, config.S3_ACCESS_KEY_ID, config.S3_SECRET_ACCESS_KEY];
   if (s3.some(Boolean) && !s3.every(Boolean))
     throw new Error("Configure all S3 bucket credentials");

@@ -86,12 +86,18 @@ services:
     entrypoint: [/bin/sh, -ec]
     command:
       - |
-        for i in $$(seq 1 30); do
-          aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-protal-s3:9000 s3api head-bucket --bucket hsulab-protal-application-icons && exit 0
-          aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-protal-s3:9000 s3api create-bucket --bucket hsulab-protal-application-icons && exit 0
-          sleep 2
+        for bucket in hsulab-protal-application-icons hsulab-protal-mail-do-not-delete; do
+          ready=0
+          for i in $$(seq 1 30); do
+            if aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-protal-s3:9000 s3api head-bucket --bucket "$$bucket" ||
+               aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-protal-s3:9000 s3api create-bucket --bucket "$$bucket"; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          [ "$$ready" = 1 ] || exit 1
         done
-        exit 1
   traefik:
     image: ${TRAEFIK_IMAGE:?}
     restart: unless-stopped

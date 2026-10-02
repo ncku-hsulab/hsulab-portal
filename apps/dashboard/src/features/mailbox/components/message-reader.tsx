@@ -30,7 +30,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
-import { formatBytes, trashExpiresAt, type PreviewMessage } from "@/features/mailbox/model";
+import { formatBytes, trashExpiresAt, type MailMessage } from "@/features/mailbox/model";
 
 export type ReaderAction =
   | "toggle-read"
@@ -70,7 +70,7 @@ function ActionButton({
   );
 }
 
-function Attachments({ message }: { message: PreviewMessage }) {
+function Attachments({ message, live }: { message: MailMessage; live: boolean }) {
   if (message.attachments.length === 0) return null;
   return (
     <section aria-labelledby="mail-attachments" className="mt-8 border-t border-border pt-5">
@@ -106,25 +106,20 @@ function Attachments({ message }: { message: PreviewMessage }) {
                 {file.available ? formatBytes(file.sizeBytes) : "無法解析，原始信件已保留"}
               </span>
             </span>
-            {file.available && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  {/* aria-disabled keeps it focusable so the reason stays reachable by keyboard. */}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-disabled
-                    className="rounded-full opacity-60"
-                    onClick={(event) => event.preventDefault()}
+            {file.available &&
+              (live ? (
+                <Button variant="outline" size="sm" asChild className="rounded-full">
+                  <a
+                    href={`/api/v1/mail/messages/${encodeURIComponent(message.id)}/attachments/${encodeURIComponent(file.id)}`}
                   >
                     下載
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent sideOffset={4}>
-                  預覽不提供下載；正式版經權限檢查後提供
-                </TooltipContent>
-              </Tooltip>
-            )}
+                  </a>
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" disabled className="rounded-full">
+                  下載
+                </Button>
+              ))}
           </li>
         ))}
       </ul>
@@ -140,8 +135,10 @@ export function MessageReader({
   headingRef,
   onAction,
   onBack,
+  live = false,
+  busy = false,
 }: {
-  message: PreviewMessage;
+  message: MailMessage;
   mailboxLabel: string;
   canManage: boolean;
   shared: boolean;
@@ -149,6 +146,8 @@ export function MessageReader({
   onAction: (action: ReaderAction) => void;
   /** Phones only: returns to the list. */
   onBack?: () => void;
+  live?: boolean;
+  busy?: boolean;
 }) {
   const reduced = useReducedMotion();
   return (
@@ -158,16 +157,17 @@ export function MessageReader({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       aria-labelledby="mail-subject"
-      className="flex min-h-full flex-col"
+      aria-busy={busy}
+      className="flex min-h-full flex-col bg-card"
     >
-      <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-border bg-card/95 px-2 py-1.5 backdrop-blur sm:px-4">
+      <div className="sticky top-14 z-20 flex items-center gap-1 border-b border-border bg-card/95 px-2 py-1.5 backdrop-blur sm:px-4 lg:top-0">
         {onBack && (
           <Button variant="ghost" className="mr-auto rounded-full" onClick={onBack}>
             <ArrowLeft />
             返回列表
           </Button>
         )}
-        <div className={cn("flex items-center", !onBack && "ml-auto")}>
+        <fieldset disabled={busy} className={cn("flex items-center", !onBack && "ml-auto")}>
           {message.trashedAt === null ? (
             <>
               <ActionButton
@@ -222,7 +222,7 @@ export function MessageReader({
                     <AlertDialogDescription>
                       「{message.subject}」將從{mailboxLabel}永久刪除，無法還原。
                       {shared && "這會影響此共用信箱的所有成員。"}
-                      目前只刪除範例資料；正式功能也會清除不再被引用的正文、附件與原始信。
+                      原始信、正文與附件一起刪除；Gmail 副本與既有備份依各自保存設定。
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
@@ -235,10 +235,10 @@ export function MessageReader({
               </AlertDialog>
             </>
           ) : null}
-        </div>
+        </fieldset>
       </div>
 
-      <div className="px-4 py-5 sm:px-6 lg:px-8">
+      <div className="px-4 py-5 sm:px-6 lg:px-10 lg:py-7">
         <h2
           id="mail-subject"
           ref={headingRef}
@@ -293,11 +293,21 @@ export function MessageReader({
         ) : null}
 
         {/* Plain text only: never render unsanitized message HTML here. */}
-        <div className="mt-6 max-w-2xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
+        <div className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
           {message.body}
         </div>
 
-        <Attachments message={message} />
+        {message.parseStatus === "raw_only" && (
+          <Notice tone="warning" className="mt-5">
+            正文無法解析，原始信件已保留。
+          </Notice>
+        )}
+        <Attachments message={message} live={live} />
+        {live && (
+          <Button variant="ghost" size="sm" asChild className="mt-5 rounded-full">
+            <a href={`/api/v1/mail/messages/${encodeURIComponent(message.id)}/raw`}>下載原始信件</a>
+          </Button>
+        )}
       </div>
     </motion.article>
   );
