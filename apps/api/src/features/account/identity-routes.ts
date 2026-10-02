@@ -3,7 +3,7 @@ import { getCookie } from "hono/cookie";
 import { errorSchema, identitySchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import { sessionCookieName } from "../../lib/security.ts";
+import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 import { providerEnum, providerKeys } from "../auth/oauth.ts";
 
 const keyOf = { GITHUB: "github", DISCORD: "discord" } as const;
@@ -45,13 +45,18 @@ export function registerAccountIdentityRoutes({
       method: "post",
       path: "/api/v1/me/identities/{provider}/unlink",
       request: { params: z.object({ provider: z.enum(providerKeys) }) },
-      responses: { 200: json(okSchema), 401: json(errorSchema), 404: json(errorSchema) },
+      responses: {
+        200: json(okSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
     }),
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
       const { provider } = c.req.valid("param");
-      // Unlinking never locks anyone out: email sign-in always remains.
       const removed = await db.$transaction(async (tx) => {
         const identity = await tx.externalIdentity.findUnique({
           where: { userId_provider: { userId: auth.user.id, provider: providerEnum[provider] } },

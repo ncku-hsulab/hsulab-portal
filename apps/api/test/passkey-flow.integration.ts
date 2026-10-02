@@ -12,9 +12,14 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_email_flow_test";
+databaseUrl.pathname = "/portal_role_flow_test";
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
 const db = createDb(databaseUrl.href);
+assert.equal(
+  await db.user.count(),
+  0,
+  "Passkey integration requires an empty isolated user database",
+);
 const authChallengeIds: string[] = [];
 let otherUserId: string | undefined;
 const suffix = randomUUID().slice(0, 8);
@@ -61,6 +66,18 @@ try {
       userId: user.id,
       credential,
     });
+
+  await db.session.update({
+    where: { id: session.id },
+    data: { verifiedAt: new Date(Date.now() - 600_000) },
+  });
+  assert.equal(await register(), false, "stale sessions cannot complete Passkey registration");
+  assert.equal(
+    (await db.passkeyChallenge.findUniqueOrThrow({ where: { id: registration.id } })).consumedAt,
+    null,
+  );
+  assert.equal(await db.passkeyCredential.count({ where: { userId: user.id } }), 0);
+  await db.session.update({ where: { id: session.id }, data: { verifiedAt: new Date() } });
 
   await db.$executeRaw`ALTER TABLE "PasskeyCredential" ADD CONSTRAINT passkey_flow_test_failure CHECK ("credentialId" NOT LIKE 'passkey-flow-%')`;
   try {

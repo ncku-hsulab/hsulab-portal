@@ -10,7 +10,7 @@ import {
 } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import { equalHex, sessionCookieName, sessionDigest } from "../../lib/security.ts";
+import { equalHex, isRecentSignIn, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
@@ -82,7 +82,7 @@ export function registerOAuthRoutes(
         const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
         if (!auth) return c.json({ error: "unauthorized" }, 401);
         // Same rule as registering a Passkey: linking a sign-in method needs a recent sign-in.
-        if (Date.now() - auth.verifiedAt.getTime() > 300_000)
+        if (!isRecentSignIn(auth.verifiedAt))
           return c.json({ error: "recent_login_required" }, 403);
         const existing = await db.externalIdentity.count({
           where: { userId: auth.user.id, provider: providerEnum[key] },
@@ -179,7 +179,12 @@ export function registerOAuthRoutes(
 
     if (linking) {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
-      if (!auth || auth.user.id !== record.userId || auth.sessionId !== record.sessionId)
+      if (
+        !auth ||
+        !isRecentSignIn(auth.verifiedAt) ||
+        auth.user.id !== record.userId ||
+        auth.sessionId !== record.sessionId
+      )
         return back(c, failPath, failParams("session"));
       try {
         await db.$transaction([

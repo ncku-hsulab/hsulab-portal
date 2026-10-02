@@ -1,4 +1,5 @@
 import type { Db } from "../../lib/db.ts";
+import { RECENT_SIGN_IN_MS } from "../../lib/security.ts";
 
 type RegisteredCredential = {
   id: string;
@@ -26,6 +27,7 @@ export async function finalizePasskeyRegistration(
         userId: input.userId,
         revokedAt: null,
         expiresAt: { gt: now },
+        verifiedAt: { gte: new Date(now.getTime() - RECENT_SIGN_IN_MS) },
         user: { status: "ACTIVE" },
       },
     });

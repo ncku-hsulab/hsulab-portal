@@ -22,10 +22,7 @@ import {
   totpStep,
   totpUri,
 } from "../../lib/mfa.ts";
-import { sessionCookieName } from "../../lib/security.ts";
-
-/** Same rule as Passkeys and linking: changing sign-in methods needs a recent sign-in. */
-const RECENT_MS = 300_000;
+import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 
 /** The signed-in person's authenticator (TOTP) and recovery codes. */
 export function registerAccountMfaRoutes({ app, db, config, authenticate }: RouteContext): void {
@@ -34,7 +31,7 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
   async function signedIn(c: Context, recent: boolean) {
     const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
     if (!auth) return { error: "unauthorized", status: 401 } as const;
-    if (recent && Date.now() - auth.verifiedAt.getTime() > RECENT_MS)
+    if (recent && !isRecentSignIn(auth.verifiedAt))
       return { error: "recent_login_required", status: 403 } as const;
     return { auth };
   }

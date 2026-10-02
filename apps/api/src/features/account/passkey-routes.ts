@@ -3,7 +3,7 @@ import { generateRegistrationOptions, verifyRegistrationResponse } from "@simple
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema, passkeySchema } from "../../http/contracts.ts";
-import { sessionCookieName } from "../../lib/security.ts";
+import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 import { finalizePasskeyRegistration } from "../auth/passkey-flow.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
@@ -52,12 +52,14 @@ export function registerAccountPasskeyRoutes({
       responses: {
         200: json(okSchema),
         401: json(errorSchema),
+        403: json(errorSchema),
         404: json(errorSchema),
       },
     }),
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
       const { id } = c.req.valid("param");
       const removed = await db.$transaction(async (tx) => {
         const result = await tx.passkeyCredential.deleteMany({
@@ -88,8 +90,7 @@ export function registerAccountPasskeyRoutes({
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (Date.now() - auth.verifiedAt.getTime() > 300_000)
-        return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
       const credentials = await db.passkeyCredential.findMany({ where: { userId: auth.user.id } });
       const options = await generateRegistrationOptions({
         rpName: "HsuLab",
@@ -122,11 +123,17 @@ export function registerAccountPasskeyRoutes({
       method: "post",
       path: "/api/v1/me/passkeys/verify",
       request: { body: json(passkeyResponseSchema) },
-      responses: { 200: json(okSchema), 400: json(errorSchema), 401: json(errorSchema) },
+      responses: {
+        200: json(okSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+      },
     }),
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
       const input = c.req.valid("json");
       const challenge = await db.passkeyChallenge.findFirst({
         where: {
