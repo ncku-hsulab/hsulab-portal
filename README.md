@@ -19,7 +19,7 @@ mise exec -- node --env-file=.env.local apps/api/src/scripts/bootstrap.ts your-u
 mise exec -- bun run dev:api
 ```
 
-請填真實管理員的 username、email 與姓名。預設 `bootstrap` 只允許空的使用者資料庫；主機管理者需補建管理員時，明確加上 `--add-admin`，例如 `bun run bootstrap --add-admin your-username your-email@example.org '你的姓名'`。重複 username／email 會拒絕，不會合併帳號或替現有帳號升權。同時建立網站管理員時，在帳號參數前加 `--website-admin`（如 `bun run bootstrap --add-admin --website-admin your-username your-email@example.org '你的姓名'`）；先套用 migrations，此選項不會替其他 Portal admin 自動升權。新帳號仍須完成 email 驗證，指令不寄信、不偽造驗證狀態；每次成功建立均寫入稽核。此命令是需資料庫憑證的主機操作，沒有未登入的管理員建立 API。另開終端機啟動 Dashboard：
+請填真實管理員的 username、email 與姓名。預設 `bootstrap` 只允許空的使用者資料庫；主機管理者需補建管理員時，明確加上 `--add-admin`，例如 `bun run bootstrap --add-admin your-username your-email@example.org '你的姓名'`。預設模式的空庫判定、建立與稽核使用同一 Serializable 交易，兩個併發指令即使都讀到空庫，也只有一個能提交；失敗不會自動切換成補建模式。重複 username／email 會拒絕，不會合併帳號或替現有帳號升權。同時建立網站管理員時，在帳號參數前加 `--website-admin`（如 `bun run bootstrap --add-admin --website-admin your-username your-email@example.org '你的姓名'`）；先套用 migrations，此選項不會替其他 Portal admin 自動升權。新帳號仍須完成 email 驗證，指令不寄信、不偽造驗證狀態；每次成功建立均寫入稽核。此命令是需資料庫憑證的主機操作，沒有未登入的管理員建立 API。另開終端機啟動 Dashboard：
 
 ```sh
 cd apps/dashboard

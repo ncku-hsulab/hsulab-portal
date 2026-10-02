@@ -19,7 +19,7 @@
 | 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin` 與 `website:admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
 | 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，網站示範 Member 已隱藏，保留稽核與歷史資料 |
 | 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試，正式瀏覽器與 NAS 仍待驗收 |
-| 建立管理員命令 | `bootstrap --add-admin` 可補建；隔離 DB 檢查驗證待啟用、唯一鍵與預設空庫限制 |
+| 建立管理員命令 | `bootstrap --add-admin` 可明確補建；預設模式的空庫判定、建立與稽核使用同一 Serializable 交易。隔離 PostgreSQL 強制兩個真實 CLI 都讀到空庫後再放行，驗證只有一筆建立與稽核提交、另一筆以序列化衝突拒絕；失敗不自動轉成補建模式。待啟用、角色隔離、唯一鍵、最後管理員與 session 撤銷檢查通過，已納入 CI。2026-10-02 重新唯讀核對 NAS：Portal User／網站 Member 表均尚不存在，正式 migration／两位管理員建立仍待完整上線流程 |
 | 自助登入方式變更 | 解除第三方綁定、撤銷／註冊 Passkey、MFA 設定與 OAuth 綁定沿用統一五分鐘近期登入檢查；OAuth 回跳、Passkey 完成端點及註冊交易亦重新核對。最後登入方式以 PostgreSQL 帳號 row lock 保護：沒有已驗證信箱時保留另一把 Passkey 或已配置 OAuth 綁定；不將 TOTP／復原碼或未配置供應商算為備援。真實隔離 DB 已驗證跨帳號、跨類型／同類型併發及稽核失敗回滾，納入 CI；信箱變更與管理員復原仍待完成 |
 | MFA 交易 | TOTP／復原碼消耗與 challenge、session、成功稽核同交易；真實隔離 PostgreSQL 已驗證 session 寫入失敗回滾、保留因素供重試，以及併發只成功一次，並加入 CI。管理員重設後受限重新註冊仍缺，不能宣稱復原安全驗收完成 |
 | Email 登入失敗處理 | 寄信失敗保留申請紀錄，仍受 60 秒冷卻／每日 10 次上限；明確拒絕／429 使該碼失效，接受結果不明保留原本 10 分鐘期限且不自動重寄。稽核保存 unknown／failure 與安全分類，無驗證碼／provider 錯誤內容；只驗證最新申請，避免新碼消耗後舊碼復活。真實隔離 PostgreSQL 已驗證上述行為、未分類錯誤、session 失敗回滾及並發冷卻，已加入 CI；完整 durable outbox、期限／重試政策與正式投遞仍待完成 |
