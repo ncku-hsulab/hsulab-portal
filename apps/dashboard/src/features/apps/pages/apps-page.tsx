@@ -1,10 +1,13 @@
 import { LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
-import { getApps } from "@/api/client";
+import { toast } from "sonner";
+import { getApps, recordAppOpen, setAppFavorite } from "@/api/client";
+import type { DirectoryApp } from "@/api/contract";
 import { CardItem, FilterTabs } from "@/components/filter-tabs";
 import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
 import { useResource } from "@/hooks/use-resource";
+import { errorMessage } from "@/lib/errors";
 import { AppCard } from "../components/app-card";
 
 const all = "全部";
@@ -14,6 +17,7 @@ export function AppsPage() {
   const [resource, reload] = useResource(getApps);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(all);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const apps = resource.status === "ready" ? resource.value : [];
   const categories = [all, ...new Set(apps.map((app) => app.category))];
   const term = query.trim().toLocaleLowerCase();
@@ -26,6 +30,45 @@ export function AppsPage() {
   const groups = categories.filter(
     (name) => name !== all && filtered.some((app) => app.category === name),
   );
+  const favorites = filtered.filter((app) => app.favorite);
+  const recent = filtered
+    .filter((app) => app.lastOpenedAt !== null)
+    .sort((a, b) => b.lastOpenedAt!.localeCompare(a.lastOpenedAt!))
+    .slice(0, 6);
+
+  async function favorite(app: DirectoryApp) {
+    if (savingId) return;
+    setSavingId(app.id);
+    try {
+      await setAppFavorite(app.id, !app.favorite);
+      reload();
+    } catch (error) {
+      toast.error(errorMessage(error, "收藏未儲存，請重試。"));
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  function cards(items: DirectoryApp[]) {
+    return (
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {items.map((app, index) => (
+          <CardItem key={app.id} index={index}>
+            <AppCard
+              app={app}
+              saving={savingId !== null}
+              onFavorite={() => void favorite(app)}
+              onOpen={() => {
+                void recordAppOpen(app.id)
+                  .then(reload)
+                  .catch(() => toast.error("最近使用未儲存；應用仍可正常開啟。"));
+              }}
+            />
+          </CardItem>
+        ))}
+      </ul>
+    );
+  }
 
   return (
     <>
@@ -83,6 +126,25 @@ export function AppsPage() {
             />
           ) : (
             <div className="grid gap-8">
+              {favorites.length > 0 && (
+                <section aria-labelledby="favorite-apps">
+                  <h2
+                    id="favorite-apps"
+                    className="mb-3 text-sm font-semibold text-muted-foreground"
+                  >
+                    收藏
+                  </h2>
+                  {cards(favorites)}
+                </section>
+              )}
+              {recent.length > 0 && (
+                <section aria-labelledby="recent-apps">
+                  <h2 id="recent-apps" className="mb-3 text-sm font-semibold text-muted-foreground">
+                    最近使用
+                  </h2>
+                  {cards(recent)}
+                </section>
+              )}
               {groups.map((name) => (
                 <section key={name} aria-labelledby={`category-${name}`}>
                   <h2
@@ -91,15 +153,7 @@ export function AppsPage() {
                   >
                     {name}
                   </h2>
-                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {filtered
-                      .filter((app) => app.category === name)
-                      .map((app, index) => (
-                        <CardItem key={app.id} index={index}>
-                          <AppCard app={app} />
-                        </CardItem>
-                      ))}
-                  </ul>
+                  {cards(filtered.filter((app) => app.category === name))}
                 </section>
               ))}
             </div>

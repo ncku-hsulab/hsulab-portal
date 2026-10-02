@@ -57,6 +57,7 @@ model User {
   totp             TotpCredential?
   recoveryCodes    RecoveryCode[]
   mfaChallenges    MfaChallenge[]
+  appPreferences   ApplicationPreference[]
 }
 
 model Role {
@@ -222,6 +223,7 @@ model Application {
   sortOrder   Int               @default(0)
   roles       ApplicationRole[]
   gatewayCodes GatewayCode[]
+  preferences ApplicationPreference[]
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 }
@@ -233,6 +235,18 @@ model ApplicationRole {
   role          Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@id([applicationId, roleId])
+}
+
+/// Personal directory choices, retaining only the latest open time rather than a click history.
+model ApplicationPreference {
+  userId        String      @db.Uuid
+  applicationId String      @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  favorite      Boolean     @default(false)
+  lastOpenedAt  DateTime?
+
+  @@id([userId, applicationId])
 }
 
 model AuditEvent {

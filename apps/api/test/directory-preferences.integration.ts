@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
+
+// Run against the existing dedicated local/CI test database, never the application database.
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (
+  databaseUrl.host !== "127.0.0.1:55432" ||
+  !["/portal_email_flow_test", "/portal_role_flow_test"].includes(databaseUrl.pathname)
+)
+  throw new Error("Use the dedicated local container test database");
+const db = createDb(databaseUrl.href);
+const config = readConfig(process.env);
+const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
+const prefix = `directory-${randomUUID().slice(0, 8)}`;
+const users = [randomUUID(), randomUUID()];
+const applications = [randomUUID(), randomUUID(), randomUUID()];
+const roleId = randomUUID();
+const tokens = [sessionToken(), sessionToken()];
+
+function request(user: number | null, suffix = "", body?: object, origin = config.PUBLIC_ORIGIN) {
+  return api.request(`/api/v1/apps${suffix}`, {
+    method: suffix ? "POST" : "GET",
+    headers: {
+      origin,
+      ...(user === null
+        ? {}
+        : { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[user]}` }),
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+async function preference(user: number) {
+  return db.applicationPreference.findUniqueOrThrow({
+    where: { userId_applicationId: { userId: users[user]!, applicationId: applications[0]! } },
+  });
+}
+
+try {
+  await db.role.create({ data: { id: roleId, key: prefix, label: prefix } });
+  for (let index = 0; index < users.length; index++) {
+    await db.user.create({
+      data: {
+        id: users[index]!,
+        username: `${prefix}-${index}`,
+        email: `${prefix}-${index}@lab.example`,
+        displayName: prefix,
+        status: "ACTIVE",
+        emailVerifiedAt: new Date(),
+        roles: { create: { roleId } },
+        sessions: {
+          create: {
+            tokenHash: sessionDigest(tokens[index]!),
+            authMethod: "EMAIL",
+            expiresAt: new Date(Date.now() + 600_000),
+          },
+        },
+      },
+    });
+  }
+  for (let index = 0; index < applications.length; index++) {
+    await db.application.create({
+      data: {
+        id: applications[index]!,
+        slug: `${prefix}-${index}`,
+        name: prefix,
+        category: prefix,
+        type: "BOOKMARK",
+        url: "https://docs.example",
+        enabled: index !== 2,
+        listed: index !== 1,
+        roles: { create: { roleId } },
+      },
+    });
+  }
+  const favorite = `/${applications[0]}/favorite`;
+  const opened = `/${applications[0]}/opened`;
+  assert.equal((await request(null, favorite, { favorite: true })).status, 401);
+  assert.equal(
+    (await request(0, favorite, { favorite: true }, "https://evil.example")).status,
+    403,
+  );
+  assert.equal((await request(0, favorite, { favorite: true, userId: users[1] })).status, 400);
+  for (const id of [applications[1], applications[2], randomUUID()]) {
+    assert.equal((await request(0, `/${id}/favorite`, { favorite: true })).status, 404);
+    assert.equal((await request(0, `/${id}/opened`)).status, 404);
+  }
+  assert.equal((await request(0, favorite, { favorite: true })).status, 200);
+  assert.equal((await preference(0)).favorite, true);
+  const secondResponse = await request(1);
+  assert.equal(secondResponse.headers.get("cache-control"), "private, no-store");
+  const second = (await secondResponse.json()) as {
+    id: string;
+    favorite: boolean;
+    lastOpenedAt: string | null;
+  }[];
+  assert.equal(second.length, 1);
+  assert.equal(second[0]?.favorite, false);
+  assert.equal(second[0]?.lastOpenedAt, null);
+  assert.equal((await request(1, favorite, { favorite: false })).status, 200);
+  assert.equal((await preference(0)).favorite, true);
+  assert.equal((await preference(1)).favorite, false);
+  const concurrent = await Promise.all([
+    request(0, favorite, { favorite: true }),
+    request(0, opened),
+  ]);
+  assert.deepEqual(
+    concurrent.map((response) => response.status),
+    [200, 200],
+  );
+  const saved = await preference(0);
+  assert.equal(saved.favorite, true);
+  assert.ok(saved.lastOpenedAt);
+  assert.equal(
+    await db.applicationPreference.count({
+      where: { userId: users[0]!, applicationId: applications[0]! },
+    }),
+    1,
+  );
+  // Revoked visibility cannot be recovered through previously stored favorites/recent usage.
+  await db.userRole.delete({ where: { userId_roleId: { userId: users[0]!, roleId } } });
+  assert.deepEqual(await (await request(0)).json(), []);
+  assert.equal((await request(0, favorite, { favorite: false })).status, 404);
+  assert.equal((await request(0, opened)).status, 404);
+  console.log(
+    "Directory preferences: private per user, origin/input guards, visibility revocation and independent updates passed.",
+  );
+} finally {
+  await db.application.deleteMany({ where: { id: { in: applications } } });
+  await db.user.deleteMany({ where: { id: { in: users } } });
+  await db.role.deleteMany({ where: { id: roleId } });
+  await db.$disconnect();
+}

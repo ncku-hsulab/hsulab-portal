@@ -1,9 +1,20 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { getCookie } from "hono/cookie";
-import { appSchema, errorSchema } from "../../http/contracts.ts";
+import {
+  directoryAppSchema,
+  errorSchema,
+  favoriteAppSchema,
+  okSchema,
+} from "../../http/contracts.ts";
 import { sessionCookieName } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
+
+const visibleTo = (roles: string[]) => ({
+  enabled: true,
+  listed: true,
+  roles: { some: { role: { key: { in: roles } } } },
+});
 
 /** Apps the signed-in person may open. */
 export function registerDirectoryRoutes({ app, db, config, authenticate }: RouteContext): void {
@@ -11,21 +22,18 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
     createRoute({
       method: "get",
       path: "/api/v1/apps",
-      responses: { 200: json(z.array(appSchema)), 401: json(errorSchema) },
+      responses: { 200: json(z.array(directoryAppSchema)), 401: json(errorSchema) },
     }),
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const apps = await db.application.findMany({
-        where: {
-          enabled: true,
-          listed: true,
-          roles: { some: { role: { key: { in: auth.roles } } } },
-        },
+        where: visibleTo(auth.roles),
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+        include: { preferences: { where: { userId: auth.user.id } } },
       });
       return c.json(
-        apps.map(({ id, slug, name, description, category, type, url }) => ({
+        apps.map(({ id, slug, name, description, category, type, url, preferences }) => ({
           id,
           slug,
           name,
@@ -33,9 +41,73 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
           category,
           type,
           url,
+          favorite: preferences[0]?.favorite ?? false,
+          lastOpenedAt: preferences[0]?.lastOpenedAt?.toISOString() ?? null,
         })),
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/apps/{id}/favorite",
+      request: { params: z.object({ id: z.uuid() }), body: json(favoriteAppSchema) },
+      responses: {
+        200: json(okSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const applicationId = c.req.valid("param").id;
+      const visible = await db.application.findFirst({
+        where: { id: applicationId, ...visibleTo(auth.roles) },
+        select: { id: true },
+      });
+      if (!visible) return c.json({ error: "not_found" }, 404);
+      const { favorite } = c.req.valid("json");
+      await db.applicationPreference.upsert({
+        where: { userId_applicationId: { userId: auth.user.id, applicationId } },
+        create: { userId: auth.user.id, applicationId, favorite },
+        update: { favorite },
+      });
+      return c.json({ ok: true as const }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/apps/{id}/opened",
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: {
+        200: json(okSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const applicationId = c.req.valid("param").id;
+      const visible = await db.application.findFirst({
+        where: { id: applicationId, ...visibleTo(auth.roles) },
+        select: { id: true },
+      });
+      if (!visible) return c.json({ error: "not_found" }, 404);
+      const lastOpenedAt = new Date();
+      await db.applicationPreference.upsert({
+        where: { userId_applicationId: { userId: auth.user.id, applicationId } },
+        create: { userId: auth.user.id, applicationId, lastOpenedAt },
+        update: { lastOpenedAt },
+      });
+      return c.json({ ok: true as const }, 200);
     },
   );
 }

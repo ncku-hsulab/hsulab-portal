@@ -120,6 +120,13 @@ export const appSchema = z
     url: z.url(),
   })
   .openapi("Application");
+export const directoryAppSchema = appSchema
+  .extend({ favorite: z.boolean(), lastOpenedAt: z.iso.datetime().nullable() })
+  .openapi("DirectoryApplication");
+export const favoriteAppSchema = z
+  .object({ favorite: z.boolean() })
+  .strict()
+  .openapi("FavoriteApplication");
 export const createUserSchema = z
   .object({
     username: z

@@ -5,7 +5,8 @@ import type { components } from "./schema.gen";
 export type Me = components["schemas"]["User"];
 export type Passkey = components["schemas"]["Passkey"];
 export type AccountSession = components["schemas"]["Session"];
-export type DirectoryApp = components["schemas"]["Application"];
+export type Application = components["schemas"]["Application"];
+export type DirectoryApp = components["schemas"]["DirectoryApplication"];
 export type AdminApp = components["schemas"]["AdminApplication"];
 export type AdminUser = components["schemas"]["User"];
 export type UserPage = components["schemas"]["UserPage"];
@@ -184,7 +185,7 @@ export function parseSessions(value: unknown): AccountSession[] {
   });
 }
 
-export function parseApps(value: unknown): DirectoryApp[] {
+export function parseApps(value: unknown): Application[] {
   return items(value, (item) => {
     const data = record(item);
     const url = text(data.url);
@@ -202,6 +203,15 @@ export function parseApps(value: unknown): DirectoryApp[] {
       url,
       type: choice(data.type, ["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]),
     };
+  });
+}
+
+export function parseDirectoryApps(value: unknown): DirectoryApp[] {
+  return parseApps(value).map((app, index) => {
+    const data = record((value as unknown[])[index]);
+    const lastOpenedAt = data.lastOpenedAt === null ? null : text(data.lastOpenedAt);
+    if (lastOpenedAt !== null && !Number.isFinite(Date.parse(lastOpenedAt))) throw bad();
+    return { ...app, favorite: flag(data.favorite), lastOpenedAt };
   });
 }
 

@@ -1,6 +1,7 @@
 import { UserFacingError } from "@/lib/errors";
 import {
   parseApps,
+  parseDirectoryApps,
   parseAdminApps,
   parseAudit,
   parseIdentities,
@@ -21,6 +22,7 @@ import {
   type AdminApp,
   type AuditEvent,
   type DirectoryApp,
+  type Application,
   type LinkedIdentity,
   type Me,
   type MfaStatus,
@@ -300,7 +302,15 @@ export async function verifyPasskeyRegistration(
 }
 
 export async function getApps(signal?: AbortSignal): Promise<DirectoryApp[]> {
-  return parseApps(await request("/apps", { signal }));
+  return parseDirectoryApps(await request("/apps", { signal }));
+}
+
+export async function setAppFavorite(id: string, favorite: boolean): Promise<void> {
+  parseOk(await post(`/apps/${encodeURIComponent(id)}/favorite`, { favorite }));
+}
+
+export async function recordAppOpen(id: string): Promise<void> {
+  parseOk(await post(`/apps/${encodeURIComponent(id)}/opened`));
 }
 
 export async function getUsers(
@@ -318,7 +328,7 @@ export async function getAdminApps(signal?: AbortSignal): Promise<AdminApp[]> {
   return parseAdminApps(await request("/admin/apps", { signal }));
 }
 
-export async function createApplication(input: CreateApplicationInput): Promise<DirectoryApp> {
+export async function createApplication(input: CreateApplicationInput): Promise<Application> {
   return parseApps([await post("/admin/apps", input)])[0];
 }
 
