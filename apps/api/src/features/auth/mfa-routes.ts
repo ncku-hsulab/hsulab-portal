@@ -48,56 +48,76 @@ export function registerMfaRoutes({ app, db, config }: RouteContext): void {
       if (attempt.count !== 1) return c.json({ error: "too_many_attempts" }, 429);
 
       const userId = challenge.userId;
-      let factor: "totp" | "recovery_code" | null = null;
-      if (input.code !== undefined && key) {
-        const totp = await db.totpCredential.findUnique({ where: { userId } });
-        const step = totp?.confirmedAt
-          ? totpStep(decryptSecret(key, totp.secretCiphertext), input.code, totp.lastUsedStep)
-          : null;
-        // Accept each step once, even under concurrent requests.
-        if (step !== null) {
-          const used = await db.totpCredential.updateMany({
-            where: { userId, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }] },
-            data: { lastUsedStep: step },
+      const stale = new Error("mfa_expired");
+      let sessionToken: string | null;
+      try {
+        sessionToken = await db.$transaction(async (tx) => {
+          let factor: "totp" | "recovery_code" | null = null;
+          if (input.code !== undefined && key) {
+            const totp = await tx.totpCredential.findUnique({ where: { userId } });
+            if (totp?.confirmedAt) {
+              const step = totpStep(
+                decryptSecret(key, totp.secretCiphertext),
+                input.code,
+                totp.lastUsedStep,
+              );
+              if (step !== null) {
+                const used = await tx.totpCredential.updateMany({
+                  where: {
+                    userId,
+                    secretCiphertext: totp.secretCiphertext,
+                    confirmedAt: { not: null },
+                    OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }],
+                  },
+                  data: { lastUsedStep: step },
+                });
+                if (used.count === 1) factor = "totp";
+              }
+            }
+          } else if (input.recoveryCode !== undefined) {
+            const used = await tx.recoveryCode.updateMany({
+              where: {
+                userId,
+                codeHash: recoveryCodeHash(config.OTP_SECRET, input.recoveryCode),
+                usedAt: null,
+              },
+              data: { usedAt: now },
+            });
+            if (used.count === 1) factor = "recovery_code";
+          }
+          if (!factor) return null;
+          const consumed = await tx.mfaChallenge.updateMany({
+            where: {
+              id: challenge.id,
+              consumedAt: null,
+              expiresAt: { gt: new Date() },
+              user: { status: "ACTIVE" },
+            },
+            data: { consumedAt: new Date() },
           });
-          if (used.count === 1) factor = "totp";
-        }
-      } else if (input.recoveryCode !== undefined) {
-        const used = await db.recoveryCode.updateMany({
-          where: {
+          // A losing request must roll back its factor use as well as the challenge/session.
+          if (consumed.count !== 1) throw stale;
+          await tx.auditEvent.create({
+            data: {
+              actorId: userId,
+              action: "auth.mfa",
+              targetType: "user",
+              targetId: userId,
+              outcome: "success",
+              detail: { factor, firstFactor: challenge.method },
+            },
+          });
+          return createSession(tx, {
             userId,
-            codeHash: recoveryCodeHash(config.OTP_SECRET, input.recoveryCode),
-            usedAt: null,
-          },
-          data: { usedAt: now },
+            method: challenge.method,
+            meta: clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
+          });
         });
-        if (used.count === 1) factor = "recovery_code";
+      } catch (error) {
+        if (error === stale) return c.json({ error: "mfa_expired" }, 401);
+        throw error;
       }
-      if (!factor) return c.json({ error: "invalid_code" }, 401);
-
-      const sessionToken = await db.$transaction(async (tx) => {
-        const consumed = await tx.mfaChallenge.updateMany({
-          where: { id: challenge.id, consumedAt: null, expiresAt: { gt: new Date() } },
-          data: { consumedAt: new Date() },
-        });
-        if (consumed.count !== 1) return null;
-        await tx.auditEvent.create({
-          data: {
-            actorId: userId,
-            action: "auth.mfa",
-            targetType: "user",
-            targetId: userId,
-            outcome: "success",
-            detail: { factor, firstFactor: challenge.method },
-          },
-        });
-        return createSession(tx, {
-          userId,
-          method: challenge.method,
-          meta: clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
-        });
-      });
-      if (!sessionToken) return c.json({ error: "mfa_expired" }, 401);
+      if (!sessionToken) return c.json({ error: "invalid_code" }, 401);
       deleteCookie(c, cookie, { path: mfaCookiePath, secure: cookie.startsWith("__Secure-") });
       applySignIn(c, config.PUBLIC_ORIGIN, { kind: "session", token: sessionToken });
       const { user } = challenge;

@@ -12,7 +12,7 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_email_flow_test";
+databaseUrl.pathname = "/portal_role_flow_test";
 const config = readConfig({
   ...process.env,
   DATABASE_URL: databaseUrl.href,
@@ -21,6 +21,8 @@ const config = readConfig({
 });
 const origin = "http://localhost:5174";
 const db = createDb(databaseUrl.href);
+assert.equal(await db.user.count(), 0, "MFA integration requires an empty isolated user database");
+const oauthStateHashes: string[] = [];
 const sent: string[] = [];
 const notices: string[] = [];
 const githubId = `8${Date.now()}`;
@@ -121,6 +123,46 @@ try {
   assert.equal(codes.length, 10);
   const stored = await db.totpCredential.findUniqueOrThrow({ where: { userId: alice.user.id } });
   assert.equal(stored.secretCiphertext.includes(secret), false);
+  assert.ok(stored.lastUsedStep !== null);
+  const confirmedCode = totp.generate({ timestamp: stored.lastUsedStep * 30_000 });
+  const next = totp.generate({ timestamp: (stored.lastUsedStep + 1) * 30_000 });
+
+  // Session insertion failure must preserve both the recovery code and pending challenge.
+  const failedFirst = await emailFirstFactor(alice.user.email);
+  assert.equal(failedFirst.status, 202);
+  const failedToken = cookieOf(failedFirst, "hsulab_mfa");
+  assert.ok(failedToken);
+  const failedCookie = `hsulab_mfa=${failedToken}`;
+  await db.$executeRaw`ALTER TABLE "Session" ADD CONSTRAINT mfa_flow_test_failure CHECK ("authMethod" <> 'EMAIL') NOT VALID`;
+  try {
+    for (const body of [{ recoveryCode: codes[9]! }, { code: next }]) {
+      const failed = await post("/api/v1/auth/mfa/verify", failedCookie, body);
+      assert.equal(failed.status, 500);
+      assert.equal(cookieOf(failed, sessionCookie), undefined);
+      assert.equal(
+        await db.recoveryCode.count({ where: { userId: alice.user.id, usedAt: null } }),
+        10,
+      );
+      assert.equal(
+        (await db.totpCredential.findUniqueOrThrow({ where: { userId: alice.user.id } }))
+          .lastUsedStep,
+        stored.lastUsedStep,
+      );
+      assert.equal(
+        (
+          await db.mfaChallenge.findUniqueOrThrow({
+            where: { tokenHash: sessionDigest(failedToken) },
+          })
+        ).consumedAt,
+        null,
+      );
+    }
+  } finally {
+    await db.$executeRaw`ALTER TABLE "Session" DROP CONSTRAINT IF EXISTS mfa_flow_test_failure`;
+  }
+  const retried = await post("/api/v1/auth/mfa/verify", failedCookie, { recoveryCode: codes[9]! });
+  assert.equal(retried.status, 200);
+  assert.ok(cookieOf(retried, sessionCookie));
 
   // Email sign-in now stops for the second step: no session cookie yet.
   const first = await emailFirstFactor(alice.user.email);
@@ -129,9 +171,8 @@ try {
   const mfaCookie = `hsulab_mfa=${cookieOf(first, "hsulab_mfa")}`;
 
   // The code used for confirmation cannot be reused; a code from the next step works.
-  const replay = await post("/api/v1/auth/mfa/verify", mfaCookie, { code: totp.generate() });
+  const replay = await post("/api/v1/auth/mfa/verify", mfaCookie, { code: confirmedCode });
   assert.equal(replay.status, 401);
-  const next = totp.generate({ timestamp: Date.now() + 30_000 });
   const verified = await post("/api/v1/auth/mfa/verify", mfaCookie, { code: next });
   assert.equal(verified.status, 200);
   assert.ok(cookieOf(verified, sessionCookie));
@@ -152,6 +193,8 @@ try {
   const githubLogin = async () => {
     const start = await post("/api/v1/auth/oauth/github/start", "", { purpose: "login" });
     const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state");
+    assert.ok(state);
+    oauthStateHashes.push(sessionDigest(state));
     const stateCookie = cookieOf(start, "hsulab_oauth");
     return app.request(`/api/v1/auth/oauth/github/callback?code=x&state=${state}`, {
       headers: { cookie: `hsulab_oauth=${stateCookie}` },
@@ -179,10 +222,23 @@ try {
   const locked = await post("/api/v1/auth/mfa/verify", reusedMfa, { recoveryCode: codes[1]! });
   assert.equal(locked.status, 429);
 
+  const concurrentLogin = await githubLogin();
+  const concurrentCookie = `hsulab_mfa=${cookieOf(concurrentLogin, "hsulab_mfa")}`;
+  const sessionsBefore = await db.session.count({ where: { userId: alice.user.id } });
+  const concurrent = await Promise.all(
+    [7, 8].map((index) =>
+      post("/api/v1/auth/mfa/verify", concurrentCookie, { recoveryCode: codes[index]! }),
+    ),
+  );
+  assert.equal(concurrent.filter((response) => response.status === 200).length, 1);
+  assert.ok(concurrent.every((response) => [200, 401, 429].includes(response.status)));
+  assert.equal(await db.session.count({ where: { userId: alice.user.id } }), sessionsBefore + 1);
+  assert.equal(await db.recoveryCode.count({ where: { userId: alice.user.id, usedAt: null } }), 7);
+
   const status = await app.request("/api/v1/me/mfa", { headers: { cookie: alice.cookie } });
   assert.deepEqual(
     { ...((await status.json()) as object), confirmedAt: undefined },
-    { available: true, totpEnabled: true, confirmedAt: undefined, recoveryCodesRemaining: 9 },
+    { available: true, totpEnabled: true, confirmedAt: undefined, recoveryCodesRemaining: 7 },
   );
 
   // An administrator resets it: authenticator and codes gone, every session ended, notice sent.
@@ -202,16 +258,17 @@ try {
   });
   assert.equal(forbidden.status, 401);
 
-  // Without an authenticator, email sign-in creates the session directly again.
+  // Current reset also allows linked GitHub sign-in directly; restricted re-enrollment
+  // remains a release blocker documented in RELEASE-READINESS.md.
   const plain = await githubLogin();
   assert.ok(cookieOf(plain, sessionCookie));
 
   console.log(
-    "MFA flow passed: setup, confirm, second step, replay, recovery code, lockout, admin reset",
+    "MFA flow passed: setup, confirm, rollback, retry, replay, concurrent recovery, lockout, admin reset",
   );
 } finally {
   await db.auditEvent.deleteMany({ where: { actorId: { in: users } } });
-  await db.oAuthState.deleteMany({ where: { createdAt: { gt: new Date(Date.now() - 600_000) } } });
+  await db.oAuthState.deleteMany({ where: { stateHash: { in: oauthStateHashes } } });
   await db.user.deleteMany({ where: { id: { in: users } } });
   await db.$disconnect();
 }

@@ -63,7 +63,9 @@ Passkey 登入／註冊的交易檢查可用 `node --env-file=.env.local apps/ap
 
 管理員並行建立帳號／應用的唯一鍵與 409 回應可用 `node --env-file=.env.local apps/api/test/admin-create.integration.ts` 在同一隔離測試資料庫檢查；成功操作各留一筆稽核，私人 API 回應禁止快取。
 
-兩位僅存的管理員同時停用自己的交易驗證可用 `node --env-file=.env.local apps/api/test/last-admin.integration.ts` 重跑；它要求隔離測試資料庫起初沒有其他有效管理員，驗證僅一筆停用成功、另一筆回 409，並保留一位有效管理員。PostgreSQL adapter 的交易寫入衝突與 Prisma `P2034` 都按既有端點語意處理，不回傳未處理的 500。
+兩位僅存的管理員同時停用自己的交易驗證可用 `node --env-file=.env.local apps/api/test/last-admin.integration.ts` 重跑；它要求隔離測試資料庫起初沒有其他有效管理員，驗證僅一筆停用成功、另一筆回 409，並保留一位有效管理員。PostgreSQL adapter 的交易寫入衝突與 Prisma `P2034` 都按既有端點語意處理，不回傳未處理的 500。CI 的 `operator-admin.integration.ts` 另驗證 PENDING 不是可接受的管理更新、待啟用管理員不算有效備援、最後有效管理員不能停用或降權，以及第二位驗證啟用後可停用／恢復第一位；角色／狀態更新會撤銷 session 並留稽核。
+
+MFA 的因素消耗、challenge、session 與成功稽核使用同一筆交易；session 寫入失敗不會白白消耗 TOTP 或復原碼，同一 challenge 的併發請求只建立一個 session 並消耗一個因素。上述 `mfa-flow.integration.ts` 使用空的 `portal_role_flow_test`（先套用 migrations），注入實際 PostgreSQL 寫入失敗並檢查回滾、重試與併發；已加入 CI。管理員重設後的受限重新註冊狀態仍未實作，現有 linked GitHub 登入可直接取得新 session，這仍是正式發佈阻擋項。
 
 GitHub／Discord 綁定與 TOTP／復原碼已有上述本機實作，真實供應商及認證器仍須驗收。S3 圖示、Cloudflare／GitHub 同步、infra 設定發布、服務間撤銷事件、正式郵件與備份／恢復仍未完成。Dashboard 對尚未接通的地方顯示狀態，不提供假資料。正式啟用前需真實 OIDC client、至少兩個 SAML SP、Traefik 整合、威脅分析與獨立安全測試；不能僅憑目前測試就部署。完整工作順序與寄信前置條件見 [RELEASE-READINESS.md](RELEASE-READINESS.md)。
 
