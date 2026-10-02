@@ -40,7 +40,7 @@ infra=(docker compose --env-file "$root/settings.env" --env-file "$root/secrets/
 for service in web-postgres portal-postgres rustfs traefik; do
   "${infra[@]}" up -d --wait --wait-timeout 120 "$service"
 done
-"${infra[@]}" run --rm s3-init
+"${infra[@]}" run --rm s3-init </dev/null
 if [[ -s "$root/secrets/tunnel-token" ]]; then
   "${infra[@]}" up -d cloudflared
 else

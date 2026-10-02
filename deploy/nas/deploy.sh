@@ -74,10 +74,10 @@ if [[ "$project" == hsulab-web ]]; then
   mv "$backup/s3.tar.partial" "$backup/s3.tar"
   "${infra[@]}" start rustfs
   s3_stopped=false
-  "${infra[@]}" run --rm s3-init
+  "${infra[@]}" run --rm s3-init </dev/null
 fi
 phase=migration
-"${app[@]}" run --rm --no-deps "$app_service" bun run "$migrate"
+"${app[@]}" run --rm --no-deps "$app_service" bun run "$migrate" </dev/null
 phase=healthcheck
 "${app[@]}" up -d --wait --wait-timeout 120
 "${infra[@]}" exec -T "$database_service" psql -U "$database_name" -d "$database_name" -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
