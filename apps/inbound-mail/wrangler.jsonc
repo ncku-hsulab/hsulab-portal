@@ -3,7 +3,7 @@
   "name": "hsulab-inbound-mail",
   "main": "worker.ts",
   "account_id": "9ecfc808088cd452a8f21213a5f5910b",
-  "compatibility_date": "2026-10-03",
+  "compatibility_date": "2026-10-02",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,

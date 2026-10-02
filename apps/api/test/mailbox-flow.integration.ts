@@ -34,6 +34,7 @@ const publicKey = JSON.stringify(await exportJWK(keys.publicKey));
 const prefix = `mail-${randomBytes(8).toString("hex")}`;
 const config = readConfig({
   ...process.env,
+  S3_BUCKET: prefix,
   S3_MAIL_BUCKET: prefix,
   MAILBOX_WORKER_ORIGIN: "https://mail.example",
   MAILBOX_SIGNING_JWK: privateKey,
