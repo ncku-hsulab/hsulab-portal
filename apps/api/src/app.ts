@@ -76,10 +76,12 @@ export function createApp({ db, config, mailer, oauthProviders }: Dependencies):
   registerAuthRoutes(context);
   registerPasskeyLoginRoutes(context);
   registerMfaRoutes(context);
-  registerOAuthRoutes(context, oauthProviders ?? configuredProviders(config));
+  const providers = oauthProviders ?? configuredProviders(config);
+  const enabledProviders = [...providers.keys()];
+  registerOAuthRoutes(context, providers);
   registerAccountRoutes(context);
-  registerAccountPasskeyRoutes(context);
-  registerAccountIdentityRoutes(context);
+  registerAccountPasskeyRoutes(context, enabledProviders);
+  registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
   registerDirectoryRoutes(context);
   registerAdminUserRoutes(context);

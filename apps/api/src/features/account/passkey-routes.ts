@@ -8,15 +8,14 @@ import { finalizePasskeyRegistration } from "../auth/passkey-flow.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
+import type { ProviderKey } from "../auth/oauth.ts";
+import { removeSignInMethod } from "./remove-sign-in-method.ts";
 
 /** The signed-in person's Passkeys: list, revoke and register. */
-export function registerAccountPasskeyRoutes({
-  app,
-  db,
-  config,
-  origin,
-  authenticate,
-}: RouteContext): void {
+export function registerAccountPasskeyRoutes(
+  { app, db, config, origin, authenticate }: RouteContext,
+  enabledProviders: ProviderKey[],
+): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
 
   app.openapi(
@@ -61,23 +60,16 @@ export function registerAccountPasskeyRoutes({
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
       const { id } = c.req.valid("param");
-      const removed = await db.$transaction(async (tx) => {
-        const result = await tx.passkeyCredential.deleteMany({
-          where: { id, userId: auth.user.id },
-        });
-        if (result.count !== 1) return false;
-        await tx.auditEvent.create({
-          data: {
-            actorId: auth.user.id,
-            action: "passkey.revoke",
-            targetType: "passkey",
-            targetId: id,
-            outcome: "success",
-          },
-        });
-        return true;
-      });
-      return removed ? c.json({ ok: true as const }, 200) : c.json({ error: "not_found" }, 404);
+      const result = await removeSignInMethod(
+        db,
+        auth.user.id,
+        { kind: "passkey", id },
+        enabledProviders,
+      );
+      if (result === "last_sign_in_method") return c.json({ error: result }, 403);
+      return result === "removed"
+        ? c.json({ ok: true as const }, 200)
+        : c.json({ error: "not_found" }, 404);
     },
   );
 

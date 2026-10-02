@@ -93,9 +93,11 @@ export async function request(path: string, options: RequestInit = {}): Promise<
           ? "目前開啟的網址與入口設定不符，請從入口的正式網址重新開啟此頁。"
           : code === "recent_login_required"
             ? "登入時間已過，請重新登入後再試。"
-            : code === "step_up_required"
-              ? "這項操作需要重新驗證。"
-              : "目前帳號沒有執行此操作的權限。",
+            : code === "last_sign_in_method"
+              ? "請先驗證信箱或新增另一種可用的登入方式，才能解除最後一種登入方式。"
+              : code === "step_up_required"
+                ? "這項操作需要重新驗證。"
+                : "目前帳號沒有執行此操作的權限。",
         code,
       );
     }

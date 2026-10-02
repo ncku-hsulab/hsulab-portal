@@ -4,17 +4,16 @@ import { errorSchema, identitySchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
-import { providerEnum, providerKeys } from "../auth/oauth.ts";
+import { providerKeys, type ProviderKey } from "../auth/oauth.ts";
+import { removeSignInMethod } from "./remove-sign-in-method.ts";
 
 const keyOf = { GITHUB: "github", DISCORD: "discord" } as const;
 
 /** The signed-in person's linked GitHub / Discord accounts. Linking starts in the OAuth routes. */
-export function registerAccountIdentityRoutes({
-  app,
-  db,
-  config,
-  authenticate,
-}: RouteContext): void {
+export function registerAccountIdentityRoutes(
+  { app, db, config, authenticate }: RouteContext,
+  enabledProviders: ProviderKey[],
+): void {
   app.openapi(
     createRoute({
       method: "get",
@@ -57,24 +56,16 @@ export function registerAccountIdentityRoutes({
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
       const { provider } = c.req.valid("param");
-      const removed = await db.$transaction(async (tx) => {
-        const identity = await tx.externalIdentity.findUnique({
-          where: { userId_provider: { userId: auth.user.id, provider: providerEnum[provider] } },
-        });
-        if (!identity) return false;
-        await tx.externalIdentity.delete({ where: { id: identity.id } });
-        await tx.auditEvent.create({
-          data: {
-            actorId: auth.user.id,
-            action: "identity.unlink",
-            targetType: "identity",
-            targetId: `${provider}:${identity.providerUserId}`,
-            outcome: "success",
-          },
-        });
-        return true;
-      });
-      return removed ? c.json({ ok: true as const }, 200) : c.json({ error: "not_found" }, 404);
+      const result = await removeSignInMethod(
+        db,
+        auth.user.id,
+        { kind: "identity", provider },
+        enabledProviders,
+      );
+      if (result === "last_sign_in_method") return c.json({ error: result }, 403);
+      return result === "removed"
+        ? c.json({ ok: true as const }, 200)
+        : c.json({ error: "not_found" }, 404);
     },
   );
 }

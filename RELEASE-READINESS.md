@@ -20,7 +20,7 @@
 | 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，網站示範 Member 已隱藏，保留稽核與歷史資料 |
 | 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試，正式瀏覽器與 NAS 仍待驗收 |
 | 建立管理員命令 | `bootstrap --add-admin` 可補建；隔離 DB 檢查驗證待啟用、唯一鍵與預設空庫限制 |
-| 自助登入方式變更 | 解除第三方綁定、撤銷／註冊 Passkey、MFA 設定與 OAuth 綁定沿用統一五分鐘近期登入檢查；OAuth 回跳、Passkey 完成端點及註冊交易亦重新核對。API 反向測試與真實隔離 PostgreSQL 檢查通過；最後登入方式保護、信箱變更與管理員復原仍待完成 |
+| 自助登入方式變更 | 解除第三方綁定、撤銷／註冊 Passkey、MFA 設定與 OAuth 綁定沿用統一五分鐘近期登入檢查；OAuth 回跳、Passkey 完成端點及註冊交易亦重新核對。最後登入方式以 PostgreSQL 帳號 row lock 保護：沒有已驗證信箱時保留另一把 Passkey 或已配置 OAuth 綁定；不將 TOTP／復原碼或未配置供應商算為備援。真實隔離 DB 已驗證跨帳號、跨類型／同類型併發及稽核失敗回滾，納入 CI；信箱變更與管理員復原仍待完成 |
 | MFA 交易 | TOTP／復原碼消耗與 challenge、session、成功稽核同交易；真實隔離 PostgreSQL 已驗證 session 寫入失敗回滾、保留因素供重試，以及併發只成功一次，並加入 CI。管理員重設後受限重新註冊仍缺，不能宣稱復原安全驗收完成 |
 | 最後管理員 | 真實隔離 PostgreSQL 已驗證 PENDING 更新被契約拒絕、待啟用管理員不算備援、最後有效管理員停用／降權被阻止，以及第二位驗證啟用後的停用／恢復與 session 撤銷稽核；主機端獨立復原仍待 NAS 安裝與演練 |
 | SAML 登入交易 | 要求消耗與成功稽核同交易；真實隔離 PostgreSQL 已驗證稽核失敗回滾、不送出 assertion、可重試、簽署回應驗證與併發只成功一次，並加入 CI。協定測試拒絕已簽署的過期／異常時間／未登錄 ACS／錯誤 destination；兩個實際 SP 與 SLO 仍待完成 |
@@ -44,7 +44,7 @@
 | --- | --- | --- |
 | 1 身份與權限 | Portal admin 與 website:member/editor/admin 隔離；兩位角色配置與明確 issuer/subject Member 綁定；不依 email 自動認領 | 全域 admin 無網站角色時拒絕網站管理；網站 admin 不取得 Portal 管理；停權／降權／解綁與 60 秒撤銷測試 |
 | 2 寄信與 worker | Cloudflare Free Worker、逐一驗證收件人、SPF／DKIM／DMARC alignment；兩 repo outbox 的原子領取、期限／重試／去重、預算、退信／投遞狀態；驗證碼及安全通知優先 | 授權及收件白名單拒絕；寄信失敗不改業務狀態；重啟 outbox 不消失；收件者原始信頭 SPF/DKIM/DMARC pass；Cloudflare 接受、實際投遞與垃圾郵件位置分別記錄 |
-| 3 帳號安全 | 最後登入方式保護、信箱更新驗證及舊地址通知、管理員復原、Passkey／MFA／社群實際接入 | 真實瀏覽器 WebAuthn、GitHub、Discord；重放、跨帳號、未完成 MFA、最後管理員與復原驗收 |
+| 3 帳號安全 | 最後登入方式保護已完成隔離 DB 驗收；尚缺信箱更新驗證及舊地址通知、管理員復原、Passkey／MFA／社群實際接入 | 真實瀏覽器 WebAuthn、GitHub、Discord；重放、跨帳號、未完成 MFA、最後管理員與復原驗收 |
 | 4 三種 SSO | OIDC／SAML／ForwardAuth：登出、token 重用處理、signing key／憑證輪替、SAML SLO、app 授權與直連封鎖 | 真實網站 OIDC；至少兩個实际 SAML SP；實際 Traefik 的 401/403/故障、header 偽造及撤銷時限 |
 | 5 Portal 入口 | 分類、搜尋、收藏、最近使用、維護狀態、目錄可見／登入可用／應用角色分離；安全 S3 圖示 | API 契約生成、物件授權、圖片解碼重編碼與配額；桌面／手機／鍵盤 |
 | 6 整合與同步 | GitHub／Cloudflare 的供應商身份、受限角色映射、快照與工作表、邀請狀態、驗簽 webhook、SSE、去重、全域預算、Retry-After、逾時先核對 | 同時刷新有界 API 請求；pending 不冒充 accepted；同欄外部變更停止覆蓋；只撤銷平台管理的權限 |

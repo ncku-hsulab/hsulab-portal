@@ -24,6 +24,9 @@ test("self-service credential changes reject stale sessions before credential wr
   let verifiedAt = new Date(now - 600_000);
   let writes = 0;
   const models = {
+    async $queryRaw() {
+      return [{ status: "ACTIVE", emailVerifiedAt: new Date() }];
+    },
     session: {
       async findUnique() {
         return {
@@ -53,7 +56,10 @@ test("self-service credential changes reject stale sessions before credential wr
       },
     },
     passkeyCredential: {
-      async deleteMany() {
+      async findFirst() {
+        return { id: credentialId };
+      },
+      async delete() {
         writes++;
         return { count: 1 };
       },
