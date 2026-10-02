@@ -86,3 +86,5 @@ GitHub 私有 repo 與 CI/CD 依 2026-09-30 核定方向建立；NAS／Cloudflar
 ## NAS 發佈
 
 私有 repo：`ncku-hsulab/hsulab-protal`。`bun run check` 同時檢查 API 與 Dashboard；`bun run build` 建置 Dashboard。乾淨且已推送的 checkout 用 `./release.sh v0.1.0` 發佈新版本（可先加 `--dry-run`），Actions 推送 GHCR immutable digest，再由 NAS runner 備份、migrate 與更新。安裝、私密設定、Traefik／Tunnel、runner 與復原流程見 [DEPLOYMENT.md](DEPLOYMENT.md)。
+
+`bun run check` 也執行原生 `bun audit`，漏洞或查詢失敗會阻止 CI／release。兩個 repo 保留 Prisma 7.10.0，暫以 Bun overrides 固定工具鏈的 `deepmerge-ts` 8.0.2／`mysql2` 3.23.1；Prisma 上游帶入修補版本後再移除 overrides。依賴稽核及完整安全驗收的區別見 [RELEASE-READINESS.md](RELEASE-READINESS.md)。
