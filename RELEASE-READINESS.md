@@ -22,10 +22,11 @@
 | 建立管理員命令 | `bootstrap --add-admin` 可補建；隔離 DB 檢查驗證待啟用、唯一鍵與預設空庫限制 |
 | NAS 主機權限 | SSH 可登入；Docker 仍要求 sudo 密碼，`/volume1/hsulab-services` 不存在 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
+| NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）已建立；version 1 的兩個 ingress 指向 `http://traefik:8080`，最後 catch-all 404；token 已以 600 存於本機及 NAS 私密 staging。NAS 到兩個 Cloudflare region 的 TCP 7844 檢查通過；Tunnel 仍 inactive、0 connections，Docker／origin／訪客 IP 尚未實測，正式 DNS 尚未切換 |
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
 | 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |
 | Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已 Verified；寄往張宏宇成大信箱的測試信已獲 Cloudflare 202 接受，收件匣與原始信頭尚未確認 |
-| 郵件實作 | Portal 已接 Worker；原 NAS Postfix 草稿已移除；durable outbox、網站通知 worker 與投遞／退信狀態仍待完成 |
+| 郵件實作 | Portal 已接 Worker；transport 回傳 provider message ID、區分明確拒絕／429／接受結果不明並解析 Retry-After；原 NAS Postfix 草稿已移除；durable outbox、網站通知 worker 與狀態介面仍待完成 |
 
 ## 實作與驗收順序
 
@@ -52,12 +53,13 @@
 3. Worker 已部署，兩個獨立 token 限於後端，NAS 只需 HTTPS 出站。正式 NAS env 尚未安裝；本機仍使用 Mailpit，不能把 Mailpit 信件當作正式送達。
 4. 驗收收件者原始信頭的 SPF／DKIM／DMARC 與 From alignment；現有 p=none 不是已完成防冒用，盤點其他寄件來源與報告後才收斂 policy。現有 DNS 尚未改寫。
 5. 完成兩 repo 的 durable outbox、原子領取、精確 DB 預算、期限、重試與永久失敗狀態。Worker edge 限流是 per-location，不能當全站預算。
-6. 驗收 Provider 接受、暫時／永久失敗、實際送達與收件匣位置；不能承諾零垃圾郵件誤判。沒有 provider 冪等的接受後逾時可能導致重寄，需如實記錄。
+6. 驗收 Provider 接受、暫時／永久失敗、實際送達與收件匣位置；不能承諾零垃圾郵件誤判。Free routing-recipient delivery 不提供 Email Sending lifecycle events，不能假造自動 delivered／bounced webhook；先保留 accepted 與未知投遞狀態，實際收件需獨立驗證。沒有 provider 冪等的接受後逾時可能導致重寄，需如實記錄。[Cloudflare event subscriptions](https://developers.cloudflare.com/email-service/platform/event-subscriptions/)。
 7. 配置 GitHub 的受限 Worker deployment token 後才開啟 mail release job；目前 gate 關閉，不宣稱 release 已自動更新 Worker 或 NAS。
 
 ## 尚需外部條件／明確選擇
 
 - NAS root 操作的憑證或由管理者執行準備好的安裝步驟；不在聊天貼密碼。
+- 待確認寄信期限與結果不明的處理規則：登入碼加密保存且 10 分鐘到期；安全／預約通知重試期限建議 24 小時；接受結果不明先待核對，避免盲目重寄。這是提案，尚未當成已核定規則。
 - 收件匣與原始信頭的實際投遞驗收；受限 Cloudflare Worker CI 部署 token。兩位已完成 destination 驗證，NAS 不再需要 SMTP PTR／VPS。
 - GitHub App／Discord OAuth 實際憑證、管理的 org/team 映射與 Cloudflare account 受限成員角色。
 - 至少兩個實際 SAML SP 的 metadata、測試帳號與登出能力。

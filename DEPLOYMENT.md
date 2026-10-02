@@ -75,6 +75,14 @@ Rolling an image back does not reverse schema changes. Restore/repair migrations
 
 Current installation status must be checked live: until NAS administrator access and the actual Tunnel/runtime secrets are configured, this repository provides a verified deployment implementation, not a running NAS service.
 
+### Staged NAS Tunnel (2026-10-02)
+
+The remotely managed `hsulab-nas` Tunnel is `72ade42e-3a08-4f14-b512-5ab546d42305` in the HSU Lab account. Configuration version 1 routes `hsulab.net` and `protal.hsulab.net` to `http://traefik:8080`, followed by a `http_status:404` catch-all. Its token is saved privately as local `secrets/tunnel-token` and NAS `/var/services/homes/henry753951/.local/share/hsulab-deployment/secrets/tunnel-token`, both mode 600. Setup scripts exist in the adjacent `nas/` staging directory; the latest refresh was interrupted by a network error and must be repeated before installation. Staging is separate from the future `/volume1/hsulab-services` installation.
+
+NAS TCP connections to both `region1.v2.argotunnel.com:7844` and `region2.v2.argotunnel.com:7844` succeeded. UDP and container connectivity are not yet tested; keep cloudflared's automatic protocol selection. Tunnel requires outbound port 7844, whereas the mail Worker uses outbound HTTPS. Neither route requires inbound access to NCKU's public IP. [Connectivity pre-checks](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/troubleshoot-tunnels/connectivity-prechecks/).
+
+This Tunnel is still inactive with no connector. No DNS records or existing Tunnels were changed. `hsulab.net` remains attached to the `hsulab-site` Worker custom domain; `auth.hsulab.net` remains the Kubernetes Dex service. Do not remove the existing website custom domain or switch apex DNS until the new NAS origin is healthy, its public configuration is accepted, and rollback to the existing Worker is prepared. The full release checklist remains authoritative.
+
 ## Outgoing mail — Cloudflare Free (2026-10-02)
 
 The approved sender is `noreply@hsulab.net`. Cloudflare allows free Worker sends to individually verified destination addresses, including accounts that only have Email Routing. Arbitrary unverified recipients require Workers Paid. Each new member must complete both Cloudflare's destination verification and Portal's independent account email verification. Adding an address does not activate a Portal account. [Official pricing](https://developers.cloudflare.com/email-service/platform/pricing/).
