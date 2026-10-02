@@ -112,6 +112,29 @@ async function request(target: string, options: RequestInit = {}): Promise<Respo
   return response;
 }
 
+async function authorizationCode(start: string): Promise<string> {
+  let current = start;
+  for (let step = 0; step < 12; step++) {
+    const response = await request(current);
+    if ([302, 303].includes(response.status)) {
+      const next = new URL(response.headers.get("location") ?? "", current).href;
+      if (next.startsWith(redirect)) {
+        const code = new URL(next).searchParams.get("code");
+        assert.ok(code, "authorization code was not issued");
+        return code;
+      }
+      current = next;
+      continue;
+    }
+    assert.ok(
+      !(response.status === 200 && current.includes("/interaction/")),
+      "interaction must not render a confirmation page",
+    );
+    throw new Error(`Authorization step ${step}: ${response.status}`);
+  }
+  throw new Error("authorization code was not issued");
+}
+
 try {
   const discovery = await request(`${issuer}/.well-known/openid-configuration`);
   assert.equal(discovery.status, 200);
@@ -129,39 +152,18 @@ try {
     code_challenge_method: "S256",
   }))
     authorize.searchParams.set(name, value);
-  let current = authorize.href;
-  let code: string | null = null;
-  for (let step = 0; step < 12; step++) {
-    const response = await request(current);
-    if ([302, 303].includes(response.status)) {
-      const next = new URL(response.headers.get("location") ?? "", current).href;
-      if (next.startsWith(redirect)) {
-        code = new URL(next).searchParams.get("code");
-        break;
-      }
-      current = next;
-      continue;
-    }
-    // First-party apps with a valid central session and app role complete without a page.
-    assert.ok(
-      !(response.status === 200 && current.includes("/interaction/")),
-      "interaction must not render a confirmation page",
-    );
-    throw new Error(
-      `Authorization step ${step}: ${response.status} ${(await response.text()).slice(-300)}`,
-    );
-  }
-  assert.ok(code, "authorization code was not issued");
-  const tokenResponse = await request(metadata.token_endpoint ?? "", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: clientAuth },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirect,
-      code_verifier: verifier,
-    }),
-  });
+  const exchangeCode = (code: string, codeVerifier = verifier) =>
+    request(metadata.token_endpoint ?? "", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: clientAuth },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirect,
+        code_verifier: codeVerifier,
+      }),
+    });
+  const tokenResponse = await exchangeCode(await authorizationCode(authorize.href));
   const tokens = (await tokenResponse.json()) as Record<string, string>;
   assert.equal(tokenResponse.status, 200, JSON.stringify(tokens));
   assert.ok(tokens.id_token && tokens.access_token && tokens.refresh_token);
@@ -262,8 +264,35 @@ try {
     }
   }
   assert.ok(returnedToLogin, "revoked central sessions must return to login");
+
+  // A new central login and OIDC cookie isolate the replay test from the preceding grant.
+  const freshToken = sessionToken();
+  await db.session.create({
+    data: {
+      userId: user.id,
+      tokenHash: sessionDigest(freshToken),
+      authMethod: "PASSKEY",
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  cookies.clear();
+  cookies.set(sessionCookieName(config.PUBLIC_ORIGIN), freshToken);
+  authorize.searchParams.set("state", "concurrent-code-exchange");
+  const raceCode = await authorizationCode(authorize.href);
+  assert.equal((await exchangeCode(raceCode, randomBytes(32).toString("base64url"))).status, 400);
+  const exchanges = await Promise.all([exchangeCode(raceCode), exchangeCode(raceCode)]);
+  assert.deepEqual(
+    exchanges.map((response) => response.status).sort(),
+    [200, 400],
+    "one authorization code issues tokens only once",
+  );
+  const rejected = exchanges.find((response) => response.status === 400)!;
+  assert.equal((await rejected.json()).error, "invalid_grant");
+  const replay = await exchangeCode(raceCode);
+  assert.equal(replay.status, 400);
+  assert.equal((await replay.json()).error, "invalid_grant");
   process.stdout.write(
-    "OIDC code + PKCE, ID token, UserInfo and refresh verified; central logout, account, role and app revocation deny UserInfo and refresh.\n",
+    "OIDC code + PKCE, ID token, UserInfo and refresh verified; central logout, account, role and app revocation deny UserInfo and refresh; concurrent code exchange and replay issue tokens only once.\n",
   );
 } finally {
   await new Promise<void>((resolve, reject) =>

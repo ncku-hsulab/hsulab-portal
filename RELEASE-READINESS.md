@@ -24,6 +24,7 @@
 | MFA 交易 | TOTP／復原碼消耗與 challenge、session、成功稽核同交易；真實隔離 PostgreSQL 已驗證 session 寫入失敗回滾、保留因素供重試，以及併發只成功一次，並加入 CI。管理員重設後受限重新註冊仍缺，不能宣稱復原安全驗收完成 |
 | 最後管理員 | 真實隔離 PostgreSQL 已驗證 PENDING 更新被契約拒絕、待啟用管理員不算備援、最後有效管理員停用／降權被阻止，以及第二位驗證啟用後的停用／恢復與 session 撤銷稽核；主機端獨立復原仍待 NAS 安裝與演練 |
 | SAML 登入交易 | 要求消耗與成功稽核同交易；真實隔離 PostgreSQL 已驗證稽核失敗回滾、不送出 assertion、可重試、簽署回應驗證與併發只成功一次，並加入 CI。協定測試拒絕已簽署的過期／異常時間／未登錄 ACS／錯誤 destination；兩個實際 SP 與 SLO 仍待完成 |
+| OIDC 單次使用 | 共用 adapter 已檢查原子更新筆數及消耗時到期，重放／到期／不存在回應 invalid_grant。真實 HTTP 已驗證同一授權碼併發交換只有一筆成功、錯誤 PKCE 不消耗代碼；隔離 PostgreSQL adapter 檢查涵蓋 AuthorizationCode／RefreshToken 的單次消耗、kind 隔離與讀取後到期，均納入 CI。正式設定仍不輪替 refresh token，重用偵測與撤銷政策待確認 |
 | NAS 主機權限 | 2026-10-02 已驗證 `henry753951` 的免密 sudo；Docker 24.0.2、Compose v2.20.1；專用目錄、600 權限秘密、三個 external volumes 與資料容器已安裝。初次 I/O 升高後停止新增容器再逐项安裝，兩個 PostgreSQL 健康，S3 bucket 初始化及容器內 unsigned 403 檢查通過；runner 與應用／負載仍待驗收，事件詳見 DEPLOYMENT.md |
 | 出版品 SEO | 已發佈期刊／會議論文在首個 SSR 回應提供 ScholarlyArticle；使用實際年份、作者順序與公開成員連結，只有已驗證的合法 DOI 才輸出識別碼。46 個單元測試、32 個資料庫整合測試、正式建置與 SSR（含草稿、HTML 注入、英文、DB 故障）通過；其他 SEO／分享圖／無障礙／效能仍待完成 |
 | 本機還原演練 | `deploy/nas/check-restore.mjs` 使用獨立容器與合成資料，實際套用 Portal 7／網站 21 個 migrations，完成 custom-format dump/restore、UTF-8 資料、角色／作者關聯與外鍵數量核對；RustFS 停機封存後還原，8 KiB 檔案逐位元一致、重啟仍存在且匿名讀取被拒絕。2026-10-02 全部通過、清理無錯誤；不代表 NAS、runtime secrets、outbox 或異地備份已驗收 |
@@ -70,6 +71,7 @@
 
 - NAS root 權限已驗證可用；繼續確認實際資料服務、Tunnel、runner 與應用 migration／備份／健康狀態。
 - 待確認寄信期限與結果不明的處理規則：登入碼加密保存且 10 分鐘到期；安全／預約通知重試期限建議 24 小時；接受結果不明先待核對，避免盲目重寄。這是提案，尚未當成已核定規則。
+- OIDC refresh token 輪替待確認：建議每次續期換新 token，重用舊 token 時由協定庫撤銷該次應用授權（grant），需重新登入；不撤銷其他裝置的中央 session。網站現有去重限同程序，尚須驗證輪替下的併發、回應遺失與重啟行為，不能只改一個設定就宣稱完成。[oidc-provider 9.12.2 rotation policy](https://github.com/panva/node-oidc-provider/blob/v9.12.2/docs/README.md#rotaterefreshtoken)。目前仍維持不輪替，此項是提案。
 - 收件匣與原始信頭的實際投遞驗收；受限 Cloudflare Worker CI 部署 token。兩位已完成 destination 驗證，NAS 不再需要 SMTP PTR／VPS。
 - GitHub App／Discord OAuth 實際憑證、管理的 org/team 映射與 Cloudflare account 受限成員角色。
 - 至少兩個實際 SAML SP 的 metadata、測試帳號與登出能力。

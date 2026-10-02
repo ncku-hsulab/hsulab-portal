@@ -44,6 +44,7 @@ jobs:
       - name: Check the manual NAS rehearsal scripts
         run: bunx --no-install oxfmt --check deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs && bunx --no-install oxlint deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs
       - run: node apps/api/test/oidc-flow.integration.ts
+      - run: node apps/api/test/oidc-adapter.integration.ts
       - run: node apps/api/test/operator-admin.integration.ts
       - run: node apps/api/test/passkey-flow.integration.ts
       - run: node apps/api/test/sign-in-removal.integration.ts

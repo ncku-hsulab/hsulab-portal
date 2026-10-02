@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { Adapter, AdapterPayload } from "oidc-provider";
+import { errors } from "oidc-provider";
 import type { Db } from "../lib/db.ts";
 
 function seal(key: Buffer, aad: string, value: AdapterPayload): Buffer {
@@ -56,10 +57,17 @@ export function oidcAdapter(db: Db, key: Buffer): (kind: string) => Adapter {
       findByUid: (uid) => get({ uid }),
       findByUserCode: (userCode) => get({ userCode }),
       async consume(id) {
-        await db.oidcArtifact.updateMany({
-          where: { kind, id, consumedAt: null },
+        const result = await db.oidcArtifact.updateMany({
+          where: {
+            kind,
+            id,
+            consumedAt: null,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
           data: { consumedAt: new Date() },
         });
+        if (result.count !== 1)
+          throw new errors.InvalidGrant("grant artifact is unavailable or already consumed");
       },
       async destroy(id) {
         await db.oidcArtifact.deleteMany({ where: { kind, id } });
