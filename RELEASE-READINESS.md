@@ -26,6 +26,7 @@
 | SAML 登入交易 | 要求消耗與成功稽核同交易；真實隔離 PostgreSQL 已驗證稽核失敗回滾、不送出 assertion、可重試、簽署回應驗證與併發只成功一次，並加入 CI。協定測試拒絕已簽署的過期／異常時間／未登錄 ACS／錯誤 destination；兩個實際 SP 與 SLO 仍待完成 |
 | NAS 主機權限 | SSH 可登入；Docker 仍要求 sudo 密碼，`/volume1/hsulab-services` 不存在 |
 | 本機還原演練 | `deploy/nas/check-restore.mjs` 使用獨立容器與合成資料，實際套用 Portal 7／網站 21 個 migrations，完成 custom-format dump/restore、UTF-8 資料、角色／作者關聯與外鍵數量核對；RustFS 停機封存後還原，8 KiB 檔案逐位元一致、重啟仍存在且匿名讀取被拒絕。2026-10-02 全部通過、清理無錯誤；不代表 NAS、runtime secrets、outbox 或異地備份已驗收 |
+| 本機 Traefik／來源 IP | `deploy/nas/check-proxy.mjs` 使用正式 Traefik flags／路由與目前兩邊 IP 處理程式，搭配探針後端；實際 Traefik 3.7.13 驗證五組路由、訪客 IPv4/IPv6、偽造 Tunnel peer 403、非法／缺少 CF header 不採信偽造 XFF、應用直連不採信偽造 IP、edge 無法直連 origin、未知 host 404、服務 502／重啟恢復及 Cookie／Authorization 不入 access log。2026-10-02 通過且清理無錯誤；Cloudflare 真實 Tunnel、NAS、防火牆及實際 SSO／ForwardAuth 仍待驗收 |
 | NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建，dotenv 與密鑰檢查通過；本機及 NAS 私密 staging 的四個 env 為 600、目錄 700，尚未正式安裝；OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
 | NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）已建立；version 1 的兩個 ingress 指向 `http://traefik:8080`，最後 catch-all 404；token 已以 600 存於本機及 NAS 私密 staging。NAS 到兩個 Cloudflare region 的 TCP 7844 檢查通過；Tunnel 仍 inactive、0 connections，Docker／origin／訪客 IP 尚未實測，正式 DNS 尚未切換 |

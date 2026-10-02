@@ -88,6 +88,24 @@ The script exits nonzero on check or cleanup failure. Its private temporary dire
 
 On 2026-10-02, the rehearsal passed with Bun 1.3.14: Portal 7 migrations, website 21 migrations, S3 restore/restart/private-access checks, and no cleanup errors (23.459 seconds). This is local recovery evidence; actual NAS restore, application-level recovery, runtime signing secrets, future outbox data, offsite backups and RPO/RTO remain separate acceptance work.
 
+### Isolated Traefik and application IP check
+
+Use the sibling checkouts and local Docker. Prepare the two existing application images if they are not already cached, then run the check:
+
+```sh
+cd /path/to/lab-website/portal
+docker build --target api -t hsulab-protal:ci-check .
+docker build -t hsulab-web:ci-check ../website
+docker pull traefik:v3.7.13
+mise exec -- bun deploy/nas/check-proxy.mjs
+```
+
+The check uses the current `compose.yaml` Traefik flags and `routes.yaml`, replacing only the allowlisted Tunnel peer IP with a test container's actual IP. It creates two isolated internal networks with no published ports, uses the current Portal `clientInfo` and website Bun server code, and substitutes synthetic HTTP responses for application business logic. Image IDs and current source hashes are recorded in its private temporary `report.json`; failure logs are retained. Only containers and networks created by the run are removed, and cleanup failure makes the run fail.
+
+On 2026-10-02, real Traefik 3.7.13 passed the web/dashboard/API/OIDC/SAML route checks for visitor IPv4/IPv6, HTTPS scheme and nosniff. Forged Tunnel peer headers were rejected with 403; malformed or missing `CF-Connecting-IP` did not adopt a forged XFF address. Direct requests to the application's network ignored visitor-header forgery, the edge network could not reach application origins, unknown hostnames returned 404, and website stop/restart produced 502 then recovery. Cookie and Authorization test markers did not appear in the access log; cleanup had no errors.
+
+This verifies local network/IP handling and routing with probe backends. It does not exercise a live Cloudflare Tunnel, real visitor headers, NAS network/firewall rules, ForwardAuth authorization, OIDC/SAML transactions or full application SSR. The production allowlist uses the actual socket peer, as described in [Traefik IPAllowList](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/ipallowlist/); retain that behavior when rendering NAS settings.
+
 Current installation status must be checked live: until NAS administrator access and the actual Tunnel/runtime secrets are configured, this repository provides a verified deployment implementation, not a running NAS service.
 
 ### Staged NAS Tunnel (2026-10-02)
