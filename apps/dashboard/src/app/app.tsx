@@ -16,6 +16,7 @@ import { PasskeysPage } from "@/features/account/pages/passkeys-page";
 import { SecurityOverviewPage } from "@/features/account/pages/security-overview-page";
 import { SessionsPage } from "@/features/account/pages/sessions-page";
 import { AppsPage } from "@/features/apps/pages/apps-page";
+import { MailboxPreviewPage } from "@/features/mailbox/pages/mailbox-preview-page";
 import { ApplicationsPage } from "@/features/applications/pages/applications-page";
 import { AuditPage } from "@/features/operations/pages/audit-page";
 import { SystemPage } from "@/features/operations/pages/system-page";
@@ -73,6 +74,8 @@ function Screen({
       </div>
     );
   switch (route) {
+    case "/mailbox":
+      return <MailboxPreviewPage />;
     case "/account":
       return <AccountPage me={me} goTo={goTo} />;
     case "/security":

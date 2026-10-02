@@ -1,0 +1,106 @@
+import { Paperclip, Star } from "lucide-react";
+import type { KeyboardEvent } from "react";
+import { formatShortDate } from "@/lib/format-date";
+import { cn } from "@/lib/utils";
+import type { PreviewMessage } from "@/features/mailbox/model";
+
+/** Arrow keys and j/k move between rows; Enter or Space opens the focused one. */
+function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
+  const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[event.key];
+  const list = event.currentTarget.closest("ul");
+  if (!step || !list) return;
+  const rows = [...list.querySelectorAll<HTMLButtonElement>("[data-mail-row]")];
+  const index = rows.indexOf(event.currentTarget);
+  const next = rows[Math.min(rows.length - 1, Math.max(0, index + step))];
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+}
+
+export function MessageList({
+  messages,
+  selectedId,
+  showRecipient,
+  label,
+  onOpen,
+}: {
+  messages: PreviewMessage[];
+  selectedId: string | null;
+  /** Shows which address received each message when several mailboxes are mixed. */
+  showRecipient: boolean;
+  label: string;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <ul aria-label={label} className="divide-y divide-border">
+      {messages.map((message) => {
+        const current = message.id === selectedId;
+        return (
+          <li key={message.id}>
+            <button
+              type="button"
+              data-mail-row
+              data-mail-id={message.id}
+              aria-current={current ? "true" : undefined}
+              onClick={() => onOpen(message.id)}
+              onKeyDown={moveFocus}
+              className={cn(
+                "relative flex w-full gap-3 px-4 py-3 text-left transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+                current ? "bg-accent" : "hover:bg-muted/70",
+              )}
+            >
+              <span className="mt-1.5 w-2 shrink-0" aria-hidden>
+                {!message.read && <span className="block size-2 rounded-full bg-primary" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 truncate text-sm",
+                      message.read ? "text-foreground/80" : "font-semibold",
+                    )}
+                  >
+                    {!message.read && <span className="sr-only">未讀，</span>}
+                    {message.from.name}
+                  </span>
+                  <time
+                    dateTime={message.receivedAt}
+                    className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                  >
+                    {formatShortDate(message.receivedAt)}
+                  </time>
+                </span>
+                <span
+                  className={cn(
+                    "mt-0.5 block truncate text-[13px]",
+                    message.read ? "text-muted-foreground" : "font-medium text-foreground",
+                  )}
+                >
+                  {message.subject}
+                </span>
+                <span className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 flex-1 truncate">
+                    {showRecipient ? `→ ${message.recipient}` : message.body.split("\n")[0]}
+                  </span>
+                  {message.attachments.length > 0 && (
+                    <span className="flex shrink-0 items-center gap-0.5">
+                      <Paperclip className="size-3.5" aria-hidden />
+                      <span className="sr-only">附件</span>
+                      {message.attachments.length}
+                    </span>
+                  )}
+                  {message.starred && (
+                    <Star
+                      className="size-3.5 shrink-0 fill-warning text-warning"
+                      aria-label="已加星號"
+                    />
+                  )}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

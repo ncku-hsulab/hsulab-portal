@@ -1,6 +1,7 @@
 import {
   AppWindow,
   LayoutGrid,
+  Mail,
   Network,
   Settings2,
   Shield,
@@ -11,6 +12,7 @@ import {
 
 export type RoutePath =
   | "/apps"
+  | "/mailbox"
   | "/account"
   | "/security"
   | "/security/passkeys"
@@ -31,6 +33,7 @@ export type NavItem = { path: RoutePath; label: string; short: string; icon: Luc
 /** First-level pages, shown in the sidebar and tab bar. */
 export const memberNav: NavItem[] = [
   { path: "/apps", label: "應用列表", short: "應用", icon: LayoutGrid },
+  { path: "/mailbox", label: "收件匣", short: "信箱", icon: Mail },
   { path: "/account", label: "我的帳號", short: "帳號", icon: UserRound },
   { path: "/security", label: "帳號安全", short: "安全", icon: Shield },
 ];
@@ -56,6 +59,7 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
 
 const labels: Record<RoutePath, string> = {
   "/apps": "應用列表",
+  "/mailbox": "收件匣",
   "/account": "我的帳號",
   "/security": "帳號安全",
   "/security/passkeys": "Passkey",

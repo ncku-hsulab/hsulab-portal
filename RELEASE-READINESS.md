@@ -12,10 +12,19 @@
 - 管理員：徐禕佑 `yiyuhsu@gs.ncku.edu.tw`、張宏宇 `nm6154041@gs.ncku.edu.tw`。兩位均須取得 Portal 與網站的獨立管理角色，仍走真實 email 驗證。
 - 2026-10-02 已選 Cloudflare Free Worker；寄件地址 `noreply@hsulab.net`，接受每位收件人逐一完成 Cloudflare destination 驗證。不購買 Workers Paid；未驗證訪客不能直接收到信。既有 Email Routing 保留。
 
+## 2026-10-02 新增收件匣需求與驗證範圍
+
+使用者新增 Cloudflare catch-all → Email Worker → Portal 收件匣，要求可按信箱篩選，並明確指定 Worker 直接提供 API、取消 NAS 信件匯入／同步。更新設計見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)：Portal 既有登入後端驗證 session、短效簽章呼叫 Worker，Worker 每次檢查信箱／信件／附件 ACL；D1 索引＋私人 R2 為信箱唯一正式來源的建議仍待確認，其他網站／身份資料維持 NAS。已核定垃圾桶保留 30 天、可還原或確認永久刪除，本人管理個人信箱、共用信箱僅管理者可刪除；讀取 ACL、雲端費用與備份未定，現有 catch-all 仍轉寄 Gmail。Claude 僅負責合成資料 UI，主代理負責 Cloudflare 憑證、API 與部署。
+
+Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell 導覽，補上垃圾桶／還原／永久刪除確認；正常入口需真實登入。`http://localhost:5174/mailbox-preview.html` 使用同一 Shell 與明確合成 member，供不登入的視覺評審，不建立 local-admin。可按信箱篩選、搜尋、閱讀、已讀／星號／封存，具手機列表與閱讀切換；介面改為最後更新／API 無法連線，不再顯示 NAS 同步延遲。這些都是合成信件，不是正式 catch-all 收妥或 Worker 自動清理證據；當前檢查與限制見 `apps/dashboard/src/features/mailbox/HANDOFF.md`，啟動指令已補入工作區 `LOCAL-STARTUP.md`。
+
+使用者指出重複驗證已耗時八小時：停止擴大及反覆重跑全套測試。後續只執行新增/異動範圍必要的單次檢查，不把未決部署與產品需求轉成無限測試。最後一次本機隔離 Traefik/API 演練已通過：登入、單次 callback、角色/session/帳號撤銷、身份標頭覆寫，以及身份 API 停止時拒絕存取；原生 ForwardAuth 故障回應約 30.8 秒，重啟恢復。合成帳號、無公開 port、PG tmpfs，清理無錯誤。這是 `deploy/nas/check-gateway.mjs` 的本機證據，並非 NAS 路由已上線。
+
 ## 2026-10-02 查證狀態
 
 | 項目 | 證據與狀態 |
 | --- | --- |
+| 應用收藏／最近使用 | 已實作每個 User 的 ApplicationPreference、生成 DirectoryApplication 契約、伺服器可見範圍檢查、收藏與最近六個入口；migration 已套用本機與專用測試 DB。單次合成 PostgreSQL/API 檢查驗證使用者隔離、同源／輸入拒絕、隱藏／停用與角色撤銷、併發兩欄更新不互相覆蓋；API／dashboard 型別及受影響契約 9 個檢查通過。NAS 尚未套 migration；維護狀態、可見／登入角色分離與圖示仍待完成，Phase 5 不標成全部完成 |
 | 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin` 與 `website:admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
 | 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，網站示範 Member 已隱藏，保留稽核與歷史資料 |
 | 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試。2026-10-02 本機瀏覽器以合成帳號完成 Email→OIDC→網站；撤銷 website:admin 後，Portal 管理頁仍可讀取、網站於快取到期後拒絕登入。兩位真人帳號保持 PENDING；NAS 與正式網域仍待驗收 |
