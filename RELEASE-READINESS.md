@@ -31,6 +31,7 @@
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
 | 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |
 | Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已 Verified；寄往張宏宇成大信箱的測試信已獲 Cloudflare 202 接受，收件匣與原始信頭尚未確認 |
+| Worker CI 憑證 | GitHub cloudflare-mail environment 已建立並限制 v* tags；secret 尚無、MAIL_WORKER_DEPLOY_ENABLED 明確為 false。Cloudflare connector 的 account token 查詢回 9109，無法代建；需由管理者配置只限 hsulab-mail 的 Editor token，操作見 DEPLOYMENT.md |
 | 郵件實作 | Portal 已接 Worker；transport 回傳 provider message ID、區分明確拒絕／429／接受結果不明並解析 Retry-After；原 NAS Postfix 草稿已移除；durable outbox、網站通知 worker 與狀態介面仍待完成 |
 
 ## 實作與驗收順序

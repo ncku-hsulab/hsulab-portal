@@ -114,4 +114,15 @@ mise exec -- bunx --no-install wrangler email routing addresses create member@ex
 
 After the new member verifies the destination, add the exact address to both the binding's `allowed_destination_addresses` and `vars.ALLOWED_RECIPIENTS`, then check and deploy the Worker. Do not bypass destination verification or automatically allow every public booking address.
 
-Portal's release workflow includes a gated `mail` deployment job with the same Bun lockfile cache. Set environment `cloudflare-mail` secret `CLOUDFLARE_MAIL_API_TOKEN` to an operator-provisioned token restricted to this HSU Lab account and Worker deployment permissions. Enable repository variable `MAIL_WORKER_DEPLOY_ENABLED=true` only after the secret and a release deployment are verified. Worker application secrets are retained on code deploys; they are not stored in GitHub. This gate remains off until credentials exist. NAS deployment remains separately gated by `NAS_DEPLOY_ENABLED`.
+Portal's release workflow includes a gated `mail` deployment job with the same Bun lockfile cache. GitHub environment `cloudflare-mail` now exists and accepts only `v*` tags; its secret is still absent and repository variable `MAIL_WORKER_DEPLOY_ENABLED` is explicitly `false`. The current Cloudflare connector cannot manage account API tokens: its token inventory request returned authorization error 9109. No token was created through that connection.
+
+Create an account-owned token in HSU Lab, named `hsulab-mail-github-release`, with **Editor only for the existing `hsulab-mail` Worker**. This deploy does not change zone routes or custom domains, so it does not need DNS, zone, account-token-management, or product-wide Workers permissions. Cloudflare's current [Workers authorization documentation](https://developers.cloudflare.com/workers/authorization/workers/) supports per-Worker Editor tokens for existing Worker deployment; [account-owned token instructions](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) describe provisioning. If the account UI cannot select that Worker scope, leave the gate off rather than broadening access.
+
+Store the token through an interactive terminal prompt, never in chat, Git, a shell argument or a workflow file:
+
+```sh
+gh secret set CLOUDFLARE_MAIL_API_TOKEN --repo ncku-hsulab/hsulab-protal --env cloudflare-mail
+gh secret list --repo ncku-hsulab/hsulab-protal --env cloudflare-mail
+```
+
+Before enabling `MAIL_WORKER_DEPLOY_ENABLED=true`, verify deployment of the approved Worker code under this scoped token, check health/authentication/recipient rejection again, and ensure both application secrets remain present. Then the first accepted release can exercise the mail job; record that run separately from the NAS deployment and actual email delivery. Worker application secrets are retained on code deploys; they are not stored in GitHub. NAS deployment remains separately gated by `NAS_DEPLOY_ENABLED`.
