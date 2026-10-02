@@ -120,8 +120,19 @@ export const appSchema = z
     url: z.url(),
   })
   .openapi("Application");
+export const maintenanceSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(500),
+    alternativeUrl: z.url().max(2048).nullable(),
+  })
+  .strict()
+  .openapi("ApplicationMaintenance");
 export const directoryAppSchema = appSchema
-  .extend({ favorite: z.boolean(), lastOpenedAt: z.iso.datetime().nullable() })
+  .extend({
+    favorite: z.boolean(),
+    lastOpenedAt: z.iso.datetime().nullable(),
+    maintenance: maintenanceSchema.nullable(),
+  })
   .openapi("DirectoryApplication");
 export const favoriteAppSchema = z
   .object({ favorite: z.boolean() })
@@ -178,6 +189,7 @@ export const adminAppSchema = appSchema
       .array(z.string())
       .describe("Directory visibility roles; do not grant SSO access."),
     sortOrder: z.number().int(),
+    maintenance: maintenanceSchema.nullable(),
     updatedAt: z.iso.datetime(),
   })
   .openapi("AdminApplication");
@@ -192,6 +204,12 @@ export const updateAppSchema = z
     directoryRoles: assignedRolesSchema.optional(),
     listed: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(9999).optional(),
+    maintenance: maintenanceSchema
+      .nullable()
+      .optional()
+      .describe(
+        "Maintenance notice only; null clears it. Does not change SSO access or enabled status.",
+      ),
   })
   .openapi("UpdateApplication");
 export const auditSchema = z

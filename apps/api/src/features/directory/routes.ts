@@ -33,17 +33,37 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
         include: { preferences: { where: { userId: auth.user.id } } },
       });
       return c.json(
-        apps.map(({ id, slug, name, description, category, type, url, preferences }) => ({
-          id,
-          slug,
-          name,
-          description,
-          category,
-          type,
-          url,
-          favorite: preferences[0]?.favorite ?? false,
-          lastOpenedAt: preferences[0]?.lastOpenedAt?.toISOString() ?? null,
-        })),
+        apps.map(
+          ({
+            id,
+            slug,
+            name,
+            description,
+            category,
+            type,
+            url,
+            preferences,
+            maintenanceReason,
+            maintenanceAlternativeUrl,
+          }) => ({
+            id,
+            slug,
+            name,
+            description,
+            category,
+            type,
+            url,
+            favorite: preferences[0]?.favorite ?? false,
+            lastOpenedAt: preferences[0]?.lastOpenedAt?.toISOString() ?? null,
+            maintenance:
+              maintenanceReason === null
+                ? null
+                : {
+                    reason: maintenanceReason,
+                    alternativeUrl: maintenanceAlternativeUrl,
+                  },
+          }),
+        ),
         200,
       );
     },

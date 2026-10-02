@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   parseAdminApps,
   parseApps,
+  parseDirectoryApps,
   parseAudit,
   parseMe,
   parsePasskeys,
@@ -96,12 +97,26 @@ test("accepts current admin app and audit shapes", () => {
     roles: ["member"],
     sortOrder: 0,
     directoryRoles: ["admin"],
+    maintenance: null,
     updatedAt: "2026-09-26T00:00:00.000Z",
   };
   expect(parseAdminApps([app])[0]?.enabled).toBe(false);
   expect(parseAdminApps([app])[0]?.roles).toEqual(["member"]);
   expect(parseAdminApps([app])[0]?.directoryRoles).toEqual(["admin"]);
   expect(() => parseAdminApps([{ ...app, directoryRoles: undefined }])).toThrow();
+  expect(parseAdminApps([app])[0]?.maintenance).toBeNull();
+  const notice = { reason: "儲存服務維護", alternativeUrl: "https://docs.example.org/" };
+  const entry = { ...app, favorite: false, lastOpenedAt: null, maintenance: notice };
+  expect(parseDirectoryApps([entry])[0]?.maintenance).toEqual(notice);
+  expect(parseAdminApps([entry])[0]?.maintenance).toEqual(notice);
+  for (const maintenance of [
+    undefined,
+    { ...notice, reason: " " },
+    { ...notice, alternativeUrl: "javascript:alert(1)" },
+    { reason: "維護" },
+  ]) {
+    expect(() => parseDirectoryApps([{ ...entry, maintenance }])).toThrow();
+  }
   const event = {
     id: "event-1",
     actorId: null,

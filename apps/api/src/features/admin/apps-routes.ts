@@ -50,6 +50,13 @@ const adminView = (record: AppRecord) => ({
   roles: record.roles.map((row) => row.role.key),
   directoryRoles: record.directoryRoles.map((row) => row.role.key),
   sortOrder: record.sortOrder,
+  maintenance:
+    record.maintenanceReason === null
+      ? null
+      : {
+          reason: record.maintenanceReason,
+          alternativeUrl: record.maintenanceAlternativeUrl,
+        },
   updatedAt: record.updatedAt.toISOString(),
 });
 
@@ -226,12 +233,18 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
-      const { roles, directoryRoles, ...fields } = c.req.valid("json");
+      const { roles, directoryRoles, maintenance, ...fields } = c.req.valid("json");
       if (fields.url !== undefined && !isAllowedAppUrl(fields.url))
+        return c.json({ error: "invalid_application_url" }, 400);
+      if (maintenance?.alternativeUrl && !isAllowedAppUrl(maintenance.alternativeUrl))
         return c.json({ error: "invalid_application_url" }, 400);
       const data = Object.fromEntries(
         Object.entries(fields).filter(([, value]) => value !== undefined),
       ) as Prisma.ApplicationUpdateInput;
+      if (maintenance !== undefined) {
+        data.maintenanceReason = maintenance?.reason ?? null;
+        data.maintenanceAlternativeUrl = maintenance?.alternativeUrl ?? null;
+      }
       const updated = await db.$transaction(async (tx) => {
         const existing = await tx.application.findUnique({ where: { id } });
         if (!existing) return null;

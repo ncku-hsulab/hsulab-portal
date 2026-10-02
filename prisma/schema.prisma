@@ -222,6 +222,9 @@ model Application {
   enabled     Boolean           @default(false)
   listed      Boolean           @default(true)
   sortOrder   Int               @default(0)
+  /// Null means no maintenance notice; this is independent of enabled/SSO access.
+  maintenanceReason String?     @db.VarChar(500)
+  maintenanceAlternativeUrl String? @db.VarChar(2048)
   roles       ApplicationRole[]
   directoryRoles ApplicationDirectoryRole[]
   gatewayCodes GatewayCode[]

@@ -2692,7 +2692,13 @@ export interface components {
             favorite: boolean;
             /** Format: date-time */
             lastOpenedAt: string | null;
+            maintenance: components["schemas"]["ApplicationMaintenance"];
         };
+        ApplicationMaintenance: {
+            reason: string;
+            /** Format: uri */
+            alternativeUrl: string | null;
+        } | null;
         Application: {
             /** Format: uuid */
             id: string;
@@ -2773,6 +2779,7 @@ export interface components {
             /** @description Directory visibility roles; do not grant SSO access. */
             directoryRoles: string[];
             sortOrder: number;
+            maintenance: components["schemas"]["ApplicationMaintenance"];
             /** Format: date-time */
             updatedAt: string;
         };
@@ -2786,6 +2793,12 @@ export interface components {
             directoryRoles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
             listed?: boolean;
             sortOrder?: number;
+            /** @description Maintenance notice only; null clears it. Does not change SSO access or enabled status. */
+            maintenance?: {
+                reason: string;
+                /** Format: uri */
+                alternativeUrl: string | null;
+            } | null;
         };
         ProxyRoutePlannerOptions: {
             suffixes: string[];

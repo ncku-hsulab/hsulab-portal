@@ -28,6 +28,7 @@ export type AppChanges = {
   directoryRoles?: AssignedRole[];
   listed?: boolean;
   sortOrder?: number;
+  maintenance?: AdminApp["maintenance"];
 };
 
 const typeLabel: Record<AdminApp["type"], string> = {
@@ -145,6 +146,15 @@ function ApplicationPanel({
   const hasOtherDirectoryRoles = app.directoryRoles.some((role) => !isAssignedRole(role));
   const [listed, setListed] = useState(app.listed);
   const [sortOrder, setSortOrder] = useState(String(app.sortOrder));
+  const [maintenanceEnabled, setMaintenanceEnabled] = useState(app.maintenance !== null);
+  const [maintenanceReason, setMaintenanceReason] = useState(app.maintenance?.reason ?? "");
+  const [alternativeUrl, setAlternativeUrl] = useState(app.maintenance?.alternativeUrl ?? "");
+  const maintenance = maintenanceEnabled
+    ? {
+        reason: maintenanceReason.trim(),
+        alternativeUrl: alternativeUrl.trim() || null,
+      }
+    : null;
 
   const changes: AppChanges = {
     ...(name.trim() !== app.name ? { name: name.trim() } : {}),
@@ -165,13 +175,18 @@ function ApplicationPanel({
     ...(Number(sortOrder) !== app.sortOrder && sortOrder !== ""
       ? { sortOrder: Number(sortOrder) }
       : {}),
+    ...((maintenance?.reason ?? null) !== (app.maintenance?.reason ?? null) ||
+    (maintenance?.alternativeUrl ?? null) !== (app.maintenance?.alternativeUrl ?? null)
+      ? { maintenance }
+      : {}),
   };
   const invalid =
     !name.trim() ||
     !category.trim() ||
     !url.trim() ||
     (!hasOtherDirectoryRoles && directoryRoles.length === 0) ||
-    (app.type !== "BOOKMARK" && !hasOtherRoles && roles.length === 0);
+    (app.type !== "BOOKMARK" && !hasOtherRoles && roles.length === 0) ||
+    (maintenanceEnabled && !maintenanceReason.trim());
   const changed = Object.keys(changes).length > 0;
 
   const back = (
@@ -214,12 +229,29 @@ function ApplicationPanel({
             </Row>
           )}
           <Row label="顯示於應用列表">{app.listed ? "是" : "否"}</Row>
+          <Row label="維護資訊">{app.maintenance ? "維護中" : "無"}</Row>
           <Row label="識別碼">
             <span className="font-mono text-[13px]">{app.slug}</span>
           </Row>
         </dl>
         {app.description && (
           <p className="px-1 text-sm leading-6 text-muted-foreground">{app.description}</p>
+        )}
+        {app.maintenance && (
+          <div className="grid gap-2 rounded-xl bg-warning-soft/50 p-4 text-sm">
+            <StatusBadge label="維護中" tone="warn" />
+            <p className="whitespace-pre-wrap break-words leading-6">{app.maintenance.reason}</p>
+            {app.maintenance.alternativeUrl && (
+              <a
+                href={app.maintenance.alternativeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit font-medium underline underline-offset-4"
+              >
+                替代入口（新分頁）
+              </a>
+            )}
+          </div>
         )}
         <p className="rounded-xl bg-muted px-4 py-3 text-[13px] leading-6 text-muted-foreground">
           {typeNote(app)}
@@ -345,6 +377,51 @@ function ApplicationPanel({
             onChange={(event) => setSortOrder(event.target.value)}
             className="w-32"
           />
+        </div>
+        <div className="grid gap-3">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-3.5 py-3">
+            <Label htmlFor="app-maintenance" className="font-normal">
+              顯示維護資訊
+            </Label>
+            <Switch
+              id="app-maintenance"
+              checked={maintenanceEnabled}
+              onCheckedChange={setMaintenanceEnabled}
+            />
+          </div>
+          <p className="text-xs leading-5 text-muted-foreground">
+            {app.type === "BOOKMARK"
+              ? "成員可看見原因與替代入口；外部網站仍管理自己的存取權。"
+              : "成員可看見原因與替代入口；要停止新的登入請使用「停用」。"}
+          </p>
+          {maintenanceEnabled && (
+            <>
+              <div className="grid gap-1.5">
+                <Label htmlFor="app-maintenance-reason">維護原因</Label>
+                <Textarea
+                  id="app-maintenance-reason"
+                  required
+                  maxLength={500}
+                  rows={3}
+                  value={maintenanceReason}
+                  onChange={(event) => setMaintenanceReason(event.target.value)}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="app-alternative-url">替代入口（選填）</Label>
+                <Input
+                  id="app-alternative-url"
+                  type="url"
+                  maxLength={2048}
+                  value={alternativeUrl}
+                  onChange={(event) => setAlternativeUrl(event.target.value)}
+                />
+                <p className="text-xs leading-5 text-muted-foreground">
+                  HTTPS；本機可用 HTTP。不可含帳密、查詢參數或片段。
+                </p>
+              </div>
+            </>
+          )}
         </div>
         <p className="text-xs leading-5 text-muted-foreground">
           識別碼、接入方式與 OIDC client 建立後不能更改；需要時請建立新的應用。

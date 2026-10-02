@@ -185,22 +185,37 @@ export function parseSessions(value: unknown): AccountSession[] {
   });
 }
 
+function appUrl(value: unknown): string {
+  const url = text(value);
+  try {
+    if (!["http:", "https:"].includes(new URL(url).protocol)) throw new TypeError("unsafe");
+  } catch {
+    throw new UserFacingError("應用網址不安全或格式不符。");
+  }
+  return url;
+}
+
+function parseMaintenance(value: unknown): DirectoryApp["maintenance"] {
+  if (value === null) return null;
+  const data = record(value);
+  const reason = text(data.reason);
+  if (!reason.trim() || reason.length > 500) throw bad();
+  return {
+    reason,
+    alternativeUrl: data.alternativeUrl === null ? null : appUrl(data.alternativeUrl),
+  };
+}
+
 export function parseApps(value: unknown): Application[] {
   return items(value, (item) => {
     const data = record(item);
-    const url = text(data.url);
-    try {
-      if (!["http:", "https:"].includes(new URL(url).protocol)) throw new TypeError("unsafe");
-    } catch {
-      throw new UserFacingError("應用網址不安全或格式不符。");
-    }
     return {
       id: text(data.id),
       slug: text(data.slug),
       name: text(data.name),
       description: text(data.description),
       category: text(data.category),
-      url,
+      url: appUrl(data.url),
       type: choice(data.type, ["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]),
     };
   });
@@ -211,7 +226,12 @@ export function parseDirectoryApps(value: unknown): DirectoryApp[] {
     const data = record((value as unknown[])[index]);
     const lastOpenedAt = data.lastOpenedAt === null ? null : text(data.lastOpenedAt);
     if (lastOpenedAt !== null && !Number.isFinite(Date.parse(lastOpenedAt))) throw bad();
-    return { ...app, favorite: flag(data.favorite), lastOpenedAt };
+    return {
+      ...app,
+      favorite: flag(data.favorite),
+      lastOpenedAt,
+      maintenance: parseMaintenance(data.maintenance),
+    };
   });
 }
 
@@ -236,6 +256,7 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       roles: strings(data.roles),
       directoryRoles: strings(data.directoryRoles),
       sortOrder: data.sortOrder,
+      maintenance: parseMaintenance(data.maintenance),
       updatedAt: text(data.updatedAt),
     };
   });

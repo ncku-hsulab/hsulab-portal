@@ -193,6 +193,64 @@ try {
   }
   assert.equal((await directAccess(0)).status, 303);
   assert.equal((await directAccess(1)).status, 403);
+  const notice = { reason: "儲存服務維護", alternativeUrl: "https://docs.example/" };
+  assert.equal((await adminRequest(null, { maintenance: notice })).status, 401);
+  assert.equal((await adminRequest(0, { maintenance: notice })).status, 403);
+  assert.equal(
+    (await adminRequest(2, { maintenance: notice }, "https://evil.example")).status,
+    403,
+  );
+  for (const maintenance of [
+    { ...notice, reason: " " },
+    { ...notice, reason: "x".repeat(501) },
+    { ...notice, alternativeUrl: "javascript:alert(1)" },
+    { ...notice, alternativeUrl: "https://user:password@docs.example/" },
+    { ...notice, alternativeUrl: "http://docs.example/" },
+    { ...notice, alternativeUrl: "https://docs.example/?token=private" },
+    { ...notice, alternativeUrl: "https://docs.example/#fragment" },
+    { ...notice, enabled: false },
+  ]) {
+    assert.equal((await adminRequest(2, { maintenance })).status, 400);
+  }
+  const maintained = await adminRequest(2, {
+    maintenance: { ...notice, reason: ` ${notice.reason} ` },
+  });
+  assert.equal(maintained.status, 200);
+  assert.deepEqual(((await maintained.json()) as { maintenance: object }).maintenance, notice);
+  assert.equal((await directAccess(0)).status, 303);
+  const directory = (await (await request(0)).json()) as {
+    id: string;
+    maintenance: object | null;
+  }[];
+  assert.deepEqual(directory.find((app) => app.id === applications[3])?.maintenance, notice);
+  assert.equal((await adminRequest(2, { name: `${prefix}-renamed` })).status, 200);
+  const persisted = await db.application.findUniqueOrThrow({ where: { id: applications[3]! } });
+  assert.equal(persisted.maintenanceReason, notice.reason);
+  assert.equal(persisted.maintenanceAlternativeUrl, notice.alternativeUrl);
+  assert.equal(persisted.enabled, true);
+  assert.equal((await adminRequest(2, { maintenance: null })).status, 200);
+  const cleared = await db.application.findUniqueOrThrow({ where: { id: applications[3]! } });
+  assert.equal(cleared.maintenanceReason, null);
+  assert.equal(cleared.maintenanceAlternativeUrl, null);
+  await assert.rejects(
+    db.application.update({
+      where: { id: applications[3]! },
+      data: { maintenanceReason: " " },
+    }),
+  );
+  assert.ok(
+    await db.auditEvent.findFirst({
+      where: {
+        actorId: users[2]!,
+        targetId: applications[3]!,
+        action: "application.update",
+        detail: {
+          path: ["fields"],
+          array_contains: ["maintenanceReason", "maintenanceAlternativeUrl"],
+        },
+      },
+    }),
+  );
   const hidden = await adminRequest(2, { directoryRoles: ["admin"] });
   assert.equal(hidden.status, 200);
   const hiddenDto = (await hidden.json()) as { roles: string[]; directoryRoles: string[] };
@@ -261,7 +319,7 @@ try {
   assert.equal((await request(0, favorite, { favorite: false })).status, 404);
   assert.equal((await request(0, opened)).status, 404);
   console.log(
-    "Directory: private preferences, independent visibility/access roles, origin/input guards, direct access and revocation passed.",
+    "Directory: private preferences, independent visibility/access, validated maintenance notices, direct access and revocation passed.",
   );
 } finally {
   await db.auditEvent.deleteMany({ where: { actorId: { in: users } } });

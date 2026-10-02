@@ -51,7 +51,7 @@ export function AppsPage() {
 
   function cards(items: DirectoryApp[]) {
     return (
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((app, index) => (
           <CardItem key={app.id} index={index}>
             <AppCard
