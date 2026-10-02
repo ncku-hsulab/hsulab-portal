@@ -11,15 +11,18 @@ fi
 git fetch origin main --tags
 git merge-base --is-ancestor HEAD origin/main || { echo "Push this commit to origin/main first." >&2; exit 1; }
 ! git rev-parse --verify "refs/tags/$version" >/dev/null 2>&1 || { echo "Version already exists." >&2; exit 1; }
-mise exec -- bun install --frozen-lockfile
-mise exec -- bun run check
-mise exec -- bun run build
-[[ -z $(git status --porcelain) ]] || { echo "Checks changed tracked files; commit them first." >&2; exit 1; }
+commit=$(git rev-parse HEAD)
+# Reuse the latest main push CI for this exact commit; Actions builds release artifacts.
+verified=$(gh run list --repo ncku-hsulab/hsulab-protal --workflow ci.yml --branch main --event push \
+  --commit "$commit" --limit 1 --json headSha,status,conclusion \
+  --jq '.[] | select(.status == "completed" and .conclusion == "success") | .headSha')
+[[ "$verified" == "$commit" ]] || { echo "The latest main push CI for $commit must pass before releasing." >&2; exit 1; }
+[[ -z $(git status --porcelain) && $(git rev-parse HEAD) == "$commit" ]] || { echo "The checkout changed while checking CI; retry the release." >&2; exit 1; }
 if [[ ${2:-} == "--dry-run" ]]; then
-  echo "Ready to publish $version at $(git rev-parse HEAD)"
+  echo "Ready to publish $version at $commit (GitHub CI passed)"
   exit 0
 fi
-git tag -a "$version" -m "Release $version"
+git tag -a "$version" "$commit" -m "Release $version"
 git push origin "refs/tags/$version"
 # If publication is interrupted, retry only: gh release create <version> --verify-tag --generate-notes
 gh release create "$version" --repo ncku-hsulab/hsulab-protal --verify-tag --generate-notes

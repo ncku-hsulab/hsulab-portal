@@ -24,7 +24,7 @@ Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell �
 
 | 項目 | 證據與狀態 |
 | --- | --- |
-| 應用收藏／最近使用與角色分離 | 已實作個人 ApplicationPreference、DirectoryApplication 契約、收藏與最近六個入口；ApplicationDirectoryRole 獨立控制可見範圍，原 ApplicationRole 仍控制 OIDC／SAML／gateway 登入。管理表單分組設定，書籤只呈現可見角色；已生成 API 契約。兩個 migrations 已套用本機與專用測試 DB，核對本機原有三筆登入／可見規則完整保留。一次合成 PostgreSQL/API 檢查通過個人隔離、同源／輸入拒絕、可見但未授權拒絕、隱藏仍可直達、登入角色撤銷及舊建立 API 初始相容；受影響契約 9 個檢查、API／dashboard 型別及 scoped lint 通過。桌面／手機以合成 UI 核對獨立提交與鍵盤操作；手機表單無水平溢出，未建立管理 session。NAS 尚未套 migration；負責人及圖示仍待完成，Phase 5 不標成全部完成 |
+| 應用收藏／最近使用與角色分離 | 已實作個人 ApplicationPreference、DirectoryApplication 契約、收藏與最近六個入口；ApplicationDirectoryRole 獨立控制可見範圍，原 ApplicationRole 仍控制 OIDC／SAML／gateway 登入。管理表單分組設定，書籤只呈現可見角色；已生成 API 契約。兩個 migrations 已套用本機與專用測試 DB，核對本機原有三筆登入／可見規則完整保留。一次合成 PostgreSQL/API 檢查通過個人隔離、同源／輸入拒絕、可見但未授權拒絕、隱藏仍可直達、登入角色撤銷及舊建立 API 初始相容；受影響契約 9 個檢查、API／dashboard 型別及 scoped lint 通過。桌面／手機以合成 UI 核對獨立提交與鍵盤操作；手機表單無水平溢出，未建立管理 session。NAS 尚未套 migration；負責人仍待確認；圖示實作見下列專項，Phase 5 不標成全部完成 |
 | 應用維護通知 | 管理編輯與成員目錄已接通原因／替代入口，nullable maintenance 契約已生成；通知不改變啟用或 SSO 存取。migration 已套用本機與專用測試 DB，既有應用皆無通知。受影響契約 9 個檢查、API／dashboard 型別與 scoped lint 通過；一次隔離 DB/API 檢查涵蓋保存、清除、不相關編輯保留、同源／非管理員拒絕、網址與 DB 約束。桌面／390×844 手機以合成資料核對，鍵盤收藏／替代入口及表單清除可用，無水平溢出。NAS 尚未套 migration；此項不代表整個入口或正式部署完成 |
 | 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin` 與 `website:admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
 | 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，網站示範 Member 已隱藏，保留稽核與歷史資料 |
@@ -49,13 +49,14 @@ Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell �
 | 本機 Traefik／來源 IP | `deploy/nas/check-proxy.mjs` 使用正式 Traefik flags／路由與目前兩邊 IP 處理程式，搭配探針後端；實際 Traefik 3.7.13 驗證五組路由、訪客 IPv4/IPv6、偽造 Tunnel peer 403、非法／缺少 CF header 不採信偽造 XFF、應用直連不採信偽造 IP、edge 無法直連 origin、未知 host 404、服務 502／重啟恢復及 Cookie／Authorization 不入 access log。2026-10-02 通過且清理無錯誤；Cloudflare 真實 Tunnel、NAS、防火牆及實際 SSO／ForwardAuth 仍待驗收 |
 | NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建並檢查；本機及 NAS 私密 staging 保留四個 600 env，已安裝至正式目錄；應用尚未部署，OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
-| NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）的兩個 ingress 指向 Traefik，最後 catch-all 404；token 已以 600 安裝。cloudflared 已啟動，Cloudflare API 回報 healthy／4 connections；應用 origin／真實訪客 IP 仍待驗收，正式 DNS 尚未切換 |
-| NAS runners | 兩個 repository-scoped runner（hsulab-web-nas-46、hsulab-protal-nas-46）已在 GitHub 回報 online，labels 為 self-hosted／Linux／X64／hsulab-nas-deploy。縮小的 amd64 runner 映像已驗證 archive SHA-256 與實際 config digest；使用持久 state、CPU shares 512、768 MiB memory limit。正式應用發佈與部署 job 仍未驗收，NAS_DEPLOY_ENABLED 保持 false |
+| NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）的兩個 ingress 指向 Traefik，最後 catch-all 404；token 已以 600 安裝。初次啟動時 Cloudflare API 回報 healthy／4 connections；本輪唯讀 Docker 盤點確認 cloudflared 已停止；應用 origin／真實訪客 IP 仍待驗收，正式 DNS 尚未切換 |
+| NAS runners | 兩個 repository-scoped runner（hsulab-web-nas-46、hsulab-protal-nas-46）初次註冊時在 GitHub 回報 online；本輪唯讀盤點確認容器已停止，labels 為 self-hosted／Linux／X64／hsulab-nas-deploy。縮小的 amd64 runner 映像已驗證 archive SHA-256 與實際 config digest；使用持久 state、CPU shares 512、768 MiB memory limit。正式應用發佈與部署 job 仍未驗收，NAS_DEPLOY_ENABLED 保持 false |
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
 | 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |
 | Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已 Verified；寄往張宏宇成大信箱的測試信已獲 Cloudflare 202 接受，收件匣與原始信頭尚未確認 |
 | Worker CI 憑證 | GitHub cloudflare-mail environment 已建立並限制 v* tags；secret 尚無、MAIL_WORKER_DEPLOY_ENABLED 明確為 false。Cloudflare connector 的 account token 查詢回 9109，無法代建；需由管理者配置只限 hsulab-mail 的 Editor token，操作見 DEPLOYMENT.md |
 | 郵件實作 | Portal 已接 Worker；transport 回傳 provider message ID、區分明確拒絕／429／接受結果不明並解析 Retry-After；原 NAS Postfix 草稿已移除；durable outbox、網站通知 worker 與狀態介面仍待完成 |
+| 發佈指令 | 兩 repo 的 release.sh 改核對同一 commit 最新 main push CI 已完成且成功，不重跑本機安裝／全套檢查／build；tag 明確指向被驗證 SHA。一次 CLI 檢查涵蓋 CI 缺少／錯誤 SHA／查詢失敗／dirty checkout 拒絕、dry-run 不發布及正常發布路徑，全部使用假 git／gh，不產生真正 tag／release。GitHub release Actions 仍負責驗證與正式打包，NAS 與 Worker gates 不變 |
 
 ## 實作與驗收順序
 
