@@ -44,6 +44,13 @@ try {
       readFileSync(join(root, "deployed"), "utf8").includes(`${root}/config/${project}.yaml`),
     );
     assert.ok(!existsSync(readFileSync(join(root, "docker-config"), "utf8")));
+    const jwt = run(
+      project,
+      fields.map((value, i) =>
+        i === 4 ? `ghs_753951.${"a_-".repeat(600)}.synthetic-signature` : value,
+      ),
+    );
+    assert.equal(jwt.status, 0, jwt.stderr);
     for (const [index, invalid] of [
       [0, "v1.2.3;id"],
       [1, "ghcr.io/other/app:latest"],

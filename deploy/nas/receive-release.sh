@@ -15,7 +15,7 @@ fi
 IFS= read -r -n 200 image
 IFS= read -r -n 200 dashboard
 IFS= read -r -n 100 actor
-IFS= read -r -n 1024 token
+IFS= read -r -n 8192 token
 if IFS= read -r -n 1 extra || [[ -n "$extra" ]]; then exit 2; fi
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 [[ "$image" =~ ^ghcr.io/ncku-hsulab/$project@sha256:[a-f0-9]{64}$ ]] || exit 2
@@ -24,7 +24,9 @@ if [[ "$project" == hsulab-protal ]]; then
 else
   [[ -z "$dashboard" ]] || exit 2
 fi
-[[ "$actor" =~ ^[a-zA-Z0-9-]{1,39}$ && "$token" =~ ^[a-zA-Z0-9_]+$ && ${#token} -lt 1024 ]] || exit 2
+# GitHub installation tokens can contain a JWT (dots and base64url hyphens).
+# Treat them as opaque bounded input passed only to docker login on stdin.
+[[ "$actor" =~ ^[a-zA-Z0-9-]{1,39}$ && "$token" =~ ^[a-zA-Z0-9_.-]+$ && ${#token} -lt 8192 ]] || exit 2
 export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d)
 trap 'rm -rf "$DOCKER_CONFIG"' EXIT
