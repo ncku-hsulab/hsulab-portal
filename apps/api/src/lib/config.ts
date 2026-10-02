@@ -6,6 +6,15 @@ const envSchema = z.object({
   OTP_SECRET: z.string().min(32),
   SMTP_URL: z.string().url().optional(),
   MAIL_FROM: z.email().optional(),
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().min(1).default("us-east-1"),
+  S3_BUCKET: z.string().min(3).max(63).optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  S3_FORCE_PATH_STYLE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   MAIL_WORKER_URL: z.string().url().optional(),
   MAIL_WORKER_TOKEN: z
     .string()
@@ -50,6 +59,20 @@ export type Config = z.infer<typeof envSchema>;
 
 export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema.parse(source);
+  const s3 = [config.S3_BUCKET, config.S3_ACCESS_KEY_ID, config.S3_SECRET_ACCESS_KEY];
+  if (s3.some(Boolean) && !s3.every(Boolean))
+    throw new Error("Configure all S3 bucket credentials");
+  if (config.S3_ENDPOINT) {
+    const url = new URL(config.S3_ENDPOINT);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      throw new Error("Invalid S3 endpoint");
+  }
   if (Boolean(config.MAIL_WORKER_URL) !== Boolean(config.MAIL_WORKER_TOKEN))
     throw new Error("MAIL_WORKER_URL and MAIL_WORKER_TOKEN must be configured together");
   if (config.MAIL_WORKER_URL) {

@@ -9,12 +9,7 @@ import {
 import { sessionCookieName } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-
-const visibleTo = (roles: string[]) => ({
-  enabled: true,
-  listed: true,
-  directoryRoles: { some: { role: { key: { in: roles } } } },
-});
+import { visibleTo } from "./access.ts";
 
 /** Entries visible to the signed-in person; SSO checks its own access rules. */
 export function registerDirectoryRoutes({ app, db, config, authenticate }: RouteContext): void {
@@ -45,6 +40,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
             preferences,
             maintenanceReason,
             maintenanceAlternativeUrl,
+            iconId,
           }) => ({
             id,
             slug,
@@ -55,6 +51,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
             url,
             favorite: preferences[0]?.favorite ?? false,
             lastOpenedAt: preferences[0]?.lastOpenedAt?.toISOString() ?? null,
+            iconId,
             maintenance:
               maintenanceReason === null
                 ? null

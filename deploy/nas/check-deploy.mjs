@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  existsSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -8,7 +16,9 @@ import { spawnSync } from "node:child_process";
 for (const failure of ["none", "backup", "migration", "healthcheck"]) {
   const root = mkdtempSync(join(tmpdir(), "hsulab-deploy-check-"));
   try {
-    for (const dir of ["secrets", "config", "state", "fake-bin"]) mkdirSync(join(root, dir));
+    for (const dir of ["secrets", "config", "state", "fake-bin", "persistent/hsulab-protal/s3"])
+      mkdirSync(join(root, dir), { recursive: true });
+    writeFileSync(join(root, "persistent/hsulab-protal/s3/icon.webp"), "synthetic-icon");
     writeFileSync(join(root, "settings.env"), `HSULAB_ROOT=${root}\nTRAEFIK_APP_IP=172.29.46.2\n`);
     writeFileSync(join(root, "secrets/infra.env"), "# No real credentials\n");
     writeFileSync(join(root, "config/compose.yaml"), "services: {}\n");
@@ -62,6 +72,13 @@ exit 0
       );
       assert.ok(existsSync(join(root, "releases/hsulab-protal/v0.1.0/deployed-at")));
       assert.ok(commands.indexOf("pg_dump") < commands.indexOf("bun run db:deploy"));
+      assert.ok(commands.indexOf("stop portal-rustfs") < commands.indexOf("start portal-rustfs"));
+      assert.ok(
+        commands.indexOf("run --rm portal-s3-init") < commands.indexOf("bun run db:deploy"),
+      );
+      const [backupName] = readdirSync(join(root, "backups/hsulab-protal"));
+      assert.ok(backupName);
+      assert.ok(readFileSync(join(root, "backups/hsulab-protal", backupName, "s3.tar")).length > 0);
       assert.ok(commands.indexOf("bun run db:deploy") < commands.indexOf("up -d --wait"));
     } else {
       assert.notEqual(result.status, 0);

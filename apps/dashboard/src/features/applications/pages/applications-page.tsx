@@ -8,12 +8,15 @@ import {
   enableApplication,
   getAdminApps,
   updateApplication,
+  uploadApplicationIcon,
+  removeApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
 import type { AdminApp } from "@/api/contract";
 import { CardItem, FilterTabs } from "@/components/filter-tabs";
 import { DataState, EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
+import { ApplicationIcon } from "@/components/application-icon";
 import { Button } from "@/components/ui/button";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -158,12 +161,7 @@ export function ApplicationsPage() {
                     onClick={() => setOpenId(app.id)}
                     className="group flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
                   >
-                    <span
-                      aria-hidden
-                      className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent font-semibold text-accent-foreground"
-                    >
-                      {app.name.slice(0, 1)}
-                    </span>
+                    <ApplicationIcon app={app} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{app.name}</span>
                       <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
@@ -204,6 +202,22 @@ export function ApplicationsPage() {
         }
         onDisable={(app) =>
           run(() => disableApplication(app.id), `已停用「${app.name}」。`, "暫時無法停用。")
+        }
+        onIconUpload={(app, file) =>
+          run(
+            () => uploadApplicationIcon(app.id, file, app.iconId),
+            "圖示已儲存。",
+            "圖示上傳失敗。",
+          )
+        }
+        onIconRemove={(app) =>
+          app.iconId
+            ? run(
+                () => removeApplicationIcon(app.id, app.iconId!),
+                "圖示已移除。",
+                "暫時無法移除圖示。",
+              )
+            : Promise.resolve(false)
         }
       />
       <CreateApplicationDialog

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { isAssignedRole } from "@/api/contract";
 import type { AdminApp, AssignedRole } from "@/api/contract";
 import { StatusBadge } from "@/components/status-badge";
+import { ApplicationIcon } from "@/components/application-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { ApplicationRolePicker } from "./application-role-picker";
+import { ApplicationIconEditor, type IconActions } from "./application-icon-editor";
 
 export type AppChanges = {
   name?: string;
@@ -67,6 +69,8 @@ export function ApplicationSheet({
   onSave,
   onEnable,
   onDisable,
+  onIconUpload,
+  onIconRemove,
 }: {
   app: AdminApp | null;
   categories: string[];
@@ -75,7 +79,7 @@ export function ApplicationSheet({
   onSave: (app: AdminApp, changes: AppChanges) => Promise<boolean>;
   onEnable: (app: AdminApp) => Promise<boolean>;
   onDisable: (app: AdminApp) => Promise<boolean>;
-}) {
+} & IconActions) {
   const desktop = useMediaQuery("(min-width: 640px)");
   return (
     <Sheet open={app !== null} onOpenChange={(open) => !open && !busy && onClose()}>
@@ -96,6 +100,8 @@ export function ApplicationSheet({
             onSave={onSave}
             onEnable={onEnable}
             onDisable={onDisable}
+            onIconUpload={onIconUpload}
+            onIconRemove={onIconRemove}
           />
         )}
       </SheetContent>
@@ -119,6 +125,8 @@ function ApplicationPanel({
   onSave,
   onEnable,
   onDisable,
+  onIconUpload,
+  onIconRemove,
 }: {
   app: AdminApp;
   categories: string[];
@@ -126,7 +134,7 @@ function ApplicationPanel({
   onSave: (app: AdminApp, changes: AppChanges) => Promise<boolean>;
   onEnable: (app: AdminApp) => Promise<boolean>;
   onDisable: (app: AdminApp) => Promise<boolean>;
-}) {
+} & IconActions) {
   const reduced = useReducedMotion();
   const [view, setView] = useState<View>("detail");
   const [direction, setDirection] = useState(1);
@@ -234,6 +242,12 @@ function ApplicationPanel({
             <span className="font-mono text-[13px]">{app.slug}</span>
           </Row>
         </dl>
+        <ApplicationIconEditor
+          app={app}
+          busy={busy}
+          onIconUpload={onIconUpload}
+          onIconRemove={onIconRemove}
+        />
         {app.description && (
           <p className="px-1 text-sm leading-6 text-muted-foreground">{app.description}</p>
         )}
@@ -474,12 +488,7 @@ function ApplicationPanel({
       <SheetHeader className="border-b border-border pb-4">
         {/* Room on the right for the sheet's close button. */}
         <div className="flex items-center gap-3 pr-8">
-          <span
-            aria-hidden
-            className="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent text-base font-semibold text-accent-foreground"
-          >
-            {app.name.slice(0, 1)}
-          </span>
+          <ApplicationIcon app={app} />
           <div className="min-w-0 flex-1">
             <SheetTitle className="truncate">{app.name}</SheetTitle>
             <SheetDescription className="truncate">{app.category}</SheetDescription>

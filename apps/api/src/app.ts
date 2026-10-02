@@ -9,6 +9,8 @@ import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
 import { registerAdminSecurityRoutes } from "./features/admin/security-routes.ts";
 import { registerAdminUserRoutes } from "./features/admin/users-routes.ts";
+import { registerIconRoutes } from "./features/application-icons/routes.ts";
+import { maxIconBytes, type IconStorage } from "./features/application-icons/storage.ts";
 import {
   configuredProviders,
   type OAuthProvider,
@@ -33,19 +35,35 @@ type Dependencies = {
   mailer: Mailer;
   /** GitHub / Discord clients; tests pass fakes, otherwise built from the config. */
   oauthProviders?: Map<ProviderKey, OAuthProvider>;
+  iconStorage?: IconStorage | null;
 };
 
 /**
  * The portal API: shared middleware (security headers, body limit, same-origin writes,
  * no caching), then each feature registers its routes.
  */
-export function createApp({ db, config, mailer, oauthProviders }: Dependencies): OpenAPIHono {
+export function createApp({
+  db,
+  config,
+  mailer,
+  oauthProviders,
+  iconStorage,
+}: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono();
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
   app.use("*", secureHeaders());
-  app.use(
-    "/api/v1/*",
-    bodyLimit({ maxSize: 16_384, onError: (c) => c.json({ error: "body_too_large" }, 413) }),
+  const normalLimit = bodyLimit({
+    maxSize: 16_384,
+    onError: (c) => c.json({ error: "body_too_large" }, 413),
+  });
+  const iconLimit = bodyLimit({
+    maxSize: maxIconBytes,
+    onError: (c) => c.json({ error: "icon_too_large" }, 413),
+  });
+  app.use("/api/v1/*", (c, next) =>
+    (c.req.method === "POST" && /^\/api\/v1\/admin\/apps\/[^/]+\/icon$/.test(c.req.path)
+      ? iconLimit
+      : normalLimit)(c, next),
   );
   app.use("/api/v1/*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
@@ -88,6 +106,7 @@ export function createApp({ db, config, mailer, oauthProviders }: Dependencies):
   registerAdminSecurityRoutes(context);
   registerAdminAuditRoutes(context);
   registerAdminAppRoutes(context);
+  registerIconRoutes(context, iconStorage);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);
   app.doc("/api/openapi.json", {
     openapi: "3.1.0",

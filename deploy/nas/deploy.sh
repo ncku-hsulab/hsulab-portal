@@ -38,11 +38,15 @@ if [[ "$project" == hsulab-web ]]; then
   database_name=hsulab_web
   app_service=app
   migrate=db:migrate
+  s3_service=rustfs
+  s3_init=s3-init
 else
   database_service=portal-postgres
   database_name=hsulab_protal
   app_service=api
   migrate=db:deploy
+  s3_service=portal-rustfs
+  s3_init=portal-s3-init
 fi
 "${infra[@]}" exec -T "$database_service" pg_isready -U "$database_name" -d "$database_name"
 "${app[@]}" stop
@@ -50,7 +54,7 @@ phase=backup
 s3_stopped=false
 on_exit() {
   status=$?
-  if $s3_stopped; then "${infra[@]}" start rustfs || true; fi
+  if $s3_stopped; then "${infra[@]}" start "$s3_service" || true; fi
   if (( status != 0 )); then
     echo "Deployment failed during $phase; previous successful state is unchanged." >&2
     # Before migration, restarting the existing containers is safe. After migration, require review.
@@ -67,15 +71,13 @@ mkdir "$backup"
 test -s "$backup/database.dump.partial"
 mv "$backup/database.dump.partial" "$backup/database.dump"
 "${infra[@]}" exec -T "$database_service" pg_restore --list < "$backup/database.dump" > "$backup/database.contents"
-if [[ "$project" == hsulab-web ]]; then
-  "${infra[@]}" stop rustfs
-  s3_stopped=true
-  tar -C "$root/persistent/hsulab-web" -cf "$backup/s3.tar.partial" s3
-  mv "$backup/s3.tar.partial" "$backup/s3.tar"
-  "${infra[@]}" start rustfs
-  s3_stopped=false
-  "${infra[@]}" run --rm s3-init </dev/null
-fi
+"${infra[@]}" stop "$s3_service"
+s3_stopped=true
+tar -C "$root/persistent/$project" -cf "$backup/s3.tar.partial" s3
+mv "$backup/s3.tar.partial" "$backup/s3.tar"
+"${infra[@]}" start "$s3_service"
+s3_stopped=false
+"${infra[@]}" run --rm "$s3_init" </dev/null
 phase=migration
 "${app[@]}" run --rm --no-deps "$app_service" bun run "$migrate" </dev/null
 phase=healthcheck

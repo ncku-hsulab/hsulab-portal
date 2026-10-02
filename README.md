@@ -45,7 +45,9 @@ API 的 `apps/api/openapi.json` 與 Dashboard 的 `src/api/schema.gen.ts` 是從
 
 ## 已接通與尚未完成
 
-應用目錄已分開 `directoryRoles`（入口可見）與 `roles`（SSO 允許登入）。管理員建立／編輯可分別設定；書籤只管理顯示，不保護目的網址。`listed=false` 或修改可見角色不會撤銷既有登入資格，OIDC／SAML／gateway 仍獨立檢查存取角色與帳號狀態。`20261002123000_application_directory_roles` 遷移將原有角色複製為可見規則，保留原登入規則；舊版建立 API 未提供 `directoryRoles` 時初始沿用 `roles`，後續更新兩者互不覆蓋。直接建立資料列的主機程式須明確配置兩組規則，不以缺少可見規則自動放行。收藏與最近使用依每個使用者保存，讀写均檢查當下目錄可見範圍。`directory-preferences.integration.ts` 的專用測試資料庫檢查已加入 CI，覆蓋角色分離、隱藏後仍可直達、可見但未授權拒絕、同源／輸入拒絕及個人狀態隔離。負責人與 S3 圖示仍未完成。
+應用目錄已分開 `directoryRoles`（入口可見）與 `roles`（SSO 允許登入）。管理員建立／編輯可分別設定；書籤只管理顯示，不保護目的網址。`listed=false` 或修改可見角色不會撤銷既有登入資格，OIDC／SAML／gateway 仍獨立檢查存取角色與帳號狀態。`20261002123000_application_directory_roles` 遷移將原有角色複製為可見規則，保留原登入規則；舊版建立 API 未提供 `directoryRoles` 時初始沿用 `roles`，後續更新兩者互不覆蓋。直接建立資料列的主機程式須明確配置兩組規則，不以缺少可見規則自動放行。收藏與最近使用依每個使用者保存，讀写均檢查當下目錄可見範圍。`directory-preferences.integration.ts` 的專用測試資料庫檢查已加入 CI，覆蓋角色分離、隱藏後仍可直達、可見但未授權拒絕、同源／輸入拒絕及個人狀態隔離。負責人方案仍待確認；私有 S3 圖示的本機實作已接通，NAS 安裝仍待完成。
+
+應用詳情可上傳／替換／確認移除圖示。靜態 PNG／JPEG／WebP 限制 2 MiB／1600 萬像素，伺服器重編碼為 128×128 WebP 並移除中繼資料；拒絕 SVG／動畫。讀取端每次重查 session 與應用可見角色，沒有公開 S3 URL；管理員可預覽未啟用／隱藏應用。API 上傳使用原始 application/octet-stream 與 If-Match（目前 iconId 或 none），並發替換回 409，失敗保留舊圖示。每人 5／全站 20 次每分鐘以 DB 鎖協調，單一 API process 一次解碼一張。物件先記錄再上傳，未發布的物件 24 小時過期；替換／移除的舊物件立即排入清理，API 每分鐘最多處理 20 筆，以 5 分鐘租約重試，重啟不遺失記錄。`20261002150000_application_icons` 已套用本機／專用測試 DB；`application-icons.integration.ts` 在本機／CI 私有 RustFS 以獨立隨機 bucket 驗證上述行為及匿名 403，結束清除合成資料。NAS 設定與備份見 DEPLOYMENT.md。
 
 管理員可編輯維護通知，成員在可見應用看到原因與可選替代入口。通知不改變 SSO 授權；停止新登入仍使用獨立的「停用」。`PATCH /api/v1/admin/apps/{id}` 的 `maintenance` 省略時保留、`null` 時清除，物件包含 1–500 字原因與可為 null 的替代 URL。網址沿用應用的 HTTPS／本機 HTTP 限制，拒絕帳密、query 與 fragment。`20261002133000_application_maintenance` 已套用本機及專用測試 DB，NAS 尚未套用；前後端契約均已生成。既有整合檢查涵蓋通知保存／清除、非管理員／跨來源拒絕、不安全網址、其他編輯不覆蓋通知及 DB 約束。
 
@@ -65,7 +67,7 @@ OIDC 與 API 共用實際 socket peer 白名單。`TRUST_PROXY=true` 仍須符�
 
 Email code 的資料庫交易檢查可用 `mise exec -- node apps/api/test/email-flow.integration.ts` 重跑；須先在本機 `127.0.0.1:55432` 建立 `portal_email_flow_test` database 並套用 migrations。測試會建立並清除專用帳號，驗證 session 寫入失敗回滾、成功後不能重放、並發冷卻及寄信失敗仍計入每日上限。明確拒絕／429 會使該碼失效，接受結果不明保留原本 10 分鐘期限；稽核區分 unknown／failure，且新碼消耗後不能退回舊碼。此檢查已納入 CI；完整 durable outbox／重試仍待完成。
 
-驗證器（TOTP）與復原碼：在「帳號安全 → 驗證器與復原碼」設定。啟用後，電子郵件與 GitHub／Discord 登入需再輸入驗證器代碼或一組復原碼；Passkey 登入不需要（已含裝置與使用者驗證）。第二步 5 分鐘內有效、最多 5 次嘗試；每個 30 秒代碼只能用一次；10 組復原碼以伺服器密鑰做 HMAC 後保存、各用一次。TOTP 種子以 `MFA_ENCRYPTION_KEY`（32 bytes，base64）AES-GCM 加密；未設定時無法啟用驗證器。管理員可在帳號面板重設某人的驗證器（需填原因），會移除驗證器與復原碼、登出其所有裝置、寄通知信並記入稽核。登入紀錄保存瀏覽器／系統（User-Agent）與 IP；`TRUST_PROXY=true` 且 socket peer 在 `TRUSTED_PROXY_IPS` 白名單時，優先取合法 `CF-Connecting-IP`；本機代理可用 `X-Forwarded-For` 最後一跳，IP 的保存期限尚待決定。流程檢查：`node --env-file=.env.local apps/api/test/mfa-flow.integration.ts`。
+驗證器（TOTP）與復原碼：在「帳號安全 → 驗證器與復原碼」設定。啟用後，電子郵件與 GitHub／Discord 登入需再輸入驗證器代碼或一組復原碼；Passkey 登入不需要（已含裝置與使用者驗證）。第二步 5 分鐘內有效、最多 5 次嘗試；每個 30 秒代碼只能用一次；10 組復原碼以伺服器密鑰做 HMAC 後保存、各用一次。TOTP 種子以 `MFA_ENCRYPTION_KEY`（32 bytes，base64）AES-GCM 加密；未設定時無法啟用驗證器。管理員可在帳號面板重設某人的驗證器（需填原因），會移除驗證器與復原碼、登出其所有裝置並記入稽核；只有已驗證地址才寄通知信，未驗證地址不寄。登入紀錄保存瀏覽器／系統（User-Agent）與 IP；`TRUST_PROXY=true` 且 socket peer 在 `TRUSTED_PROXY_IPS` 白名單時，優先取合法 `CF-Connecting-IP`；本機代理可用 `X-Forwarded-For` 最後一跳，IP 的保存期限尚待決定。流程檢查：`node --env-file=.env.local apps/api/test/mfa-flow.integration.ts`。
 
 GitHub／Discord：在「安全」頁連結後可用來登入；只以供應商的穩定 ID 對應，不依 email 合併，未連結的帳號不能登入也不會自動建立帳號。連結與解除綁定需近期登入（5 分鐘內）；OAuth 回跳完成綁定時再次核對，state 單次使用、10 分鐘到期、以 PKCE 與瀏覽器 cookie 綁定。啟用方式：在 GitHub（OAuth App）與 Discord（Developer Portal → OAuth2）各自建立應用，回呼網址設為 `http://localhost:5174/api/v1/auth/oauth/github/callback` 與 `…/discord/callback`（正式環境換成入口網域），再把 `GITHUB_CLIENT_ID`／`GITHUB_CLIENT_SECRET`、`DISCORD_CLIENT_ID`／`DISCORD_CLIENT_SECRET` 寫入 `.env.local` 並重啟 `dev:api`；未設定的供應商不顯示登入按鈕。GitHub 不要求任何 scope（只讀公開資料），Discord 只要求 `identify`。流程檢查：`node --env-file=.env.local apps/api/test/oauth-flow.integration.ts`（同一隔離測試資料庫，以假供應商驗證連結、登入、重放、偽造 state、重複連結、停用帳號與解除連結；不取代對真實 GitHub／Discord 的驗收）。
 
@@ -79,7 +81,7 @@ SAML 登入要求的消耗與成功稽核也使用同一筆交易。`node --env-
 
 MFA 的因素消耗、challenge、session 與成功稽核使用同一筆交易；session 寫入失敗不會白白消耗 TOTP 或復原碼，同一 challenge 的併發請求只建立一個 session 並消耗一個因素。上述 `mfa-flow.integration.ts` 使用空的 `portal_role_flow_test`（先套用 migrations），注入實際 PostgreSQL 寫入失敗並檢查回滾、重試與併發；已加入 CI。管理員重設後的受限重新註冊狀態仍未實作，現有 linked GitHub 登入可直接取得新 session，這仍是正式發佈阻擋項。
 
-GitHub／Discord 綁定與 TOTP／復原碼已有上述本機實作，真實供應商及認證器仍須驗收。S3 圖示、Cloudflare／GitHub 同步、infra 設定發布、服務間撤銷事件、正式郵件與備份／恢復仍未完成。Dashboard 對尚未接通的地方顯示狀態，不提供假資料。正式啟用前需真實 OIDC client、至少兩個 SAML SP、Traefik 整合、威脅分析與獨立安全測試；不能僅憑目前測試就部署。完整工作順序與寄信前置條件見 [RELEASE-READINESS.md](RELEASE-READINESS.md)。
+GitHub／Discord 綁定與 TOTP／復原碼已有上述本機實作，真實供應商及認證器仍須驗收。S3 圖示的 NAS 驗收、Cloudflare／GitHub 同步、infra 設定發布、服務間撤銷事件、正式郵件與備份／恢復仍未完成。Dashboard 對尚未接通的地方顯示狀態，不提供假資料。正式啟用前需真實 OIDC client、至少兩個 SAML SP、Traefik 整合、威脅分析與獨立安全測試；不能僅憑目前測試就部署。完整工作順序與寄信前置條件見 [RELEASE-READINESS.md](RELEASE-READINESS.md)。
 
 管理介面另有「反向代理路由草稿」：伺服器只接受環境檔明列的網域尾碼與私有 IPv4 上游，依有效管理員 session 讀寫，提供草稿版本衝突保護及本地語意差異預覽。它**不會**探測或變更 DNS、TLS、Traefik 或實際上游，也沒有發布功能。未配置 `ROUTE_PLANNER_SUFFIXES` 及 `ROUTE_PLANNER_UPSTREAMS_JSON` 時禁止建立草稿；此功能不是 infra 管理的完成驗收。
 

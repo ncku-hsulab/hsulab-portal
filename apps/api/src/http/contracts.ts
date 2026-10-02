@@ -132,6 +132,7 @@ export const directoryAppSchema = appSchema
     favorite: z.boolean(),
     lastOpenedAt: z.iso.datetime().nullable(),
     maintenance: maintenanceSchema.nullable(),
+    iconId: z.uuid().nullable(),
   })
   .openapi("DirectoryApplication");
 export const favoriteAppSchema = z
@@ -189,6 +190,7 @@ export const adminAppSchema = appSchema
       .array(z.string())
       .describe("Directory visibility roles; do not grant SSO access."),
     sortOrder: z.number().int(),
+    iconId: z.uuid().nullable(),
     maintenance: maintenanceSchema.nullable(),
     updatedAt: z.iso.datetime(),
   })

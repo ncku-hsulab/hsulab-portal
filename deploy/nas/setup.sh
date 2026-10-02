@@ -19,7 +19,8 @@ mkdir -p "$root/config/traefik" "$root/bin" "$root/state" "$root/releases" "$roo
 for record in \
   'hsulab-web-postgresql-17-DO-NOT-DELETE:hsulab-web/postgresql/17' \
   'hsulab-protal-postgresql-17-DO-NOT-DELETE:hsulab-protal/postgresql/17' \
-  'hsulab-web-s3-DO-NOT-DELETE:hsulab-web/s3'; do
+  'hsulab-web-s3-DO-NOT-DELETE:hsulab-web/s3' \
+  'hsulab-protal-s3-DO-NOT-DELETE:hsulab-protal/s3'; do
   name=${record%%:*}
   directory="$root/persistent/${record#*:}"
   mkdir -p "$directory"
@@ -31,16 +32,18 @@ for record in \
   fi
 done
 chown 10001:10001 "$root/persistent/hsulab-web/s3"
+chown 10001:10001 "$root/persistent/hsulab-protal/s3"
 cp compose.yaml "$root/config/compose.yaml"
 sed "s|172.29.47.3/32|$TUNNEL_IP/32|" routes.yaml > "$root/config/traefik/routes.yaml.next"
 mv "$root/config/traefik/routes.yaml.next" "$root/config/traefik/routes.yaml"
 install -m 700 deploy.sh "$root/bin/deploy.sh"
 infra=(docker compose --env-file "$root/settings.env" --env-file "$root/secrets/infra.env" -f "$root/config/compose.yaml")
 "${infra[@]}" config --quiet
-for service in web-postgres portal-postgres rustfs traefik; do
+for service in web-postgres portal-postgres rustfs portal-rustfs traefik; do
   "${infra[@]}" up -d --wait --wait-timeout 120 "$service"
 done
 "${infra[@]}" run --rm s3-init </dev/null
+"${infra[@]}" run --rm portal-s3-init </dev/null
 if [[ -s "$root/secrets/tunnel-token" ]]; then
   "${infra[@]}" up -d cloudflared
 else

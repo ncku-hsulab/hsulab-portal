@@ -258,6 +258,26 @@ try {
   });
   assert.equal(forbidden.status, 401);
 
+  // A stored but unverified address must never receive an account security notice.
+  const unverified = await member("unverified");
+  await db.user.update({ where: { id: unverified.user.id }, data: { emailVerifiedAt: null } });
+  const withoutNotice = await post(
+    `/api/v1/admin/users/${unverified.user.id}/mfa/reset`,
+    admin.cookie,
+    { reason: "未驗證通知地址" },
+  );
+  assert.equal(withoutNotice.status, 200);
+  assert.deepEqual(notices, [alice.user.email]);
+  assert.equal(
+    await db.session.count({ where: { userId: unverified.user.id, revokedAt: null } }),
+    0,
+  );
+  assert.ok(
+    await db.auditEvent.findFirst({
+      where: { actorId: admin.user.id, targetId: unverified.user.id, action: "admin.mfa.reset" },
+    }),
+  );
+
   // Current reset also allows linked GitHub sign-in directly; restricted re-enrollment
   // remains a release blocker documented in RELEASE-READINESS.md.
   const plain = await githubLogin();

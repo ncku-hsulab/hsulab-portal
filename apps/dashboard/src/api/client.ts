@@ -111,6 +111,11 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       gateway_not_configured: "伺服器尚未配置 ForwardAuth gateway，無法啟用。",
       protocol_not_configured: "伺服器尚未配置此接入類型，無法啟用。",
       application_exists: "應用 slug 或 OIDC client ID 已存在。",
+      invalid_icon: "圖片無法讀取，請選擇完整的 PNG、JPEG 或 WebP。",
+      unsupported_icon: "只接受靜態 PNG、JPEG 或 WebP；不接受 SVG 或動畫。",
+      icon_too_large: "圖片不可超過 2 MiB 或 1600 萬像素。",
+      icon_storage_unavailable: "圖示儲存暫時無法連線，請稍後再試。",
+      icon_version_conflict: "圖示已被其他操作更新，請重新載入後再操作。",
       identity_exists: "帳號或電子郵件已存在。",
       last_admin: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",
       email_unverified: "此帳號的 email 尚未驗證，伺服器拒絕啟用。",
@@ -338,6 +343,32 @@ export async function enableApplication(id: EnableApplicationId): Promise<void> 
 
 export async function disableApplication(id: EnableApplicationId): Promise<void> {
   parseOk(await post(`/admin/apps/${encodeURIComponent(id)}/disable`));
+}
+
+export async function uploadApplicationIcon(
+  id: EnableApplicationId,
+  file: File,
+  iconId: string | null,
+): Promise<void> {
+  parseOk(
+    await request(`/admin/apps/${encodeURIComponent(id)}/icon`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", "If-Match": iconId ?? "none" },
+      body: file,
+    }),
+  );
+}
+
+export async function removeApplicationIcon(
+  id: EnableApplicationId,
+  iconId: string,
+): Promise<void> {
+  parseOk(
+    await request(`/admin/apps/${encodeURIComponent(id)}/icon/remove`, {
+      method: "POST",
+      headers: { "If-Match": iconId },
+    }),
+  );
 }
 
 export async function updateApplication(

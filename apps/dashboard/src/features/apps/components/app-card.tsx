@@ -2,6 +2,7 @@ import { ArrowUpRight, Star } from "lucide-react";
 import { useId } from "react";
 import type { DirectoryApp } from "@/api/contract";
 import { StatusBadge } from "@/components/status-badge";
+import { ApplicationIcon } from "@/components/application-icon";
 
 export const kindNames: Record<DirectoryApp["type"], string> = {
   OIDC: "OIDC",
@@ -38,12 +39,7 @@ export function AppCard({
           }}
           className={`group flex h-full min-h-20 items-center gap-3.5 rounded-xl border border-border bg-card p-4 pr-14 transition-colors hover:border-foreground/20 ${app.maintenance ? "rounded-b-none" : ""}`}
         >
-          <span
-            aria-hidden
-            className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-sm font-semibold"
-          >
-            {app.name.slice(0, 1)}
-          </span>
+          <ApplicationIcon app={app} />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{app.name}</span>
             <span className="block truncate text-[13px] text-muted-foreground">

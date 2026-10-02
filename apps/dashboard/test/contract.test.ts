@@ -98,11 +98,15 @@ test("accepts current admin app and audit shapes", () => {
     sortOrder: 0,
     directoryRoles: ["admin"],
     maintenance: null,
+    iconId: null,
     updatedAt: "2026-09-26T00:00:00.000Z",
   };
   expect(parseAdminApps([app])[0]?.enabled).toBe(false);
   expect(parseAdminApps([app])[0]?.roles).toEqual(["member"]);
   expect(parseAdminApps([app])[0]?.directoryRoles).toEqual(["admin"]);
+  expect(parseAdminApps([app])[0]?.iconId).toBeNull();
+  expect(() => parseAdminApps([{ ...app, iconId: "../private" }])).toThrow();
+  expect(() => parseAdminApps([{ ...app, iconId: undefined }])).toThrow();
   expect(() => parseAdminApps([{ ...app, directoryRoles: undefined }])).toThrow();
   expect(parseAdminApps([app])[0]?.maintenance).toBeNull();
   const notice = { reason: "儲存服務維護", alternativeUrl: "https://docs.example.org/" };

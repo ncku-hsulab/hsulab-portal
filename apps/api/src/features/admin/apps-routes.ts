@@ -50,6 +50,7 @@ const adminView = (record: AppRecord) => ({
   roles: record.roles.map((row) => row.role.key),
   directoryRoles: record.directoryRoles.map((row) => row.role.key),
   sortOrder: record.sortOrder,
+  iconId: record.iconId,
   maintenance:
     record.maintenanceReason === null
       ? null

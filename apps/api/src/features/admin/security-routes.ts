@@ -109,14 +109,16 @@ export function registerAdminSecurityRoutes({
         return user;
       });
       if (!target) return c.json({ error: "not_found" }, 404);
-      try {
-        await mailer.sendNotice(
-          target.email,
-          "HsuLab 驗證器已被重設",
-          `管理員已重設您 HsuLab 帳號的驗證器與復原碼，並登出所有裝置。\n原因：${reason}\n請重新登入，並在「帳號安全」重新設定驗證器。若您不知情，請立即聯絡實驗室管理員。`,
-        );
-      } catch {
-        process.stderr.write("Portal MFA reset notice could not be sent.\n");
+      if (target.emailVerifiedAt) {
+        try {
+          await mailer.sendNotice(
+            target.email,
+            "HsuLab 驗證器已被重設",
+            `管理員已重設您 HsuLab 帳號的驗證器與復原碼，並登出所有裝置。\n原因：${reason}\n請重新登入，並在「帳號安全」重新設定驗證器。若您不知情，請立即聯絡實驗室管理員。`,
+          );
+        } catch {
+          process.stderr.write("Portal MFA reset notice could not be sent.\n");
+        }
       }
       return c.json({ ok: true as const }, 200);
     },

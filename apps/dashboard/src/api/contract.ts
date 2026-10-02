@@ -206,6 +206,13 @@ function parseMaintenance(value: unknown): DirectoryApp["maintenance"] {
   };
 }
 
+function iconId(value: unknown): string | null {
+  if (value === null) return null;
+  const id = text(value);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw bad();
+  return id;
+}
+
 export function parseApps(value: unknown): Application[] {
   return items(value, (item) => {
     const data = record(item);
@@ -231,6 +238,7 @@ export function parseDirectoryApps(value: unknown): DirectoryApp[] {
       favorite: flag(data.favorite),
       lastOpenedAt,
       maintenance: parseMaintenance(data.maintenance),
+      iconId: iconId(data.iconId),
     };
   });
 }
@@ -256,6 +264,7 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       roles: strings(data.roles),
       directoryRoles: strings(data.directoryRoles),
       sortOrder: data.sortOrder,
+      iconId: iconId(data.iconId),
       maintenance: parseMaintenance(data.maintenance),
       updatedAt: text(data.updatedAt),
     };
