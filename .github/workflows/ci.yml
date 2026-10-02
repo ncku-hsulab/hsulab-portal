@@ -41,6 +41,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
       - run: bun run check
       - run: bun deploy/nas/check-deploy.mjs
+      - name: Check the manual restore rehearsal script
+        run: bunx --no-install oxfmt --check deploy/nas/check-restore.mjs && bunx --no-install oxlint deploy/nas/check-restore.mjs
       - run: node apps/api/test/oidc-flow.integration.ts
       - run: node apps/api/test/operator-admin.integration.ts
       - run: node apps/api/test/passkey-flow.integration.ts

@@ -73,6 +73,21 @@ Deployment serializes updates on this NAS, pulls immutable images, stops the app
 
 Rolling an image back does not reverse schema changes. Restore/repair migrations explicitly during maintenance; never automatically restore a database over new writes. Backups, runtime signing keys, role/application setup and S3 must be included in the recovery plan. The runnable `bun deploy/nas/check-deploy.mjs` checks command ordering and failure-state handling with a fake Docker daemon; it does not prove real NAS migration, restore, external IP forwarding or Tunnel reachability.
 
+### Isolated database and S3 restore rehearsal
+
+With both repositories checked out as sibling `portal/` and `website/` directories, their frozen dependencies installed, and local Docker running:
+
+```sh
+cd /path/to/lab-website/portal
+mise exec -- bun deploy/nas/check-restore.mjs
+```
+
+This creates fresh PostgreSQL/RustFS containers and uniquely named test volumes with synthetic data and random credentials. It applies each repository's real migrations, dumps and restores into separate empty databases, and compares UTF-8 records, relationships, migration history and foreign-key counts. It stops the source RustFS before archiving its volume, restores into a new volume, compares the 8 KiB object byte-for-byte before and after a restart, and verifies unsigned object reads are denied. Images come from `settings.env.example` and are resolved to fixed local image IDs for the run. No application env files or existing containers/volumes are used.
+
+The script exits nonzero on check or cleanup failure. Its private temporary directory retains `report.json`, synthetic database dumps and the S3 archive; generated credentials are removed and only resources created by the run are cleaned up. The printed report includes image IDs, hashes, timing and cleanup results. Review and remove that temporary directory when the evidence is no longer needed.
+
+On 2026-10-02, the rehearsal passed with Bun 1.3.14: Portal 7 migrations, website 21 migrations, S3 restore/restart/private-access checks, and no cleanup errors (23.459 seconds). This is local recovery evidence; actual NAS restore, application-level recovery, runtime signing secrets, future outbox data, offsite backups and RPO/RTO remain separate acceptance work.
+
 Current installation status must be checked live: until NAS administrator access and the actual Tunnel/runtime secrets are configured, this repository provides a verified deployment implementation, not a running NAS service.
 
 ### Staged NAS Tunnel (2026-10-02)
