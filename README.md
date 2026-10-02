@@ -49,6 +49,8 @@ API 的 `apps/api/openapi.json` 與 Dashboard 的 `src/api/schema.gen.ts` 是從
 
 OIDC 單次使用紀錄以 PostgreSQL 條件更新原子消耗，檢查更新筆數與到期時間；已消耗、已到期或不存在時回應協定 `invalid_grant`，不能因並行請求讀到同一份紀錄就重複核發。`oidc-flow.integration.ts` 已驗證兩個真實 HTTP 授權碼交換只成功一次、錯誤 PKCE 不消耗代碼及重放拒絕；`mise exec -- node apps/api/test/oidc-adapter.integration.ts` 另驗證共用 adapter 的併發消耗、kind 隔離與讀取後到期。兩項均使用空的隔離 `portal_role_flow_test` 並納入 CI。此修正不代表 refresh token 已啟用輪替；該政策仍待確認。
 
+OIDC 與 API 共用實際 socket peer 白名單。`TRUST_PROXY=true` 仍須符合 `TRUSTED_PROXY_IPS`：未符合者的 forwarded 標頭在進入協定庫前移除，不能偽造 HTTPS／hostname／訪客 IP；符合者將合法 `CF-Connecting-IP` 寫為協定庫讀取的單一 XFF，未提供 CF header 的本機代理只取 XFF 最後一跳，CF header 非法時不退回任意 XFF。`oidc.test.ts` 透過真實 HTTP／Koa 驗證 IPv4、IPv6、來源／協定／hostname 與非法 header；這不取代正式 Cloudflare Tunnel 的端到端驗收。
+
 帳號安全頁可經 `GET /api/v1/me/passkeys` 查看本人的 Passkey 裝置類型、建立與最近使用時間；不回傳 WebAuthn credential ID、公鑰或計數器。未登入拒絕存取，回應禁止快取。`POST /api/v1/me/passkeys/{id}/revoke` 須在五分鐘內重新登入，只撤銷本人指定的憑證，並記錄稽核；它不會清除已建立的 session 或裝置儲存的 Passkey，須另行撤銷登入紀錄／在裝置移除。
 
 解除 Passkey／第三方登入時，若沒有已驗證的信箱，必須保留另一把 Passkey 或已配置供應商的綁定；TOTP／復原碼不算主要登入方式。最後一種可用登入方式回應 403 `last_sign_in_method`，不存在或他人的憑證仍回應 404。已停用供應商的綁定可清除，但不算其他憑證的備援。兩個解除端點共用 PostgreSQL 帳號 row lock，刪除與成功稽核同交易。檢查：`mise exec -- node apps/api/test/sign-in-removal.integration.ts`，使用空的隔離 `portal_role_flow_test`；涵蓋跨帳號、未驗證信箱、供應商配置、第二因素排除、稽核失敗回滾及跨類型／同類型併發。信箱更新與管理員復原仍待完成。

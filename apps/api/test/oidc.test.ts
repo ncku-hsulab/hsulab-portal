@@ -6,7 +6,7 @@ import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { createOidcProvider } from "../src/idp/oidc.ts";
 
-test("OIDC provider exposes discovery only with explicit persistent secrets and a pinned client", async () => {
+test("OIDC requires persistent configuration and allowlists TLS offloading peers", async () => {
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const jwk = privateKey.export({ format: "jwk" });
   const config = readConfig({
@@ -64,6 +64,57 @@ test("OIDC provider exposes discovery only with explicit persistent secrets and 
     assert.ok(metadata && typeof metadata === "object" && "authorization_endpoint" in metadata);
     assert.match(String(metadata.authorization_endpoint), /\/auth$/);
   } finally {
-    server.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+  for (const [trustProxy, trustedIps, allowed] of [
+    [true, ["127.0.0.1"], true],
+    [true, ["192.0.2.1"], false],
+    [false, ["127.0.0.1"], false],
+  ] as const) {
+    const proxied = createOidcProvider(
+      { ...config, TRUST_PROXY: trustProxy, TRUSTED_PROXY_IPS: [...trustedIps] },
+      db,
+    );
+    proxied.use(async (ctx) => {
+      ctx.body = { ip: ctx.ip, protocol: ctx.protocol, hostname: ctx.hostname };
+    });
+    const proxyServer = createServer(proxied.callback());
+    await new Promise<void>((resolve) => proxyServer.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = proxyServer.address();
+      assert.ok(address && typeof address !== "string");
+      const probe = async (headers: Record<string, string>) => {
+        const response = await fetch(`http://127.0.0.1:${address.port}/proxy-check`, { headers });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const headers = {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "protal.hsulab.net",
+        "x-forwarded-for": "203.0.113.66, 172.29.47.3",
+      };
+      assert.deepEqual(await probe({ ...headers, "cf-connecting-ip": "198.51.100.46" }), {
+        ip: allowed ? "198.51.100.46" : "127.0.0.1",
+        protocol: allowed ? "https" : "http",
+        hostname: allowed ? "protal.hsulab.net" : "127.0.0.1",
+      });
+      assert.equal(
+        (await probe({ ...headers, "cf-connecting-ip": "2001:db8::46" })).ip,
+        allowed ? "2001:db8::46" : "127.0.0.1",
+      );
+      assert.equal(
+        (await probe({ ...headers, "cf-connecting-ip": "not-an-ip" })).ip,
+        "127.0.0.1",
+        "invalid Cloudflare address cannot fall back to a forged XFF",
+      );
+      assert.equal(
+        (await probe(headers)).ip,
+        allowed ? "172.29.47.3" : "127.0.0.1",
+        "local XFF uses only the trusted final hop",
+      );
+    } finally {
+      await new Promise<void>((resolve) => proxyServer.close(() => resolve()));
+    }
+  }
+  await db.$disconnect();
 });

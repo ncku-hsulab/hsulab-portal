@@ -2,6 +2,15 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { isIP } from "node:net";
 import type { Context } from "hono";
 
+/** Match the transport peer, never an address supplied by a request header. */
+export function isTrustedProxy(
+  peer: string | null | undefined,
+  trustProxy: boolean,
+  trustedProxyIps: readonly string[],
+): boolean {
+  return Boolean(trustProxy && peer && trustedProxyIps.includes(peer.replace(/^::ffff:/, "")));
+}
+
 /**
  * Device details stored with a session. The IP comes from the socket, or from the first
  * Cloudflare visitor headers only from an explicitly trusted socket peer.
@@ -18,7 +27,7 @@ export function clientInfo(
   } catch {
     // No socket in tests (app.request); forwarded headers remain untrusted.
   }
-  if (trustProxy && ipAddress && trustedProxyIps.includes(ipAddress)) {
+  if (isTrustedProxy(ipAddress, trustProxy, trustedProxyIps)) {
     const forwarded =
       c.req.header("cf-connecting-ip") ??
       c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();

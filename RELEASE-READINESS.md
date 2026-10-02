@@ -25,6 +25,7 @@
 | 最後管理員 | 真實隔離 PostgreSQL 已驗證 PENDING 更新被契約拒絕、待啟用管理員不算備援、最後有效管理員停用／降權被阻止，以及第二位驗證啟用後的停用／恢復與 session 撤銷稽核；主機端獨立復原仍待 NAS 安裝與演練 |
 | SAML 登入交易 | 要求消耗與成功稽核同交易；真實隔離 PostgreSQL 已驗證稽核失敗回滾、不送出 assertion、可重試、簽署回應驗證與併發只成功一次，並加入 CI。協定測試拒絕已簽署的過期／異常時間／未登錄 ACS／錯誤 destination；兩個實際 SP 與 SLO 仍待完成 |
 | OIDC 單次使用 | 共用 adapter 已檢查原子更新筆數及消耗時到期，重放／到期／不存在回應 invalid_grant。真實 HTTP 已驗證同一授權碼併發交換只有一筆成功、錯誤 PKCE 不消耗代碼；隔離 PostgreSQL adapter 檢查涵蓋 AuthorizationCode／RefreshToken 的單次消耗、kind 隔離與讀取後到期，均納入 CI。正式設定仍不輪替 refresh token，重用偵測與撤銷政策待確認 |
+| OIDC 代理信任 | 協定庫前置 middleware 與 API 共用 socket IP 白名單，未核准 peer 的 forwarded 標頭移除；核准 peer 的合法 CF 訪客 IP 轉為單一 XFF，非法 CF header 不採信任意 XFF。真實 HTTP／Koa 測試 IPv4、IPv6、HTTPS／hostname／IP 偽造拒絕及本機最後一跳通過，納入 CI；正式 Tunnel 流量與應用仍待驗收 |
 | NAS 主機權限 | 2026-10-02 已驗證 `henry753951` 的免密 sudo；Docker 24.0.2、Compose v2.20.1；專用目錄、600 權限秘密、三個 external volumes 與資料容器已安裝。初次 I/O 升高後停止新增容器再逐项安裝，兩個 PostgreSQL 健康，S3 bucket 初始化及容器內 unsigned 403 檢查通過；runner 與應用／負載仍待驗收，事件詳見 DEPLOYMENT.md |
 | 出版品 SEO | 已發佈期刊／會議論文在首個 SSR 回應提供 ScholarlyArticle；使用實際年份、作者順序與公開成員連結，只有已驗證的合法 DOI 才輸出識別碼。46 個單元測試、32 個資料庫整合測試、正式建置與 SSR（含草稿、HTML 注入、英文、DB 故障）通過；其他 SEO／分享圖／無障礙／效能仍待完成 |
 | 本機還原演練 | `deploy/nas/check-restore.mjs` 使用獨立容器與合成資料，實際套用 Portal 7／網站 21 個 migrations，完成 custom-format dump/restore、UTF-8 資料、角色／作者關聯與外鍵數量核對；RustFS 停機封存後還原，8 KiB 檔案逐位元一致、重啟仍存在且匿名讀取被拒絕。2026-10-02 全部通過、清理無錯誤；不代表 NAS、runtime secrets、outbox 或異地備份已驗收 |

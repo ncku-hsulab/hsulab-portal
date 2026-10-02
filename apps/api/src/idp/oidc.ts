@@ -1,10 +1,12 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isIP } from "node:net";
 import Provider, { interactionPolicy } from "oidc-provider";
 import type { ClientMetadata, Configuration, InteractionResults, JWKS } from "oidc-provider";
 import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
+import { isTrustedProxy } from "../lib/device.ts";
 import { centralSessionActive, oidcAdapter } from "./oidc-adapter.ts";
 import { sessionCookieName, sessionDigest } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
@@ -210,6 +212,31 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   };
   const provider = new Provider(issuer, configuration);
   provider.proxy = config.TRUST_PROXY;
+  provider.use(async (ctx, next) => {
+    const headers = ctx.req.headers;
+    if (
+      !isTrustedProxy(ctx.req.socket.remoteAddress, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS)
+    ) {
+      for (const name of [
+        "forwarded",
+        "x-forwarded-proto",
+        "x-forwarded-host",
+        "x-forwarded-port",
+        "x-forwarded-for",
+        "cf-connecting-ip",
+      ])
+        delete headers[name];
+    } else {
+      // Koa reads XFF; collapse it to the verified Cloudflare visitor (or local last hop).
+      const forwardedFor = headers["x-forwarded-for"];
+      const visitor =
+        headers["cf-connecting-ip"] ??
+        (typeof forwardedFor === "string" ? forwardedFor.split(",").at(-1)?.trim() : undefined);
+      if (typeof visitor === "string" && isIP(visitor)) headers["x-forwarded-for"] = visitor;
+      else delete headers["x-forwarded-for"];
+    }
+    await next();
+  });
   return provider;
 }
 
