@@ -18,7 +18,7 @@
 | --- | --- |
 | 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin` 與 `website:admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
 | 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，網站示範 Member 已隱藏，保留稽核與歷史資料 |
-| 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試，正式瀏覽器與 NAS 仍待驗收 |
+| 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試。2026-10-02 本機瀏覽器以合成帳號完成 Email→OIDC→網站；撤銷 website:admin 後，Portal 管理頁仍可讀取、網站於快取到期後拒絕登入。兩位真人帳號保持 PENDING；NAS 與正式網域仍待驗收 |
 | 建立管理員命令 | `bootstrap --add-admin` 可明確補建；預設模式的空庫判定、建立與稽核使用同一 Serializable 交易。隔離 PostgreSQL 強制兩個真實 CLI 都讀到空庫後再放行，驗證只有一筆建立與稽核提交、另一筆以序列化衝突拒絕；失敗不自動轉成補建模式。待啟用、角色隔離、唯一鍵、最後管理員與 session 撤銷檢查通過，已納入 CI。2026-10-02 重新唯讀核對 NAS：Portal User／網站 Member 表均尚不存在，正式 migration／两位管理員建立仍待完整上線流程 |
 | 自助登入方式變更 | 解除第三方綁定、撤銷／註冊 Passkey、MFA 設定與 OAuth 綁定沿用統一五分鐘近期登入檢查；OAuth 回跳、Passkey 完成端點及註冊交易亦重新核對。最後登入方式以 PostgreSQL 帳號 row lock 保護：沒有已驗證信箱時保留另一把 Passkey 或已配置 OAuth 綁定；不將 TOTP／復原碼或未配置供應商算為備援。真實隔離 DB 已驗證跨帳號、跨類型／同類型併發及稽核失敗回滾，納入 CI；信箱變更與管理員復原仍待完成 |
 | MFA 交易 | TOTP／復原碼消耗與 challenge、session、成功稽核同交易；真實隔離 PostgreSQL 已驗證 session 寫入失敗回滾、保留因素供重試，以及併發只成功一次，並加入 CI。管理員重設後受限重新註冊仍缺，不能宣稱復原安全驗收完成 |
@@ -29,7 +29,7 @@
 | OIDC 代理信任 | 協定庫前置 middleware 與 API 共用 socket IP 白名單，未核准 peer 的 forwarded 標頭移除；核准 peer 的合法 CF 訪客 IP 轉為單一 XFF，非法 CF header 不採信任意 XFF。真實 HTTP／Koa 測試 IPv4、IPv6、HTTPS／hostname／IP 偽造拒絕及本機最後一跳通過，納入 CI；正式 Tunnel 流量與應用仍待驗收 |
 | NAS 主機權限 | 2026-10-02 已驗證 `henry753951` 的免密 sudo；Docker 24.0.2、Compose v2.20.1；專用目錄、600 權限秘密、三個 external volumes 與資料容器已安裝。初次 I/O 升高後停止新增容器再逐项安裝，兩個 PostgreSQL 健康，S3 bucket 初始化及容器內 unsigned 403 檢查通過；runner 與應用／負載仍待驗收，事件詳見 DEPLOYMENT.md |
 | 出版品 SEO | 已發佈期刊／會議論文在首個 SSR 回應提供 ScholarlyArticle；使用實際年份、作者順序與公開成員連結，只有已驗證的合法 DOI 才輸出識別碼。46 個單元測試、32 個資料庫整合測試、正式建置與 SSR（含草稿、HTML 注入、英文、DB 故障）通過；其他 SEO／分享圖／無障礙／效能仍待完成 |
-| 站內預約通知 | 網站已有收件人隔離、未讀數、逐筆 POST 已讀及每頁 20 筆游標翻頁；展開通知可查看最新預約與沿用現有操作。真實 DB＋handlers 驗證跨帳號拒絕、匿名／未綁定／身份故障拒絕、同時間翻頁不漏不重、併發已讀只保留第一次時間、GET 不變更讀取／預約狀態與寄信狀態獨立。網站 33 項整合測試、SSR／CSRF 通過；桌面合成預覽已確認 26→25 未讀、鍵盤 Enter 展開、載入較早 6 筆。手機尺寸／reduced-motion 模擬工具逾時，正式登入瀏覽器、寄信 worker 與改期等仍待完成 |
+| 站內預約通知 | 網站已有收件人隔離、未讀數、逐筆 POST 已讀及每頁 20 筆游標翻頁；展開通知可查看最新預約與沿用現有操作。真實 DB＋handlers 驗證跨帳號拒絕、匿名／未綁定／身份故障拒絕、同時間翻頁不漏不重、併發已讀只保留第一次時間、GET 不變更讀取／預約狀態與寄信狀態獨立。網站 33 項整合測試、SSR／CSRF 通過；桌面合成預覽已確認 26→25 未讀、鍵盤 Enter 展開、載入較早 6 筆。2026-10-02 另以真正 Email／OIDC 登入的合成帳號驗證 390×844 手機：21→20 未讀、鍵盤 Enter 展開、20→21 筆分頁、返回／重開與 reduced-motion 模擬可用，沒有水平溢出；DB 確認只改一筆 readAt，EXPIRED 預約／零活動／零 sentAt 不變。此輪專用資料與測試信已清理，截圖及流程記錄在工作區 artifacts/browser-qa-20261002/README.md；正式 NAS／網域、寄信 worker 與改期等仍待完成 |
 | 私有通知信箱快照 | 網站在受保護請求的 UserInfo 重查時保存經驗證地址及觀察時間；不以 email 認領 Member，不使用公開聯絡欄位。真實 PostgreSQL＋解綁 handler 驗證錯 issuer／subject 拒絕、舊回應／同時間重放不覆蓋、嚴格布林驗證與地址限制、成員頁／管理 DTO 不外洩、解除／改綁同交易清空、公開版本／更新時間不受同步影響；網站 46 單元／34 整合、build、SSR／CSRF 通過。Portal 真實 OIDC HTTP 驗證目前地址／email_verified claims。快照是觀察時間，沒有請求時不會同步；中央事件版本、离線變更與寄信時效規則仍待完成，不能當成已完成 email 更新／worker |
 | 預約期限 worker | 網站新增明確 EXPIRED 狀態；每分鐘最多處理 50 筆，狀態與雙方通知同一 DB 交易。隔離 PostgreSQL 驗證通知唯一鍵失敗回滾、鎖定列略過、接受交易跨期限後拒絕、已確認／婉拒不受影響、批次／六個 worker 不重複、GET 不執行到期工作及逾期無 ICS／活動。正式 Bun bundle 驗證 once、持續程序、SIGTERM、DB 故障與過期／未來心跳拒絕；46 單元／35 整合、build、SSR／CSRF 通過。Docker build 與 NAS Compose 已納入獨立 booking-expiry 服務，只給 DB 連線及私有 DB 網路。Linux/amd64 正式 Dockerfile 映像已實測 migrations、逾期／雙方通知、健康、正常停止與重啟不重複，未開 host port、清理無錯誤；實際 NAS 與寄信仍待驗收，NAS_DEPLOY_ENABLED 維持 false |
 | 本機還原演練 | `deploy/nas/check-restore.mjs` 使用獨立容器與合成資料，實際套用 Portal 7／網站 25 個 migrations，完成 custom-format dump/restore、UTF-8 資料、角色／作者／預約通知關聯、已讀／未讀／寄信狀態、私有通知信箱／觀察時間、EXPIRED 狀態／雙方逾期通知及外鍵數量核對；RustFS 停機封存後還原，8 KiB 檔案逐位元一致、重啟仍存在且匿名讀取被拒絕。2026-10-02 全部通過、清理無錯誤；不代表 NAS、runtime secrets、未完成的寄信 outbox worker 或異地備份已驗收 |
@@ -57,7 +57,7 @@
 | 6 整合與同步 | GitHub／Cloudflare 的供應商身份、受限角色映射、快照與工作表、邀請狀態、驗簽 webhook、SSE、去重、全域預算、Retry-After、逾時先核對 | 同時刷新有界 API 請求；pending 不冒充 accepted；同欄外部變更停止覆蓋；只撤銷平台管理的權限 |
 | 7 Infra 管理 | Tunnel／VNet／CIDR／WARP profile 與 DNS／TLS／Traefik 發佈；核准 suffix／upstream；版本化配置代理、原子替換與前版回復 | 實際 WARP 用戶端連線；保留非本平台設定；損壞／離線配置仍使用已驗證前版；巢狀域名憑證 |
 | 8 網站內容與成員 | 尚缺的媒體庫、版本還原、修訂／審核、slug 轉址、受控個人頁；多作者／外部作者、內外頁、隱藏成員與附件 | 欄位／物件越權反向測試；危險 HTML 直送拒絕；草稿／內部資料不入 SSR、搜尋或公開快取 |
-| 9 行事曆與預約 | 站內通知與未讀狀態已完成本機 DB／handlers 驗證；尚須正式登入瀏覽器驗收、預約改期、期限、雙方衝突、週期／全天／時區；確認後 ICS 與取消說明 | 併發只一筆成功；通知和預約同交易；GET 永不接受／取消；改期維持 UID 並增 SEQUENCE |
+| 9 行事曆與預約 | 站內通知與未讀狀態已完成本機 DB／handlers 及 Email→OIDC 手機瀏覽器驗證；尚須 NAS／正式網域驗收、預約改期、期限、雙方衝突、週期／全天／時區；確認後 ICS 與取消說明 | 併發只一筆成功；通知和預約同交易；GET 永不接受／取消；改期維持 UID 並增 SEQUENCE |
 | 10 公開交付 | 公開文章／成果／成員 SSR、完整 SEO、分享圖及 ScholarlyArticle；搜尋索引／入口限流；無障礙／reduced-motion／效能 | 首回應正文、私密資料無外洩、canonical/sitemap/schema；手機、鍵盤與測量結果 |
 | 11 正式運維 | 網站／Portal／資料／通知 outbox 獨立持久化與備份；異地備份、簽署秘密分離、RPO/RTO、恢復演練、依賴漏洞及威脅分析 | 實際還原 DB/S3/outbox/runtime secrets；分別停止 A、B、worker、事件通道與郵件；審核剩餘漏洞、安全與部署結果 |
 
