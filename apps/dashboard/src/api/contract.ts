@@ -16,6 +16,17 @@ export type ProviderKey = OAuthProvider["provider"];
 export type MfaStatus = components["schemas"]["MfaStatus"];
 export type TotpSetup = components["schemas"]["TotpSetup"];
 export type UserSecurity = components["schemas"]["UserSecurity"];
+export type AssignedRole = components["schemas"]["CreateUser"]["roles"][number];
+export const assignedRoles = [
+  "member",
+  "admin",
+  "website:member",
+  "website:editor",
+  "website:admin",
+] as const satisfies readonly AssignedRole[];
+export function isAssignedRole(role: string): role is AssignedRole {
+  return assignedRoles.some((value) => value === role);
+}
 const providerKeys = ["github", "discord"] as const satisfies readonly ProviderKey[];
 
 export interface SyncJob {

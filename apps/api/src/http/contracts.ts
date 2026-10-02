@@ -1,5 +1,12 @@
 import { z } from "@hono/zod-openapi";
 
+const roleKeys = ["member", "admin", "website:member", "website:editor", "website:admin"] as const;
+const assignedRolesSchema = z
+  .array(z.enum(roleKeys))
+  .min(1)
+  .max(roleKeys.length)
+  .refine((roles) => new Set(roles).size === roles.length);
+
 export const errorSchema = z.object({ error: z.string() }).openapi("ApiError");
 export const okSchema = z.object({ ok: z.literal(true) }).openapi("Ok");
 export const startEmailSchema = z
@@ -121,23 +128,14 @@ export const createUserSchema = z
       .regex(/^[a-zA-Z][a-zA-Z0-9._-]{2,31}$/),
     email: z.email().max(254),
     displayName: z.string().trim().min(1).max(120),
-    roles: z
-      .array(z.enum(["member", "admin"]))
-      .min(1)
-      .max(2)
-      .refine((roles) => new Set(roles).size === roles.length),
+    roles: assignedRolesSchema,
   })
   .openapi("CreateUser");
 
 export const updateUserSchema = z
   .object({
     status: z.enum(["ACTIVE", "DISABLED"]).optional(),
-    roles: z
-      .array(z.enum(["member", "admin"]))
-      .min(1)
-      .max(2)
-      .refine((roles) => new Set(roles).size === roles.length)
-      .optional(),
+    roles: assignedRolesSchema.optional(),
   })
   .refine((input) => input.status !== undefined || input.roles !== undefined)
   .openapi("UpdateUser");
@@ -154,7 +152,7 @@ export const createAppSchema = z
     type: z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]),
     url: z.url(),
     oidcClientId: z.string().min(1).max(120).optional(),
-    roles: z.array(z.enum(["member", "admin"])).min(1),
+    roles: assignedRolesSchema,
   })
   .openapi("CreateApplication");
 
@@ -175,10 +173,7 @@ export const updateAppSchema = z
     description: z.string().trim().max(500).optional(),
     category: z.string().trim().min(1).max(80).optional(),
     url: z.url().optional(),
-    roles: z
-      .array(z.enum(["member", "admin"]))
-      .min(1)
-      .optional(),
+    roles: assignedRolesSchema.optional(),
     listed: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(9999).optional(),
   })

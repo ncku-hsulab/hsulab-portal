@@ -33,6 +33,7 @@ test("sessions use unique opaque tokens and store only digests", () => {
 test("admin authorization depends on an active session's role, not its login method", () => {
   assert.equal(hasAdminRole(null), false);
   assert.equal(hasAdminRole({ roles: ["member"] }), false);
+  assert.equal(hasAdminRole({ roles: ["website:admin"] }), false);
   assert.equal(hasAdminRole({ roles: ["admin"] }), true);
 });
 

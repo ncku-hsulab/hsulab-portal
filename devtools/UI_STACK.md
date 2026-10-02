@@ -7,7 +7,7 @@
 - 優先考慮 React 生態、shadcn/ui 作為可客製化 UI 基礎、Tailwind CSS 作為正式版主要樣式工具。shadcn/ui 提供元件原始碼，**不是 React 框架**；Next.js 與 TanStack Start 仍須依兩個產品的需求比較，不因元件範例使用 `next/link` 就選 Next.js。
 - 網站與入口共享視覺語言和設計原則；公開網站可有較鮮明的研究敘事，入口與管理介面優先清楚、高效。H015-01 標誌已於 2026-09-30 核定並同步到兩個 repo；其餘全站色彩、字體、導覽及內頁尚未定稿。`website/design.md` 記錄標誌與首頁原型現況。
 - 動畫服務於狀態轉換、資訊層級、導覽與內容揭露。避免 glow、粒子、漸層、玻璃效果和無意義常駐動畫堆砌；網站原型已有粒子視覺，不代表要擴張到全站。
-- 嚴格 TypeScript、不用 `any`；CSS 分全域 token／基礎、頁面構圖、元件作用域。現有 `website` 原型是 npm 鎖檔，未獲確認不可遷移至 Bun 或加入一整套 UI 依賴。portal 新前後端服務以 Bun 管理套件；身份與管理後端已確認為 Node.js／TypeScript／Prisma，dashboard 前後端分離並以明確 API 溝通。
+- 嚴格 TypeScript、不用 `any`；CSS 分全域 token／基礎、頁面構圖、元件作用域。2026-09-30 已核定兩個 repo 使用 Bun 1.3.14 與 bun.lock；網站正式 SSR 用 Bun，Portal 身份服務因 oidc-provider 相容邊界保留 Node 24.20.0／TypeScript／Prisma。dashboard 前後端分離並以明確 API 溝通；新增 UI 依賴仍須按實際需求確認。
 - 新的功能、UX、技術、資料或安全決策由主代理提出選項、建議及取捨，獲使用者確認後才實作依賴該決策的部分。小型例行實作不需逐項請示。
 
 ## 元件與互動：按需採用，不預裝全套

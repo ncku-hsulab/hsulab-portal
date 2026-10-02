@@ -2550,12 +2550,12 @@ export interface components {
             /** Format: email */
             email: string;
             displayName: string;
-            roles: ("member" | "admin")[];
+            roles: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
         };
         UpdateUser: {
             /** @enum {string} */
             status?: "ACTIVE" | "DISABLED";
-            roles?: ("member" | "admin")[];
+            roles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
         };
         UserSecurity: {
             totpEnabled: boolean;
@@ -2591,7 +2591,7 @@ export interface components {
             /** Format: uri */
             url: string;
             oidcClientId?: string;
-            roles: ("member" | "admin")[];
+            roles: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
         };
         AdminApplication: components["schemas"]["Application"] & {
             enabled: boolean;
@@ -2608,7 +2608,7 @@ export interface components {
             category?: string;
             /** Format: uri */
             url?: string;
-            roles?: ("member" | "admin")[];
+            roles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
             listed?: boolean;
             sortOrder?: number;
         };

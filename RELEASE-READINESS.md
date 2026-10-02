@@ -16,8 +16,9 @@
 
 | 項目 | 證據與狀態 |
 | --- | --- |
-| 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
-| 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，保留稽核與歷史資料 |
+| 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin` 與 `website:admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
+| 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，網站示範 Member 已隱藏，保留稽核與歷史資料 |
+| 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試，正式瀏覽器與 NAS 仍待驗收 |
 | 建立管理員命令 | `bootstrap --add-admin` 可補建；隔離 DB 檢查驗證待啟用、唯一鍵與預設空庫限制 |
 | NAS 主機權限 | SSH 可登入；Docker 仍要求 sudo 密碼，`/volume1/hsulab-services` 不存在 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |

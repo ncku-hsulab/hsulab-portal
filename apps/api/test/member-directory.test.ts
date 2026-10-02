@@ -31,10 +31,17 @@ async function fixture(t: TestContext) {
       grantId: "grant",
     } as Token | undefined,
     grantPresent: true,
+    bindingPresent: true,
+    session: {
+      userId: subject,
+      revokedAt: null as Date | null,
+      expiresAt: new Date(Date.now() + 60000),
+      user: { status: "ACTIVE" },
+    },
     actor: {
       status: "ACTIVE",
       emailVerifiedAt: new Date(),
-      roles: [{ roleId: "admin-role", role: { key: "admin" } }],
+      roles: [{ roleId: "admin-role", role: { key: "website:admin" } }],
     } as {
       status: string;
       emailVerifiedAt: Date | null;
@@ -62,7 +69,17 @@ async function fixture(t: TestContext) {
       },
     },
   };
+  const bindings = {
+    async find() {
+      return state.bindingPresent ? { sessionId: "session" } : undefined;
+    },
+  };
   const db = {
+    session: {
+      async findUnique() {
+        return state.session;
+      },
+    },
     user: {
       async findUnique(args: Prisma.UserFindUniqueArgs) {
         assert.equal(args.where.id, subject);
@@ -88,6 +105,7 @@ async function fixture(t: TestContext) {
       provider as unknown as Provider,
       db as unknown as Db,
       "website",
+      bindings,
     );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -146,13 +164,33 @@ test("directory rejects missing/expired tokens, wrong client, missing account/sc
   assert.deepEqual(state.queries, []);
 });
 
-test("directory rechecks current admin, account verification, and app authorization", async (t) => {
+test("directory denies missing, revoked, expired or mismatched central sessions", async (t) => {
+  const { state, request } = await fixture(t);
+  state.bindingPresent = false;
+  assert.equal((await request()).status, 401);
+  state.bindingPresent = true;
+  const valid = state.session;
+  for (const session of [
+    { ...valid, revokedAt: new Date() },
+    { ...valid, expiresAt: new Date(0) },
+    { ...valid, userId: "other-user" },
+    { ...valid, user: { status: "DISABLED" } },
+  ]) {
+    state.session = session;
+    assert.equal((await request()).status, 401);
+  }
+  assert.deepEqual(state.queries, []);
+});
+
+test("directory rechecks explicit website admin, account verification, and app authorization", async (t) => {
   const { state, request } = await fixture(t);
   const valid = state.actor!;
   for (const actor of [
     null,
     { ...valid, roles: [{ roleId: "guest-role", role: { key: "guest" } }] },
     { ...valid, roles: [{ roleId: "member-role", role: { key: "member" } }] },
+    { ...valid, roles: [{ roleId: "admin-role", role: { key: "admin" } }] },
+    { ...valid, roles: [{ roleId: "admin-role", role: { key: "website:editor" } }] },
     { ...valid, status: "DISABLED" },
     { ...valid, status: "PENDING" },
     { ...valid, emailVerifiedAt: null },

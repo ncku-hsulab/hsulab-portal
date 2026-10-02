@@ -1,17 +1,11 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import Provider, { interactionPolicy } from "oidc-provider";
-import type {
-  Adapter,
-  ClientMetadata,
-  Configuration,
-  InteractionResults,
-  JWKS,
-} from "oidc-provider";
+import type { ClientMetadata, Configuration, InteractionResults, JWKS } from "oidc-provider";
 import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
-import { oidcAdapter } from "./oidc-adapter.ts";
+import { centralSessionActive, oidcAdapter } from "./oidc-adapter.ts";
 import { sessionCookieName, sessionDigest } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml, statusPage } from "./pages.ts";
@@ -195,6 +189,12 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         return undefined;
       const roles = new Set(user.roles.map((row) => row.role.key));
       if (!app.roles.some((rule) => roles.has(rule.role.key))) return undefined;
+      const appRoles = [...roles].filter(
+        (role) =>
+          clientId !== config.WEBSITE_DIRECTORY_CLIENT_ID ||
+          ["website:member", "website:editor", "website:admin"].includes(role),
+      );
+      if (appRoles.length === 0) return undefined;
       return {
         accountId: user.id,
         claims: async () => ({
@@ -202,7 +202,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           email: user.email,
           email_verified: Boolean(user.emailVerifiedAt),
           name: user.displayName,
-          hsulab_roles: user.roles.map((row) => row.role.key),
+          hsulab_roles: appRoles,
         }),
       };
     },
@@ -215,28 +215,6 @@ export function createOidcProvider(config: Config, db: Db): Provider {
 
 /** Records which central session approved an OIDC grant (stored beside provider artifacts). */
 export const CENTRAL_BINDING_SECONDS = 60 * 60 * 24 * 30;
-
-async function centralSessionActive(
-  db: Db,
-  bindings: Adapter,
-  grantId: string,
-  subject: string,
-): Promise<boolean> {
-  const binding = await bindings.find(grantId);
-  const sessionId = typeof binding?.sessionId === "string" ? binding.sessionId : null;
-  if (!sessionId) return false;
-  const session = await db.session.findUnique({
-    where: { id: sessionId },
-    select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { status: true } } },
-  });
-  return Boolean(
-    session &&
-    session.userId === subject &&
-    !session.revokedAt &&
-    session.expiresAt > new Date() &&
-    session.user.status === "ACTIVE",
-  );
-}
 
 function readSessionCookie(req: IncomingMessage, name: string): string | undefined {
   for (const entry of (req.headers.cookie ?? "").split(";")) {
@@ -268,7 +246,14 @@ export function createOidcServer(config: Config, db: Db) {
   return createServer(async (req, res) => {
     const path = req.url ?? "/";
     if (path.split("?")[0] === "/api/v1/member-directory")
-      return serveMemberDirectory(req, res, provider, db, config.WEBSITE_DIRECTORY_CLIENT_ID);
+      return serveMemberDirectory(
+        req,
+        res,
+        provider,
+        db,
+        config.WEBSITE_DIRECTORY_CLIENT_ID,
+        bindings,
+      );
     if (!/^\/interaction\/[A-Za-z0-9_-]+$/.test(path)) return callback(req, res);
     if (req.method !== "GET" && req.method !== "POST")
       return respond(

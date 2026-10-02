@@ -54,7 +54,18 @@ Database and S3 volumes are external Docker volumes named `hsulab-web-postgresql
 4. Copy `deploy/nas/` to a private NAS setup directory and run `sudo bash setup.sh`. This installs infrastructure and the trusted deployment script. It refuses a pre-existing persistent volume pointing to a different path. RustFS storage is assigned to its container UID 10001. No application/data ports are published on the NAS.
 5. Create or reuse a remotely managed Cloudflare Tunnel. Store its token in `secrets/tunnel-token`; route **both** public hostnames to `http://traefik:8080`. Keep Cloudflare's visitor-IP headers enabled and Pseudo IPv4 in a mode that does not overwrite visitor addresses. Keep the bucket and S3 console private. After adding the token, run the infrastructure compose `up -d cloudflared` using both env files. DNS/Tunnel changes must target the actual account and zone; these files do not create them automatically.
 6. Build the NAS runner image from `runner.Dockerfile`, using Linux/amd64. Obtain short-lived registration tokens with `gh api --method POST repos/ncku-hsulab/hsulab-web/actions/runners/registration-token --jq .token` and the equivalent Portal endpoint; transfer them directly to the corresponding private files without printing or committing them. Start `runners.yaml` with the settings env. These runners have Docker access, which is administrator-equivalent: keep the repositories private, trust release/workflow writers, and never run untrusted PR jobs on them. Runner state/registration survives restart; expired initial tokens are not reused once registered. Upgrade the runner image deliberately when GitHub requires an update.
-7. Verify both runners are online and the infrastructure is healthy. Enable `NAS_DEPLOY_ENABLED` in each repo, publish a release, and inspect the full deploy result. Create the actual initial admin using the existing one-time `bootstrap` command only after database migration and mail setup. Existing security acceptance gaps in README/REQUIREMENTS remain; CI/CD does not close them.
+7. Verify both runners are online and the infrastructure is healthy. Enable `NAS_DEPLOY_ENABLED` in each repo, publish a release, and inspect the full deploy result. Create the actual initial admin using `bootstrap --website-admin` only after database migration and mail setup; explicitly add `--add-admin` when adding the second administrator. These flags create pending accounts with independent `admin` and `website:admin` roles. Existing security acceptance gaps in README/REQUIREMENTS remain; CI/CD does not close them.
+
+### Initial website member bindings
+
+The website OIDC application must allow `website:member`, `website:editor`, and `website:admin`; global `member`/`admin` rules do not assign website permissions. Read each newly created immutable User ID from the correct Portal database, then run the host-operator command in the website container with its configured environment:
+
+```sh
+bun deploy/bootstrap-member.ts https://protal.hsulab.net USER_ID_FROM_PORTAL '徐禕佑'
+bun deploy/bootstrap-member.ts https://protal.hsulab.net SECOND_USER_ID_FROM_PORTAL '張宏宇'
+```
+
+Replace the placeholders with the verified IDs. Do not reuse development UUIDs or identify the account by an email guess. This command creates a hidden Member containing only the supplied name and exact issuer/subject; it writes an operator audit, is repeatable for that same binding/name, and refuses to overwrite another name. It does not activate the central account, publish an academic profile, or read the Portal database from the website. Browser login remains blocked until the owner completes Portal email verification. SMTP/Cloudflare recipient verification and Portal account verification are separate.
 
 ## Update and recovery
 

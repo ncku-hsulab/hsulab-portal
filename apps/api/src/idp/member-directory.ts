@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type Provider from "oidc-provider";
+import type { Adapter } from "oidc-provider";
+import { centralSessionActive } from "./oidc-adapter.ts";
 import type { Db } from "../lib/db.ts";
 import { z } from "zod";
 
@@ -16,6 +18,7 @@ export async function serveMemberDirectory(
   provider: Provider,
   db: Db,
   clientId: string,
+  bindings: Pick<Adapter, "find">,
 ) {
   const reply = (status: number, body: unknown) => {
     res.writeHead(status, {
@@ -36,7 +39,8 @@ export async function serveMemberDirectory(
       token.clientId !== clientId ||
       !token.accountId ||
       !token.scopes.has("roles") ||
-      !(await provider.Grant.find(token.grantId))
+      !(await provider.Grant.find(token.grantId)) ||
+      !(await centralSessionActive(db, bindings, token.grantId, token.accountId))
     )
       return reply(401, { error: "unauthorized" });
     const [actor, app] = await Promise.all([
@@ -53,7 +57,7 @@ export async function serveMemberDirectory(
       !actor ||
       actor.status !== "ACTIVE" ||
       !actor.emailVerifiedAt ||
-      !actor.roles.some((r) => r.role.key === "admin") ||
+      !actor.roles.some((r) => r.role.key === "website:admin") ||
       !app?.enabled ||
       app.type !== "OIDC" ||
       !app.roles.some((rule) => actor.roles.some((r) => r.roleId === rule.roleId))

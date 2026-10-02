@@ -16,11 +16,11 @@ jobs:
         env:
           POSTGRES_USER: portal
           POSTGRES_PASSWORD: ci-only-password
-          POSTGRES_DB: portal_oidc_flow_test
+          POSTGRES_DB: portal_role_flow_test
         ports: [55432:5432]
-        options: --health-cmd "pg_isready -U portal -d portal_oidc_flow_test" --health-interval 5s --health-timeout 3s --health-retries 20
+        options: --health-cmd "pg_isready -U portal -d portal_role_flow_test" --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      DATABASE_URL: postgresql://portal:ci-only-password@127.0.0.1:55432/portal_oidc_flow_test
+      DATABASE_URL: postgresql://portal:ci-only-password@127.0.0.1:55432/portal_role_flow_test
       OTP_SECRET: ci-only-otp-secret-at-least-32-characters
       PUBLIC_ORIGIN: http://localhost:5174
     steps:

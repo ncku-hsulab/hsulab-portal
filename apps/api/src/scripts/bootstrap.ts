@@ -5,13 +5,14 @@ import { createUserSchema } from "../http/contracts.ts";
 
 // Explicit host-operator command; never exposed through an unauthenticated API.
 const addAdmin = process.argv[2] === "--add-admin";
+const websiteAdmin = process.argv[addAdmin ? 3 : 2] === "--website-admin";
 const args = z
   .tuple([
     createUserSchema.shape.username,
     createUserSchema.shape.email,
     createUserSchema.shape.displayName,
   ])
-  .parse(process.argv.slice(addAdmin ? 3 : 2));
+  .parse(process.argv.slice((addAdmin ? 3 : 2) + (websiteAdmin ? 1 : 0)));
 const url = z.string().url().parse(process.env.DATABASE_URL);
 const db = createDb(url);
 
@@ -30,12 +31,19 @@ try {
       update: {},
       create: { key: "member", label: "Member" },
     });
+    const websiteRole = websiteAdmin
+      ? await tx.role.findUniqueOrThrow({ where: { key: "website:admin" } })
+      : null;
     const user = await tx.user.create({
       data: {
         username: normalizedIdentity(username),
         email: normalizedIdentity(email),
         displayName,
-        roles: { create: { roleId: admin.id } },
+        roles: {
+          create: [admin, ...(websiteRole ? [websiteRole] : [])].map((role) => ({
+            roleId: role.id,
+          })),
+        },
       },
     });
     await tx.auditEvent.create({
@@ -44,6 +52,7 @@ try {
         targetType: "user",
         targetId: user.id,
         outcome: "success",
+        detail: { roles: websiteAdmin ? ["admin", "website:admin"] : ["admin"] },
       },
     });
   });

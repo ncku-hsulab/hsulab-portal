@@ -70,3 +70,25 @@ export function oidcAdapter(db: Db, key: Buffer): (kind: string) => Adapter {
     };
   };
 }
+
+export async function centralSessionActive(
+  db: Db,
+  bindings: Pick<Adapter, "find">,
+  grantId: string,
+  subject: string,
+): Promise<boolean> {
+  const binding = await bindings.find(grantId);
+  const sessionId = typeof binding?.sessionId === "string" ? binding.sessionId : null;
+  if (!sessionId) return false;
+  const session = await db.session.findUnique({
+    where: { id: sessionId },
+    select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { status: true } } },
+  });
+  return Boolean(
+    session &&
+    session.userId === subject &&
+    !session.revokedAt &&
+    session.expiresAt > new Date() &&
+    session.user.status === "ACTIVE",
+  );
+}

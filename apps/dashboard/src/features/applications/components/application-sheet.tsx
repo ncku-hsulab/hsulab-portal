@@ -1,7 +1,8 @@
 import { ArrowLeft, ArrowUpRight, Loader2, Pencil, Power, PowerOff } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
-import type { AdminApp } from "@/api/contract";
+import { assignedRoles, isAssignedRole } from "@/api/contract";
+import type { AdminApp, AssignedRole } from "@/api/contract";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,7 +24,7 @@ export type AppChanges = {
   description?: string;
   category?: string;
   url?: string;
-  roles?: ("member" | "admin")[];
+  roles?: AssignedRole[];
   listed?: boolean;
   sortOrder?: number;
 };
@@ -137,9 +138,8 @@ function ApplicationPanel({
   const [description, setDescription] = useState(app.description);
   const [category, setCategory] = useState(app.category);
   const [url, setUrl] = useState(app.url);
-  const [roles, setRoles] = useState(
-    app.roles.filter((role) => role === "member" || role === "admin"),
-  );
+  const [roles, setRoles] = useState(app.roles.filter(isAssignedRole));
+  const hasOtherRoles = app.roles.some((role) => !isAssignedRole(role));
   const [listed, setListed] = useState(app.listed);
   const [sortOrder, setSortOrder] = useState(String(app.sortOrder));
 
@@ -148,8 +148,9 @@ function ApplicationPanel({
     ...(description.trim() !== app.description ? { description: description.trim() } : {}),
     ...(category.trim() !== app.category ? { category: category.trim() } : {}),
     ...(url.trim() !== app.url ? { url: url.trim() } : {}),
-    ...(roles.length !== app.roles.length || roles.some((role) => !app.roles.includes(role))
-      ? { roles: roles as ("member" | "admin")[] }
+    ...(!hasOtherRoles &&
+    (roles.length !== app.roles.length || roles.some((role) => !app.roles.includes(role)))
+      ? { roles }
       : {}),
     ...(listed !== app.listed ? { listed } : {}),
     ...(Number(sortOrder) !== app.sortOrder && sortOrder !== ""
@@ -288,7 +289,7 @@ function ApplicationPanel({
         </div>
         <fieldset className="grid gap-2">
           <legend className="mb-1.5 text-sm font-medium">可使用的角色</legend>
-          {(["member", "admin"] as const).map((role) => (
+          {assignedRoles.map((role) => (
             <label
               key={role}
               htmlFor={`app-role-${role}`}
@@ -297,6 +298,7 @@ function ApplicationPanel({
               <Checkbox
                 id={`app-role-${role}`}
                 checked={roles.includes(role)}
+                disabled={hasOtherRoles}
                 onCheckedChange={() =>
                   setRoles((current) =>
                     current.includes(role)
@@ -308,6 +310,11 @@ function ApplicationPanel({
               <span className="font-mono text-sm">{role}</span>
             </label>
           ))}
+          {hasOtherRoles && (
+            <p className="text-xs text-muted-foreground">
+              此應用另有未支援的角色；為避免覆蓋，請由主機管理者調整。
+            </p>
+          )}
         </fieldset>
         <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-3.5 py-3">
           <Label htmlFor="app-listed" className="font-normal">

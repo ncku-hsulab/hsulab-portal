@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { assignedRoles } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -203,7 +204,7 @@ export function CreateApplicationDialog({
           <fieldset className="grid gap-2 sm:col-span-2">
             <legend className="mb-2 text-sm font-medium">目錄角色</legend>
             <div className="flex flex-wrap gap-2">
-              {(["member", "admin"] as const).map((role) => (
+              {assignedRoles.map((role) => (
                 <label
                   key={role}
                   htmlFor={`app-role-${role}`}

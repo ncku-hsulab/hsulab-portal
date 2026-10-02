@@ -439,11 +439,14 @@
               "type": "string",
               "enum": [
                 "member",
-                "admin"
+                "admin",
+                "website:member",
+                "website:editor",
+                "website:admin"
               ]
             },
             "minItems": 1,
-            "maxItems": 2
+            "maxItems": 5
           }
         },
         "required": [
@@ -469,11 +472,14 @@
               "type": "string",
               "enum": [
                 "member",
-                "admin"
+                "admin",
+                "website:member",
+                "website:editor",
+                "website:admin"
               ]
             },
             "minItems": 1,
-            "maxItems": 2
+            "maxItems": 5
           }
         }
       },
@@ -615,10 +621,14 @@
               "type": "string",
               "enum": [
                 "member",
-                "admin"
+                "admin",
+                "website:member",
+                "website:editor",
+                "website:admin"
               ]
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 5
           }
         },
         "required": [
@@ -700,10 +710,14 @@
               "type": "string",
               "enum": [
                 "member",
-                "admin"
+                "admin",
+                "website:member",
+                "website:editor",
+                "website:admin"
               ]
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 5
           },
           "listed": {
             "type": "boolean"

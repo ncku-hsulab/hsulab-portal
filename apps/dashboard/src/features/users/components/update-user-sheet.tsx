@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { resetUserMfa } from "@/api/client";
 import type { UpdateUserInput } from "@/api/client";
+import { assignedRoles, isAssignedRole } from "@/api/contract";
 import type { AdminUser } from "@/api/contract";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Button } from "@/components/ui/button";
@@ -30,11 +31,7 @@ import { UserSecurityPanel } from "./user-security-panel";
 
 type Role = NonNullable<UpdateUserInput["roles"]>[number];
 type StatusChoice = "unchanged" | NonNullable<UpdateUserInput["status"]>;
-const roles = ["member", "admin"] as const satisfies readonly Role[];
-
-function isEditableRole(role: string): role is Role {
-  return roles.some((candidate) => candidate === role);
-}
+const roles = assignedRoles;
 
 /**
  * Change an account's status or roles. Two steps: choose, then review the effect; the server
@@ -79,7 +76,7 @@ function UpdateUserForm({
 }) {
   const reduced = useReducedMotion();
   const [statusChoice, setStatusChoice] = useState<StatusChoice>("unchanged");
-  const [selectedRoles, setSelectedRoles] = useState<Role[]>(user.roles.filter(isEditableRole));
+  const [selectedRoles, setSelectedRoles] = useState<Role[]>(user.roles.filter(isAssignedRole));
   const [confirming, setConfirming] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [reason, setReason] = useState("");
@@ -100,7 +97,7 @@ function UpdateUserForm({
       setResetBusy(false);
     }
   }
-  const hasOtherRoles = user.roles.some((role) => !isEditableRole(role));
+  const hasOtherRoles = user.roles.some((role) => !isAssignedRole(role));
   const statusChanged = statusChoice !== "unchanged" && statusChoice !== user.status;
   const rolesChanged =
     !hasOtherRoles &&
@@ -218,7 +215,7 @@ function UpdateUserForm({
                 </Select>
               </div>
               <fieldset className="grid gap-2">
-                <legend className="mb-2 text-sm font-medium">平台角色</legend>
+                <legend className="mb-2 text-sm font-medium">平台與應用角色</legend>
                 {roles.map((role) => (
                   <label
                     key={role}

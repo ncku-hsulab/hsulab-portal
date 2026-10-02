@@ -2,7 +2,7 @@
 
 這是獨立於實驗室公開網站的帳號與應用入口。Dashboard 是 React/Vite 單頁應用；Node.js/TypeScript API 擁有帳號、session、角色與資料庫，Prisma schema 產生 client，Zod/OpenAPI 產生前端型別。Bun 只用於套件管理與任務執行；身份服務以 Node.js 執行。沒有密碼登入，也沒有 authentik。
 
-**網站角色隔離尚未完成：**Portal 現在把全域 `admin` 送入網站的 OIDC 角色宣告，網站據此授予管理權。Portal 管理員不應自動管理網站資料；修正並驗證前不得正式使用這組跨系統授權。
+**角色隔離已實作：**中央 `admin` 只管理 Portal；網站明確使用 `website:member`、`website:editor`、`website:admin`，OIDC 網站 client 只取得這三種角色。成員查詢另檢查網站管理權與有效中央 session。完整上線驗收仍見 RELEASE-READINESS.md。
 
 ## 啟動
 
@@ -19,7 +19,7 @@ mise exec -- node --env-file=.env.local apps/api/src/scripts/bootstrap.ts your-u
 mise exec -- bun run dev:api
 ```
 
-請填真實管理員的 username、email 與姓名。預設 `bootstrap` 只允許空的使用者資料庫；主機管理者需補建管理員時，明確加上 `--add-admin`，例如 `bun run bootstrap --add-admin your-username your-email@example.org '你的姓名'`。重複 username／email 會拒絕，不會合併帳號或替現有帳號升權。新帳號仍須完成 email 驗證，指令不寄信、不偽造驗證狀態；每次成功建立均寫入稽核。此命令是需資料庫憑證的主機操作，沒有未登入的管理員建立 API。另開終端機啟動 Dashboard：
+請填真實管理員的 username、email 與姓名。預設 `bootstrap` 只允許空的使用者資料庫；主機管理者需補建管理員時，明確加上 `--add-admin`，例如 `bun run bootstrap --add-admin your-username your-email@example.org '你的姓名'`。重複 username／email 會拒絕，不會合併帳號或替現有帳號升權。同時建立網站管理員時，在帳號參數前加 `--website-admin`（如 `bun run bootstrap --add-admin --website-admin your-username your-email@example.org '你的姓名'`）；先套用 migrations，此選項不會替其他 Portal admin 自動升權。新帳號仍須完成 email 驗證，指令不寄信、不偽造驗證狀態；每次成功建立均寫入稽核。此命令是需資料庫憑證的主機操作，沒有未登入的管理員建立 API。另開終端機啟動 Dashboard：
 
 ```sh
 cd apps/dashboard

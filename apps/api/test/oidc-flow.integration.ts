@@ -3,13 +3,14 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { importJWK, jwtVerify } from "jose";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
+import { createApp } from "../src/app.ts";
 import { createOidcServer } from "../src/idp/oidc.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_oidc_flow_test";
+databaseUrl.pathname = "/portal_role_flow_test";
 const issuer = "http://127.0.0.1:33002";
 const redirect = "http://127.0.0.1:5173/auth/callback";
 const clientSecret = randomBytes(32).toString("hex");
@@ -23,6 +24,7 @@ const config = readConfig({
   PUBLIC_ORIGIN: "http://127.0.0.1:5174",
   OIDC_ISSUER: issuer,
   OIDC_PORT: "33002",
+  WEBSITE_DIRECTORY_CLIENT_ID: "flow-client",
   OIDC_STORAGE_KEY: randomBytes(32).toString("base64"),
   OIDC_COOKIE_KEYS: JSON.stringify([
     randomBytes(32).toString("hex"),
@@ -43,7 +45,23 @@ const config = readConfig({
 });
 const db = createDb(databaseUrl.href);
 if ((await db.user.count()) !== 0) throw new Error("OIDC flow database must be empty");
-const role = await db.role.create({ data: { key: "admin", label: "Administrator" } });
+if ((await db.application.count()) !== 0 || (await db.oidcArtifact.count()) !== 0)
+  throw new Error("OIDC flow database must contain no previous app or token fixtures");
+const role = await db.role.upsert({
+  where: { key: "website:admin" },
+  update: {},
+  create: { key: "website:admin", label: "Website administrator" },
+});
+const editor = await db.role.upsert({
+  where: { key: "website:editor" },
+  update: {},
+  create: { key: "website:editor", label: "Website editor" },
+});
+const platformAdmin = await db.role.upsert({
+  where: { key: "admin" },
+  update: {},
+  create: { key: "admin", label: "Administrator" },
+});
 const user = await db.user.create({
   data: {
     username: "flow-user",
@@ -51,7 +69,7 @@ const user = await db.user.create({
     displayName: "OIDC Flow",
     status: "ACTIVE",
     emailVerifiedAt: new Date(),
-    roles: { create: { roleId: role.id } },
+    roles: { create: [{ roleId: role.id }, { roleId: platformAdmin.id }] },
   },
 });
 await db.application.create({
@@ -63,7 +81,7 @@ await db.application.create({
     url: redirect,
     oidcClientId: "flow-client",
     enabled: true,
-    roles: { create: { roleId: role.id } },
+    roles: { create: [{ roleId: role.id }, { roleId: editor.id }] },
   },
 });
 const centralToken = sessionToken();
@@ -105,7 +123,7 @@ try {
     client_id: "flow-client",
     redirect_uri: redirect,
     response_type: "code",
-    scope: "openid email",
+    scope: "openid email roles",
     state: "local-flow-state",
     code_challenge: challenge,
     code_challenge_method: "S256",
@@ -169,7 +187,31 @@ try {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   });
   assert.equal(profile.status, 200);
-  assert.equal(((await profile.json()) as { sub: string }).sub, user.id);
+  const info = (await profile.json()) as { sub: string; hsulab_roles: string[] };
+  assert.equal(info.sub, user.id);
+  assert.deepEqual(info.hsulab_roles, ["website:admin"], "central admin is not a website claim");
+  const directory = () =>
+    request(issuer + "/api/v1/member-directory?query=flow", {
+      headers: { Authorization: "Bearer " + tokens.access_token },
+    });
+  assert.equal((await directory()).status, 200);
+  await db.userRole.deleteMany({ where: { userId: user.id, roleId: platformAdmin.id } });
+  const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
+  const denied = await api.request("/api/v1/admin/users", {
+    headers: { Cookie: sessionCookieName(config.PUBLIC_ORIGIN) + "=" + centralToken },
+  });
+  assert.equal(denied.status, 403, "website admin never acquires Portal admin");
+  assert.equal((await userInfo(tokens.access_token)).status, 200);
+  await db.userRole.deleteMany({ where: { userId: user.id, roleId: role.id } });
+  await db.userRole.create({ data: { userId: user.id, roleId: editor.id } });
+  assert.deepEqual(
+    ((await (await userInfo(tokens.access_token)).json()) as { hsulab_roles: string[] })
+      .hsulab_roles,
+    ["website:editor"],
+  );
+  assert.equal((await directory()).status, 403, "downgrade immediately denies member directory");
+  await db.userRole.deleteMany({ where: { userId: user.id } });
+  await db.userRole.create({ data: { userId: user.id, roleId: role.id } });
   const renewed = await refresh();
   const renewedTokens = (await renewed.json()) as Record<string, string>;
   assert.equal(renewed.status, 200, JSON.stringify(renewedTokens));
@@ -185,8 +227,10 @@ try {
   assert.equal((await refresh()).status, 400, "disabled accounts cannot refresh");
   await db.user.update({ where: { id: user.id }, data: { status: "ACTIVE" } });
   await db.userRole.deleteMany({ where: { userId: user.id } });
+  await db.userRole.create({ data: { userId: user.id, roleId: platformAdmin.id } });
   assert.equal((await userInfo(tokens.access_token)).status, 401, "removed roles lose UserInfo");
   assert.equal((await refresh()).status, 400, "removed roles cannot refresh");
+  await db.userRole.deleteMany({ where: { userId: user.id } });
   await db.userRole.create({ data: { userId: user.id, roleId: role.id } });
   await db.application.update({ where: { slug: "flow-app" }, data: { enabled: false } });
   assert.equal((await userInfo(tokens.access_token)).status, 401, "disabled apps lose UserInfo");
@@ -203,6 +247,7 @@ try {
     "central logout revokes issued access tokens",
   );
   assert.equal((await refresh()).status, 400, "central logout stops refresh");
+  assert.equal((await directory()).status, 401, "central logout also revokes directory access");
   authorize.searchParams.set("state", "after-central-logout");
   let next = authorize.href;
   let returnedToLogin = false;
@@ -224,5 +269,8 @@ try {
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),
   );
+  await db.oidcArtifact.deleteMany();
+  await db.application.deleteMany({ where: { oidcClientId: "flow-client" } });
+  await db.user.delete({ where: { id: user.id } });
   await db.$disconnect();
 }
