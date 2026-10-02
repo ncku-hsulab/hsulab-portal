@@ -189,8 +189,38 @@ try {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   });
   assert.equal(profile.status, 200);
-  const info = (await profile.json()) as { sub: string; hsulab_roles: string[] };
+  const info = (await profile.json()) as {
+    sub: string;
+    email: string;
+    email_verified: boolean;
+    hsulab_roles: string[];
+  };
   assert.equal(info.sub, user.id);
+  assert.equal(info.email, user.email);
+  assert.equal(info.email_verified, true);
+  await db.user.update({
+    where: { id: user.id },
+    data: { email: "updated-flow@hsulab.test", emailVerifiedAt: new Date() },
+  });
+  const updatedInfo = (await (await userInfo(tokens.access_token)).json()) as {
+    sub: string;
+    email: string;
+    email_verified: boolean;
+  };
+  assert.equal(updatedInfo.sub, user.id);
+  assert.equal(
+    updatedInfo.email,
+    "updated-flow@hsulab.test",
+    "UserInfo reads the current central verified address",
+  );
+  assert.equal(updatedInfo.email_verified, true);
+  await db.user.update({ where: { id: user.id }, data: { emailVerifiedAt: null } });
+  assert.equal(
+    ((await (await userInfo(tokens.access_token)).json()) as { email_verified: boolean })
+      .email_verified,
+    false,
+  );
+  await db.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
   assert.deepEqual(info.hsulab_roles, ["website:admin"], "central admin is not a website claim");
   const directory = () =>
     request(issuer + "/api/v1/member-directory?query=flow", {
