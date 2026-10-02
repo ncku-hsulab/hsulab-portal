@@ -1,28 +1,29 @@
 name: hsulab-runners
 services:
   web:
-    image: hsulab-nas-runner:2.337.0
+    image: hsulab-nas-runner:2.337.0-1
     restart: unless-stopped
-    environment: {RUNNER_REPO: hsulab-web}
+    environment: { RUNNER_REPO: hsulab-web }
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${HSULAB_ROOT:?}:${HSULAB_ROOT:?}
       - ${HSULAB_ROOT:?}/persistent/runners/hsulab-web:/runner
       - ${HSULAB_ROOT:?}/secrets/runner-web-token:/run/secrets/registration-token:ro
-    cpus: 0.5
+    # DSM kernel supports CPU shares but not CFS quota; runners only perform deployment.
+    cpu_shares: 512
     mem_limit: 768m
     logging:
-      options: {max-size: "10m", max-file: "3"}
+      options: { max-size: "10m", max-file: "3" }
   portal:
-    image: hsulab-nas-runner:2.337.0
+    image: hsulab-nas-runner:2.337.0-1
     restart: unless-stopped
-    environment: {RUNNER_REPO: hsulab-protal}
+    environment: { RUNNER_REPO: hsulab-protal }
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${HSULAB_ROOT:?}:${HSULAB_ROOT:?}
       - ${HSULAB_ROOT:?}/persistent/runners/hsulab-protal:/runner
       - ${HSULAB_ROOT:?}/secrets/runner-portal-token:/run/secrets/registration-token:ro
-    cpus: 0.5
+    cpu_shares: 512
     mem_limit: 768m
     logging:
-      options: {max-size: "10m", max-file: "3"}
+      options: { max-size: "10m", max-file: "3" }

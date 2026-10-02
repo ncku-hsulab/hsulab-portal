@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 cd /runner
-if [[ ! -x bin/Runner.Listener ]]; then cp -a /opt/runner-template/. /runner/; fi
+if [[ ! -x bin/Runner.Listener ]]; then cp -a /home/runner/. /runner/; fi
 if [[ ! -f .runner ]]; then
   ./config.sh --unattended --url "https://github.com/ncku-hsulab/$RUNNER_REPO" \
     --token "$(cat /run/secrets/registration-token)" --name "$RUNNER_REPO-nas-46" \

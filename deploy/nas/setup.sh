@@ -37,7 +37,9 @@ mv "$root/config/traefik/routes.yaml.next" "$root/config/traefik/routes.yaml"
 install -m 700 deploy.sh "$root/bin/deploy.sh"
 infra=(docker compose --env-file "$root/settings.env" --env-file "$root/secrets/infra.env" -f "$root/config/compose.yaml")
 "${infra[@]}" config --quiet
-"${infra[@]}" up -d --wait --wait-timeout 120 web-postgres portal-postgres rustfs traefik
+for service in web-postgres portal-postgres rustfs traefik; do
+  "${infra[@]}" up -d --wait --wait-timeout 120 "$service"
+done
 "${infra[@]}" run --rm s3-init
 if [[ -s "$root/secrets/tunnel-token" ]]; then
   "${infra[@]}" up -d cloudflared

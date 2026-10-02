@@ -24,12 +24,14 @@
 | MFA 交易 | TOTP／復原碼消耗與 challenge、session、成功稽核同交易；真實隔離 PostgreSQL 已驗證 session 寫入失敗回滾、保留因素供重試，以及併發只成功一次，並加入 CI。管理員重設後受限重新註冊仍缺，不能宣稱復原安全驗收完成 |
 | 最後管理員 | 真實隔離 PostgreSQL 已驗證 PENDING 更新被契約拒絕、待啟用管理員不算備援、最後有效管理員停用／降權被阻止，以及第二位驗證啟用後的停用／恢復與 session 撤銷稽核；主機端獨立復原仍待 NAS 安裝與演練 |
 | SAML 登入交易 | 要求消耗與成功稽核同交易；真實隔離 PostgreSQL 已驗證稽核失敗回滾、不送出 assertion、可重試、簽署回應驗證與併發只成功一次，並加入 CI。協定測試拒絕已簽署的過期／異常時間／未登錄 ACS／錯誤 destination；兩個實際 SP 與 SLO 仍待完成 |
-| NAS 主機權限 | SSH 可登入；Docker 仍要求 sudo 密碼，`/volume1/hsulab-services` 不存在 |
+| NAS 主機權限 | 2026-10-02 已驗證 `henry753951` 的免密 sudo；Docker 24.0.2、Compose v2.20.1；專用目錄、600 權限秘密、三個 external volumes 與資料容器已安裝。初次 I/O 升高後停止新增容器再逐项安裝，兩個 PostgreSQL 健康，S3 bucket 初始化及容器內 unsigned 403 檢查通過；runner 與應用／負載仍待驗收，事件詳見 DEPLOYMENT.md |
+| 出版品 SEO | 已發佈期刊／會議論文在首個 SSR 回應提供 ScholarlyArticle；使用實際年份、作者順序與公開成員連結，只有已驗證的合法 DOI 才輸出識別碼。46 個單元測試、32 個資料庫整合測試、正式建置與 SSR（含草稿、HTML 注入、英文、DB 故障）通過；其他 SEO／分享圖／無障礙／效能仍待完成 |
 | 本機還原演練 | `deploy/nas/check-restore.mjs` 使用獨立容器與合成資料，實際套用 Portal 7／網站 21 個 migrations，完成 custom-format dump/restore、UTF-8 資料、角色／作者關聯與外鍵數量核對；RustFS 停機封存後還原，8 KiB 檔案逐位元一致、重啟仍存在且匿名讀取被拒絕。2026-10-02 全部通過、清理無錯誤；不代表 NAS、runtime secrets、outbox 或異地備份已驗收 |
 | 本機 Traefik／來源 IP | `deploy/nas/check-proxy.mjs` 使用正式 Traefik flags／路由與目前兩邊 IP 處理程式，搭配探針後端；實際 Traefik 3.7.13 驗證五組路由、訪客 IPv4/IPv6、偽造 Tunnel peer 403、非法／缺少 CF header 不採信偽造 XFF、應用直連不採信偽造 IP、edge 無法直連 origin、未知 host 404、服務 502／重啟恢復及 Cookie／Authorization 不入 access log。2026-10-02 通過且清理無錯誤；Cloudflare 真實 Tunnel、NAS、防火牆及實際 SSO／ForwardAuth 仍待驗收 |
-| NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建，dotenv 與密鑰檢查通過；本機及 NAS 私密 staging 的四個 env 為 600、目錄 700，尚未正式安裝；OAuth／真實 SAML SP 仍未配置 |
+| NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建並檢查；本機及 NAS 私密 staging 保留四個 600 env，已安裝至正式目錄；應用尚未部署，OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
-| NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）已建立；version 1 的兩個 ingress 指向 `http://traefik:8080`，最後 catch-all 404；token 已以 600 存於本機及 NAS 私密 staging。NAS 到兩個 Cloudflare region 的 TCP 7844 檢查通過；Tunnel 仍 inactive、0 connections，Docker／origin／訪客 IP 尚未實測，正式 DNS 尚未切換 |
+| NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）的兩個 ingress 指向 Traefik，最後 catch-all 404；token 已以 600 安裝。cloudflared 已啟動，Cloudflare API 回報 healthy／4 connections；應用 origin／真實訪客 IP 仍待驗收，正式 DNS 尚未切換 |
+| NAS runners | 兩個 repository-scoped runner（hsulab-web-nas-46、hsulab-protal-nas-46）已在 GitHub 回報 online，labels 為 self-hosted／Linux／X64／hsulab-nas-deploy。縮小的 amd64 runner 映像已驗證 archive SHA-256 與實際 config digest；使用持久 state、CPU shares 512、768 MiB memory limit。正式應用發佈與部署 job 仍未驗收，NAS_DEPLOY_ENABLED 保持 false |
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
 | 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |
 | Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已 Verified；寄往張宏宇成大信箱的測試信已獲 Cloudflare 202 接受，收件匣與原始信頭尚未確認 |
@@ -58,7 +60,7 @@
 
 1. 兩位管理員已完成 Cloudflare destination 驗證。Cloudflare Verified 只代表允許寄到該地址，Portal 帳號仍為 PENDING，需本人完成正式登入碼驗證。
 2. 每位新增成員同樣先完成 Cloudflare 驗證，再加到 Worker 雙層收件白名單；不擅自開啟任意收件人或付費服務。
-3. Worker 已部署，兩個獨立 token 限於後端，NAS 只需 HTTPS 出站。正式 NAS env 尚未安裝；本機仍使用 Mailpit，不能把 Mailpit 信件當作正式送達。
+3. Worker 已部署，兩個獨立 token 限於後端，NAS 只需 HTTPS 出站。正式 NAS env 已安裝，應用仍待部署驗收；本機仍使用 Mailpit，不能把 Mailpit 信件當作正式送達。
 4. 驗收收件者原始信頭的 SPF／DKIM／DMARC 與 From alignment；現有 p=none 不是已完成防冒用，盤點其他寄件來源與報告後才收斂 policy。現有 DNS 尚未改寫。
 5. 完成兩 repo 的 durable outbox、原子領取、精確 DB 預算、期限、重試與永久失敗狀態。Worker edge 限流是 per-location，不能當全站預算。
 6. 驗收 Provider 接受、暫時／永久失敗、實際送達與收件匣位置；不能承諾零垃圾郵件誤判。Free routing-recipient delivery 不提供 Email Sending lifecycle events，不能假造自動 delivered／bounced webhook；先保留 accepted 與未知投遞狀態，實際收件需獨立驗證。沒有 provider 冪等的接受後逾時可能導致重寄，需如實記錄。[Cloudflare event subscriptions](https://developers.cloudflare.com/email-service/platform/event-subscriptions/)。
@@ -66,7 +68,7 @@
 
 ## 尚需外部條件／明確選擇
 
-- NAS root 操作的憑證或由管理者執行準備好的安裝步驟；不在聊天貼密碼。
+- NAS root 權限已驗證可用；繼續確認實際資料服務、Tunnel、runner 與應用 migration／備份／健康狀態。
 - 待確認寄信期限與結果不明的處理規則：登入碼加密保存且 10 分鐘到期；安全／預約通知重試期限建議 24 小時；接受結果不明先待核對，避免盲目重寄。這是提案，尚未當成已核定規則。
 - 收件匣與原始信頭的實際投遞驗收；受限 Cloudflare Worker CI 部署 token。兩位已完成 destination 驗證，NAS 不再需要 SMTP PTR／VPS。
 - GitHub App／Discord OAuth 實際憑證、管理的 org/team 映射與 Cloudflare account 受限成員角色。
