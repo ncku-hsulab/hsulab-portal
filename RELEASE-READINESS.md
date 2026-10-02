@@ -1,0 +1,64 @@
+# 發佈前工作與驗收
+
+兩個 repo 的 REQUIREMENTS.md 是完整範圍來源。本清單不取代規格，不因某項 CI 通過而縮減第一版範圍；「建議／候選／可選」仍須依原規格確認。全案尚未達到正式發佈條件。
+
+## 已核定的部署與帳號
+
+- 私有 repo：`ncku-hsulab/hsulab-web`、`ncku-hsulab/hsulab-protal`。
+- Bun 套件管理；網站 Bun SSR，Portal 身份服務保留已驗證的 Node runtime。
+- Actions 雲端打包／快取，NAS self-hosted runner 備份後 migrate、更新 immutable image。
+- NAS `10.70.0.46`；獨立資料庫、私有 S3、持久化目錄；Cloudflare Tunnel → Traefik → 應用。
+- `hsulab.net`、`protal.hsulab.net`；入口信任 socket IP 白名單後才取訪客來源 IP。
+- 管理員：徐禕佑 `yiyuhsu@gs.ncku.edu.tw`、張宏宇 `nm6154041@gs.ncku.edu.tw`。兩位均須取得 Portal 與網站的獨立管理角色，仍走真實 email 驗證。
+- 2026-10-02 已選 Cloudflare Free Worker；寄件地址 `noreply@hsulab.net`，接受每位收件人逐一完成 Cloudflare destination 驗證。不購買 Workers Paid；未驗證訪客不能直接收到信。既有 Email Routing 保留。
+
+## 2026-10-02 查證狀態
+
+| 項目 | 證據與狀態 |
+| --- | --- |
+| 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
+| 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，保留稽核與歷史資料 |
+| 建立管理員命令 | `bootstrap --add-admin` 可補建；隔離 DB 檢查驗證待啟用、唯一鍵與預設空庫限制 |
+| NAS 主機權限 | SSH 可登入；Docker 仍要求 sudo 密碼，`/volume1/hsulab-services` 不存在 |
+| Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
+| DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
+| 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |
+| Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已新增，仍 Pending，尚無真實投遞驗收 |
+| 郵件實作 | Portal 已接 Worker；原 NAS Postfix 草稿已移除；durable outbox、網站通知 worker 與投遞／退信狀態仍待完成 |
+
+## 實作與驗收順序
+
+| 階段 | 必須完成的工作 | 驗收證據 |
+| --- | --- | --- |
+| 1 身份與權限 | Portal admin 與 website:member/editor/admin 隔離；兩位角色配置與明確 issuer/subject Member 綁定；不依 email 自動認領 | 全域 admin 無網站角色時拒絕網站管理；網站 admin 不取得 Portal 管理；停權／降權／解綁與 60 秒撤銷測試 |
+| 2 寄信與 worker | Cloudflare Free Worker、逐一驗證收件人、SPF／DKIM／DMARC alignment；兩 repo outbox 的原子領取、期限／重試／去重、預算、退信／投遞狀態；驗證碼及安全通知優先 | 授權及收件白名單拒絕；寄信失敗不改業務狀態；重啟 outbox 不消失；收件者原始信頭 SPF/DKIM/DMARC pass；Cloudflare 接受、實際投遞與垃圾郵件位置分別記錄 |
+| 3 帳號安全 | 最後登入方式保護、信箱更新驗證及舊地址通知、管理員復原、Passkey／MFA／社群實際接入 | 真實瀏覽器 WebAuthn、GitHub、Discord；重放、跨帳號、未完成 MFA、最後管理員與復原驗收 |
+| 4 三種 SSO | OIDC／SAML／ForwardAuth：登出、token 重用處理、signing key／憑證輪替、SAML SLO、app 授權與直連封鎖 | 真實網站 OIDC；至少兩個实际 SAML SP；實際 Traefik 的 401/403/故障、header 偽造及撤銷時限 |
+| 5 Portal 入口 | 分類、搜尋、收藏、最近使用、維護狀態、目錄可見／登入可用／應用角色分離；安全 S3 圖示 | API 契約生成、物件授權、圖片解碼重編碼與配額；桌面／手機／鍵盤 |
+| 6 整合與同步 | GitHub／Cloudflare 的供應商身份、受限角色映射、快照與工作表、邀請狀態、驗簽 webhook、SSE、去重、全域預算、Retry-After、逾時先核對 | 同時刷新有界 API 請求；pending 不冒充 accepted；同欄外部變更停止覆蓋；只撤銷平台管理的權限 |
+| 7 Infra 管理 | Tunnel／VNet／CIDR／WARP profile 與 DNS／TLS／Traefik 發佈；核准 suffix／upstream；版本化配置代理、原子替換與前版回復 | 實際 WARP 用戶端連線；保留非本平台設定；損壞／離線配置仍使用已驗證前版；巢狀域名憑證 |
+| 8 網站內容與成員 | 尚缺的媒體庫、版本還原、修訂／審核、slug 轉址、受控個人頁；多作者／外部作者、內外頁、隱藏成員與附件 | 欄位／物件越權反向測試；危險 HTML 直送拒絕；草稿／內部資料不入 SSR、搜尋或公開快取 |
+| 9 行事曆與預約 | 完整站內通知、未讀狀態、預約改期、期限、雙方衝突、週期／全天／時區；確認後 ICS 與取消說明 | 併發只一筆成功；通知和預約同交易；GET 永不接受／取消；改期維持 UID 並增 SEQUENCE |
+| 10 公開交付 | 公開文章／成果／成員 SSR、完整 SEO、分享圖及 ScholarlyArticle；搜尋索引／入口限流；無障礙／reduced-motion／效能 | 首回應正文、私密資料無外洩、canonical/sitemap/schema；手機、鍵盤與測量結果 |
+| 11 正式運維 | 網站／Portal／資料／通知 outbox 獨立持久化與備份；異地備份、簽署秘密分離、RPO/RTO、恢復演練、依賴漏洞及威脅分析 | 實際還原 DB/S3/outbox/runtime secrets；分別停止 A、B、worker、事件通道與郵件；審核剩餘漏洞、安全與部署結果 |
+
+多人即時編輯、外部訪客預約、外部行事曆双向同步、ICS 訂閱、會議室／設備、會前提醒、任意版型與付費內容擴充，依原 REQUIREMENTS 的可選／待決標示另確認；不得默默宣稱完成或刪除範圍。
+
+## 免費郵件上線門檻
+
+1. 兩位管理員在成大信箱點 Cloudflare destination 驗證信。Cloudflare Verified 只代表允許寄到該地址，Portal 帳號仍為 PENDING，需本人完成正式登入碼驗證。
+2. 每位新增成員同樣先完成 Cloudflare 驗證，再加到 Worker 雙層收件白名單；不擅自開啟任意收件人或付費服務。
+3. Worker 已部署，兩個獨立 token 限於後端，NAS 只需 HTTPS 出站。正式 NAS env 尚未安裝；本機仍使用 Mailpit，不能把 Mailpit 信件當作正式送達。
+4. 驗收收件者原始信頭的 SPF／DKIM／DMARC 與 From alignment；現有 p=none 不是已完成防冒用，盤點其他寄件來源與報告後才收斂 policy。現有 DNS 尚未改寫。
+5. 完成兩 repo 的 durable outbox、原子領取、精確 DB 預算、期限、重試與永久失敗狀態。Worker edge 限流是 per-location，不能當全站預算。
+6. 驗收 Provider 接受、暫時／永久失敗、實際送達與收件匣位置；不能承諾零垃圾郵件誤判。沒有 provider 冪等的接受後逾時可能導致重寄，需如實記錄。
+7. 配置 GitHub 的受限 Worker deployment token 後才開啟 mail release job；目前 gate 關閉，不宣稱 release 已自動更新 Worker 或 NAS。
+
+## 尚需外部條件／明確選擇
+
+- NAS root 操作的憑證或由管理者執行準備好的安裝步驟；不在聊天貼密碼。
+- 兩位收件人本人完成 Cloudflare 地址驗證；受限 Cloudflare Worker CI 部署 token。NAS 不再需要 SMTP PTR／VPS。
+- GitHub App／Discord OAuth 實際憑證、管理的 org/team 映射與 Cloudflare account 受限成員角色。
+- 至少兩個實際 SAML SP 的 metadata、測試帳號與登出能力。
+- Infra suffix、upstream、profile／VNet、可納管資源與公開範圍。
+- 原規格尚待核定的審核／發佈範圍、個人頁自訂和其他產品選擇；實作依賴前再確認。

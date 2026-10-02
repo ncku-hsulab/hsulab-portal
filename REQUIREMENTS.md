@@ -2,6 +2,8 @@
 
 ## 2026-09-30 已確認的部署方向
 
+2026-10-02：使用者指定徐禕佑與張宏宇為正式管理員，不使用 local-admin；已選 Cloudflare Free Worker 寄信，寄件地址 `noreply@hsulab.net`，接受每位收件人逐一完成 Cloudflare destination 驗證。任意未驗證收件人不能寄送；不購買 Workers Paid。NAS 只需向 Worker 建立 HTTPS 出站連線，不依賴成大 IP 的入站 SMTP 或 PTR。兩位地址已在 Cloudflare 新增，目前待驗證；完整 outbox／worker、DNS 驗證與實際投遞仍須驗收，詳見 `RELEASE-READINESS.md`。
+
 私有 GitHub repo `ncku-hsulab/hsulab-protal`；統一 Bun 套件管理、Actions 雲端建置與快取，NAS `10.70.0.46` 的 self-hosted runner 執行版本更新。NAS 上獨立 PostgreSQL、持久簽署秘密與外部資料 volumes；Cloudflare Tunnel container 經 Traefik 接入 `protal.hsulab.net`，登入與 Dashboard 共用該 hostname。應用驗證實際代理 socket IP 白名單後才採用 `CF-Connecting-IP`。部署檔案、失敗處理及上線前置條件見 `DEPLOYMENT.md`；正式身份協定相容與安全驗收仍依本規格，不因 CI/CD 自動完成。
 
 狀態：需求與架構草案，加上本機第一批實作；詳細可執行範圍見 `README.md`。已確認：自行開發，禁止使用 authentik；第一版同時需要 OIDC、SAML 與 Traefik 前置驗證；portal dashboard 前後端分離，身份與管理後端採 Node.js／TypeScript、PostgreSQL／Prisma，透過明確版本化 API 溝通。新服務用 Bun 管理依賴；身份服務先以 Node.js 執行，Bun runtime 須另驗證協定套件相容性與安全性。使用者偏好以工具自動產生、檢查型別，避免手寫兩份資料庫與前後端契約。先前 Go 協定 PoC 已因方向變更移除；目前沒有正式部署或供應商帳號變更。文中的數值為建議驗收目標，非現有系統測量結果。

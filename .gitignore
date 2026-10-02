@@ -8,6 +8,9 @@ dist/
 .vinxi/
 coverage/
 *.log
+.wrangler/
+.dev.vars*
+apps/mail-worker/worker-configuration.d.ts
 *.key
 secrets/
 backups/

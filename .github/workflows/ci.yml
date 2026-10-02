@@ -42,4 +42,5 @@ jobs:
       - run: bun run check
       - run: bun deploy/nas/check-deploy.mjs
       - run: node apps/api/test/oidc-flow.integration.ts
+      - run: node apps/api/test/operator-admin.integration.ts
       - run: bun run build

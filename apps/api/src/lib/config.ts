@@ -6,6 +6,11 @@ const envSchema = z.object({
   OTP_SECRET: z.string().min(32),
   SMTP_URL: z.string().url().optional(),
   MAIL_FROM: z.email().optional(),
+  MAIL_WORKER_URL: z.string().url().optional(),
+  MAIL_WORKER_TOKEN: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.ipv4().default("127.0.0.1"),
   OIDC_ISSUER: z.string().url().optional(),
@@ -45,6 +50,27 @@ export type Config = z.infer<typeof envSchema>;
 
 export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema.parse(source);
+  if (Boolean(config.MAIL_WORKER_URL) !== Boolean(config.MAIL_WORKER_TOKEN))
+    throw new Error("MAIL_WORKER_URL and MAIL_WORKER_TOKEN must be configured together");
+  if (config.MAIL_WORKER_URL) {
+    const mailUrl = new URL(config.MAIL_WORKER_URL);
+    if (
+      mailUrl.protocol !== "https:" &&
+      !(mailUrl.protocol === "http:" && ["127.0.0.1", "localhost"].includes(mailUrl.hostname))
+    )
+      throw new Error("MAIL_WORKER_URL requires HTTPS except on local loopback");
+    if (
+      mailUrl.pathname !== "/send" ||
+      mailUrl.search ||
+      mailUrl.hash ||
+      mailUrl.username ||
+      mailUrl.password
+    )
+      throw new Error(
+        "MAIL_WORKER_URL must be the /send endpoint without credentials or query parameters",
+      );
+    if (config.SMTP_URL) throw new Error("Choose MAIL_WORKER_URL or SMTP_URL, not both");
+  }
   const publicUrl = new URL(config.PUBLIC_ORIGIN);
   if (config.PUBLIC_ORIGIN !== publicUrl.origin)
     throw new Error("PUBLIC_ORIGIN must be an origin without a path");

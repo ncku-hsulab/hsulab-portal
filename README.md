@@ -15,11 +15,11 @@ mise exec -- bun install --frozen-lockfile
 docker compose --env-file .env.local up -d
 mise exec -- bun run db:generate
 mise exec -- bunx prisma migrate deploy
-mise exec -- node --env-file=.env.local apps/api/src/scripts/bootstrap.ts local-admin admin@hsulab.test 'Local Admin'
+mise exec -- node --env-file=.env.local apps/api/src/scripts/bootstrap.ts your-username your-email@example.org '你的姓名'
 mise exec -- bun run dev:api
 ```
 
-`bootstrap` 僅能在完全沒有使用者的資料庫執行一次；`admin@hsulab.test` 是本機展示帳號，不是實驗室的真實管理員。另開終端機啟動 Dashboard：
+請填真實管理員的 username、email 與姓名。預設 `bootstrap` 只允許空的使用者資料庫；主機管理者需補建管理員時，明確加上 `--add-admin`，例如 `bun run bootstrap --add-admin your-username your-email@example.org '你的姓名'`。重複 username／email 會拒絕，不會合併帳號或替現有帳號升權。新帳號仍須完成 email 驗證，指令不寄信、不偽造驗證狀態；每次成功建立均寫入稽核。此命令是需資料庫憑證的主機操作，沒有未登入的管理員建立 API。另開終端機啟動 Dashboard：
 
 ```sh
 cd apps/dashboard
@@ -27,6 +27,8 @@ mise exec -- bun run dev --port 5174
 ```
 
 開啟 [Portal](http://localhost:5174/)（請用 `localhost`，瀏覽器不允許在 `127.0.0.1` 等 IP 位址使用 Passkey）；一次性驗證碼只進入本機 [Mailpit](http://127.0.0.1:8025/)。管理操作使用有效登入 session 與 admin 角色，不強制註冊或重新驗證 Passkey；仍可在「帳號安全」自行註冊 Passkey 作為登入方式。公開網站另在 `http://localhost:5173/`；目前這台電腦的本機資料庫已放入一個啟用的網站 OIDC 應用與精確回跳設定，供兩系統登入測試。新建資料庫不會自動建立該應用。不要把本機示範帳號、郵件服務或 HTTP 設定暴露到外網。
+
+正式寄信已選 Cloudflare Free，僅限逐一驗證的收件地址。`apps/mail-worker/` 保存 Worker；`bun run mail:check` 生成 binding 型別、檢查與打包，`bun run mail:dev` 啟動本機模擬，`bun run mail:deploy` 使用已授權的 Cloudflare CLI 身份部署。Portal 正式環境改設 `MAIL_WORKER_URL`／`MAIL_WORKER_TOKEN` 並移除 `SMTP_URL`；本機仍用 Mailpit。兩位指定管理員目前待 Cloudflare 地址驗證，正式投遞、durable outbox 與網站通知 worker 尚未驗收。完整命令、秘密與 Actions gate 見 [DEPLOYMENT.md](DEPLOYMENT.md#outgoing-mail--cloudflare-free-2026-10-02)。
 
 ## 驗證與契約
 
@@ -42,8 +44,6 @@ cd apps/dashboard && mise exec -- bun run typecheck && mise exec -- bun run lint
 API 的 `apps/api/openapi.json` 與 Dashboard 的 `src/api/schema.gen.ts` 是從 API 契約生成的；修改端點後重跑 `bun run openapi`，不要手改產物。`bun run typecheck` 會先以唯讀方式執行 `openapi:check`，產物過期時直接失敗。API 路徑以 `/api/v1` 版本化，Dashboard 透過同源代理呼叫。Prisma migration 是資料庫變更來源，不用 `db push` 跳過 migration。開發時改 schema 用 `prisma migrate dev --name <名稱>`；啟動已有環境用 `migrate deploy`。
 
 ## 已接通與尚未完成
-
-OIDC 撤銷缺口已由隔離測試確認：撤銷中央 session 後，該次登入已核發的 access token 在有效期內仍可存取 UserInfo（HTTP 200）。目前 token 未綁定核發時的中央 session，故不符合自有應用 60 秒撤銷目標；正式使用前須設計、實作並驗收這個關聯與撤銷流程。這不影響下述「不能再核發新 code」的驗證結論。
 
 本機已接通 email code、Passkey 登入／註冊、session、角色保護、帳號建立／停用／角色更新、應用目錄、稽核與書籤。OIDC provider 的本機合成 client 已通過 Authorization Code + PKCE、簽署 ID Token 及 UserInfo 端到端測試；已登錄的自家 OIDC 應用在中央 session 有效且具應用角色時，登入與同意在伺服器端一步完成並直接導回，不顯示確認頁（使用者已確認此行為）；未登入時先到 Portal 登入再直接回到應用。已完成或過期的 interaction 顯示中文說明頁與回到單一入口的連結。機密 client（`grant_types` 含 `refresh_token`）可取得 refresh token（30 天、不輪替）；每個 grant 綁定核准它的中央 session，refresh、UserInfo 與 token 交換都會重新檢查該 session 未撤銷未過期、帳號啟用且仍有應用角色，因此中央登出或撤銷會讓已發出的 token 失效。中央 session 改為 30 天（`SESSION_SECONDS`）。修改 `.env.local` 後須完整重啟 `dev:api`（`--watch` 不會重新讀取 env 檔）。可重跑的檢查在 `apps/api/test/oidc-flow.integration.ts`，要求容器中先建立全新的 `portal_oidc_flow_test` database 並套用 migrations，且只接受 `127.0.0.1:55432` 的資料庫。中央 session 撤銷後，即使瀏覽器保留 OIDC cookie，新的授權流程也會回到登入，不再核發新的 code；已核發 token 與第三方應用 session 的撤銷時限仍未驗收。SAML IdP 與 Traefik ForwardAuth 有協定測試，但尚未接兩個實際 SP 或 Traefik。Gateway 的一次性 code 綁定核發時的中央 session，交換前重新檢查 session、帳號與應用角色；舊版未綁定的 code 拒絕交換。應用 cookie 的到期不超過中央 session，之後每次 ForwardAuth 請求仍在本地資料庫核對 session 撤銷、帳號狀態與角色；不向外部供應商查詢。舊版不帶 session ID 的應用 cookie 不再放行。這只涵蓋經過 Gateway 的新請求，實際 Traefik 部署、持續連線與其他應用自身 session 的 60 秒撤銷目標仍未驗收。預設不配置正式密鑰、SP、client 或代理，不能宣稱外部互通驗收。OIDC/SAML 正式使用時必須讓 Dashboard 與 IdP 共用同一主機名稱，因為 session cookie 是 host-only；原點可由反向代理分流。SAML 單一登出尚未實作。
 
@@ -65,7 +65,7 @@ Passkey 登入／註冊的交易檢查可用 `node --env-file=.env.local apps/ap
 
 兩位僅存的管理員同時停用自己的交易驗證可用 `node --env-file=.env.local apps/api/test/last-admin.integration.ts` 重跑；它要求隔離測試資料庫起初沒有其他有效管理員，驗證僅一筆停用成功、另一筆回 409，並保留一位有效管理員。PostgreSQL adapter 的交易寫入衝突與 Prisma `P2034` 都按既有端點語意處理，不回傳未處理的 500。
 
-GitHub／Discord 綁定、TOTP／復原碼、S3 圖示、Cloudflare／GitHub 同步、infra 設定發布、服務間撤銷事件、正式郵件與備份／恢復仍待實作。Dashboard 對尚未接通的地方顯示狀態，不提供假資料。正式啟用前需真實 OIDC client、至少兩個 SAML SP、Traefik 整合、威脅分析與獨立安全測試；不能僅憑目前測試就部署。
+GitHub／Discord 綁定與 TOTP／復原碼已有上述本機實作，真實供應商及認證器仍須驗收。S3 圖示、Cloudflare／GitHub 同步、infra 設定發布、服務間撤銷事件、正式郵件與備份／恢復仍未完成。Dashboard 對尚未接通的地方顯示狀態，不提供假資料。正式啟用前需真實 OIDC client、至少兩個 SAML SP、Traefik 整合、威脅分析與獨立安全測試；不能僅憑目前測試就部署。完整工作順序與寄信前置條件見 [RELEASE-READINESS.md](RELEASE-READINESS.md)。
 
 管理介面另有「反向代理路由草稿」：伺服器只接受環境檔明列的網域尾碼與私有 IPv4 上游，依有效管理員 session 讀寫，提供草稿版本衝突保護及本地語意差異預覽。它**不會**探測或變更 DNS、TLS、Traefik 或實際上游，也沒有發布功能。未配置 `ROUTE_PLANNER_SUFFIXES` 及 `ROUTE_PLANNER_UPSTREAMS_JSON` 時禁止建立草稿；此功能不是 infra 管理的完成驗收。
 

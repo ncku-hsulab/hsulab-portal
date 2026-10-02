@@ -1,6 +1,10 @@
 .git
 .env
 .env.*
+.dev.vars*
+**/.dev.vars*
+.wrangler
+**/.wrangler
 node_modules
 **/node_modules
 **/dist

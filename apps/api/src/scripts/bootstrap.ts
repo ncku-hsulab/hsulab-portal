@@ -1,20 +1,35 @@
 import { z } from "zod";
 import { createDb } from "../lib/db.ts";
 import { normalizedIdentity } from "../lib/security.ts";
+import { createUserSchema } from "../http/contracts.ts";
 
+// Explicit host-operator command; never exposed through an unauthenticated API.
+const addAdmin = process.argv[2] === "--add-admin";
 const args = z
-  .tuple([z.string().min(1), z.email(), z.string().min(1)])
-  .parse(process.argv.slice(2));
+  .tuple([
+    createUserSchema.shape.username,
+    createUserSchema.shape.email,
+    createUserSchema.shape.displayName,
+  ])
+  .parse(process.argv.slice(addAdmin ? 3 : 2));
 const url = z.string().url().parse(process.env.DATABASE_URL);
 const db = createDb(url);
 
 try {
-  if ((await db.user.count()) !== 0)
+  if (!addAdmin && (await db.user.count()) !== 0)
     throw new Error("Bootstrap is only permitted on an empty user database");
   const [username, email, displayName] = args;
   await db.$transaction(async (tx) => {
-    const admin = await tx.role.create({ data: { key: "admin", label: "Administrator" } });
-    await tx.role.create({ data: { key: "member", label: "Member" } });
+    const admin = await tx.role.upsert({
+      where: { key: "admin" },
+      update: {},
+      create: { key: "admin", label: "Administrator" },
+    });
+    await tx.role.upsert({
+      where: { key: "member" },
+      update: {},
+      create: { key: "member", label: "Member" },
+    });
     const user = await tx.user.create({
       data: {
         username: normalizedIdentity(username),
@@ -25,7 +40,7 @@ try {
     });
     await tx.auditEvent.create({
       data: {
-        action: "bootstrap.admin",
+        action: addAdmin ? "operator.admin.create" : "bootstrap.admin",
         targetType: "user",
         targetId: user.id,
         outcome: "success",
@@ -33,7 +48,7 @@ try {
     });
   });
   process.stdout.write(
-    "Initial admin created. Complete email verification before registering a passkey.\n",
+    "Admin created. Complete email verification before registering a passkey.\n",
   );
 } finally {
   await db.$disconnect();
