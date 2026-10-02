@@ -28,7 +28,7 @@ mise exec -- bun run dev --port 5174
 
 開啟 [Portal](http://localhost:5174/)（請用 `localhost`，瀏覽器不允許在 `127.0.0.1` 等 IP 位址使用 Passkey）；一次性驗證碼只進入本機 [Mailpit](http://127.0.0.1:8025/)。管理操作使用有效登入 session 與 admin 角色，不強制註冊或重新驗證 Passkey；仍可在「帳號安全」自行註冊 Passkey 作為登入方式。公開網站另在 `http://localhost:5173/`；目前這台電腦的本機資料庫已放入一個啟用的網站 OIDC 應用與精確回跳設定，供兩系統登入測試。新建資料庫不會自動建立該應用。不要把本機示範帳號、郵件服務或 HTTP 設定暴露到外網。
 
-正式寄信已選 Cloudflare Free，僅限逐一驗證的收件地址。`apps/mail-worker/` 保存 Worker；`bun run mail:check` 生成 binding 型別、檢查與打包，`bun run mail:dev` 啟動本機模擬，`bun run mail:deploy` 使用已授權的 Cloudflare CLI 身份部署。Portal 正式環境改設 `MAIL_WORKER_URL`／`MAIL_WORKER_TOKEN` 並移除 `SMTP_URL`；本機仍用 Mailpit。兩位指定管理員目前待 Cloudflare 地址驗證，正式投遞、durable outbox 與網站通知 worker 尚未驗收。完整命令、秘密與 Actions gate 見 [DEPLOYMENT.md](DEPLOYMENT.md#outgoing-mail--cloudflare-free-2026-10-02)。
+正式寄信已選 Cloudflare Free，僅限逐一驗證的收件地址。`apps/mail-worker/` 保存 Worker；`bun run mail:check` 生成 binding 型別、檢查與打包，`bun run mail:dev` 啟動本機模擬，`bun run mail:deploy` 使用已授權的 Cloudflare CLI 身份部署。Portal 正式環境改設 `MAIL_WORKER_URL`／`MAIL_WORKER_TOKEN` 並移除 `SMTP_URL`；本機仍用 Mailpit。兩位指定管理員已完成 Cloudflare 地址驗證，正式投遞、durable outbox 與網站通知 worker 尚未驗收。完整命令、秘密與 Actions gate 見 [DEPLOYMENT.md](DEPLOYMENT.md#outgoing-mail--cloudflare-free-2026-10-02)。
 
 ## 驗證與契約
 

@@ -23,7 +23,7 @@
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
 | 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |
-| Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已新增，仍 Pending，尚無真實投遞驗收 |
+| Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已 Verified；寄往張宏宇成大信箱的測試信已獲 Cloudflare 202 接受，收件匣與原始信頭尚未確認 |
 | 郵件實作 | Portal 已接 Worker；原 NAS Postfix 草稿已移除；durable outbox、網站通知 worker 與投遞／退信狀態仍待完成 |
 
 ## 實作與驗收順序
@@ -46,7 +46,7 @@
 
 ## 免費郵件上線門檻
 
-1. 兩位管理員在成大信箱點 Cloudflare destination 驗證信。Cloudflare Verified 只代表允許寄到該地址，Portal 帳號仍為 PENDING，需本人完成正式登入碼驗證。
+1. 兩位管理員已完成 Cloudflare destination 驗證。Cloudflare Verified 只代表允許寄到該地址，Portal 帳號仍為 PENDING，需本人完成正式登入碼驗證。
 2. 每位新增成員同樣先完成 Cloudflare 驗證，再加到 Worker 雙層收件白名單；不擅自開啟任意收件人或付費服務。
 3. Worker 已部署，兩個獨立 token 限於後端，NAS 只需 HTTPS 出站。正式 NAS env 尚未安裝；本機仍使用 Mailpit，不能把 Mailpit 信件當作正式送達。
 4. 驗收收件者原始信頭的 SPF／DKIM／DMARC 與 From alignment；現有 p=none 不是已完成防冒用，盤點其他寄件來源與報告後才收斂 policy。現有 DNS 尚未改寫。
@@ -57,7 +57,7 @@
 ## 尚需外部條件／明確選擇
 
 - NAS root 操作的憑證或由管理者執行準備好的安裝步驟；不在聊天貼密碼。
-- 兩位收件人本人完成 Cloudflare 地址驗證；受限 Cloudflare Worker CI 部署 token。NAS 不再需要 SMTP PTR／VPS。
+- 收件匣與原始信頭的實際投遞驗收；受限 Cloudflare Worker CI 部署 token。兩位已完成 destination 驗證，NAS 不再需要 SMTP PTR／VPS。
 - GitHub App／Discord OAuth 實際憑證、管理的 org/team 映射與 Cloudflare account 受限成員角色。
 - 至少兩個實際 SAML SP 的 metadata、測試帳號與登出能力。
 - Infra suffix、upstream、profile／VNet、可納管資源與公開範圍。
