@@ -14,7 +14,7 @@
 
 ## 2026-10-02 新增收件匣需求與驗證範圍
 
-使用者新增 Cloudflare catch-all → Email Worker → Portal 收件匣，要求可按信箱篩選，並明確指定 Worker 直接提供 API、取消 NAS 信件匯入／同步。更新設計見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)：Portal 既有登入後端驗證 session、短效簽章呼叫 Worker，Worker 每次檢查信箱／信件／附件 ACL；D1 索引＋私人 R2 為信箱唯一正式來源的建議仍待確認，其他網站／身份資料維持 NAS。已核定垃圾桶保留 30 天、可還原或確認永久刪除，本人管理個人信箱、共用信箱僅管理者可刪除；讀取 ACL、雲端費用與備份未定，現有 catch-all 仍轉寄 Gmail。Claude 僅負責合成資料 UI，主代理負責 Cloudflare 憑證、API 與部署。
+使用者新增 Cloudflare catch-all → Email Worker → Portal 收件匣，要求可按信箱篩選，並明確指定 Worker 直接提供 API、取消 NAS 信件匯入／同步。更新設計見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)：Portal 既有登入後端驗證 session、短效簽章呼叫 Worker，Worker 每次檢查信箱／信件／附件 ACL；NAS PostgreSQL／私有 S3 即時 API 與 D1／私人 R2 雲端儲存為兩個未選定候選，兩者都不做輪詢同步，其他網站／身份資料維持 NAS。已核定垃圾桶保留 30 天、可還原或確認永久刪除，本人管理個人信箱、共用信箱僅管理者可刪除；讀取 ACL、雲端費用與備份未定，現有 catch-all 仍轉寄 Gmail。Claude 僅負責合成資料 UI，主代理負責 Cloudflare 憑證、API 與部署。
 
 Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell 導覽，補上垃圾桶／還原／永久刪除確認；正常入口需真實登入。`http://localhost:5174/mailbox-preview.html` 使用同一 Shell 與明確合成 member，供不登入的視覺評審，不建立 local-admin。可按信箱篩選、搜尋、閱讀、已讀／星號／封存，具手機列表與閱讀切換；介面改為最後更新／API 無法連線，不再顯示 NAS 同步延遲。這些都是合成信件，不是正式 catch-all 收妥或 Worker 自動清理證據；當前檢查與限制見 `apps/dashboard/src/features/mailbox/HANDOFF.md`，啟動指令已補入工作區 `LOCAL-STARTUP.md`。
 
@@ -49,7 +49,7 @@ Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell �
 | 本機 Traefik／來源 IP | `deploy/nas/check-proxy.mjs` 使用正式 Traefik flags／路由與目前兩邊 IP 處理程式，搭配探針後端；實際 Traefik 3.7.13 驗證五組路由、訪客 IPv4/IPv6、偽造 Tunnel peer 403、非法／缺少 CF header 不採信偽造 XFF、應用直連不採信偽造 IP、edge 無法直連 origin、未知 host 404、服務 502／重啟恢復及 Cookie／Authorization 不入 access log。2026-10-02 通過且清理無錯誤；Cloudflare 真實 Tunnel、NAS、防火牆及實際 SSO／ForwardAuth 仍待驗收 |
 | NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建並檢查；本機及 NAS 私密 staging 保留四個 600 env，已安裝至正式目錄；應用尚未部署，OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
-| NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）的兩個 ingress 指向 Traefik，最後 catch-all 404；token 已以 600 安裝。初次啟動時 Cloudflare API 回報 healthy／4 connections；本輪唯讀 Docker 盤點確認 cloudflared 已停止；應用 origin／真實訪客 IP 仍待驗收，正式 DNS 尚未切換 |
+| Tunnel 入口 | 2026-10-03 使用者指定既有 UDM Tunnel；`lab-udm-tunnel` healthy／4 connections，config 5 已將兩個 hostname 指向 `http://10.70.0.46:18080`，保留原 NAS／assets 路由與 404。Portal proxied CNAME 已建立；apex 仍由舊網站 Worker 回 200，待新 origin 健康後切換。NAS 專用 cloudflared 保持停止；UDM overlay、正式應用／migrations 與真實訪客 IP 仍待安裝／驗收，見 DEPLOYMENT.md |
 | NAS runners | 兩個 repository-scoped runner（hsulab-web-nas-46、hsulab-protal-nas-46）初次註冊時在 GitHub 回報 online；本輪唯讀盤點確認容器已停止，labels 為 self-hosted／Linux／X64／hsulab-nas-deploy。縮小的 amd64 runner 映像已驗證 archive SHA-256 與實際 config digest；使用持久 state、CPU shares 512、768 MiB memory limit。正式應用發佈與部署 job 仍未驗收，NAS_DEPLOY_ENABLED 保持 false |
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
 | 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |

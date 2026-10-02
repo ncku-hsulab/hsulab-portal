@@ -2,7 +2,7 @@
 
 2026-10-02。Claude Code 在 Mac 製作合成資料 UI，主代理接入 Portal 路由、導覽與 AppShell。這是待評審預覽；真實 Worker API、mailbox ACL、正文清理及附件下載尚未接入。
 
-設計依 `portal/MAILBOX-PLAN.md`。使用者指定 Email Worker 直接提供 API，取消 NAS 信件匯入／同步；垃圾桶保留 30 天、可還原或手動永久刪除已核定，本人管理個人信箱、共用信箱僅管理者可刪除。正式 D1／私人 R2、讀取授權、aliases 與備份待確認。Cloudflare catch-all 仍是既有 Gmail forward。
+設計依 `portal/MAILBOX-PLAN.md`。使用者指定 Email Worker 直接提供 API，取消 NAS 信件匯入／同步；垃圾桶保留 30 天、可還原或手動永久刪除已核定，本人管理個人信箱、共用信箱僅管理者可刪除。正式儲存（NAS 即時 API 或 D1／私人 R2）、讀取授權、aliases 與備份待確認。Cloudflare catch-all 仍是既有 Gmail forward。
 
 ## 檔案與所有權
 
@@ -54,6 +54,6 @@ Claude 原先單次 desktop／mobile 觀察涵蓋選信、搜尋無結果、星�
 - 封存 toast 的「復原」未實際確認；開信即已讀、封存跳下一封仍是待評審 UI 行為。
 - 正式 UI 的資料型別由 OpenAPI 產生，替換 Preview 型別；列表／計數／搜尋在 Worker 依 actor ACL 查詢，前端不做授權。GET detail 不改已讀，閱讀動作另 PATCH absolute state。
 - 正式附件經物件授權後串流；純文字優先，HTML 清理及隔離完成後才開放。
-- D1／私人 R2 與 mailbox 存取模式的問題已提出；舊 R2 作 NAS 緩衝方案已取消。未定案前不配置真實資源或改收信規則。
+- NAS 即時 API／D1＋私人 R2 的正式儲存選擇與 mailbox 存取模式問題已提出；舊 R2 作 NAS 緩衝方案已取消。未定案前不配置真實資源或改收信規則。
 
 此次只做新增範圍的型別／lint／format 與基本 UI 觀察；沒有再跑全 repo、身份、Docker 或長時間壓測。

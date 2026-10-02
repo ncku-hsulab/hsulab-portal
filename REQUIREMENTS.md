@@ -4,7 +4,7 @@
 
 2026-10-02：使用者指定徐禕佑與張宏宇為正式管理員，不使用 local-admin；已選 Cloudflare Free Worker 寄信，寄件地址 `noreply@hsulab.net`，接受每位收件人逐一完成 Cloudflare destination 驗證。任意未驗證收件人不能寄送；不購買 Workers Paid。NAS 只需向 Worker 建立 HTTPS 出站連線，不依賴成大 IP 的入站 SMTP 或 PTR。兩位地址已在 Cloudflare 完成 destination 驗證；完整 outbox／worker、DNS 驗證與實際投遞仍須驗收，詳見 `RELEASE-READINESS.md`。
 
-私有 GitHub repo `ncku-hsulab/hsulab-protal`；統一 Bun 套件管理、Actions 雲端建置與快取，NAS `10.70.0.46` 的 self-hosted runner 執行版本更新。NAS 上獨立 PostgreSQL、持久簽署秘密與外部資料 volumes；Cloudflare Tunnel container 經 Traefik 接入 `protal.hsulab.net`，登入與 Dashboard 共用該 hostname。應用驗證實際代理 socket IP 白名單後才採用 `CF-Connecting-IP`。部署檔案、失敗處理及上線前置條件見 `DEPLOYMENT.md`；正式身份協定相容與安全驗收仍依本規格，不因 CI/CD 自動完成。
+私有 GitHub repo `ncku-hsulab/hsulab-protal`；統一 Bun 套件管理、Actions 雲端建置與快取，NAS `10.70.0.46` 的 self-hosted runner 執行版本更新。NAS 上獨立 PostgreSQL、持久簽署秘密與外部資料 volumes；2026-10-03 使用者指定改用既有 UDM Cloudflare Tunnel，經 NAS LAN Traefik 接入 `protal.hsulab.net`，登入與 Dashboard 共用該 hostname。入口只接受 UDM socket peer `10.70.0.1/32`；應用只信任私有 Traefik proxy 後才採用 `CF-Connecting-IP`。部署檔案、失敗處理及上線前置條件見 `DEPLOYMENT.md`；正式身份協定相容與安全驗收仍依本規格，不因 CI/CD 自動完成。
 
 狀態：需求與架構草案，加上本機實作與 NAS 基礎部署；詳細可執行範圍見 `README.md` 與 `RELEASE-READINESS.md`。已確認：自行開發，禁止使用 authentik；第一版同時需要 OIDC、SAML 與 Traefik 前置驗證；portal dashboard 前後端分離，身份與管理後端採 Node.js／TypeScript、PostgreSQL／Prisma，透過明確版本化 API 溝通。新服務用 Bun 管理依賴；身份服務先以 Node.js 執行，Bun runtime 須另驗證協定套件相容性與安全性。使用者偏好以工具自動產生、檢查型別，避免手寫兩份資料庫與前後端契約。先前 Go 協定 PoC 已因方向變更移除；2026-10-02 已安裝 NAS 資料服務／Traefik／Tunnel／runners，並部署 Cloudflare 寄信 Worker；正式應用、NAS 管理員與 DNS 切換仍未完成。文中的數值為建議驗收目標，非現有系統測量結果。
 
@@ -61,7 +61,7 @@ flowchart LR
 
 使用者首頁以「我要前往哪個工具」為主，分類可為研究、開發、文件、行政，分類由管理員維護。收藏與最近使用在前，完整目錄在後。顯示應用用途及 SSO／外部連結標記；維護中能看原因與替代連結。管理首頁突出失敗同步、待接受邀請、即將到期憑證與需處理異動，不把所有資源排成等權重的入口。
 
-2026-10-02 新增：收件匣是 Portal 內 `/mailbox` 功能。使用者指定 Email Worker 直接提供 API，取消 NAS 信件匯入／同步。刪除先進垃圾桶，保留 30 天後自動永久刪除，可在期限內還原或確認後手動永久刪除；本人管理個人信箱，共用信箱僅管理者可刪除，影響該信箱所有成員。現有路由與 UI 使用合成資料供評審；真實收信、API 與自動清理未接入。建議 Worker 以私人 D1 索引與 R2 原始信件為唯一正式來源，Portal 既有後端驗證登入並代理授權請求；雲端儲存、讀取 ACL、aliases、備份與 Gmail 轉寄安排仍待確認，詳見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)。其他網站／身份資料沿用已核定 NAS 配置。
+2026-10-02 新增：收件匣是 Portal 內 `/mailbox` 功能。使用者指定 Email Worker 直接提供 API，取消 NAS 信件匯入／同步。刪除先進垃圾桶，保留 30 天後自動永久刪除，可在期限內還原或確認後手動永久刪除；本人管理個人信箱，共用信箱僅管理者可刪除，影響該信箱所有成員。現有路由與 UI 使用合成資料供評審；真實收信、API 與自動清理未接入。正式儲存有兩個未選定候選：沿用 NAS PostgreSQL／私有 S3 的即時 API，或改存 D1／私有 R2；兩者均由 Worker 提供 API、不做輪詢同步。Portal 既有後端驗證登入並代理授權請求；儲存選擇、讀取 ACL、aliases、備份與 Gmail 轉寄安排仍待確認，詳見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)。其他網站／身份資料沿用已核定 NAS 配置。
 
 ## 3. 無密碼帳號與登入
 

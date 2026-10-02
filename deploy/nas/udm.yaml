@@ -1,0 +1,15 @@
+# Overlay for the existing UDM connector. Keep database/S3/application ports private.
+services:
+  traefik:
+    ports:
+      - "${NAS_LAN_IP:?}:${TRAEFIK_LAN_PORT:?}:8080"
+    command:
+      - --entrypoints.tunnel.address=:8080
+      - --entrypoints.tunnel.forwardedheaders.trustedips=${UDM_IP:?}/32
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --providers.file.watch=true
+      - --accesslog=true
+      - --accesslog.format=json
+      - --accesslog.fields.headers.defaultmode=drop
+      - --accesslog.fields.headers.names.CF-Connecting-IP=keep
+      - --api.dashboard=false

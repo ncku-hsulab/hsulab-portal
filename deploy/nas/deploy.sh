@@ -25,6 +25,7 @@ set +a
 exec 9>"$root/deploy.lock"
 flock -w 900 9
 infra=(docker compose --env-file "$root/settings.env" --env-file "$root/secrets/infra.env" -f "$root/config/compose.yaml")
+if [[ ${TUNNEL_MODE:-nas} == udm ]]; then infra+=(-f "$root/config/udm.yaml"); fi
 release_dir="$root/releases/$project/$version"
 mkdir -p "$release_dir" "$root/backups/$project" "$root/state"
 export APP_IMAGE="$image" DASHBOARD_IMAGE="$dashboard"

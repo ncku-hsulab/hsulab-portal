@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 // Exercise failure boundaries with a fake Docker command; never touch a real daemon.
 for (const failure of ["none", "backup", "migration", "healthcheck"]) {
@@ -19,9 +19,13 @@ for (const failure of ["none", "backup", "migration", "healthcheck"]) {
     for (const dir of ["secrets", "config", "state", "fake-bin", "persistent/hsulab-protal/s3"])
       mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, "persistent/hsulab-protal/s3/icon.webp"), "synthetic-icon");
-    writeFileSync(join(root, "settings.env"), `HSULAB_ROOT=${root}\nTRAEFIK_APP_IP=172.29.46.2\n`);
+    writeFileSync(
+      join(root, "settings.env"),
+      `HSULAB_ROOT=${root}\nTRAEFIK_APP_IP=172.29.46.2\nTUNNEL_MODE=udm\n`,
+    );
     writeFileSync(join(root, "secrets/infra.env"), "# No real credentials\n");
     writeFileSync(join(root, "config/compose.yaml"), "services: {}\n");
+    writeFileSync(join(root, "config/udm.yaml"), "services: {}\n");
     writeFileSync(join(root, "state/hsulab-protal.env"), "previous-success\n");
     const compose = join(root, "app.yaml");
     writeFileSync(compose, "services: {}\n");
@@ -63,6 +67,7 @@ exit 0
     );
     const commands = readFileSync(join(root, "commands"), "utf8");
     const state = readFileSync(join(root, "state/hsulab-protal.env"), "utf8");
+    assert.ok(commands.includes(`-f ${root}/config/udm.yaml`));
     if (failure === "none") {
       assert.equal(result.status, 0, result.stderr);
       assert.ok(state.includes(digest));
@@ -96,4 +101,35 @@ exit 0
     rmSync(root, { recursive: true, force: true });
   }
 }
-console.log("Deploy checks passed: order, backup/migration/health failures and successful state.");
+// Compose renders configuration without contacting a daemon or starting containers.
+const model = JSON.parse(
+  execFileSync(
+    "docker",
+    [
+      "compose",
+      "--env-file",
+      "deploy/nas/settings.env.example",
+      "--env-file",
+      "deploy/nas/infra.env.example",
+      "-f",
+      "deploy/nas/compose.yaml",
+      "-f",
+      "deploy/nas/udm.yaml",
+      "config",
+      "--format",
+      "json",
+    ],
+    { encoding: "utf8" },
+  ),
+);
+const proxy = model.services.traefik;
+assert.ok(proxy.command.includes("--entrypoints.tunnel.forwardedheaders.trustedips=10.70.0.1/32"));
+assert.equal(proxy.ports.length, 1);
+assert.equal(proxy.ports[0].host_ip, "10.70.0.46");
+assert.equal(String(proxy.ports[0].published), "18080");
+assert.equal(proxy.ports[0].target, 8080);
+for (const [name, service] of Object.entries(model.services))
+  if (name !== "traefik") assert.ok(!service.ports?.length, `${name} must stay private`);
+console.log(
+  "Deploy checks passed: UDM origin, private storage, failure ordering and successful state.",
+);

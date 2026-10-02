@@ -1,8 +1,35 @@
 # Portal 收件匣：Email Worker API 設計
 
-2026-10-02。使用者已指定：**收件匣在 Portal 裡；Email Worker 直接提供 API，取消 NAS 信件匯入／同步。**另已核定：刪除先進垃圾桶、保留 30 天後自動永久刪除，可還原或手動永久刪除；本人管理個人信箱、共用信箱僅管理者可刪除，影響該信箱所有成員。本文件取代原匯入方案。D1／R2 正式儲存、讀取授權、aliases 與備份仍待確認；目前是設計與合成資料 UI，尚未切換真實 catch-all。
+2026-10-03。使用者已指定：**收件匣在 Portal 裡；Email Worker 直接提供 API，取消 NAS 信件匯入／同步。**另已核定：刪除先進垃圾桶、保留 30 天後自動永久刪除，可還原或手動永久刪除；本人管理個人信箱、共用信箱僅管理者可刪除，影響該信箱所有成員。本文件取代原匯入方案。信件正式儲存位置、讀取授權、aliases 與備份仍待確認；目前是設計與合成資料 UI，尚未切換真實 catch-all。**Worker API 不代表必須把資料移出 NAS。**
 
-## 資料流與責任
+## 尚待選擇：即時 API 的正式儲存
+
+| 候選 | 唯一正式資料 | 請求方式 | NAS 離線 | 持久化／費用影響 |
+| --- | --- | --- | --- | --- |
+| NAS 即時 API（建議，沿用原持久化方向） | NAS Portal 專用 PostgreSQL 與獨立私有郵件 bucket | Worker 在收信時直接呼叫 NAS storage API，讀取／操作也即時呼叫，不做輪詢匯入 | 新信箱無法保存／讀取；故障時的 SMTP 處理與 Gmail 保留方式需在切換前確認 | 沿用 NAS 備份與容量管理，不新增 D1／R2 郵件儲存 |
+| D1＋私有 R2 | Cloudflare D1 索引與私人 R2 信件物件 | Worker 寫入 bindings，Portal 按需呼叫 Worker API | Worker 可繼續收信；Portal 登入／讀取仍依賴 NAS 後端 | 信件改存雲端；額度、超額費用與独立備份須核定 |
+
+兩種都没有 NAS mail importer、同步 cursor 或定期拉取；差別是服務在請求時直接存取哪份正式資料。推薦 NAS 是為了保留原有「資料庫與 S3 放 NAS」的決定；若優先要求 NAS 離線仍收信，可選雲端候選。這是架構推論，尚未實作或量測延遲。
+
+NAS 候選的最小資料流：
+
+```mermaid
+flowchart LR
+  Email[Cloudflare Routing] --> Worker[Email Worker：收信／API]
+  Portal[Portal：登入與同源 BFF] --> Worker
+  Worker -->|簽章 HTTPS，經既有 Tunnel| Store[NAS 郵件 storage API：權限／資料操作]
+  Store --> DB[Portal 專用 PostgreSQL]
+  Store --> S3[NAS 私有郵件 bucket]
+```
+
+- Tunnel 由 NAS 出站建立連線，不需要成大 IP 能被外部直連；此候選仍需新增並核准精確 API 路由、驗證來源與服務秘密，不開放 S3 或資料庫。[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)
+- 沿用 Portal session、短效 actor 簽章、每次信箱／信件／附件授權、來源與重放檢查；NAS storage API 不相信任意 user ID 或「來自 Cloudflare」就授權。秘密不送到瀏覽器。
+- 原始 MIME 必須串流／有大小與時間上限；未成功持久化不可回報已保存。NAS 離線時的拒收／轉寄策略需確認，不能承諾 Cloudflare 一定重送，也不能先接受後丟信。
+- 私有郵件物件與應用圖示使用不同 bucket／存取範圍。metadata、原始信件、垃圾桶與刪除工作一起備份；清理只由單一正式 storage 負責，不讓 Worker 與 NAS 各自刪一份。
+
+以下 D1／R2 資料表與 storage 細節屬於**雲端候選**，選定前不建立資源；既有 UI、垃圾桶規則與共用安全原則不受此選擇影響。
+
+## 雲端候選：資料流與責任
 
 ```mermaid
 flowchart LR
@@ -28,7 +55,7 @@ Portal 後端是現有登入的 BFF：瀏覽器呼叫同源 `/api/v1/mail/*`，�
 
 ## 已查證的平台條件
 
-現有 `hsulab.net` Email Routing 啟用、ready，subaddressing 已啟用；有效 catch-all 目前轉寄既有 Gmail。尚未改動規則、啟用新 bucket 或 D1。
+現有 `hsulab.net` Email Routing 啟用、ready，subaddressing 已啟用；有效 catch-all 目前轉寄既有 Gmail。2026-10-03 唯讀 HSU Lab API 盤點：R2 有既有 `volleyai` bucket，D1 列表為空；未讀取 bucket 內容、未建立郵件資源、未改 routing。既有 bucket 不與新郵件共用，已存在 R2 不代表有剩餘免費額度。
 
 Email handler 可取得 envelope `from`／`to`、`rawSize` 與原始 MIME stream；信箱 UI 要閱讀信件，必須保存這些資料，Routing 本身不是信箱儲存。[Email handler](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/)
 
@@ -41,7 +68,7 @@ Email handler 可取得 envelope `from`／`to`、`rawSize` 與原始 MIME stream
 
 來源：[Workers limits](https://developers.cloudflare.com/workers/platform/limits/)、[D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)、[D1 limits](https://developers.cloudflare.com/d1/platform/limits/)、[R2 pricing](https://developers.cloudflare.com/r2/pricing/)、[Email limits](https://developers.cloudflare.com/email-service/platform/limits/)。這些是平台額度，不是實驗室剩餘用量；既有 Worker 與其他資源會共用部分帳號額度。
 
-不購買 Workers Paid、不自動升級。R2 是否已啟用及是否要求付款資料需檢查；任何付款承諾另取得授權。容量／用量警示要在切換前具體設好；僅有帳單通知不能保證零支出。無費用授權時，不把無限 catch-all 與永久保存承諾成免費服務。
+不購買 Workers Paid、不自動升級。雲端候選需核對整個帳號的 R2 剩餘用量與付款狀態；已有 bucket 不是新郵件的費用授權。容量／用量警示要在切換前具體設好；僅有帳單通知不能保證零支出。無費用授權時，不把無限 catch-all 與永久保存承諾成免費服務。
 
 Free 對外寄信仍限帳號已驗證的收件地址；收信 API 不會解除這個限制。第一版不提供可用的撰寫／任意回覆功能，`email()` 事件中的即時 reply 也不是日後從 UI 任意回信。[Email pricing](https://developers.cloudflare.com/email-service/platform/pricing/)
 
@@ -153,10 +180,10 @@ Claude 的檔案範圍僅 `apps/dashboard/src/features/mailbox/**` 與 `mailbox-
 
 ## 實作與切換順序
 
-1. 確認 D1＋私人 R2 作信箱正式儲存，以及讀取 ACL／初始 aliases／隔離匣、備份與 Gmail 保留意願；垃圾桶 30 天與共用信箱管理者刪除已核定，不重問。UI 評審可以獨立進行。原「R2 作 NAS 暫存」問題已被新雲端正式儲存選擇取代。
-2. 主代理實作最小 inbound Worker＋D1 schema、Portal BFF、生成契約、短效簽章與 ACL；秘密只走既有私密管道。Wrangler 依 repo 版本與 generated Env 配置，正式／本機資源分離。
+1. 選定 NAS 即時 API 或 D1＋私人 R2 正式儲存，並確認讀取 ACL／初始 aliases／隔離匣、備份與 Gmail 保留意願；垃圾桶 30 天與共用信箱管理者刪除已核定，不重問。UI 評審可以獨立進行。兩種均沒有「先存雲端再同步 NAS」。
+2. 主代理依選擇實作最小 inbound Worker、正式 storage、Portal BFF、生成契約、短效簽章與 ACL；NAS 候選使用 NAS metadata／S3 與受驗證 storage API，雲端候選使用 D1／R2 bindings。秘密只走既有私密管道。Wrangler 依 repo 版本與 generated Env 配置，正式／本機資源分離。
 3. 正式 catch-all 保持 Gmail，先用限定測試 alias：一封合成信走接收→持久化→登入後列表／閱讀／私人附件；最小 runtime check 涵蓋跨信箱／唯讀刪除拒絕、惡意 HTML、保存／解析失敗、垃圾桶還原／期限邊界、永久刪除與中斷重試不影響其他引用。使用假時鐘查 30 天，不真的等一個月；只查新增路徑。Free MIME 能力用一個明確大小案例實測，不重跑身份全套或長時間壓測。
 4. 保存舊 routing 動作，確認新 Worker 的收信保存／錯誤處理與备份後才切換 catch-all。讀回精確規則與確認合成信；回滾恢復舊 forward，保留已收到的資料。
-5. Portal 沿既有 Bun frozen install／Actions cache／image／release.sh／NAS runner 更新 BFF；Worker 有独立受限 deployment token 與 D1 migrations。備份後變更 schema，API 保持相容；不把 deploy、Docker cleanup、Worker 刪除與資料 bucket／D1 刪除綁在一起。尚無可用 CI 憑證時維持 gate 關閉，不宣稱自動發佈已完成。
+5. Portal 沿既有 Bun frozen install／Actions cache／image／release.sh／NAS runner 更新 BFF；Worker 使用独立受限 deployment token，metadata migration 在選定的正式儲存執行。備份後變更 schema，API 保持相容；不把 deploy、Docker cleanup、Worker 刪除與資料 bucket／DB 刪除綁在一起。尚無可用 CI 憑證時維持 gate 關閉，不宣稱自動發佈已完成。
 
 網站／Portal 全案的正式發佈仍依 `RELEASE-READINESS.md`。本設計及假資料 UI 完成，不代表真實 email、NAS 應用或公開入口已上線。
