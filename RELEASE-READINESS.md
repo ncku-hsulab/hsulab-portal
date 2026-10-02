@@ -21,6 +21,7 @@
 | 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試，正式瀏覽器與 NAS 仍待驗收 |
 | 建立管理員命令 | `bootstrap --add-admin` 可補建；隔離 DB 檢查驗證待啟用、唯一鍵與預設空庫限制 |
 | NAS 主機權限 | SSH 可登入；Docker 仍要求 sudo 密碼，`/volume1/hsulab-services` 不存在 |
+| NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建，dotenv 與密鑰檢查通過；本機及 NAS 私密 staging 的四個 env 為 600、目錄 700，尚未正式安裝；OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
 | NAS Tunnel | 專用 `hsulab-nas`（`72ade42e-3a08-4f14-b512-5ab546d42305`）已建立；version 1 的兩個 ingress 指向 `http://traefik:8080`，最後 catch-all 404；token 已以 600 存於本機及 NAS 私密 staging。NAS 到兩個 Cloudflare region 的 TCP 7844 檢查通過；Tunnel 仍 inactive、0 connections，Docker／origin／訪客 IP 尚未實測，正式 DNS 尚未切換 |
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
