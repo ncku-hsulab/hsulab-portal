@@ -28,7 +28,8 @@
 | OIDC 代理信任 | 協定庫前置 middleware 與 API 共用 socket IP 白名單，未核准 peer 的 forwarded 標頭移除；核准 peer 的合法 CF 訪客 IP 轉為單一 XFF，非法 CF header 不採信任意 XFF。真實 HTTP／Koa 測試 IPv4、IPv6、HTTPS／hostname／IP 偽造拒絕及本機最後一跳通過，納入 CI；正式 Tunnel 流量與應用仍待驗收 |
 | NAS 主機權限 | 2026-10-02 已驗證 `henry753951` 的免密 sudo；Docker 24.0.2、Compose v2.20.1；專用目錄、600 權限秘密、三個 external volumes 與資料容器已安裝。初次 I/O 升高後停止新增容器再逐项安裝，兩個 PostgreSQL 健康，S3 bucket 初始化及容器內 unsigned 403 檢查通過；runner 與應用／負載仍待驗收，事件詳見 DEPLOYMENT.md |
 | 出版品 SEO | 已發佈期刊／會議論文在首個 SSR 回應提供 ScholarlyArticle；使用實際年份、作者順序與公開成員連結，只有已驗證的合法 DOI 才輸出識別碼。46 個單元測試、32 個資料庫整合測試、正式建置與 SSR（含草稿、HTML 注入、英文、DB 故障）通過；其他 SEO／分享圖／無障礙／效能仍待完成 |
-| 本機還原演練 | `deploy/nas/check-restore.mjs` 使用獨立容器與合成資料，實際套用 Portal 7／網站 21 個 migrations，完成 custom-format dump/restore、UTF-8 資料、角色／作者關聯與外鍵數量核對；RustFS 停機封存後還原，8 KiB 檔案逐位元一致、重啟仍存在且匿名讀取被拒絕。2026-10-02 全部通過、清理無錯誤；不代表 NAS、runtime secrets、outbox 或異地備份已驗收 |
+| 站內預約通知 | 網站已有收件人隔離、未讀數、逐筆 POST 已讀及每頁 20 筆游標翻頁；展開通知可查看最新預約與沿用現有操作。真實 DB＋handlers 驗證跨帳號拒絕、匿名／未綁定／身份故障拒絕、同時間翻頁不漏不重、併發已讀只保留第一次時間、GET 不變更讀取／預約狀態與寄信狀態獨立。網站 33 項整合測試、SSR／CSRF 通過；桌面合成預覽已確認 26→25 未讀、鍵盤 Enter 展開、載入較早 6 筆。手機尺寸／reduced-motion 模擬工具逾時，正式登入瀏覽器、寄信 worker 與改期等仍待完成 |
+| 本機還原演練 | `deploy/nas/check-restore.mjs` 使用獨立容器與合成資料，實際套用 Portal 7／網站 22 個 migrations，完成 custom-format dump/restore、UTF-8 資料、角色／作者／預約通知關聯、已讀／未讀／寄信狀態與外鍵數量核對；RustFS 停機封存後還原，8 KiB 檔案逐位元一致、重啟仍存在且匿名讀取被拒絕。2026-10-02 全部通過、清理無錯誤；不代表 NAS、runtime secrets、未完成的寄信 outbox worker 或異地備份已驗收 |
 | 本機 Traefik／來源 IP | `deploy/nas/check-proxy.mjs` 使用正式 Traefik flags／路由與目前兩邊 IP 處理程式，搭配探針後端；實際 Traefik 3.7.13 驗證五組路由、訪客 IPv4/IPv6、偽造 Tunnel peer 403、非法／缺少 CF header 不採信偽造 XFF、應用直連不採信偽造 IP、edge 無法直連 origin、未知 host 404、服務 502／重啟恢復及 Cookie／Authorization 不入 access log。2026-10-02 通過且清理無錯誤；Cloudflare 真實 Tunnel、NAS、防火牆及實際 SSO／ForwardAuth 仍待驗收 |
 | NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建並檢查；本機及 NAS 私密 staging 保留四個 600 env，已安裝至正式目錄；應用尚未部署，OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
@@ -52,7 +53,7 @@
 | 6 整合與同步 | GitHub／Cloudflare 的供應商身份、受限角色映射、快照與工作表、邀請狀態、驗簽 webhook、SSE、去重、全域預算、Retry-After、逾時先核對 | 同時刷新有界 API 請求；pending 不冒充 accepted；同欄外部變更停止覆蓋；只撤銷平台管理的權限 |
 | 7 Infra 管理 | Tunnel／VNet／CIDR／WARP profile 與 DNS／TLS／Traefik 發佈；核准 suffix／upstream；版本化配置代理、原子替換與前版回復 | 實際 WARP 用戶端連線；保留非本平台設定；損壞／離線配置仍使用已驗證前版；巢狀域名憑證 |
 | 8 網站內容與成員 | 尚缺的媒體庫、版本還原、修訂／審核、slug 轉址、受控個人頁；多作者／外部作者、內外頁、隱藏成員與附件 | 欄位／物件越權反向測試；危險 HTML 直送拒絕；草稿／內部資料不入 SSR、搜尋或公開快取 |
-| 9 行事曆與預約 | 完整站內通知、未讀狀態、預約改期、期限、雙方衝突、週期／全天／時區；確認後 ICS 與取消說明 | 併發只一筆成功；通知和預約同交易；GET 永不接受／取消；改期維持 UID 並增 SEQUENCE |
+| 9 行事曆與預約 | 站內通知與未讀狀態已完成本機 DB／handlers 驗證；尚須正式登入瀏覽器驗收、預約改期、期限、雙方衝突、週期／全天／時區；確認後 ICS 與取消說明 | 併發只一筆成功；通知和預約同交易；GET 永不接受／取消；改期維持 UID 並增 SEQUENCE |
 | 10 公開交付 | 公開文章／成果／成員 SSR、完整 SEO、分享圖及 ScholarlyArticle；搜尋索引／入口限流；無障礙／reduced-motion／效能 | 首回應正文、私密資料無外洩、canonical/sitemap/schema；手機、鍵盤與測量結果 |
 | 11 正式運維 | 網站／Portal／資料／通知 outbox 獨立持久化與備份；異地備份、簽署秘密分離、RPO/RTO、恢復演練、依賴漏洞及威脅分析 | 實際還原 DB/S3/outbox/runtime secrets；分別停止 A、B、worker、事件通道與郵件；審核剩餘漏洞、安全與部署結果 |
 

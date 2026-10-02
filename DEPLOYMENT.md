@@ -86,7 +86,7 @@ This creates fresh PostgreSQL/RustFS containers and uniquely named test volumes 
 
 The script exits nonzero on check or cleanup failure. Its private temporary directory retains `report.json`, synthetic database dumps and the S3 archive; generated credentials are removed and only resources created by the run are cleaned up. The printed report includes image IDs, hashes, timing and cleanup results. Review and remove that temporary directory when the evidence is no longer needed.
 
-On 2026-10-02, the rehearsal passed with Bun 1.3.14: Portal 7 migrations, website 21 migrations, S3 restore/restart/private-access checks, and no cleanup errors (23.459 seconds). This is local recovery evidence; actual NAS restore, application-level recovery, runtime signing secrets, future outbox data, offsite backups and RPO/RTO remain separate acceptance work.
+On 2026-10-02, the rehearsal passed with Bun 1.3.14: Portal 7 migrations, website 22 migrations, booking notification/read/email-state restoration, S3 restore/restart/private-access checks, and no cleanup errors (22.413 seconds). This is local recovery evidence; actual NAS restore, application-level recovery, runtime signing secrets, future mail-worker outbox data, offsite backups and RPO/RTO remain separate acceptance work.
 
 ### Isolated Traefik and application IP check
 

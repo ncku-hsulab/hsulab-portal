@@ -130,8 +130,14 @@ try {
       website,
       `INSERT INTO "Member" (id, "displayName", "updatedAt") VALUES ('restore-check-member', '還原測試', now());
        INSERT INTO "Post" (id, kind, slug, title, body, "updatedAt") VALUES ('restore-check-post', 'BLOG', 'restore-check', 'Restore check', '中文備份與還原', now());
-       INSERT INTO "PostAuthor" (id, "postId", position, "memberId") VALUES ('restore-check-author', 'restore-check-post', 1, 'restore-check-member');`,
-      `SELECT m."displayName", p.body, p.status, a.position FROM "Member" m JOIN "PostAuthor" a ON a."memberId"=m.id JOIN "Post" p ON p.id=a."postId";`,
+       INSERT INTO "PostAuthor" (id, "postId", position, "memberId") VALUES ('restore-check-author', 'restore-check-post', 1, 'restore-check-member');
+       INSERT INTO "Member" (id, "displayName", "updatedAt") VALUES ('restore-check-recipient', '通知還原測試', now());
+       INSERT INTO "Booking" (id, "requestKey", "requesterId", "recipientId", purpose, "startsAt", "endsAt", "timeZone", "expiresAt", "icsUid", "updatedAt") VALUES ('restore-check-booking', 'restore-check-request', 'restore-check-member', 'restore-check-recipient', '通知測試', '2026-10-05T01:00:00Z', '2026-10-05T02:00:00Z', 'Asia/Taipei', '2026-10-04T01:00:00Z', 'restore-check-ics', now());
+       INSERT INTO "NotificationOutbox" (id, "bookingId", "recipientId", kind, "dedupeKey", "createdAt", "readAt", "sentAt") VALUES
+         ('restore-check-read', 'restore-check-booking', 'restore-check-recipient', 'REQUESTED', 'restore-check-read-key', '2026-10-02T01:00:00Z', '2026-10-02T02:00:00Z', NULL),
+         ('restore-check-unread', 'restore-check-booking', 'restore-check-member', 'CONFIRMED', 'restore-check-unread-key', '2026-10-02T01:00:00Z', NULL, '2026-10-02T03:00:00Z');`,
+      `SELECT m."displayName", p.body, p.status, a.position FROM "Member" m JOIN "PostAuthor" a ON a."memberId"=m.id JOIN "Post" p ON p.id=a."postId";
+       SELECT n.id, n."recipientId", n.kind, n."dedupeKey", n."createdAt", n."readAt", n."sentAt", b.purpose FROM "NotificationOutbox" n JOIN "Booking" b ON b.id=n."bookingId" ORDER BY n.id;`,
     ],
   ]) {
     const source = `restore_${project}_source`;
@@ -184,6 +190,7 @@ try {
       dumpBytes: dump.length,
       sha256: hash(dump),
       restored: true,
+      ...(project === "website" && { notificationReadStateRestored: true }),
     });
     console.log(
       `${project}: migrations, UTF-8 records, relations and custom-format restore passed`,
