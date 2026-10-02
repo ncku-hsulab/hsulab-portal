@@ -23,6 +23,7 @@
 | 自助登入方式變更 | 解除第三方綁定、撤銷／註冊 Passkey、MFA 設定與 OAuth 綁定沿用統一五分鐘近期登入檢查；OAuth 回跳、Passkey 完成端點及註冊交易亦重新核對。API 反向測試與真實隔離 PostgreSQL 檢查通過；最後登入方式保護、信箱變更與管理員復原仍待完成 |
 | MFA 交易 | TOTP／復原碼消耗與 challenge、session、成功稽核同交易；真實隔離 PostgreSQL 已驗證 session 寫入失敗回滾、保留因素供重試，以及併發只成功一次，並加入 CI。管理員重設後受限重新註冊仍缺，不能宣稱復原安全驗收完成 |
 | 最後管理員 | 真實隔離 PostgreSQL 已驗證 PENDING 更新被契約拒絕、待啟用管理員不算備援、最後有效管理員停用／降權被阻止，以及第二位驗證啟用後的停用／恢復與 session 撤銷稽核；主機端獨立復原仍待 NAS 安裝與演練 |
+| SAML 登入交易 | 要求消耗與成功稽核同交易；真實隔離 PostgreSQL 已驗證稽核失敗回滾、不送出 assertion、可重試、簽署回應驗證與併發只成功一次，並加入 CI。協定測試拒絕已簽署的過期／異常時間／未登錄 ACS／錯誤 destination；兩個實際 SP 與 SLO 仍待完成 |
 | NAS 主機權限 | SSH 可登入；Docker 仍要求 sudo 密碼，`/volume1/hsulab-services` 不存在 |
 | NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建，dotenv 與密鑰檢查通過；本機及 NAS 私密 staging 的四個 env 為 600、目錄 700，尚未正式安裝；OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
@@ -67,5 +68,6 @@
 - 收件匣與原始信頭的實際投遞驗收；受限 Cloudflare Worker CI 部署 token。兩位已完成 destination 驗證，NAS 不再需要 SMTP PTR／VPS。
 - GitHub App／Discord OAuth 實際憑證、管理的 org/team 映射與 Cloudflare account 受限成員角色。
 - 至少兩個實際 SAML SP 的 metadata、測試帳號與登出能力。
+- SAML SLO 資料與範圍待確認：最小 SP／中央 session／NameID／SessionIndex／到期紀錄，建議只撤銷該次 SSO session；不支援或未回覆的 SP 顯示未完成。這是提案，尚未實作。
 - Infra suffix、upstream、profile／VNet、可納管資源與公開範圍。
 - 原規格尚待核定的審核／發佈範圍、個人頁自訂和其他產品選擇；實作依賴前再確認。

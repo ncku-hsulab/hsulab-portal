@@ -61,6 +61,8 @@ GitHub／Discord：在「安全」頁連結後可用來登入；只以供應商�
 
 Passkey 登入／註冊的交易檢查可用 `node --env-file=.env.local apps/api/test/passkey-flow.integration.ts` 在 `portal_role_flow_test` 重跑（須先套用 migrations 且 User 表為空），涵蓋過期登入無法完成註冊且不消耗挑戰、寫入失敗回滾、挑戰重放、認證器計數器衝突、並發發出 challenge 時的每分鐘上限，以及撤銷時的帳號隔離與稽核；測試會清理自己新增的 challenge。這不取代真實瀏覽器與認證器的 WebAuthn 互通驗收。
 
+SAML 登入要求的消耗與成功稽核也使用同一筆交易。`node --env-file=.env.local apps/api/test/saml-flow.integration.ts` 在空的 `portal_role_flow_test`（先套用 migrations）注入 PostgreSQL 稽核寫入失敗，驗證要求未消耗且沒有送出 assertion、重試後簽署回應可驗證，以及重放／併發只成功一次；已加入 CI。協定測試另拒絕已簽署但過期、異常時間、未登錄 ACS 或錯誤 destination 的要求。這些合成 SP 檢查不取代兩個實際 SP 的互通／登出驗收，SAML SLO 仍未實作。
+
 管理員並行建立帳號／應用的唯一鍵與 409 回應可用 `node --env-file=.env.local apps/api/test/admin-create.integration.ts` 在同一隔離測試資料庫檢查；成功操作各留一筆稽核，私人 API 回應禁止快取。
 
 兩位僅存的管理員同時停用自己的交易驗證可用 `node --env-file=.env.local apps/api/test/last-admin.integration.ts` 重跑；它要求隔離測試資料庫起初沒有其他有效管理員，驗證僅一筆停用成功、另一筆回 409，並保留一位有效管理員。PostgreSQL adapter 的交易寫入衝突與 Prisma `P2034` 都按既有端點語意處理，不回傳未處理的 500。CI 的 `operator-admin.integration.ts` 另驗證 PENDING 不是可接受的管理更新、待啟用管理員不算有效備援、最後有效管理員不能停用或降權，以及第二位驗證啟用後可停用／恢復第一位；角色／狀態更新會撤銷 session 並留稽核。

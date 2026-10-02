@@ -291,23 +291,26 @@ export function createSamlServer(config: Config, db: Db) {
         { email: session.userId },
         relayState ? { relayState } : {},
       );
-      const consumed = await db.samlRequest.updateMany({
-        where: { requestId, consumedAt: null, expiresAt: { gt: new Date() } },
-        data: { consumedAt: new Date() },
-      });
-      if (consumed.count !== 1)
-        return fail(res, 400, "這個登入要求已使用過，請返回原應用重新開始。");
       const acs = item.sp.entityMeta.getAssertionConsumerService("post");
       if (typeof acs !== "string") return fail(res, 500, "這個應用的登入設定有誤，請聯絡管理員。");
-      await db.auditEvent.create({
-        data: {
-          actorId: session.userId,
-          action: "auth.saml",
-          targetType: "application",
-          targetId: app.id,
-          outcome: "success",
-        },
+      const consumed = await db.$transaction(async (tx) => {
+        const claimed = await tx.samlRequest.updateMany({
+          where: { requestId, consumedAt: null, expiresAt: { gt: new Date() } },
+          data: { consumedAt: new Date() },
+        });
+        if (claimed.count !== 1) return false;
+        await tx.auditEvent.create({
+          data: {
+            actorId: session.userId,
+            action: "auth.saml",
+            targetType: "application",
+            targetId: app.id,
+            outcome: "success",
+          },
+        });
+        return true;
       });
+      if (!consumed) return fail(res, 400, "這個登入要求已使用過，請返回原應用重新開始。");
       return page(
         res,
         200,

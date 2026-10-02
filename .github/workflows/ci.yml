@@ -45,4 +45,5 @@ jobs:
       - run: node apps/api/test/operator-admin.integration.ts
       - run: node apps/api/test/passkey-flow.integration.ts
       - run: node apps/api/test/mfa-flow.integration.ts
+      - run: node apps/api/test/saml-flow.integration.ts
       - run: bun run build

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -160,6 +161,9 @@ test("signed SP request can be parsed, issued once, and then rejected as replay"
     const userId = "00000000-0000-4000-8000-000000000001";
     const sessionToken = "test-session-token";
     const db = {
+      async $transaction<T>(work: (tx: Db) => Promise<T>) {
+        return work(db);
+      },
       application: {
         async findUnique() {
           return {
@@ -224,6 +228,40 @@ test("signed SP request can be parsed, issued once, and then rejected as replay"
       const signedUrl = new URL(loginRequest.context);
       const target = `http://127.0.0.1:${address.port}${signedUrl.pathname}${signedUrl.search}`;
       const headers = { cookie: `hsulab_session_dev=${sessionToken}` };
+      for (const overrides of [
+        { IssueInstant: new Date(Date.now() - 600_000).toISOString() },
+        { IssueInstant: "9999999999-01-01T00:00:00Z" },
+        { AssertionConsumerServiceURL: "https://unregistered.example.invalid/acs" },
+        { Destination: "https://unregistered.example.invalid/sso" },
+      ]) {
+        const invalid = sp.createLoginRequest(idp, "redirect", (template) => {
+          const id = `_${randomUUID()}`;
+          return {
+            id,
+            context: saml.SamlLib.replaceTagsByValue(template, {
+              ID: id,
+              Destination: sso,
+              Issuer: entityID,
+              EntityID: entityID,
+              IssueInstant: new Date().toISOString(),
+              ProtocolBinding: "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST",
+              AssertionConsumerServiceURL: acs,
+              NameIDFormat: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
+              AllowCreate: true,
+              ...overrides,
+            }),
+          };
+        });
+        const signed = new URL(invalid.context);
+        const denied: Response = await fetch(
+          `http://127.0.0.1:${address.port}/sso/test-sp${signed.search}`,
+          {
+            headers,
+          },
+        );
+        assert.equal(denied.status, 400, JSON.stringify(overrides));
+        assert.equal(records.size, 0);
+      }
       const encodedAlias = await fetch(
         `${target}&%53AMLRequest=${encodeURIComponent(signedUrl.searchParams.get("SAMLRequest") ?? "")}`,
         { headers },
