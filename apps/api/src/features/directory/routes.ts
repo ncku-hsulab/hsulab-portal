@@ -13,10 +13,10 @@ import { json } from "../../http/context.ts";
 const visibleTo = (roles: string[]) => ({
   enabled: true,
   listed: true,
-  roles: { some: { role: { key: { in: roles } } } },
+  directoryRoles: { some: { role: { key: { in: roles } } } },
 });
 
-/** Apps the signed-in person may open. */
+/** Entries visible to the signed-in person; SSO checks its own access rules. */
 export function registerDirectoryRoutes({ app, db, config, authenticate }: RouteContext): void {
   app.openapi(
     createRoute({

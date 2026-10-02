@@ -27,8 +27,15 @@ function isAllowedAppUrl(value: string): boolean {
 }
 
 type AppRecord = Prisma.ApplicationGetPayload<{
-  include: { roles: { include: { role: true } } };
+  include: {
+    roles: { include: { role: true } };
+    directoryRoles: { include: { role: true } };
+  };
 }>;
+const appRelations = {
+  roles: { include: { role: true } },
+  directoryRoles: { include: { role: true } },
+} as const;
 const adminView = (record: AppRecord) => ({
   id: record.id,
   slug: record.slug,
@@ -41,6 +48,7 @@ const adminView = (record: AppRecord) => ({
   listed: record.listed,
   oidcClientId: record.oidcClientId,
   roles: record.roles.map((row) => row.role.key),
+  directoryRoles: record.directoryRoles.map((row) => row.role.key),
   sortOrder: record.sortOrder,
   updatedAt: record.updatedAt.toISOString(),
 });
@@ -81,6 +89,11 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
               url: input.url,
               oidcClientId: input.oidcClientId ?? null,
               roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
+              directoryRoles: {
+                create: (input.directoryRoles ?? input.roles).map((key) => ({
+                  role: { connect: { key } },
+                })),
+              },
             },
           });
           await tx.auditEvent.create({
@@ -130,7 +143,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const apps = await db.application.findMany({
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
-        include: { roles: { include: { role: true } } },
+        include: appRelations,
       });
       return c.json(apps.map(adminView), 200);
     },
@@ -213,7 +226,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
-      const { roles, ...fields } = c.req.valid("json");
+      const { roles, directoryRoles, ...fields } = c.req.valid("json");
       if (fields.url !== undefined && !isAllowedAppUrl(fields.url))
         return c.json({ error: "invalid_application_url" }, 400);
       const data = Object.fromEntries(
@@ -222,19 +235,28 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       const updated = await db.$transaction(async (tx) => {
         const existing = await tx.application.findUnique({ where: { id } });
         if (!existing) return null;
-        if (roles) {
-          await tx.applicationRole.deleteMany({ where: { applicationId: id } });
-          await tx.applicationRole.createMany({
-            data: (await tx.role.findMany({ where: { key: { in: roles } } })).map((role) => ({
-              applicationId: id,
-              roleId: role.id,
-            })),
-          });
-        }
         const record = await tx.application.update({
           where: { id },
-          data,
-          include: { roles: { include: { role: true } } },
+          data: {
+            ...data,
+            ...(roles
+              ? {
+                  roles: {
+                    deleteMany: {},
+                    create: roles.map((key) => ({ role: { connect: { key } } })),
+                  },
+                }
+              : {}),
+            ...(directoryRoles
+              ? {
+                  directoryRoles: {
+                    deleteMany: {},
+                    create: directoryRoles.map((key) => ({ role: { connect: { key } } })),
+                  },
+                }
+              : {}),
+          },
+          include: appRelations,
         });
         await tx.auditEvent.create({
           data: {
@@ -243,7 +265,13 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
             targetType: "application",
             targetId: id,
             outcome: "success",
-            detail: { fields: [...Object.keys(data), ...(roles ? ["roles"] : [])] },
+            detail: {
+              fields: [
+                ...Object.keys(data),
+                ...(roles ? ["roles"] : []),
+                ...(directoryRoles ? ["directoryRoles"] : []),
+              ],
+            },
           },
         });
         return record;

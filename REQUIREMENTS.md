@@ -105,6 +105,8 @@ flowchart LR
 - SSO 應用依 OIDC／SAML／代理類型顯示所需欄位，不將三種協定塞進同一張長表單。建立後提供接入資訊、測試登入與測試結果。
 - 圖示上傳後由伺服器驗證格式／大小／像素，解碼重編碼為固定尺寸的 WebP／PNG，維持比例與安全邊距、移除中繼資料，存入既有 S3 相容儲存。拒絕或安全轉換含主動內容的 SVG；不直接公開原始上傳檔。S3 endpoint、bucket 與憑證另由部署設定提供。
 
+2026-10-02 實作狀態：目錄可見角色 `directoryRoles` 與 SSO 存取角色 `roles` 已分開，管理表單可獨立設定；遷移複製舊可見範圍並保留登入規則。隱藏／僅可見不能代替 SSO 授權，應用內角色仍由各應用處理。收藏／最近使用已接實際個人資料；維護狀態、負責人與安全 S3 圖示尚未完成，正式 NAS migration 與上線驗收仍待進行。
+
 ## 5. 第一版 SSO 協定
 
 自製平台同時具備「向 GitHub／Discord 登入的 client」與「供其他網站登入的 Identity Provider」兩種角色。OIDC 登入、API access token、SSO session、SAML assertion 不能混用。

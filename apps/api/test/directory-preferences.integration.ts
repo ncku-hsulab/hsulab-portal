@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -13,13 +13,17 @@ if (
 )
   throw new Error("Use the dedicated local container test database");
 const db = createDb(databaseUrl.href);
-const config = readConfig(process.env);
+const config = readConfig({
+  ...process.env,
+  FORWARD_AUTH_SECRET: randomBytes(32).toString("hex"),
+  GATEWAY_TOKEN_KEY: randomBytes(32).toString("base64"),
+});
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const prefix = `directory-${randomUUID().slice(0, 8)}`;
-const users = [randomUUID(), randomUUID()];
-const applications = [randomUUID(), randomUUID(), randomUUID()];
+const users = [randomUUID(), randomUUID(), randomUUID()];
+const applications: string[] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const roleId = randomUUID();
-const tokens = [sessionToken(), sessionToken()];
+const tokens = [sessionToken(), sessionToken(), sessionToken()];
 
 function request(user: number | null, suffix = "", body?: object, origin = config.PUBLIC_ORIGIN) {
   return api.request(`/api/v1/apps${suffix}`, {
@@ -41,8 +45,43 @@ async function preference(user: number) {
   });
 }
 
+function adminRequest(user: number | null, body?: object, origin = config.PUBLIC_ORIGIN) {
+  return api.request(`/api/v1/admin/apps${body ? `/${applications[3]}` : ""}`, {
+    method: body ? "PATCH" : "GET",
+    headers: {
+      origin,
+      ...(user === null
+        ? {}
+        : { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[user]}` }),
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+function directAccess(user: number) {
+  const params = new URLSearchParams({
+    app: `${prefix}-3`,
+    returnTo: "https://tools.example/",
+    state: "s".repeat(32),
+  });
+  return api.request(`/api/v1/gateway/authorize?${params}`, {
+    headers: { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[user]}` },
+  });
+}
+
 try {
   await db.role.create({ data: { id: roleId, key: prefix, label: prefix } });
+  const adminRole = await db.role.upsert({
+    where: { key: "admin" },
+    update: {},
+    create: { key: "admin", label: "Administrator" },
+  });
+  const memberRole = await db.role.upsert({
+    where: { key: "member" },
+    update: {},
+    create: { key: "member", label: "Member" },
+  });
   for (let index = 0; index < users.length; index++) {
     await db.user.create({
       data: {
@@ -52,7 +91,13 @@ try {
         displayName: prefix,
         status: "ACTIVE",
         emailVerifiedAt: new Date(),
-        roles: { create: { roleId } },
+        roles: {
+          create: [
+            { roleId },
+            ...(index === 0 ? [{ roleId: memberRole.id }] : []),
+            ...(index === 2 ? [{ roleId: adminRole.id }] : []),
+          ],
+        },
         sessions: {
           create: {
             tokenHash: sessionDigest(tokens[index]!),
@@ -63,7 +108,7 @@ try {
       },
     });
   }
-  for (let index = 0; index < applications.length; index++) {
+  for (let index = 0; index < 3; index++) {
     await db.application.create({
       data: {
         id: applications[index]!,
@@ -75,6 +120,7 @@ try {
         enabled: index !== 2,
         listed: index !== 1,
         roles: { create: { roleId } },
+        directoryRoles: { create: { roleId } },
       },
     });
   }
@@ -122,15 +168,103 @@ try {
     }),
     1,
   );
+  // Visibility does not grant access, and hiding an app does not revoke access.
+  await db.application.create({
+    data: {
+      id: applications[3]!,
+      slug: `${prefix}-3`,
+      name: prefix,
+      category: prefix,
+      type: "FORWARD_AUTH",
+      url: "https://tools.example/",
+      enabled: true,
+      roles: { create: { role: { connect: { key: "member" } } } },
+      directoryRoles: { create: { roleId } },
+    },
+  });
+  assert.equal((await adminRequest(null, { directoryRoles: ["admin"] })).status, 401);
+  assert.equal((await adminRequest(0, { directoryRoles: ["admin"] })).status, 403);
+  assert.equal(
+    (await adminRequest(2, { directoryRoles: ["admin"] }, "https://evil.example")).status,
+    403,
+  );
+  for (const directoryRoles of [[], ["admin", "admin"], ["unknown-role"]]) {
+    assert.equal((await adminRequest(2, { directoryRoles })).status, 400);
+  }
+  assert.equal((await directAccess(0)).status, 303);
+  assert.equal((await directAccess(1)).status, 403);
+  const hidden = await adminRequest(2, { directoryRoles: ["admin"] });
+  assert.equal(hidden.status, 200);
+  const hiddenDto = (await hidden.json()) as { roles: string[]; directoryRoles: string[] };
+  assert.deepEqual(hiddenDto.roles, ["member"]);
+  assert.deepEqual(hiddenDto.directoryRoles, ["admin"]);
+  assert.equal(
+    ((await (await request(0)).json()) as { id: string }[]).some(
+      (app) => app.id === applications[3],
+    ),
+    false,
+  );
+  assert.equal((await request(0, `/${applications[3]}/favorite`, { favorite: true })).status, 404);
+  assert.equal((await directAccess(0)).status, 303);
+  assert.equal((await adminRequest(2, { roles: ["admin"] })).status, 200);
+  assert.equal((await directAccess(0)).status, 403);
+  assert.equal((await directAccess(2)).status, 303);
+  assert.equal((await adminRequest(2, { listed: false })).status, 200);
+  assert.equal((await directAccess(2)).status, 303);
+  assert.equal(
+    ((await (await request(2)).json()) as { id: string }[]).some(
+      (app) => app.id === applications[3],
+    ),
+    false,
+  );
+
+  // Legacy create callers get a copied initial visibility, then the two scopes stay independent.
+  const legacy = await api.request("/api/v1/admin/apps", {
+    method: "POST",
+    headers: {
+      origin: config.PUBLIC_ORIGIN,
+      cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[2]}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      slug: `${prefix}-legacy`,
+      name: prefix,
+      category: prefix,
+      type: "BOOKMARK",
+      url: "https://docs.example/",
+      roles: ["member"],
+    }),
+  });
+  assert.equal(legacy.status, 201);
+  const legacyApp = await db.application.findUniqueOrThrow({
+    where: { slug: `${prefix}-legacy` },
+    include: { directoryRoles: { include: { role: true } } },
+  });
+  applications.push(legacyApp.id);
+  assert.deepEqual(
+    legacyApp.directoryRoles.map((rule) => rule.role.key),
+    ["member"],
+  );
+  assert.ok(
+    await db.auditEvent.findFirst({
+      where: {
+        actorId: users[2]!,
+        targetId: applications[3]!,
+        action: "application.update",
+        detail: { path: ["fields"], array_contains: ["directoryRoles"] },
+      },
+    }),
+  );
   // Revoked visibility cannot be recovered through previously stored favorites/recent usage.
   await db.userRole.delete({ where: { userId_roleId: { userId: users[0]!, roleId } } });
   assert.deepEqual(await (await request(0)).json(), []);
   assert.equal((await request(0, favorite, { favorite: false })).status, 404);
   assert.equal((await request(0, opened)).status, 404);
   console.log(
-    "Directory preferences: private per user, origin/input guards, visibility revocation and independent updates passed.",
+    "Directory: private preferences, independent visibility/access roles, origin/input guards, direct access and revocation passed.",
   );
 } finally {
+  await db.auditEvent.deleteMany({ where: { actorId: { in: users } } });
   await db.application.deleteMany({ where: { id: { in: applications } } });
   await db.user.deleteMany({ where: { id: { in: users } } });
   await db.role.deleteMany({ where: { id: roleId } });

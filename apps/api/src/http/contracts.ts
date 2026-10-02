@@ -159,7 +159,12 @@ export const createAppSchema = z
     type: z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]),
     url: z.url(),
     oidcClientId: z.string().min(1).max(120).optional(),
-    roles: assignedRolesSchema,
+    roles: assignedRolesSchema.describe(
+      "SSO access roles; bookmarks do not protect their destination.",
+    ),
+    directoryRoles: assignedRolesSchema
+      .optional()
+      .describe("Directory visibility only. Defaults to roles on creation for existing callers."),
   })
   .openapi("CreateApplication");
 
@@ -168,7 +173,10 @@ export const adminAppSchema = appSchema
     enabled: z.boolean(),
     listed: z.boolean(),
     oidcClientId: z.string().nullable(),
-    roles: z.array(z.string()),
+    roles: z.array(z.string()).describe("SSO access roles."),
+    directoryRoles: z
+      .array(z.string())
+      .describe("Directory visibility roles; do not grant SSO access."),
     sortOrder: z.number().int(),
     updatedAt: z.iso.datetime(),
   })
@@ -181,6 +189,7 @@ export const updateAppSchema = z
     category: z.string().trim().min(1).max(80).optional(),
     url: z.url().optional(),
     roles: assignedRolesSchema.optional(),
+    directoryRoles: assignedRolesSchema.optional(),
     listed: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(9999).optional(),
   })

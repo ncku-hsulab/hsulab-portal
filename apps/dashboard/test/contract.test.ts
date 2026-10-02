@@ -95,10 +95,13 @@ test("accepts current admin app and audit shapes", () => {
     oidcClientId: null,
     roles: ["member"],
     sortOrder: 0,
+    directoryRoles: ["admin"],
     updatedAt: "2026-09-26T00:00:00.000Z",
   };
   expect(parseAdminApps([app])[0]?.enabled).toBe(false);
   expect(parseAdminApps([app])[0]?.roles).toEqual(["member"]);
+  expect(parseAdminApps([app])[0]?.directoryRoles).toEqual(["admin"]);
+  expect(() => parseAdminApps([{ ...app, directoryRoles: undefined }])).toThrow();
   const event = {
     id: "event-1",
     actorId: null,

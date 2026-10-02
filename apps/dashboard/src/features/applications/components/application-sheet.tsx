@@ -1,11 +1,10 @@
 import { ArrowLeft, ArrowUpRight, Loader2, Pencil, Power, PowerOff } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
-import { assignedRoles, isAssignedRole } from "@/api/contract";
+import { isAssignedRole } from "@/api/contract";
 import type { AdminApp, AssignedRole } from "@/api/contract";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -18,6 +17,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { ApplicationRolePicker } from "./application-role-picker";
 
 export type AppChanges = {
   name?: string;
@@ -25,6 +25,7 @@ export type AppChanges = {
   category?: string;
   url?: string;
   roles?: AssignedRole[];
+  directoryRoles?: AssignedRole[];
   listed?: boolean;
   sortOrder?: number;
 };
@@ -140,6 +141,8 @@ function ApplicationPanel({
   const [url, setUrl] = useState(app.url);
   const [roles, setRoles] = useState(app.roles.filter(isAssignedRole));
   const hasOtherRoles = app.roles.some((role) => !isAssignedRole(role));
+  const [directoryRoles, setDirectoryRoles] = useState(app.directoryRoles.filter(isAssignedRole));
+  const hasOtherDirectoryRoles = app.directoryRoles.some((role) => !isAssignedRole(role));
   const [listed, setListed] = useState(app.listed);
   const [sortOrder, setSortOrder] = useState(String(app.sortOrder));
 
@@ -148,16 +151,27 @@ function ApplicationPanel({
     ...(description.trim() !== app.description ? { description: description.trim() } : {}),
     ...(category.trim() !== app.category ? { category: category.trim() } : {}),
     ...(url.trim() !== app.url ? { url: url.trim() } : {}),
-    ...(!hasOtherRoles &&
+    ...(app.type !== "BOOKMARK" &&
+    !hasOtherRoles &&
     (roles.length !== app.roles.length || roles.some((role) => !app.roles.includes(role)))
       ? { roles }
+      : {}),
+    ...(!hasOtherDirectoryRoles &&
+    (directoryRoles.length !== app.directoryRoles.length ||
+      directoryRoles.some((role) => !app.directoryRoles.includes(role)))
+      ? { directoryRoles }
       : {}),
     ...(listed !== app.listed ? { listed } : {}),
     ...(Number(sortOrder) !== app.sortOrder && sortOrder !== ""
       ? { sortOrder: Number(sortOrder) }
       : {}),
   };
-  const invalid = !name.trim() || !category.trim() || !url.trim() || roles.length === 0;
+  const invalid =
+    !name.trim() ||
+    !category.trim() ||
+    !url.trim() ||
+    (!hasOtherDirectoryRoles && directoryRoles.length === 0) ||
+    (app.type !== "BOOKMARK" && !hasOtherRoles && roles.length === 0);
   const changed = Object.keys(changes).length > 0;
 
   const back = (
@@ -191,9 +205,14 @@ function ApplicationPanel({
           <Row label="類別">{app.category}</Row>
           <Row label="接入方式">{typeLabel[app.type]}</Row>
           {app.oidcClientId && <Row label="OIDC client">{app.oidcClientId}</Row>}
-          <Row label="可使用的角色">
-            <span className="font-mono text-[13px]">{app.roles.join(", ") || "無"}</span>
+          <Row label="目錄可見角色">
+            <span className="font-mono text-[13px]">{app.directoryRoles.join(", ") || "無"}</span>
           </Row>
+          {app.type !== "BOOKMARK" && (
+            <Row label="允許登入角色">
+              <span className="font-mono text-[13px]">{app.roles.join(", ") || "無"}</span>
+            </Row>
+          )}
           <Row label="顯示於應用列表">{app.listed ? "是" : "否"}</Row>
           <Row label="識別碼">
             <span className="font-mono text-[13px]">{app.slug}</span>
@@ -287,41 +306,33 @@ function ApplicationPanel({
             HTTPS；本機可用 HTTP。不可含帳密、查詢參數或片段。
           </p>
         </div>
-        <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-sm font-medium">可使用的角色</legend>
-          {assignedRoles.map((role) => (
-            <label
-              key={role}
-              htmlFor={`app-role-${role}`}
-              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-3.5 has-data-[state=checked]:border-primary/30 has-data-[state=checked]:bg-accent/60"
-            >
-              <Checkbox
-                id={`app-role-${role}`}
-                checked={roles.includes(role)}
-                disabled={hasOtherRoles}
-                onCheckedChange={() =>
-                  setRoles((current) =>
-                    current.includes(role)
-                      ? current.filter((item) => item !== role)
-                      : [...current, role],
-                  )
-                }
-              />
-              <span className="font-mono text-sm">{role}</span>
-            </label>
-          ))}
-          {hasOtherRoles && (
-            <p className="text-xs text-muted-foreground">
-              此應用另有未支援的角色；為避免覆蓋，請由主機管理者調整。
-            </p>
-          )}
-        </fieldset>
+        <ApplicationRolePicker
+          id="edit-directory-role"
+          label="目錄可見角色"
+          hint="只決定入口顯示，不授予登入或應用內權限。"
+          value={directoryRoles}
+          onChange={setDirectoryRoles}
+          disabled={hasOtherDirectoryRoles}
+        />
+        {app.type !== "BOOKMARK" && (
+          <ApplicationRolePicker
+            id="edit-access-role"
+            label="允許登入角色"
+            hint="身份服務／gateway 獨立檢查；隱藏入口不會取消已授予的登入資格。"
+            value={roles}
+            onChange={setRoles}
+            disabled={hasOtherRoles}
+          />
+        )}
         <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-3.5 py-3">
           <Label htmlFor="app-listed" className="font-normal">
             顯示於應用列表
           </Label>
           <Switch id="app-listed" checked={listed} onCheckedChange={setListed} />
         </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          關閉列表顯示不會撤銷登入權限；目的應用仍管理自己的資料與功能權限。
+        </p>
         <div className="grid gap-1.5">
           <Label htmlFor="app-order">排序（數字小的在前）</Label>
           <Input

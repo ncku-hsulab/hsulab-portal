@@ -1,9 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { assignedRoles } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ApplicationRolePicker } from "./application-role-picker";
 
 type AppType = CreateApplicationInput["type"];
 type AppRole = CreateApplicationInput["roles"][number];
@@ -59,19 +58,13 @@ export function CreateApplicationDialog({
   const [url, setUrl] = useState("");
   const [oidcClientId, setOidcClientId] = useState("");
   const [roles, setRoles] = useState<AppRole[]>(["member"]);
+  const [directoryRoles, setDirectoryRoles] = useState<AppRole[]>(["member"]);
   const [formError, setFormError] = useState("");
-
-  function toggleRole(role: AppRole) {
-    setRoles((current) =>
-      current.includes(role) ? current.filter((value) => value !== role) : [...current, role],
-    );
-    setFormError("");
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (roles.length === 0) {
-      setFormError("請至少選擇一個目錄角色。");
+    if (directoryRoles.length === 0 || (type !== "BOOKMARK" && roles.length === 0)) {
+      setFormError("請為每組設定至少選擇一個角色；要隱藏入口可在建立後關閉列表顯示。");
       return;
     }
     setFormError("");
@@ -82,7 +75,8 @@ export function CreateApplicationDialog({
       category: category.trim(),
       type,
       url: url.trim(),
-      roles,
+      roles: type === "BOOKMARK" ? directoryRoles : roles,
+      directoryRoles,
       ...(type === "OIDC" ? { oidcClientId: oidcClientId.trim() } : {}),
     });
     if (created) {
@@ -94,6 +88,7 @@ export function CreateApplicationDialog({
       setUrl("");
       setOidcClientId("");
       setRoles(["member"]);
+      setDirectoryRoles(["member"]);
     }
   }
 
@@ -201,31 +196,29 @@ export function CreateApplicationDialog({
               <Hint>需與伺服器已配置的 client ID 一致；在此填寫不會建立 OIDC client。</Hint>
             </div>
           )}
-          <fieldset className="grid gap-2 sm:col-span-2">
-            <legend className="mb-2 text-sm font-medium">目錄角色</legend>
-            <div className="flex flex-wrap gap-2">
-              {assignedRoles.map((role) => (
-                <label
-                  key={role}
-                  htmlFor={`app-role-${role}`}
-                  className="flex h-10 cursor-pointer items-center gap-2.5 rounded-full border border-border bg-card px-3.5 has-data-[state=checked]:border-primary/30 has-data-[state=checked]:bg-accent/60"
-                >
-                  <Checkbox
-                    id={`app-role-${role}`}
-                    checked={roles.includes(role)}
-                    onCheckedChange={() => toggleRole(role)}
-                  />
-                  <span className="font-mono text-sm">{role}</span>
-                </label>
-              ))}
-            </div>
-            <Hint>角色會送交伺服器判斷入口可見／接入範圍，不取代目的應用內的權限控管。</Hint>
+          <div className="grid gap-4 sm:col-span-2">
+            <ApplicationRolePicker
+              id="create-directory-role"
+              label="目錄可見角色"
+              hint="只決定誰在我的應用看得到入口，不授予登入或應用內權限。"
+              value={directoryRoles}
+              onChange={setDirectoryRoles}
+            />
+            {type !== "BOOKMARK" && (
+              <ApplicationRolePicker
+                id="create-access-role"
+                label="允許登入角色"
+                hint="身份服務／gateway 獨立檢查；隱藏入口仍可讓已授權者直達。"
+                value={roles}
+                onChange={setRoles}
+              />
+            )}
             {formError && (
               <p role="alert" className="text-sm text-destructive">
                 {formError}
               </p>
             )}
-          </fieldset>
+          </div>
           <p className="rounded-xl bg-muted px-4 py-3 text-xs leading-6 text-muted-foreground sm:col-span-2">
             {type === "BOOKMARK"
               ? "BOOKMARK 只管理入口目錄的可見性；知道網址的人能否進入，仍由目的網站決定。"

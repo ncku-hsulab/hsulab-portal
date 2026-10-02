@@ -24,7 +24,7 @@ Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell �
 
 | 項目 | 證據與狀態 |
 | --- | --- |
-| 應用收藏／最近使用 | 已實作每個 User 的 ApplicationPreference、生成 DirectoryApplication 契約、伺服器可見範圍檢查、收藏與最近六個入口；migration 已套用本機與專用測試 DB。單次合成 PostgreSQL/API 檢查驗證使用者隔離、同源／輸入拒絕、隱藏／停用與角色撤銷、併發兩欄更新不互相覆蓋；API／dashboard 型別及受影響契約 9 個檢查通過。NAS 尚未套 migration；維護狀態、可見／登入角色分離與圖示仍待完成，Phase 5 不標成全部完成 |
+| 應用收藏／最近使用與角色分離 | 已實作個人 ApplicationPreference、DirectoryApplication 契約、收藏與最近六個入口；ApplicationDirectoryRole 獨立控制可見範圍，原 ApplicationRole 仍控制 OIDC／SAML／gateway 登入。管理表單分組設定，書籤只呈現可見角色；已生成 API 契約。兩個 migrations 已套用本機與專用測試 DB，核對本機原有三筆登入／可見規則完整保留。一次合成 PostgreSQL/API 檢查通過個人隔離、同源／輸入拒絕、可見但未授權拒絕、隱藏仍可直達、登入角色撤銷及舊建立 API 初始相容；受影響契約 9 個檢查、API／dashboard 型別及 scoped lint 通過。桌面／手機以合成 UI 核對獨立提交與鍵盤操作；手機表單無水平溢出，未建立管理 session。NAS 尚未套 migration；維護狀態、負責人及圖示仍待完成，Phase 5 不標成全部完成 |
 | 兩位帳號 | 本機 Portal DB 已建立 `yiyuhsu`、`nm6154041`，角色 `admin` 與 `website:admin`、PENDING、emailVerifiedAt 為 null；尚未建於 NAS |
 | 示範帳號 | 本機 `local-admin` 已停用，舊 session 已撤銷，網站示範 Member 已隱藏，保留稽核與歷史資料 |
 | 網站身份隔離 | 兩位已建立只含姓名的隱藏 Member，依本機 issuer／已查證中央 UUID 明確綁定；應用存取規則只含 website:*；OIDC 真實交易已驗證雙向管理權隔離、降權／停權／撤銷；網站 60 秒快取與每次查綁定的行為已用假時鐘測試。2026-10-02 本機瀏覽器以合成帳號完成 Email→OIDC→網站；撤銷 website:admin 後，Portal 管理頁仍可讀取、網站於快取到期後拒絕登入。兩位真人帳號保持 PENDING；NAS 與正式網域仍待驗收 |

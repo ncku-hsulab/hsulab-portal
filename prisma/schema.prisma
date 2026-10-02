@@ -66,6 +66,7 @@ model Role {
   label    String
   users    UserRole[]
   appRules ApplicationRole[]
+  directoryRules ApplicationDirectoryRole[]
 }
 
 model UserRole {
@@ -222,6 +223,7 @@ model Application {
   listed      Boolean           @default(true)
   sortOrder   Int               @default(0)
   roles       ApplicationRole[]
+  directoryRoles ApplicationDirectoryRole[]
   gatewayCodes GatewayCode[]
   preferences ApplicationPreference[]
   createdAt   DateTime          @default(now())
@@ -229,6 +231,16 @@ model Application {
 }
 
 model ApplicationRole {
+  applicationId String      @db.Uuid
+  roleId        String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  role          Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, roleId])
+}
+
+/// Directory visibility only; ApplicationRole remains the SSO access boundary.
+model ApplicationDirectoryRole {
   applicationId String      @db.Uuid
   roleId        String      @db.Uuid
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)

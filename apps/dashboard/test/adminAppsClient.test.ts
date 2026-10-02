@@ -19,6 +19,7 @@ const input = {
   url: "https://docs.example.org",
   oidcClientId: "docs-client",
   roles: ["member"],
+  directoryRoles: ["admin"],
 } satisfies CreateApplicationInput;
 
 test("creates a draft using the generated OpenAPI request body and exact route", async () => {

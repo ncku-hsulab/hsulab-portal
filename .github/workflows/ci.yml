@@ -56,7 +56,7 @@ jobs:
           node apps/api/test/email-flow.integration.ts
       - run: node apps/api/test/oidc-flow.integration.ts
       - run: node apps/api/test/oidc-adapter.integration.ts
-      - name: Check private application favorites and recent usage
+      - name: Check private preferences and independent directory/access roles
         run: node apps/api/test/directory-preferences.integration.ts
       - run: node apps/api/test/operator-admin.integration.ts
       - run: node apps/api/test/passkey-flow.integration.ts

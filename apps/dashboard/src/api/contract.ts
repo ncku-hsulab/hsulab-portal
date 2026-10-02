@@ -234,6 +234,7 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       listed: data.listed,
       oidcClientId: data.oidcClientId,
       roles: strings(data.roles),
+      directoryRoles: strings(data.directoryRoles),
       sortOrder: data.sortOrder,
       updatedAt: text(data.updatedAt),
     };

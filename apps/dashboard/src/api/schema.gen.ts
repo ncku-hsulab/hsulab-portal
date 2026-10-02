@@ -2759,13 +2759,19 @@ export interface components {
             /** Format: uri */
             url: string;
             oidcClientId?: string;
+            /** @description SSO access roles; bookmarks do not protect their destination. */
             roles: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
+            /** @description Directory visibility only. Defaults to roles on creation for existing callers. */
+            directoryRoles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
         };
         AdminApplication: components["schemas"]["Application"] & {
             enabled: boolean;
             listed: boolean;
             oidcClientId: string | null;
+            /** @description SSO access roles. */
             roles: string[];
+            /** @description Directory visibility roles; do not grant SSO access. */
+            directoryRoles: string[];
             sortOrder: number;
             /** Format: date-time */
             updatedAt: string;
@@ -2777,6 +2783,7 @@ export interface components {
             /** Format: uri */
             url?: string;
             roles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
+            directoryRoles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
             listed?: boolean;
             sortOrder?: number;
         };

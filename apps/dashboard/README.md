@@ -37,7 +37,7 @@ The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bu
 | `POST /api/v1/auth/email/start`        | `{ identity }`                                                 | `{ ok: true }`                                |
 | `POST /api/v1/auth/email/verify`       | `{ identity, code }`, eight-digit code                         | `User`, plus session cookie                   |
 | `POST /api/v1/auth/logout`             | session cookie                                                 | `{ ok: true }`                                |
-| `GET /api/v1/apps`                     | session cookie                                                 | `Application[]`                               |
+| `GET /api/v1/apps`                     | session cookie                                                 | `DirectoryApplication[]`                      |
 | `GET /api/v1/admin/users`              | valid admin session                                            | `User[]`                                      |
 | `POST /api/v1/admin/users`             | `{ username, email, displayName, roles }`; valid admin session | `User`                                        |
 | `PATCH /api/v1/admin/users/{id}`       | generated `UpdateUser` body; valid admin session               | updated `User`                                |
@@ -56,11 +56,13 @@ The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bu
 
 `User` contains `id`, `username`, `email`, `displayName`, `status` (`PENDING`, `ACTIVE`, `DISABLED`), and `roles`. `Application` contains `id`, `slug`, `name`, `description`, `category`, `type` (`BOOKMARK`, `OIDC`, `SAML`, `FORWARD_AUTH`), and `url`. Responses are checked at the browser trust boundary, including application URL schemes.
 
-`AdminApplication` extends `Application` with `enabled`, `listed`, and nullable `oidcClientId`. `AuditEvent` contains `id`, nullable `actorId`, `action`, `targetType`, nullable `targetId`, `outcome`, and `createdAt`. The browser handles Passkey ceremonies with native WebAuthn JSON methods; the API still verifies challenges and credentials.
+`DirectoryApplication` adds private per-user `favorite` and nullable `lastOpenedAt`. `AdminApplication` extends `Application` with `enabled`, `listed`, nullable `oidcClientId`, `directoryRoles` (visibility), `roles` (SSO access), `sortOrder`, and `updatedAt`. `AuditEvent` contains `id`, nullable `actorId`, `action`, `targetType`, nullable `targetId`, `outcome`, and `createdAt`. The browser handles Passkey ceremonies with native WebAuthn JSON methods; the API still verifies challenges and credentials.
 
 User updates send only changed `status` (`ACTIVE` or `DISABLED`) and/or `roles` (`member`, `admin`) from the generated OpenAPI contract. The UI requires a separate impact confirmation and never retries a failed PATCH automatically. The API decides whether email is verified and whether removing/disabling an admin would leave no active admin. A successful update revokes the target user's sessions, including the current admin's own session when self-edited. Unknown future roles are not silently overwritten by this form.
 
 The admin application form uses `src/api/schema.gen.ts` OpenAPI request types and sends only the fields accepted by the current endpoint. Creation does not auto-enable. Enabling is a separate confirmed request, and the list is refetched after either write. BOOKMARK controls portal directory visibility only, not access to the target site. The API checks configured OIDC clients, SAML SP/issuer, or ForwardAuth gateway settings before enabling those types; a successful response does not prove an end-to-end login or route test. Management requires a valid session and admin role; the dashboard never silently retries a write.
+
+The create/edit forms keep directory visibility and SSO access roles in separate checkbox groups. BOOKMARK shows only visibility. Changing `directoryRoles` or `listed` leaves access rules intact; each group containing an unknown future role is preserved rather than silently overwritten. Application-internal data permissions remain the destination app's responsibility.
 
 `GET /api/v1/admin/sync-jobs` is requested by its screen but is not implemented in the current API core. Its local response shape is provisional; a 404 is shown as “not connected.” Account changes, application editing/disabling, infrastructure, and service status have no connected UI yet; their screens show that fact without sample operational data. Passkey 撤銷只停止該憑證未來登入；現有 session 需在「有效登入」另外撤銷，裝置上的憑證也可能仍顯示。
 

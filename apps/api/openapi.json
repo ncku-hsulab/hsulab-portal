@@ -664,7 +664,24 @@
               ]
             },
             "minItems": 1,
-            "maxItems": 5
+            "maxItems": 5,
+            "description": "SSO access roles; bookmarks do not protect their destination."
+          },
+          "directoryRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "member",
+                "admin",
+                "website:member",
+                "website:editor",
+                "website:admin"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Directory visibility only. Defaults to roles on creation for existing callers."
           }
         },
         "required": [
@@ -698,7 +715,15 @@
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "SSO access roles."
+              },
+              "directoryRoles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Directory visibility roles; do not grant SSO access."
               },
               "sortOrder": {
                 "type": "integer"
@@ -713,6 +738,7 @@
               "listed",
               "oidcClientId",
               "roles",
+              "directoryRoles",
               "sortOrder",
               "updatedAt"
             ]
@@ -741,6 +767,21 @@
             "format": "uri"
           },
           "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "member",
+                "admin",
+                "website:member",
+                "website:editor",
+                "website:admin"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "directoryRoles": {
             "type": "array",
             "items": {
               "type": "string",
