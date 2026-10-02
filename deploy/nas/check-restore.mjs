@@ -135,10 +135,15 @@ try {
        INSERT INTO "Booking" (id, "requestKey", "requesterId", "recipientId", purpose, "startsAt", "endsAt", "timeZone", "expiresAt", "icsUid", "updatedAt") VALUES ('restore-check-booking', 'restore-check-request', 'restore-check-member', 'restore-check-recipient', '通知測試', '2026-10-05T01:00:00Z', '2026-10-05T02:00:00Z', 'Asia/Taipei', '2026-10-04T01:00:00Z', 'restore-check-ics', now());
        INSERT INTO "NotificationOutbox" (id, "bookingId", "recipientId", kind, "dedupeKey", "createdAt", "readAt", "sentAt") VALUES
          ('restore-check-read', 'restore-check-booking', 'restore-check-recipient', 'REQUESTED', 'restore-check-read-key', '2026-10-02T01:00:00Z', '2026-10-02T02:00:00Z', NULL),
-         ('restore-check-unread', 'restore-check-booking', 'restore-check-member', 'CONFIRMED', 'restore-check-unread-key', '2026-10-02T01:00:00Z', NULL, '2026-10-02T03:00:00Z');`,
+         ('restore-check-unread', 'restore-check-booking', 'restore-check-member', 'CONFIRMED', 'restore-check-unread-key', '2026-10-02T01:00:00Z', NULL, '2026-10-02T03:00:00Z');
+       INSERT INTO "Booking" (id, "requestKey", "requesterId", "recipientId", purpose, "startsAt", "endsAt", "timeZone", "expiresAt", status, "icsUid", "updatedAt") VALUES ('restore-check-expired', 'restore-check-expired-request', 'restore-check-member', 'restore-check-recipient', '逾期還原測試', '2026-10-05T01:00:00Z', '2026-10-05T02:00:00Z', 'Asia/Taipei', '2026-10-01T01:00:00Z', 'EXPIRED', 'restore-check-expired-ics', now());
+       INSERT INTO "NotificationOutbox" (id, "bookingId", "recipientId", kind, "dedupeKey") VALUES
+         ('restore-check-expired-notice-a', 'restore-check-expired', 'restore-check-member', 'EXPIRED', 'restore-check-expired-a'),
+         ('restore-check-expired-notice-b', 'restore-check-expired', 'restore-check-recipient', 'EXPIRED', 'restore-check-expired-b');`,
       `SELECT m."displayName", p.body, p.status, a.position FROM "Member" m JOIN "PostAuthor" a ON a."memberId"=m.id JOIN "Post" p ON p.id=a."postId";
        SELECT n.id, n."recipientId", n.kind, n."dedupeKey", n."createdAt", n."readAt", n."sentAt", b.purpose FROM "NotificationOutbox" n JOIN "Booking" b ON b.id=n."bookingId" ORDER BY n.id;
-       SELECT "centralIssuer", "centralSubject", "notificationEmail", "notificationEmailObservedAt" FROM "Member" WHERE id='restore-check-recipient';`,
+       SELECT "centralIssuer", "centralSubject", "notificationEmail", "notificationEmailObservedAt" FROM "Member" WHERE id='restore-check-recipient';
+       SELECT status, "confirmedAt", "canceledAt" FROM "Booking" WHERE id='restore-check-expired';`,
     ],
   ]) {
     const source = `restore_${project}_source`;
@@ -194,6 +199,7 @@ try {
       ...(project === "website" && {
         notificationReadStateRestored: true,
         notificationEmailRestored: true,
+        bookingExpiryRestored: true,
       }),
     });
     console.log(
