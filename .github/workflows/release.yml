@@ -84,28 +84,38 @@ jobs:
   deploy:
     needs: [image, mail]
     if: always() && needs.image.result == 'success' && (needs.mail.result == 'success' || needs.mail.result == 'skipped') && vars.NAS_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
-    runs-on: [self-hosted, Linux, X64, hsulab-nas-deploy]
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: nas
     permissions:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.event.release.tag_name }}
-          persist-credentials: false
-      - name: Pull, back up, migrate and deploy
+      - name: Back up, migrate and deploy over restricted SSH
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ github.event.release.tag_name }}
           APP_IMAGE: ${{ needs.image.outputs.image }}
           DASHBOARD_IMAGE: ${{ needs.image.outputs.dashboard }}
+          NAS_SSH_CONFIG: ${{ secrets.NAS_SSH_CONFIG }}
+          NAS_SSH_KEY: ${{ secrets.NAS_SSH_KEY }}
+          NAS_SSH_KNOWN_HOSTS: ${{ secrets.NAS_SSH_KNOWN_HOSTS }}
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.NAS_ACCESS_CLIENT_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.NAS_ACCESS_CLIENT_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
-          export DOCKER_CONFIG="$(mktemp -d)"
-          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          /volume1/hsulab-services/bin/deploy.sh hsulab-protal "$VERSION" "$APP_IMAGE" "$GITHUB_WORKSPACE/deploy/compose.yaml" "$DASHBOARD_IMAGE"
+          umask 077
+          : "${NAS_SSH_CONFIG:?}" "${NAS_SSH_KEY:?}" "${NAS_SSH_KNOWN_HOSTS:?}"
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$NAS_SSH_CONFIG" > "$ssh_dir/config"
+          printf '%s\n' "$NAS_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$NAS_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          printf '%s\n' "$VERSION" "$APP_IMAGE" "$DASHBOARD_IMAGE" "$GITHUB_ACTOR" "$GHCR_TOKEN" |
+            ssh -F "$ssh_dir/config" -i "$ssh_dir/key" -T \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o HostKeyAlias=hsulab-deploy -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+              -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+              hsulab-deploy
           printf 'Deployed %s using `%s`\n' "$VERSION" "$APP_IMAGE" >> "$GITHUB_STEP_SUMMARY"

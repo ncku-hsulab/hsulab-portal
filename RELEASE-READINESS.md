@@ -6,7 +6,7 @@
 
 - 私有 repo：`ncku-hsulab/hsulab-web`、`ncku-hsulab/hsulab-protal`。
 - Bun 套件管理；網站 Bun SSR，Portal 身份服務保留已驗證的 Node runtime。
-- Actions 雲端打包／快取，NAS self-hosted runner 備份後 migrate、更新 immutable image。
+- 2026-10-03 改為 Actions hosted runner 打包／快取及部署；NAS 只執行資料備份、migrate 與更新 immutable image。
 - NAS `10.70.0.46`；獨立資料庫、私有 S3、持久化目錄；Cloudflare Tunnel → Traefik → 應用。
 - `hsulab.net`、`protal.hsulab.net`；入口信任 socket IP 白名單後才取訪客來源 IP。
 - 管理員：徐禕佑 `yiyuhsu@gs.ncku.edu.tw`、張宏宇 `nm6154041@gs.ncku.edu.tw`。兩位均須取得 Portal 與網站的獨立管理角色，仍走真實 email 驗證。
@@ -50,7 +50,7 @@ Claude UI 草稿已完成，主代理已接入 Portal `/mailbox` 與 AppShell �
 | NAS runtime 設定 | 專用 DB／S3 憑證、OTP／MFA／OIDC／gateway／website session 密鑰與匹配的 OIDC client 已新建並檢查；本機及 NAS 私密 staging 保留四個 600 env，已安裝至正式目錄；應用尚未部署，OAuth／真實 SAML SP 仍未配置 |
 | Cloudflare | 已登入 HSU Lab；現有 `hsulab-site` Worker 使用 hsulab.net，切換須保留既有設定並先驗收新 origin |
 | Tunnel 入口 | 2026-10-03 使用者指定既有 UDM Tunnel；`lab-udm-tunnel` healthy／4 connections，config 5 已將兩個 hostname 指向 `http://10.70.0.46:18080`，保留原 NAS／assets 路由與 404。Portal proxied CNAME 已建立；apex 仍由舊網站 Worker 回 200，待新 origin 健康後切換。NAS 專用 cloudflared 保持停止；UDM overlay、正式應用／migrations 與真實訪客 IP 仍待安裝／驗收，見 DEPLOYMENT.md |
-| NAS runners | 兩個 repository-scoped runner（hsulab-web-nas-46、hsulab-protal-nas-46）初次註冊時在 GitHub 回報 online；本輪唯讀盤點確認容器已停止，labels 為 self-hosted／Linux／X64／hsulab-nas-deploy。縮小的 amd64 runner 映像已驗證 archive SHA-256 與實際 config digest；使用持久 state、CPU shares 512、768 MiB memory limit。正式應用發佈與部署 job 仍未驗收，NAS_DEPLOY_ENABLED 保持 false |
+| Actions runner | 2026-10-03 使用者要求全部改為 GitHub hosted runner；兩個 release deploy job 已改為 ubuntu-latest＋受限 SSH，原 NAS runner 容器已停止。SSH receiver 固定每支 key 的專案及 NAS root-owned Compose，驗證版本與 immutable digest，GHCR 憑證只透過 stdin 且執行後清除。雲端至內網的 Access SSH／WARP 方式仍待確認，NAS receiver 與兩份 root-owned app Compose 已安裝，兩個 project 的只讀 check 已通過；部署憑證與真正 hosted-runner 連線尚未完成；NAS_DEPLOY_ENABLED=false |
 | DNS | MX 為 Cloudflare Routing；SPF 僅授權 Cloudflare；DMARC 為 p=none，目前都未改寫 |
 | 寄信出口 | NAS HTTP IP 140.116.167.101、PTR NXDOMAIN；使用者確認外部不能直連且無法配置 PTR／沒有 VPS。Cloudflare Worker 只需 HTTPS 出站，不使用 NAS SMTP |
 | Cloudflare Free | hsulab.net Routing 已啟用；hsulab-mail Worker 已部署；健康、兩個 token 與白名單拒絕檢查已通過；兩位地址已 Verified；寄往張宏宇成大信箱的測試信已獲 Cloudflare 202 接受，收件匣與原始信頭尚未確認 |

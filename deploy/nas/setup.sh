@@ -47,6 +47,7 @@ if [[ ${TUNNEL_MODE:-nas} == udm ]]; then cp udm.yaml "$root/config/udm.yaml"; f
 sed "s|172.29.47.3/32|$peer/32|" routes.yaml > "$root/config/traefik/routes.yaml.next"
 mv "$root/config/traefik/routes.yaml.next" "$root/config/traefik/routes.yaml"
 install -m 700 deploy.sh "$root/bin/deploy.sh"
+install -m 700 receive-release.sh "$root/bin/receive-release.sh"
 infra=(docker compose --env-file "$root/settings.env" --env-file "$root/secrets/infra.env" -f "$root/config/compose.yaml")
 if [[ ${TUNNEL_MODE:-nas} == udm ]]; then infra+=(-f "$root/config/udm.yaml"); fi
 "${infra[@]}" config --quiet
@@ -63,4 +64,4 @@ elif [[ -s "$root/secrets/tunnel-token" ]]; then
 else
   echo "Tunnel pending: place its token in $root/secrets/tunnel-token (mode 600)."
 fi
-echo "Persistent NAS infrastructure prepared. Register runners separately."
+echo "Persistent NAS infrastructure prepared. Configure restricted hosted-runner SSH separately."

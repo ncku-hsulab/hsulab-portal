@@ -49,6 +49,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
       - run: bun run check
       - run: bun deploy/nas/check-deploy.mjs
+      - run: bun deploy/nas/check-receive.mjs
       - name: Check the manual NAS rehearsal scripts
         run: bunx --no-install oxfmt --check deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs && bunx --no-install oxlint deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs
       - name: Check email login transactions and failed-send quotas
