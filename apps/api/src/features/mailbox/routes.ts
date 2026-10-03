@@ -430,10 +430,9 @@ export function registerMailRoutes(context: RouteContext) {
       const parsed = mailStateSchema.safeParse(JSON.parse(new TextDecoder().decode(body)));
       if (!parsed.success) return fail("invalid_state", 400);
       const { version, ...values } = parsed.data;
-      await db.mailUserState.upsert({
-        where: { messageId_userId: { messageId: id, userId } },
-        create: { messageId: id, userId },
-        update: {},
+      await db.mailUserState.createMany({
+        data: [{ messageId: id, userId }],
+        skipDuplicates: true,
       });
       const changed = await db.mailUserState.updateMany({
         where: { messageId: id, userId, version, message: messageWhere(userId) },
