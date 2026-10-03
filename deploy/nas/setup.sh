@@ -52,7 +52,7 @@ infra=(docker compose --env-file "$root/settings.env" --env-file "$root/secrets/
 if [[ ${TUNNEL_MODE:-nas} == udm ]]; then infra+=(-f "$root/config/udm.yaml"); fi
 "${infra[@]}" config --quiet
 for service in web-postgres portal-postgres rustfs portal-rustfs traefik; do
-  "${infra[@]}" up -d --wait --wait-timeout 120 "$service"
+  "${infra[@]}" up -d "$service"
 done
 "${infra[@]}" run --rm s3-init </dev/null
 "${infra[@]}" run --rm portal-s3-init </dev/null

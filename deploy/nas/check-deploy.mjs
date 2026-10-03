@@ -38,12 +38,19 @@ case "$*" in
   *pg_dump*) [ "$CHECK_FAILURE" != backup ] || exit 1; echo 'mock dump';;
   *pg_restore*) cat >/dev/null; echo 'mock archive contents';;
   *'bun run db:deploy'*) [ "$CHECK_FAILURE" != migration ] || exit 1;;
-  *'up -d --wait'*) [ "$CHECK_FAILURE" != healthcheck ] || exit 1;;
+  *'ps -q'*) echo 'synthetic-container';;
+  *inspect*) echo '172.29.46.4';;
 esac
 exit 0
 `,
       { mode: 0o700 },
     );
+    writeFileSync(
+      join(root, "fake-bin/curl"),
+      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HSULAB_ROOT/commands"\n[ "$CHECK_FAILURE" != healthcheck ]\n',
+      { mode: 0o700 },
+    );
+    writeFileSync(join(root, "fake-bin/sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
     const digest = "a".repeat(64);
     const result = spawnSync(
       "bash",
@@ -95,7 +102,15 @@ exit 0
       const [backupName] = readdirSync(join(root, "backups/hsulab-protal"));
       assert.ok(backupName);
       assert.ok(readFileSync(join(root, "backups/hsulab-protal", backupName, "s3.tar")).length > 0);
-      assert.ok(commands.indexOf("bun run db:deploy") < commands.indexOf("up -d --wait"));
+      assert.ok(commands.indexOf("bun run db:deploy") < commands.indexOf("up -d"));
+      assert.ok(commands.includes("ps -q api") && commands.includes("ps -q dashboard"));
+      for (const endpoint of [
+        ":3001/health",
+        ":3002/.well-known/openid-configuration",
+        ":80/healthz",
+      ])
+        assert.ok(commands.includes(endpoint));
+      assert.ok(commands.indexOf(":80/healthz") < commands.indexOf("SELECT 1"));
     } else {
       assert.notEqual(result.status, 0);
       assert.equal(state, "previous-success\n");

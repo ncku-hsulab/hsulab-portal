@@ -11,11 +11,9 @@ services:
     networks:
       web-data:
         aliases: [hsulab-web-postgres]
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -U hsulab_web -d hsulab_web"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+    # Synology Docker 24.0.2 crashes on timed-out exec probes (moby/moby#45804).
+    # Deployment checks PostgreSQL explicitly; restore probes after an engine fix.
+    healthcheck: {disable: true}
   portal-postgres:
     image: ${POSTGRES_IMAGE:?}
     restart: unless-stopped
@@ -27,11 +25,7 @@ services:
     networks:
       portal-data:
         aliases: [hsulab-protal-postgres]
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -U hsulab_protal -d hsulab_protal"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+    healthcheck: {disable: true}
   rustfs:
     image: ${RUSTFS_IMAGE:?}
     restart: unless-stopped
@@ -127,7 +121,8 @@ services:
     # Read the root-owned 600 token file without making it world-readable.
     user: "0:0"
     restart: unless-stopped
-    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/tunnel-token]
+    # QUIC repeatedly loses all four connections on the NAS network; use TLS over TCP.
+    command: [tunnel, --no-autoupdate, --protocol, http2, run, --token-file, /run/secrets/tunnel-token]
     volumes:
       - type: bind
         source: ${HSULAB_ROOT:?}/secrets/tunnel-token

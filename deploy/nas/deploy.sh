@@ -84,10 +84,42 @@ phase=migration
 printf 'services:\n  %s:\n    healthcheck:\n      disable: true\n' "$app_service" > "$release_dir/migration.yaml"
 "${app[@]}" -f "$release_dir/migration.yaml" run --rm -T --no-deps "$app_service" bun run "$migrate" </dev/null
 phase=healthcheck
-"${app[@]}" up -d --wait --wait-timeout 120
+"${app[@]}" up -d
+# Do not use Docker exec-based health probes on the affected Synology engine.
+# These bounded host HTTP checks still gate the successful-release state.
+http_ready() {
+  local service=$1 port=$2 path=$3 container ip
+  container=$("${app[@]}" ps -q "$service")
+  ip=$(docker inspect --format '{{(index .NetworkSettings.Networks "hsulab-apps").IPAddress}}' "$container")
+  [[ "$ip" =~ ^172\.29\.46\.[0-9]{1,3}$ ]] || return 1
+  for attempt in {1..30}; do
+    if curl --noproxy '*' --fail --silent --connect-timeout 2 --max-time 5 "http://$ip:$port$path" >/dev/null; then return 0; fi
+    sleep 2
+  done
+  echo "$service HTTP readiness failed." >&2
+  return 1
+}
+if [[ "$project" == hsulab-web ]]; then
+  http_ready app 3000 /healthz
+  worker=$("${app[@]}" ps -q booking-expiry)
+  ready=false
+  for attempt in {1..30}; do
+    heartbeat=$(docker cp "$worker:/tmp/hsulab-booking-expiry-heartbeat" - 2>/dev/null | tar -xOf - 2>/dev/null) || heartbeat=
+    if [[ "$heartbeat" =~ ^[0-9]{13}$ ]]; then
+      age=$(( $(date +%s%3N) - heartbeat ))
+      if (( age >= 0 && age < 120000 )); then ready=true; break; fi
+    fi
+    sleep 2
+  done
+  $ready || { echo 'Booking expiry heartbeat is absent or stale.' >&2; exit 1; }
+else
+  http_ready api 3001 /health
+  http_ready api 3002 /.well-known/openid-configuration
+  http_ready dashboard 80 /healthz
+fi
 "${infra[@]}" exec -T "$database_service" psql -U "$database_name" -d "$database_name" -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
 cp "$root/state/$project.env" "$root/state/$project.previous.env" 2>/dev/null || true
 cp "$release_dir/images.env" "$root/state/$project.env.next"
 mv "$root/state/$project.env.next" "$root/state/$project.env"
 date -u +%FT%TZ > "$release_dir/deployed-at"
-echo "$project $version deployed: immutable image, verified backup, migrations and container health passed."
+echo "$project $version deployed: immutable image, verified backup, migrations, HTTP readiness and database checks passed."
