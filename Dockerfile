@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM oven/bun:1.3.14 AS bun
 FROM node:24.20.0-bookworm-slim AS dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 COPY package.json bun.lock ./
@@ -14,7 +15,7 @@ ARG VITE_SAML_ISSUER_ORIGIN=https://protal.hsulab.net
 RUN bun run db:generate && bun run build
 
 FROM node:24.20.0-bookworm-slim AS api
-RUN apt-get update && apt-get install -y --no-install-recommends libxml2-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libxml2-utils openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0

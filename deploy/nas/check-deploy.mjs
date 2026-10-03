@@ -68,6 +68,17 @@ exit 0
     const commands = readFileSync(join(root, "commands"), "utf8");
     const state = readFileSync(join(root, "state/hsulab-protal.env"), "utf8");
     assert.ok(commands.includes(`-f ${root}/config/udm.yaml`));
+    if (failure !== "backup") {
+      assert.ok(
+        commands.includes(
+          `-f ${root}/releases/hsulab-protal/v0.1.0/migration.yaml run --rm -T --no-deps`,
+        ),
+      );
+      assert.match(
+        readFileSync(join(root, "releases/hsulab-protal/v0.1.0/migration.yaml"), "utf8"),
+        /api:\n\s+healthcheck:\n\s+disable: true/,
+      );
+    }
     if (failure === "none") {
       assert.equal(result.status, 0, result.stderr);
       assert.ok(state.includes(digest));

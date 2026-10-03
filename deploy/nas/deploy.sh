@@ -80,7 +80,9 @@ mv "$backup/s3.tar.partial" "$backup/s3.tar"
 s3_stopped=false
 "${infra[@]}" run --rm "$s3_init" </dev/null
 phase=migration
-"${app[@]}" run --rm --no-deps "$app_service" bun run "$migrate" </dev/null
+# A migration has no HTTP server; do not repeatedly spawn application health probes.
+printf 'services:\n  %s:\n    healthcheck:\n      disable: true\n' "$app_service" > "$release_dir/migration.yaml"
+"${app[@]}" -f "$release_dir/migration.yaml" run --rm -T --no-deps "$app_service" bun run "$migrate" </dev/null
 phase=healthcheck
 "${app[@]}" up -d --wait --wait-timeout 120
 "${infra[@]}" exec -T "$database_service" psql -U "$database_name" -d "$database_name" -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
