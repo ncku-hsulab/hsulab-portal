@@ -1,100 +1,125 @@
-# HsuLab K8s production
+# Kubernetes production infrastructure
 
-2026-10-04：正式服務已由 NAS 搬至 PVE `10.70.1.10` 的 VM 111，K3s 主機 `10.70.50.1`（k8s-control-plane）。Portal API 保持 Node 24.20.0，網站保持 Bun 1.3.14；兩個 repo 都保留 Bun lockfile、GitHub hosted runner 和 BuildKit cache。
+Production applications and primary data run on PVE `10.70.1.10`, VM 111, with K3s at `10.70.50.1`. NAS `10.70.0.46` stores encrypted backups and hosts the restricted release bridge. Website SSR uses Bun 1.3.14; Portal identity services use Node.js 24.20.0.
+
+## Topology
 
 ```mermaid
 flowchart LR
-  Visitor[訪客] --> CF[Cloudflare]
-  CF --> Tunnel[hsulab-nas-tunnel / K8s 兩個 connector]
-  Tunnel --> Proxy[各應用的 Traefik sidecar]
-  Proxy --> Web[網站 / Bun SSR]
-  Proxy --> Portal[Portal / Node API + Dashboard]
-  Web --> WebData[網站 PostgreSQL 17 + 私有 RustFS]
-  Portal --> PortalData[Portal PostgreSQL 17 + 私有 RustFS]
-  WebData --> Backup[加密備份]
+  Visitor --> Cloudflare
+  Cloudflare --> Tunnel["hsulab-nas-tunnel: two K8s connectors"]
+  Tunnel --> WebProxy["Website Traefik sidecar"]
+  Tunnel --> PortalProxy["Portal Traefik sidecar"]
+  WebProxy --> Web["Website Bun SSR"]
+  PortalProxy --> Portal["Portal Node API / dashboard"]
+  Web --> WebData["Website PostgreSQL 17 / private RustFS"]
+  Portal --> PortalData["Portal PostgreSQL 17 / private RustFS"]
+  WebData --> Backup["Encrypted exports"]
   PortalData --> Backup
-  Backup --> NAS[NAS / 10.70.0.46]
-  Actions[GitHub hosted Actions] --> Access[Access / deploy.hsulab.net]
-  Access --> Bridge[NAS 受限 SSH bridge]
-  Bridge --> Receiver[K8s 固定專案發佈指令]
+  Backup --> NAS["NAS backup storage"]
+  Actions["GitHub hosted Actions"] --> Access["Access SSH"]
+  Access --> Bridge["NAS fixed project bridge"]
+  Bridge --> Receiver["K8s release receiver"]
 ```
 
-## 資料與隔離
+The application origins are private ClusterIP services. The existing Tunnel name is retained even though its connectors run in Kubernetes. Other infrastructure routes are outside this application's deployment boundary.
 
-- Namespace：`hsulab-production`。不修改既有叢集 Traefik、Flux 或其他專案。
-- 專用 PVE 256 GB 磁碟：`vm-111-disk-3`，serial `HSULABDATA20261004`。ext4 label `HSULAB_DATA_KEEP`，UUID `e049ea82-2b70-4392-b092-40de11c89ff9`，掛載 `/srv/hsulab-data`。fstab 以 UUID 掛載；不加 nofail，避免資料盤失蹤後寫入 OS disk。
-- 五個 local PV/PVC 都有 `do-not-delete` 名稱與 **Retain**，固定 control-plane node affinity。網站與 Portal 各自的 PostgreSQL、S3，以及備份輸出目錄分開。
-- PG、S3、應用都只用 ClusterIP；不公開 NodePort、host port 或 S3 console。所有 pod 不掛 service-account token。
-- Default-deny ingress/egress。只有本 namespace 的 cloudflared pod 能到代理 8080；其他 pod 即使帶偽造 `CF-Connecting-IP` 也不能直達代理或 app port。Traefik 只信任 pod 來源範圍，應用只信任同 pod 的 loopback 代理，才還原 CF 訪客 IP。
-- 原 NAS volumes、資料、migration snapshot 和 Compose 都保留。舊 HsuLab 容器停止，不會繼續寫入。`fastapi-dls` 不改動，已拔磁碟的 apfs-reader 與舊 runner 保持停止。
+## Persistence and isolation
 
-## Render 與安裝
+- Namespace: `hsulab-production`.
+- Dedicated 256 GB VM disk: `vm-111-disk-3`, serial `HSULABDATA20261004`.
+- Filesystem: ext4, label `HSULAB_DATA_KEEP`, UUID `e049ea82-2b70-4392-b092-40de11c89ff9`, mounted at `/srv/hsulab-data`.
+- UUID-based mounting intentionally fails when the data disk is missing; it must not silently write onto the operating-system disk.
+- Five local PV/PVC pairs use explicit `do-not-delete` names, node affinity and `Retain`: independent website/Portal PostgreSQL, independent website/Portal S3, and backup export staging.
+- Databases, S3 and application ports are private. There are no public NodePorts, host ports or S3 consoles. Workloads do not mount service-account tokens.
+- Default-deny network policies allow only the application's cloudflared pods to reach proxy port 8080. Direct application ports remain blocked.
+- Traefik accepts forwarded information only on the isolated connector path. Applications trust only their loopback sidecar before restoring a validated `CF-Connecting-IP`.
+- Legacy NAS application writers and connector remain stopped. Retained NAS data and migration snapshots are recovery sources, not continuously updated primary replicas.
 
-`render.mjs` 僅產生非秘密資源，要求三個 immutable GHCR digest。輸出 `generated/workloads.json` 不進 Git。Runtime Secret、GHCR readonly pull secret、Tunnel token 分開提供，不由模板產生或印出。
+Do not delete PVs/PVCs, prune persistent volumes or restart legacy writers during normal operation.
+
+## Deployment tooling
+
+`render.mjs` produces non-secret initial resources and requires three immutable image digests:
 
 ```sh
-# 設定 WEB_IMAGE、PORTAL_IMAGE、DASHBOARD_IMAGE 為已核准的 @sha256: 映像後：
+# Set WEB_IMAGE, PORTAL_IMAGE and DASHBOARD_IMAGE to approved @sha256: references.
 mise exec -- node deploy/k8s/render.mjs
 kubectl apply --dry-run=server -f deploy/k8s/generated/workloads.json
 ```
 
-模板刻意將 cloudflared replicas 設為 0，首次部署完成 restore 與入口核對後才設為 2。**不得直接重新套用完整初始模板至運行中的正式環境**：它可能將 connector 停掉或覆寫較新的 release digest。例行發佈使用 release.sh；路由 ConfigMap 變更後重啟对应 deployment。Traefik 使用 `.yaml` 設定且關閉檔案監看，避免既有主機 inotify instance 上限阻止 provider 啟動；重啟時載入已保存設定。[File provider options](https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/)
+The generated initial manifest deliberately starts connectors at zero replicas until restoration and ingress verification complete. **Do not apply the complete initial manifest to an existing production deployment:** it can stop ingress and overwrite newer release images. Use the [release procedure](../../docs/CI-CD.md).
 
-`prepare-disk.sh` 只處理指定 serial 的 128/256 GB 新空白磁碟；發現其他 filesystem 或 signature 就拒絕。`restore-migration.sh` 只接受空的目標 schema，核對 checksum、還原兩庫並比較全部 public table 筆數。不要對現在的正式 DB 再執行 restore。
+`prepare-disk.sh` accepts only the specified blank disk serial and rejects existing signatures. `restore-migration.sh` accepts only empty target schemas, validates checksums, restores both databases and compares public-table counts. Do not rerun restoration against active production data.
 
-## Actions 發佈
+Traefik reads stored `.yaml` configuration at startup with file watching disabled; restart the affected deployment after a reviewed ConfigMap change. Website's startup probe warms `/zh` before readiness.
 
-沿用 GitHub environment `nas` 的既有 Access／受限 SSH 秘密；這個 environment 名稱表示 **SSH bridge**，執行與資料主機已是 K8s。兩個 repo 用 `PRODUCTION_DEPLOY_ENABLED=true`，舊 `NAS_DEPLOY_ENABLED=false` 避免舊流程部署。
+The NAS deployment marker is `/volume1/hsulab-services/state/deployment-target=k8s`. Separate forced keys select a fixed receiver for each repository; arbitrary manifests, cross-project deployment and a general runner shell are not allowed. The existing read-only image-pull Secret is separate from short-lived Actions publication credentials.
 
-NAS marker `/volume1/hsulab-services/state/deployment-target` 為 `k8s`。NAS receiver 僅轉送五行版本封包到 CP，兩把不同 key 都強制固定 repo 的 receiver；無一般遠端 shell、任意 manifest 或跨 repo 發佈權限。既有 readonly GHCR pull secret 留在 namespace；Actions 短期 token 不持久化。
+## Operational commands
 
-1. release.sh 與 Actions 都要求該 commit 的 main push CI 成功。
-2. hosted runner 以快取建置，推送 immutable GHCR digest。
-3. 固定 receiver 用全域 flock，將該站入口設為維護、停止該專案寫入者。
-4. 先將 DB、S3、持久簽署秘密與配置加密存回 NAS，取得 checksum／完整長度及成功回覆後才 migrate。
-5. Prisma Job 只取得該專案 DATABASE_URL，失敗不自動重跑或還原 DB。維護保留，先看私有 migration log。
-6. 更新 app/dashboard/expiry image、等待 readiness，恢復該站入口，保存 current/previous state。未更新另一個站的路由或資料。
-
-備份沒有取得 NAS 回覆時，因 schema／image 尚未修改，恢復原版本並拒絕發佈；不讓 NAS 備份故障持續阻擋既有服務。migration 開始後的失敗維持維護，不能自動回切 schema。只重跑確認可重試的 deploy job；已失敗的 migration Job 要人工審查，不自動刪除。schema rollback 不是換回舊 image，需依 compatibility、最新資料與備份決定恢復步驟。
-
-## 備份與復原
-
-- 每小時第 17 分 UTC：兩份 PostgreSQL logical dump，目標 DB RPO 一小時。
-- 每日 19:10 UTC（台灣次日 03:10）：DB、三個 S3 bucket、runtime secrets、workloads、images。目標檔案 RPO 一天。
-- 每次發佈：該專案停止寫入後的完整備份，migration 前必須取得 NAS 回覆。
-- AES-256-GCM CMS 加密與 SHA-256 傳輸校驗；NAS forced-command key 只允許有界 store，不允許讀取／shell。已完成第一次 daily 與 hourly 備份；daily 已從 NAS 取回、解密並驗證兩個 dump checksum。遷移另已實際還原兩庫與停寫 S3 快照，核對全部 table count。
-- NAS 目錄：`/volume1/hsulab-backups/hsulab-production-DO-NOT-DELETE/{hourly,daily}`，root-only，保留至少 30 天。僅清理這個專用目錄已完成的舊加密備份，不 prune 原資料或其他備份。
-- CP `/opt/hsulab` 保存 root-only config/secrets/state，備份公鑰在 CP。私鑰只在 Mac `portal/secrets/k8s/backup-decrypt.key`；管理者需另保存一份離線私鑰，否則 Mac 遺失時加密備份不可恢復。
-
-這是定期可恢復副本，**不是 NAS hot standby、即時複寫或 PostgreSQL PITR**。例行 daily S3 export 不中斷服務，不提供全站 DB／S3 的同一時間點交易快照；並發上傳／刪除可能影響配對，重大變更使用發佈前停寫備份。要嚴格一致／更小檔案 RPO，需要另實作 versioned object retention 或完整停寫快照。備份失敗看 systemd Result、journal 與 `/opt/hsulab/state/last-*-backup`，不把排程已存在當成功。
+Run these commands on the Kubernetes host through the approved authenticated management path. Do not change a global kube context or print runtime Secret contents.
 
 ```sh
-# CP：看備份狀態，不顯示秘密
+sudo -n kubectl -n hsulab-production get pods,pvc
+sudo -n kubectl -n hsulab-production get jobs
+df -h /srv/hsulab-data
+
+sudo -n kubectl -n hsulab-production rollout restart deployment/web
+sudo -n kubectl -n hsulab-production rollout status deployment/web --timeout=120s
+
+sudo -n kubectl -n hsulab-production rollout restart deployment/portal
+sudo -n kubectl -n hsulab-production rollout status deployment/portal --timeout=120s
+
 sudo -n systemctl list-timers 'hsulab-backup*'
 sudo -n systemctl show hsulab-backup@hourly.service -p Result -p ExecMainStatus
+sudo -n cat /opt/hsulab/state/last-hourly-backup /opt/hsulab/state/last-daily-backup
 sudo -n journalctl -u hsulab-backup@daily.service --since today --no-pager
-sudo -n /opt/hsulab/bin/backup.sh hourly
-sudo -n /opt/hsulab/bin/backup.sh daily
-
-# Mac：將選定 CMS 取回私有目錄後解密；不要覆寫正式環境
-umask 077
-openssl cms -decrypt -binary -inform DER -in BACKUP.cms \
-  -inkey secrets/k8s/backup-decrypt.key -out restored.tar.gz
-mkdir -m 700 restore-review
-tar -xzf restored.tar.gz -C restore-review
-(cd restore-review && shasum -a 256 -c SHA256SUMS)
 ```
 
-先在隔離空庫用 PostgreSQL 17 pg_restore 檢查與恢復，核對 schema、資料與角色；S3 用 `export-s3.mjs --restore`，指定隔離三個私有 bucket 後執行，保存原 ContentType 等 metadata。先改腳本的固定 endpoint/bucket，不要將恢復程式指向正在服務的正式 S3。恢复 runtime keys、正確 issuer/client 與 ACL，驗證後再切入口。歷史備份中的已刪信件需核對 audit，避免復活。
+A restart does not apply migrations or select a new image. Releases perform their own stop-write backup, migration and readiness sequence.
 
-## 實際發佈證據
+## Backup policy
 
-2026-10-04 K8s 實際發佈完成：網站 v0.1.4 [37200768288](https://github.com/ncku-hsulab/hsulab-web/actions/runs/37200768288)，Portal v0.1.3 [37200999562](https://github.com/ncku-hsulab/hsulab-protal/actions/runs/37200999562)。兩個 hosted deploy job 都取得 NAS 備份回覆、Prisma Job Complete、app／expiry readiness 與公開 health，未重建失敗部署的網站映像。Portal mail job 亦成功發布寄信與收件 Worker；真人投遞與帳號綁定仍未驗收。NAS 的兩把 Actions key 已改只接受 K8s 主機 10.70.50.1/32，原 fixed-command／restrict 保留。
+| Backup  | Schedule                                        | Contents                                                                   | Target RPO                        |
+| ------- | ----------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------- |
+| Hourly  | Minute 17 of each UTC hour                      | Both PostgreSQL logical dumps                                              | One hour                          |
+| Daily   | 19:10 UTC                                       | Databases, three private S3 buckets, runtime secrets, workloads and images | One day for objects/configuration |
+| Release | Before migration, with affected writers stopped | Affected project data and recovery configuration                           | Release checkpoint                |
 
-網站 startupProbe 先成功讀取 /zh，才啟用 readiness；避免新容器第一次 SSR 初始化由訪客承受。兩個公開入口、OIDC 及 Worker health 已回 200，匿名私人信箱回 401。新站不再依賴 NAS Docker daemon，NAS 僅位於備份／部署 bridge 路徑。
+Completed backups are stored under `/volume1/hsulab-backups/hsulab-production-DO-NOT-DELETE/{hourly,daily}`, restricted to root and retained for at least 30 days. Cleanup is confined to completed old archives in these directories.
 
-## 現在仍需完成
+Exports are encrypted with AES-256-GCM CMS using an RSA recovery public key. The forced NAS receiver validates bounded transfer length and SHA-256 before acknowledgement. The recovery private key stays outside the primary host and backup NAS; maintain an independent offline copy. Operator copies belong in private credential storage, not Git.
 
-目前所有主資料和兩個 connector 在單一 CP VM；worker-1 未啟動，沒有主機 HA，NAS 備份也仍在同一實驗室。PVE thin pool 尚有空間但 virtual allocation 超過實體，應持續監看實體 data/metadata 使用率、資料盤空間、備份年齡與外部 health；告警通知及完整異地復原演練尚未建立。不要把兩個 connector 副本當兩台獨立主機。
+Root-only `/opt/hsulab/secrets/runtime-secrets.json` must match live runtime Secrets and is included in daily recovery archives. Update the persisted manifest and live Secret together before restarting an application.
 
-GitHub／Discord 真實 OAuth secret、本人登入／綁定、兩位管理員 Email 驗證、真實收信附件、SPF/DKIM/DMARC 原始信頭、第一批信箱 owner/ACL 仍需完成。MFA 重設後受限重新註冊、durable mail outbox／網站通知寄信 worker、至少兩個真實 SAML SP 與 SLO 仍未完成，詳見 RELEASE-READINESS.md；不能因本次搬遷宣稱完整產品安全验收完成。
+```sh
+# Manual backup on the Kubernetes host:
+sudo -n /opt/hsulab/bin/backup.sh hourly
+sudo -n /opt/hsulab/bin/backup.sh daily
+```
+
+These are recoverable periodic copies, not a hot standby, synchronous replication or PostgreSQL PITR. Live daily S3 exports do not provide a global database/object transaction snapshot. Use the release stop-write checkpoint for coordinated changes.
+
+## Restore
+
+Retrieve a selected completed archive through the approved backup-management path into a private recovery directory. Validate transfer checksums before decrypting.
+
+```sh
+umask 077
+openssl cms -decrypt -binary -inform DER -in BACKUP.cms \
+  -inkey PRIVATE_RECOVERY_KEY -out restored.tar.gz
+mkdir -m 700 restore-review
+tar -xzf restored.tar.gz -C restore-review
+(cd restore-review && sha256sum -c SHA256SUMS)
+```
+
+Use PostgreSQL 17 to inspect and restore dumps into isolated empty databases. Restore objects with `export-s3.mjs --restore` only after explicitly configuring isolated endpoints and the three private buckets; preserve ContentType and other metadata. Do not point recovery scripts at serving storage.
+
+Restore matching issuer/client configuration, signing keys, roles and mailbox ACLs. Compare counts/checksums and verify protected operations before switching routes. Review deletion audit records before restoring historic mailbox data to avoid resurrecting permanently deleted mail.
+
+## Current limits
+
+All workloads currently share one control-plane VM; the second worker is not running. Two Tunnel connectors do not provide host-level HA. NAS remains in the same laboratory. Thin-pool physical capacity, filesystem space, backup age and external health require monitored alerts.
+
+The migration databases/object store and initial decrypted archive were verified. A full off-site recovery exercise, real-owner OAuth linking and real mail/attachment acceptance remain separate work. See [TODO](../../TODO.md) and [release readiness](../../RELEASE-READINESS.md).

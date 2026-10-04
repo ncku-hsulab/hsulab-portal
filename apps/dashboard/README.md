@@ -6,7 +6,7 @@ Private React, TypeScript, Tailwind, and Vite SPA. It only calls the portal API 
 
 Dependencies are declared in this directory and locked in the workspace root `bun.lock`. From this directory run `bun run dev --port 5174`, `bun run build`, `bun run lint`, `bun run format:check`, `bun run typecheck` and `bun run test`.
 
-`.env.development` holds the local, non-secret issuer origins (`VITE_OIDC_ISSUER_ORIGIN`, `VITE_SAML_ISSUER_ORIGIN`) that a sign-in may continue to; Vite only reads it for the dev server. Production builds must set the real origins. After a sign-in started by an app, a successful login returns straight to that app's validated sign-in step; opening the portal while already signed in shows a "繼續前往應用" card instead.
+`.env.development` holds the local, non-secret issuer origins (`VITE_OIDC_ISSUER_ORIGIN`, `VITE_SAML_ISSUER_ORIGIN`) that a sign-in may continue to; Vite only reads it for the dev server. Production builds must set the real origins. After a sign-in started by an app, a successful login returns straight to that app's validated sign-in step; opening the portal while already signed in shows a "Continue to application" card instead.
 
 ## Structure
 
@@ -25,7 +25,7 @@ src/
                       applications, route-planner, operations (sync, audit, infra, status)
 ```
 
-Vite proxies `/api` to `http://127.0.0.1:3001` during development. Configure the API's `PUBLIC_ORIGIN` as `http://127.0.0.1:5174` when using this proxy so POST origin checks match the browser origin. Production needs an equivalent same-origin `/api/v1` reverse proxy and SPA route fallback.
+Vite proxies `/api` to `http://127.0.0.1:3001` during development. Configure the API's `PUBLIC_ORIGIN` as `http://localhost:5174` when using this proxy so POST origin checks match the browser origin. Production needs an equivalent same-origin `/api/v1` reverse proxy and SPA route fallback.
 
 ## Current API contract
 
@@ -52,7 +52,7 @@ The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bu
 | `POST /api/v1/admin/apps/{id}/enable`  | generated path `id`; valid admin session                       | `{ ok: true }`                                |
 | `GET /api/v1/admin/audit`              | valid admin session                                            | `AuditEvent[]`                                |
 
-稽核 API 可帶 `before=<event UUID>` 取得較舊一頁；每次最多 51 筆，畫面顯示 50 筆並以額外一筆判斷有無下一頁。排序以時間與事件 ID 決定，管理員可返回上一頁或刷新至最新紀錄。
+The audit API accepts `before=<event UUID>` to load older events. It returns up to 51 records: the dashboard displays 50 and uses the extra record to determine whether another page exists. Events are ordered by timestamp and event ID. Administrators can return to the previous page or refresh the latest events.
 
 `User` contains `id`, `username`, `email`, `displayName`, `status` (`PENDING`, `ACTIVE`, `DISABLED`), and `roles`. `Application` contains `id`, `slug`, `name`, `description`, `category`, `type` (`BOOKMARK`, `OIDC`, `SAML`, `FORWARD_AUTH`), and `url`. Responses are checked at the browser trust boundary, including application URL schemes.
 
@@ -66,7 +66,7 @@ The create/edit forms keep directory visibility and SSO access roles in separate
 
 The edit form sets or clears a maintenance notice with a required reason (up to 500 characters) and an optional alternative URL. Directory cards show the notice and a separate new-tab alternative link; the favorite button remains independently keyboard accessible. PATCH omits unchanged `maintenance`, sends `null` to clear it, or sends `{ reason, alternativeUrl }` to set it. A notice does not revoke access; disabling an SSO application remains a separate action. The server validates the alternative URL using the existing application URL policy.
 
-`GET /api/v1/admin/sync-jobs` is requested by its screen but is not implemented in the current API core. Its local response shape is provisional; a 404 is shown as “not connected.” Account changes, infrastructure, and service status have no connected UI yet; their screens show that fact without sample operational data. Passkey 撤銷只停止該憑證未來登入；現有 session 需在「有效登入」另外撤銷，裝置上的憑證也可能仍顯示。
+`GET /api/v1/admin/sync-jobs` is requested by its screen but is not implemented in the current API core. Its local response shape is provisional; a 404 is shown as “not connected.” Account changes, infrastructure, and service status have no connected UI yet; their screens show that fact without sample operational data. Revoking a Passkey blocks future sign-in with that credential. Revoke existing sessions separately; the device may still display its local credential.
 
 Server-side session, role, CSRF/origin, and resource authorization remain the API's responsibility. The frontend role check only controls navigation visibility.
 

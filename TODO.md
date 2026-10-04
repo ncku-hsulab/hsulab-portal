@@ -1,0 +1,50 @@
+# TODO
+
+This list tracks unfinished implementation and acceptance work. The complete product scope remains in Portal and website `REQUIREMENTS.md`; this list does not remove their requirements or turn proposed decisions into approved behavior.
+
+## Production acceptance
+
+- [x] Deploy website and Portal to PVE Kubernetes with separate PostgreSQL and private S3 persistence.
+- [x] Use GitHub hosted Actions, frozen Bun installs, cached builds and immutable release images.
+- [x] Route both application domains through the Kubernetes Tunnel and Traefik sidecars.
+- [x] Transfer hourly database and daily complete encrypted backups to NAS.
+- [x] Restore the migration databases and private object storage; verify database counts and the initial decrypted backup checksums.
+- [x] Configure production GitHub and Discord OAuth clients and exact callbacks.
+- [ ] Have each account owner verify their Portal email and complete optional provider linking; inspect real provider callback results.
+- [ ] Accept real catch-all delivery, attachments and received-message SPF/DKIM/DMARC alignment.
+- [ ] Assign the first personal/shared mailbox addresses, owners and ACLs explicitly.
+- [ ] Store an independent offline recovery key and perform a complete isolated recovery exercise.
+
+## Identity and account security
+
+- [ ] Implement verified email changes, old-address notification and account recovery.
+- [ ] Require a restricted re-enrollment state after administrator MFA reset.
+- [ ] Accept real browser Passkey, authenticator and recovery flows, including revoked accounts and sessions.
+- [ ] Decide and implement refresh-token rotation/reuse behavior, including concurrent refresh and lost responses.
+- [ ] Verify two real SAML service providers and decide/implement SAML single logout.
+- [ ] Measure revocation behavior across real OIDC, SAML, gateway and application sessions.
+- [ ] Complete threat-model review, resource-abuse controls, security assessment and dependency/container review.
+
+## Website and notifications
+
+- [ ] Implement durable mail outbox delivery, bounded retries, uncertain-result handling and website notification email worker.
+- [ ] Complete booking rescheduling, recurrence/exceptions, all-day/time-zone cases and conflict acceptance.
+- [ ] Complete content media library, version restore, review/revision workflows and approved member customization.
+- [ ] Accept editor/content-type permissions, attachment privacy and public/private cache boundaries in production.
+- [ ] Add appropriate search indexing and shared entry-point rate limits for expected data size.
+- [ ] Accept public SEO, sharing images, accessibility, reduced motion and real-device performance.
+
+## Infrastructure and integrations
+
+- [ ] Add external health, backup-age, disk-space and PVE thin-pool data/metadata alerts.
+- [ ] Plan a second independent service node and failure recovery; current workloads share one control-plane VM.
+- [ ] Add an off-site recovery copy; current NAS backups are in the same laboratory.
+- [ ] Implement provider inventory snapshots, restricted role mappings, job state, signed webhooks, deduplication and bounded reconciliation.
+- [ ] Complete approved DNS/proxy configuration publication with validation, conflict detection and rollback.
+- [ ] Confirm remaining organization/team mappings, provider permissions and unapproved deployment/security policies before implementation.
+
+## UI acceptance
+
+- [ ] Verify search keyboard positioning and caret behavior on a physical iPhone.
+- [ ] Accept mobile/desktop menu overflow and navigation from deep scroll positions.
+- [ ] Keep production screens free of sample data and implementation placeholders.
