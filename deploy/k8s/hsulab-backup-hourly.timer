@@ -1,0 +1,10 @@
+[Unit]
+Description=HsuLab hourly PostgreSQL backup
+
+[Timer]
+OnCalendar=*-*-* *:17:00 UTC
+Persistent=true
+Unit=hsulab-backup@hourly.service
+
+[Install]
+WantedBy=timers.target

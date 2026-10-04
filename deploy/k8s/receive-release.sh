@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+repo=${1:-}
+[[ $repo == hsulab-web || $repo == hsulab-protal ]] || exit 2
+IFS= read -r -n 100 version
+if [[ $version == check ]]; then echo "K8s deployment receiver ready: $repo"; exit 0; fi
+IFS= read -r -n 200 image
+IFS= read -r -n 200 dashboard
+IFS= read -r -n 100 actor
+IFS= read -r -n 8192 token
+if IFS= read -r -n 1 extra || [[ -n $extra ]]; then exit 2; fi
+[[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $image =~ ^ghcr.io/ncku-hsulab/$repo@sha256:[a-f0-9]{64}$ ]] || exit 2
+[[ $actor =~ ^[a-zA-Z0-9-]{1,39}$ && $token =~ ^[a-zA-Z0-9_.-]+$ ]] || exit 2
+if [[ $repo == hsulab-protal ]]; then
+ [[ $dashboard =~ ^ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
+ project=portal; migrate=db:deploy; secret=portal-runtime
+else
+ [[ -z $dashboard ]] || exit 2
+ project=web; migrate=db:migrate; secret=web-runtime
+fi
+# The namespace already has a durable, approved read-only registry credential.
+# Never persist the short-lived GitHub Actions installation token.
+unset token
+root=/opt/hsulab
+exec 9>"$root/deploy.lock"
+flock -w 900 9
+k=(kubectl -n hsulab-production)
+"$root/bin/tunnel-route.sh" "$project" maintenance
+"${k[@]}" scale deployment "$project" --replicas=0
+if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=0; fi
+"${k[@]}" wait --for=delete pod -l "app=$project" --timeout=90s
+if [[ $project == web ]]; then "${k[@]}" wait --for=delete pod -l app=booking-expiry --timeout=90s; fi
+# Freeze this project's writers before its recovery point and schema migration.
+"$root/bin/backup.sh" daily
+job="migrate-$project-${image##*:}"
+job=${job:0:50}
+jq -n --arg job "$job" --arg project "$project" --arg image "$image" --arg migrate "$migrate" --arg secret "$secret" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$job,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:300,ttlSecondsAfterFinished:86400,template:{metadata:{labels:{app:($project+"-migration")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:[{name:"migration",image:$image,imagePullPolicy:"IfNotPresent",command:["bun","run",$migrate],env:[{name:"DATABASE_URL",valueFrom:{secretKeyRef:{name:$secret,key:"DATABASE_URL"}}}],resources:{requests:{cpu:"100m",memory:"128Mi"},limits:{cpu:"2",memory:"1Gi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}]}}}}' > "$root/state/$job.json"
+if "${k[@]}" get job "$job" >/dev/null 2>&1; then
+ [[ $("${k[@]}" get job "$job" -o jsonpath='{.status.succeeded}') == 1 ]] || { echo 'Existing migration failed; review before retrying.' >&2; exit 1; }
+else
+ "${k[@]}" create -f "$root/state/$job.json"
+fi
+"${k[@]}" wait --for=condition=complete "job/$job" --timeout=330s || { echo "Migration failed; maintenance stays enabled. Backups are on NAS." >&2; exit 1; }
+"${k[@]}" logs "job/$job" > "$root/state/$job.log"
+if [[ $project == web ]]; then
+ "${k[@]}" set image deployment/web app="$image"
+ "${k[@]}" set image deployment/booking-expiry worker="$image"
+ "${k[@]}" scale deployment web booking-expiry --replicas=1
+ "${k[@]}" rollout status deployment/booking-expiry --timeout=180s
+else
+ "${k[@]}" set image deployment/portal api="$image" dashboard="$dashboard"
+ "${k[@]}" scale deployment portal --replicas=1
+fi
+"${k[@]}" rollout status "deployment/$project" --timeout=180s
+"$root/bin/tunnel-route.sh" "$project" k8s
+previous="$root/state/$repo.json"
+[[ ! -f $previous ]] || cp "$previous" "$root/state/$repo.previous.json"
+jq -n --arg version "$version" --arg image "$image" --arg dashboard "$dashboard" --arg actor "$actor" '{version:$version,image:$image,dashboard:$dashboard,actor:$actor}' > "$previous"
+if [[ $project == web ]]; then
+ sed -i "s|^WEB_IMAGE=.*|WEB_IMAGE=$image|" "$root/config/images.env"
+else
+ sed -i "s|^PORTAL_IMAGE=.*|PORTAL_IMAGE=$image|;s|^DASHBOARD_IMAGE=.*|DASHBOARD_IMAGE=$dashboard|" "$root/config/images.env"
+fi
+jq --arg project "$project" --arg image "$image" --arg dashboard "$dashboard" '(.items[]|select(.kind=="Deployment" and .metadata.name==$project)|.spec.template.spec.containers[]|select(.name=="app" or .name=="api")|.image)=$image | if $project=="portal" then (.items[]|select(.kind=="Deployment" and .metadata.name=="portal")|.spec.template.spec.containers[]|select(.name=="dashboard")|.image)=$dashboard else (.items[]|select(.kind=="Deployment" and .metadata.name=="booking-expiry")|.spec.template.spec.containers[0].image)=$image end' "$root/config/workloads.json" > "$root/config/workloads.json.next"
+mv "$root/config/workloads.json.next" "$root/config/workloads.json"
+echo "K8s release deployed: $repo $version $image"

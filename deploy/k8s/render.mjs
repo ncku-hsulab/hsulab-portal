@@ -1,0 +1,612 @@
+import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+const ns = "hsulab-production";
+const node = "k8s-control-plane";
+const images = Object.fromEntries(
+  ["WEB_IMAGE", "PORTAL_IMAGE", "DASHBOARD_IMAGE"].map((key) => {
+    const value = process.env[key];
+    if (
+      !/^ghcr\.io\/ncku-hsulab\/hsulab-(?:web|protal|protal-dashboard)@sha256:[a-f0-9]{64}$/.test(
+        value ?? "",
+      )
+    )
+      throw new Error(`Immutable ${key} required`);
+    return [key, value];
+  }),
+);
+const pgImage = "postgres@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f";
+const traefikImage = "traefik:v3.7.13";
+const items = [
+  {
+    apiVersion: "v1",
+    kind: "Namespace",
+    metadata: {
+      name: ns,
+      labels: {
+        "app.kubernetes.io/part-of": "hsulab",
+        "pod-security.kubernetes.io/enforce": "baseline",
+      },
+    },
+  },
+];
+function add(kind, name, spec, apiVersion = "apps/v1") {
+  items.push({
+    apiVersion,
+    kind,
+    metadata: { name, namespace: ns, labels: { "app.kubernetes.io/part-of": "hsulab" } },
+    ...spec,
+  });
+}
+const env = (name, value) => ({ name, value });
+const sec = (name, key, secret = "infra") => ({
+  name,
+  valueFrom: { secretKeyRef: { name: secret, key } },
+});
+const limits = (memory, cpu = "1000m", request = "64Mi") => ({
+  requests: { cpu: "25m", memory: request },
+  limits: { cpu, memory },
+});
+const security = { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } };
+const pod = (app, containers, volumes = []) => ({
+  metadata: { labels: { app } },
+  spec: {
+    nodeSelector: { "kubernetes.io/hostname": node },
+    imagePullSecrets: [{ name: "ghcr-pull-secret" }],
+    automountServiceAccountToken: false,
+    terminationGracePeriodSeconds: 30,
+    containers,
+    volumes,
+  },
+});
+function deployment(name, containers, volumes = [], replicas = 1) {
+  add("Deployment", name, {
+    spec: {
+      replicas,
+      selector: { matchLabels: { app: name } },
+      template: pod(name, containers, volumes),
+    },
+  });
+}
+function service(name, selector, ports) {
+  add("Service", name, { spec: { type: "ClusterIP", selector: { app: selector }, ports } }, "v1");
+}
+function persistent(name, path, size) {
+  const pv = `hsulab-${name}-do-not-delete`;
+  items.push({
+    apiVersion: "v1",
+    kind: "PersistentVolume",
+    metadata: { name: pv, labels: { "app.kubernetes.io/part-of": "hsulab" } },
+    spec: {
+      capacity: { storage: size },
+      volumeMode: "Filesystem",
+      accessModes: ["ReadWriteOnce"],
+      persistentVolumeReclaimPolicy: "Retain",
+      storageClassName: "",
+      claimRef: { namespace: ns, name: pv },
+      local: { path: `/srv/hsulab-data/${path}` },
+      nodeAffinity: {
+        required: {
+          nodeSelectorTerms: [
+            {
+              matchExpressions: [{ key: "kubernetes.io/hostname", operator: "In", values: [node] }],
+            },
+          ],
+        },
+      },
+    },
+  });
+  add(
+    "PersistentVolumeClaim",
+    pv,
+    {
+      spec: {
+        accessModes: ["ReadWriteOnce"],
+        storageClassName: "",
+        volumeName: pv,
+        resources: { requests: { storage: size } },
+      },
+    },
+    "v1",
+  );
+  return { name: "data", persistentVolumeClaim: { claimName: pv } };
+}
+for (const [project, db, key] of [
+  ["web", "hsulab_web", "WEB_DB_PASSWORD"],
+  ["portal", "hsulab_protal", "PORTAL_DB_PASSWORD"],
+]) {
+  const name = `${project}-postgres`;
+  const volume = persistent(`${project}-postgresql-17`, `${project}/postgresql-17`, "20Gi");
+  add("StatefulSet", name, {
+    spec: {
+      serviceName: name,
+      replicas: 1,
+      selector: { matchLabels: { app: name } },
+      template: pod(
+        name,
+        [
+          {
+            name: "postgres",
+            image: pgImage,
+            env: [
+              env("POSTGRES_DB", db),
+              env("POSTGRES_USER", db),
+              sec("POSTGRES_PASSWORD", key),
+              env("PGDATA", "/var/lib/postgresql/data/pgdata"),
+            ],
+            ports: [{ containerPort: 5432 }],
+            resources: limits("1Gi"),
+            volumeMounts: [{ name: "data", mountPath: "/var/lib/postgresql/data" }],
+            readinessProbe: {
+              exec: { command: ["pg_isready", "-U", db, "-d", db] },
+              initialDelaySeconds: 5,
+              periodSeconds: 10,
+            },
+            securityContext: { ...security, runAsUser: 999, runAsGroup: 999 },
+          },
+        ],
+        [volume],
+      ),
+    },
+  });
+  service(name, name, [{ port: 5432, targetPort: 5432 }]);
+  const s3 = `${project}-s3`;
+  const s3Volume = persistent(`${project}-s3`, `${project}/s3`, "32Gi");
+  add("StatefulSet", s3, {
+    spec: {
+      serviceName: s3,
+      replicas: 1,
+      selector: { matchLabels: { app: s3 } },
+      template: pod(
+        s3,
+        [
+          {
+            name: "s3",
+            image: "rustfs/rustfs:1.0.0",
+            env: [
+              sec(
+                "RUSTFS_ACCESS_KEY",
+                project === "web" ? "S3_ACCESS_KEY_ID" : "PORTAL_S3_ACCESS_KEY_ID",
+              ),
+              sec(
+                "RUSTFS_SECRET_KEY",
+                project === "web" ? "S3_SECRET_ACCESS_KEY" : "PORTAL_S3_SECRET_ACCESS_KEY",
+              ),
+              env("RUSTFS_VOLUMES", "/data"),
+              env("RUSTFS_CONSOLE_ENABLE", "false"),
+            ],
+            ports: [{ containerPort: 9000 }],
+            resources: limits("512Mi"),
+            volumeMounts: [{ name: "data", mountPath: "/data" }],
+            readinessProbe: {
+              tcpSocket: { port: 9000 },
+              initialDelaySeconds: 5,
+              periodSeconds: 10,
+            },
+            securityContext: { ...security, runAsUser: 10001, runAsGroup: 10001 },
+          },
+        ],
+        [s3Volume],
+      ),
+    },
+  });
+  service(s3, s3, [{ port: 9000, targetPort: 9000 }]);
+}
+const proxy = () => ({
+  name: "proxy",
+  image: traefikImage,
+  args: [
+    "--entrypoints.tunnel.address=:8080",
+    "--entrypoints.tunnel.forwardedheaders.trustedips=10.42.0.0/16",
+    "--providers.file.filename=/etc/traefik/routes.yaml",
+    "--providers.file.watch=false",
+    "--api.dashboard=false",
+    "--accesslog=true",
+    "--accesslog.format=json",
+    "--accesslog.fields.headers.defaultmode=drop",
+  ],
+  ports: [{ containerPort: 8080 }],
+  resources: limits("128Mi"),
+  securityContext: { ...security, readOnlyRootFilesystem: true },
+  volumeMounts: [{ name: "proxy-routes", mountPath: "/etc/traefik", readOnly: true }],
+});
+function routes(project) {
+  const middlewares = {
+    "tunnel-only": { ipAllowList: { sourceRange: ["10.42.0.0/16"] } },
+    "https-origin": {
+      headers: { customRequestHeaders: { "X-Forwarded-Proto": "https" }, contentTypeNosniff: true },
+    },
+  };
+  const routers = {},
+    services = {};
+  const route = (name, rule, port, priority = 1) => {
+    routers[name] = {
+      rule,
+      priority,
+      entryPoints: ["tunnel"],
+      middlewares: ["tunnel-only", "https-origin"],
+      service: name,
+    };
+    services[name] = { loadBalancer: { servers: [{ url: `http://127.0.0.1:${port}` }] } };
+  };
+  if (project === "web") route("web", "Host(`hsulab.net`)", 3000);
+  else {
+    route("dashboard", "Host(`protal.hsulab.net`)", 80);
+    route("api", "Host(`protal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))", 3001, 10);
+    route(
+      "oidc",
+      "Host(`protal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))",
+      3002,
+      20,
+    );
+    route(
+      "saml",
+      "Host(`protal.hsulab.net`) && (PathPrefix(`/metadata/`) || PathPrefix(`/sso/`))",
+      3003,
+      20,
+    );
+  }
+  add(
+    "ConfigMap",
+    `${project}-proxy-routes`,
+    { data: { "routes.yaml": JSON.stringify({ http: { middlewares, routers, services } }) } },
+    "v1",
+  );
+  return [{ name: "proxy-routes", configMap: { name: `${project}-proxy-routes` } }];
+}
+const web = {
+  name: "app",
+  image: images.WEB_IMAGE,
+  imagePullPolicy: "IfNotPresent",
+  envFrom: [{ secretRef: { name: "web-runtime" } }],
+  env: [env("HOST", "0.0.0.0"), env("PORT", "3000"), env("TRUSTED_PROXY_IPS", "127.0.0.1,::1")],
+  resources: limits("1536Mi", "2000m", "256Mi"),
+  ports: [{ containerPort: 3000 }],
+  securityContext: security,
+  readinessProbe: { httpGet: { path: "/healthz", port: 3000 }, periodSeconds: 10 },
+  livenessProbe: {
+    httpGet: { path: "/healthz", port: 3000 },
+    periodSeconds: 20,
+    failureThreshold: 6,
+  },
+};
+deployment("web", [web, proxy("web")], routes("web"));
+service("web", "web", [{ port: 8080, targetPort: 8080 }]);
+deployment("booking-expiry", [
+  {
+    name: "worker",
+    image: images.WEB_IMAGE,
+    imagePullPolicy: "IfNotPresent",
+    command: ["bun", "dist/workers/booking-expiry.mjs"],
+    envFrom: [{ secretRef: { name: "web-runtime" } }],
+    resources: limits("256Mi"),
+    securityContext: security,
+    readinessProbe: {
+      exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
+      periodSeconds: 30,
+    },
+    livenessProbe: {
+      exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
+      initialDelaySeconds: 120,
+      periodSeconds: 30,
+      failureThreshold: 3,
+    },
+  },
+]);
+const api = {
+  name: "api",
+  image: images.PORTAL_IMAGE,
+  imagePullPolicy: "IfNotPresent",
+  envFrom: [{ secretRef: { name: "portal-runtime" } }],
+  env: [
+    env("HOST", "0.0.0.0"),
+    env("TRUST_PROXY", "true"),
+    env("TRUSTED_PROXY_IPS", "127.0.0.1,::1"),
+  ],
+  resources: limits("1Gi", "2000m", "256Mi"),
+  ports: [{ containerPort: 3001 }],
+  securityContext: security,
+  readinessProbe: { httpGet: { path: "/health", port: 3001 }, periodSeconds: 10 },
+  livenessProbe: {
+    httpGet: { path: "/health", port: 3001 },
+    periodSeconds: 20,
+    failureThreshold: 6,
+  },
+};
+const dash = {
+  name: "dashboard",
+  image: images.DASHBOARD_IMAGE,
+  imagePullPolicy: "IfNotPresent",
+  resources: limits("128Mi"),
+  ports: [{ containerPort: 80 }],
+  securityContext: { allowPrivilegeEscalation: false },
+  readinessProbe: { httpGet: { path: "/healthz", port: 80 }, periodSeconds: 10 },
+};
+deployment("portal", [api, dash, proxy("portal")], routes("portal"));
+service("portal", "portal", [{ port: 8080, targetPort: 8080 }]);
+const exportVolume = persistent("backup-export", "backup-export", "64Gi");
+const exportContainer = {
+  name: "export",
+  image: images.PORTAL_IMAGE,
+  imagePullPolicy: "IfNotPresent",
+  command: ["node", "-e", "setInterval(()=>{},3600000)"],
+  env: [
+    sec("WEB_S3_KEY", "S3_ACCESS_KEY_ID"),
+    sec("WEB_S3_SECRET", "S3_SECRET_ACCESS_KEY"),
+    sec("PORTAL_S3_KEY", "PORTAL_S3_ACCESS_KEY_ID"),
+    sec("PORTAL_S3_SECRET", "PORTAL_S3_SECRET_ACCESS_KEY"),
+  ],
+  resources: limits("512Mi"),
+  volumeMounts: [
+    { name: "data", mountPath: "/exports" },
+    { name: "export-script", mountPath: "/backup", readOnly: true },
+  ],
+  securityContext: security,
+};
+add(
+  "ConfigMap",
+  "backup-export-script",
+  { data: { "export-s3.mjs": readFileSync(new URL("./export-s3.mjs", import.meta.url), "utf8") } },
+  "v1",
+);
+deployment(
+  "backup-export",
+  [exportContainer],
+  [exportVolume, { name: "export-script", configMap: { name: "backup-export-script" } }],
+);
+items.at(-1).spec.template.spec.securityContext = {
+  fsGroup: 1000,
+  fsGroupChangePolicy: "OnRootMismatch",
+};
+deployment(
+  "cloudflared",
+  [
+    {
+      name: "cloudflared",
+      image: "cloudflare/cloudflared:2026.9.3",
+      args: [
+        "tunnel",
+        "--no-autoupdate",
+        "--protocol",
+        "http2",
+        "run",
+        "--token-file",
+        "/run/secrets/token",
+      ],
+      resources: limits("128Mi"),
+      securityContext: { ...security, readOnlyRootFilesystem: true },
+      volumeMounts: [{ name: "tunnel-token", mountPath: "/run/secrets", readOnly: true }],
+    },
+  ],
+  [{ name: "tunnel-token", secret: { secretName: "tunnel-token" } }],
+  0,
+);
+// The address range alone is never authorization: only this namespace's cloudflared pods
+// may reach proxy port 8080. API/app ports are absent from every ingress rule.
+add(
+  "NetworkPolicy",
+  "default-deny",
+  { spec: { podSelector: {}, policyTypes: ["Ingress", "Egress"] } },
+  "networking.k8s.io/v1",
+);
+const dns = {
+  to: [
+    {
+      namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": "kube-system" } },
+      podSelector: { matchLabels: { "k8s-app": "kube-dns" } },
+    },
+  ],
+  ports: [
+    { protocol: "UDP", port: 53 },
+    { protocol: "TCP", port: 53 },
+  ],
+};
+for (const project of ["web", "portal"]) {
+  add(
+    "NetworkPolicy",
+    `${project}-app`,
+    {
+      spec: {
+        podSelector: { matchLabels: { app: project } },
+        policyTypes: ["Ingress", "Egress"],
+        ingress: [
+          {
+            from: [{ podSelector: { matchLabels: { app: "cloudflared" } } }],
+            ports: [{ protocol: "TCP", port: 8080 }],
+          },
+        ],
+        egress: [
+          dns,
+          {
+            to: [{ podSelector: { matchLabels: { app: `${project}-postgres` } } }],
+            ports: [{ protocol: "TCP", port: 5432 }],
+          },
+          {
+            to: [{ podSelector: { matchLabels: { app: `${project}-s3` } } }],
+            ports: [{ protocol: "TCP", port: 9000 }],
+          },
+          {
+            to: [
+              {
+                ipBlock: {
+                  cidr: "0.0.0.0/0",
+                  except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+                },
+              },
+            ],
+            ports: [{ protocol: "TCP", port: 443 }],
+          },
+        ],
+      },
+    },
+    "networking.k8s.io/v1",
+  );
+  for (const [kind, port] of [
+    ["postgres", 5432],
+    ["s3", 9000],
+  ])
+    add(
+      "NetworkPolicy",
+      `${project}-${kind}`,
+      {
+        spec: {
+          podSelector: { matchLabels: { app: `${project}-${kind}` } },
+          policyTypes: ["Ingress"],
+          ingress: [
+            {
+              from: [
+                { podSelector: { matchLabels: { app: project } } },
+                {
+                  podSelector: {
+                    matchLabels: { app: project === "web" ? "booking-expiry" : "portal" },
+                  },
+                },
+                { podSelector: { matchLabels: { app: "backup-export" } } },
+              ],
+              ports: [{ protocol: "TCP", port }],
+            },
+          ],
+        },
+      },
+      "networking.k8s.io/v1",
+    );
+}
+add(
+  "NetworkPolicy",
+  "booking-expiry",
+  {
+    spec: {
+      podSelector: { matchLabels: { app: "booking-expiry" } },
+      policyTypes: ["Egress"],
+      egress: [
+        dns,
+        {
+          to: [{ podSelector: { matchLabels: { app: "web-postgres" } } }],
+          ports: [{ protocol: "TCP", port: 5432 }],
+        },
+        {
+          to: [
+            {
+              ipBlock: {
+                cidr: "0.0.0.0/0",
+                except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+              },
+            },
+          ],
+          ports: [{ protocol: "TCP", port: 443 }],
+        },
+      ],
+    },
+  },
+  "networking.k8s.io/v1",
+);
+add(
+  "NetworkPolicy",
+  "cloudflared",
+  {
+    spec: {
+      podSelector: { matchLabels: { app: "cloudflared" } },
+      policyTypes: ["Egress"],
+      egress: [
+        dns,
+        {
+          to: [
+            { podSelector: { matchLabels: { app: "web" } } },
+            { podSelector: { matchLabels: { app: "portal" } } },
+          ],
+          ports: [{ protocol: "TCP", port: 8080 }],
+        },
+        { to: [{ ipBlock: { cidr: "10.70.0.46/32" } }], ports: [{ protocol: "TCP", port: 22 }] },
+        {
+          to: [
+            {
+              ipBlock: {
+                cidr: "0.0.0.0/0",
+                except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+              },
+            },
+          ],
+          ports: [
+            { protocol: "TCP", port: 7844 },
+            { protocol: "TCP", port: 443 },
+          ],
+        },
+      ],
+    },
+  },
+  "networking.k8s.io/v1",
+);
+add(
+  "NetworkPolicy",
+  "backup-export",
+  {
+    spec: {
+      podSelector: { matchLabels: { app: "backup-export" } },
+      policyTypes: ["Egress"],
+      egress: [
+        dns,
+        {
+          to: [
+            { podSelector: { matchLabels: { app: "web-s3" } } },
+            { podSelector: { matchLabels: { app: "portal-s3" } } },
+            { podSelector: { matchLabels: { app: "web-postgres" } } },
+            { podSelector: { matchLabels: { app: "portal-postgres" } } },
+          ],
+          ports: [
+            { protocol: "TCP", port: 9000 },
+            { protocol: "TCP", port: 5432 },
+          ],
+        },
+      ],
+    },
+  },
+  "networking.k8s.io/v1",
+);
+for (const project of ["web", "portal"]) {
+  add(
+    "NetworkPolicy",
+    project + "-migration",
+    {
+      spec: {
+        podSelector: { matchLabels: { app: project + "-migration" } },
+        policyTypes: ["Egress"],
+        egress: [
+          dns,
+          {
+            to: [{ podSelector: { matchLabels: { app: project + "-postgres" } } }],
+            ports: [{ protocol: "TCP", port: 5432 }],
+          },
+        ],
+      },
+    },
+    "networking.k8s.io/v1",
+  );
+  add(
+    "NetworkPolicy",
+    project + "-migration-db",
+    {
+      spec: {
+        podSelector: { matchLabels: { app: project + "-postgres" } },
+        policyTypes: ["Ingress"],
+        ingress: [
+          {
+            from: [{ podSelector: { matchLabels: { app: project + "-migration" } } }],
+            ports: [{ protocol: "TCP", port: 5432 }],
+          },
+        ],
+      },
+    },
+    "networking.k8s.io/v1",
+  );
+}
+for (const item of items) {
+  if (item.kind === "StatefulSet")
+    item.spec.template.spec.securityContext = {
+      fsGroup: item.metadata.name.endsWith("-postgres") ? 999 : 10001,
+      fsGroupChangePolicy: "OnRootMismatch",
+    };
+}
+mkdirSync("deploy/k8s/generated", { recursive: true });
+writeFileSync(
+  "deploy/k8s/generated/workloads.json",
+  JSON.stringify({ apiVersion: "v1", kind: "List", items }, null, 2) + "\n",
+);
+console.log(`Rendered ${items.length} resources for ${ns}; ingress remains off until cutover.`);

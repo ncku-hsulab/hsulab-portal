@@ -14,5 +14,6 @@ apps/api/src/generated
 devtools/skills
 secrets
 backups
+deploy/k8s/generated
 .DS_Store
 *.log

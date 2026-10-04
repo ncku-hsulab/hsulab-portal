@@ -4,7 +4,7 @@
 
 2026-10-02：使用者指定徐禕佑與張宏宇為正式管理員，不使用 local-admin；已選 Cloudflare Free Worker 寄信，寄件地址 `noreply@hsulab.net`，接受每位收件人逐一完成 Cloudflare destination 驗證。任意未驗證收件人不能寄送；不購買 Workers Paid。NAS 只需向 Worker 建立 HTTPS 出站連線，不依賴成大 IP 的入站 SMTP 或 PTR。兩位地址已在 Cloudflare 完成 destination 驗證；完整 outbox／worker、DNS 驗證與實際投遞仍須驗收，詳見 `RELEASE-READINESS.md`。
 
-私有 GitHub repo `ncku-hsulab/hsulab-protal`；統一 Bun 套件管理、Actions 雲端建置與快取；2026-10-03 使用者要求部署 job 也改用 GitHub hosted runner，經受限 SSH 呼叫 NAS `10.70.0.46` 的備份／migration／版本更新。NAS 上獨立 PostgreSQL、持久簽署秘密與外部資料 volumes；2026-10-03 使用者改指定 NAS 容器 `hsulab-nas-tunnel`，經私有 Traefik 接入 `protal.hsulab.net`，登入與 Dashboard 共用該 hostname。撤回 UDM 上新增的兩個應用路由；入口只接受 NAS tunnel socket peer `172.29.47.3/32`，不開放 LAN 應用埠；應用只信任私有 Traefik proxy 後才採用 `CF-Connecting-IP`。部署檔案、失敗處理及上線前置條件見 `DEPLOYMENT.md`；正式身份協定相容與安全驗收仍依本規格，不因 CI/CD 自動完成。
+私有 GitHub repo `ncku-hsulab/hsulab-protal`；2026-10-04 使用者改指定正式部署到 PVE `10.70.1.10` 內部 K3s（VM 111，`10.70.50.1`）。GitHub hosted runner 與 Bun／BuildKit cache 不變；經既有 Access SSH、NAS 固定專案 bridge 呼叫 K8s 停寫備份／Prisma migration／immutable image 更新。主 PostgreSQL 17 與私有 RustFS 在 PVE 專用持久磁碟，NAS `10.70.0.46` 保存每小時 DB 與每日完整加密副本。沿用 `hsulab-nas-tunnel` 名稱，但兩個 connector 已在 K8s，入口經 Traefik sidecar 與 NetworkPolicy，應用只信任 loopback 代理才還原訪客 IP。兩個 app 網域不再使用 UDM 或 NAS 應用原點；其他路由保留。實際架構、限制與復原見 [K8s 部署](deploy/k8s/README.md)。
 
 狀態：需求與架構草案，加上本機實作與 NAS 基礎部署；詳細可執行範圍見 `README.md` 與 `RELEASE-READINESS.md`。已確認：自行開發，禁止使用 authentik；第一版同時需要 OIDC、SAML 與 Traefik 前置驗證；portal dashboard 前後端分離，身份與管理後端採 Node.js／TypeScript、PostgreSQL／Prisma，透過明確版本化 API 溝通。新服務用 Bun 管理依賴；身份服務先以 Node.js 執行，Bun runtime 須另驗證協定套件相容性與安全性。使用者偏好以工具自動產生、檢查型別，避免手寫兩份資料庫與前後端契約。先前 Go 協定 PoC 已因方向變更移除；2026-10-02 已安裝 NAS 資料服務／Traefik／Tunnel／runners，並部署 Cloudflare 寄信 Worker；正式應用、NAS 管理員與 DNS 切換仍未完成。文中的數值為建議驗收目標，非現有系統測量結果。
 

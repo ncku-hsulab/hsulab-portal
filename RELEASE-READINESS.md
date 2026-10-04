@@ -6,8 +6,8 @@
 
 - 私有 repo：`ncku-hsulab/hsulab-web`、`ncku-hsulab/hsulab-protal`。
 - Bun 套件管理；網站 Bun SSR，Portal 身份服務保留已驗證的 Node runtime。
-- 2026-10-03 改為 Actions hosted runner 打包／快取及部署；NAS 只執行資料備份、migrate 與更新 immutable image。
-- NAS `10.70.0.46`；獨立資料庫、私有 S3、持久化目錄；Cloudflare Tunnel → Traefik → 應用。
+- 2026-10-04 改為 PVE K8s 主服務／資料、NAS 加密副本；Actions hosted runner 經受限 SSH bridge 發佈，詳見 deploy/k8s/README.md。
+- PVE `10.70.1.10`／K3s `10.70.50.1` 主資料；NAS `10.70.0.46` 每小時 DB／每日完整副本；Cloudflare Tunnel → Traefik sidecar → 應用。
 - `hsulab.net`、`protal.hsulab.net`；入口信任 socket IP 白名單後才取訪客來源 IP。
 - 管理員：徐禕佑 `yiyuhsu@gs.ncku.edu.tw`、張宏宇 `nm6154041@gs.ncku.edu.tw`。兩位均須取得 Portal 與網站的獨立管理角色，仍走真實 email 驗證。
 - 2026-10-02 已選 Cloudflare Free Worker；寄件地址 `noreply@hsulab.net`，接受每位收件人逐一完成 Cloudflare destination 驗證。不購買 Workers Paid；未驗證訪客不能直接收到信。既有 Email Routing 保留。
@@ -19,6 +19,10 @@
 已保留 Claude 最新信箱 UI，正常 `/mailbox` 接入登入 session、正式列表／計數／搜尋、已讀／星號／封存、私有附件下載與垃圾桶 API；型別由 OpenAPI 生成。合成資料只供本機 mailbox-preview.html，正式 Vite build 只有 index.html。新增有界 postal-mime 4.0.2（MIT-0）、Worker 簽章驗證與 NAS 權限重查。一個隔離 PostgreSQL／私有 S3 檢查涵蓋 ACL、MIME、CSRF、CAS、30 天期限、附件寫入失敗保留原始信及清理中斷重試；實際 Cloudflare catch-all 投遞仍需另外觀察。
 
 使用者指出重複驗證已耗時八小時：停止擴大及反覆重跑全套測試。後續只執行新增/異動範圍必要的單次檢查，不把未決部署與產品需求轉成無限測試。最後一次本機隔離 Traefik/API 演練已通過：登入、單次 callback、角色/session/帳號撤銷、身份標頭覆寫，以及身份 API 停止時拒絕存取；原生 ForwardAuth 故障回應約 30.8 秒，重啟恢復。合成帳號、無公開 port、PG tmpfs，清理無錯誤。這是 `deploy/nas/check-gateway.mjs` 的本機證據，並非 NAS 路由已上線。
+
+## 2026-10-04 部署現況
+
+兩庫與停寫 S3 已實際還原到 K8s；全部 public table count 相符，公開網站、Portal、OIDC 已回 200。daily 已存回 NAS、取回解密並核對 dump checksum；hourly 排程首次成功。舊 NAS 應用與 connector 停止、原資料保留。這只完成主機遷移與備份，未完成真人 OAuth、郵件投遞、MFA 復原或 SAML 真實 SP 驗收。後面保留的日期／run 是歷史證據，現行架構以 deploy/k8s/README.md 為準。
 
 ## 查證狀態
 

@@ -33,7 +33,7 @@
 
 ## 暫定技術方向
 
-前端優先評估 TanStack Start、React、TypeScript；portal 身份／管理後端已確認採 Node.js／TypeScript／PostgreSQL／Prisma，Prisma schema 產生資料存取型別，API 契約產生前端型別與 OpenAPI 文件，避免手寫重複型別；契約來源與套件版本待核定。2026-09-30 使用者已核定兩個 repo 統一 Bun 套件管理與 GitHub Actions 打包；2026-10-03 要求部署也改用 GitHub hosted runner，經受限 SSH 呼叫 NAS 的備份、migration 與容器更新；網站使用 Bun 正式 SSR server，身份服務的 runtime 相容邊界仍依驗證處理。先讀 [TanStack llms.txt](https://tanstack.com/llms.txt) → [Start 文件索引](https://tanstack.com/start/latest/llms.txt) → 本次工作相關頁面，勿把整套生態全部安裝。Query、Form、Table 依實際互動使用；TanStack DB 不是 PostgreSQL 的替代品。
+前端優先評估 TanStack Start、React、TypeScript；portal 身份／管理後端已確認採 Node.js／TypeScript／PostgreSQL／Prisma，Prisma schema 產生資料存取型別，API 契約產生前端型別與 OpenAPI 文件，避免手寫重複型別；契約來源與套件版本待核定。2026-09-30 使用者已核定兩個 repo 統一 Bun 套件管理與 GitHub Actions 打包；2026-10-04 正式運算／資料改到 PVE 10.70.1.10 的 K3s VM 111（10.70.50.1），GitHub hosted runner 經 NAS 固定專案 SSH bridge 呼叫 K8s 備份、migration 與更新；NAS 保留每小時 DB／每日完整加密副本，現行流程見 portal/deploy/k8s/README.md；網站使用 Bun 正式 SSR server，身份服務的 runtime 相容邊界仍依驗證處理。先讀 [TanStack llms.txt](https://tanstack.com/llms.txt) → [Start 文件索引](https://tanstack.com/start/latest/llms.txt) → 本次工作相關頁面，勿把整套生態全部安裝。Query、Form、Table 依實際互動使用；TanStack DB 不是 PostgreSQL 的替代品。
 
 Great UI 範例的 `next/link` 應改接所選路由與正常的 HTML 連結語意，不以元件範例反過來限定整個框架。保留現有 Motion 動效或以更簡單的 CSS 達成，不重寫無必要的動畫系統。
 

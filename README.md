@@ -45,11 +45,11 @@ API 的 `apps/api/openapi.json` 與 Dashboard 的 `src/api/schema.gen.ts` 是從
 
 ## 已接通與尚未完成
 
-應用目錄已分開 `directoryRoles`（入口可見）與 `roles`（SSO 允許登入）。管理員建立／編輯可分別設定；書籤只管理顯示，不保護目的網址。`listed=false` 或修改可見角色不會撤銷既有登入資格，OIDC／SAML／gateway 仍獨立檢查存取角色與帳號狀態。`20261002123000_application_directory_roles` 遷移將原有角色複製為可見規則，保留原登入規則；舊版建立 API 未提供 `directoryRoles` 時初始沿用 `roles`，後續更新兩者互不覆蓋。直接建立資料列的主機程式須明確配置兩組規則，不以缺少可見規則自動放行。收藏與最近使用依每個使用者保存，讀写均檢查當下目錄可見範圍。`directory-preferences.integration.ts` 的專用測試資料庫檢查已加入 CI，覆蓋角色分離、隱藏後仍可直達、可見但未授權拒絕、同源／輸入拒絕及個人狀態隔離。負責人方案仍待確認；私有 S3 圖示的本機實作已接通，NAS 安裝仍待完成。
+應用目錄已分開 `directoryRoles`（入口可見）與 `roles`（SSO 允許登入）。管理員建立／編輯可分別設定；書籤只管理顯示，不保護目的網址。`listed=false` 或修改可見角色不會撤銷既有登入資格，OIDC／SAML／gateway 仍獨立檢查存取角色與帳號狀態。`20261002123000_application_directory_roles` 遷移將原有角色複製為可見規則，保留原登入規則；舊版建立 API 未提供 `directoryRoles` 時初始沿用 `roles`，後續更新兩者互不覆蓋。直接建立資料列的主機程式須明確配置兩組規則，不以缺少可見規則自動放行。收藏與最近使用依每個使用者保存，讀写均檢查當下目錄可見範圍。`directory-preferences.integration.ts` 的專用測試資料庫檢查已加入 CI，覆蓋角色分離、隱藏後仍可直達、可見但未授權拒絕、同源／輸入拒絕及個人狀態隔離。負責人方案仍待確認；私有 S3 圖示的本機實作已接通，主資料已於 2026-10-04 遷移到 K8s，NAS 保存加密副本。
 
 應用詳情可上傳／替換／確認移除圖示。靜態 PNG／JPEG／WebP 限制 2 MiB／1600 萬像素，伺服器重編碼為 128×128 WebP 並移除中繼資料；拒絕 SVG／動畫。讀取端每次重查 session 與應用可見角色，沒有公開 S3 URL；管理員可預覽未啟用／隱藏應用。API 上傳使用原始 application/octet-stream 與 If-Match（目前 iconId 或 none），並發替換回 409，失敗保留舊圖示。每人 5／全站 20 次每分鐘以 DB 鎖協調，單一 API process 一次解碼一張。物件先記錄再上傳，未發布的物件 24 小時過期；替換／移除的舊物件立即排入清理，API 每分鐘最多處理 20 筆，以 5 分鐘租約重試，重啟不遺失記錄。`20261002150000_application_icons` 已套用本機／專用測試 DB；`application-icons.integration.ts` 在本機／CI 私有 RustFS 以獨立隨機 bucket 驗證上述行為及匿名 403，結束清除合成資料。NAS 設定與備份見 DEPLOYMENT.md。
 
-管理員可編輯維護通知，成員在可見應用看到原因與可選替代入口。通知不改變 SSO 授權；停止新登入仍使用獨立的「停用」。`PATCH /api/v1/admin/apps/{id}` 的 `maintenance` 省略時保留、`null` 時清除，物件包含 1–500 字原因與可為 null 的替代 URL。網址沿用應用的 HTTPS／本機 HTTP 限制，拒絕帳密、query 與 fragment。`20261002133000_application_maintenance` 已套用本機及專用測試 DB，NAS 尚未套用；前後端契約均已生成。既有整合檢查涵蓋通知保存／清除、非管理員／跨來源拒絕、不安全網址、其他編輯不覆蓋通知及 DB 約束。
+管理員可編輯維護通知，成員在可見應用看到原因與可選替代入口。通知不改變 SSO 授權；停止新登入仍使用獨立的「停用」。`PATCH /api/v1/admin/apps/{id}` 的 `maintenance` 省略時保留、`null` 時清除，物件包含 1–500 字原因與可為 null 的替代 URL。網址沿用應用的 HTTPS／本機 HTTP 限制，拒絕帳密、query 與 fragment。`20261002133000_application_maintenance` 已套用本機及專用測試 DB，正式資料庫已隨 v0.1.2 套用；前後端契約均已生成。既有整合檢查涵蓋通知保存／清除、非管理員／跨來源拒絕、不安全網址、其他編輯不覆蓋通知及 DB 約束。
 
 本機已接通 email code、Passkey 登入／註冊、session、角色保護、帳號建立／停用／角色更新、應用目錄、稽核與書籤。OIDC provider 的本機合成 client 已通過 Authorization Code + PKCE、簽署 ID Token 及 UserInfo 端到端測試；已登錄的自家 OIDC 應用在中央 session 有效且具應用角色時，登入與同意在伺服器端一步完成並直接導回，不顯示確認頁（使用者已確認此行為）；未登入時先到 Portal 登入再直接回到應用。已完成或過期的 interaction 顯示中文說明頁與回到單一入口的連結。機密 client（`grant_types` 含 `refresh_token`）可取得 refresh token（30 天、不輪替）；每個 grant 綁定核准它的中央 session，refresh、UserInfo 與 token 交換都會重新檢查該 session 未撤銷未過期、帳號啟用且仍有應用角色，因此中央登出或撤銷會讓已發出的 token 失效。中央 session 改為 30 天（`SESSION_SECONDS`）。修改 `.env.local` 後須完整重啟 `dev:api`（`--watch` 不會重新讀取 env 檔）。可重跑的檢查在 `apps/api/test/oidc-flow.integration.ts`，要求容器中先建立全新的 `portal_role_flow_test` database 並套用 migrations，且只接受 `127.0.0.1:55432` 的資料庫。中央 session 撤銷後，即使瀏覽器保留 OIDC cookie，新的授權流程也會回到登入，不再核發新的 code；已核發 token 與第三方應用 session 的撤銷時限仍未驗收。SAML IdP 與 Traefik ForwardAuth 有協定測試，但尚未接兩個實際 SP 或 Traefik。Gateway 的一次性 code 綁定核發時的中央 session，交換前重新檢查 session、帳號與應用角色；舊版未綁定的 code 拒絕交換。應用 cookie 的到期不超過中央 session，之後每次 ForwardAuth 請求仍在本地資料庫核對 session 撤銷、帳號狀態與角色；不向外部供應商查詢。舊版不帶 session ID 的應用 cookie 不再放行。這只涵蓋經過 Gateway 的新請求，實際 Traefik 部署、持續連線與其他應用自身 session 的 60 秒撤銷目標仍未驗收。預設不配置正式密鑰、SP、client 或代理，不能宣稱外部互通驗收。OIDC/SAML 正式使用時必須讓 Dashboard 與 IdP 共用同一主機名稱，因為 session cookie 是 host-only；原點可由反向代理分流。SAML 單一登出尚未實作。
 
@@ -89,8 +89,8 @@ GitHub／Discord 綁定與 TOTP／復原碼已有上述本機實作，真實供�
 
 GitHub 私有 repo 與 CI/CD 依 2026-09-30 核定方向建立；NAS／Cloudflare 的實際安裝狀態見 DEPLOYMENT.md，不能以部署檔案存在當作已上線。
 
-## NAS 發佈
+## 正式 K8s 發佈
 
-私有 repo：`ncku-hsulab/hsulab-protal`。`bun run check` 同時檢查 API 與 Dashboard；`bun run build` 建置 Dashboard。乾淨且已推送的 checkout 用 `./release.sh v0.1.1` 發佈新版本（可先加 `--dry-run`）；指令要求同一 commit 的最新 main push CI 已通過，不重跑本機安裝／全套檢查／建置。Actions 驗證 release、推送 GHCR immutable digest，再由 GitHub hosted runner 經受限 SSH 呼叫 NAS 備份、migrate 與更新。安裝、私密設定、Traefik／Tunnel、受限 SSH 與復原流程見 [DEPLOYMENT.md](DEPLOYMENT.md)。
+私有 repo：`ncku-hsulab/hsulab-protal`。`bun run check` 同時檢查 API 與 Dashboard；`bun run build` 建置 Dashboard。乾淨且已推送的 checkout 用 `./release.sh v0.1.1` 發佈新版本（可先加 `--dry-run`）；指令要求同一 commit 的最新 main push CI 已通過，不重跑本機安裝／全套檢查／建置。Actions 驗證 release、推送 GHCR immutable digest，再由 GitHub hosted runner 經受限 NAS SSH bridge 呼叫 K8s 停寫、備份回 NAS、migrate 與更新。安裝、私密設定、Traefik／Tunnel、受限 SSH 與復原流程見 [DEPLOYMENT.md](DEPLOYMENT.md)。
 
 `bun run check` 也執行原生 `bun audit`，漏洞或查詢失敗會阻止 CI／release。兩個 repo 保留 Prisma 7.10.0，暫以 Bun overrides 固定工具鏈的 `deepmerge-ts` 8.0.2／`mysql2` 3.23.1；Prisma 上游帶入修補版本後再移除 overrides。依賴稽核及完整安全驗收的區別見 [RELEASE-READINESS.md](RELEASE-READINESS.md)。

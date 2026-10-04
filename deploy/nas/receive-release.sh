@@ -4,6 +4,14 @@ umask 077
 project=${1:-}
 [[ "$project" == hsulab-web || "$project" == hsulab-protal ]] || exit 2
 root=${HSULAB_ROOT:-/volume1/hsulab-services}
+if [[ -f "$root/state/deployment-target" && $(cat "$root/state/deployment-target") == k8s ]]; then
+  if [[ $project == hsulab-web ]]; then key=web; else key=portal; fi
+  # The destination key also forces one project receiver. Forward stdin unchanged.
+  exec ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+    -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+    -o UserKnownHostsFile="$root/config/k8s-known-hosts" \
+    -i "$root/secrets/$key-k8s-deploy-key" nckusoc@10.70.50.1
+fi
 test -r "$root/config/$project.yaml"
 test -x "$root/bin/deploy.sh"
 # The SSH key forces this command and fixes the project. No remote shell or Compose upload.

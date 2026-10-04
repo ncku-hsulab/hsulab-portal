@@ -1,0 +1,10 @@
+[Unit]
+Description=HsuLab daily PostgreSQL and private S3 backup
+
+[Timer]
+OnCalendar=*-*-* 19:10:00 UTC
+Persistent=true
+Unit=hsulab-backup@daily.service
+
+[Install]
+WantedBy=timers.target

@@ -1,24 +1,24 @@
 # Portal 收件匣：正式資料流與操作
 
-2026-10-03 已核定：收件匣在 Portal，Email Worker 提供即時 API，NAS 保存 PostgreSQL 與私有 S3，保留既有 Gmail 副本。不使用同步、D1、R2、匯入器或輪詢。
+2026-10-04 儲存後端由 NAS 移至 PVE K8s、NAS 留加密副本；沿用 2026-10-03 已核定的即時資料流：收件匣在 Portal，Email Worker 提供即時 API，K8s 儲存後端 保存 PostgreSQL 與私有 S3，保留既有 Gmail 副本。不使用同步、D1、R2、匯入器或輪詢。
 
-Cloudflare catch-all → hsulab-inbound-mail → NAS storage API → Portal PostgreSQL／私有郵件 bucket。
-Portal /mailbox → 同源登入 BFF → Worker API → 同一 NAS storage API。
+Cloudflare catch-all → hsulab-inbound-mail → K8s 儲存後端 storage API → Portal PostgreSQL／私有郵件 bucket。
+Portal /mailbox → 同源登入 BFF → Worker API → 同一 K8s 儲存後端 storage API。
 
 ## 認證與存取
 
-- BFF 驗證既有 session，以 ES256 簽署 60 秒請求：actor UUID、session UUID、HTTP method、完整 path/query、body SHA-256、issuer／audience。簽章私鑰只在 NAS；瀏覽器不取得服務 token、簽章金鑰或 S3 key。
-- Worker 驗證後，以独立 storage token 呼叫 NAS。NAS 再驗證 actor 簽章、目前有效 session、帳號與逐物件 ACL；不能把任意 user ID、Cloudflare IP、同 email 或全域 admin 身份當作私有信箱授權。
+- BFF 驗證既有 session，以 ES256 簽署 60 秒請求：actor UUID、session UUID、HTTP method、完整 path/query、body SHA-256、issuer／audience。簽章私鑰只在 K8s 儲存後端；瀏覽器不取得服務 token、簽章金鑰或 S3 key。
+- Worker 驗證後，以独立 storage token 呼叫 K8s 儲存後端。K8s 儲存後端 再驗證 actor 簽章、目前有效 session、帳號與逐物件 ACL；不能把任意 user ID、Cloudflare IP、同 email 或全域 admin 身份當作私有信箱授權。
 - 個人地址明確綁定 owner UUID，只有本人讀取／管理。共用 read/manage 逐人配置，只有管理者可刪除、還原及永久刪除。未知 envelope RCPT 進隔離匣；隔離匣只給指定管理員，且不包含在「全部信箱」。第一批個人／共用地址與擁有者仍待提供。
 - 修改經 Portal 同源／CSRF 檢查，採 absolute state＋版本 CAS，衝突回 409；GET 不標記已讀或刪除。Worker 每 actor 每分鐘 120 請求平台限流；JSON 16 KiB、搜尋 100 字、每頁 50＋穩定 cursor。
 
 ## 保存與 MIME
 
-- 原始 MIME 上限 25 MiB，先建立 object manifest、再寫入私有 S3，成功後才發布列表。postgres advisory transaction lock 序列化總容量預留；MAILBOX_STORAGE_LIMIT_BYTES 預設 10 GiB，原始信與附件按保守 2 倍 MIME 預留。超限保留 Gmail 副本，不宣稱已存 NAS。
+- 原始 MIME 上限 25 MiB，先建立 object manifest、再寫入私有 S3，成功後才發布列表。postgres advisory transaction lock 序列化總容量預留；MAILBOX_STORAGE_LIMIT_BYTES 預設 10 GiB，原始信與附件按保守 2 倍 MIME 預留。超限保留 Gmail 副本，不宣稱已存 K8s 儲存後端。
 - postal-mime **4.0.2**（MIT-0，使用者核定），MIME 深度 20、headers 64 KiB、最多 100 附件及有界正文。HTML 僅投影為文字，沒有 remote image、HTML 注入或腳本；原格式可下載原始 MIME。
 - 解析或附件寫入失敗時保留完整原始信，標示 raw_only；未完成的附件不供下載，保留 manifest 供限定該 delivery 的清理。
 - 郵件 bucket 為 hsulab-protal-mail-do-not-delete，與應用圖示分開、沒有公開權限／host port。附件每次重新授權，經 BFF 串流，以 attachment／octet-stream／nosniff／sandbox／no-store 回應；不回傳 S3 key 或公開 URL。
-- Worker 先嘗試原有 Gmail 轉寄，失敗仍嘗試 NAS；NAS 失敗但 Gmail 成功會記錄未存 NAS。兩邊都失敗時 handler 回報失敗；不假設 Cloudflare 必定重送，不把原始信丟入背景 waitUntil 後提前回報成功。
+- Worker 先嘗試原有 Gmail 轉寄，失敗仍嘗試 K8s 儲存後端；K8s 儲存後端 失敗但 Gmail 成功會記錄未存 K8s 儲存後端。兩邊都失敗時 handler 回報失敗；不假設 Cloudflare 必定重送，不把原始信丟入背景 waitUntil 後提前回報成功。
 
 ## 垃圾桶
 
@@ -26,7 +26,7 @@ Portal /mailbox → 同源登入 BFF → Worker API → 同一 NAS storage API�
 - 垃圾桶、搜尋、未讀與一般列表分開；到期或取得 purge lease 後立即拒絕還原與下載。永久刪除只允許垃圾桶內信件，UI 顯示確認與所屬信箱。
 - 手動永久刪除與 Worker 每小時 Cron（17 分）使用同一 storage 操作。有界每批 10 封，5 分鐘 lease，逐一 await exact object keys 刪除後才清除正文、附件 metadata、個人狀態及地址。失敗回 202 pending，保留 manifest，下次接手；不按 prefix／Message-ID／寄件者批次刪除。
 - 僅保留最小 delivery ID、mailbox ID、刪除時間與 audit，避免重試復活已清理郵件。到期是存取截止，實體清理可能受排程／故障／積壓延遲，不冒充已刪完。
-- 永久刪除只清除正式信箱；Gmail 副本及已有備份不會自動消失。NAS 發布備份成對保存 PostgreSQL dump 與私人 S3 archive；它們仍在同一 NAS，獨立異地備份／快照政策需由管理者配置。還原歷史备份前須核對刪除 audit，避免復活信件。
+- 永久刪除只清除正式信箱；Gmail 副本及已有備份不會自動消失。發佈前停寫備份保存 DB／S3 與私有配置，加密存回 NAS；每小時 DB、每日完整副本仍不是異地災難備援。還原歷史备份前須核對刪除 audit，避免復活信件。
 
 ## 主機操作
 
