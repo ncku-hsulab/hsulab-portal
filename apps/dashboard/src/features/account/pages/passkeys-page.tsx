@@ -1,16 +1,60 @@
-import { Fingerprint, KeyRound, Loader2, Plus } from "lucide-react";
+import { CircleHelp, Fingerprint, KeyRound, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { getPasskeys, revokePasskey } from "@/api/client";
+import type { Passkey } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CardItem } from "@/components/filter-tabs";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
+
+function PasskeyHelp({ passkey }: { passkey: Passkey }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-11 shrink-0 rounded-full text-muted-foreground"
+          aria-label="查看這把 Passkey 的同步與備份說明"
+          aria-expanded={open}
+          onClick={(event) => {
+            event.preventDefault();
+            setOpen((current) => !current);
+          }}
+        >
+          <CircleHelp className="size-4" aria-hidden />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent
+        side="bottom"
+        sideOffset={6}
+        collisionPadding={12}
+        className="max-w-[min(20rem,calc(100vw-2rem))] space-y-2 text-left leading-relaxed"
+      >
+        <p>
+          {passkey.deviceType === "multiDevice"
+            ? "這把 Passkey 支援透過密碼管理工具同步到其他裝置，例如 iCloud 鑰匙圈。這個分類不代表特定品牌。"
+            : "這把 Passkey 保存在原本的裝置或安全金鑰中，例如 Windows Hello。登入時需要使用原本保存它的裝置或金鑰。"}
+        </p>
+        <p>
+          {passkey.backedUp
+            ? "「已備份」表示保存 Passkey 的服務在註冊時回報已完成備份，與網站或 NAS 的備份不同。"
+            : "這把 Passkey 在註冊時未回報已完成備份。"}
+        </p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** Register and revoke Passkeys. */
 export function PasskeysPage() {
@@ -96,14 +140,20 @@ export function PasskeysPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {passkey.deviceType === "multiDevice" ? "可同步的 Passkey" : "裝置上的 Passkey"}
+                    {passkey.deviceType === "multiDevice" ? "可跨裝置同步" : "裝置專用"}
                     {passkey.backedUp && <StatusBadge label="已備份" tone="good" />}
+                  </p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+                    {passkey.deviceType === "multiDevice"
+                      ? "支援透過密碼管理工具同步到其他裝置。"
+                      : "需使用原本保存它的裝置或安全金鑰。"}
                   </p>
                   <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
                     建立 {formatShortDate(passkey.createdAt)}
                     {passkey.lastUsedAt && ` · 上次使用 ${formatShortDate(passkey.lastUsedAt)}`}
                   </p>
                 </div>
+                <PasskeyHelp passkey={passkey} />
                 <Button
                   variant="ghost"
                   size="sm"
