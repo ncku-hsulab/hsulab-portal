@@ -103,7 +103,7 @@ jobs:
     needs: [image, mail]
     if: always() && needs.image.result == 'success' && (needs.mail.result == 'success' || needs.mail.result == 'skipped') && vars.PRODUCTION_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     environment: nas
     permissions:
       contents: read

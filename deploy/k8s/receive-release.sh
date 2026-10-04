@@ -29,8 +29,12 @@ k=(kubectl -n hsulab-production)
 "$root/bin/tunnel-route.sh" "$project" maintenance
 "${k[@]}" scale deployment "$project" --replicas=0
 if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=0; fi
-"${k[@]}" wait --for=delete pod -l "app=$project" --timeout=90s
-if [[ $project == web ]]; then "${k[@]}" wait --for=delete pod -l app=booking-expiry --timeout=90s; fi
+if [[ -n $("${k[@]}" get pods -l "app=$project" -o name) ]]; then
+ "${k[@]}" wait --for=delete pod -l "app=$project" --timeout=90s
+fi
+if [[ $project == web && -n $("${k[@]}" get pods -l app=booking-expiry -o name) ]]; then
+ "${k[@]}" wait --for=delete pod -l app=booking-expiry --timeout=90s
+fi
 # Freeze this project's writers before its recovery point and schema migration.
 "$root/bin/backup.sh" daily
 job="migrate-$project-${image##*:}"
@@ -54,6 +58,12 @@ else
 fi
 "${k[@]}" rollout status "deployment/$project" --timeout=180s
 "$root/bin/tunnel-route.sh" "$project" k8s
+if [[ $project == web ]]; then health=https://hsulab.net/healthz; else health=https://protal.hsulab.net/health; fi
+# The provider, tunnel route and public endpoint must work before success is recorded.
+curl -fsS --connect-timeout 5 --max-time 10 --retry 8 --retry-delay 2 --retry-all-errors -o /dev/null "$health"
+if [[ $project == portal ]]; then
+ curl -fsS --connect-timeout 5 --max-time 10 --retry 8 --retry-delay 2 --retry-all-errors -o /dev/null https://protal.hsulab.net/.well-known/openid-configuration
+fi
 previous="$root/state/$repo.json"
 [[ ! -f $previous ]] || cp "$previous" "$root/state/$repo.previous.json"
 jq -n --arg version "$version" --arg image "$image" --arg dashboard "$dashboard" --arg actor "$actor" '{version:$version,image:$image,dashboard:$dashboard,actor:$actor}' > "$previous"
