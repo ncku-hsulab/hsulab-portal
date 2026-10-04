@@ -89,7 +89,7 @@ A restart does not apply migrations or select a new image. Releases preload thei
 
 Completed backups are stored under `/volume1/hsulab-backups/hsulab-production-DO-NOT-DELETE/{hourly,daily}`, restricted to root and retained for at least 30 days. Cleanup is confined to completed old archives in these directories.
 
-Exports are encrypted with AES-256-GCM CMS using an RSA recovery public key. The forced NAS receiver validates bounded transfer length and SHA-256 before acknowledgement. The recovery private key stays outside the primary host and backup NAS; maintain an independent offline copy. Operator copies belong in private credential storage, not Git.
+Exports are encrypted with AES-256-GCM CMS using an RSA recovery public key. The forced NAS receiver validates bounded transfer length and SHA-256 before acknowledgement. The operator recovery private key is stored on NAS in `/volume1/hsulab-backups/hsulab-production-recovery-keys-DO-NOT-DELETE/backup-decrypt.key`, with root ownership, directory mode 700 and file mode 600. This directory is outside archive retention cleanup and is not included in application backups. Maintain an independent offline copy; key material must never enter Git. See [recovery key handover](RECOVERY-KEYS.md).
 
 Root-only `/opt/hsulab/secrets/runtime-secrets.json` must match live runtime Secrets and is included in daily recovery archives. Update the persisted manifest and live Secret together before restarting an application.
 
@@ -103,7 +103,7 @@ These are recoverable periodic copies, not a hot standby, synchronous replicatio
 
 ## Restore
 
-Retrieve a selected completed archive through the approved backup-management path into a private recovery directory. Validate transfer checksums before decrypting.
+Retrieve a selected completed archive through the approved backup-management path into a private recovery directory. Validate transfer checksums before decrypting. Use OpenSSL 3 or later: Synology's built-in OpenSSL 1.1 cannot decrypt these CMS authenticated-enveloped AES-GCM archives.
 
 ```sh
 umask 077

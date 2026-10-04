@@ -8,6 +8,7 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 - [x] Use GitHub hosted Actions, frozen Bun installs, cached builds and immutable release images.
 - [x] Route both application domains through the Kubernetes Tunnel and Traefik sidecars.
 - [x] Transfer hourly database and daily complete encrypted backups to NAS.
+- [x] Store the operator recovery key and English handover instructions on NAS with root-only access, outside archive retention cleanup.
 - [x] Restore the migration databases and private object storage; verify database counts and the initial decrypted backup checksums.
 - [x] Configure production GitHub and Discord OAuth clients and exact callbacks.
 - [ ] Have each account owner verify their Portal email and complete optional provider linking; inspect real provider callback results.
