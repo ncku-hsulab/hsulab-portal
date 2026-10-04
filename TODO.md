@@ -46,6 +46,10 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 
 ## UI acceptance
 
+- [x] Fix menu clipping and timing in desktop/mobile browser viewports, preserving the shared desktop transition and homepage scrollbar space.
+- [x] Unify public footers and publish the contact email address.
+- [x] Provide SVG/PNG marks, lockups and small icons for light/dark/lime backgrounds, light/dark MP4 animation and six downloadable animation stages.
+- [x] Preserve the paused dark animation when switching backgrounds; verify production downloads against the release files.
 - [ ] Verify search keyboard positioning and caret behavior on a physical iPhone.
-- [ ] Accept mobile/desktop menu overflow and navigation from deep scroll positions.
+- [ ] Accept menu navigation, viewport changes and deep-scroll transitions on physical devices.
 - [ ] Keep production screens free of sample data and implementation placeholders.
