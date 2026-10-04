@@ -4,9 +4,10 @@ umask 077
 mode=${1:-hourly}
 [[ $mode == hourly || $mode == daily ]] || exit 2
 root=/opt/hsulab
+[[ $(findmnt -n -o LABEL /srv/hsulab-data) == HSULAB_DATA_KEEP ]] || exit 1
 exec 8>"$root/backup.lock"
 flock -w 600 8
-stage=$(mktemp -d "$root/backups/.partial.XXXXXX")
+stage=$(mktemp -d /srv/hsulab-data/backup-export/.partial.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 k=(kubectl -n hsulab-production)
