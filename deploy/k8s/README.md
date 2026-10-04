@@ -55,7 +55,7 @@ NAS marker `/volume1/hsulab-services/state/deployment-target` 為 `k8s`。NAS re
 5. Prisma Job 只取得該專案 DATABASE_URL，失敗不自動重跑或還原 DB。維護保留，先看私有 migration log。
 6. 更新 app/dashboard/expiry image、等待 readiness，恢復該站入口，保存 current/previous state。未更新另一個站的路由或資料。
 
-失敗時只重跑確認可重試的 deploy job。已失敗的 migration Job 要人工審查，不自動刪除。schema rollback 不是換回舊 image；需依 compatibility、最新資料與備份決定恢復步驟。
+備份沒有取得 NAS 回覆時，因 schema／image 尚未修改，恢復原版本並拒絕發佈；不讓 NAS 備份故障持續阻擋既有服務。migration 開始後的失敗維持維護，不能自動回切 schema。只重跑確認可重試的 deploy job；已失敗的 migration Job 要人工審查，不自動刪除。schema rollback 不是換回舊 image，需依 compatibility、最新資料與備份決定恢復步驟。
 
 ## 備份與復原
 

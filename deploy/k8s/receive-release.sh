@@ -36,7 +36,15 @@ if [[ $project == web && -n $("${k[@]}" get pods -l app=booking-expiry -o name) 
  "${k[@]}" wait --for=delete pod -l app=booking-expiry --timeout=90s
 fi
 # Freeze this project's writers before its recovery point and schema migration.
-"$root/bin/backup.sh" daily
+if ! "$root/bin/backup.sh" daily; then
+ # No migration or image change has begun: safely resume the unchanged release.
+ "${k[@]}" scale deployment "$project" --replicas=1
+ if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=1; fi
+ "${k[@]}" rollout status "deployment/$project" --timeout=180s
+ "$root/bin/tunnel-route.sh" "$project" k8s
+ echo 'Backup was not acknowledged; previous release resumed without migration.' >&2
+ exit 1
+fi
 job="migrate-$project-${image##*:}"
 job=${job:0:50}
 jq -n --arg job "$job" --arg project "$project" --arg image "$image" --arg migrate "$migrate" --arg secret "$secret" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$job,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:300,ttlSecondsAfterFinished:86400,template:{metadata:{labels:{app:($project+"-migration")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:[{name:"migration",image:$image,imagePullPolicy:"IfNotPresent",command:["bun","run",$migrate],env:[{name:"DATABASE_URL",valueFrom:{secretKeyRef:{name:$secret,key:"DATABASE_URL"}}}],resources:{requests:{cpu:"100m",memory:"128Mi"},limits:{cpu:"2",memory:"1Gi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}]}}}}' > "$root/state/$job.json"
