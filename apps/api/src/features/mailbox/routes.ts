@@ -171,7 +171,8 @@ export function registerMailRoutes(context: RouteContext) {
       body,
     );
     try {
-      const response = await fetch(config.MAILBOX_WORKER_ORIGIN + path, {
+      const channel = config.MAILBOX_WORKER_CHANNEL === "development" ? "/development" : "";
+      const response = await fetch(config.MAILBOX_WORKER_ORIGIN + channel + path, {
         method: c.req.method,
         ...(body.length ? { body } : {}),
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -181,6 +182,9 @@ export function registerMailRoutes(context: RouteContext) {
       const headers = new Headers(response.headers);
       headers.set("Cache-Control", "private, no-store");
       headers.delete("Set-Cookie");
+      // Node fetch decodes upstream compression before exposing response.body.
+      headers.delete("Content-Encoding");
+      headers.delete("Content-Length");
       return new Response(response.body, { status: response.status, headers });
     } catch {
       return c.json({ error: "mail_unavailable" }, 503);

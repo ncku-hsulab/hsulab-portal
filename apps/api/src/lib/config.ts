@@ -16,6 +16,7 @@ const envSchema = z.object({
     .positive()
     .default(10 * 1024 ** 3),
   MAILBOX_WORKER_ORIGIN: z.url().optional(),
+  MAILBOX_WORKER_CHANNEL: z.enum(["production", "development"]).default("production"),
   MAILBOX_SIGNING_JWK: z.string().optional(),
   MAILBOX_VERIFY_JWK: z.string().optional(),
   MAILBOX_STORAGE_TOKEN: z
@@ -83,8 +84,16 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("Configure all mailbox settings");
   if (config.MAILBOX_WORKER_ORIGIN) {
     const url = new URL(config.MAILBOX_WORKER_ORIGIN);
-    if (url.protocol !== "https:" || url.origin !== config.MAILBOX_WORKER_ORIGIN)
-      throw new Error("Mailbox Worker requires an HTTPS origin");
+    const localPortal = ["localhost", "127.0.0.1"].includes(new URL(config.PUBLIC_ORIGIN).hostname);
+    const localWorker =
+      url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    if (
+      (url.protocol !== "https:" && !(localPortal && localWorker)) ||
+      url.origin !== config.MAILBOX_WORKER_ORIGIN
+    )
+      throw new Error("Mailbox Worker requires HTTPS except between local loopback origins");
+    if (config.MAILBOX_WORKER_CHANNEL === "development" && !localPortal)
+      throw new Error("Development mailbox requires a local Portal origin");
   }
   const s3 = [config.S3_BUCKET, config.S3_ACCESS_KEY_ID, config.S3_SECRET_ACCESS_KEY];
   if (s3.some(Boolean) && !s3.every(Boolean))

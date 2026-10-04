@@ -7,8 +7,44 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "vars": { "STORAGE_ORIGIN": "https://protal.hsulab.net" },
-  "secrets": { "required": ["STORAGE_TOKEN", "ASSERTION_PUBLIC_JWK", "GMAIL_BACKUP_ADDRESS"] },
+  "vars": { "STORAGE_ORIGIN": "https://protal.hsulab.net", "DEVELOPMENT_STORAGE_ORIGIN": "" },
+  "secrets": {
+    "required": [
+      "STORAGE_TOKEN",
+      "ASSERTION_PUBLIC_JWK",
+      "GMAIL_BACKUP_ADDRESS",
+      "DEVELOPMENT_STORAGE_TOKEN",
+      "DEVELOPMENT_ASSERTION_PUBLIC_JWK",
+    ],
+  },
+  "env": {
+    "local": {
+      "name": "hsulab-inbound-mail-local",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "STORAGE_ORIGIN": "http://127.0.0.1:9",
+        "DEVELOPMENT_STORAGE_ORIGIN": "http://127.0.0.1:3001",
+      },
+      "secrets": {
+        "required": [
+          "STORAGE_TOKEN",
+          "ASSERTION_PUBLIC_JWK",
+          "GMAIL_BACKUP_ADDRESS",
+          "DEVELOPMENT_STORAGE_TOKEN",
+          "DEVELOPMENT_ASSERTION_PUBLIC_JWK",
+        ],
+      },
+      "triggers": { "crons": [] },
+      "ratelimits": [
+        {
+          "name": "READ_LIMIT",
+          "namespace_id": "75395103",
+          "simple": { "limit": 120, "period": 60 },
+        },
+      ],
+    },
+  },
   "triggers": { "crons": ["17 * * * *"] },
   "ratelimits": [
     { "name": "READ_LIMIT", "namespace_id": "75395102", "simple": { "limit": 120, "period": 60 } },

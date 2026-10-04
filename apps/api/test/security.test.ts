@@ -81,3 +81,39 @@ test("active admin cannot be removed without another active admin", () => {
   assert.equal(removesActiveAdmin("PENDING", ["admin"], "DISABLED", undefined), false);
   assert.equal(removesActiveAdmin("ACTIVE", ["member"], "DISABLED", undefined), false);
 });
+
+test("mailbox development channel is confined to a local Portal and loopback HTTP", () => {
+  const base = {
+    DATABASE_URL: "postgresql://localhost:5432/portal_test",
+    PUBLIC_ORIGIN: "http://localhost:5174",
+    OTP_SECRET: "01234567890123456789012345678901",
+    MAILBOX_WORKER_ORIGIN: "http://127.0.0.1:8788",
+    MAILBOX_WORKER_CHANNEL: "development",
+    MAILBOX_SIGNING_JWK: "synthetic-private-key",
+    MAILBOX_VERIFY_JWK: "synthetic-public-key",
+    MAILBOX_STORAGE_TOKEN: "1".repeat(64),
+    S3_MAIL_BUCKET: "mail-local-test",
+  };
+  assert.equal(readConfig(base).MAILBOX_WORKER_CHANNEL, "development");
+  assert.equal(
+    readConfig({ ...base, MAILBOX_WORKER_ORIGIN: "https://worker.example" }).MAILBOX_WORKER_CHANNEL,
+    "development",
+  );
+  assert.throws(
+    () => readConfig({ ...base, MAILBOX_WORKER_ORIGIN: "http://remote.example" }),
+    /requires HTTPS/,
+  );
+  assert.throws(
+    () => readConfig({ ...base, PUBLIC_ORIGIN: "https://protal.hsulab.net" }),
+    /requires HTTPS/,
+  );
+  assert.throws(
+    () =>
+      readConfig({
+        ...base,
+        PUBLIC_ORIGIN: "https://protal.hsulab.net",
+        MAILBOX_WORKER_ORIGIN: "https://worker.example",
+      }),
+    /local Portal/,
+  );
+});

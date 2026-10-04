@@ -106,6 +106,38 @@ Store `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID` and `DISCO
 
 Development email goes to Mailpit. Worker development uses separate dummy credentials and simulated delivery. Production Free delivery requires verified Cloudflare destinations; see [deployment](../DEPLOYMENT.md).
 
+### Mailbox development
+
+After the local database and private S3 are running, configure a mailbox for an existing active, verified development account:
+
+```sh
+cd portal
+mise exec -- bun run inbox:setup OWNER_USERNAME
+```
+
+Setup creates a dedicated private `hsulab-protal-mail-local-do-not-delete` bucket, independent signing keys and a storage token. It saves a protected environment backup, updates the ignored `.env.local`, and writes ignored Worker secrets to `apps/inbound-mail/.dev.vars.local`. It preserves existing users and roles and does not import production messages. The account owns only its explicitly created `USERNAME.dev@hsulab.net` local mailbox; this address is not a Cloudflare routing rule.
+
+In a separate terminal, run the same inbound Worker implementation locally:
+
+```sh
+cd portal
+mise exec -- bun run inbox:dev
+```
+
+Restart `dev:api` after setup. The local API selects `MAILBOX_WORKER_CHANNEL=development` and uses `http://127.0.0.1:8788/development/mail/...`. Production requests use `/mail/...`; email delivery and scheduled cleanup always use production storage. Keep this Worker process running alongside the website, identity API and dashboard.
+
+To reuse the deployed `hsulab-inbound-mail` Worker later, its reviewed update needs `DEVELOPMENT_STORAGE_ORIGIN`, `DEVELOPMENT_STORAGE_TOKEN` and `DEVELOPMENT_ASSERTION_PUBLIC_JWK`. The development origin must be a separate HTTPS origin exposing only the authenticated internal mailbox API. Use a protected Tunnel to the development API and its independent keys; then change the local `MAILBOX_WORKER_ORIGIN` to the existing Worker's HTTPS origin and restart the API. Until that update is explicitly deployed, keep the local Worker endpoint. Do not change production storage, catch-all rules or Gmail forwarding to enable development.
+
+## Troubleshooting application and mailbox access
+
+A successful page response or `/health` check confirms that the process is reachable. It does not verify the signed-in account's application access or mailbox configuration.
+
+An empty application directory can be valid. Check the published application's `enabled`, `listed` and `directoryRoles` settings, then compare them with the account's central roles. Website SSO separately checks the application's access roles. Portal `admin` does not imply `website:admin`; assign the intended website role explicitly through account administration. Role changes require a new sign-in. Website workspace access also requires an approved member association using the verified OIDC issuer and subject.
+
+`503 mail_unavailable` indicates that the mailbox service is unconfigured or its downstream service is unavailable. Configure `MAILBOX_WORKER_ORIGIN`, `MAILBOX_SIGNING_JWK`, `MAILBOX_VERIFY_JWK`, `MAILBOX_STORAGE_TOKEN` and `S3_MAIL_BUCKET` together, alongside private S3 credentials. Restart the API after editing its environment. Mailboxes and owner/read/manage grants must also be assigned explicitly; an empty mailbox list is different from a failed request.
+
+The shared Worker's development channel validates an independent assertion key and storage token. Its storage API validates the development account and live session in its own database. Missing or overlapping keys, tokens or origins reject development requests; there is no production fallback. Keep development keys, storage and mailbox grants independent, and never expose the complete local management API through a development Tunnel.
+
 ## Updates, checks and shutdown
 
 Install only when dependencies change, generate the Prisma client when needed, and apply committed migrations before starting an updated API. Use `bun run openapi` for API contract changes; do not edit generated contracts.

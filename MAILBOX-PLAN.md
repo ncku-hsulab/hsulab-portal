@@ -9,6 +9,12 @@ Portal /mailbox -> same-origin session BFF -> Worker API -> the same storage API
 
 The configured Gmail forwarding copy is retained.
 
+## Development channel
+
+The same inbound Worker implementation supports `/development/mail/...` with independent development signing keys, storage token and storage origin. The local Portal API selects this channel with `MAILBOX_WORKER_CHANNEL=development`. The Worker verifies the canonical `/mail/...` path with the selected key; each storage API revalidates the assertion and its own live session and ACLs. Credentials cannot cross channels. Missing development configuration or overlapping credentials/storage origins reject requests without falling back to production.
+
+Cloud development requires a separate protected HTTPS storage origin exposing only the authenticated internal mailbox API. The existing production Worker's update remains unpublished until explicitly approved. Local development currently runs the same implementation with Wrangler on loopback, alongside its own PostgreSQL and private S3. Email delivery and scheduled cleanup continue to use production storage only. See [local development](docs/LOCAL-DEVELOPMENT.md).
+
 ## Authentication and authorization
 
 The BFF validates the current session and signs a 60-second ES256 request containing actor/session UUIDs, method, full path/query, body SHA-256, issuer and audience. The private signing key remains on the backend.

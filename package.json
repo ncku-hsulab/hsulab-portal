@@ -27,7 +27,9 @@
     "mailbox:configure": "node apps/api/src/scripts/mailbox.ts",
     "inbox:types": "wrangler types apps/inbound-mail/worker-configuration.d.ts --config apps/inbound-mail/wrangler.jsonc",
     "inbox:check": "bun run inbox:types && oxfmt --check apps/inbound-mail/worker.ts apps/inbound-mail/worker.test.mjs packages/mail-auth.ts && oxlint apps/inbound-mail/worker.ts packages/mail-auth.ts && tsc -p apps/inbound-mail/tsconfig.json && node apps/inbound-mail/worker.test.mjs && wrangler deploy --config apps/inbound-mail/wrangler.jsonc --dry-run --outdir dist/inbound",
-    "inbox:deploy": "wrangler deploy --config apps/inbound-mail/wrangler.jsonc"
+    "inbox:deploy": "wrangler deploy --config apps/inbound-mail/wrangler.jsonc",
+    "inbox:dev": "wrangler dev --config apps/inbound-mail/wrangler.jsonc --env local --local --ip 127.0.0.1 --port 8788",
+    "inbox:setup": "node --env-file=.env.local apps/api/src/scripts/local-mailbox.ts"
   },
   "dependencies": {
     "@authenio/samlify-validate-with-xmllint": "1.0.2",
