@@ -51,12 +51,28 @@ test("the authorization URL carries state, PKCE S256 and the exact redirect URI"
 test("a callback exchanges the code with the verifier and returns the stable ID", async () => {
   const { calls, fetcher } = fakeGitHub({ id: 42, login: "octo" });
   const github = configuredProviders(config, fetcher).get("github")!;
-  const callback = new URL("http://localhost:5174/cb?code=abc&state=state-1");
+  const callback = new URL(
+    "http://localhost:5174/cb?code=abc&state=state-1&iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth",
+  );
   const profile = await github.profileFromCallback(callback, "state-1", "the-verifier");
   assert.deepEqual(profile, { id: "42", username: "octo" });
   const token = calls.find((call) => call.url.endsWith("/access_token"));
   assert.match(token?.body ?? "", /code_verifier=the-verifier/);
   assert.match(token?.body ?? "", /code=abc/);
+});
+
+test("an unexpected GitHub issuer is rejected before exchanging the code", async () => {
+  const { calls, fetcher } = fakeGitHub({ id: 42, login: "octo" });
+  const github = configuredProviders(config, fetcher).get("github")!;
+  await assert.rejects(
+    github.profileFromCallback(
+      new URL("http://localhost:5174/cb?code=abc&state=state-1&iss=https%3A%2F%2Fexample.com"),
+      "state-1",
+      "the-verifier",
+    ),
+    ProviderError,
+  );
+  assert.equal(calls.length, 0);
 });
 
 test("a state mismatch or an unexpected profile is a provider error", async () => {
