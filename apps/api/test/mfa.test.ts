@@ -23,7 +23,9 @@ test("seeds round-trip through AES-GCM and tampering is detected", () => {
   assert.notEqual(sealed.includes("JBSWY3DPEHPK3PXP"), true);
   assert.equal(decryptSecret(key, sealed), "JBSWY3DPEHPK3PXP");
   const [version, iv, tag, body] = sealed.split(".");
-  const flipped = `${version}.${iv}.${tag}.${body!.slice(0, -2)}AA`;
+  const ciphertext = Buffer.from(body!, "base64url");
+  ciphertext[0] = ciphertext[0]! ^ 1;
+  const flipped = `${version}.${iv}.${tag}.${ciphertext.toString("base64url")}`;
   assert.throws(() => decryptSecret(key, flipped));
   assert.throws(() => decryptSecret(randomBytes(32), sealed));
   assert.throws(() => mfaKey(Buffer.alloc(16).toString("base64")));
