@@ -27,6 +27,7 @@ import { RoutePlannerPage } from "@/features/route-planner/pages/route-planner-p
 import { UsersPage } from "@/features/users/pages/users-page";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
+import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
 import { SsoContinue } from "./components/sso-continue";
@@ -120,6 +121,13 @@ const pageMotion = {
       : { opacity: 0, x: -28 * direction, transition: { duration: 0.14 } },
 };
 
+// Transforms change the containing block of the desktop mailbox's fixed panes.
+const mailboxMotion = {
+  enter: { opacity: 0 },
+  center: { opacity: 1 },
+  exit: { opacity: 0, transition: { duration: 0.08 } },
+};
+
 function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -186,7 +194,7 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
         <motion.div
           key={route}
           custom={direction}
-          variants={reduced ? undefined : pageMotion}
+          variants={reduced ? undefined : route === "/mailbox" ? mailboxMotion : pageMotion}
           initial="enter"
           animate="center"
           exit="exit"
@@ -224,6 +232,15 @@ function CenteredScreen({ children }: { children: ReactNode }) {
 export function App() {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [revision, setRevision] = useState(0);
+  function endSession() {
+    queryClient.clear();
+    setSession({ status: "guest" });
+  }
+  useEffect(() => {
+    const expired = () => setSession({ status: "guest" });
+    window.addEventListener(SESSION_EXPIRED, expired);
+    return () => window.removeEventListener(SESSION_EXPIRED, expired);
+  }, []);
   useEffect(() => {
     if (session.status !== "ready") document.title = "單一入口 · HsuLab";
   }, [session.status]);
@@ -232,14 +249,14 @@ export function App() {
     getMe(controller.signal)
       .then((me) => {
         if (controller.signal.aborted) return;
-        // Signed in through GitHub / Discord for a waiting app: continue straight to it.
-        const next = oauthResult?.kind === "signed-in" ? continuation() : null;
+        // An existing central session also resumes an app's trusted sign-in transaction.
+        const next = continuation();
         if (next) return window.location.assign(next);
         setSession({ status: "ready", me });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 401) setSession({ status: "guest" });
+        if (error instanceof ApiError && error.status === 401) endSession();
         else
           setSession({
             status: "error",
@@ -291,11 +308,14 @@ export function App() {
           // Signed in on behalf of an app: go straight back to its (validated) sign-in step.
           const next = continuation();
           if (next) window.location.assign(next);
-          else setSession({ status: "ready", me });
+          else {
+            queryClient.clear();
+            setSession({ status: "ready", me });
+          }
         }}
       />
     );
-  else screen = <Dashboard me={session.me} onLogout={() => setSession({ status: "guest" })} />;
+  else screen = <Dashboard me={session.me} onLogout={endSession} />;
 
   return (
     <TooltipProvider delayDuration={200}>

@@ -12,7 +12,7 @@ export function AuditPage() {
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors.at(-1);
   const load = useCallback((signal: AbortSignal) => getAudit(cursor, signal), [cursor]);
-  const [resource, reload] = useResource(load);
+  const [resource, reload] = useResource(load, ["admin", "audit", cursor ?? null]);
   const refresh = () => {
     if (cursors.length > 1) setCursors([undefined]);
     reload();

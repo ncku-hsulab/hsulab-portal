@@ -21,7 +21,7 @@ async function load(signal: AbortSignal): Promise<components["schemas"]["Service
   };
 }
 export function StatusPage() {
-  const [resource, reload] = useResource(load);
+  const [resource, reload] = useResource(load, ["admin", "status"]);
   return (
     <>
       <PageHeader title="服務狀態" actions={<RefreshButton onClick={reload} />} />

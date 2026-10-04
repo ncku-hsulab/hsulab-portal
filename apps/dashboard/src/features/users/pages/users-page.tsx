@@ -36,6 +36,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
       }),
       [appliedQuery],
     ),
+    ["admin", "users", appliedQuery],
   );
   const [extra, setExtra] = useState<{
     query: string;

@@ -51,8 +51,8 @@ export function parseMessage(value: unknown): MailMessage {
 }
 export const getMailboxes = async (signal?: AbortSignal) =>
   array(await request("/mail/mailboxes", { signal }), parseMailbox);
-export const getMessage = async (id: string) =>
-  parseMessage(await request(`/mail/messages/${encodeURIComponent(id)}`));
+export const getMessage = async (id: string, signal?: AbortSignal) =>
+  parseMessage(await request(`/mail/messages/${encodeURIComponent(id)}`, { signal }));
 export async function getMessages(
   filter: MailboxFilter,
   before?: string,

@@ -24,7 +24,7 @@ function tone(status: SyncJob["status"]): Tone {
 
 /** Local sync jobs; this page never calls providers itself. */
 export function SyncPage() {
-  const [resource, reload] = useResource(getSyncJobs);
+  const [resource, reload] = useResource(getSyncJobs, ["admin", "sync"]);
   return (
     <>
       <PageHeader title="同步中心" actions={<RefreshButton onClick={reload} />} />

@@ -14,7 +14,7 @@ const all = "全部";
 
 /** The signed-in person's apps, grouped by category, with search. */
 export function AppsPage() {
-  const [resource, reload] = useResource(getApps);
+  const [resource, reload] = useResource(getApps, ["apps"]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(all);
   const [savingId, setSavingId] = useState<string | null>(null);

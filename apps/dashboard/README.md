@@ -6,7 +6,7 @@ Private React, TypeScript, Tailwind, and Vite SPA. It only calls the portal API 
 
 Dependencies are declared in this directory and locked in the workspace root `bun.lock`. From this directory run `bun run dev --port 5174`, `bun run build`, `bun run lint`, `bun run format:check`, `bun run typecheck` and `bun run test`.
 
-`.env.development` holds the local, non-secret issuer origins (`VITE_OIDC_ISSUER_ORIGIN`, `VITE_SAML_ISSUER_ORIGIN`) that a sign-in may continue to; Vite only reads it for the dev server. Production builds must set the real origins. After a sign-in started by an app, a successful login returns straight to that app's validated sign-in step; opening the portal while already signed in shows a "Continue to application" card instead.
+`.env.development` holds the local, non-secret issuer origins (`VITE_OIDC_ISSUER_ORIGIN`, `VITE_SAML_ISSUER_ORIGIN`) that a sign-in may continue to; Vite only reads it for the dev server. Production builds must set the real origins. A sign-in started by an app returns straight to that app's validated sign-in step, including when the browser already has a valid central session.
 
 ## Structure
 
@@ -70,4 +70,6 @@ The edit form sets or clears a maintenance notice with a required reason (up to 
 
 Server-side session, role, CSRF/origin, and resource authorization remain the API's responsibility. The frontend role check only controls navigation visibility.
 
-After login, the dashboard shows a “Continue SSO” link only for a validated OIDC interaction (`VITE_OIDC_ISSUER_ORIGIN`), signed SAML request (`VITE_SAML_ISSUER_ORIGIN`), or same-origin gateway authorization continuation. It never redirects automatically or accepts arbitrary destinations. Set the issuer origins to the actual trusted origins for deployment.
+After confirming the central session, the dashboard automatically resumes only a validated OIDC interaction (`VITE_OIDC_ISSUER_ORIGIN`), signed SAML request (`VITE_SAML_ISSUER_ORIGIN`), or same-origin gateway authorization continuation. Arbitrary destinations are rejected. Set the issuer origins to the actual trusted origins for deployment.
+
+Lists use TanStack Query with a 30-second freshness window and five-minute retention for inactive queries. Revisits reuse cached data, stale lists refresh in the background, and refresh failures retain the last successful result with a notice. Successful writes invalidate queries; sign-out and session expiry clear private data. This cache stays in browser memory and is not persisted to local storage. Mailbox, filter, pagination, user and message identifiers are part of their respective query keys.

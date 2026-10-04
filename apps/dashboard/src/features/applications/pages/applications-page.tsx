@@ -60,7 +60,7 @@ const typeShort: Record<AdminApp["type"], string> = {
  * can be edited, enabled or disabled. New apps start as disabled drafts.
  */
 export function ApplicationsPage() {
-  const [resource, reload] = useResource(getAdminApps);
+  const [resource, reload] = useResource(getAdminApps, ["admin", "apps"]);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<Feedback | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);

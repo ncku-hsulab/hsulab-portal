@@ -18,12 +18,19 @@ const env = {
 const originalFetch = globalThis.fetch;
 let calls = 0;
 let storeFails = false;
+let storeRedirects = false;
 try {
   globalThis.fetch = async (url, options) => {
     calls++;
     assert.ok(String(url).startsWith(env.STORAGE_ORIGIN + "/api/v1/internal/mail/"));
     assert.equal(options.headers.Authorization, "Bearer " + env.STORAGE_TOKEN);
+    assert.equal(options.redirect, "manual");
     if (storeFails) throw new Error("Synthetic NAS outage");
+    if (storeRedirects)
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "https://untrusted.example/mail" },
+      });
     return Response.json({ ok: true });
   };
   assert.equal(
@@ -52,6 +59,21 @@ try {
     ).status,
     200,
   );
+  storeRedirects = true;
+  const beforeRedirect = calls;
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request("https://worker.example/mail/mailboxes", {
+          headers: { Authorization: "Bearer " + token },
+        }),
+        env,
+      )
+    ).status,
+    503,
+  );
+  assert.equal(calls, beforeRedirect + 1, "Storage redirects must not forward credentials.");
+  storeRedirects = false;
   assert.equal(
     (
       await worker.fetch(

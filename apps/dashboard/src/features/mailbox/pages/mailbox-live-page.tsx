@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { useResource } from "@/hooks/use-resource";
+import { queryClient } from "@/lib/query-client";
 import { getMailboxes, getMessages, getMessage, changeMail } from "../client";
 import type { Mailbox, MailMessage, MailboxFilter } from "../model";
 import { MailboxPage } from "./mailbox-page";
@@ -17,28 +18,38 @@ export function MailboxLivePage() {
   const [cursor, setCursor] = useState<string>();
   const load = useCallback(
     async (signal: AbortSignal) => {
-      const [mailboxes, page] = await Promise.all([
-        getMailboxes(signal),
-        getMessages(filter, cursor, signal),
-      ]);
-      return { mailboxes, page, key: JSON.stringify([filter, cursor]) };
+      return getMessages(filter, cursor, signal);
     },
     [filter, cursor],
   );
-  const [resource, reload] = useResource(load);
-  const value =
-    resource.status === "ready" && resource.value.key === JSON.stringify([filter, cursor])
-      ? resource.value
-      : null;
+  const [resource, reload] = useResource(load, ["mailbox", "messages", filter, cursor ?? null]);
+  const [boxes, reloadBoxes] = useResource(getMailboxes, ["mailbox", "mailboxes"]);
+  const page = resource.status === "ready" ? resource.value : null;
+  const mailboxes = boxes.status === "ready" ? boxes.value : noMailboxes;
+  function refresh() {
+    reloadBoxes();
+    if (cursor) setCursor(undefined);
+    else reload();
+  }
   return (
     <MailboxPage
-      mailboxes={value?.mailboxes ?? noMailboxes}
-      initialMessages={value?.page.items ?? noMessages}
-      checkedAt={value?.page.checkedAt ?? new Date().toISOString()}
-      scenario={resource.status === "error" ? "error" : !value ? "loading" : "ready"}
-      onRetry={reload}
+      mailboxes={mailboxes}
+      initialMessages={page?.items ?? noMessages}
+      checkedAt={page?.checkedAt ?? new Date().toISOString()}
+      scenario={
+        resource.status === "error" || boxes.status === "error"
+          ? "error"
+          : !page || boxes.status !== "ready"
+            ? "loading"
+            : "ready"
+      }
+      onRetry={refresh}
       remote={{
-        open: getMessage,
+        open: (id) =>
+          queryClient.fetchQuery({
+            queryKey: ["mailbox", "message", id],
+            queryFn: ({ signal }) => getMessage(id, signal),
+          }),
         act: changeMail,
         filter: (next) => {
           setCursor(undefined);
@@ -47,14 +58,11 @@ export function MailboxLivePage() {
           );
         },
         unread: (id) =>
-          value?.mailboxes
+          mailboxes
             .filter((box) => (id === "all" ? box.kind !== "quarantine" : box.id === id))
             .reduce((sum, box) => sum + box.unread, 0) ?? 0,
-        next: value?.page.nextCursor ? () => setCursor(value.page.nextCursor!) : undefined,
-        refresh: () => {
-          setCursor(undefined);
-          reload();
-        },
+        next: page?.nextCursor ? () => setCursor(page.nextCursor!) : undefined,
+        refresh,
       }}
     />
   );

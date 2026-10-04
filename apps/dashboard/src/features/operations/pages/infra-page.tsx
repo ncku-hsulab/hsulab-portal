@@ -16,7 +16,7 @@ async function load(signal: AbortSignal): Promise<components["schemas"]["Infrast
   };
 }
 export function InfraPage() {
-  const [resource, reload] = useResource(load);
+  const [resource, reload] = useResource(load, ["admin", "infra"]);
   return (
     <>
       <PageHeader title="基礎設施" actions={<RefreshButton onClick={reload} />} />

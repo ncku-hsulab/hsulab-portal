@@ -58,7 +58,7 @@ function PasskeyHelp({ passkey }: { passkey: Passkey }) {
 
 /** Register and revoke Passkeys. */
 export function PasskeysPage() {
-  const [passkeys, reload] = useResource(getPasskeys);
+  const [passkeys, reload] = useResource(getPasskeys, ["account", "passkeys"]);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null);

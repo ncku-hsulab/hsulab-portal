@@ -18,10 +18,10 @@ const summarize = <T,>(resource: Loaded<T>, describe: (value: T) => string) =>
 
 /** Sign-in methods and devices, one row each; every row opens its own page. */
 export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void }) {
-  const [passkeys] = useResource(getPasskeys);
-  const [mfa] = useResource(getMfaStatus);
-  const [identities] = useResource(getIdentities);
-  const [sessions] = useResource(getSessions);
+  const [passkeys] = useResource(getPasskeys, ["account", "passkeys"]);
+  const [mfa] = useResource(getMfaStatus, ["account", "mfa"]);
+  const [identities] = useResource(getIdentities, ["account", "identities"]);
+  const [sessions] = useResource(getSessions, ["account", "sessions"]);
   const open = (href: string) => goTo(href as RoutePath);
 
   return (

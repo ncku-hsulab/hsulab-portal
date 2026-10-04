@@ -54,7 +54,7 @@ async function loadPlanner(signal: AbortSignal) {
 /** Local reverse-proxy route drafts: preview a semantic diff, then save. Nothing is published. */
 export function RoutePlannerPage() {
   const reduced = useReducedMotion();
-  const [resource, reload] = useResource(loadPlanner);
+  const [resource, reload] = useResource(loadPlanner, ["admin", "route-planner"]);
   const [selected, setSelected] = useState<RouteDraft | null>(null);
   const [form, setForm] = useState<RouteDraftInput>(emptyForm);
   const [preview, setPreview] = useState<RoutePreview | null>(null);

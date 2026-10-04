@@ -1,4 +1,5 @@
 import { UserFacingError } from "@/lib/errors";
+import { queryClient } from "@/lib/query-client";
 import {
   parseApps,
   parseDirectoryApps,
@@ -147,6 +148,9 @@ export async function request(path: string, options: RequestInit = {}): Promise<
     );
   }
 
+  if ((options.method ?? "GET").toUpperCase() !== "GET") {
+    void queryClient.invalidateQueries();
+  }
   if (response.status === 204) return undefined;
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new ApiError(response.status, "API 未回傳 JSON。請確認 /api/v1 代理設定。");

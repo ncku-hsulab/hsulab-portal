@@ -24,7 +24,7 @@ type Pending = { kind: "one"; session: AccountSession } | { kind: "all" } | null
 
 /** Every active sign-in with its device, newest first; each can be ended. */
 export function SessionsPage({ onLogout }: { onLogout: () => void }) {
-  const [sessions, reload] = useResource(getSessions);
+  const [sessions, reload] = useResource(getSessions, ["account", "sessions"]);
   const [pending, setPending] = useState<Pending>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");

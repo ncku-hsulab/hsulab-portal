@@ -7,9 +7,34 @@
     <link rel="icon" type="image/svg+xml" href="/hsulab-mark-light.svg" />
     <meta name="robots" content="noindex, nofollow" />
     <title>單一入口 · HsuLab</title>
+    <style>
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 1rem;
+        background: #f6f5f0;
+        color: #676c62;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      #boot-screen img {
+        width: 44px;
+        height: 44px;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot-screen" role="status">
+        <img src="/hsulab-mark-light.svg" alt="" />
+        <span>正在載入單一入口…</span>
+        <noscript>請啟用 JavaScript 以使用單一入口。</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

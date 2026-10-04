@@ -1,6 +1,6 @@
 import { verifyMailRequest } from "../../packages/mail-auth.ts";
 
-export const maxMailBytes = 25 * 1024 * 1024;
+const maxMailBytes = 25 * 1024 * 1024;
 const reply = (error: string, status: number) =>
   Response.json(
     { error },
@@ -11,12 +11,17 @@ const reply = (error: string, status: number) =>
   );
 
 async function storage(env: Env, path: string, options: RequestInit) {
-  return fetch(`${env.STORAGE_ORIGIN}/api/v1/internal${path}`, {
+  const response = await fetch(`${env.STORAGE_ORIGIN}/api/v1/internal${path}`, {
     ...options,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(45_000),
     headers: { ...options.headers, Authorization: `Bearer ${env.STORAGE_TOKEN}` },
   });
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel();
+    throw new Error("mail_storage_redirect");
+  }
+  return response;
 }
 
 export default {

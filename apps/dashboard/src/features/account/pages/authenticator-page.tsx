@@ -60,7 +60,7 @@ function StepHeading({
  */
 export function AuthenticatorPage() {
   const reduced = useReducedMotion();
-  const [status, reload] = useResource(getMfaStatus);
+  const [status, reload] = useResource(getMfaStatus, ["account", "mfa"]);
   const [step, setStep] = useState<Step>({ name: "status" });
   const [direction, setDirection] = useState(1);
   const [qr, setQr] = useState("");

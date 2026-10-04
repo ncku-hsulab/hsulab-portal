@@ -25,7 +25,7 @@ export function UserSecurityPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- revision only forces a reload
     [user.id, revision],
   );
-  const [security] = useResource(load);
+  const [security] = useResource(load, ["admin", "user-security", user.id, revision]);
   if (security.status !== "ready")
     return (
       <p className="rounded-xl bg-muted px-4 py-3 text-[13px] text-muted-foreground">

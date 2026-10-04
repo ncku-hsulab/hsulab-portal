@@ -14,8 +14,8 @@ import { formatShortDate } from "@/lib/format-date";
 
 /** GitHub / Discord accounts that can be used to sign in. */
 export function LinkedAccountsPage() {
-  const [identities, reload] = useResource(getIdentities);
-  const [providers, reloadProviders] = useResource(getOAuthProviders);
+  const [identities, reload] = useResource(getIdentities, ["account", "identities"]);
+  const [providers, reloadProviders] = useResource(getOAuthProviders, ["oauth-providers"]);
   const [linking, setLinking] = useState<ProviderKey | null>(null);
   const [pending, setPending] = useState<ProviderKey | null>(null);
   const [working, setWorking] = useState(false);

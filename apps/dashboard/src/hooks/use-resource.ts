@@ -1,41 +1,29 @@
-import { useEffect, useState } from "react";
+import { useQuery, type QueryKey } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { errorMessage } from "@/lib/errors";
 
 type Resource<T> =
   | { status: "loading" }
-  | { status: "ready"; value: T }
+  | { status: "ready"; value: T; refreshing: boolean }
   | { status: "error"; message: string; httpStatus?: number };
 
 export function useResource<T>(
   load: (signal: AbortSignal) => Promise<T>,
+  key: QueryKey,
 ): [Resource<T>, () => void] {
-  const [resource, setResource] = useState<Resource<T>>({ status: "loading" });
-  const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal)
-      .then((value) => {
-        if (!controller.signal.aborted) setResource({ status: "ready", value });
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setResource({
-            status: "error",
-            message: errorMessage(error, "資料暫時無法載入。"),
-            httpStatus: error instanceof ApiError ? error.status : undefined,
-          });
-        }
-      });
-    return () => controller.abort();
-  }, [load, revision]);
-
+  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => load(signal) });
+  const httpStatus = query.error instanceof ApiError ? query.error.status : undefined;
+  const denied = httpStatus === 401 || httpStatus === 403;
+  const resource: Resource<T> =
+    query.data !== undefined && !denied
+      ? { status: "ready", value: query.data, refreshing: query.isFetching }
+      : query.isError
+        ? { status: "error", message: errorMessage(query.error, "資料暫時無法載入。"), httpStatus }
+        : { status: "loading" };
   return [
     resource,
     () => {
-      setResource({ status: "loading" });
-      setRevision((current) => current + 1);
+      void query.refetch();
     },
   ];
 }
