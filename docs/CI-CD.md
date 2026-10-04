@@ -42,16 +42,17 @@ The `nas` environment name identifies the bridge, not the application runtime. S
 
 1. Verify exact-commit CI; build and publish immutable `@sha256:` image references.
 2. Serialize deployment with the fixed receiver's lock.
-3. Put the affected application into maintenance and stop its writers.
-4. Export database, private S3 and recovery configuration; encrypt and transfer to NAS.
-5. Require NAS acknowledgement, transfer length and checksum before migration.
-6. Apply the affected project's Prisma migrations in a bounded Kubernetes Job.
-7. Update that project's images; wait for readiness and public health checks.
-8. Restore the application route and record the current and previous deployment state.
+3. Preload every release image in a bounded Job while the current application remains available.
+4. Put the affected application into maintenance and stop its writers.
+5. Export database, private S3 and recovery configuration; encrypt and transfer to NAS.
+6. Require NAS acknowledgement, transfer length and checksum before migration.
+7. Apply the affected project's Prisma migrations in a bounded Kubernetes Job.
+8. Update that project's images; wait for readiness and public health checks.
+9. Restore the application route and record the current and previous deployment state.
 
 Portal publishes outgoing and inbound Workers before its application deployment. Existing Worker application secrets are retained.
 
-If backup fails before migration, resume the unchanged version and reject the deployment. Migration or image-update failure requires review; never automatically restore a database or retry a failed migration. An image rollback is safe only when the schema remains compatible.
+Image preparation has a separate 15-minute deadline; failure leaves the running release unchanged. If backup fails before migration, resume the unchanged version and reject the deployment. Migration or image-update failure requires review; never automatically restore a database or retry a failed migration. A Job that expired before its container started can be recreated only after retaining its failure record and confirming no migration ran. An image rollback is safe only when the schema remains compatible.
 
 ## Diagnose or retry
 

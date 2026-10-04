@@ -26,4 +26,4 @@ git tag -a "$version" "$commit" -m "Release $version"
 git push origin "refs/tags/$version"
 # If publication is interrupted, retry only: gh release create <version> --verify-tag --generate-notes
 gh release create "$version" --repo ncku-hsulab/hsulab-protal --verify-tag --generate-notes
-echo "Release published; follow Actions for image build and NAS deployment."
+echo "Release published; follow Actions for image build and production deployment."

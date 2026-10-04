@@ -77,7 +77,7 @@ sudo -n cat /opt/hsulab/state/last-hourly-backup /opt/hsulab/state/last-daily-ba
 sudo -n journalctl -u hsulab-backup@daily.service --since today --no-pager
 ```
 
-A restart does not apply migrations or select a new image. Releases perform their own stop-write backup, migration and readiness sequence.
+A restart does not apply migrations or select a new image. Releases preload their immutable application and dashboard images before maintenance, then perform their own stop-write backup, migration and readiness sequence. Registry delays cannot take the current release offline during preparation.
 
 ## Backup policy
 
