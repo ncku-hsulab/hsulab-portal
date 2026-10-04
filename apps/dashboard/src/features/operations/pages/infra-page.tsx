@@ -1,22 +1,9 @@
-import { request } from "@/api/client";
-import { record, text, flag } from "@/api/contract";
-import type { components } from "@/api/schema.gen";
+import { loadInfrastructure } from "../client";
 import { Card, DataState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 
-async function load(signal: AbortSignal): Promise<components["schemas"]["Infrastructure"]> {
-  const value = record(await request("/admin/infra", { signal }));
-  if (value.ingress !== "Cloudflare Tunnel → Traefik") throw new Error("入口設定無法讀取。");
-  return {
-    portalOrigin: text(value.portalOrigin),
-    websiteOrigin: text(value.websiteOrigin),
-    tunnelName: text(value.tunnelName),
-    ingress: value.ingress,
-    proxyRestricted: flag(value.proxyRestricted),
-  };
-}
 export function InfraPage() {
-  const [resource, reload] = useResource(load, ["admin", "infra"]);
+  const [resource, reload] = useResource(loadInfrastructure, ["admin", "infra"]);
   return (
     <>
       <PageHeader title="基礎設施" actions={<RefreshButton onClick={reload} />} />

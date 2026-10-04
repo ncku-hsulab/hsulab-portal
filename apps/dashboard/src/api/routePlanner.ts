@@ -113,3 +113,8 @@ export async function createRouteDraft(input: RouteDraftInput): Promise<RouteDra
 export async function updateRouteDraft(id: string, input: UpdateInput): Promise<RouteDraft> {
   return draft(await mutation("PATCH", `/admin/route-drafts/${encodeURIComponent(id)}`, input));
 }
+
+export async function loadPlanner(signal: AbortSignal) {
+  const [options, drafts] = await Promise.all([getPlannerOptions(signal), getRouteDrafts(signal)]);
+  return { options, drafts };
+}

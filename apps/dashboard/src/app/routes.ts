@@ -77,6 +77,8 @@ const labels: Record<RoutePath, string> = {
 };
 
 const allPaths = Object.keys(labels) as RoutePath[];
+export const isRoutePath = (path: string): path is RoutePath =>
+  allPaths.some((value) => value === path);
 
 export function currentRoute(): RoutePath {
   return allPaths.find((path) => path === window.location.pathname) ?? "/apps";

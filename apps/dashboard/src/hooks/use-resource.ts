@@ -1,4 +1,4 @@
-import { useQuery, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type QueryKey } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { errorMessage } from "@/lib/errors";
 
@@ -10,8 +10,14 @@ type Resource<T> =
 export function useResource<T>(
   load: (signal: AbortSignal) => Promise<T>,
   key: QueryKey,
+  retainPrevious = false,
 ): [Resource<T>, () => void] {
-  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => load(signal) });
+  const query = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => load(signal),
+    retryOnMount: false,
+    placeholderData: retainPrevious ? keepPreviousData : undefined,
+  });
   const httpStatus = query.error instanceof ApiError ? query.error.status : undefined;
   const denied = httpStatus === 401 || httpStatus === 403;
   const resource: Resource<T> =

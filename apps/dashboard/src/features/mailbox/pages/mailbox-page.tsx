@@ -61,13 +61,15 @@ export function MailboxPage({
   // side-by-side panes; xl adds a mailbox column. Narrower screens scroll as one page.
   const desktop = useMediaQuery("(min-width: 1024px)");
   const roomy = useMediaQuery("(min-width: 1280px)");
-  const [messages, setMessages] = useState(initialMessages);
+  const [snapshot, setSnapshot] = useState({ source: initialMessages, items: initialMessages });
+  // Adopt a new response before committing the frame; preserve optimistic edits until it arrives.
+  if (snapshot.source !== initialMessages) {
+    setSnapshot({ source: initialMessages, items: initialMessages });
+  }
+  const messages = snapshot.items;
   const [detail, setDetail] = useState<MailMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const requestGeneration = useRef(0);
-  useEffect(() => {
-    setMessages(initialMessages);
-  }, [initialMessages]);
   const [mailboxId, setMailboxId] = useState(ALL_MAILBOXES);
   const [folder, setFolder] = useState<Folder>("inbox");
   const [query, setQuery] = useState("");
@@ -136,9 +138,12 @@ export function MailboxPage({
   });
 
   function update(id: string, change: (message: MailMessage) => Partial<MailMessage>) {
-    setMessages((current) =>
-      current.map((message) => (message.id === id ? { ...message, ...change(message) } : message)),
-    );
+    setSnapshot((current) => ({
+      ...current,
+      items: current.items.map((message) =>
+        message.id === id ? { ...message, ...change(message) } : message,
+      ),
+    }));
   }
 
   function open(id: string) {
@@ -243,7 +248,10 @@ export function MailboxPage({
         leaveSelection();
         toast("已還原到原資料夾");
       } else if (action === "purge" && selected.trashedAt !== null) {
-        setMessages((current) => current.filter((message) => message.id !== id));
+        setSnapshot((current) => ({
+          ...current,
+          items: current.items.filter((message) => message.id !== id),
+        }));
         leaveSelection();
         toast("已永久刪除");
       }
@@ -341,13 +349,13 @@ export function MailboxPage({
       </>
     );
 
-  // Switching mailbox, folder or state fades the new list in instead of swapping abruptly.
+  // Animate a mailbox/folder change once; a response must not restart the list's entrance.
   const listBody = (
     <motion.div
-      key={`${mailboxId}:${folder}:${scenario}`}
+      key={`${mailboxId}:${folder}`}
       initial={reduced ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease }}
+      transition={{ duration: reduced ? 0 : 0.2, ease }}
     >
       {listContent}
       {remote && (

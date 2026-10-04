@@ -5,6 +5,7 @@ import { Card, DataState, EmptyState, PageHeader, RefreshButton } from "@/compon
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useResource } from "@/hooks/use-resource";
+import { queryClient } from "@/lib/query-client";
 import { formatDate } from "@/lib/format-date";
 
 /** Audit events, 50 per page, paged backwards by cursor. */
@@ -12,10 +13,12 @@ export function AuditPage() {
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors.at(-1);
   const load = useCallback((signal: AbortSignal) => getAudit(cursor, signal), [cursor]);
-  const [resource, reload] = useResource(load, ["admin", "audit", cursor ?? null]);
+  const [resource, reload] = useResource(load, ["admin", "audit", cursor ?? null], true);
   const refresh = () => {
-    if (cursors.length > 1) setCursors([undefined]);
-    reload();
+    if (cursors.length > 1) {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "audit", null] });
+      setCursors([undefined]);
+    } else reload();
   };
   const page = cursors.length;
   const rows = resource.status === "ready" ? resource.value.slice(0, 50) : [];
@@ -38,8 +41,13 @@ export function AuditPage() {
       ) : (
         <Card className="overflow-hidden">
           {/* Focusable so keyboard users can scroll the wide table sideways. */}
-          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <section className="overflow-x-auto" aria-label="稽核事件，可橫向捲動" tabIndex={0}>
+          <section
+            aria-busy={resource.refreshing}
+            className="overflow-x-auto"
+            aria-label="稽核事件，可橫向捲動"
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard scrolling
+            tabIndex={0}
+          >
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <caption className="sr-only">稽核事件列表</caption>
               <thead>
@@ -113,26 +121,28 @@ export function AuditPage() {
             variant="outline"
             size="sm"
             className="rounded-full"
-            disabled={page <= 1}
+            disabled={page <= 1 || (resource.status === "ready" && resource.refreshing)}
             onClick={() => {
               setCursors(cursors.slice(0, -1));
-              reload();
             }}
           >
             <ChevronLeft />
             上一頁
           </Button>
-          <span className="text-muted-foreground tabular-nums">第 {page} 頁</span>
+          <span className="text-muted-foreground tabular-nums">
+            {resource.status === "ready" && resource.refreshing
+              ? `載入第 ${page} 頁…`
+              : `第 ${page} 頁`}
+          </span>
           <Button
             variant="outline"
             size="sm"
             className="rounded-full"
-            disabled={!hasMore}
+            disabled={!hasMore || (resource.status === "ready" && resource.refreshing)}
             onClick={() => {
               const last = rows.at(-1);
               if (!last) return;
               setCursors([...cursors, last.id]);
-              reload();
             }}
           >
             下一頁

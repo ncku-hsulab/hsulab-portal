@@ -1,6 +1,6 @@
 import { ChevronLeft, LogOut, Settings2, Shield, UserRound } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
 import { InitialAvatar } from "@/components/initial-avatar";
 import {
@@ -19,10 +19,13 @@ import {
   parentOf,
   routeLabel,
   sectionOf,
+  isRoutePath,
   type NavItem,
   type RoutePath,
 } from "../routes";
 import { BrandLockup } from "./brand-mark";
+import { prepareRouteData } from "../route-data";
+import { prepareRouteComponent } from "../route-components";
 
 type Navigate = (path: RoutePath) => void;
 
@@ -250,8 +253,21 @@ export function AppShell({
     setAdminOpen(false);
     goTo(path);
   };
+  const warmLink = (event: SyntheticEvent) => {
+    if (!(event.target instanceof Element)) return;
+    const href = event.target.closest("a")?.getAttribute("href");
+    if (href && isRoutePath(href)) {
+      void prepareRouteData(href, isAdmin);
+      void prepareRouteComponent(href);
+    }
+  };
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
+    <div
+      onPointerOver={warmLink}
+      onFocusCapture={warmLink}
+      onPointerDown={warmLink}
+      className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]"
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-marker focus:px-4 focus:py-2 focus:text-sm focus:font-medium"

@@ -1,27 +1,11 @@
-import { request } from "@/api/client";
-import { record, text, items, choice } from "@/api/contract";
-import type { components } from "@/api/schema.gen";
+import { loadServiceStatus } from "../client";
 import { Card, DataState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { useResource } from "@/hooks/use-resource";
 import { formatDate } from "@/lib/format-date";
 
-async function load(signal: AbortSignal): Promise<components["schemas"]["ServiceStatus"]> {
-  const value = record(await request("/admin/status", { signal }));
-  return {
-    checkedAt: text(value.checkedAt),
-    services: items(value.services, (item) => {
-      const service = record(item);
-      return {
-        key: text(service.key),
-        label: text(service.label),
-        status: choice(service.status, ["operational", "unavailable", "disabled"]),
-      };
-    }),
-  };
-}
 export function StatusPage() {
-  const [resource, reload] = useResource(load, ["admin", "status"]);
+  const [resource, reload] = useResource(loadServiceStatus, ["admin", "status"]);
   return (
     <>
       <PageHeader title="服務狀態" actions={<RefreshButton onClick={reload} />} />

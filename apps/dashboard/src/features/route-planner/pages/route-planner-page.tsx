@@ -11,8 +11,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import {
   createRouteDraft,
-  getPlannerOptions,
-  getRouteDrafts,
+  loadPlanner,
   previewRouteDraft,
   updateRouteDraft,
   type RouteDraft,
@@ -45,11 +44,6 @@ import { cn } from "@/lib/utils";
 
 const emptyForm: RouteDraftInput = { name: "", hostnameLabel: "", suffix: "", upstreamKey: "" };
 const fieldLabels = { name: "名稱", hostname: "主機名稱", upstream: "上游目標" } as const;
-
-async function loadPlanner(signal: AbortSignal) {
-  const [options, drafts] = await Promise.all([getPlannerOptions(signal), getRouteDrafts(signal)]);
-  return { options, drafts };
-}
 
 /** Local reverse-proxy route drafts: preview a semantic diff, then save. Nothing is published. */
 export function RoutePlannerPage() {

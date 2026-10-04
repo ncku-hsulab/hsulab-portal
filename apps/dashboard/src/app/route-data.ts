@@ -1,0 +1,102 @@
+import type { QueryKey } from "@tanstack/react-query";
+import {
+  getApps,
+  getAdminApps,
+  getUsers,
+  getAudit,
+  getSyncJobs,
+  getPasskeys,
+  getMfaStatus,
+  getIdentities,
+  getSessions,
+  getOAuthProviders,
+} from "@/api/client";
+import { queryClient } from "@/lib/query-client";
+import { getMailboxes, getMessages } from "@/features/mailbox/client";
+import { loadInfrastructure, loadServiceStatus } from "@/features/operations/client";
+import { loadPlanner } from "@/api/routePlanner";
+import type { RoutePath } from "./routes";
+
+function prepare<T>(key: QueryKey, load: (signal: AbortSignal) => Promise<T>) {
+  // Repeated pointer/focus events must not retry an already failed preparation.
+  // The visible page keeps its error and offers an explicit refetch.
+  const state = queryClient.getQueryState(key);
+  if (state?.status === "error" && state.fetchStatus === "idle") return Promise.resolve();
+  // Shares the pages' session cache and in-flight work; failures remain visible in useResource.
+  return queryClient.prefetchQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => load(AbortSignal.any([signal, AbortSignal.timeout(15_000)])),
+    retry: false,
+  });
+}
+
+/** Prepare the destination's reads in the session cache without blocking navigation. */
+export async function prepareRouteData(route: RoutePath, canManage: boolean): Promise<void> {
+  if (route.startsWith("/admin/") && !canManage) return;
+  const reads: Promise<void>[] = [];
+  switch (route) {
+    case "/apps":
+      reads.push(prepare(["apps"], getApps));
+      break;
+    case "/mailbox": {
+      const filter = { mailboxId: "all", folder: "inbox", query: "", unreadOnly: false } as const;
+      reads.push(prepare(["mailbox", "mailboxes"], getMailboxes));
+      reads.push(
+        prepare(["mailbox", "messages", filter, null], (signal) =>
+          getMessages(filter, undefined, signal),
+        ),
+      );
+      break;
+    }
+    case "/security":
+      reads.push(
+        prepare(["account", "passkeys"], getPasskeys),
+        prepare(["account", "mfa"], getMfaStatus),
+        prepare(["account", "identities"], getIdentities),
+        prepare(["account", "sessions"], getSessions),
+      );
+      break;
+    case "/security/passkeys":
+      reads.push(prepare(["account", "passkeys"], getPasskeys));
+      break;
+    case "/security/authenticator":
+      reads.push(prepare(["account", "mfa"], getMfaStatus));
+      break;
+    case "/security/linked":
+      reads.push(
+        prepare(["account", "identities"], getIdentities),
+        prepare(["oauth-providers"], getOAuthProviders),
+      );
+      break;
+    case "/security/sessions":
+      reads.push(prepare(["account", "sessions"], getSessions));
+      break;
+    case "/admin/users":
+      reads.push(
+        prepare(["admin", "users", ""], async (signal) => ({
+          query: "",
+          page: await getUsers("", undefined, signal),
+        })),
+      );
+      break;
+    case "/admin/apps":
+      reads.push(prepare(["admin", "apps"], getAdminApps));
+      break;
+    case "/admin/routes":
+      reads.push(prepare(["admin", "route-planner"], loadPlanner));
+      break;
+    case "/admin/sync":
+      reads.push(prepare(["admin", "sync"], getSyncJobs));
+      break;
+    case "/admin/infra":
+      reads.push(prepare(["admin", "infra"], loadInfrastructure));
+      break;
+    case "/admin/status":
+      reads.push(prepare(["admin", "status"], loadServiceStatus));
+      break;
+    case "/admin/audit":
+      reads.push(prepare(["admin", "audit", null], (signal) => getAudit(undefined, signal)));
+      break;
+  }
+  await Promise.all(reads);
+}

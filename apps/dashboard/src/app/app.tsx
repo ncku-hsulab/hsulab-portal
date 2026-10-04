@@ -1,6 +1,5 @@
 import { ChevronLeft, RefreshCw, ShieldAlert } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
 import type { Me } from "@/api/contract";
@@ -9,22 +8,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
-import { AccountPage } from "@/features/account/pages/account-page";
-import { AuthenticatorPage } from "@/features/account/pages/authenticator-page";
-import { LinkedAccountsPage } from "@/features/account/pages/linked-accounts-page";
-import { PasskeysPage } from "@/features/account/pages/passkeys-page";
-import { SecurityOverviewPage } from "@/features/account/pages/security-overview-page";
-import { SessionsPage } from "@/features/account/pages/sessions-page";
-import { AppsPage } from "@/features/apps/pages/apps-page";
-import { MailboxLivePage } from "@/features/mailbox/pages/mailbox-live-page";
-import { ApplicationsPage } from "@/features/applications/pages/applications-page";
-import { AuditPage } from "@/features/operations/pages/audit-page";
-import { SystemPage } from "@/features/operations/pages/system-page";
-import { InfraPage } from "@/features/operations/pages/infra-page";
-import { StatusPage } from "@/features/operations/pages/status-page";
-import { SyncPage } from "@/features/operations/pages/sync-page";
-import { RoutePlannerPage } from "@/features/route-planner/pages/route-planner-page";
-import { UsersPage } from "@/features/users/pages/users-page";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
@@ -32,6 +15,28 @@ import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
 import { SsoContinue } from "./components/sso-continue";
 import { currentRoute, depthOf, parentOf, routeLabel, type RoutePath } from "./routes";
+import { prepareRouteData } from "./route-data";
+import { ViewTransition } from "@/components/view-transition";
+import { RouteBoundary, RoutePending } from "./components/route-boundary";
+import {
+  AppsPage,
+  MailboxLivePage,
+  AccountPage,
+  SecurityOverviewPage,
+  PasskeysPage,
+  AuthenticatorPage,
+  LinkedAccountsPage,
+  SessionsPage,
+  UsersPage,
+  ApplicationsPage,
+  RoutePlannerPage,
+  SystemPage,
+  SyncPage,
+  InfraPage,
+  StatusPage,
+  AuditPage,
+  prepareRouteComponent,
+} from "./route-components";
 
 type Session =
   | { status: "loading" }
@@ -110,26 +115,7 @@ function Screen({
   }
 }
 
-/** Deeper pages slide in from the right, going back slides from the left; siblings rise. */
-const pageMotion = {
-  enter: (direction: number) =>
-    direction === 0 ? { opacity: 0, y: 8 } : { opacity: 0, x: 28 * direction },
-  center: { opacity: 1, x: 0, y: 0 },
-  exit: (direction: number) =>
-    direction === 0
-      ? { opacity: 0, transition: { duration: 0.08 } }
-      : { opacity: 0, x: -28 * direction, transition: { duration: 0.14 } },
-};
-
-// Transforms change the containing block of the desktop mailbox's fixed panes.
-const mailboxMotion = {
-  enter: { opacity: 0 },
-  center: { opacity: 1 },
-  exit: { opacity: 0, transition: { duration: 0.08 } },
-};
-
 function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
-  const reduced = useReducedMotion();
   useEffect(() => {
     // Once per page load, even when React re-runs effects in development.
     const notice = pendingOAuthNotice;
@@ -138,32 +124,29 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
     else if (notice?.kind === "error") toast.error(notice.message);
   }, []);
   const [route, setRoute] = useState<RoutePath>(currentRoute);
-  const [direction, setDirection] = useState(0);
   const parent = parentOf[route];
-  // The page on screen, for working out the slide direction when history moves.
-  const shown = useRef(route);
-  useEffect(() => {
-    shown.current = route;
-  }, [route]);
   const [signingOut, setSigningOut] = useState(false);
   const returnTo = continuation();
 
   useEffect(() => {
     const onPopState = () => {
       const next = currentRoute();
-      setDirection(Math.sign(depthOf(next) - depthOf(shown.current)));
+      void prepareRouteData(next, me.roles.includes("admin"));
+      void prepareRouteComponent(next);
       setRoute(next);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  }, [me.roles]);
   useEffect(() => {
     document.title = `${routeLabel(route)} · HsuLab`;
   }, [route]);
 
   function goTo(next: RoutePath) {
+    // Begin the shared read immediately, without delaying the page's existing entrance.
+    void prepareRouteData(next, me.roles.includes("admin"));
+    void prepareRouteComponent(next);
     if (window.location.pathname !== next) window.history.pushState(null, "", next);
-    setDirection(Math.sign(depthOf(next) - depthOf(route)));
     setRoute(next);
     window.scrollTo({ top: 0, behavior: "instant" });
     document.getElementById("main-content")?.focus();
@@ -190,37 +173,31 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
       signingOut={signingOut}
     >
       {returnTo && <SsoContinue href={returnTo} />}
-      <AnimatePresence mode="wait" initial={false} custom={direction}>
-        <motion.div
-          key={route}
-          custom={direction}
-          variants={reduced ? undefined : route === "/mailbox" ? mailboxMotion : pageMotion}
-          initial="enter"
-          animate="center"
-          exit="exit"
-          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
-          {parent && (
-            <a
-              href={parent}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-                event.preventDefault();
-                goTo(parent);
-              }}
-              className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex"
-            >
-              <ChevronLeft
-                className="size-4 transition-transform group-hover:-translate-x-0.5"
-                aria-hidden
-              />
-              {routeLabel(parent)}
-            </a>
-          )}
-          <Screen route={route} me={me} onLogout={onLogout} goTo={goTo} />
-        </motion.div>
-      </AnimatePresence>
+      <ViewTransition viewKey={route} depth={depthOf(route)} viewportFixed={route === "/mailbox"}>
+        {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
+        {parent && (
+          <a
+            href={parent}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+              event.preventDefault();
+              goTo(parent);
+            }}
+            className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex"
+          >
+            <ChevronLeft
+              className="size-4 transition-transform group-hover:-translate-x-0.5"
+              aria-hidden
+            />
+            {routeLabel(parent)}
+          </a>
+        )}
+        <RouteBoundary key={route}>
+          <Suspense fallback={<RoutePending route={route} />}>
+            <Screen route={route} me={me} onLogout={onLogout} goTo={goTo} />
+          </Suspense>
+        </RouteBoundary>
+      </ViewTransition>
     </AppShell>
   );
 }

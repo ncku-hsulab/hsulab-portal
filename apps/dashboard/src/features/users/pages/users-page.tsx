@@ -37,6 +37,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
       [appliedQuery],
     ),
     ["admin", "users", appliedQuery],
+    true,
   );
   const [extra, setExtra] = useState<{
     query: string;
@@ -73,7 +74,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
   }
 
   async function loadMore() {
-    if (!nextCursor || pageBusy) return;
+    if (!nextCursor || pageBusy || (resource.status === "ready" && resource.refreshing)) return;
     const revision = listRevision.current;
     const cursor = nextCursor;
     setPageBusy(true);
@@ -136,13 +137,15 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     }
   }
 
-  const firstPage =
-    resource.status === "ready" && resource.value.query === appliedQuery
-      ? resource.value.page
-      : null;
+  const firstPage = resource.status === "ready" ? resource.value.page : null;
   const more = extra?.query === appliedQuery ? extra : null;
   const users = firstPage ? [...firstPage.items, ...(more?.items ?? [])] : [];
-  const nextCursor = more ? more.nextCursor : (firstPage?.nextCursor ?? null);
+  const nextCursor =
+    resource.status === "ready" && resource.value.query === appliedQuery
+      ? more
+        ? more.nextCursor
+        : (firstPage?.nextCursor ?? null)
+      : null;
   const editingUser = users.find((user) => user.id === editingId) ?? null;
 
   return (
@@ -218,7 +221,11 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
           description={appliedQuery ? "請調整搜尋字詞。" : "目前 API 未回傳帳號。"}
         />
       ) : (
-        <ul aria-label={`中央帳號列表，已載入 ${users.length} 筆`} className="grid gap-2">
+        <ul
+          aria-busy={resource.status === "ready" && resource.refreshing}
+          aria-label={`中央帳號列表，已載入 ${users.length} 筆`}
+          className="grid gap-2"
+        >
           {users.map((user, index) => (
             <CardItem key={user.id} index={index}>
               <button
@@ -269,7 +276,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
           <Button
             variant="outline"
             className="rounded-full"
-            disabled={pageBusy}
+            disabled={pageBusy || (resource.status === "ready" && resource.refreshing)}
             onClick={() => void loadMore()}
           >
             {pageBusy && <Loader2 className="animate-spin" />}
