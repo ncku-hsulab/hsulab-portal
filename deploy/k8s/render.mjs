@@ -262,6 +262,12 @@ const web = {
   ports: [{ containerPort: 3000 }],
   securityContext: security,
   readinessProbe: { httpGet: { path: "/healthz", port: 3000 }, periodSeconds: 10 },
+  startupProbe: {
+    httpGet: { path: "/zh", port: 3000, httpHeaders: [{ name: "Host", value: "hsulab.net" }] },
+    timeoutSeconds: 10,
+    periodSeconds: 5,
+    failureThreshold: 24,
+  },
   livenessProbe: {
     httpGet: { path: "/healthz", port: 3000 },
     periodSeconds: 20,

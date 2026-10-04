@@ -22,6 +22,8 @@
 
 ## 2026-10-04 部署現況
 
+2026-10-04 K8s 實際發佈完成：網站 v0.1.4 [37200768288](https://github.com/ncku-hsulab/hsulab-web/actions/runs/37200768288)，Portal v0.1.3 [37200999562](https://github.com/ncku-hsulab/hsulab-protal/actions/runs/37200999562)。兩個 hosted deploy job 都取得 NAS 備份回覆、Prisma Job Complete、app／expiry readiness 與公開 health，未重建失敗部署的網站映像。Portal mail job 亦成功發布寄信與收件 Worker；真人投遞與帳號綁定仍未驗收。NAS 的兩把 Actions key 已改只接受 K8s 主機 10.70.50.1/32，原 fixed-command／restrict 保留。
+
 兩庫與停寫 S3 已實際還原到 K8s；全部 public table count 相符，公開網站、Portal、OIDC 已回 200。daily 已存回 NAS、取回解密並核對 dump checksum；hourly 排程首次成功。舊 NAS 應用與 connector 停止、原資料保留。這只完成主機遷移與備份，未完成真人 OAuth、郵件投遞、MFA 復原或 SAML 真實 SP 驗收。後面保留的日期／run 是歷史證據，現行架構以 deploy/k8s/README.md 為準。
 
 ## 查證狀態

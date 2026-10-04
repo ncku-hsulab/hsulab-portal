@@ -87,6 +87,12 @@ tar -xzf restored.tar.gz -C restore-review
 
 先在隔離空庫用 PostgreSQL 17 pg_restore 檢查與恢復，核對 schema、資料與角色；S3 用 `export-s3.mjs --restore`，指定隔離三個私有 bucket 後執行，保存原 ContentType 等 metadata。先改腳本的固定 endpoint/bucket，不要將恢復程式指向正在服務的正式 S3。恢复 runtime keys、正確 issuer/client 與 ACL，驗證後再切入口。歷史備份中的已刪信件需核對 audit，避免復活。
 
+## 實際發佈證據
+
+2026-10-04 K8s 實際發佈完成：網站 v0.1.4 [37200768288](https://github.com/ncku-hsulab/hsulab-web/actions/runs/37200768288)，Portal v0.1.3 [37200999562](https://github.com/ncku-hsulab/hsulab-protal/actions/runs/37200999562)。兩個 hosted deploy job 都取得 NAS 備份回覆、Prisma Job Complete、app／expiry readiness 與公開 health，未重建失敗部署的網站映像。Portal mail job 亦成功發布寄信與收件 Worker；真人投遞與帳號綁定仍未驗收。NAS 的兩把 Actions key 已改只接受 K8s 主機 10.70.50.1/32，原 fixed-command／restrict 保留。
+
+網站 startupProbe 先成功讀取 /zh，才啟用 readiness；避免新容器第一次 SSR 初始化由訪客承受。兩個公開入口、OIDC 及 Worker health 已回 200，匿名私人信箱回 401。新站不再依賴 NAS Docker daemon，NAS 僅位於備份／部署 bridge 路徑。
+
 ## 現在仍需完成
 
 目前所有主資料和兩個 connector 在單一 CP VM；worker-1 未啟動，沒有主機 HA，NAS 備份也仍在同一實驗室。PVE thin pool 尚有空間但 virtual allocation 超過實體，應持續監看實體 data/metadata 使用率、資料盤空間、備份年齡與外部 health；告警通知及完整異地復原演練尚未建立。不要把兩個 connector 副本當兩台獨立主機。
