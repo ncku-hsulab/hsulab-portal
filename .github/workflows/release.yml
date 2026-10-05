@@ -19,7 +19,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: release-hsulab-protal
+  group: hsulab-protal-production-release
   cancel-in-progress: false
 jobs:
   verify:
