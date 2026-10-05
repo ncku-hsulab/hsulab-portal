@@ -79,6 +79,14 @@ sudo -n journalctl -u hsulab-backup@daily.service --since today --no-pager
 
 A restart does not apply migrations or select a new image. Releases preload their immutable application and dashboard images before maintenance, then perform their own stop-write backup, migration and readiness sequence. Registry delays cannot take the current release offline during preparation.
 
+If a Portal release is stuck waiting for a GitHub hosted runner, cancel the waiting run and dispatch the same published release through the existing workflow:
+
+```sh
+gh workflow run release.yml --repo ncku-hsulab/hsulab-protal --ref main -f version=v0.1.8
+```
+
+Manual recovery uses the GitHub hosted `ubuntu-22.04` image. It requires a published, non-prerelease tag and successful main CI for that exact commit, then retains the existing image cache, Worker deployment, NAS backup and Kubernetes migration sequence. Review the selected version and cancel the original waiting run before dispatching; the release concurrency group also serializes these runs.
+
 ## Backup policy
 
 | Backup  | Schedule                                        | Contents                                                                   | Target RPO                        |
