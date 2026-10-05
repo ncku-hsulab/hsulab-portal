@@ -54,6 +54,7 @@ jobs:
       - run: bun deploy/nas/check-deploy.mjs
       - run: bun deploy/nas/check-receive.mjs
       - run: bun deploy/k8s/check-receive.mjs
+      - run: node deploy/k8s/check-tunnel-route.mjs
       - name: Check the manual NAS rehearsal scripts
         run: bunx --no-install oxfmt --check deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs && bunx --no-install oxlint deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs
       - name: Check email login transactions and failed-send quotas

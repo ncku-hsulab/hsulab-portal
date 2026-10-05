@@ -79,6 +79,8 @@ sudo -n journalctl -u hsulab-backup@daily.service --since today --no-pager
 
 A restart does not apply migrations or select a new image. Releases preload their immutable application and dashboard images before maintenance, then perform their own stop-write backup, migration and readiness sequence. Registry delays cannot take the current release offline during preparation.
 
+Tunnel route changes make at most three attempts for transient connection, rate-limit or server failures. Each attempt reads the current configuration before changing only the selected application's service; an already-applied route requires no write. This handles an accepted Cloudflare update whose response times out without replaying stale configuration. Authentication errors, ambiguous hostnames and invalid provider responses stop deployment. The deployment lock serializes application releases; avoid concurrent manual Tunnel edits during a release.
+
 If a Portal release is stuck waiting for a GitHub hosted runner, cancel the waiting run and dispatch the same published release from its own tag. The tag must contain the recovery trigger (v0.1.9 or later):
 
 ```sh

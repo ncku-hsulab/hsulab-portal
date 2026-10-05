@@ -13,10 +13,42 @@ token=$(kubectl -n cloudflare-tunnel-ingress-controller get secret cloudflare-ap
 printf 'header = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' "$token" > "$dir/curl.conf"
 unset token
 endpoint="https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel/b80a2370-5280-4c46-aafc-7489fabb6c82/configurations"
-curl -fsS --connect-timeout 5 --max-time 20 -K "$dir/curl.conf" "$endpoint" > "$dir/current.json"
-jq -e '.success == true' "$dir/current.json" >/dev/null
-jq -e --arg host "$host" '[.result.config.ingress[]|select(.hostname==$host)]|length==1' "$dir/current.json" >/dev/null
-jq --arg host "$host" --arg service "$service" '{config:(.result.config|.ingress|=map(if .hostname==$host then .service=$service else . end))}' "$dir/current.json" > "$dir/next.json"
-curl -fsS --connect-timeout 5 --max-time 20 -K "$dir/curl.conf" -X PUT --data-binary @"$dir/next.json" "$endpoint" > "$dir/result.json"
-jq -e '.success == true' "$dir/result.json" >/dev/null
-echo "$host route: $mode"
+
+retry_request() {
+ local code=$1 status=$2 phase=$3 attempt=$4
+ case "$code:$status" in
+  5:*|6:*|7:*|28:*|35:*|52:*|55:*|56:*|22:429|22:500|22:502|22:503|22:504) ;;
+  *) echo "Tunnel route $phase failed; no automatic retry." >&2; return 1 ;;
+ esac
+ (( attempt < 3 )) || { echo "Tunnel route $phase exhausted three attempts." >&2; return 1; }
+ echo "Tunnel route $phase interrupted; rechecking current configuration." >&2
+ sleep "$((attempt * 2))"
+}
+
+for attempt in 1 2 3; do
+ # A timed-out PUT may have succeeded. Always read fresh configuration before
+ # retrying so unrelated route changes are preserved and an applied route is
+ # accepted without another write.
+ if status=$(curl -fsS --connect-timeout 5 --max-time 20 -K "$dir/curl.conf" -o "$dir/current.json" -w '%{http_code}' "$endpoint"); then
+  jq -e '.success == true' "$dir/current.json" >/dev/null
+  jq -e --arg host "$host" '[.result.config.ingress[]|select(.hostname==$host)]|length==1' "$dir/current.json" >/dev/null
+  if jq -e --arg host "$host" --arg service "$service" '.result.config.ingress[]|select(.hostname==$host)|.service==$service' "$dir/current.json" >/dev/null; then
+   echo "$host route: $mode"
+   exit 0
+  fi
+ else
+  code=$?
+  retry_request "$code" "$status" read "$attempt" || exit "$code"
+  continue
+ fi
+ jq --arg host "$host" --arg service "$service" '{config:(.result.config|.ingress|=map(if .hostname==$host then .service=$service else . end))}' "$dir/current.json" > "$dir/next.json"
+ if status=$(curl -fsS --connect-timeout 5 --max-time 20 -K "$dir/curl.conf" -X PUT --data-binary @"$dir/next.json" -o "$dir/result.json" -w '%{http_code}' "$endpoint"); then
+  jq -e --arg host "$host" --arg service "$service" '.success == true and ([.result.config.ingress[]|select(.hostname==$host)]|length==1) and ([.result.config.ingress[]|select(.hostname==$host and .service==$service)]|length==1)' "$dir/result.json" >/dev/null
+  echo "$host route: $mode"
+  exit 0
+ else
+  code=$?
+  retry_request "$code" "$status" update "$attempt" || exit "$code"
+ fi
+done
+exit 1
