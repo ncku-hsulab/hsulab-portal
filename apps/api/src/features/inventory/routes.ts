@@ -1,0 +1,107 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { getCookie } from "hono/cookie";
+import { json, type RouteContext } from "../../http/context.ts";
+import { errorSchema } from "../../http/contracts.ts";
+import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { jobSchema, overviewSchema, providerSchema, snapshotSchema } from "./contracts.ts";
+import { enqueueInventory } from "./jobs.ts";
+import { inventoryConfigured, inventoryTarget } from "./providers.ts";
+
+export function registerInventoryRoutes({ app, db, config, authenticate }: RouteContext): void {
+  const authorized = async (cookie: string | undefined) => {
+    const auth = await authenticate(cookie);
+    return auth && hasAdminRole(auth) ? auth : null;
+  };
+  async function jobs() {
+    return (
+      await db.inventoryRun.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 })
+    ).map((run) => ({
+      id: run.id,
+      provider: run.provider,
+      target: run.target,
+      status: run.status,
+      updatedAt: run.updatedAt.toISOString(),
+      summary: run.summary,
+      errorCode: run.errorCode,
+    }));
+  }
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/sync-jobs",
+      responses: { 200: json(z.array(jobSchema)), 403: json(errorSchema) },
+    }),
+    async (c) => {
+      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
+        return c.json({ error: "forbidden" }, 403);
+      return c.json(await jobs(), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/sync",
+      responses: { 200: json(overviewSchema), 403: json(errorSchema) },
+    }),
+    async (c) => {
+      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
+        return c.json({ error: "forbidden" }, 403);
+      const sources = await db.inventorySource.findMany();
+      return c.json(
+        {
+          intervalMinutes: config.SYNC_INTERVAL_MINUTES,
+          sources: (["github", "cloudflare"] as const).map((provider) => {
+            const target = inventoryTarget(config, provider);
+            const source = sources.find(
+              (item) => item.provider === provider && item.target === target,
+            );
+            return {
+              provider,
+              target,
+              configured: inventoryConfigured(config, provider),
+              observedAt: source?.observedAt?.toISOString() ?? null,
+              nextAttemptAt: source?.nextAttemptAt.toISOString() ?? null,
+              snapshot: source?.snapshot ? snapshotSchema.parse(source.snapshot) : null,
+            };
+          }),
+          jobs: await jobs(),
+        },
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/sync/{provider}/refresh",
+      request: { params: z.object({ provider: providerSchema }) },
+      responses: {
+        202: json(z.object({ id: z.uuid() })),
+        403: json(errorSchema),
+        409: json(errorSchema),
+        429: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "forbidden" }, 403);
+      const result = await enqueueInventory(
+        db,
+        config,
+        c.req.valid("param").provider,
+        auth.user.id,
+      );
+      if (result.status === "queued") return c.json({ id: result.id }, 202);
+      if (result.status === "cooldown") return c.json({ error: "rate_limited" }, 429);
+      return c.json(
+        {
+          error:
+            result.status === "account_mismatch"
+              ? "inventory_account_mismatch"
+              : "inventory_not_configured",
+        },
+        409,
+      );
+    },
+  );
+}

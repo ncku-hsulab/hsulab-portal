@@ -16,6 +16,7 @@ import {
   parsePasskeys,
   parseSessions,
   parseSyncJobs,
+  parseSyncOverview,
   parseUsers,
   parseUserPage,
   type AdminUser,
@@ -34,6 +35,7 @@ import {
   type ProviderKey,
   type AccountSession,
   type SyncJob,
+  type SyncOverview,
 } from "./contract";
 import type { components, paths } from "./schema.gen";
 
@@ -137,6 +139,8 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       already_enabled: "驗證器已經啟用。",
       setup_not_started: "設定已逾時，請重新開始。",
       mfa_not_enabled: "尚未啟用驗證器。",
+      inventory_not_configured: "尚未設定同步來源的唯讀憑證。",
+      inventory_account_mismatch: "同步來源與既有資料不符，請先確認伺服器的組織或帳號設定。",
     };
     throw new ApiError(
       response.status,
@@ -426,4 +430,19 @@ export async function getAudit(before: AuditCursor, signal?: AbortSignal): Promi
 
 export async function getSyncJobs(signal?: AbortSignal): Promise<SyncJob[]> {
   return parseSyncJobs(await request("/admin/sync-jobs", { signal }));
+}
+
+export async function getSyncOverview(signal?: AbortSignal): Promise<SyncOverview> {
+  return parseSyncOverview(await request("/admin/sync", { signal }));
+}
+
+export async function refreshInventory(provider: SyncJob["provider"]): Promise<void> {
+  const value = await post(`/admin/sync/${provider}/refresh`);
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value) ||
+    typeof value.id !== "string"
+  )
+    throw new UserFacingError("同步工作回應格式不符。");
 }

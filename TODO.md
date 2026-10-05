@@ -40,7 +40,9 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 - [ ] Add external health, backup-age, disk-space and PVE thin-pool data/metadata alerts.
 - [ ] Plan a second independent service node and failure recovery; current workloads share one control-plane VM.
 - [ ] Add an off-site recovery copy; current NAS backups are in the same laboratory.
-- [ ] Implement provider inventory snapshots, restricted role mappings, job state, signed webhooks, deduplication and bounded reconciliation.
+- [x] Implement read-only GitHub roster/Team and Cloudflare resource snapshots with generated contracts, durable jobs, deduplication, leases and bounded retries.
+- [ ] Confirm and install dedicated read-only provider credentials; approve the automatic refresh cadence and verify complete live inventories.
+- [ ] Verify administrator review and the normal verified-email account-opening flow for a real roster member; inventory must not change identities or roles.
 - [ ] Complete approved DNS/proxy configuration publication with validation, conflict detection and rollback.
 - [ ] Confirm remaining organization/team mappings, provider permissions and unapproved deployment/security policies before implementation.
 
@@ -53,3 +55,4 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 - [ ] Verify search keyboard positioning and caret behavior on a physical iPhone.
 - [ ] Accept menu navigation, viewport changes and deep-scroll transitions on physical devices.
 - [ ] Keep production screens free of sample data and implementation placeholders.
+- [ ] Identify the reported iPhone account/security route error using bounded route diagnostics; accept the fix on the affected physical browser.

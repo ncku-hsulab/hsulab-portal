@@ -4,7 +4,7 @@ import {
   getAdminApps,
   getUsers,
   getAudit,
-  getSyncJobs,
+  getSyncOverview,
   getPasskeys,
   getMfaStatus,
   getIdentities,
@@ -86,7 +86,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       reads.push(prepare(["admin", "route-planner"], loadPlanner));
       break;
     case "/admin/sync":
-      reads.push(prepare(["admin", "sync"], getSyncJobs));
+      reads.push(prepare(["admin", "sync"], getSyncOverview));
       break;
     case "/admin/infra":
       reads.push(prepare(["admin", "infra"], loadInfrastructure));

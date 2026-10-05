@@ -22,6 +22,8 @@ import { registerOAuthRoutes } from "./features/auth/oauth-routes.ts";
 import { registerPasskeyLoginRoutes } from "./features/auth/passkey-routes.ts";
 import { registerAuthRoutes } from "./features/auth/routes.ts";
 import { registerDirectoryRoutes } from "./features/directory/routes.ts";
+import { registerClientDiagnostics } from "./features/client-diagnostics/routes.ts";
+import { registerInventoryRoutes } from "./features/inventory/routes.ts";
 import { registerGateway } from "./features/gateway/gateway.ts";
 import { registerRoutePlanner } from "./features/route-planner/routes.ts";
 import { registerMailRoutes } from "./features/mailbox/routes.ts";
@@ -111,6 +113,7 @@ export function createApp({
   const enabledProviders = [...providers.keys()];
   registerOAuthRoutes(context, providers);
   registerAccountRoutes(context);
+  registerClientDiagnostics(context);
   registerAccountPasskeyRoutes(context, enabledProviders);
   registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
@@ -119,6 +122,7 @@ export function createApp({
   registerAdminSecurityRoutes(context);
   registerAdminAuditRoutes(context);
   registerAdminStatusRoutes(context);
+  registerInventoryRoutes(context);
   registerAdminAppRoutes(context);
   registerIconRoutes(context, iconStorage);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);

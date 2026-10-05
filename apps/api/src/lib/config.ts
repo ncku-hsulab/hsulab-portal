@@ -53,6 +53,21 @@ const envSchema = z.object({
   // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+  // Inventory credentials are independent of social sign-in. No provider write permissions.
+  SYNC_GITHUB_ORG: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/)
+    .default("ncku-hsulab"),
+  SYNC_GITHUB_APP_ID: z.string().regex(/^\d+$/).optional(),
+  SYNC_GITHUB_INSTALLATION_ID: z.string().regex(/^\d+$/).optional(),
+  SYNC_GITHUB_PRIVATE_KEY_PEM: z.string().min(1).optional(),
+  SYNC_CLOUDFLARE_ACCOUNT_ID: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional(),
+  SYNC_CLOUDFLARE_TOKEN: z.string().min(20).optional(),
+  // 0 is manual-only until the deployment's cadence has been approved.
+  SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(1440).default(0),
   DISCORD_CLIENT_ID: z.string().min(1).optional(),
   DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
   // Encrypts authenticator (TOTP) seeds: 32 random bytes, base64. Without it TOTP stays off.
@@ -71,8 +86,42 @@ const envSchema = z.object({
 
 export type Config = z.infer<typeof envSchema>;
 
+const inventorySchema = envSchema.pick({
+  DATABASE_URL: true,
+  SYNC_GITHUB_ORG: true,
+  SYNC_GITHUB_APP_ID: true,
+  SYNC_GITHUB_INSTALLATION_ID: true,
+  SYNC_GITHUB_PRIVATE_KEY_PEM: true,
+  SYNC_CLOUDFLARE_ACCOUNT_ID: true,
+  SYNC_CLOUDFLARE_TOKEN: true,
+  SYNC_INTERVAL_MINUTES: true,
+});
+export type InventoryConfig = z.infer<typeof inventorySchema>;
+
+/** The worker does not receive identity, session, mail or S3 secrets. */
+export function readInventoryConfig(source: NodeJS.ProcessEnv = process.env): InventoryConfig {
+  const config = inventorySchema.parse(source);
+  validateInventoryConfig(config);
+  return config;
+}
+
+function validateInventoryConfig(config: InventoryConfig): void {
+  const github = [
+    config.SYNC_GITHUB_APP_ID,
+    config.SYNC_GITHUB_INSTALLATION_ID,
+    config.SYNC_GITHUB_PRIVATE_KEY_PEM,
+  ];
+  if (github.some(Boolean) && !github.every(Boolean))
+    throw new Error("Configure all GitHub inventory App credentials");
+  if (Boolean(config.SYNC_CLOUDFLARE_ACCOUNT_ID) !== Boolean(config.SYNC_CLOUDFLARE_TOKEN))
+    throw new Error("Configure both Cloudflare inventory account and read-only token");
+  if (config.SYNC_INTERVAL_MINUTES > 0 && config.SYNC_INTERVAL_MINUTES < 15)
+    throw new Error("Inventory schedule must be manual-only or at least 15 minutes");
+}
+
 export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema.parse(source);
+  validateInventoryConfig(config);
   const mailbox = [
     config.MAILBOX_WORKER_ORIGIN,
     config.MAILBOX_SIGNING_JWK,

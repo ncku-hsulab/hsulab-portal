@@ -8,6 +8,8 @@
   "scripts": {
     "dev:api": "node --env-file=.env.local --watch apps/api/src/server.ts",
     "start:api": "node apps/api/src/server.ts",
+    "start:inventory": "node apps/api/src/features/inventory/worker.ts",
+    "dev:inventory": "node --env-file=.env.local apps/api/src/features/inventory/worker.ts",
     "build": "bun run --cwd apps/dashboard build",
     "check": "bun audit && bun run format:check && bun run lint && bun run typecheck && bun run test && bun run --cwd apps/dashboard format:check && bun run --cwd apps/dashboard lint && bun run --cwd apps/dashboard typecheck && bun run --cwd apps/dashboard test && bun run mail:check && bun run inbox:check",
     "db:generate": "prisma generate",

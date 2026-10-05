@@ -53,6 +53,7 @@ jobs:
       - run: bun run check
       - run: bun deploy/nas/check-deploy.mjs
       - run: bun deploy/nas/check-receive.mjs
+      - run: bun deploy/k8s/check-receive.mjs
       - name: Check the manual NAS rehearsal scripts
         run: bunx --no-install oxfmt --check deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs && bunx --no-install oxlint deploy/nas/check-restore.mjs deploy/nas/check-proxy.mjs
       - name: Check email login transactions and failed-send quotas
@@ -70,6 +71,17 @@ jobs:
       - run: node apps/api/test/oidc-adapter.integration.ts
       - name: Check private preferences and independent directory/access roles
         run: node apps/api/test/directory-preferences.integration.ts
+      - name: Check durable read-only inventory work
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_inventory_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test bun run db:deploy
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node apps/api/test/inventory-flow.integration.ts
       - name: Check application icons against private container S3
         env:
           S3_ENDPOINT: http://127.0.0.1:59000

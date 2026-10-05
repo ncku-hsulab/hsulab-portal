@@ -69,7 +69,14 @@ if [[ $project == web ]]; then
  "${k[@]}" scale deployment web booking-expiry --replicas=1
  "${k[@]}" rollout status deployment/booking-expiry --timeout=180s
 else
- "${k[@]}" set image deployment/portal api="$image" dashboard="$dashboard"
+ # Inventory first ships in v0.1.9. Older compatible image rollbacks remove the
+ # sidecar, rather than starting a worker entry point absent from those images.
+ IFS=. read -r major minor patch <<< "${version#v}"
+ inventory_enabled=false
+ if (( 10#$major > 0 || 10#$minor > 1 || (10#$minor == 1 && 10#$patch >= 9) )); then inventory_enabled=true; fi
+ # Apply only release containers after the stopped-writer backup and migration.
+ jq -n --arg image "$image" --arg dashboard "$dashboard" --argjson enabled "$inventory_enabled" '{spec:{template:{spec:{containers:[{name:"api",image:$image},{name:"dashboard",image:$dashboard},(if $enabled then {name:"inventory",image:$image,imagePullPolicy:"IfNotPresent",command:["node","apps/api/src/features/inventory/worker.ts"],env:(["DATABASE_URL","SYNC_GITHUB_ORG","SYNC_GITHUB_APP_ID","SYNC_GITHUB_INSTALLATION_ID","SYNC_GITHUB_PRIVATE_KEY_PEM","SYNC_CLOUDFLARE_ACCOUNT_ID","SYNC_CLOUDFLARE_TOKEN","SYNC_INTERVAL_MINUTES"]|map(. as $key|{name:$key,valueFrom:{secretKeyRef:{name:"portal-runtime",key:$key,optional:($key!="DATABASE_URL")}}})),resources:{requests:{cpu:"25m",memory:"64Mi"},limits:{cpu:"500m",memory:"256Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}},livenessProbe:{exec:{command:["node","apps/api/src/features/inventory/worker.ts","--healthcheck"]},initialDelaySeconds:180,periodSeconds:30,failureThreshold:3}} else {name:"inventory","$patch":"delete"} end)]}}}}' > "$root/state/portal-release-patch.json"
+ "${k[@]}" patch deployment/portal --type=strategic --patch-file "$root/state/portal-release-patch.json"
  "${k[@]}" scale deployment portal --replicas=1
 fi
 "${k[@]}" rollout status "deployment/$project" --timeout=180s
@@ -88,6 +95,10 @@ if [[ $project == web ]]; then
 else
  sed -i "s|^PORTAL_IMAGE=.*|PORTAL_IMAGE=$image|;s|^DASHBOARD_IMAGE=.*|DASHBOARD_IMAGE=$dashboard|" "$root/config/images.env"
 fi
-jq --arg project "$project" --arg image "$image" --arg dashboard "$dashboard" '(.items[]|select(.kind=="Deployment" and .metadata.name==$project)|.spec.template.spec.containers[]|select(.name=="app" or .name=="api")|.image)=$image | if $project=="portal" then (.items[]|select(.kind=="Deployment" and .metadata.name=="portal")|.spec.template.spec.containers[]|select(.name=="dashboard")|.image)=$dashboard else (.items[]|select(.kind=="Deployment" and .metadata.name=="booking-expiry")|.spec.template.spec.containers[0].image)=$image end' "$root/config/workloads.json" > "$root/config/workloads.json.next"
+if [[ $project == portal ]]; then
+ jq --slurpfile patch "$root/state/portal-release-patch.json" --arg image "$image" --arg dashboard "$dashboard" '(.items[]|select(.kind=="Deployment" and .metadata.name=="portal")|.spec.template.spec.containers) |= (map(select(.name!="inventory")) | map(if .name=="api" then .image=$image elif .name=="dashboard" then .image=$dashboard else . end)) + [$patch[0].spec.template.spec.containers[]|select(.name=="inventory" and ."$patch"!="delete")]' "$root/config/workloads.json" > "$root/config/workloads.json.next"
+else
+ jq --arg image "$image" '(.items[]|select(.kind=="Deployment" and .metadata.name=="web")|.spec.template.spec.containers[]|select(.name=="app")|.image)=$image | (.items[]|select(.kind=="Deployment" and .metadata.name=="booking-expiry")|.spec.template.spec.containers[0].image)=$image' "$root/config/workloads.json" > "$root/config/workloads.json.next"
+fi
 mv "$root/config/workloads.json.next" "$root/config/workloads.json"
 echo "K8s release deployed: $repo $version $image"

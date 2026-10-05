@@ -715,6 +715,188 @@
           "proxyRestricted"
         ]
       },
+      "SyncJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "github",
+              "cloudflare"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "target",
+          "status",
+          "updatedAt",
+          "summary",
+          "errorCode"
+        ]
+      },
+      "SyncOverview": {
+        "type": "object",
+        "properties": {
+          "intervalMinutes": {
+            "type": "integer"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "github",
+                    "cloudflare"
+                  ]
+                },
+                "target": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "configured": {
+                  "type": "boolean"
+                },
+                "observedAt": {
+                  "type": "string",
+                  "nullable": true,
+                  "format": "date-time"
+                },
+                "nextAttemptAt": {
+                  "type": "string",
+                  "nullable": true,
+                  "format": "date-time"
+                },
+                "snapshot": {
+                  "$ref": "#/components/schemas/InventorySnapshot"
+                }
+              },
+              "required": [
+                "provider",
+                "target",
+                "configured",
+                "observedAt",
+                "nextAttemptAt",
+                "snapshot"
+              ]
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncJob"
+            }
+          }
+        },
+        "required": [
+          "intervalMinutes",
+          "sources",
+          "jobs"
+        ]
+      },
+      "InventorySnapshot": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "login": {
+                  "type": "string"
+                },
+                "profileUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "teams": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "login",
+                "profileUrl",
+                "teams"
+              ]
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "zone",
+                    "tunnel",
+                    "worker"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "name",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "members",
+          "resources"
+        ]
+      },
       "CreateApplication": {
         "type": "object",
         "properties": {
@@ -1988,6 +2170,117 @@
         }
       }
     },
+    "/api/v1/me/client-errors": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "route": {
+                    "type": "string",
+                    "enum": [
+                      "/apps",
+                      "/mailbox",
+                      "/account",
+                      "/security",
+                      "/security/passkeys",
+                      "/security/authenticator",
+                      "/security/linked",
+                      "/security/sessions",
+                      "/admin/users",
+                      "/admin/apps",
+                      "/admin/routes",
+                      "/admin/system",
+                      "/admin/sync",
+                      "/admin/infra",
+                      "/admin/status",
+                      "/admin/audit"
+                    ]
+                  },
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "chunk_fetch_failed",
+                      "syntax_error",
+                      "uninitialized_binding",
+                      "undefined_reference",
+                      "render_failed"
+                    ]
+                  },
+                  "errorName": {
+                    "type": "string",
+                    "enum": [
+                      "Error",
+                      "TypeError",
+                      "ReferenceError",
+                      "SyntaxError",
+                      "other"
+                    ]
+                  },
+                  "build": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^\\/assets\\/index-[A-Za-z0-9_-]+\\.js$"
+                  },
+                  "asset": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^\\/assets\\/[A-Za-z0-9_-]+\\.(?:js|css)$"
+                  },
+                  "online": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "route",
+                  "code",
+                  "errorName",
+                  "build",
+                  "asset",
+                  "online"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/passkeys": {
       "get": {
         "responses": {
@@ -3166,6 +3459,130 @@
             }
           },
           "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sync-jobs": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SyncJob"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sync": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncOverview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sync/{provider}/refresh": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "github",
+                "cloudflare"
+              ]
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "OK",
             "content": {
               "application/json": {

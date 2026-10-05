@@ -103,7 +103,7 @@ function Screen({
     case "/admin/system":
       return <SystemPage goTo={goTo} />;
     case "/admin/sync":
-      return <SyncPage />;
+      return <SyncPage goTo={goTo} />;
     case "/admin/infra":
       return <InfraPage />;
     case "/admin/status":

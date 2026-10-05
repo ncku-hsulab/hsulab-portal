@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+
+// Exercise the stopped-writer backup/migration/sidecar sequence without a cluster.
+const root = mkdtempSync(join(tmpdir(), "hsulab-k8s-release-"));
+try {
+  for (const name of ["state", "config", "bin", "fake-bin"]) mkdirSync(join(root, name));
+  const source = readFileSync("deploy/k8s/receive-release.sh", "utf8")
+    .replace("root=/opt/hsulab", `root='${root}'`)
+    .replaceAll("sed -i ", process.platform === "darwin" ? "sed -i '' " : "sed -i ");
+  writeFileSync(join(root, "receiver.sh"), source);
+  writeFileSync(
+    join(root, "bin/backup.sh"),
+    '#!/bin/sh\necho backup >> "$FIXTURE_ROOT/events"\nexit "${BACKUP_RESULT:-0}"\n',
+    { mode: 0o700 },
+  );
+  writeFileSync(
+    join(root, "bin/tunnel-route.sh"),
+    '#!/bin/sh\necho "route $*" >> "$FIXTURE_ROOT/events"\n',
+    { mode: 0o700 },
+  );
+  writeFileSync(
+    join(root, "fake-bin/kubectl"),
+    '#!/bin/sh\necho "kubectl $*" >> "$FIXTURE_ROOT/events"\ncase "$*" in *" get job "*) exit 1;; esac\n',
+    { mode: 0o700 },
+  );
+  for (const command of ["flock", "curl"])
+    writeFileSync(join(root, `fake-bin/${command}`), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  const base = {
+    items: [
+      {
+        kind: "Deployment",
+        metadata: { name: "portal" },
+        spec: {
+          template: {
+            spec: {
+              containers: [
+                { name: "api", image: "old" },
+                { name: "dashboard", image: "old" },
+                { name: "traefik", image: "retained" },
+              ],
+            },
+          },
+        },
+      },
+      {
+        kind: "Deployment",
+        metadata: { name: "web" },
+        spec: { template: { spec: { containers: [{ name: "app", image: "old" }] } } },
+      },
+      {
+        kind: "Deployment",
+        metadata: { name: "booking-expiry" },
+        spec: { template: { spec: { containers: [{ name: "worker", image: "old" }] } } },
+      },
+    ],
+  };
+  const run = (repo, version, backup = "0") => {
+    writeFileSync(join(root, "events"), "");
+    writeFileSync(join(root, "config/workloads.json"), JSON.stringify(base));
+    writeFileSync(
+      join(root, "config/images.env"),
+      "WEB_IMAGE=old\nPORTAL_IMAGE=old\nDASHBOARD_IMAGE=old\n",
+    );
+    const digest = `ghcr.io/ncku-hsulab/${repo}@sha256:${"a".repeat(64)}`;
+    const dashboard =
+      repo === "hsulab-protal"
+        ? `ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:${"b".repeat(64)}`
+        : "";
+    return spawnSync("bash", [join(root, "receiver.sh"), repo], {
+      encoding: "utf8",
+      input: `${version}\n${digest}\n${dashboard}\nhenry753951\nfixture-only\n`,
+      env: {
+        ...process.env,
+        FIXTURE_ROOT: root,
+        BACKUP_RESULT: backup,
+        PATH: `${root}/fake-bin:${process.env.PATH}`,
+      },
+    });
+  };
+  for (const version of ["v0.1.9", "v0.1.8"]) {
+    const result = run("hsulab-protal", version);
+    assert.equal(result.status, 0, result.stderr);
+    const events = readFileSync(join(root, "events"), "utf8");
+    assert.ok(events.indexOf("scale deployment portal --replicas=0") < events.indexOf("backup\n"));
+    assert.ok(events.indexOf("backup\n") < events.indexOf("patch deployment/portal"));
+    const manifest = JSON.parse(readFileSync(join(root, "config/workloads.json"), "utf8"));
+    const containers = manifest.items[0].spec.template.spec.containers;
+    assert.equal(containers.find((item) => item.name === "traefik").image, "retained");
+    assert.equal(
+      containers.some((item) => item.name === "inventory"),
+      version === "v0.1.9",
+    );
+    assert.equal(manifest.items[1].spec.template.spec.containers[0].image, "old");
+    if (version === "v0.1.9") {
+      const worker = containers.find((item) => item.name === "inventory");
+      assert.deepEqual(worker.command, ["node", "apps/api/src/features/inventory/worker.ts"]);
+      assert.ok(
+        worker.env.every((item) => item.name === "DATABASE_URL" || item.name.startsWith("SYNC_")),
+      );
+    }
+  }
+  const rejected = run("hsulab-protal", "v0.1.9", "1");
+  assert.notEqual(rejected.status, 0);
+  assert.equal(
+    readFileSync(join(root, "events"), "utf8").includes("patch deployment/portal"),
+    false,
+  );
+  assert.deepEqual(JSON.parse(readFileSync(join(root, "config/workloads.json"), "utf8")), base);
+  const web = run("hsulab-web", "v0.1.9");
+  assert.equal(web.status, 0, web.stderr);
+  assert.equal(
+    readFileSync(join(root, "events"), "utf8").includes("patch deployment/portal"),
+    false,
+  );
+  console.log(
+    "K8s receiver verified: backup before migration/update, restricted inventory sidecar, compatible rollback and independent website deployment.",
+  );
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

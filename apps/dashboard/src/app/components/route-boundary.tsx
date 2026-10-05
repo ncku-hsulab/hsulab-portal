@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-layout";
 import { routeLabel, type RoutePath } from "../routes";
+import { isChunkLoadError, recoverChunkLoad } from "@/lib/chunk-recovery";
+import { reportRouteFailure } from "@/lib/route-diagnostics";
 
 export function RoutePending({ route }: { route: RoutePath }) {
   return (
@@ -22,6 +24,11 @@ export class RouteBoundary extends Component<{ children: ReactNode }, { failed: 
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch(error: Error) {
+    console.error("Portal route failed", error);
+    reportRouteFailure(error);
+    if (isChunkLoadError(error)) void recoverChunkLoad();
   }
   render() {
     return this.state.failed ? (

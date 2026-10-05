@@ -137,26 +137,29 @@ flowchart LR
 - 優先用 Traefik 原生 ForwardAuth 連自製元件；如果仍要打包成 in-process middleware plugin，沿用同一驗證契約，先實測所選 Traefik runtime 的密碼學與網路能力。插件與同步代理本階段隸屬 A，未另開第三個 repo。
 - 此功能屬身份感知的存取閘道。WAF 的 SQL injection／XSS／惡意流量偵測另外使用適當的邊界防護，JWT 驗證本身不等於完整 WAF。
 
-## 6. GitHub 與 Cloudflare 帳號整合
+## 6. Read-only provider inventory
 
-### GitHub
+Approved on 2026-10-06. This replaces the previous proposal for automatic external invitations and role mappings.
 
-1. 成員登入 A → 重新驗證 → 綁定 GitHub → 以 provider 穩定 user ID 保存唯一關聯。
-2. 檢查中央帳號啟用、角色符合 org 映射 → 建立去重的邀請工作 → 查本地已知 membership／pending invitation，必要時核對單一對象 → 發送尚不存在的邀請。
-3. UI 分別顯示未綁定、待同步、邀請已送出、已加入、失敗／需處理。GitHub 使用者接受後才顯示已加入；綁定成功不等待 GitHub API 邀請完成。
-4. org 安裝的 GitHub App 以必要的 Members write 管理邀請；社群登入憑證與 org 管理憑證分開。指定 org／team 映射與一般成員角色，不能把平台 admin 自動升為 org owner。
-5. 支援 org membership webhook，驗證簽章、delivery ID 去重，再有限度補抓；定期對帳補 webhook 遺漏。不以每次登入重寄邀請。
-6. 解除綁定、停用帳號、移除角色時建立明確的外部存取處理工作；只移除平台確實管理的成員資格／team，不碰手動維護的關係。移除失敗顯示尚有外部權限，不能標示已全面撤銷。
+### GitHub organization roster
 
-GitHub REST 可依 user ID／email 建立 org invitation，管理權限與通知限流依當前官方規則核對。
+- Read the ncku-hsulab member roster and Team membership, preserving stable GitHub user IDs.
+- Administrators review the roster and use the existing account-management flow to create a pending Portal account. The owner must verify their assigned email before activation and prove provider ownership before linking.
+- Synchronization does not create or activate Portal accounts, bind external identities, grant roles, invite external members or revoke existing access when a person leaves the organization.
+- Organization inventory credentials are independent of GitHub/Discord social-login credentials. A dedicated GitHub App with organization Members read is the proposed credential, pending operator approval and installation.
 
-### Cloudflare 帳號邀請
+### Cloudflare resource inventory
 
-- 可將核准的平台角色映射為指定 Cloudflare account 的受限成員角色，使用其已驗證且指定的 Cloudflare email 發送邀請。預設不授予 Super Administrator；不因是平台 admin 就授予所有 Cloudflare 權限。
-- 狀態分成待發送、邀請待接受、已接受、失敗。提供前往 Cloudflare 接受的指引，遵守冷卻時間，避免每次同步重寄。
-- 官方文件目前允許 Enterprise 且對象已有 Cloudflare 帳號時略過 email confirmation；一般情況以待接受邀請為準，不假定可替人接受。
-- API 對 member 管理的憑證類型、scope 與可授予角色必須在實際 account 驗證；文件的 Security 區段與 token 支援不完全一致時，不默默退回廣權 Global API Key。缺少權限要顯示原因。
-- Cloudflare dashboard 帳號成員、WARP 裝置使用者、Access IdP 是不同資源。WARP／Access 可另接本平台 generic OIDC，dashboard 邀請本身不代表已設定 WARP／Access。
+- Read zones, Cloudflare Tunnels and Worker script metadata within the approved laboratory account.
+- Keep only identifiers, names and observed status. Inventory does not synchronize Cloudflare users, Access users/groups, DNS changes, Tunnel configuration or Worker code/secrets.
+- Use a dedicated account/zone-scoped read-only token; never a Global API key or the Worker deployment token.
+
+### Execution and approval boundaries
+
+- Store complete observations and durable jobs in the existing PostgreSQL database. Provider work runs in a separate bounded process; identity, login and page-render requests do not call provider APIs.
+- Support manual refresh with admin authorization, same-origin checks, deduplication, cooldowns, persistent leases and bounded retries. Keep the last complete snapshot on failure; never publish partial pagination results.
+- Automatic roster/resource refresh is requested. A 15-minute cadence and dedicated credential setup await operator confirmation; the shipped configuration defaults to manual-only and unconfigured sources cannot enqueue work.
+- Generated OpenAPI contracts define the dashboard inventory and job types. See [provider inventory](docs/PROVIDER-INVENTORY.md) for setup, limits and acceptance evidence.
 
 ## 7. Cloudflare Tunnel／VPN 管理
 
@@ -264,7 +267,7 @@ Node.js 身份服務與 dashboard 不共用 server function 或資料庫直連�
 3. MFA 未完成不能換社群／email 路徑繞過；過期 challenge、重放 OTP／SAML request、錯 issuer／audience／redirect 均拒絕。
 4. OIDC 與 SAML 各接真實 client／SP；登入、登出、角色變更、client 停用、憑證輪替都有證據。
 5. 前置驗證處理 browser redirect、API 401、無權限 403、provider 故障、未知 kid、寫入過期與 header 偽造；沒有 redirect loop 或 origin bypass。
-6. 同時多次 GitHub 綁定／邀請不重寄；pending 與 accepted 分開，Cloudflare 管理邀請依實際 account 權限生效。
+6. Provider inventory deduplicates concurrent refreshes, respects pagination/rate limits and retains complete snapshots on failure. Roster refresh does not mutate accounts, identities, roles or external memberships; activation and provider linking require the normal owner verification flow.
 7. 大量使用者同時開管理頁、webhook 重送與按刷新，只產生有界 provider 請求；429、timeout 後重試、外部同欄位修改均不覆蓋或建立重複資源。
 8. 新增巢狀網域時同時核對 DNS、TLS、代理與 SSO；新配置損壞或 A 離線時本地代理仍保留有效配置。
 9. CIDR route／profile／存取政策核對後，使用實際 WARP client 驗證；其他既有網段不被清單更新覆蓋。

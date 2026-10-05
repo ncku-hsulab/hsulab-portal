@@ -30,14 +30,8 @@ export function isAssignedRole(role: string): role is AssignedRole {
 }
 const providerKeys = ["github", "discord"] as const satisfies readonly ProviderKey[];
 
-export interface SyncJob {
-  id: string;
-  provider: string;
-  target: string;
-  status: "queued" | "running" | "verifying" | "succeeded" | "failed" | "conflict";
-  updatedAt: string;
-  summary?: string;
-}
+export type SyncJob = components["schemas"]["SyncJob"];
+export type SyncOverview = components["schemas"]["SyncOverview"];
 
 export function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -314,18 +308,54 @@ export function parseSyncJobs(value: unknown): SyncJob[] {
     const data = record(item);
     return {
       id: text(data.id),
-      provider: text(data.provider),
       target: text(data.target),
-      status: choice(data.status, [
-        "queued",
-        "running",
-        "verifying",
-        "succeeded",
-        "failed",
-        "conflict",
-      ]),
+      provider: choice(data.provider, ["github", "cloudflare"]),
+      status: choice(data.status, ["queued", "running", "succeeded", "failed"]),
       updatedAt: text(data.updatedAt),
-      summary: data.summary === undefined ? undefined : text(data.summary),
+      summary: data.summary === null ? null : text(data.summary),
+      errorCode: data.errorCode === null ? null : text(data.errorCode),
     };
   });
+}
+
+export function parseSyncOverview(value: unknown): SyncOverview {
+  const data = record(value);
+  if (typeof data.intervalMinutes !== "number") throw new UserFacingError("同步設定無法讀取。");
+  return {
+    intervalMinutes: data.intervalMinutes,
+    jobs: parseSyncJobs(data.jobs),
+    sources: items(data.sources, (item) => {
+      const source = record(item);
+      const snapshot = source.snapshot === null ? null : record(source.snapshot);
+      return {
+        provider: choice(source.provider, ["github", "cloudflare"]),
+        target: source.target === null ? null : text(source.target),
+        configured: flag(source.configured),
+        observedAt: source.observedAt === null ? null : text(source.observedAt),
+        nextAttemptAt: source.nextAttemptAt === null ? null : text(source.nextAttemptAt),
+        snapshot: snapshot
+          ? {
+              members: items(snapshot.members, (row) => {
+                const member = record(row);
+                return {
+                  id: text(member.id),
+                  login: text(member.login),
+                  profileUrl: text(member.profileUrl),
+                  teams: strings(member.teams),
+                };
+              }),
+              resources: items(snapshot.resources, (row) => {
+                const resource = record(row);
+                return {
+                  id: text(resource.id),
+                  name: text(resource.name),
+                  kind: choice(resource.kind, ["zone", "tunnel", "worker"]),
+                  status: text(resource.status),
+                };
+              }),
+            }
+          : null,
+      };
+    }),
+  };
 }

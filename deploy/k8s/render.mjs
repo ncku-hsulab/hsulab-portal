@@ -326,7 +326,34 @@ const dash = {
   securityContext: { allowPrivilegeEscalation: false },
   readinessProbe: { httpGet: { path: "/healthz", port: 80 }, periodSeconds: 10 },
 };
-deployment("portal", [api, dash, proxy("portal")], routes("portal"));
+const inventory = {
+  name: "inventory",
+  image: images.PORTAL_IMAGE,
+  imagePullPolicy: "IfNotPresent",
+  command: ["node", "apps/api/src/features/inventory/worker.ts"],
+  env: [
+    "DATABASE_URL",
+    "SYNC_GITHUB_ORG",
+    "SYNC_GITHUB_APP_ID",
+    "SYNC_GITHUB_INSTALLATION_ID",
+    "SYNC_GITHUB_PRIVATE_KEY_PEM",
+    "SYNC_CLOUDFLARE_ACCOUNT_ID",
+    "SYNC_CLOUDFLARE_TOKEN",
+    "SYNC_INTERVAL_MINUTES",
+  ].map((key) => ({
+    name: key,
+    valueFrom: { secretKeyRef: { name: "portal-runtime", key, optional: key !== "DATABASE_URL" } },
+  })),
+  resources: limits("256Mi", "500m"),
+  securityContext: security,
+  livenessProbe: {
+    exec: { command: ["node", "apps/api/src/features/inventory/worker.ts", "--healthcheck"] },
+    initialDelaySeconds: 180,
+    periodSeconds: 30,
+    failureThreshold: 3,
+  },
+};
+deployment("portal", [api, inventory, dash, proxy("portal")], routes("portal"));
 service("portal", "portal", [{ port: 8080, targetPort: 8080 }]);
 const exportVolume = persistent("backup-export", "backup-export", "64Gi");
 const exportContainer = {
