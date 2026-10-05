@@ -11,9 +11,10 @@ on:
       runner:
         description: GitHub hosted runner image for release recovery
         required: true
-        default: ubuntu-24.04
+        default: ubuntu-latest
         type: choice
         options:
+          - ubuntu-latest
           - ubuntu-24.04
           - ubuntu-22.04
 permissions:
@@ -23,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -42,7 +43,7 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release tag." >&2; exit 1; }
           [[ "$RECOVERY_REF_TYPE" == 'tag' && "$RECOVERY_REF" == "$VERSION" ]] || { echo "Dispatch recovery from the selected release tag." >&2; exit 1; }
-          [[ "$RECOVERY_RUNNER" == 'ubuntu-24.04' || "$RECOVERY_RUNNER" == 'ubuntu-22.04' ]] || { echo "Unsupported recovery runner." >&2; exit 1; }
+          [[ "$RECOVERY_RUNNER" == 'ubuntu-latest' || "$RECOVERY_RUNNER" == 'ubuntu-24.04' || "$RECOVERY_RUNNER" == 'ubuntu-22.04' ]] || { echo "Unsupported recovery runner." >&2; exit 1; }
           result=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease --jq '[.tagName, .isDraft, .isPrerelease] | @tsv')
           [[ "$result" == "$VERSION"$'\tfalse\tfalse' ]] || { echo "Manual recovery requires a published production release." >&2; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -60,7 +61,7 @@ jobs:
           [[ "$result" == "$commit"$'\tcompleted\tsuccess' ]] || { echo "Release requires successful main CI for $commit." >&2; exit 1; }
   image:
     needs: verify
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -107,7 +108,7 @@ jobs:
   mail:
     needs: image
     if: vars.MAIL_WORKER_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 10
     environment: cloudflare-mail
     steps:
@@ -132,7 +133,7 @@ jobs:
   deploy:
     needs: [image, mail]
     if: always() && needs.image.result == 'success' && (needs.mail.result == 'success' || needs.mail.result == 'skipped') && vars.PRODUCTION_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 60
     environment: nas
     permissions:
