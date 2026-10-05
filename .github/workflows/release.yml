@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -34,15 +34,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
+          RECOVERY_REF: ${{ github.ref_name }}
+          RECOVERY_REF_TYPE: ${{ github.ref_type }}
+          RECOVERY_RUNNER: ${{ inputs.runner }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release tag." >&2; exit 1; }
+          [[ "$RECOVERY_REF_TYPE" == 'tag' && "$RECOVERY_REF" == "$VERSION" ]] || { echo "Dispatch recovery from the selected release tag." >&2; exit 1; }
+          [[ "$RECOVERY_RUNNER" == 'ubuntu-24.04' || "$RECOVERY_RUNNER" == 'ubuntu-22.04' ]] || { echo "Unsupported recovery runner." >&2; exit 1; }
           result=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease --jq '[.tagName, .isDraft, .isPrerelease] | @tsv')
           [[ "$result" == "$VERSION"$'\tfalse\tfalse' ]] || { echo "Manual recovery requires a published production release." >&2; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.release.tag_name || inputs.version }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.version }}
           persist-credentials: false
       - name: Require successful main CI for this exact release commit
         env:
@@ -55,7 +60,7 @@ jobs:
           [[ "$result" == "$commit"$'\tcompleted\tsuccess' ]] || { echo "Release requires successful main CI for $commit." >&2; exit 1; }
   image:
     needs: verify
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -66,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.release.tag_name || inputs.version }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.version }}
           persist-credentials: false
       - name: Validate version
         env: {VERSION: "${{ github.event.release.tag_name || inputs.version }}"}
@@ -102,13 +107,13 @@ jobs:
   mail:
     needs: image
     if: vars.MAIL_WORKER_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     environment: cloudflare-mail
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.release.tag_name || inputs.version }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.version }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: {node-version: 24.20.0}
@@ -127,7 +132,7 @@ jobs:
   deploy:
     needs: [image, mail]
     if: always() && needs.image.result == 'success' && (needs.mail.result == 'success' || needs.mail.result == 'skipped') && vars.PRODUCTION_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
-    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     environment: nas
     permissions:
