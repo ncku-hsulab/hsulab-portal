@@ -173,7 +173,12 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
       signingOut={signingOut}
     >
       {returnTo && <SsoContinue href={returnTo} />}
-      <ViewTransition viewKey={route} depth={depthOf(route)} viewportFixed={route === "/mailbox"}>
+      <ViewTransition
+        viewKey={route}
+        depth={depthOf(route)}
+        viewportFixed={route === "/mailbox"}
+        sequential
+      >
         {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
         {parent && (
           <a

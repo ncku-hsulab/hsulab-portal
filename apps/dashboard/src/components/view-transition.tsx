@@ -61,6 +61,7 @@ export function ViewTransition({
   children,
   viewportFixed = false,
   retainExit = true,
+  sequential = false,
   className,
 }: {
   viewKey: string;
@@ -69,6 +70,8 @@ export function ViewTransition({
   viewportFixed?: boolean;
   /** Disable for a live router Outlet: retaining it would render the new route twice. */
   retainExit?: boolean;
+  /** Pages: the old view leaves before the new one enters, as the deployed Portal does. */
+  sequential?: boolean;
   className?: string;
 }) {
   const [entry, setEntry] = useState({ key: viewKey, depth, direction: 0 });
@@ -89,7 +92,11 @@ export function ViewTransition({
   return (
     <div className="relative min-w-0 overflow-x-clip">
       {retainExit ? (
-        <AnimatePresence mode="popLayout" initial={false} custom={entry.direction}>
+        <AnimatePresence
+          mode={sequential ? "wait" : "popLayout"}
+          initial={false}
+          custom={entry.direction}
+        >
           {surface}
         </AnimatePresence>
       ) : (
