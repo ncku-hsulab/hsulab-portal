@@ -82,10 +82,10 @@ A restart does not apply migrations or select a new image. Releases preload thei
 If a Portal release is stuck waiting for a GitHub hosted runner, cancel the waiting run and dispatch the same published release through the existing workflow:
 
 ```sh
-gh workflow run release.yml --repo ncku-hsulab/hsulab-protal --ref main -f version=v0.1.8
+gh workflow run release.yml --repo ncku-hsulab/hsulab-protal --ref main -f version=v0.1.8 -f runner=ubuntu-24.04
 ```
 
-Manual recovery uses the GitHub hosted `ubuntu-22.04` image. It requires a published, non-prerelease tag and successful main CI for that exact commit, then retains the existing image cache, Worker deployment, NAS backup and Kubernetes migration sequence. Review the selected version and cancel the original waiting run before dispatching; the release concurrency group also serializes these runs.
+Manual recovery accepts only the GitHub hosted `ubuntu-24.04` and `ubuntu-22.04` images, defaulting to `ubuntu-24.04`. It requires a published, non-prerelease tag and successful main CI for that exact commit, then retains the existing image cache, Worker deployment, NAS backup and Kubernetes migration sequence. Review the selected version and cancel the original waiting run before dispatching; the release concurrency group also serializes these runs.
 
 ## Backup policy
 

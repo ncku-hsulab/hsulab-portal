@@ -8,6 +8,14 @@ on:
         description: Existing published release tag to deploy
         required: true
         type: string
+      runner:
+        description: GitHub hosted runner image for release recovery
+        required: true
+        default: ubuntu-24.04
+        type: choice
+        options:
+          - ubuntu-24.04
+          - ubuntu-22.04
 permissions:
   contents: read
 concurrency:
@@ -15,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'ubuntu-22.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -47,7 +55,7 @@ jobs:
           [[ "$result" == "$commit"$'\tcompleted\tsuccess' ]] || { echo "Release requires successful main CI for $commit." >&2; exit 1; }
   image:
     needs: verify
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'ubuntu-22.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -94,7 +102,7 @@ jobs:
   mail:
     needs: image
     if: vars.MAIL_WORKER_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'ubuntu-22.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 10
     environment: cloudflare-mail
     steps:
@@ -119,7 +127,7 @@ jobs:
   deploy:
     needs: [image, mail]
     if: always() && needs.image.result == 'success' && (needs.mail.result == 'success' || needs.mail.result == 'skipped') && vars.PRODUCTION_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'ubuntu-22.04' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 60
     environment: nas
     permissions:
