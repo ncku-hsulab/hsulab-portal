@@ -65,6 +65,8 @@ Generated contracts are not edited by hand. Integration tests use isolated datab
 - Account creation does not verify an email or activate an account. Bootstrap operates on an empty user database by default; adding another administrator requires explicit `--add-admin`.
 - Platform `admin` and `website:member/editor/admin` are separate grants. Application visibility, SSO access and application-internal permissions are separate decisions.
 - OAuth linking requires an authenticated session and a sign-in within five minutes. Stable provider IDs are unique; email matches never merge accounts.
+- Changing sign-in methods (Passkeys, authenticator, linked accounts) needs a verification within five minutes. The dashboard asks for it in place: one of the account's own Passkeys, or an email code to the account's address plus the authenticator when enrolled. Success renews only the current session's verification time (`/api/v1/me/reauth/*`); it never creates, extends or revives a session.
+- Passkeys can be named by their owner. The provider shown comes from the AAGUID reported at registration (display only; unknown when not recognised).
 - Sensitive writes enforce server-side session, role, origin/CSRF, object permissions, version conflicts and audit requirements. Frontend visibility is not authorization.
 - OIDC grants are bound to central sessions. Refresh, token exchange and UserInfo recheck session and account status and application access. Refresh tokens currently do not rotate.
 - SAML and ForwardAuth implementation must be accepted against real clients before claiming interoperability. Mailbox access always checks explicit owner or shared-mailbox ACL.

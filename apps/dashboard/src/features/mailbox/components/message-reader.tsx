@@ -160,7 +160,7 @@ export function MessageReader({
       aria-busy={busy}
       className="flex min-h-full flex-col bg-card"
     >
-      <div className="sticky top-14 z-20 flex items-center gap-1 border-b border-border bg-card/95 px-2 py-1.5 backdrop-blur sm:px-4 lg:top-0">
+      <div className="sticky top-0 z-20 flex items-center gap-1 border-b border-border bg-card/95 px-2 py-1.5 backdrop-blur sm:px-4">
         {onBack && (
           <Button variant="ghost" className="mr-auto rounded-full" onClick={onBack}>
             <ArrowLeft />

@@ -163,6 +163,12 @@ model PasskeyCredential {
   transports   String[]
   deviceType   String
   backedUp     Boolean
+  /// Owner-chosen label, e.g. "工作用 Windows"; display only.
+  nickname     String?  @db.VarChar(40)
+  /// Authenticator model reported at registration (self-asserted with "none" attestation);
+  /// display only, never an authorization input. Null for credentials registered before it
+  /// was recorded.
+  aaguid       String?  @db.Uuid
   createdAt    DateTime @default(now())
   lastUsedAt   DateTime?
 
@@ -275,6 +281,10 @@ model Application {
   directoryRoles ApplicationDirectoryRole[]
   gatewayCodes GatewayCode[]
   preferences ApplicationPreference[]
+  /// Forward-auth only: any active, signed-in account may pass (no role rule needed).
+  anyAccount  Boolean           @default(false)
+  /// Set when an app route owns this entry (its URL, access and listing follow the route).
+  appRoute    AppRoute?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 }
@@ -458,4 +468,60 @@ model MailUserState {
   version Int @default(0)
   @@id([messageId, userId])
   @@index([userId])
+}
+
+/// Admin-approved private networks that app routes may forward to (any IP inside).
+model UpstreamNetwork {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Normalized network address and prefix, e.g. 10.70.0.0/16.
+  cidr      String   @unique
+  label     String   @db.VarChar(80)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum AppRouteAccess {
+  PUBLIC
+  SSO
+  SSO_ROLES
+}
+
+/// `<label>.<suffix>` served by the apps gateway and forwarded to one approved private IP.
+model AppRoute {
+  id              String         @id @default(uuid()) @db.Uuid
+  hostnameLabel   String         @unique @db.VarChar(63)
+  upstreamScheme  String         @db.VarChar(5)
+  /// An IP literal only (no names), so DNS cannot redirect the route elsewhere.
+  upstreamHost    String         @db.VarChar(45)
+  upstreamPort    Int
+  /// HTTPS upstreams with self-signed certificates; plaintext stays inside the lab network.
+  upstreamInsecure Boolean       @default(false)
+  enabled         Boolean        @default(true)
+  access          AppRouteAccess @default(SSO_ROLES)
+  /// Client CIDRs allowed to connect; empty means anywhere.
+  sourceAllowlist String[]
+  applicationId   String         @unique @db.Uuid
+  application     Application    @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  revision        Int            @default(1)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+/// Every published apps-gateway configuration, signed; the gateway applies only newer versions.
+model GatewayConfigVersion {
+  version     Int      @id @default(autoincrement())
+  /// Canonical JSON exactly as signed.
+  body        String
+  signature   String
+  publishedBy String?  @db.Uuid
+  createdAt   DateTime @default(now())
+}
+
+/// What each apps-gateway agent last reported.
+model GatewayAgentReport {
+  agentId        String    @id @db.VarChar(64)
+  appliedVersion Int?
+  lastSeenAt     DateTime
+  lastError      String?   @db.VarChar(500)
+  certificateNotAfter DateTime?
 }

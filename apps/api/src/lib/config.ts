@@ -50,6 +50,16 @@ const envSchema = z.object({
   SAML_SP_JSON: z.string().optional(),
   FORWARD_AUTH_SECRET: z.string().min(32).optional(),
   GATEWAY_TOKEN_KEY: z.string().optional(),
+  // Apps gateway: routes `<label>.<suffix>`; publishing is enabled when the suffix, the
+  // Ed25519 signing key (base64 PKCS#8 DER) and the agent token are all set.
+  APP_ROUTE_SUFFIX: z
+    .string()
+    .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
+    .optional(),
+  GATEWAY_CONFIG_SIGNING_KEY: z.string().min(40).optional(),
+  GATEWAY_AGENT_TOKEN: z.string().min(32).optional(),
+  // Extra targets never allowed (e.g. the k3s node itself or the real cluster CIDRs).
+  GATEWAY_BLOCKED_CIDRS: z.string().optional(),
   // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),

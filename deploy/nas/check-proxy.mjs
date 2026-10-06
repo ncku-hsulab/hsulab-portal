@@ -229,6 +229,9 @@ req.end();
     ["protal.hsulab.net", "/proxy-check", "dashboard", 80],
     ["protal.hsulab.net", "/api/proxy-check", "api", 3001],
     ["protal.hsulab.net", "/.well-known/proxy-check", "oidc", 3002],
+    ["protal.hsulab.net", "/auth?client_id=proxy-check", "oidc", 3002],
+    ["protal.hsulab.net", "/auth/proxy-check-resume", "oidc", 3002],
+    ["protal.hsulab.net", "/authentication", "dashboard", 80],
     ["protal.hsulab.net", "/sso/proxy-check", "saml", 3003],
   ];
   await ready(() =>

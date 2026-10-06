@@ -1,0 +1,537 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createRoute, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
+import { Prisma } from "../../generated/prisma/client.ts";
+import { errorSchema, okSchema } from "../../http/contracts.ts";
+import type { RouteContext } from "../../http/context.ts";
+import { json } from "../../http/context.ts";
+import { isTransactionWriteConflict } from "../../lib/db.ts";
+import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import {
+  agentConfigSchema,
+  agentReportSchema,
+  appRouteInputSchema,
+  appRouteSchema,
+  appRoutesOverviewSchema,
+  networkInputSchema,
+  publishedSchema,
+  publishSchema,
+  updateAppRouteSchema,
+  upstreamNetworkSchema,
+} from "./contracts.ts";
+import {
+  canonicalJson,
+  cidrContains as cidrHas,
+  networkProblem,
+  parseCidr,
+  signConfig,
+} from "./gateway-config.ts";
+import {
+  applicationData,
+  checkRouteInput,
+  desiredConfig,
+  gatewayChanges,
+  latestPublished,
+  nextConfig,
+  routeInclude,
+  routeView,
+  type RouteInput,
+} from "./store.ts";
+
+const AGENT_ONLINE_MS = 120_000;
+const idParam = z.object({ id: z.uuid() });
+const digest = (value: string) => createHash("sha256").update(value).digest();
+
+/**
+ * Apps gateway: admins manage `<label>.<suffix>` routes to approved private IPs, with an
+ * on/off switch, access mode (public, any account, roles), client allowlist and Portal
+ * listing, then publish a signed version that the gateway agent pulls and applies.
+ */
+export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteContext): void {
+  const suffix = config.APP_ROUTE_SUFFIX ?? null;
+  const publishable = Boolean(
+    suffix && config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN,
+  );
+  const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
+
+  async function admin(c: Context) {
+    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
+    if (!hasAdminRole(auth)) return { response: c.json({ error: "forbidden" }, 403) } as const;
+    return { auth } as const;
+  }
+
+  const audit = (
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    action: string,
+    targetId: string,
+    detail?: Prisma.InputJsonValue,
+  ) =>
+    tx.auditEvent.create({
+      data: {
+        actorId,
+        action,
+        targetType: "app_route",
+        targetId,
+        outcome: "success",
+        ...(detail ? { detail } : {}),
+      },
+    });
+
+  const newRoleLinks = (keys: string[]) => ({
+    create: keys.map((key) => ({ role: { connect: { key } } })),
+  });
+  // Replaces the existing links on update.
+  const roleLinks = (keys: string[]) => ({ deleteMany: {}, ...newRoleLinks(keys) });
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/app-routes",
+      responses: {
+        200: json(appRoutesOverviewSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      const [roles, networks, routes, published, reports] = await Promise.all([
+        db.role.findMany({ orderBy: { key: "asc" }, select: { key: true, label: true } }),
+        db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" } }),
+        db.appRoute.findMany({ orderBy: { hostnameLabel: "asc" }, include: routeInclude }),
+        latestPublished(db),
+        db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
+      ]);
+      const desired = suffix ? await desiredConfig(db, suffix) : null;
+      const now = Date.now();
+      return c.json(
+        {
+          configured: publishable,
+          suffix,
+          roles,
+          networks: networks.map((network) => ({
+            id: network.id,
+            cidr: network.cidr,
+            label: network.label,
+            routes: routes.filter((route) => {
+              const parsed = parseCidr(network.cidr);
+              return parsed ? cidrHas(parsed, route.upstreamHost) : false;
+            }).length,
+          })),
+          routes: routes.map((route) => routeView(route, suffix)),
+          published: published
+            ? { version: published.version, publishedAt: published.createdAt.toISOString() }
+            : null,
+          changes: desired ? gatewayChanges(published?.config ?? null, desired) : [],
+          gateways: reports.map((report) => ({
+            agentId: report.agentId,
+            appliedVersion: report.appliedVersion,
+            lastSeenAt: report.lastSeenAt.toISOString(),
+            lastError: report.lastError,
+            certificateNotAfter: report.certificateNotAfter?.toISOString() ?? null,
+            online: now - report.lastSeenAt.getTime() < AGENT_ONLINE_MS,
+          })),
+        },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes",
+      request: { body: json(appRouteInputSchema) },
+      responses: {
+        200: json(appRouteSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        409: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      if (!suffix) return c.json({ error: "gateway_not_configured" }, 400);
+      const input = c.req.valid("json");
+      const checked = await checkRouteInput(db, input, {
+        suffix,
+        portalHost,
+        blocked: config.GATEWAY_BLOCKED_CIDRS,
+      });
+      if ("problem" in checked) return c.json({ error: checked.problem }, 400);
+      try {
+        const created = await db.$transaction(async (tx) => {
+          const application = await tx.application.create({
+            data: {
+              ...applicationData(input, suffix),
+              slug: `route-${input.hostnameLabel}`,
+              category: "應用路由",
+              roles: newRoleLinks(input.accessRoles),
+              directoryRoles: newRoleLinks(input.directoryRoles),
+            },
+          });
+          const route = await tx.appRoute.create({
+            data: {
+              hostnameLabel: input.hostnameLabel,
+              upstreamScheme: input.upstream.scheme,
+              upstreamHost: input.upstream.host,
+              upstreamPort: input.upstream.port,
+              upstreamInsecure: input.upstream.scheme === "https" && input.upstream.insecure,
+              enabled: input.enabled,
+              access: input.access,
+              sourceAllowlist: checked.sourceAllowlist,
+              applicationId: application.id,
+            },
+            include: routeInclude,
+          });
+          await audit(tx, result.auth.user.id, "app_route.create", route.id, {
+            hostname: `${input.hostnameLabel}.${suffix}`,
+          });
+          return route;
+        });
+        return c.json(routeView(created, suffix), 200);
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+          return c.json({ error: "hostname_exists" }, 409);
+        throw error;
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "patch",
+      path: "/api/v1/admin/app-routes/{id}",
+      request: { params: idParam, body: json(updateAppRouteSchema) },
+      responses: {
+        200: json(appRouteSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        409: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      if (!suffix) return c.json({ error: "gateway_not_configured" }, 400);
+      const { id } = c.req.valid("param");
+      const { expectedRevision, ...patch } = c.req.valid("json");
+      const existing = await db.appRoute.findUnique({ where: { id }, include: routeInclude });
+      if (!existing) return c.json({ error: "not_found" }, 404);
+      if (existing.revision !== expectedRevision)
+        return c.json({ error: "route_revision_conflict" }, 409);
+      const current = routeView(existing, suffix);
+      // Toggles send one field; the whole result is validated as if it were new.
+      const input: RouteInput = {
+        name: patch.name ?? current.name,
+        hostnameLabel: patch.hostnameLabel ?? current.hostnameLabel,
+        upstream: patch.upstream ?? current.upstream,
+        enabled: patch.enabled ?? current.enabled,
+        access: patch.access ?? current.access,
+        accessRoles: patch.accessRoles ?? current.accessRoles,
+        sourceAllowlist: patch.sourceAllowlist ?? current.sourceAllowlist,
+        listed: patch.listed ?? current.listed,
+        directoryRoles: patch.directoryRoles ?? current.directoryRoles,
+      };
+      const checked = await checkRouteInput(db, input, {
+        suffix,
+        portalHost,
+        blocked: config.GATEWAY_BLOCKED_CIDRS,
+      });
+      if ("problem" in checked) return c.json({ error: checked.problem }, 400);
+      try {
+        const updated = await db.$transaction(async (tx) => {
+          const bumped = await tx.appRoute.updateMany({
+            where: { id, revision: expectedRevision },
+            data: {
+              hostnameLabel: input.hostnameLabel,
+              upstreamScheme: input.upstream.scheme,
+              upstreamHost: input.upstream.host,
+              upstreamPort: input.upstream.port,
+              upstreamInsecure: input.upstream.scheme === "https" && input.upstream.insecure,
+              enabled: input.enabled,
+              access: input.access,
+              sourceAllowlist: checked.sourceAllowlist,
+              revision: { increment: 1 },
+            },
+          });
+          if (bumped.count !== 1) return null;
+          await tx.application.update({
+            where: { id: existing.applicationId },
+            data: {
+              ...applicationData(input, suffix),
+              slug: `route-${input.hostnameLabel}`,
+              roles: roleLinks(input.accessRoles),
+              directoryRoles: roleLinks(input.directoryRoles),
+            },
+          });
+          await audit(tx, result.auth.user.id, "app_route.update", id, {
+            fields: Object.keys(patch),
+          });
+          return tx.appRoute.findUniqueOrThrow({ where: { id }, include: routeInclude });
+        });
+        return updated
+          ? c.json(routeView(updated, suffix), 200)
+          : c.json({ error: "route_revision_conflict" }, 409);
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+          return c.json({ error: "hostname_exists" }, 409);
+        throw error;
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes/{id}/delete",
+      request: { params: idParam },
+      responses: {
+        200: json(okSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      const { id } = c.req.valid("param");
+      const removed = await db.$transaction(async (tx) => {
+        const route = await tx.appRoute.findUnique({ where: { id } });
+        if (!route) return false;
+        await tx.appRoute.delete({ where: { id } });
+        // Its sign-in codes, roles and preferences go with the application.
+        await tx.application.delete({ where: { id: route.applicationId } });
+        await audit(tx, result.auth.user.id, "app_route.delete", id, {
+          hostname: route.hostnameLabel,
+        });
+        return true;
+      });
+      return removed ? c.json({ ok: true as const }, 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes/networks",
+      request: { body: json(networkInputSchema) },
+      responses: {
+        200: json(upstreamNetworkSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        409: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      const input = c.req.valid("json");
+      const network = parseCidr(input.cidr);
+      if (!network) return c.json({ error: "invalid_cidr" }, 400);
+      if (networkProblem(network)) return c.json({ error: "network_not_private" }, 400);
+      try {
+        const created = await db.$transaction(async (tx) => {
+          const row = await tx.upstreamNetwork.create({
+            data: { cidr: network.text, label: input.label },
+          });
+          await tx.auditEvent.create({
+            data: {
+              actorId: result.auth.user.id,
+              action: "app_route.network.add",
+              targetType: "upstream_network",
+              targetId: row.id,
+              outcome: "success",
+              detail: { cidr: network.text },
+            },
+          });
+          return row;
+        });
+        return c.json({ id: created.id, cidr: created.cidr, label: created.label, routes: 0 }, 200);
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+          return c.json({ error: "network_exists" }, 409);
+        throw error;
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes/networks/{id}/delete",
+      request: { params: idParam },
+      responses: {
+        200: json(okSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        409: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      const { id } = c.req.valid("param");
+      const outcome = await db.$transaction(
+        async (tx) => {
+          const network = await tx.upstreamNetwork.findUnique({ where: { id } });
+          if (!network) return "not_found" as const;
+          const parsed = parseCidr(network.cidr);
+          const routes = await tx.appRoute.findMany({ select: { upstreamHost: true } });
+          // A route must never point outside the approved networks, even briefly.
+          if (parsed && routes.some((route) => cidrHas(parsed, route.upstreamHost)))
+            return "network_in_use" as const;
+          await tx.upstreamNetwork.delete({ where: { id } });
+          await tx.auditEvent.create({
+            data: {
+              actorId: result.auth.user.id,
+              action: "app_route.network.remove",
+              targetType: "upstream_network",
+              targetId: id,
+              outcome: "success",
+              detail: { cidr: network.cidr },
+            },
+          });
+          return "removed" as const;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+      if (outcome === "removed") return c.json({ ok: true as const }, 200);
+      return outcome === "not_found"
+        ? c.json({ error: "not_found" }, 404)
+        : c.json({ error: "network_in_use" }, 409);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes/publish",
+      request: { body: json(publishSchema) },
+      responses: {
+        200: json(publishedSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        409: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      if (!publishable || !suffix || !config.GATEWAY_CONFIG_SIGNING_KEY)
+        return c.json({ error: "gateway_not_configured" }, 400);
+      const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
+      const { expectedVersion } = c.req.valid("json");
+      try {
+        const published = await db.$transaction(
+          async (tx) => {
+            const latest = await latestPublished(tx);
+            // Two admins publishing at once: the second must look again first.
+            if ((latest?.version ?? null) !== expectedVersion) return null;
+            const version = (latest?.version ?? 0) + 1;
+            const body = canonicalJson(
+              nextConfig(await desiredConfig(tx, suffix), version, config.GATEWAY_BLOCKED_CIDRS),
+            );
+            await tx.gatewayConfigVersion.create({
+              data: {
+                version,
+                body,
+                signature: signConfig(body, signingKey),
+                publishedBy: result.auth.user.id,
+              },
+            });
+            await tx.auditEvent.create({
+              data: {
+                actorId: result.auth.user.id,
+                action: "gateway.publish",
+                targetType: "gateway_config",
+                targetId: String(version),
+                outcome: "success",
+              },
+            });
+            return { version, routes: (JSON.parse(body) as { routes: unknown[] }).routes.length };
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+        return published
+          ? c.json(published, 200)
+          : c.json({ error: "gateway_version_conflict" }, 409);
+      } catch (error) {
+        if (isTransactionWriteConflict(error))
+          return c.json({ error: "gateway_version_conflict" }, 409);
+        if (error instanceof Error && error.message.startsWith("Gateway configuration rejected"))
+          return c.json({ error: "gateway_config_invalid" }, 400);
+        throw error;
+      }
+    },
+  );
+
+  // ── Gateway agent (bearer token; no cookies, so no browser can call these) ──
+
+  function agentAllowed(c: Context): boolean {
+    const token = config.GATEWAY_AGENT_TOKEN;
+    const header = c.req.header("authorization") ?? "";
+    if (!token || !header.startsWith("Bearer ")) return false;
+    return timingSafeEqual(digest(header.slice(7)), digest(token));
+  }
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/gateway-agent/config",
+      responses: {
+        200: json(agentConfigSchema),
+        204: { description: "Nothing published yet" },
+        401: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
+      const latest = await db.gatewayConfigVersion.findFirst({ orderBy: { version: "desc" } });
+      if (!latest) return c.body(null, 204);
+      return c.json(
+        { version: latest.version, body: latest.body, signature: latest.signature },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/gateway-agent/report",
+      request: { body: json(agentReportSchema) },
+      responses: { 200: json(okSchema), 401: json(errorSchema) },
+    }),
+    async (c) => {
+      if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
+      const report = c.req.valid("json");
+      const data = {
+        appliedVersion: report.appliedVersion,
+        lastSeenAt: new Date(),
+        lastError: report.error,
+        certificateNotAfter: report.certificateNotAfter
+          ? new Date(report.certificateNotAfter)
+          : null,
+      };
+      await db.gatewayAgentReport.upsert({
+        where: { agentId: report.agentId },
+        create: { agentId: report.agentId, ...data },
+        update: data,
+      });
+      return c.json({ ok: true as const }, 200);
+    },
+  );
+}

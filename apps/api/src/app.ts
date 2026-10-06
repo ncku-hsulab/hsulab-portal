@@ -3,6 +3,8 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { registerAccountIdentityRoutes } from "./features/account/identity-routes.ts";
 import { registerAccountMfaRoutes } from "./features/account/mfa-routes.ts";
+import { registerReauthRoutes } from "./features/account/reauth-routes.ts";
+import { registerAppRouteRoutes } from "./features/app-routes/routes.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
@@ -83,6 +85,8 @@ export function createApp({
       if (
         c.req.path !== "/api/v1/forward-auth" &&
         !c.req.path.startsWith("/api/v1/internal/mail/") &&
+        // Bearer-token only and never reads cookies, so a browser cannot be made to call it.
+        c.req.path !== "/api/v1/gateway-agent/report" &&
         requestOrigin !== origin
       )
         return c.json({ error: "invalid_origin" }, 403);
@@ -117,6 +121,8 @@ export function createApp({
   registerAccountPasskeyRoutes(context, enabledProviders);
   registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
+  registerReauthRoutes(context);
+  registerAppRouteRoutes(context);
   registerDirectoryRoutes(context);
   registerAdminUserRoutes(context);
   registerAdminSecurityRoutes(context);

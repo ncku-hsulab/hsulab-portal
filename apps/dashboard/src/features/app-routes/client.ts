@@ -1,0 +1,158 @@
+import { request } from "@/api/client";
+import { choice, flag, integer, items, record, text } from "@/api/contract";
+import type { components } from "@/api/schema.gen";
+
+export type AppRoutesOverview = components["schemas"]["AppRoutesOverview"];
+export type AppRoute = components["schemas"]["AppRoute"];
+export type AppRouteInput = components["schemas"]["AppRouteInput"];
+export type UpstreamNetwork = components["schemas"]["UpstreamNetwork"];
+export type RouteAccess = AppRoute["access"];
+export type GatewayChange = AppRoutesOverview["changes"][number];
+
+const nullableText = (value: unknown) => (value === null ? null : text(value));
+const strings = (value: unknown) => items(value, text);
+
+function parseRoute(value: unknown): AppRoute {
+  const data = record(value);
+  const upstream = record(data.upstream);
+  return {
+    id: text(data.id),
+    revision: integer(data.revision),
+    applicationId: text(data.applicationId),
+    name: text(data.name),
+    hostnameLabel: text(data.hostnameLabel),
+    hostname: text(data.hostname),
+    upstream: {
+      scheme: choice(upstream.scheme, ["http", "https"]),
+      host: text(upstream.host),
+      port: integer(upstream.port),
+      insecure: flag(upstream.insecure),
+    },
+    enabled: flag(data.enabled),
+    access: choice(data.access, ["PUBLIC", "SSO", "SSO_ROLES"]),
+    accessRoles: strings(data.accessRoles),
+    sourceAllowlist: strings(data.sourceAllowlist),
+    listed: flag(data.listed),
+    directoryRoles: strings(data.directoryRoles),
+    updatedAt: text(data.updatedAt),
+  };
+}
+
+function parseNetwork(value: unknown): UpstreamNetwork {
+  const data = record(value);
+  return {
+    id: text(data.id),
+    cidr: text(data.cidr),
+    label: text(data.label),
+    routes: integer(data.routes),
+  };
+}
+
+export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverview> {
+  const data = record(await request("/admin/app-routes", { signal }));
+  const published = data.published === null ? null : record(data.published);
+  return {
+    configured: flag(data.configured),
+    suffix: nullableText(data.suffix),
+    roles: items(data.roles, (item) => {
+      const role = record(item);
+      return { key: text(role.key), label: text(role.label) };
+    }),
+    networks: items(data.networks, parseNetwork),
+    routes: items(data.routes, parseRoute),
+    published: published && {
+      version: integer(published.version),
+      publishedAt: text(published.publishedAt),
+    },
+    changes: items(data.changes, (item) => {
+      const change = record(item);
+      return {
+        routeId: text(change.routeId),
+        hostname: text(change.hostname),
+        kind: choice(change.kind, ["added", "removed", "changed"]),
+        fields: strings(change.fields),
+        details: items(change.details, (entry) => {
+          const detail = record(entry);
+          return {
+            field: text(detail.field),
+            from: nullableText(detail.from),
+            to: nullableText(detail.to),
+          };
+        }),
+      };
+    }),
+    gateways: items(data.gateways, (item) => {
+      const gateway = record(item);
+      return {
+        agentId: text(gateway.agentId),
+        appliedVersion: gateway.appliedVersion === null ? null : integer(gateway.appliedVersion),
+        lastSeenAt: text(gateway.lastSeenAt),
+        lastError: nullableText(gateway.lastError),
+        certificateNotAfter: nullableText(gateway.certificateNotAfter),
+        online: flag(gateway.online),
+      };
+    }),
+  };
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+  body: JSON.stringify(body),
+});
+
+export async function createAppRoute(input: AppRouteInput): Promise<AppRoute> {
+  return parseRoute(await request("/admin/app-routes", json("POST", input)));
+}
+
+export async function updateAppRoute(
+  id: string,
+  expectedRevision: number,
+  changes: Partial<AppRouteInput>,
+): Promise<AppRoute> {
+  return parseRoute(
+    await request(
+      `/admin/app-routes/${encodeURIComponent(id)}`,
+      json("PATCH", { expectedRevision, ...changes }),
+    ),
+  );
+}
+
+export async function deleteAppRoute(id: string): Promise<void> {
+  await request(`/admin/app-routes/${encodeURIComponent(id)}/delete`, json("POST", {}));
+}
+
+export async function addUpstreamNetwork(cidr: string, label: string): Promise<UpstreamNetwork> {
+  return parseNetwork(await request("/admin/app-routes/networks", json("POST", { cidr, label })));
+}
+
+export async function deleteUpstreamNetwork(id: string): Promise<void> {
+  await request(`/admin/app-routes/networks/${encodeURIComponent(id)}/delete`, json("POST", {}));
+}
+
+export async function publishGateway(expectedVersion: number | null): Promise<number> {
+  return integer(
+    record(await request("/admin/app-routes/publish", json("POST", { expectedVersion }))).version,
+  );
+}
+
+/** What each server refusal means for the person editing. */
+export const routeErrors: Record<string, string> = {
+  invalid_hostname: "網址名稱只能用小寫英數與連字號，且不能以連字號開頭或結尾。",
+  reserved_hostname: "這個名稱保留給登入或管理用途，請換一個。",
+  not_ip: "目的地請填 IP 位址（不接受主機名稱，避免 DNS 被改指向其他地方）。",
+  blocked_target: "這個 IP 屬於禁止轉送的範圍（本機、叢集內部、metadata 或管理員封鎖的位址）。",
+  network_not_approved: "這個 IP 不在已核准的網段內，請先新增網段或確認位址。",
+  invalid_source_allowlist: "來源 IP 白名單有無法辨識的項目；每行一個 IP 或 CIDR。",
+  roles_required: "「需登入＋角色」至少要選一個角色。",
+  unknown_role: "選了不存在的角色，請重新整理後再試。",
+  hostname_exists: "這個網址已被其他路由使用。",
+  route_revision_conflict: "這條路由剛被其他人修改，請重新整理後再編輯。",
+  network_not_private: "只能核准私有網段（10/8、172.16/12、192.168/16、100.64/10 或 fc00::/7）。",
+  invalid_cidr: "網段格式不正確，例如 10.70.0.0/16（網段位址不能帶主機位元）。",
+  network_exists: "這個網段已經在清單中。",
+  network_in_use: "仍有路由指向這個網段，請先修改或刪除那些路由。",
+  gateway_not_configured: "伺服器尚未設定 apps gateway（網域、簽章金鑰或 agent token）。",
+  gateway_version_conflict: "設定剛被其他人發布，請重新整理確認變更後再發布。",
+  gateway_config_invalid: "目前的設定無法通過檢查，未發布。請確認每條路由的目的地與白名單。",
+};

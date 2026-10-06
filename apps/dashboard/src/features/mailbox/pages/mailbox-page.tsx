@@ -1,3 +1,4 @@
+import { contentScrollTop, scrollContentTo } from "@/lib/scroll-root";
 import { CircleAlert, Inbox, MailSearch, RefreshCw } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -112,7 +113,7 @@ export function MailboxPage({
   // back restores the list's scroll position before focus returns to the row.
   useLayoutEffect(() => {
     if (desktop) return;
-    window.scrollTo({ top: readingOnPhone ? 0 : listScroll.current });
+    scrollContentTo(readingOnPhone ? 0 : listScroll.current);
   }, [desktop, readingOnPhone]);
 
   // Follow the reader on phones; return to the row or empty list after back/deletion.
@@ -148,7 +149,7 @@ export function MailboxPage({
 
   function open(id: string) {
     if (busy) return;
-    if (!desktop && selectedId === null) listScroll.current = window.scrollY;
+    if (!desktop && selectedId === null) listScroll.current = contentScrollTop();
     setSelectedId(id);
     setDetail(null);
     if (!remote) {
@@ -396,7 +397,7 @@ export function MailboxPage({
     // Reading moves forward (in from the right); going back reverses it.
     const forward = readingOnPhone ? 1 : -1;
     return (
-      // Bleeds past the shell's page padding; the document is the only scroll container.
+      // Bleeds past the shell's page padding; the shell's content area is the scroll container.
       <div className="relative -mx-4 -mt-5 overflow-x-clip sm:-mx-6">
         {heading}
         {banner}
@@ -413,16 +414,17 @@ export function MailboxPage({
             animate="center"
             exit="exit"
             transition={reduced ? { duration: 0 } : { duration: 0.26, ease }}
-            className={cn(readingOnPhone && "-mb-28 min-h-[calc(100dvh-3.5rem)] bg-card pb-28")}
+            className={cn(
+              readingOnPhone &&
+                "-mb-6 min-h-[calc(100dvh-7.5rem-1px-env(safe-area-inset-bottom))] bg-card pb-6",
+            )}
           >
             {readingOnPhone ? (
               reader
             ) : (
               <section ref={listRef} tabIndex={-1} aria-label="信件" className="outline-none">
                 {/* Filters stay under the shell's top bar while the list scrolls. */}
-                <div className="sticky top-14 z-20 bg-background/95 backdrop-blur-md">
-                  {toolbar}
-                </div>
+                <div className="sticky top-0 z-20 bg-background/95 backdrop-blur-md">{toolbar}</div>
                 {listBody}
               </section>
             )}

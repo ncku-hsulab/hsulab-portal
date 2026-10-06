@@ -1,5 +1,5 @@
 import { UserFacingError } from "@/lib/errors";
-import { queryClient } from "@/lib/query-client";
+import { expireSession, isSessionEnded, queryClient } from "@/lib/query-client";
 import {
   parseApps,
   parseDirectoryApps,
@@ -13,7 +13,10 @@ import {
   parseUserSecurity,
   parseOAuthProviders,
   parseOAuthRedirect,
+  parsePasskey,
   parsePasskeys,
+  parseReauthResult,
+  parseReauthStatus,
   parseSessions,
   parseSyncJobs,
   parseSyncOverview,
@@ -33,6 +36,8 @@ import {
   type OAuthProvider,
   type Passkey,
   type ProviderKey,
+  type ReauthResult,
+  type ReauthStatus,
   type AccountSession,
   type SyncJob,
   type SyncOverview,
@@ -81,23 +86,29 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
         ? body.error
         : undefined;
-    if (response.status === 401)
-      throw new ApiError(
+    if (response.status === 401) {
+      const error = new ApiError(
         401,
         code === "invalid_code"
           ? "代碼不正確或已使用過，請再試一次。"
           : code === "mfa_expired"
             ? "這次登入已逾時，請重新登入。"
-            : "登入已失效，請重新登入。",
+            : code === "invalid_credential"
+              ? "這把 Passkey 無法登入，請改用其他方式。"
+              : "登入已結束，請重新登入。",
         code,
       );
+      // Direct actions end the session the same way queries do; sign-in form errors do not.
+      if (isSessionEnded(error)) expireSession();
+      throw error;
+    }
     if (response.status === 403) {
       throw new ApiError(
         403,
         code === "invalid_origin"
           ? "目前開啟的網址與入口設定不符，請從入口的正式網址重新開啟此頁。"
           : code === "recent_login_required"
-            ? "登入時間已過，請重新登入後再試。"
+            ? "此操作需要重新驗證身分。你仍保持登入。"
             : code === "last_sign_in_method"
               ? "請先驗證信箱或新增另一種可用的登入方式，才能解除最後一種登入方式。"
               : code === "step_up_required"
@@ -139,6 +150,10 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       already_enabled: "驗證器已經啟用。",
       setup_not_started: "設定已逾時，請重新開始。",
       mfa_not_enabled: "尚未啟用驗證器。",
+      mfa_required: "請一併輸入驗證器代碼或復原碼。",
+      invalid_mfa_code: "驗證器代碼或復原碼不正確，請再試一次。",
+      invalid_credential: "這把 Passkey 無法驗證這個帳號，請改用其他方式。",
+      delivery_failed: "驗證碼暫時無法寄出，請稍後再試或改用 Passkey。",
       inventory_not_configured: "尚未設定同步來源的唯讀憑證。",
       inventory_account_mismatch: "同步來源與既有資料不符，請先確認伺服器的組織或帳號設定。",
     };
@@ -201,6 +216,47 @@ export async function getMe(signal?: AbortSignal): Promise<Me> {
 
 export async function getPasskeys(signal?: AbortSignal): Promise<Passkey[]> {
   return parsePasskeys(await request("/me/passkeys", { signal }));
+}
+
+/** Names (or, with null, un-names) one of the signed-in person's own Passkeys. */
+export async function renamePasskey(id: string, nickname: string | null): Promise<Passkey> {
+  return parsePasskey(
+    await request(`/me/passkeys/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+      body: JSON.stringify({ nickname }),
+    }),
+  );
+}
+
+export async function getReauthStatus(signal?: AbortSignal): Promise<ReauthStatus> {
+  return parseReauthStatus(await request("/me/reauth", { signal }));
+}
+
+export async function getReauthPasskeyOptions(): Promise<{
+  challengeId: string;
+  options: unknown;
+}> {
+  return parsePasskeyOptions(await post("/me/reauth/passkey/options"));
+}
+
+export async function verifyReauthPasskey(
+  challengeId: string,
+  credential: PublicKeyCredentialJSON,
+): Promise<ReauthResult> {
+  return parseReauthResult(await post("/me/reauth/passkey/verify", { challengeId, credential }));
+}
+
+export async function startReauthEmail(): Promise<void> {
+  parseOk(await post("/me/reauth/email/start"));
+}
+
+export async function verifyReauthEmail(input: {
+  code: string;
+  totpCode?: string;
+  recoveryCode?: string;
+}): Promise<ReauthResult> {
+  return parseReauthResult(await post("/me/reauth/email/verify", input));
 }
 
 export async function revokePasskey(
@@ -310,8 +366,8 @@ export async function getPasskeyRegistrationOptions(): Promise<{
 export async function verifyPasskeyRegistration(
   challengeId: string,
   credential: PublicKeyCredentialJSON,
-): Promise<void> {
-  parseOk(await post("/me/passkeys/verify", { challengeId, credential }));
+): Promise<Passkey> {
+  return parsePasskey(await post("/me/passkeys/verify", { challengeId, credential }));
 }
 
 export async function getApps(signal?: AbortSignal): Promise<DirectoryApp[]> {

@@ -233,7 +233,7 @@ function routes(project) {
     route("api", "Host(`protal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))", 3001, 10);
     route(
       "oidc",
-      "Host(`protal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))",
+      "Host(`protal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))",
       3002,
       20,
     );
@@ -355,6 +355,103 @@ const inventory = {
 };
 deployment("portal", [api, inventory, dash, proxy("portal")], routes("portal"));
 service("portal", "portal", [{ port: 8080, targetPort: 8080 }]);
+// Only the apps gateway reaches the API directly (forward-auth, SSO callback, signed config).
+service("portal-api", "portal", [{ port: 3001, targetPort: 3001 }]);
+
+// Apps gateway: *.apps.hsulab.net straight to the node (DNS-only A record), not through the
+// Tunnel. Traefik terminates TLS with one Let's Encrypt wildcard certificate (DNS-01 via the
+// Cloudflare API, so issuance works before the campus firewall opens 80/443) and serves the
+// routes the agent renders from Portal's signed configuration.
+const gatewayData = persistent("apps-gateway", "apps-gateway", "1Gi");
+const appsTraefik = {
+  name: "traefik",
+  image: traefikImage,
+  args: [
+    "--entrypoints.web.address=:8080",
+    "--entrypoints.web.http.redirections.entrypoint.to=websecure",
+    "--entrypoints.web.http.redirections.entrypoint.scheme=https",
+    "--entrypoints.web.http.redirections.entrypoint.permanent=true",
+    "--entrypoints.websecure.address=:8443",
+    // Visitors connect directly: never trust their X-Forwarded-* headers.
+    "--providers.file.directory=/etc/traefik/dynamic",
+    "--providers.file.watch=true",
+    "--certificatesresolvers.letsencrypt.acme.storage=/data/acme.json",
+    "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare",
+    "--certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53",
+    "--api.dashboard=false",
+    "--ping=true",
+    "--ping.entrypoint=web",
+    "--accesslog=true",
+    "--accesslog.format=json",
+    "--accesslog.fields.headers.defaultmode=drop",
+  ],
+  env: [
+    // Static configuration from the environment; the token needs only Zone:DNS:Edit on the zone.
+    sec("TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_EMAIL", "ACME_EMAIL", "apps-gateway"),
+    sec("CF_DNS_API_TOKEN", "CF_DNS_API_TOKEN", "apps-gateway"),
+  ],
+  ports: [
+    { containerPort: 8080, hostPort: 80, protocol: "TCP" },
+    { containerPort: 8443, hostPort: 443, protocol: "TCP" },
+  ],
+  resources: limits("256Mi"),
+  securityContext: { ...security, readOnlyRootFilesystem: true },
+  readinessProbe: { httpGet: { path: "/ping", port: 8080 }, periodSeconds: 10 },
+  volumeMounts: [
+    { name: "dynamic", mountPath: "/etc/traefik/dynamic", readOnly: true },
+    { name: "data", mountPath: "/data", subPath: "traefik" },
+  ],
+};
+const appsAgent = {
+  name: "agent",
+  image: images.PORTAL_IMAGE,
+  imagePullPolicy: "IfNotPresent",
+  command: ["node", "apps/api/src/features/app-routes/gateway-agent.ts"],
+  env: [
+    env("PORTAL_INTERNAL_URL", `http://portal-api.${ns}.svc.cluster.local:3001`),
+    env("GATEWAY_DYNAMIC_FILE", "/etc/traefik/dynamic/apps.yaml"),
+    env("GATEWAY_STATE_DIR", "/data"),
+    env("GATEWAY_TLS_PROBE", "127.0.0.1:8443"),
+    { name: "GATEWAY_AGENT_ID", valueFrom: { fieldRef: { fieldPath: "metadata.name" } } },
+    sec("GATEWAY_AGENT_TOKEN", "GATEWAY_AGENT_TOKEN", "apps-gateway"),
+    sec("GATEWAY_CONFIG_PUBLIC_KEY", "GATEWAY_CONFIG_PUBLIC_KEY", "apps-gateway"),
+    sec("FORWARD_AUTH_SECRET", "FORWARD_AUTH_SECRET", "apps-gateway"),
+    {
+      name: "GATEWAY_BLOCKED_CIDRS",
+      valueFrom: {
+        secretKeyRef: { name: "apps-gateway", key: "GATEWAY_BLOCKED_CIDRS", optional: true },
+      },
+    },
+  ],
+  resources: limits("192Mi", "500m"),
+  securityContext: { ...security, readOnlyRootFilesystem: true },
+  livenessProbe: {
+    exec: {
+      command: [
+        "node",
+        "-e",
+        "fetch('http://127.0.0.1:8081/healthz').then(r=>process.exit(r.status<500||r.status===503?0:1)).catch(()=>process.exit(1))",
+      ],
+    },
+    initialDelaySeconds: 30,
+    periodSeconds: 30,
+  },
+  volumeMounts: [
+    { name: "dynamic", mountPath: "/etc/traefik/dynamic" },
+    { name: "data", mountPath: "/data", subPath: "agent" },
+  ],
+};
+deployment(
+  "apps-gateway",
+  [appsTraefik, appsAgent],
+  [{ name: "dynamic", emptyDir: { sizeLimit: "16Mi" } }, gatewayData],
+);
+// hostPorts bind the node: one gateway, replaced (not surged) on rollout.
+items.at(-1).spec.strategy = { type: "Recreate" };
+items.at(-1).spec.template.spec.securityContext = {
+  fsGroup: 1000,
+  fsGroupChangePolicy: "OnRootMismatch",
+};
 const exportVolume = persistent("backup-export", "backup-export", "64Gi");
 const exportContainer = {
   name: "export",
@@ -445,6 +542,14 @@ for (const project of ["web", "portal"]) {
             from: [{ podSelector: { matchLabels: { app: "cloudflared" } } }],
             ports: [{ protocol: "TCP", port: 8080 }],
           },
+          ...(project === "portal"
+            ? [
+                {
+                  from: [{ podSelector: { matchLabels: { app: "apps-gateway" } } }],
+                  ports: [{ protocol: "TCP", port: 3001 }],
+                },
+              ]
+            : []),
         ],
         egress: [
           dns,
@@ -502,6 +607,57 @@ for (const project of ["web", "portal"]) {
       "networking.k8s.io/v1",
     );
 }
+// Visitors from anywhere on 80/443; out only to DNS, the Portal API, private lab networks
+// (Portal and the agent enforce the approved list per route) and HTTPS/DNS for ACME.
+add(
+  "NetworkPolicy",
+  "apps-gateway",
+  {
+    spec: {
+      podSelector: { matchLabels: { app: "apps-gateway" } },
+      policyTypes: ["Ingress", "Egress"],
+      ingress: [
+        {
+          from: [{ ipBlock: { cidr: "0.0.0.0/0" } }, { ipBlock: { cidr: "::/0" } }],
+          ports: [
+            { protocol: "TCP", port: 8080 },
+            { protocol: "TCP", port: 8443 },
+          ],
+        },
+      ],
+      egress: [
+        dns,
+        {
+          to: [{ podSelector: { matchLabels: { app: "portal" } } }],
+          ports: [{ protocol: "TCP", port: 3001 }],
+        },
+        {
+          to: [
+            { ipBlock: { cidr: "10.0.0.0/8", except: ["10.42.0.0/16", "10.43.0.0/16"] } },
+            { ipBlock: { cidr: "172.16.0.0/12" } },
+            { ipBlock: { cidr: "192.168.0.0/16" } },
+          ],
+        },
+        {
+          to: [
+            {
+              ipBlock: {
+                cidr: "0.0.0.0/0",
+                except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+              },
+            },
+          ],
+          ports: [
+            { protocol: "TCP", port: 443 },
+            { protocol: "UDP", port: 53 },
+            { protocol: "TCP", port: 53 },
+          ],
+        },
+      ],
+    },
+  },
+  "networking.k8s.io/v1",
+);
 add(
   "NetworkPolicy",
   "booking-expiry",

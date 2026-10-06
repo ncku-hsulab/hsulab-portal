@@ -41,7 +41,7 @@ export const memberNav: NavItem[] = [
 export const adminNav: NavItem[] = [
   { path: "/admin/users", label: "帳號與角色", short: "帳號", icon: UsersRound },
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
-  { path: "/admin/routes", label: "路由草稿", short: "路由", icon: Network },
+  { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
   { path: "/admin/system", label: "系統", short: "系統", icon: Settings2 },
 ];
 
@@ -68,7 +68,7 @@ const labels: Record<RoutePath, string> = {
   "/security/sessions": "登入裝置",
   "/admin/users": "帳號與角色",
   "/admin/apps": "應用目錄",
-  "/admin/routes": "路由草稿",
+  "/admin/routes": "應用路由",
   "/admin/system": "系統",
   "/admin/sync": "同步中心",
   "/admin/infra": "基礎設施",
@@ -80,9 +80,20 @@ const allPaths = Object.keys(labels) as RoutePath[];
 export const isRoutePath = (path: string): path is RoutePath =>
   allPaths.some((value) => value === path);
 
+/** Sections whose own sub-pages live under their path (e.g. /admin/routes/r/<id>). */
+const nestedSections: RoutePath[] = ["/admin/routes"];
+
 export function currentRoute(): RoutePath {
-  return allPaths.find((path) => path === window.location.pathname) ?? "/apps";
+  const path = window.location.pathname;
+  return (
+    allPaths.find((value) => value === path) ??
+    nestedSections.find((section) => path.startsWith(`${section}/`)) ??
+    "/apps"
+  );
 }
+
+/** Fired after the app changes the URL itself, so nested sections can follow it. */
+export const LOCATION_CHANGED = "hsulab:location";
 
 export function routeLabel(path: RoutePath): string {
   return labels[path] ?? "單一入口";

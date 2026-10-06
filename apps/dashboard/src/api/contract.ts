@@ -4,6 +4,8 @@ import type { components } from "./schema.gen";
 
 export type Me = components["schemas"]["User"];
 export type Passkey = components["schemas"]["Passkey"];
+export type ReauthStatus = components["schemas"]["ReauthStatus"];
+export type ReauthResult = components["schemas"]["ReauthResult"];
 export type AccountSession = components["schemas"]["Session"];
 export type Application = components["schemas"]["Application"];
 export type DirectoryApp = components["schemas"]["DirectoryApplication"];
@@ -74,20 +76,45 @@ export function parseMe(value: unknown): Me {
   };
 }
 
+export function parsePasskey(value: unknown): Passkey {
+  const data = record(value);
+  if (typeof data.backedUp !== "boolean") {
+    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
+  }
+  const provider = data.provider === null ? null : record(data.provider);
+  return {
+    id: text(data.id),
+    nickname: data.nickname === null ? null : text(data.nickname),
+    provider: provider && {
+      name: text(provider.name),
+      kind: choice(provider.kind, ["platform", "password_manager", "browser"]),
+    },
+    deviceType: text(data.deviceType),
+    backedUp: data.backedUp,
+    createdAt: text(data.createdAt),
+    lastUsedAt: data.lastUsedAt === null ? null : text(data.lastUsedAt),
+  };
+}
+
 export function parsePasskeys(value: unknown): Passkey[] {
-  return items(value, (item) => {
-    const data = record(item);
-    if (typeof data.backedUp !== "boolean") {
-      throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
-    }
-    return {
-      id: text(data.id),
-      deviceType: text(data.deviceType),
-      backedUp: data.backedUp,
-      createdAt: text(data.createdAt),
-      lastUsedAt: data.lastUsedAt === null ? null : text(data.lastUsedAt),
-    };
-  });
+  return items(value, parsePasskey);
+}
+
+export function parseReauthStatus(value: unknown): ReauthStatus {
+  const data = record(value);
+  if (typeof data.passkey !== "boolean" || typeof data.mfa !== "boolean")
+    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
+  return {
+    recentUntil: data.recentUntil === null ? null : text(data.recentUntil),
+    passkey: data.passkey,
+    email: text(data.email),
+    mfa: data.mfa,
+  };
+}
+
+export function parseReauthResult(value: unknown): ReauthResult {
+  const data = record(value);
+  return { userId: text(data.userId), recentUntil: text(data.recentUntil) };
 }
 
 export function parseOAuthProviders(value: unknown): OAuthProvider[] {

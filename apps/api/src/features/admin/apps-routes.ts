@@ -168,14 +168,20 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      const record = await db.application.findUnique({ where: { id: c.req.valid("param").id } });
+      const record = await db.application.findUnique({
+        where: { id: c.req.valid("param").id },
+        include: { appRoute: { select: { id: true } } },
+      });
       if (!record) return c.json({ error: "not_found" }, 404);
+      // Its route's on/off switch decides, together with the gateway.
+      if (record.appRoute) return c.json({ error: "managed_by_app_route" }, 409);
       if (record.type === "OIDC") {
         const clients: unknown = config.OIDC_CLIENTS_JSON
           ? JSON.parse(config.OIDC_CLIENTS_JSON)
@@ -227,6 +233,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
@@ -246,6 +253,10 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         data.maintenanceReason = maintenance?.reason ?? null;
         data.maintenanceAlternativeUrl = maintenance?.alternativeUrl ?? null;
       }
+      const managed = await db.appRoute.count({ where: { applicationId: id } });
+      // A route's address and access rules belong to the route; the gateway serves them.
+      if (managed && (fields.url !== undefined || roles !== undefined))
+        return c.json({ error: "managed_by_app_route" }, 409);
       const updated = await db.$transaction(async (tx) => {
         const existing = await tx.application.findUnique({ where: { id } });
         if (!existing) return null;
@@ -304,6 +315,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
@@ -311,6 +323,8 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
+      if (await db.appRoute.count({ where: { applicationId: id } }))
+        return c.json({ error: "managed_by_app_route" }, 409);
       const done = await db.$transaction(async (tx) => {
         const result = await tx.application.updateMany({ where: { id }, data: { enabled: false } });
         if (result.count !== 1) return false;

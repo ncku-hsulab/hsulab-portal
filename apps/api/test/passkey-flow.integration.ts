@@ -58,6 +58,7 @@ try {
     transports: ["internal"],
     deviceType: "singleDevice",
     backedUp: false,
+    aaguid: null,
   };
   const register = () =>
     finalizePasskeyRegistration(db, {
@@ -71,7 +72,7 @@ try {
     where: { id: session.id },
     data: { verifiedAt: new Date(Date.now() - 600_000) },
   });
-  assert.equal(await register(), false, "stale sessions cannot complete Passkey registration");
+  assert.equal(await register(), null, "stale sessions cannot complete Passkey registration");
   assert.equal(
     (await db.passkeyChallenge.findUniqueOrThrow({ where: { id: registration.id } })).consumedAt,
     null,
@@ -89,8 +90,12 @@ try {
   } finally {
     await db.$executeRaw`ALTER TABLE "PasskeyCredential" DROP CONSTRAINT IF EXISTS passkey_flow_test_failure`;
   }
-  assert.equal(await register(), true);
-  assert.equal(await register(), false, "registration challenge is one-use");
+  assert.ok(await register());
+  assert.equal(await register(), null, "registration challenge is one-use");
+  assert.equal(
+    await db.auditEvent.count({ where: { actorId: user.id, action: "passkey.register" } }),
+    1,
+  );
   const saved = await db.passkeyCredential.findUniqueOrThrow({
     where: { credentialId: credential.id },
   });
@@ -122,9 +127,12 @@ try {
   assert.equal(list.status, 200);
   assert.equal(list.headers.get("cache-control"), "private, no-store");
   const listed: unknown = await list.json();
+  // Credentials from before names and AAGUIDs were stored list as unnamed, unknown source.
   assert.deepEqual(listed, [
     {
       id: saved.id,
+      nickname: null,
+      provider: null,
       deviceType: saved.deviceType,
       backedUp: saved.backedUp,
       createdAt: saved.createdAt.toISOString(),
@@ -132,6 +140,64 @@ try {
     },
   ]);
   assert.equal((await app.request("/api/v1/me/passkeys")).status, 401);
+
+  // A reported AAGUID is shown as its provider; the AAGUID itself is not returned.
+  await db.passkeyCredential.update({
+    where: { id: saved.id },
+    data: { aaguid: "08987058-cadc-4b81-b6e1-30de50dcbe96" },
+  });
+  const cookie = `${sessionCookieName(config.PUBLIC_ORIGIN)}=${rawSessionToken}`;
+  const withProvider: unknown = await (
+    await app.request("/api/v1/me/passkeys", { headers: { cookie } })
+  ).json();
+  assert.deepEqual((withProvider as { provider: unknown }[])[0]?.provider, {
+    name: "Windows Hello",
+    kind: "platform",
+  });
+  assert.ok(!JSON.stringify(withProvider).includes("08987058"));
+
+  const rename = (id: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.request(`/api/v1/me/passkeys/${id}`, {
+      method: "PATCH",
+      headers: {
+        cookie,
+        origin: config.PUBLIC_ORIGIN,
+        "content-type": "application/json",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    });
+  // Naming needs the owner's session but not a recent sign-in (this session is not recent).
+  await db.session.update({
+    where: { id: session.id },
+    data: { verifiedAt: new Date(Date.now() - 600_000) },
+  });
+  const renamed = await rename(saved.id, { nickname: "  工作用 Windows  " });
+  assert.equal(renamed.status, 200);
+  assert.equal(((await renamed.json()) as { nickname: string }).nickname, "工作用 Windows");
+  assert.equal((await rename(otherCredential.id, { nickname: "不是我的" })).status, 404);
+  assert.equal(
+    (await db.passkeyCredential.findUniqueOrThrow({ where: { id: otherCredential.id } })).nickname,
+    null,
+    "another account's Passkey is never renamed",
+  );
+  assert.equal((await rename(saved.id, { nickname: "x" }, { cookie: "" })).status, 401);
+  assert.equal(
+    (await rename(saved.id, { nickname: "x" }, { origin: "https://untrusted.example" })).status,
+    403,
+  );
+  for (const nickname of ["   ", "a".repeat(41), "bad\u0007name", 42])
+    assert.equal((await rename(saved.id, { nickname })).status, 400, `rejects ${nickname}`);
+  assert.equal((await rename(saved.id, { nickname: "測".repeat(40) })).status, 200);
+  const cleared = await rename(saved.id, { nickname: null });
+  assert.equal(((await cleared.json()) as { nickname: null }).nickname, null);
+  assert.equal(
+    await db.auditEvent.count({
+      where: { actorId: user.id, action: "passkey.rename", targetId: saved.id },
+    }),
+    3,
+  );
+  await db.session.update({ where: { id: session.id }, data: { verifiedAt: new Date() } });
 
   const login = await db.passkeyChallenge.create({
     data: {

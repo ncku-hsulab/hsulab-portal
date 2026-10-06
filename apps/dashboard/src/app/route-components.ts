@@ -57,11 +57,11 @@ const loadApplicationsPage = () =>
   }));
 export const ApplicationsPage = lazy(loadApplicationsPage);
 
-const loadRoutePlannerPage = () =>
-  import("@/features/route-planner/pages/route-planner-page").then((module) => ({
-    default: module.RoutePlannerPage,
+const loadAppRoutesPage = () =>
+  import("@/features/app-routes/pages/app-routes-page").then((module) => ({
+    default: module.AppRoutesPage,
   }));
-export const RoutePlannerPage = lazy(loadRoutePlannerPage);
+export const AppRoutesPage = lazy(loadAppRoutesPage);
 
 const loadSystemPage = () =>
   import("@/features/operations/pages/system-page").then((module) => ({
@@ -102,7 +102,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/security/sessions": loadSessionsPage,
   "/admin/users": loadUsersPage,
   "/admin/apps": loadApplicationsPage,
-  "/admin/routes": loadRoutePlannerPage,
+  "/admin/routes": loadAppRoutesPage,
   "/admin/system": loadSystemPage,
   "/admin/sync": loadSyncPage,
   "/admin/infra": loadInfraPage,

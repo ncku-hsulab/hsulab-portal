@@ -97,6 +97,8 @@ jobs:
         run: node apps/api/test/mailbox-flow.integration.ts
       - run: node apps/api/test/operator-admin.integration.ts
       - run: node apps/api/test/passkey-flow.integration.ts
+      - run: node apps/api/test/reauth-flow.integration.ts
+      - run: node apps/api/test/app-routes-flow.integration.ts
       - run: node apps/api/test/sign-in-removal.integration.ts
       - run: node apps/api/test/mfa-flow.integration.ts
       - run: node apps/api/test/saml-flow.integration.ts

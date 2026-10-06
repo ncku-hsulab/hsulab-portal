@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
+import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { formatShortDate } from "@/lib/format-date";
 import { RecoveryCodes } from "../components/recovery-codes";
 
@@ -68,6 +69,7 @@ export function AuthenticatorPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<"disable" | "regenerate" | null>(null);
+  const reauth = useReauth();
 
   function go(next: Step) {
     setDirection(order[next.name] >= order[step.name] ? 1 : -1);
@@ -92,45 +94,52 @@ export function AuthenticatorPage() {
   }, [setupUri]);
 
   async function begin() {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      go({ name: "scan", setup: await startTotpSetup() });
+      go({ name: "scan", setup: await reauth(startTotpSetup) });
     } catch (failure) {
-      setError(errorMessage(failure, "暫時無法開始設定。"));
+      if (!(failure instanceof ReauthCancelled))
+        setError(errorMessage(failure, "暫時無法開始設定。"));
     } finally {
       setBusy(false);
     }
   }
 
   async function verify() {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const codes = await confirmTotp(code);
+      const codes = await reauth(() => confirmTotp(code));
       setCode("");
       go({ name: "codes", codes, duringSetup: true });
       reload();
     } catch (failure) {
-      setError(errorMessage(failure, "代碼不正確，請確認驗證器上的最新代碼。"));
+      if (!(failure instanceof ReauthCancelled))
+        setError(errorMessage(failure, "代碼不正確，請確認驗證器上的最新代碼。"));
     } finally {
       setBusy(false);
     }
   }
 
   async function confirmAction() {
+    if (busy) return;
     setBusy(true);
+    setError("");
     try {
       if (confirming === "disable") {
-        await disableTotp();
+        await reauth(disableTotp);
         reload();
         toast.success("驗證器已停用，復原碼也已失效。");
       } else {
-        go({ name: "codes", codes: await regenerateRecoveryCodes(), duringSetup: false });
+        go({ name: "codes", codes: await reauth(regenerateRecoveryCodes), duringSetup: false });
         reload();
       }
     } catch (failure) {
-      setError(errorMessage(failure, "暫時無法完成，請稍後再試。"));
+      if (!(failure instanceof ReauthCancelled))
+        setError(errorMessage(failure, "暫時無法完成，請稍後再試。"));
     } finally {
       setConfirming(null);
       setBusy(false);

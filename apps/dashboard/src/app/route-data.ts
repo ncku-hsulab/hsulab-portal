@@ -14,7 +14,7 @@ import {
 import { queryClient } from "@/lib/query-client";
 import { getMailboxes, getMessages } from "@/features/mailbox/client";
 import { loadInfrastructure, loadServiceStatus } from "@/features/operations/client";
-import { loadPlanner } from "@/api/routePlanner";
+import { loadAppRoutes } from "@/features/app-routes/client";
 import type { RoutePath } from "./routes";
 
 function prepare<T>(key: QueryKey, load: (signal: AbortSignal) => Promise<T>) {
@@ -83,7 +83,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       reads.push(prepare(["admin", "apps"], getAdminApps));
       break;
     case "/admin/routes":
-      reads.push(prepare(["admin", "route-planner"], loadPlanner));
+      reads.push(prepare(["admin", "app-routes"], loadAppRoutes));
       break;
     case "/admin/sync":
       reads.push(prepare(["admin", "sync"], getSyncOverview));

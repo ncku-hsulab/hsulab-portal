@@ -1,3 +1,4 @@
+import { scrollContentTo } from "@/lib/scroll-root";
 import { ChevronLeft, RefreshCw, ShieldAlert } from "lucide-react";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -8,13 +9,21 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
+import { ReauthProvider } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
 import { SsoContinue } from "./components/sso-continue";
-import { currentRoute, depthOf, parentOf, routeLabel, type RoutePath } from "./routes";
+import {
+  currentRoute,
+  depthOf,
+  LOCATION_CHANGED,
+  parentOf,
+  routeLabel,
+  type RoutePath,
+} from "./routes";
 import { prepareRouteData } from "./route-data";
 import { ViewTransition } from "@/components/view-transition";
 import { RouteBoundary, RoutePending } from "./components/route-boundary";
@@ -29,7 +38,7 @@ import {
   SessionsPage,
   UsersPage,
   ApplicationsPage,
-  RoutePlannerPage,
+  AppRoutesPage,
   SystemPage,
   SyncPage,
   InfraPage,
@@ -99,7 +108,7 @@ function Screen({
     case "/admin/apps":
       return <ApplicationsPage />;
     case "/admin/routes":
-      return <RoutePlannerPage />;
+      return <AppRoutesPage />;
     case "/admin/system":
       return <SystemPage goTo={goTo} />;
     case "/admin/sync":
@@ -148,7 +157,8 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
     void prepareRouteComponent(next);
     if (window.location.pathname !== next) window.history.pushState(null, "", next);
     setRoute(next);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.dispatchEvent(new Event(LOCATION_CHANGED));
+    scrollContentTo(0);
     document.getElementById("main-content")?.focus();
   }
 
@@ -165,45 +175,47 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
   }
 
   return (
-    <AppShell
-      me={me}
-      route={route}
-      goTo={goTo}
-      onSignOut={() => void signOut()}
-      signingOut={signingOut}
-    >
-      {returnTo && <SsoContinue href={returnTo} />}
-      <ViewTransition
-        viewKey={route}
-        depth={depthOf(route)}
-        viewportFixed={route === "/mailbox"}
-        sequential
+    <ReauthProvider userId={me.id}>
+      <AppShell
+        me={me}
+        route={route}
+        goTo={goTo}
+        onSignOut={() => void signOut()}
+        signingOut={signingOut}
       >
-        {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
-        {parent && (
-          <a
-            href={parent}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-              event.preventDefault();
-              goTo(parent);
-            }}
-            className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex"
-          >
-            <ChevronLeft
-              className="size-4 transition-transform group-hover:-translate-x-0.5"
-              aria-hidden
-            />
-            {routeLabel(parent)}
-          </a>
-        )}
-        <RouteBoundary key={route}>
-          <Suspense fallback={<RoutePending route={route} />}>
-            <Screen route={route} me={me} onLogout={onLogout} goTo={goTo} />
-          </Suspense>
-        </RouteBoundary>
-      </ViewTransition>
-    </AppShell>
+        {returnTo && <SsoContinue href={returnTo} />}
+        <ViewTransition
+          viewKey={route}
+          depth={depthOf(route)}
+          viewportFixed={route === "/mailbox"}
+          sequential
+        >
+          {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
+          {parent && (
+            <a
+              href={parent}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                goTo(parent);
+              }}
+              className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex"
+            >
+              <ChevronLeft
+                className="size-4 transition-transform group-hover:-translate-x-0.5"
+                aria-hidden
+              />
+              {routeLabel(parent)}
+            </a>
+          )}
+          <RouteBoundary key={route}>
+            <Suspense fallback={<RoutePending route={route} />}>
+              <Screen route={route} me={me} onLogout={onLogout} goTo={goTo} />
+            </Suspense>
+          </RouteBoundary>
+        </ViewTransition>
+      </AppShell>
+    </ReauthProvider>
   );
 }
 
@@ -219,7 +231,17 @@ export function App() {
     setSession({ status: "guest" });
   }
   useEffect(() => {
-    const expired = () => setSession({ status: "guest" });
+    // Any query or action that finds the central session ended lands here once: private data
+    // is already cleared; show sign-in and say why (only if someone was signed in).
+    const expired = () =>
+      setSession((current) => {
+        if (current.status === "ready")
+          toast.info("登入已結束，請重新登入。", {
+            id: "session-ended",
+            description: "可能已逾期、在其他裝置登出，或帳號狀態已變更。",
+          });
+        return { status: "guest" };
+      });
     window.addEventListener(SESSION_EXPIRED, expired);
     return () => window.removeEventListener(SESSION_EXPIRED, expired);
   }, []);

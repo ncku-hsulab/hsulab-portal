@@ -24,13 +24,15 @@ type Pending = { kind: "one"; session: AccountSession } | { kind: "all" } | null
 
 /** Every active sign-in with its device, newest first; each can be ended. */
 export function SessionsPage({ onLogout }: { onLogout: () => void }) {
-  const [sessions, reload] = useResource(getSessions, ["account", "sessions"]);
+  const [sessions, reload] = useResource(getSessions, ["account", "sessions"], false, true);
   const [pending, setPending] = useState<Pending>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  // Fixed when the page opens; the list itself is re-read on every visit.
+  const [now] = useState(() => Date.now());
 
   async function confirm() {
-    if (!pending) return;
+    if (!pending || working) return;
     setWorking(true);
     setError("");
     try {
@@ -50,15 +52,21 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
     }
   }
 
-  // The current device first, then the rest by time.
+  // The current device first, then the rest by time. A sign-in that expired while the page
+  // was open is no longer shown as active.
   const list =
     sessions.status === "ready"
-      ? [...sessions.value].sort((a, b) => Number(b.current) - Number(a.current))
+      ? sessions.value
+          .filter((session) => Date.parse(session.expiresAt) > now)
+          .sort((a, b) => Number(b.current) - Number(a.current))
       : [];
 
   return (
     <>
-      <PageHeader title="登入裝置" description="認不得的裝置請登出，並檢查其他登入方式。" />
+      <PageHeader
+        title="登入裝置"
+        description="目前仍有效的登入：每次登入最長 30 天，到期、登出或撤銷後就不再列出。這不是受信任裝置清單；認不得的請登出，並檢查 Passkey 等登入方式。"
+      />
       {error && (
         <Notice tone="error" className="mb-4">
           {error}

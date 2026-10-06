@@ -1,0 +1,113 @@
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  updateAppRoute,
+  type AppRoute,
+  type AppRouteInput,
+  type AppRoutesOverview,
+} from "../client";
+import type { RouteSection } from "../lib/sub-path";
+import { sectionMeta, toInput, type Draft } from "./route-fields";
+import { routeErrorMessage, SaveBar, SubHeader } from "./shared";
+
+/** Changes Portal applies at once; everything else waits for the next publish. */
+const immediate = new Set<keyof AppRouteInput>(["name", "accessRoles", "listed", "directoryRoles"]);
+
+export const draftOf = (route: AppRoute): Draft => ({
+  name: route.name,
+  hostnameLabel: route.hostnameLabel,
+  upstream: route.upstream,
+  enabled: route.enabled,
+  access: route.access,
+  accessRoles: route.accessRoles,
+  allowlistText: route.sourceAllowlist.join("\n"),
+  listed: route.listed,
+  directoryRoles: route.directoryRoles,
+});
+
+/** One setting of one route, on its own page. */
+export function SectionView({
+  data,
+  route,
+  section,
+  back,
+  reload,
+}: {
+  data: AppRoutesOverview;
+  route: AppRoute;
+  section: RouteSection;
+  back: () => void;
+  reload: () => void;
+}) {
+  const meta = sectionMeta[section];
+  const [draft, setDraft] = useState<Draft>(() => draftOf(route));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirmPublic, setConfirmPublic] = useState(false);
+  const set = (patch: Partial<Draft>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    setError("");
+  };
+  const input = toInput(draft);
+  const patch = Object.fromEntries(
+    meta.keys.map((key) => [key, input[key]]),
+  ) as Partial<AppRouteInput>;
+  const original = toInput(draftOf(route));
+  const changed = meta.keys.filter(
+    (key) => JSON.stringify(input[key]) !== JSON.stringify(original[key]),
+  );
+
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await updateAppRoute(route.id, route.revision, patch);
+      toast.success(
+        changed.every((key) => immediate.has(key)) ? "已儲存，立即生效" : "已儲存，發布後生效",
+      );
+      reload();
+      back();
+    } catch (failure) {
+      setError(routeErrorMessage(failure, "暫時無法儲存。"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    // Opening an internal service to the whole internet is confirmed explicitly.
+    if (draft.access === "PUBLIC" && route.access !== "PUBLIC") setConfirmPublic(true);
+    else void save();
+  }
+
+  const { Fields } = meta;
+  return (
+    <form onSubmit={submit}>
+      <SubHeader back={route.name} onBack={back} title={meta.title} info={meta.info} />
+      <Fields
+        draft={draft}
+        set={set}
+        suffix={data.suffix ?? "apps.hsulab.net"}
+        roles={data.roles}
+        networks={data.networks}
+      />
+      <SaveBar label="儲存" busy={busy} disabled={changed.length === 0} error={error} />
+      <ConfirmDialog
+        open={confirmPublic}
+        onOpenChange={setConfirmPublic}
+        destructive
+        busy={busy}
+        title="改為公開？"
+        description={`發布後任何人都能直接開啟 ${route.hostname}，不需登入。`}
+        confirmLabel="改為公開"
+        onConfirm={() => {
+          setConfirmPublic(false);
+          void save();
+        }}
+      />
+    </form>
+  );
+}

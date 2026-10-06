@@ -1,6 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
 import { getCookie } from "hono/cookie";
-import { isTransactionWriteConflict } from "../../lib/db.ts";
 import {
   errorSchema,
   mfaRequiredSchema,
@@ -9,18 +8,11 @@ import {
   userSchema,
   verifyEmailSchema,
 } from "../../http/contracts.ts";
-import {
-  codeDigest,
-  equalHex,
-  normalizedIdentity,
-  randomCode,
-  sessionCookieName,
-  sessionDigest,
-} from "../../lib/security.ts";
+import { normalizedIdentity, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { MailFailure } from "../../lib/mail.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
+import { checkEmailCode, issueEmailCode } from "./email-code.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 
@@ -44,72 +36,8 @@ export function registerAuthRoutes({
       const user = await db.user.findFirst({
         where: { OR: [{ username: identity }, { email: identity }], status: { not: "DISABLED" } },
       });
-      if (!user) return c.json({ ok: true as const }, 200);
-      const now = new Date();
-      let challenge: { id: string; code: string } | null;
-      try {
-        challenge = await db.$transaction(
-          async (tx) => {
-            const recent = await tx.emailChallenge.findFirst({
-              where: { userId: user.id },
-              orderBy: { createdAt: "desc" },
-            });
-            if (recent && now.getTime() - recent.createdAt.getTime() < 60_000) return null;
-            const dailyCount = await tx.emailChallenge.count({
-              where: { userId: user.id, createdAt: { gt: new Date(now.getTime() - 86_400_000) } },
-            });
-            if (dailyCount >= 10) return null;
-            const id = crypto.randomUUID();
-            const code = randomCode();
-            await tx.emailChallenge.create({
-              data: {
-                id,
-                userId: user.id,
-                codeHash: codeDigest(config.OTP_SECRET, id, code),
-                expiresAt: new Date(now.getTime() + 600_000),
-              },
-            });
-            return { id, code };
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-        );
-      } catch (error) {
-        if (isTransactionWriteConflict(error)) return c.json({ ok: true as const }, 200);
-        throw error;
-      }
-      if (!challenge) return c.json({ ok: true as const }, 200);
-      try {
-        await mailer.sendCode(user.email, challenge.code);
-      } catch (error) {
-        const delivery = error instanceof MailFailure ? error.kind : "unknown";
-        try {
-          await db.$transaction([
-            // Keep failed requests in the cooldown/quota history. An unknown receipt may
-            // follow an accepted message, so its code retains the original expiry.
-            ...(delivery === "unknown"
-              ? []
-              : [
-                  db.emailChallenge.updateMany({
-                    where: { id: challenge.id, consumedAt: null },
-                    data: { consumedAt: new Date() },
-                  }),
-                ]),
-            db.auditEvent.create({
-              data: {
-                actorId: user.id,
-                action: "auth.email.send",
-                targetType: "user",
-                targetId: user.id,
-                outcome: delivery === "unknown" ? "unknown" : "failure",
-                detail: { delivery },
-              },
-            }),
-          ]);
-        } catch {
-          process.stderr.write("Portal email delivery failure could not be audited.\n");
-        }
-        return c.json({ ok: true as const }, 200);
-      }
+      // Every outcome looks the same, so the response never reveals whether an account exists.
+      if (user) await issueEmailCode(db, config, mailer, user);
       return c.json({ ok: true as const }, 200);
     },
   );
@@ -135,37 +63,14 @@ export function registerAuthRoutes({
         },
       });
       if (!user) return c.json({ error: "invalid_code" }, 401);
-      const challenge = await db.emailChallenge.findFirst({
-        where: { userId: user.id },
-        orderBy: { createdAt: "desc" },
-      });
-      if (
-        !challenge ||
-        challenge.consumedAt ||
-        challenge.expiresAt <= new Date() ||
-        challenge.attempts >= 5
-      )
-        return c.json({ error: "invalid_code" }, 401);
-      const attempt = await db.emailChallenge.updateMany({
-        where: {
-          id: challenge.id,
-          consumedAt: null,
-          attempts: { lt: 5 },
-          expiresAt: { gt: new Date() },
-        },
-        data: { attempts: { increment: 1 } },
-      });
-      if (
-        attempt.count !== 1 ||
-        !equalHex(challenge.codeHash, codeDigest(config.OTP_SECRET, challenge.id, code))
-      )
-        return c.json({ error: "invalid_code" }, 401);
+      const challengeId = await checkEmailCode(db, config, user.id, code);
+      if (!challengeId) return c.json({ error: "invalid_code" }, 401);
       const meta = clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS);
       let updated;
       try {
         updated = await db.$transaction(async (tx) => {
           const consumed = await tx.emailChallenge.updateMany({
-            where: { id: challenge.id, consumedAt: null, expiresAt: { gt: new Date() } },
+            where: { id: challengeId, consumedAt: null, expiresAt: { gt: new Date() } },
             data: { consumedAt: new Date() },
           });
           if (consumed.count !== 1) return null;

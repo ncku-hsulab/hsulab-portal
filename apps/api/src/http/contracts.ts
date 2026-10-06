@@ -70,15 +70,37 @@ export const userSecuritySchema = z
 export const userPageSchema = z
   .object({ items: z.array(userSchema), nextCursor: z.uuid().nullable() })
   .openapi("UserPage");
+export const passkeyProviderSchema = z
+  .object({
+    name: z.string(),
+    kind: z.enum(["platform", "password_manager", "browser"]),
+  })
+  .openapi("PasskeyProvider");
 export const passkeySchema = z
   .object({
     id: z.uuid(),
+    /** The owner's own name for it; null until named. */
+    nickname: z.string().nullable(),
+    /** Known storage provider from the reported AAGUID; null when it cannot be told. */
+    provider: passkeyProviderSchema.nullable(),
     deviceType: z.string(),
     backedUp: z.boolean(),
     createdAt: z.iso.datetime(),
     lastUsedAt: z.iso.datetime().nullable(),
   })
   .openapi("Passkey");
+/** Trimmed, 1–40 characters, no control characters; null clears the name. */
+export const renamePasskeySchema = z
+  .object({
+    nickname: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .refine((value) => !/\p{Cc}/u.test(value), "control characters are not allowed")
+      .nullable(),
+  })
+  .openapi("RenamePasskey");
 export const sessionSchema = z
   .object({
     id: z.uuid(),
@@ -226,3 +248,32 @@ export const auditSchema = z
     createdAt: z.iso.datetime(),
   })
   .openapi("AuditEvent");
+
+/** How the signed-in person can prove it is still them, and until when they already have. */
+export const reauthStatusSchema = z
+  .object({
+    /** End of the current recent-verification window; null when it has passed. */
+    recentUntil: z.iso.datetime().nullable(),
+    passkey: z.boolean(),
+    /** The account's own address that receives the code. */
+    email: z.string(),
+    /** An authenticator is enrolled, so an email code also needs its code or a recovery code. */
+    mfa: z.boolean(),
+  })
+  .openapi("ReauthStatus");
+export const reauthResultSchema = z
+  .object({ userId: z.uuid(), recentUntil: z.iso.datetime() })
+  .openapi("ReauthResult");
+export const reauthEmailSchema = z
+  .object({
+    code: z.string().regex(/^\d{8}$/),
+    totpCode: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+    recoveryCode: z.string().min(8).max(20).optional(),
+  })
+  .refine((value) => !(value.totpCode !== undefined && value.recoveryCode !== undefined), {
+    message: "Send at most one second factor",
+  })
+  .openapi("ReauthEmail");

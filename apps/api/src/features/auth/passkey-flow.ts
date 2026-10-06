@@ -8,8 +8,20 @@ type RegisteredCredential = {
   transports: string[];
   deviceType: string;
   backedUp: boolean;
+  aaguid: string | null;
 };
 
+export type RegisteredPasskey = {
+  id: string;
+  nickname: string | null;
+  aaguid: string | null;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+};
+
+/** Consumes the registration challenge and stores the credential, if the sign-in is recent. */
 export async function finalizePasskeyRegistration(
   db: Db,
   input: {
@@ -18,7 +30,7 @@ export async function finalizePasskeyRegistration(
     userId: string;
     credential: RegisteredCredential;
   },
-): Promise<boolean> {
+): Promise<RegisteredPasskey | null> {
   return db.$transaction(async (tx) => {
     const now = new Date();
     const session = await tx.session.count({
@@ -31,7 +43,7 @@ export async function finalizePasskeyRegistration(
         user: { status: "ACTIVE" },
       },
     });
-    if (!session) return false;
+    if (!session) return null;
     const consumed = await tx.passkeyChallenge.updateMany({
       where: {
         id: input.challengeId,
@@ -42,8 +54,8 @@ export async function finalizePasskeyRegistration(
       },
       data: { consumedAt: now },
     });
-    if (consumed.count !== 1) return false;
-    await tx.passkeyCredential.create({
+    if (consumed.count !== 1) return null;
+    const saved = await tx.passkeyCredential.create({
       data: {
         userId: input.userId,
         credentialId: input.credential.id,
@@ -52,9 +64,28 @@ export async function finalizePasskeyRegistration(
         transports: input.credential.transports,
         deviceType: input.credential.deviceType,
         backedUp: input.credential.backedUp,
+        aaguid: input.credential.aaguid,
+      },
+      select: {
+        id: true,
+        nickname: true,
+        aaguid: true,
+        deviceType: true,
+        backedUp: true,
+        createdAt: true,
+        lastUsedAt: true,
       },
     });
-    return true;
+    await tx.auditEvent.create({
+      data: {
+        actorId: input.userId,
+        action: "passkey.register",
+        targetType: "passkey",
+        targetId: saved.id,
+        outcome: "success",
+      },
+    });
+    return saved;
   });
 }
 

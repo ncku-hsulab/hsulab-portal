@@ -1,0 +1,134 @@
+import { z } from "@hono/zod-openapi";
+
+const roleKeys = z.array(z.string().min(1).max(64)).max(32);
+
+export const upstreamSchema = z
+  .object({
+    scheme: z.enum(["http", "https"]),
+    host: z.string().trim().min(2).max(45),
+    port: z.number().int().min(1).max(65535),
+    /** HTTPS upstream with a self-signed certificate. */
+    insecure: z.boolean(),
+  })
+  .strict()
+  .openapi("AppRouteUpstream");
+
+export const appRouteInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    hostnameLabel: z.string().trim().toLowerCase().min(1).max(63),
+    upstream: upstreamSchema,
+    enabled: z.boolean(),
+    access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
+    /** Who may open it, when access is SSO_ROLES. */
+    accessRoles: roleKeys,
+    /** Client networks allowed to connect; empty means anywhere. */
+    sourceAllowlist: z.array(z.string().trim().max(49)).max(64),
+    /** Shown in the Portal app list, to the directory roles below. */
+    listed: z.boolean(),
+    directoryRoles: roleKeys,
+  })
+  .strict()
+  .openapi("AppRouteInput");
+
+export const updateAppRouteSchema = appRouteInputSchema
+  .partial()
+  .extend({ expectedRevision: z.number().int().positive() })
+  .strict()
+  .openapi("UpdateAppRoute");
+
+export const appRouteSchema = z
+  .object({
+    id: z.uuid(),
+    revision: z.number().int().positive(),
+    applicationId: z.uuid(),
+    name: z.string(),
+    hostnameLabel: z.string(),
+    hostname: z.string(),
+    upstream: upstreamSchema,
+    enabled: z.boolean(),
+    access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
+    accessRoles: z.array(z.string()),
+    sourceAllowlist: z.array(z.string()),
+    listed: z.boolean(),
+    directoryRoles: z.array(z.string()),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("AppRoute");
+
+export const upstreamNetworkSchema = z
+  .object({
+    id: z.uuid(),
+    cidr: z.string(),
+    label: z.string(),
+    routes: z.number().int(),
+  })
+  .openapi("UpstreamNetwork");
+
+export const networkInputSchema = z
+  .object({ cidr: z.string().trim().min(3).max(49), label: z.string().trim().min(1).max(80) })
+  .strict()
+  .openapi("UpstreamNetworkInput");
+
+export const gatewayChangeSchema = z
+  .object({
+    routeId: z.uuid(),
+    hostname: z.string(),
+    kind: z.enum(["added", "removed", "changed"]),
+    fields: z.array(z.string()),
+    /** Published and next value per changed field, as short display text. */
+    details: z.array(
+      z.object({ field: z.string(), from: z.string().nullable(), to: z.string().nullable() }),
+    ),
+  })
+  .openapi("GatewayChange");
+
+export const gatewayAgentSchema = z
+  .object({
+    agentId: z.string(),
+    appliedVersion: z.number().int().nullable(),
+    lastSeenAt: z.iso.datetime(),
+    lastError: z.string().nullable(),
+    certificateNotAfter: z.iso.datetime().nullable(),
+    /** Reported within the last two minutes. */
+    online: z.boolean(),
+  })
+  .openapi("GatewayAgent");
+
+export const appRoutesOverviewSchema = z
+  .object({
+    /** Publishing needs the suffix, signing key and agent token. */
+    configured: z.boolean(),
+    suffix: z.string().nullable(),
+    roles: z.array(z.object({ key: z.string(), label: z.string() })),
+    networks: z.array(upstreamNetworkSchema),
+    routes: z.array(appRouteSchema),
+    published: z.object({ version: z.number().int(), publishedAt: z.iso.datetime() }).nullable(),
+    /** What publishing now would change at the gateway. */
+    changes: z.array(gatewayChangeSchema),
+    gateways: z.array(gatewayAgentSchema),
+  })
+  .openapi("AppRoutesOverview");
+
+export const publishSchema = z
+  .object({ expectedVersion: z.number().int().positive().nullable() })
+  .strict()
+  .openapi("PublishGatewayConfig");
+
+export const publishedSchema = z
+  .object({ version: z.number().int(), routes: z.number().int() })
+  .openapi("PublishedGatewayConfig");
+
+export const agentConfigSchema = z
+  .object({ version: z.number().int(), body: z.string(), signature: z.string() })
+  .openapi("GatewayAgentConfig");
+
+export const agentReportSchema = z
+  .object({
+    agentId: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+    appliedVersion: z.number().int().positive().nullable(),
+    error: z.string().max(500).nullable(),
+    certificateNotAfter: z.iso.datetime().nullable(),
+  })
+  .strict()
+  .openapi("GatewayAgentReport");

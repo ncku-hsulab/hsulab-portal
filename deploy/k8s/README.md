@@ -128,6 +128,29 @@ Use PostgreSQL 17 to inspect and restore dumps into isolated empty databases. Re
 
 Restore matching issuer/client configuration, signing keys, roles and mailbox ACLs. Compare counts/checksums and verify protected operations before switching routes. Review deletion audit records before restoring historic mailbox data to avoid resurrecting permanently deleted mail.
 
+## Apps gateway (`*.apps.hsulab.net`)
+
+Admins manage routes in Portal (「應用路由」): `<label>.apps.hsulab.net` → an IP inside an approved private network, with an on/off switch, Portal listing, access (public / any account / roles via forward-auth) and a client IP allowlist. Publishing signs a version (Ed25519); the `apps-gateway` pod's agent pulls it, re-validates it, refuses older or tampered versions, and atomically rewrites Traefik's dynamic file. The last verified version is kept on the volume, so the gateway keeps serving when Portal is down or the pod restarts.
+
+Traffic does **not** use the Tunnel: a DNS-only A record points at the campus public IP, NATed to the node's hostPorts 80/443. Traefik obtains one Let's Encrypt wildcard certificate for `*.apps.hsulab.net` through the Cloudflare DNS-01 challenge, which needs no inbound access.
+
+Not yet applied. Before applying (operator steps):
+
+1. Cloudflare DNS: `*.apps` A record → campus public IP, proxy status **DNS only**.
+2. Campus firewall/NAT: inbound TCP 443 (and 80 for the HTTPS redirect) to the k3s node.
+3. Confirm nothing else holds node ports 80/443 (for example k3s's bundled Traefik/ServiceLB: `kubectl -n kube-system get svc traefik`).
+4. Create `/srv/hsulab-data/apps-gateway` on the data disk.
+5. Create a Cloudflare API token limited to **Zone → DNS → Edit** on `hsulab.net`.
+6. Generate an Ed25519 key pair (command in `.env.example`) and random `GATEWAY_AGENT_TOKEN` / `FORWARD_AUTH_SECRET` / `GATEWAY_TOKEN_KEY`.
+7. Secrets:
+   - `apps-gateway`: `ACME_EMAIL`, `CF_DNS_API_TOKEN`, `GATEWAY_AGENT_TOKEN`, `GATEWAY_CONFIG_PUBLIC_KEY`, `FORWARD_AUTH_SECRET`, optional `GATEWAY_BLOCKED_CIDRS`.
+   - `portal-runtime`: `APP_ROUTE_SUFFIX=apps.hsulab.net`, `GATEWAY_CONFIG_SIGNING_KEY`, the same `GATEWAY_AGENT_TOKEN` and `FORWARD_AUTH_SECRET`, `GATEWAY_TOKEN_KEY`, and `GATEWAY_BLOCKED_CIDRS` including at least the node itself (`10.70.50.1/32`).
+8. Deploy a Portal release containing the `20261006140000_app_routes` migration, then apply only the new rendered resources: `Service/portal-api`, the `apps-gateway` PV/PVC, `Deployment/apps-gateway`, `NetworkPolicy/apps-gateway` and the updated `NetworkPolicy/portal-app`. Never apply the whole initial manifest to production.
+
+The release receiver does not yet update the agent image; set `deployment/apps-gateway` container `agent` to the new Portal image when a release changes the gateway format. An older agent refuses a newer format and keeps serving its last version. Restoring Portal's database to before the gateway's applied version requires clearing the agent's `last-good.json`, because versions never go backwards.
+
+Local evidence: `node apps/api/test/apps-gateway.e2e.ts` runs the pinned Traefik image against the real API and agent.
+
 ## Current limits
 
 All workloads currently share one control-plane VM; the second worker is not running. Two Tunnel connectors do not provide host-level HA. NAS remains in the same laboratory. Thin-pool physical capacity, filesystem space, backup age and external health require monitored alerts.

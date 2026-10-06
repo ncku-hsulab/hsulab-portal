@@ -1,0 +1,231 @@
+import type { z } from "@hono/zod-openapi";
+import type { Prisma } from "../../generated/prisma/client.ts";
+import type { Db } from "../../lib/db.ts";
+import type { appRouteInputSchema } from "./contracts.ts";
+import {
+  configProblems,
+  gatewayConfigSchema,
+  HOSTNAME_LABEL,
+  parseCidr,
+  parseCidrList,
+  RESERVED_LABELS,
+  targetProblem,
+  type GatewayConfig,
+  type GatewayRoute,
+} from "./gateway-config.ts";
+
+export type RouteInput = z.infer<typeof appRouteInputSchema>;
+type Client = Db | Prisma.TransactionClient;
+
+export const routeInclude = {
+  application: {
+    include: {
+      roles: { include: { role: true } },
+      directoryRoles: { include: { role: true } },
+    },
+  },
+} as const;
+export type RouteRecord = Prisma.AppRouteGetPayload<{ include: typeof routeInclude }>;
+
+export function routeView(record: RouteRecord, suffix: string | null) {
+  return {
+    id: record.id,
+    revision: record.revision,
+    applicationId: record.applicationId,
+    name: record.application.name,
+    hostnameLabel: record.hostnameLabel,
+    hostname: suffix ? `${record.hostnameLabel}.${suffix}` : record.hostnameLabel,
+    upstream: {
+      scheme: record.upstreamScheme as "http" | "https",
+      host: record.upstreamHost,
+      port: record.upstreamPort,
+      insecure: record.upstreamInsecure,
+    },
+    enabled: record.enabled,
+    access: record.access,
+    accessRoles: record.application.roles.map((row) => row.role.key),
+    sourceAllowlist: record.sourceAllowlist,
+    listed: record.application.listed,
+    directoryRoles: record.application.directoryRoles.map((row) => row.role.key),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+export type InputProblem =
+  | "invalid_hostname"
+  | "reserved_hostname"
+  | "not_ip"
+  | "blocked_target"
+  | "network_not_approved"
+  | "invalid_source_allowlist"
+  | "unknown_role"
+  | "roles_required";
+
+/**
+ * Checks a complete route against the approved networks, blocked ranges and known roles.
+ * Returns the normalized client allowlist, or the first problem.
+ */
+export async function checkRouteInput(
+  db: Client,
+  input: RouteInput,
+  options: { suffix: string; portalHost: string; blocked: string | undefined },
+): Promise<{ sourceAllowlist: string[] } | { problem: InputProblem }> {
+  const host = `${input.hostnameLabel}.${options.suffix}`;
+  if (!HOSTNAME_LABEL.test(input.hostnameLabel) || host.length > 253)
+    return { problem: "invalid_hostname" };
+  if (RESERVED_LABELS.has(input.hostnameLabel) || host === options.portalHost)
+    return { problem: "reserved_hostname" };
+  const networks = (await db.upstreamNetwork.findMany({ select: { cidr: true } }))
+    .map((network) => parseCidr(network.cidr))
+    .filter((network) => network !== null);
+  const target = targetProblem(input.upstream.host, networks, parseCidrList(options.blocked));
+  if (target) return { problem: target };
+  const sourceAllowlist: string[] = [];
+  for (const value of input.sourceAllowlist) {
+    const parsed = parseCidr(
+      value.includes("/") ? value : `${value}/${value.includes(":") ? 128 : 32}`,
+    );
+    if (!parsed) return { problem: "invalid_source_allowlist" };
+    if (!sourceAllowlist.includes(parsed.text)) sourceAllowlist.push(parsed.text);
+  }
+  if (input.access === "SSO_ROLES" && input.accessRoles.length === 0)
+    return { problem: "roles_required" };
+  const keys = [...new Set([...input.accessRoles, ...input.directoryRoles])];
+  if ((await db.role.count({ where: { key: { in: keys } } })) !== keys.length)
+    return { problem: "unknown_role" };
+  return { sourceAllowlist };
+}
+
+/**
+ * The Portal application that lists the route and carries its SSO rules. Access roles are kept
+ * in every mode (so switching modes loses nothing) but only enforced for SSO_ROLES: SSO sets
+ * anyAccount, and public routes are bookmarks that never reach forward-auth.
+ */
+export function applicationData(input: RouteInput, suffix: string) {
+  return {
+    name: input.name,
+    url: `https://${input.hostnameLabel}.${suffix}/`,
+    type: input.access === "PUBLIC" ? ("BOOKMARK" as const) : ("FORWARD_AUTH" as const),
+    enabled: input.enabled,
+    listed: input.listed,
+    anyAccount: input.access === "SSO",
+  };
+}
+
+/** What the gateway should serve right now, without version or time. */
+export async function desiredConfig(
+  db: Client,
+  suffix: string,
+): Promise<Pick<GatewayConfig, "suffix" | "networks" | "routes">> {
+  const [networks, routes] = await Promise.all([
+    db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" }, select: { cidr: true } }),
+    db.appRoute.findMany({ orderBy: { hostnameLabel: "asc" } }),
+  ]);
+  return {
+    suffix,
+    networks: networks.map((network) => network.cidr),
+    routes: routes.map((route): GatewayRoute => ({
+      id: route.id,
+      host: `${route.hostnameLabel}.${suffix}`,
+      enabled: route.enabled,
+      upstream: {
+        scheme: route.upstreamScheme as "http" | "https",
+        host: route.upstreamHost,
+        port: route.upstreamPort,
+        insecure: route.upstreamInsecure,
+      },
+      access: route.access,
+      sourceAllowlist: route.sourceAllowlist,
+    })),
+  };
+}
+
+/** The last published configuration, parsed. */
+export async function latestPublished(db: Client) {
+  const latest = await db.gatewayConfigVersion.findFirst({ orderBy: { version: "desc" } });
+  if (!latest) return null;
+  return { ...latest, config: gatewayConfigSchema.parse(JSON.parse(latest.body)) };
+}
+
+/** Each gateway-relevant field as short, language-neutral display text. */
+const routeFields = (route: GatewayRoute): Record<string, string> => ({
+  hostname: route.host,
+  enabled: route.enabled ? "on" : "off",
+  upstream: `${route.upstream.scheme}://${route.upstream.host.includes(":") ? `[${route.upstream.host}]` : route.upstream.host}:${route.upstream.port}${route.upstream.insecure ? " (insecure)" : ""}`,
+  access: route.access,
+  sourceAllowlist: route.sourceAllowlist.join(", "),
+});
+
+type Change = {
+  routeId: string;
+  hostname: string;
+  kind: "added" | "removed" | "changed";
+  fields: string[];
+  details: { field: string; from: string | null; to: string | null }[];
+};
+
+/** Per-route differences between what is published and what publishing now would serve. */
+export function gatewayChanges(
+  published: Pick<GatewayConfig, "routes"> | null,
+  desired: Pick<GatewayConfig, "routes">,
+): Change[] {
+  const before = new Map((published?.routes ?? []).map((route) => [route.id, route]));
+  const changes: Change[] = [];
+  for (const route of desired.routes) {
+    const old = before.get(route.id);
+    before.delete(route.id);
+    const next = routeFields(route);
+    if (!old) {
+      changes.push({
+        routeId: route.id,
+        hostname: route.host,
+        kind: "added",
+        fields: [],
+        details: Object.entries(next).map(([field, to]) => ({ field, from: null, to })),
+      });
+      continue;
+    }
+    const previous = routeFields(old);
+    const details = Object.keys(next)
+      .filter((field) => previous[field] !== next[field])
+      .map((field) => ({ field, from: previous[field] ?? null, to: next[field] ?? null }));
+    if (details.length)
+      changes.push({
+        routeId: route.id,
+        hostname: route.host,
+        kind: "changed",
+        fields: details.map((detail) => detail.field),
+        details,
+      });
+  }
+  for (const route of before.values())
+    changes.push({
+      routeId: route.id,
+      hostname: route.host,
+      kind: "removed",
+      fields: [],
+      details: Object.entries(routeFields(route)).map(([field, from]) => ({
+        field,
+        from,
+        to: null,
+      })),
+    });
+  return changes;
+}
+
+/** A complete, validated configuration for the next version (throws if any invariant fails). */
+export function nextConfig(
+  desired: Pick<GatewayConfig, "suffix" | "networks" | "routes">,
+  version: number,
+  blocked: string | undefined,
+): GatewayConfig {
+  const config: GatewayConfig = {
+    format: 1,
+    version,
+    issuedAt: new Date().toISOString(),
+    ...desired,
+  };
+  const problems = configProblems(gatewayConfigSchema.parse(config), parseCidrList(blocked));
+  if (problems.length) throw new Error(`Gateway configuration rejected: ${problems.join("; ")}`);
+  return config;
+}

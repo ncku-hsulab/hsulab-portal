@@ -59,13 +59,24 @@ test("rejects incomplete session data", () => {
 test("accepts safe Passkey metadata and rejects incomplete records", () => {
   const passkey = {
     id: "key-1",
+    nickname: null,
+    provider: null,
     deviceType: "multiDevice",
     backedUp: true,
     createdAt: "2026-09-26T00:00:00.000Z",
     lastUsedAt: null,
   };
   expect(parsePasskeys([passkey])).toEqual([passkey]);
+  const named = {
+    ...passkey,
+    nickname: "工作用 Windows",
+    provider: { name: "Windows Hello", kind: "platform" },
+  };
+  expect(parsePasskeys([named])).toEqual([named]);
   expect(() => parsePasskeys([{ ...passkey, backedUp: undefined }])).toThrow("API 回應格式不符");
+  expect(() => parsePasskeys([{ ...named, provider: { name: "X", kind: "anything" } }])).toThrow(
+    "API 回應格式不符",
+  );
 });
 
 test("accepts session metadata and rejects unknown login methods", () => {

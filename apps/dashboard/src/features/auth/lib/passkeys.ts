@@ -1,10 +1,12 @@
 import {
   getPasskeyLoginOptions,
   getPasskeyRegistrationOptions,
+  getReauthPasskeyOptions,
   verifyPasskeyLogin,
   verifyPasskeyRegistration,
+  verifyReauthPasskey,
 } from "@/api/client";
-import type { Me } from "@/api/contract";
+import type { Me, Passkey, ReauthResult } from "@/api/contract";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 
 function ensureWebAuthn(): void {
@@ -71,14 +73,25 @@ export async function conditionalPasskeyLogin(signal: AbortSignal): Promise<Me |
   return verifyPasskeyLogin(challengeId, credentialJSON(credential));
 }
 
-export async function registerPasskey(): Promise<void> {
+export async function registerPasskey(): Promise<Passkey> {
   ensureWebAuthn();
   const { challengeId, options } = await getPasskeyRegistrationOptions();
   const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(
     options as PublicKeyCredentialCreationOptionsJSON,
   );
   const credential = credentialJSON(await navigator.credentials.create({ publicKey }));
-  await verifyPasskeyRegistration(challengeId, credential);
+  return verifyPasskeyRegistration(challengeId, credential);
+}
+
+/** Proves it is still this account with one of its own Passkeys (re-verification). */
+export async function reverifyWithPasskey(): Promise<ReauthResult> {
+  ensureWebAuthn();
+  const { challengeId, options } = await getReauthPasskeyOptions();
+  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
+    options as PublicKeyCredentialRequestOptionsJSON,
+  );
+  const credential = credentialJSON(await navigator.credentials.get({ publicKey }));
+  return verifyReauthPasskey(challengeId, credential);
 }
 
 /** Browser WebAuthn failures arrive as English DOMExceptions; say what happened in Chinese. */

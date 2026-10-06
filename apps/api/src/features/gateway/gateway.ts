@@ -123,7 +123,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
           session.user.status === "ACTIVE"
         ) {
           const roles = new Set(session.user.roles.map((row) => row.role.key));
-          if (!route.roles.some((rule) => roles.has(rule.role.key)))
+          if (!route.anyAccount && !route.roles.some((rule) => roles.has(rule.role.key)))
             return c.json({ error: "forbidden" }, 403);
           c.header("x-auth-request-user", payload.sub);
           return c.body(null, 200);
@@ -187,7 +187,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       );
     }
     const roles = new Set(session.user.roles.map((row) => row.role.key));
-    if (!route.roles.some((rule) => roles.has(rule.role.key)))
+    if (!route.anyAccount && !route.roles.some((rule) => roles.has(rule.role.key)))
       return c.json({ error: "forbidden" }, 403);
     const code = randomBytes(32).toString("base64url");
     await db.gatewayCode.create({
@@ -229,7 +229,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       record.session.userId !== record.userId ||
       record.session.revokedAt ||
       record.session.expiresAt <= new Date() ||
-      !record.app.roles.some((rule) => currentRoles.has(rule.role.key))
+      (!record.app.anyAccount && !record.app.roles.some((rule) => currentRoles.has(rule.role.key)))
     )
       return c.json({ error: "invalid_code" }, 400);
     const appOrigin = new URL(record.app.url);

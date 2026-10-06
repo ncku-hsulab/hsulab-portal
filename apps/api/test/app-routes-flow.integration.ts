@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import { acceptConfig } from "../src/features/app-routes/gateway-agent.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
+
+// Run: DATABASE_URL=… OTP_SECRET=… PUBLIC_ORIGIN=http://localhost:5174 \
+//   node apps/api/test/app-routes-flow.integration.ts
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432")
+  throw new Error("This integration check runs only against the local container");
+databaseUrl.pathname = "/portal_role_flow_test";
+const keys = generateKeyPairSync("ed25519");
+const publicKey = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+const agentToken = "agent-".padEnd(40, "x");
+const config = readConfig({
+  ...process.env,
+  DATABASE_URL: databaseUrl.href,
+  APP_ROUTE_SUFFIX: "apps.hsulab.test",
+  GATEWAY_CONFIG_SIGNING_KEY: keys.privateKey
+    .export({ format: "der", type: "pkcs8" })
+    .toString("base64"),
+  GATEWAY_AGENT_TOKEN: agentToken,
+  GATEWAY_BLOCKED_CIDRS: "10.70.50.1/32",
+  FORWARD_AUTH_SECRET: "proxy-".padEnd(40, "s"),
+  GATEWAY_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"),
+});
+const db = createDb(databaseUrl.href);
+assert.equal(await db.user.count(), 0, "App route checks need an empty isolated user database");
+assert.equal(await db.appRoute.count(), 0);
+const app = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
+const origin = new URL(config.PUBLIC_ORIGIN).origin;
+const suffix = randomUUID().slice(0, 6);
+
+const role = async (key: string) =>
+  db.role.upsert({ where: { key }, create: { key, label: key }, update: {} });
+await role("admin");
+await role("member");
+const lab = await role(`lab-${suffix}`);
+const person = (name: string, roleKeys: string[]) =>
+  db.user.create({
+    data: {
+      username: `${name}-${suffix}`,
+      email: `${name}-${suffix}@hsulab.test`,
+      displayName: name,
+      status: "ACTIVE",
+      emailVerifiedAt: new Date(),
+      roles: { create: roleKeys.map((key) => ({ role: { connect: { key } } })) },
+    },
+  });
+const adminUser = await person("route-admin", ["admin"]);
+const memberUser = await person("route-member", ["member"]);
+const created: string[] = [];
+
+async function signIn(userId: string) {
+  const token = sessionToken();
+  await db.session.create({
+    data: {
+      userId,
+      tokenHash: sessionDigest(token),
+      authMethod: "EMAIL",
+      expiresAt: new Date(Date.now() + 3_600_000),
+    },
+  });
+  return `${sessionCookieName(config.PUBLIC_ORIGIN)}=${token}`;
+}
+
+try {
+  const adminCookie = await signIn(adminUser.id);
+  const memberCookie = await signIn(memberUser.id);
+  const call = (path: string, body?: unknown, cookie = adminCookie, method?: string) =>
+    app.request(`/api/v1${path}`, {
+      method: method ?? (body === undefined ? "GET" : "POST"),
+      headers: {
+        cookie,
+        origin,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const error = async (response: Response) => ((await response.json()) as { error: string }).error;
+
+  // Admin only.
+  assert.equal((await call("/admin/app-routes", undefined, memberCookie)).status, 403);
+  assert.equal((await call("/admin/app-routes", undefined, "")).status, 401);
+
+  // Networks: private space only, normalized, unique.
+  assert.equal(
+    await error(await call("/admin/app-routes/networks", { cidr: "0.0.0.0/0", label: "x" })),
+    "network_not_private",
+  );
+  assert.equal(
+    await error(await call("/admin/app-routes/networks", { cidr: "140.116.0.0/16", label: "x" })),
+    "network_not_private",
+  );
+  assert.equal(
+    await error(await call("/admin/app-routes/networks", { cidr: "10.70.1.0/16", label: "x" })),
+    "invalid_cidr",
+  );
+  const network = (await (
+    await call("/admin/app-routes/networks", { cidr: "10.70.0.0/16", label: "實驗室" })
+  ).json()) as { id: string; cidr: string };
+  assert.equal(network.cidr, "10.70.0.0/16");
+  assert.equal(
+    (await call("/admin/app-routes/networks", { cidr: "10.70.0.0/16", label: "again" })).status,
+    409,
+  );
+
+  const base = {
+    name: "Jupyter",
+    hostnameLabel: `nb-${suffix}`,
+    upstream: { scheme: "http", host: "10.70.50.20", port: 8888, insecure: false },
+    enabled: true,
+    access: "SSO_ROLES",
+    accessRoles: [lab.key],
+    sourceAllowlist: ["140.116.0.0/16", "203.0.113.7"],
+    listed: true,
+    directoryRoles: [lab.key],
+  };
+  for (const [patch, expected] of [
+    [{ upstream: { ...base.upstream, host: "8.8.8.8" } }, "network_not_approved"],
+    [{ upstream: { ...base.upstream, host: "10.70.50.1" } }, "blocked_target"],
+    [{ upstream: { ...base.upstream, host: "169.254.169.254" } }, "blocked_target"],
+    [{ upstream: { ...base.upstream, host: "nas.lab" } }, "not_ip"],
+    [{ hostnameLabel: "login" }, "reserved_hostname"],
+    [{ hostnameLabel: "a.b" }, "invalid_hostname"],
+    [{ sourceAllowlist: ["not-a-network"] }, "invalid_source_allowlist"],
+    [{ accessRoles: [] }, "roles_required"],
+    [{ accessRoles: ["no-such-role"] }, "unknown_role"],
+  ] as const)
+    assert.equal(
+      await error(await call("/admin/app-routes", { ...base, ...patch })),
+      expected,
+      JSON.stringify(patch),
+    );
+
+  const createdRoute = await call("/admin/app-routes", base);
+  assert.equal(createdRoute.status, 200);
+  const route = (await createdRoute.json()) as {
+    id: string;
+    revision: number;
+    applicationId: string;
+    hostname: string;
+    sourceAllowlist: string[];
+  };
+  created.push(route.id);
+  assert.equal(route.hostname, `nb-${suffix}.apps.hsulab.test`);
+  assert.deepEqual(route.sourceAllowlist, ["140.116.0.0/16", "203.0.113.7/32"]);
+  const application = await db.application.findUniqueOrThrow({
+    where: { id: route.applicationId },
+    include: { roles: { include: { role: true } } },
+  });
+  assert.equal(application.type, "FORWARD_AUTH");
+  assert.equal(application.url, `https://nb-${suffix}.apps.hsulab.test/`);
+  assert.deepEqual(
+    application.roles.map((row) => row.role.key),
+    [lab.key],
+  );
+  assert.equal((await call("/admin/app-routes", base)).status, 409, "hostname is unique");
+
+  // The generic app editor cannot take over a route's address, access or switch.
+  assert.equal(
+    await error(
+      await call(
+        `/admin/apps/${route.applicationId}`,
+        { url: "https://elsewhere.example/" },
+        adminCookie,
+        "PATCH",
+      ),
+    ),
+    "managed_by_app_route",
+  );
+  assert.equal(
+    await error(await call(`/admin/apps/${route.applicationId}/disable`, {})),
+    "managed_by_app_route",
+  );
+
+  // A network still used by a route cannot be removed.
+  assert.equal(
+    await error(await call(`/admin/app-routes/networks/${network.id}/delete`, {})),
+    "network_in_use",
+  );
+
+  // Toggle with revision check.
+  const toggled = await call(
+    `/admin/app-routes/${route.id}`,
+    { expectedRevision: route.revision, access: "SSO" },
+    adminCookie,
+    "PATCH",
+  );
+  assert.equal(toggled.status, 200);
+  assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: route.applicationId } })).anyAccount,
+    true,
+  );
+  assert.equal(
+    await error(
+      await call(
+        `/admin/app-routes/${route.id}`,
+        { expectedRevision: route.revision, enabled: false },
+        adminCookie,
+        "PATCH",
+      ),
+    ),
+    "route_revision_conflict",
+  );
+
+  // Publish: pending changes listed, version conflict guarded, agent sees a signed copy.
+  const before = (await (await call("/admin/app-routes")).json()) as {
+    changes: { kind: string }[];
+    published: unknown;
+  };
+  assert.equal(before.published, null);
+  assert.deepEqual(
+    before.changes.map((change) => change.kind),
+    ["added"],
+  );
+  assert.equal(
+    await error(await call("/admin/app-routes/publish", { expectedVersion: 7 })),
+    "gateway_version_conflict",
+  );
+  const agentGet = (token: string) =>
+    app.request("/api/v1/gateway-agent/config", { headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await agentGet(agentToken)).status, 204);
+  const published = await call("/admin/app-routes/publish", { expectedVersion: null });
+  assert.equal(published.status, 200);
+  const { version } = (await published.json()) as { version: number };
+  assert.equal(
+    (await call("/admin/app-routes/publish", { expectedVersion: null })).status,
+    409,
+    "a stale publisher must reload",
+  );
+  assert.equal((await agentGet("wrong-token-".padEnd(40, "y"))).status, 401);
+  const signed = (await (await agentGet(agentToken)).json()) as {
+    version: number;
+    body: string;
+    signature: string;
+  };
+  assert.equal(signed.version, version);
+  assert.ok(!signed.body.includes(config.FORWARD_AUTH_SECRET!), "no secret in the signed config");
+  const decision = acceptConfig(signed, null, publicKey, config.GATEWAY_BLOCKED_CIDRS);
+  assert.ok("config" in decision && decision.config.routes[0]?.access === "SSO");
+  const after = (await (await call("/admin/app-routes")).json()) as { changes: unknown[] };
+  assert.deepEqual(after.changes, [], "nothing pending after publishing");
+
+  // Agent report: bearer only, no origin needed; visible to admins.
+  const report = await app.request("/api/v1/gateway-agent/report", {
+    method: "POST",
+    headers: { authorization: `Bearer ${agentToken}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      agentId: "gw-test",
+      appliedVersion: version,
+      error: null,
+      certificateNotAfter: null,
+    }),
+  });
+  assert.equal(report.status, 200);
+  const overview = (await (await call("/admin/app-routes")).json()) as {
+    gateways: { agentId: string; appliedVersion: number; online: boolean }[];
+  };
+  assert.deepEqual(
+    overview.gateways.map((gw) => [gw.agentId, gw.appliedVersion, gw.online]),
+    [["gw-test", version, true]],
+  );
+
+  // SSO mode lets any active account through forward-auth; SSO_ROLES needs the role.
+  const host = `nb-${suffix}.apps.hsulab.test`;
+  const code = "c".repeat(43);
+  const memberSession = await db.session.findFirstOrThrow({ where: { userId: memberUser.id } });
+  const consent = async () => {
+    await db.gatewayCode.deleteMany({ where: { appId: route.applicationId } });
+    await db.gatewayCode.create({
+      data: {
+        codeHash: (await import("node:crypto")).createHash("sha256").update(code).digest("hex"),
+        stateHash: (await import("node:crypto"))
+          .createHash("sha256")
+          .update("s".repeat(43))
+          .digest("hex"),
+        appId: route.applicationId,
+        userId: memberUser.id,
+        sessionId: memberSession.id,
+        returnUrl: `https://${host}/lab`,
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    return app.request(`/_hsulab/auth/callback?code=${code}`, {
+      headers: { host, cookie: `__Host-hsulab_gateway_state=${"s".repeat(43)}` },
+    });
+  };
+  assert.equal((await consent()).status, 303, "SSO: any active account is admitted");
+  const current = (await (await call("/admin/app-routes")).json()) as {
+    routes: { id: string; revision: number }[];
+  };
+  const revision = current.routes.find((item) => item.id === route.id)!.revision;
+  assert.equal(
+    (
+      await call(
+        `/admin/app-routes/${route.id}`,
+        { expectedRevision: revision, access: "SSO_ROLES" },
+        adminCookie,
+        "PATCH",
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await consent()).status, 400, "SSO_ROLES: a member without the role is refused");
+
+  // Delete removes the route and its application.
+  assert.equal((await call(`/admin/app-routes/${route.id}/delete`, {})).status, 200);
+  created.length = 0;
+  assert.equal(await db.application.count({ where: { id: route.applicationId } }), 0);
+  assert.equal((await call(`/admin/app-routes/networks/${network.id}/delete`, {})).status, 200);
+  assert.ok(
+    await db.auditEvent.count({ where: { actorId: adminUser.id, action: "gateway.publish" } }),
+  );
+
+  process.stdout.write(
+    "App routes: admin-only, private networks, blocked targets, unique hosts, guarded app editor, revisions, signed publish, agent token, SSO modes, delete.\n",
+  );
+} finally {
+  for (const id of created) {
+    const route = await db.appRoute.findUnique({ where: { id } });
+    if (route) {
+      await db.appRoute.delete({ where: { id } });
+      await db.application.delete({ where: { id: route.applicationId } });
+    }
+  }
+  await db.gatewayAgentReport.deleteMany({ where: { agentId: "gw-test" } });
+  await db.gatewayConfigVersion.deleteMany({});
+  await db.upstreamNetwork.deleteMany({});
+  await db.auditEvent.deleteMany({ where: { actorId: { in: [adminUser.id, memberUser.id] } } });
+  await db.user.deleteMany({ where: { id: { in: [adminUser.id, memberUser.id] } } });
+  await db.role.deleteMany({ where: { key: lab.key } });
+  await db.$disconnect();
+}

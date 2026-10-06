@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { generateRegistrationOptions, verifyRegistrationResponse } from "@simplewebauthn/server";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { getCookie } from "hono/cookie";
-import { errorSchema, okSchema, passkeySchema } from "../../http/contracts.ts";
+import { errorSchema, okSchema, passkeySchema, renamePasskeySchema } from "../../http/contracts.ts";
 import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 import { finalizePasskeyRegistration } from "../auth/passkey-flow.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -10,8 +10,40 @@ import { json } from "../../http/context.ts";
 import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
 import type { ProviderKey } from "../auth/oauth.ts";
 import { removeSignInMethod } from "./remove-sign-in-method.ts";
+import { passkeyProvider, storedAaguid } from "./passkey-providers.ts";
 
-/** The signed-in person's Passkeys: list, revoke and register. */
+const passkeyFields = {
+  id: true,
+  nickname: true,
+  aaguid: true,
+  deviceType: true,
+  backedUp: true,
+  createdAt: true,
+  lastUsedAt: true,
+} as const;
+
+/** The public view of a stored Passkey; the AAGUID itself stays on the server. */
+function passkeyView(credential: {
+  id: string;
+  nickname: string | null;
+  aaguid: string | null;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+}) {
+  return {
+    id: credential.id,
+    nickname: credential.nickname,
+    provider: passkeyProvider(credential.aaguid),
+    deviceType: credential.deviceType,
+    backedUp: credential.backedUp,
+    createdAt: credential.createdAt.toISOString(),
+    lastUsedAt: credential.lastUsedAt?.toISOString() ?? null,
+  };
+}
+
+/** The signed-in person's Passkeys: list, name, revoke and register. */
 export function registerAccountPasskeyRoutes(
   { app, db, config, origin, authenticate }: RouteContext,
   enabledProviders: ProviderKey[],
@@ -30,16 +62,49 @@ export function registerAccountPasskeyRoutes(
       const credentials = await db.passkeyCredential.findMany({
         where: { userId: auth.user.id },
         orderBy: { createdAt: "desc" },
-        select: { id: true, deviceType: true, backedUp: true, createdAt: true, lastUsedAt: true },
+        select: passkeyFields,
       });
-      return c.json(
-        credentials.map((credential) => ({
-          ...credential,
-          createdAt: credential.createdAt.toISOString(),
-          lastUsedAt: credential.lastUsedAt?.toISOString() ?? null,
-        })),
-        200,
-      );
+      return c.json(credentials.map(passkeyView), 200);
+    },
+  );
+
+  // Naming changes no sign-in method, so it needs the owner's session but not a recent one.
+  app.openapi(
+    createRoute({
+      method: "patch",
+      path: "/api/v1/me/passkeys/{id}",
+      request: { params: z.object({ id: z.uuid() }), body: json(renamePasskeySchema) },
+      responses: {
+        200: json(passkeySchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const { id } = c.req.valid("param");
+      const { nickname } = c.req.valid("json");
+      const renamed = await db.$transaction(async (tx) => {
+        // The owner check is part of the write: another account's ID matches nothing.
+        const changed = await tx.passkeyCredential.updateMany({
+          where: { id, userId: auth.user.id },
+          data: { nickname },
+        });
+        if (changed.count !== 1) return null;
+        await tx.auditEvent.create({
+          data: {
+            actorId: auth.user.id,
+            action: "passkey.rename",
+            targetType: "passkey",
+            targetId: id,
+            outcome: "success",
+          },
+        });
+        return tx.passkeyCredential.findUniqueOrThrow({ where: { id }, select: passkeyFields });
+      });
+      return renamed ? c.json(passkeyView(renamed), 200) : c.json({ error: "not_found" }, 404);
     },
   );
 
@@ -116,7 +181,7 @@ export function registerAccountPasskeyRoutes(
       path: "/api/v1/me/passkeys/verify",
       request: { body: json(passkeyResponseSchema) },
       responses: {
-        200: json(okSchema),
+        200: json(passkeySchema),
         400: json(errorSchema),
         401: json(errorSchema),
         403: json(errorSchema),
@@ -164,10 +229,12 @@ export function registerAccountPasskeyRoutes(
           transports: input.credential.response.transports ?? [],
           deviceType: info.credentialDeviceType,
           backedUp: info.credentialBackedUp,
+          aaguid: storedAaguid(info.aaguid),
         },
       });
       if (!saved) return c.json({ error: "invalid_challenge" }, 400);
-      return c.json({ ok: true as const }, 200);
+      // The new Passkey, so the page can offer to name it straight away.
+      return c.json(passkeyView(saved), 200);
     },
   );
 }

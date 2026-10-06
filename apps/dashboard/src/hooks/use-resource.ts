@@ -11,11 +11,14 @@ export function useResource<T>(
   load: (signal: AbortSignal) => Promise<T>,
   key: QueryKey,
   retainPrevious = false,
+  /** Security lists: always re-read on open instead of showing data up to 30 s old. */
+  alwaysFresh = false,
 ): [Resource<T>, () => void] {
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => load(signal),
     retryOnMount: false,
+    ...(alwaysFresh ? { staleTime: 0 } : {}),
     placeholderData: retainPrevious ? keepPreviousData : undefined,
   });
   const httpStatus = query.error instanceof ApiError ? query.error.status : undefined;

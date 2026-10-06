@@ -10,6 +10,7 @@ import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { Button } from "@/components/ui/button";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
+import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { formatShortDate } from "@/lib/format-date";
 
 /** GitHub / Discord accounts that can be used to sign in. */
@@ -20,27 +21,32 @@ export function LinkedAccountsPage() {
   const [pending, setPending] = useState<ProviderKey | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const reauth = useReauth();
 
   async function link(provider: ProviderKey) {
+    if (linking) return;
     setLinking(provider);
     setError("");
     try {
-      window.location.assign(await startOAuth(provider, "link"));
+      window.location.assign(await reauth(() => startOAuth(provider, "link")));
     } catch (failure) {
       setLinking(null);
+      if (failure instanceof ReauthCancelled) return;
       setError(errorMessage(failure, `暫時無法前往 ${providerLabel[provider]}，請稍後再試。`));
     }
   }
 
   async function unlink() {
-    if (!pending) return;
+    if (!pending || working) return;
     setWorking(true);
+    setError("");
     try {
-      await unlinkIdentity(pending);
+      await reauth(() => unlinkIdentity(pending));
       reload();
       toast.success(`已解除 ${providerLabel[pending]} 連結。`);
     } catch (failure) {
-      setError(errorMessage(failure, "暫時無法解除連結。"));
+      if (!(failure instanceof ReauthCancelled))
+        setError(errorMessage(failure, "暫時無法解除連結。"));
     } finally {
       setPending(null);
       setWorking(false);

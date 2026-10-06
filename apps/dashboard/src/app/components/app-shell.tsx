@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import {
   adminNav,
@@ -189,7 +190,7 @@ function MobileTabBar({
   return (
     <nav
       aria-label="快速導覽"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className="relative z-30 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg">
         {memberNav.map((item) => {
@@ -266,7 +267,7 @@ export function AppShell({
       onPointerOver={warmLink}
       onFocusCapture={warmLink}
       onPointerDown={warmLink}
-      className="min-h-dvh lg:grid lg:grid-cols-[256px_minmax(0,1fr)]"
+      className="flex h-dvh flex-col overflow-hidden lg:grid lg:grid-cols-[256px_minmax(0,1fr)]"
     >
       <a
         href="#main-content"
@@ -277,7 +278,7 @@ export function AppShell({
 
       <aside
         aria-label="入口導覽"
-        className="sticky top-0 hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
+        className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
       >
         <div className="flex h-16 items-center px-4">
           <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
@@ -293,8 +294,8 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md lg:hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-dvh">
+        <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:hidden">
           {/* The brand on first-level pages; on a second-level page, the way back to its parent. */}
           <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -340,13 +341,16 @@ export function AppShell({
             compact
           />
         </header>
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-28 outline-none sm:px-6 lg:px-10 lg:py-9"
-        >
-          {children}
-        </main>
+        {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. */}
+        <div id={SCROLL_ROOT_ID} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
+          >
+            {children}
+          </main>
+        </div>
       </div>
 
       <MobileTabBar

@@ -4,9 +4,10 @@ import { errorSchema, mfaVerifySchema, userSchema } from "../../http/contracts.t
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { decryptSecret, mfaKey, recoveryCodeHash, totpStep } from "../../lib/mfa.ts";
+import { mfaKey } from "../../lib/mfa.ts";
 import { sessionDigest } from "../../lib/security.ts";
 import { applySignIn, createSession, mfaCookieName, mfaCookiePath } from "./sign-in.ts";
+import { consumeSecondFactor } from "./second-factor.ts";
 
 const MAX_ATTEMPTS = 5;
 
@@ -52,39 +53,14 @@ export function registerMfaRoutes({ app, db, config }: RouteContext): void {
       let sessionToken: string | null;
       try {
         sessionToken = await db.$transaction(async (tx) => {
-          let factor: "totp" | "recovery_code" | null = null;
-          if (input.code !== undefined && key) {
-            const totp = await tx.totpCredential.findUnique({ where: { userId } });
-            if (totp?.confirmedAt) {
-              const step = totpStep(
-                decryptSecret(key, totp.secretCiphertext),
-                input.code,
-                totp.lastUsedStep,
-              );
-              if (step !== null) {
-                const used = await tx.totpCredential.updateMany({
-                  where: {
-                    userId,
-                    secretCiphertext: totp.secretCiphertext,
-                    confirmedAt: { not: null },
-                    OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }],
-                  },
-                  data: { lastUsedStep: step },
-                });
-                if (used.count === 1) factor = "totp";
-              }
-            }
-          } else if (input.recoveryCode !== undefined) {
-            const used = await tx.recoveryCode.updateMany({
-              where: {
-                userId,
-                codeHash: recoveryCodeHash(config.OTP_SECRET, input.recoveryCode),
-                usedAt: null,
-              },
-              data: { usedAt: now },
-            });
-            if (used.count === 1) factor = "recovery_code";
-          }
+          const factor = await consumeSecondFactor(tx, {
+            userId,
+            key,
+            otpSecret: config.OTP_SECRET,
+            code: input.code,
+            recoveryCode: input.recoveryCode,
+            now,
+          });
           if (!factor) return null;
           const consumed = await tx.mfaChallenge.updateMany({
             where: {
