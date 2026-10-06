@@ -121,7 +121,8 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       names: {
         session: https ? "__Host-hsulab_oidc" : "hsulab_oidc_dev",
         interaction: https ? "__Host-hsulab_interaction" : "hsulab_interaction_dev",
-        resume: https ? "__Host-hsulab_resume" : "hsulab_resume_dev",
+        // oidc-provider scopes this cookie to /auth/:uid; __Host- requires Path=/.
+        resume: https ? "__Secure-hsulab_resume" : "hsulab_resume_dev",
       },
       keys,
       long: { secure: https, httpOnly: true, sameSite: "lax", path: "/" },

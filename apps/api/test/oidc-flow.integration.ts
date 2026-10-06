@@ -11,7 +11,9 @@ const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_role_flow_test";
-const issuer = "http://127.0.0.1:33002";
+// Exercise production HTTPS cookies behind the same trusted TLS-offloading proxy boundary.
+const issuer = "https://protal.hsulab.test";
+const transportOrigin = "http://127.0.0.1:33002";
 const redirect = "http://127.0.0.1:5173/auth/callback";
 const clientSecret = randomBytes(32).toString("hex");
 const clientAuth = `Basic ${Buffer.from(`flow-client:${clientSecret}`).toString("base64")}`;
@@ -21,9 +23,11 @@ const config = readConfig({
   ...process.env,
   DATABASE_URL: databaseUrl.href,
   // Its own dashboard origin on the issuer's host: host-only sessions must share it.
-  PUBLIC_ORIGIN: "http://127.0.0.1:5174",
+  PUBLIC_ORIGIN: issuer,
   OIDC_ISSUER: issuer,
   OIDC_PORT: "33002",
+  TRUST_PROXY: "true",
+  TRUSTED_PROXY_IPS: "127.0.0.1",
   WEBSITE_DIRECTORY_CLIENT_ID: "flow-client",
   OIDC_STORAGE_KEY: randomBytes(32).toString("base64"),
   OIDC_COOKIE_KEYS: JSON.stringify([
@@ -95,19 +99,45 @@ await db.session.create({
 });
 const server = createOidcServer(config, db);
 await new Promise<void>((resolve) => server.listen(33002, "127.0.0.1", resolve));
-const cookies = new Map([[sessionCookieName(config.PUBLIC_ORIGIN), centralToken]]);
+const cookies = new Map([
+  [sessionCookieName(config.PUBLIC_ORIGIN), { value: centralToken, path: "/" }],
+]);
 
 async function request(target: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers);
-  headers.set("Cookie", [...cookies].map(([name, value]) => `${name}=${value}`).join("; "));
-  const response = await fetch(target, { ...options, headers, redirect: "manual" });
+  const url = new URL(target);
+  assert.equal(url.origin, issuer, "requests stay on the configured issuer");
+  headers.set("x-forwarded-proto", "https");
+  headers.set("x-forwarded-host", url.host);
+  headers.set(
+    "Cookie",
+    [...cookies]
+      .filter(
+        ([, cookie]) =>
+          url.pathname === cookie.path ||
+          url.pathname.startsWith(cookie.path.endsWith("/") ? cookie.path : `${cookie.path}/`),
+      )
+      .map(([name, cookie]) => `${name}=${cookie.value}`)
+      .join("; "),
+  );
+  const response = await fetch(`${transportOrigin}${url.pathname}${url.search}`, {
+    ...options,
+    headers,
+    redirect: "manual",
+  });
   for (const entry of response.headers.getSetCookie()) {
     const pair = entry.split(";")[0] ?? "";
     const index = pair.indexOf("=");
     if (index < 0) continue;
     const name = pair.slice(0, index);
+    const path = /;\s*Path=([^;]+)/i.exec(entry)?.[1] ?? "/";
+    assert.match(entry, /;\s*Secure(?:;|$)/i, "HTTPS OIDC cookies require Secure");
+    assert.match(entry, /;\s*HttpOnly(?:;|$)/i, "OIDC cookies require HttpOnly");
+    assert.doesNotMatch(entry, /;\s*Domain=/i, "OIDC cookies stay host-only");
+    if (name.startsWith("__Host-"))
+      assert.equal(path, "/", "browsers reject __Host- cookies with a scoped path");
     if (/Max-Age=0/i.test(entry)) cookies.delete(name);
-    else cookies.set(name, pair.slice(index + 1));
+    else cookies.set(name, { value: pair.slice(index + 1), path });
   }
   return response;
 }
@@ -306,7 +336,7 @@ try {
     },
   });
   cookies.clear();
-  cookies.set(sessionCookieName(config.PUBLIC_ORIGIN), freshToken);
+  cookies.set(sessionCookieName(config.PUBLIC_ORIGIN), { value: freshToken, path: "/" });
   authorize.searchParams.set("state", "concurrent-code-exchange");
   const raceCode = await authorizationCode(authorize.href);
   assert.equal((await exchangeCode(raceCode, randomBytes(32).toString("base64url"))).status, 400);
