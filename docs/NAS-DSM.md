@@ -2,11 +2,11 @@
 
 ## Current state
 
-Portal v0.1.12 deploys per-application PKCE policy, a DSM-specific OIDC username binding, NAS account administration and personal SMB password management, with additive database migrations. The production NAS connection remains unconfigured and provisioning is disabled; DSM SSO also remains disabled until acceptance.
+Portal v0.1.15 is deployed through Flux. Production NAS connection settings are installed in the backend Secret and validated through private HTTPS with the NAS CA and hostname validation. DSM OIDC is enabled; normal local sign-in remains available and default SSO sign-in remains off. No existing NAS account is automatically adopted.
 
-The NAS runs DSM 7.3.2 build 86009 update 4. Its existing `administrators` group is retained; `hsulab_members` was created without changing existing group members or shared-folder ACLs. The user approved the dedicated `hsulab_portal_api` connector in `administrators` after the installed DSM API rejected delegated-only login with error 402. Its bootstrap password was rotated through validated HTTPS, and authenticated Core user/share reads passed. Original administrator membership and account UIDs are preserved. The previously created isolated probe passed member/admin assignment, downgrade, strong-password setting and disable. Native SMB authenticated successfully into its own `home`, without listing, reading or writing existing files. Its original description and disabled state were restored, and the original administrator baseline remained intact. A member HTTP Auth request still returned 402; browser OIDC and effective shared-folder permissions remain pending. Production NAS credentials and provisioning remain disabled until acceptance.
+The NAS runs DSM 7.3.2 build 86009 update 4. The approved dedicated `hsulab_portal_api` administrator connector is retained. The first explicitly approved assignment is Portal `nm6154041` to a new NAS administrator, `hsu_nm6154041_00aa720c` (UID 1033). A real Safari OIDC round trip returned to the DSM desktop and its first-login security prompt displayed the owner's configured email. DSM's authorization request omitted PKCE, so only the confidential `hsulab-nas` client has `pkceRequired=false`; the exact HTTPS callback, Client Secret and RS256 signing remain required. Existing issuer signing keys and other clients are preserved. DSM's optional Adaptive MFA enrollment is left to the account owner.
 
-A fresh read confirmed all seven original accounts and seven shared folders remain present and the known original administrator UIDs are unchanged. The user's preservation boundary includes existing files, folders, applications and ACL entries. The proposed permission additions target only the new `hsulab_members` group and await the concrete browser confirmation. No recursive permission rewrite, account adoption or deletion is permitted.
+Post-change reads confirmed all seven original account UIDs, original administrators and seven shared folders are preserved. The isolated probe remains disabled. No existing NAS password, shared-folder ACL or data was changed. Effective member folder access remains pending: the approved policy is personal `home` plus `hsulab-assets` read/write, applied only to the new `hsulab_members` group. Do not claim that policy is live until isolated-member acceptance passes. Never recursively rewrite permissions, adopt existing accounts or delete their data.
 
 ## OIDC configuration
 
@@ -41,7 +41,7 @@ Normal user password writes use authenticated HTTPS POST bodies. Passwords are n
 
 If DSM's password-write response is lost, the result is marked uncertain rather than failed. The binding version advances, the previous confirmed password timestamp is retained, and the user is told to preserve the new password and verify it or set a fresh one. A confirmed password update clears this warning.
 
-Configure the complete connection only after acceptance:
+The production backend uses the following private connection settings:
 
 ```dotenv
 NAS_OIDC_CLIENT_ID=hsulab-nas
