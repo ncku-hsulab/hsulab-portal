@@ -273,7 +273,12 @@ try {
   );
   assert.equal((await request(0, `/${applications[3]}/favorite`, { favorite: true })).status, 404);
   assert.equal((await directAccess(0)).status, 303);
-  assert.equal((await adminRequest(2, { roles: ["admin"] })).status, 200);
+  // Route-owned grants cannot be changed through the application directory.
+  assert.equal((await adminRequest(2, { roles: ["admin"] })).status, 409);
+  await db.application.update({
+    where: { id: applications[3]! },
+    data: { roles: { deleteMany: {}, create: { role: { connect: { key: "admin" } } } } },
+  });
   assert.equal((await directAccess(0)).status, 403);
   assert.equal((await directAccess(2)).status, 303);
   assert.equal((await adminRequest(2, { listed: false })).status, 200);
