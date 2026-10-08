@@ -1,6 +1,6 @@
 # Kubernetes production infrastructure
 
-Production applications and primary data run on PVE `10.70.1.10`, VM 111, with K3s at `10.70.50.1`. NAS `10.70.0.46` stores encrypted backups and hosts the restricted release bridge. Website SSR uses Bun 1.3.14; Portal identity services use Node.js 24.20.0.
+Production applications and primary data run on PVE `10.70.1.10`, VM 111, with K3s at `10.70.50.1`. NAS `10.70.0.46` stores encrypted backups. Flux pulls release metadata from GHCR; Actions has no SSH connection to NAS or Kubernetes. Website SSR uses Bun 1.3.14; Portal identity services use Node.js 24.20.0.
 
 ## Topology
 
@@ -17,9 +17,11 @@ flowchart LR
   WebData --> Backup["Encrypted exports"]
   PortalData --> Backup
   Backup --> NAS["NAS backup storage"]
-  Actions["GitHub hosted Actions"] --> Access["Access SSH"]
-  Access --> Bridge["NAS fixed project bridge"]
-  Bridge --> Receiver["K8s release receiver"]
+  Actions["GitHub hosted Actions"] --> Registry["GHCR images / release metadata"]
+  Registry --> Flux["Existing K3s Flux controllers"]
+  Flux --> Receiver["Local release receiver"]
+  Receiver --> BackupJob["Kubernetes backup Job"]
+  BackupJob --> NAS
 ```
 
 The application origins are private ClusterIP services. The existing Tunnel name is retained even though its connectors run in Kubernetes. Other infrastructure routes are outside this application's deployment boundary.
@@ -62,7 +64,7 @@ The generated initial manifest deliberately starts connectors at zero replicas u
 
 Traefik reads stored `.yaml` configuration at startup with file watching disabled; restart the affected deployment after a reviewed ConfigMap change. Website's startup probe warms `/zh` before readiness.
 
-The NAS deployment marker is `/volume1/hsulab-services/state/deployment-target=k8s`. Separate forced keys select a fixed receiver for each repository; arbitrary manifests, cross-project deployment and a general runner shell are not allowed. The existing read-only image-pull Secret is separate from short-lived Actions publication credentials.
+`flux.mjs` renders only project release sources, scoped service accounts/RBAC and Kustomizations. Each account can patch its pre-created release ConfigMap, and cannot apply application workloads, Secrets, RBAC or storage. Pruning is disabled. Flux does not fight the receiver's stopped-writer maintenance state. The existing read-only registry Secret is used only inside the cluster. `hsulab-release.timer` checks requests locally each minute; the receiver never executes code or manifests supplied by an artifact. An interrupted/failed attempt requires operator review, while an already completed release is a no-op.
 
 ## Operational commands
 
@@ -79,42 +81,38 @@ sudo -n kubectl -n hsulab-production rollout status deployment/web --timeout=120
 sudo -n kubectl -n hsulab-production rollout restart deployment/portal
 sudo -n kubectl -n hsulab-production rollout status deployment/portal --timeout=120s
 
-sudo -n systemctl list-timers 'hsulab-backup*'
-sudo -n systemctl show hsulab-backup@hourly.service -p Result -p ExecMainStatus
-sudo -n cat /opt/hsulab/state/last-hourly-backup /opt/hsulab/state/last-daily-backup
-sudo -n journalctl -u hsulab-backup@daily.service --since today --no-pager
+sudo -n kubectl -n hsulab-production get cronjobs,jobs
+sudo -n kubectl -n hsulab-production get ocirepositories,kustomizations
+sudo -n cat /srv/hsulab-data/backup-export/state/last-hourly-backup /srv/hsulab-data/backup-export/state/last-daily-backup
+sudo -n journalctl -u hsulab-release.service --since today --no-pager
 ```
 
 A restart does not apply migrations or select a new image. Releases preload their immutable application and dashboard images before maintenance, with a bounded thirty-minute preparation deadline, then perform their own stop-write backup, migration and readiness sequence. Registry delays cannot take the current release offline during preparation. The longer preparation deadline handles the observed slow registry transfer; migration retains its separate five-minute deadline and executes only once.
 
 Tunnel route changes make at most three attempts for transient connection, rate-limit or server failures. Each attempt reads the current configuration before changing only the selected application's service; an already-applied route requires no write. This handles an accepted Cloudflare update whose response times out without replaying stale configuration. Authentication errors, ambiguous hostnames and invalid provider responses stop deployment. The deployment lock serializes application releases; avoid concurrent manual Tunnel edits during a release.
 
-If a Portal release is stuck waiting for a GitHub hosted runner, cancel the waiting run and dispatch the same published release from its own tag. The tag must contain the recovery trigger (v0.1.9 or later):
-
-```sh
-gh workflow run release.yml --repo ncku-hsulab/hsulab-protal --ref v0.1.9 -f version=v0.1.9 -f runner=ubuntu-latest
-```
-
-Manual recovery accepts only the GitHub hosted `ubuntu-latest`, `ubuntu-24.04` and `ubuntu-22.04` images, defaulting to the original `ubuntu-latest` selection. It requires a published, non-prerelease tag, a matching dispatch ref and successful main CI for that exact commit, then retains the existing image cache, Worker deployment, NAS backup and Kubernetes migration sequence. Dispatching from a branch is rejected so protected deployment environments retain their tag-only rules. Review the selected version and cancel the original waiting run before dispatching; the release concurrency group also serializes these runs.
+Published release recovery runs from main and reuses its existing immutable images; see [CI/CD](../../docs/CI-CD.md). Actions publication success does not prove runtime deployment. The project Kustomization waits for the receiver's exact release acknowledgement.
 
 ## Backup policy
 
 | Backup  | Schedule                                        | Contents                                                                   | Target RPO                        |
 | ------- | ----------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------- |
-| Hourly  | Minute 17 of each UTC hour                      | Both PostgreSQL logical dumps                                              | One hour                          |
-| Daily   | 19:10 UTC                                       | Databases, three private S3 buckets, runtime secrets, workloads and images | One day for objects/configuration |
+| Hourly  | CronJob at minute 17 of each UTC hour           | Both PostgreSQL logical dumps                                              | One hour                          |
+| Daily   | CronJob at 19:10 UTC                            | Databases, three private S3 buckets, runtime secrets, workloads and images | One day for objects/configuration |
 | Release | Before migration, with affected writers stopped | Affected project data and recovery configuration                           | Release checkpoint                |
 
 Completed backups are stored under `/volume1/hsulab-backups/hsulab-production-DO-NOT-DELETE/{hourly,daily}`, restricted to root and retained for at least 30 days. Cleanup is confined to completed old archives in these directories.
 
 Exports are encrypted with AES-256-GCM CMS using an RSA recovery public key. The forced NAS receiver validates bounded transfer length and SHA-256 before acknowledgement. The operator recovery private key is stored on NAS in `/volume1/hsulab-backups/hsulab-production-recovery-keys-DO-NOT-DELETE/backup-decrypt.key`, with root ownership, directory mode 700 and file mode 600. This directory is outside archive retention cleanup and is not included in application backups. Maintain an independent offline copy; key material must never enter Git. See [recovery key handover](RECOVERY-KEYS.md).
 
-Root-only `/opt/hsulab/secrets/runtime-secrets.json` must match live runtime Secrets and is included in daily recovery archives. Update the persisted manifest and live Secret together before restarting an application.
+Daily Jobs read only the five named runtime Secrets and namespace recovery resources using a dedicated read-only service account. They include live configuration in encrypted archives. The backup target Secret is mounted only in backup Jobs; the decrypting private key stays outside Kubernetes and outside retention cleanup. Jobs share the existing dedicated backup-export PVC and a filesystem lock, use non-root containers, and have no hostPath, application-storage mount or Kubernetes write permission. Their network policy permits database/S3 reads, the Kubernetes API and the private backup receiver only.
+
+`backup.mjs` renders initially suspended CronJobs. Run one hourly and one daily Job and require receiver acknowledgement before unsuspending them and disabling the old systemd backup timers. Preserve all existing NAS receiver, retention and recovery-key paths. The release receiver invokes `run-backup-job.sh daily` and waits for success before migrating.
 
 ```sh
 # Manual backup on the Kubernetes host:
-sudo -n /opt/hsulab/bin/backup.sh hourly
-sudo -n /opt/hsulab/bin/backup.sh daily
+sudo -n /opt/hsulab/bin/run-backup-job.sh hourly
+sudo -n /opt/hsulab/bin/run-backup-job.sh daily
 ```
 
 These are recoverable periodic copies, not a hot standby, synchronous replication or PostgreSQL PITR. Live daily S3 exports do not provide a global database/object transaction snapshot. Use the release stop-write checkpoint for coordinated changes.

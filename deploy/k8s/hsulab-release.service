@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply HsuLab releases pulled by Flux
+RequiresMountsFor=/srv/hsulab-data
+After=network-online.target k3s.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/hsulab/bin/poll-release.sh
+TimeoutStartSec=infinity
+UMask=0077

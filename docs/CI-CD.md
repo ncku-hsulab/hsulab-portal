@@ -1,67 +1,61 @@
 # CI/CD and releases
 
-Each repository has its own `ci.yml`, `release.yml`, `release.sh` and release history. GitHub hosted runners build the images; production compute and data run in Kubernetes. NAS supplies the restricted deployment bridge and encrypted backup storage.
+Each repository has independent CI, immutable images, `release.sh` and release history. GitHub hosted Actions builds and publishes; existing Flux controllers in K3s pull production release metadata from GHCR. Actions contains no NAS address, NAS credential or cluster SSH connection.
 
-## CI
+## CI and caching
 
-Main pushes and pull requests run pinned Node.js and Bun versions, a frozen dependency install, native dependency audit, formatting, lint, types, tests and a production build. Database and S3 integration checks use isolated service containers.
+Main pushes and pull requests use pinned Node.js/Bun, frozen dependencies, audit, formatting, lint, types, tests and production builds. Integration checks use isolated services. Bun's cache includes OS, version and lock hash. BuildKit scopes separate website, Portal API, dashboard and infrastructure images. Actions and the mise setup action are pinned to commit SHAs; Flux CLI is pinned to 2.9.6. Publication uses the short-lived `GITHUB_TOKEN`; runtime keys are never build inputs.
 
-Bun's download cache key includes the runner OS, Bun version and `bun.lock` hash. BuildKit uses GitHub Actions cache with separate scopes for the website, Portal API and dashboard. Failed deployment retries reuse the already-published immutable images.
-
-Actions are pinned to commit SHAs. Checkout does not retain credentials. Image publication uses the workflow's short-lived `GITHUB_TOKEN`; runtime signing keys and OAuth secrets are not build inputs.
-
-## Publish a release
-
-Run from the repository being released:
+## Publish
 
 ```sh
 git status --short
 git push origin HEAD:main
 gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse HEAD)"
-# Wait for the latest CI run for this exact commit to complete successfully.
+# Wait for successful CI for this exact commit.
 ./release.sh vMAJOR.MINOR.PATCH --dry-run
 ./release.sh vMAJOR.MINOR.PATCH
 ```
 
-Use an unused semantic version. The script rejects dirty or unpushed checkouts and missing, failed or mismatched CI. The release workflow independently checks the same release commit. Publishing a tag does not prove deployment succeeded; check the deploy job.
+The script rejects dirty/unpushed checkouts, reused versions and unsuccessful exact-commit CI. The release workflow checks CI independently. It publishes digest-pinned application images and a small private OCI artifact containing only validated project/version/image metadata, then promotes the artifact's `stable` tag. Portal deploys its Workers before promotion and preserves their secrets.
 
-## Workflow gates and credentials
+`PRODUCTION_DEPLOY_ENABLED=true` permits promotion in the `production` environment. `MAIL_WORKER_DEPLOY_ENABLED=true` enables Portal's `cloudflare-mail` job with its separate restricted `CLOUDFLARE_MAIL_API_TOKEN`. No SSH, kubeconfig or backup credential belongs in GitHub. Cluster registry access remains read-only.
 
-| Setting                              | Purpose                                                   |
-| ------------------------------------ | --------------------------------------------------------- |
-| `PRODUCTION_DEPLOY_ENABLED=true`     | Enable the Kubernetes deploy job                          |
-| `NAS_DEPLOY_ENABLED=false`           | Keep the legacy NAS application deployment disabled       |
-| GitHub environment `nas`             | Existing Access and forced-command SSH bridge credentials |
-| `MAIL_WORKER_DEPLOY_ENABLED=true`    | Enable Portal's Worker deployment job                     |
-| GitHub environment `cloudflare-mail` | Restricted Workers deployment token                       |
-| `CLOUDFLARE_MAIL_API_TOKEN`          | Worker deployment only; never an application mail token   |
+## Pull and deployment
 
-The `nas` environment name identifies the bridge, not the application runtime. SSH enforces host-key checking, separate fixed project commands and restricted source addresses. The runner cannot submit arbitrary manifests or a general remote shell.
+1. Flux checks each project's `OCIRepository` every minute using the existing registry pull Secret.
+2. Its scoped service account patches only the pre-created project release ConfigMap. Pruning is disabled; application workloads, storage and Secrets are outside its permissions.
+3. A local systemd timer on the K3s host checks requests every minute and invokes the existing serialized release receiver. No incoming webhook or remote shell is required.
+4. Preload images while the serving release remains available, with a separate thirty-minute deadline.
+5. Enable maintenance and stop the affected writers.
+6. Create a daily Kubernetes backup Job. Export databases, private S3 and live recovery configuration, encrypt them and require validated backup-receiver acknowledgement.
+7. Run the affected Prisma migration once in a bounded Job, with database readiness checked first.
+8. Update images, restore writers and wait for readiness, public health and OIDC discovery where applicable.
+9. Restore the route, save the receiver checkpoint and acknowledge the exact release ID. Flux marks its project Kustomization ready only after that acknowledgement.
 
-## Deployment sequence
+Flux does not directly reconcile serving Deployments, so it cannot undo the maintenance checkpoint before backup/migration. Application and data remain on K3s. NAS stores encrypted recovery archives using the existing fixed upload receiver; its folders, original accounts, data and ACLs are unchanged.
 
-1. Verify exact-commit CI; build and publish immutable `@sha256:` image references.
-2. Serialize deployment with the fixed receiver's lock.
-3. Preload every release image in a bounded Job while the current application remains available.
-4. Put the affected application into maintenance and stop its writers.
-5. Export database, private S3 and recovery configuration; encrypt and transfer to NAS.
-6. Require NAS acknowledgement, transfer length and checksum before migration.
-7. Apply the affected project's Prisma migrations in a bounded Kubernetes Job.
-8. Update that project's images; wait for readiness and public health checks.
-9. Restore the application route and record the current and previous deployment state.
+## Backup scheduling
 
-Portal publishes outgoing and inbound Workers before its application deployment. Existing Worker application secrets are retained.
+Kubernetes CronJobs run database backups at minute 17 of each UTC hour and complete backups at 19:10 UTC. They use the existing dedicated export PVC, a shared filesystem lock, non-root containers and a read-only recovery service account. No application PV or host directory is mounted. Encryption and transfer credentials stay in the cluster's backup target Secret; the recovery private key remains outside Kubernetes. Transfer failure retains the encrypted file and does not advance the success marker.
 
-Image preparation has a separate 15-minute deadline; failure leaves the running release unchanged. If backup fails before migration, resume the unchanged version and reject the deployment. Migration or image-update failure requires review; never automatically restore a database or retry a failed migration. A Job that expired before its container started can be recreated only after retaining its failure record and confirming no migration ran. An image rollback is safe only when the schema remains compatible.
+The release backup is a separate Job created from the daily CronJob template. Its success is required before migration. A failed pre-migration backup resumes the unchanged release; a failed/interrupted migration or rollout requires operator review and does not replay automatically. Never automatically restore a database to roll back application code.
 
-## Diagnose or retry
+## Inspect or recover
 
 ```sh
 gh run list --repo ncku-hsulab/hsulab-web --workflow release.yml --limit 3
 gh run list --repo ncku-hsulab/hsulab-protal --workflow release.yml --limit 3
 gh run view RUN_ID --repo REPOSITORY --log-failed
-# Retry only after reviewing the failure:
-gh run rerun RUN_ID --failed --repo REPOSITORY
+
+# On the K3s host, through the authenticated operator path:
+sudo -n kubectl -n hsulab-production get ocirepositories,kustomizations
+sudo -n kubectl -n hsulab-production get cronjobs,jobs
+sudo -n journalctl -u hsulab-release.service --since today --no-pager
 ```
 
-Current workload state, backup age and migration Job status are stronger evidence than a published image. Use the [Kubernetes runbook](../deploy/k8s/README.md) for operational checks and recovery.
+Publishing is asynchronous: Actions success means the artifact was published, not that production updated. Check the project's Flux readiness, receiver checkpoint, deployment image and backup Job.
+
+For a previously published version, dispatch `release.yml` from `main` with that version. It checks the published non-prerelease tag and its successful exact-commit CI, reuses existing images and promotes the selected metadata. Manual recovery preserves the already deployed Workers. A rollback requires schema and Worker compatibility. After reviewing a failed/interrupted deployment, remove only its `/opt/hsulab/state/PROJECT-flux-attempt` marker to permit another attempt. Review migration Job state first; do not erase migration failure records.
+
+The separate infrastructure workflow builds the backup image with a dedicated cache. It records the immutable digest and does not apply cluster resources. Updating backup infrastructure requires a targeted operator change and successful backup acceptance; never reapply the initial workload manifest to production. See the [Kubernetes runbook](../deploy/k8s/README.md).

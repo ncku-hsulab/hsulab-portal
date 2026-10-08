@@ -13,7 +13,7 @@ try {
     .replaceAll("sed -i ", process.platform === "darwin" ? "sed -i '' " : "sed -i ");
   writeFileSync(join(root, "receiver.sh"), source);
   writeFileSync(
-    join(root, "bin/backup.sh"),
+    join(root, "bin/run-backup-job.sh"),
     '#!/bin/sh\necho backup >> "$FIXTURE_ROOT/events"\nexit "${BACKUP_RESULT:-0}"\n',
     { mode: 0o700 },
   );

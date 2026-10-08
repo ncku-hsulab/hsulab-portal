@@ -44,7 +44,7 @@ if [[ $project == web && -n $("${k[@]}" get pods -l app=booking-expiry -o name) 
  "${k[@]}" wait --for=delete pod -l app=booking-expiry --timeout=90s
 fi
 # Freeze this project's writers before its recovery point and schema migration.
-if ! "$root/bin/backup.sh" daily; then
+if ! "$root/bin/run-backup-job.sh" daily; then
  # No migration or image change has begun: safely resume the unchanged release.
  "${k[@]}" scale deployment "$project" --replicas=1
  if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=1; fi

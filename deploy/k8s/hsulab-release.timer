@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Flux release requests every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=hsulab-release.service
+
+[Install]
+WantedBy=timers.target

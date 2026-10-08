@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+mode=${1:-hourly}
+[[ $mode == hourly || $mode == daily ]] || exit 2
+exec 8>/exports/.backup-job.lock
+flock -w 600 8
+stage=$(mktemp -d /exports/.partial.XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+for project in web portal; do
+ if [[ $project == web ]]; then db=hsulab_web; password=$WEB_DB_PASSWORD; else db=hsulab_protal; password=$PORTAL_DB_PASSWORD; fi
+ PGPASSWORD=$password pg_dump -h "$project-postgres" -U "$db" -d "$db" -Fc > "$stage/$project.dump"
+ test -s "$stage/$project.dump"
+ pg_restore --list "$stage/$project.dump" > "$stage/$project.contents"
+done
+unset password
+if [[ $mode == daily ]]; then
+ node /backup/export-s3.mjs > "$stage/s3-export.log"
+ node /backup/backup-recovery.mjs "$stage"
+fi
+printf '{"createdAt":"%s","mode":"%s","namespace":"hsulab-production"}\n' "$stamp" "$mode" > "$stage/backup.json"
+(cd "$stage" && sha256sum *.dump > SHA256SUMS)
+archive="/exports/$stamp-$mode.cms"
+paths=(-C "$stage" .)
+if [[ $mode == daily ]]; then paths+=(-C /exports current); fi
+tar -czf - "${paths[@]}" | openssl cms -encrypt -binary -stream -aes-256-gcm -outform DER -out "$archive.partial" /backup-target/backup-public.pem
+mv "$archive.partial" "$archive"
+size=$(stat -c %s "$archive")
+checksum=$(sha256sum "$archive" | cut -d ' ' -f 1)
+# Keep the transfer key outside the encrypted archive. Its forced receiver only
+# accepts bounded backup uploads; it cannot run a deployment or a remote shell.
+cp /backup-target/transfer-key "$stage/transfer-key"
+chmod 600 "$stage/transfer-key"
+ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o UserKnownHostsFile=/backup-target/known-hosts -i "$stage/transfer-key" "$BACKUP_USER@$BACKUP_HOST" "store $mode $stamp $size $checksum" < "$archive"
+mkdir -p /exports/state
+printf '%s\n' "$stamp" > "/exports/state/last-$mode-backup.next"
+mv "/exports/state/last-$mode-backup.next" "/exports/state/last-$mode-backup"
+rm "$archive"
+echo "Encrypted $mode backup acknowledged: $stamp"
