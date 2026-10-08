@@ -6,8 +6,10 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 
 - [x] Deploy website and Portal to PVE Kubernetes with separate PostgreSQL and private S3 persistence.
 - [x] Use GitHub hosted Actions, frozen Bun installs, cached builds and immutable release images.
+- [x] Pull release metadata with scoped Flux resources and acknowledge deployment from the local receiver.
 - [x] Route both application domains through the Kubernetes Tunnel and Traefik sidecars.
 - [x] Transfer hourly database and daily complete encrypted backups to NAS.
+- [x] Run backup CronJobs and pre-migration backup Jobs in K3s; retire old backup timers and Actions NAS credentials.
 - [x] Store the operator recovery key and English handover instructions on NAS with root-only access, outside archive retention cleanup.
 - [x] Restore the migration databases and private object storage; verify database counts and the initial decrypted backup checksums.
 - [x] Configure production GitHub and Discord OAuth clients and exact callbacks.

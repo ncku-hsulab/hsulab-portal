@@ -31,13 +31,13 @@ The script rejects dirty/unpushed checkouts, reused versions and unsuccessful ex
 6. Create a daily Kubernetes backup Job. Export databases, private S3 and live recovery configuration, encrypt them and require validated backup-receiver acknowledgement.
 7. Run the affected Prisma migration once in a bounded Job, with database readiness checked first.
 8. Update images, restore writers and wait for readiness, public health and OIDC discovery where applicable.
-9. Restore the route, save the receiver checkpoint and acknowledge the exact release ID. Flux marks its project Kustomization ready only after that acknowledgement.
+9. Restore the route, save the receiver checkpoint and acknowledge the exact release ID. Flux marks its project Kustomization ready only after that acknowledgement. The receiver uses Flux's [documented field manager](https://fluxcd.io/flux/components/kustomize/kustomizations/#override), `flux-client-side-apply`, so subsequent reconciliations preserve the runtime acknowledgement.
 
 Flux does not directly reconcile serving Deployments, so it cannot undo the maintenance checkpoint before backup/migration. Application and data remain on K3s. NAS stores encrypted recovery archives using the existing fixed upload receiver; its folders, original accounts, data and ACLs are unchanged.
 
 ## Backup scheduling
 
-Kubernetes CronJobs run database backups at minute 17 of each UTC hour and complete backups at 19:10 UTC. They use the existing dedicated export PVC, a shared filesystem lock, non-root containers and a read-only recovery service account. No application PV or host directory is mounted. Encryption and transfer credentials stay in the cluster's backup target Secret; the recovery private key remains outside Kubernetes. Transfer failure retains the encrypted file and does not advance the success marker.
+Kubernetes CronJobs run database backups at minute 17 of each hour and complete backups at 19:10 UTC (03:10 Asia/Taipei). They use the existing dedicated export PVC, a shared filesystem lock, non-root containers and a read-only recovery service account. No application PV or host directory is mounted. Encryption and transfer credentials stay in the cluster's backup target Secret; the recovery private key remains outside Kubernetes. Transfer failure retains the encrypted file and does not advance the success marker.
 
 The release backup is a separate Job created from the daily CronJob template. Its success is required before migration. A failed pre-migration backup resumes the unchanged release; a failed/interrupted migration or rollout requires operator review and does not replay automatically. Never automatically restore a database to roll back application code.
 

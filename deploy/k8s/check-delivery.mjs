@@ -18,7 +18,7 @@ try {
   writeFileSync(join(root, "fake-bin/flock"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
   writeFileSync(
     join(root, "fake-bin/kubectl"),
-    '#!/bin/sh\ncase "$*" in *"get configmap hsulab-web-release"*) cat "$FIXTURE_ROOT/request.json";; esac\n',
+    '#!/bin/sh\ncase "$*" in *"get configmap hsulab-web-release"*) cat "$FIXTURE_ROOT/request.json";; *"annotate "*) echo "$*" >> "$FIXTURE_ROOT/annotations";; esac\n',
     { mode: 0o700 },
   );
   writeFileSync(
@@ -66,6 +66,13 @@ try {
     readFileSync(join(root, "calls"), "utf8"),
     "hsulab-web\n",
     "Completed release must be a no-op",
+  );
+  assert.ok(
+    readFileSync(join(root, "annotations"), "utf8")
+      .trim()
+      .split("\n")
+      .every((line) => line.includes("--field-manager=flux-client-side-apply")),
+    "Flux must preserve every receiver acknowledgement across reconciliations",
   );
   const flux = spawnSync(process.execPath, ["deploy/k8s/flux.mjs"], { encoding: "utf8" });
   assert.equal(flux.status, 0, flux.stderr);

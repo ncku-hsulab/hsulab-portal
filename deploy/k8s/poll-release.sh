@@ -5,6 +5,8 @@ root=/opt/hsulab
 exec 7>"$root/poll-release.lock"
 flock -n 7 || exit 0
 k=(kubectl -n hsulab-production)
+# Flux preserves runtime acknowledgements owned by this documented field manager.
+ack=("${k[@]}" annotate --field-manager=flux-client-side-apply)
 for repo in hsulab-web hsulab-protal; do
  request=$("${k[@]}" get configmap "$repo-release" --ignore-not-found -o json)
  [[ -n $request ]] || continue
@@ -28,26 +30,26 @@ for repo in hsulab-web hsulab-protal; do
  attempt="$root/state/$repo-flux-attempt"
  # A completed receiver checkpoint makes repeated reconciliations a no-op.
  if [[ -f $root/state/$repo.json ]] && jq -e --arg v "$version" --arg i "$image" --arg d "$dashboard" '.version==$v and .image==$i and .dashboard==$d' "$root/state/$repo.json" >/dev/null; then
-  "${k[@]}" annotate configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
-  "${k[@]}" annotate configmap "$repo-release" "delivery.hsulab.net/deployed=$id" --overwrite >/dev/null
+  "${ack[@]}" configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
+  "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/deployed=$id" --overwrite >/dev/null
   continue
  fi
  # ponytail: one global receiver serializes both projects. Do not replay a
  # failed/interrupted attempt; an operator must review migration state first.
  if [[ -f $attempt && $(cat "$attempt") == "$id" ]]; then
-  "${k[@]}" annotate configmap "$repo-release" "delivery.hsulab.net/failed=$id" --overwrite >/dev/null
+  "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/failed=$id" --overwrite >/dev/null
   continue
  fi
  printf '%s\n' "$id" > "$attempt.next"
  mv "$attempt.next" "$attempt"
- "${k[@]}" annotate configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
- "${k[@]}" annotate configmap "$repo-release" "delivery.hsulab.net/started=$id" --overwrite >/dev/null
+ "${ack[@]}" configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
+ "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/started=$id" --overwrite >/dev/null
  if printf '%s\n' "$version" "$image" "$dashboard" "$actor" local-flux |
      "$root/bin/receive-release.sh" "$repo"; then
-  "${k[@]}" annotate configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
-  "${k[@]}" annotate configmap "$repo-release" "delivery.hsulab.net/deployed=$id" --overwrite >/dev/null
+  "${ack[@]}" configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
+  "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/deployed=$id" --overwrite >/dev/null
  else
-  "${k[@]}" annotate configmap "$repo-release" "delivery.hsulab.net/failed=$id" --overwrite >/dev/null
+  "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/failed=$id" --overwrite >/dev/null
   echo "Release requires operator review: $repo $version" >&2
  fi
 done
