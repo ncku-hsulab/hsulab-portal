@@ -79,7 +79,12 @@ for (const group of [
   }[group];
   for (const resource of resources) {
     const list = await get(`${group}/namespaces/${namespace}/${resource}`);
-    items.push(...list.items.map(clean));
+    // Raw Kubernetes list items omit TypeMeta; restore files still need it.
+    items.push(
+      ...list.items.map((item) =>
+        clean({ apiVersion: list.apiVersion, kind: list.kind.replace(/List$/, ""), ...item }),
+      ),
+    );
   }
 }
 await writeFile(
