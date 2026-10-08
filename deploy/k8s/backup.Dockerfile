@@ -8,7 +8,9 @@ RUN bun build node_modules/@aws-sdk/client-s3/dist-cjs/index.js --target=node --
 
 FROM node:24.20.0-bookworm-slim AS node
 FROM postgres@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f
-RUN apt-get update && apt-get install -y --no-install-recommends openssh-client openssl ca-certificates util-linux libstdc++6 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client openssl ca-certificates util-linux libstdc++6 && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 1000 backup-job && useradd --uid 1000 --gid 1000 --no-create-home --home-dir /tmp backup-job
+ENV HOME=/tmp
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=sdk /s3.cjs /app/node_modules/@aws-sdk/client-s3/index.js
 RUN printf '{}\n' > /app/package.json

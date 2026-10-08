@@ -10,7 +10,12 @@ trap 'rm -rf "$stage"' EXIT
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 for project in web portal; do
  if [[ $project == web ]]; then db=hsulab_web; password=$WEB_DB_PASSWORD; else db=hsulab_protal; password=$PORTAL_DB_PASSWORD; fi
- PGPASSWORD=$password pg_dump -h "$project-postgres" -U "$db" -d "$db" -Fc > "$stage/$project.dump"
+ # Wait for fresh-pod CNI readiness, then create the database snapshot once.
+ for ((attempt=0; attempt<30; attempt++)); do
+  pg_isready -q -h "$project-postgres" -U "$db" -d "$db" && break
+  sleep 1
+ done
+ PGCONNECT_TIMEOUT=5 PGPASSWORD=$password pg_dump -h "$project-postgres" -U "$db" -d "$db" -Fc > "$stage/$project.dump"
  test -s "$stage/$project.dump"
  pg_restore --list "$stage/$project.dump" > "$stage/$project.contents"
 done

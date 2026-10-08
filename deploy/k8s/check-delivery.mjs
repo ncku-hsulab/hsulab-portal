@@ -106,6 +106,7 @@ try {
   writeFileSync(join(root, "backup-target/transfer-key"), "fixture-only");
   for (const [name, source] of Object.entries({
     pg_dump: "#!/bin/sh\necho fixture-dump\n",
+    pg_isready: "#!/bin/sh\nexit 0\n",
     pg_restore: "#!/bin/sh\necho fixture-contents\n",
     stat: '#!/bin/sh\nwc -c < "$3"\n',
     date: '#!/bin/sh\necho "$BACKUP_STAMP"\n',

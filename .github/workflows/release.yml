@@ -181,7 +181,7 @@ jobs:
           dir=$(mktemp -d)
           trap 'rm -rf "$dir"' EXIT
           jq -n --arg version "$VERSION" --arg image "$APP_IMAGE" --arg dashboard "$DASHBOARD_IMAGE" --arg actor "$GITHUB_ACTOR" --arg id "$release_id" --arg revision "$(git rev-parse HEAD)" \
-            '{apiVersion:"v1",kind:"ConfigMap",metadata:{name:"hsulab-protal-release",namespace:"hsulab-production"},data:{repo:"hsulab-protal",version:$version,image:$image,dashboard:$dashboard,actor:$actor,releaseID:$id,revision:$revision}}' > "$dir/release.json"
+            '{apiVersion:"v1",kind:"ConfigMap",metadata:{name:"hsulab-protal-release",namespace:"hsulab-production"},data:{repo:"hsulab-protal",version:$version,image:$image,dashboard:$dashboard,actor:$actor,releaseID:$id,revision:$revision}}' > "$dir/release.yaml"
           artifact="oci://ghcr.io/ncku-hsulab/hsulab-protal-release:$VERSION"
           mise exec flux2@2.9.6 -- flux push artifact "$artifact" --path="$dir" --source="https://github.com/$GITHUB_REPOSITORY" --revision="$VERSION@sha1:$(git rev-parse HEAD)" \
             --annotations="org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
