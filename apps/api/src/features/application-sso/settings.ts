@@ -168,19 +168,14 @@ async function signingPair(slug: string): Promise<{ key: string; cert: string }>
     publicKeyEncoding: { type: "spki", format: "pem" },
   });
   const cert = await new Promise<string>((resolve, reject) => {
-    // The existing runtime includes OpenSSL. Private bytes go through stdin, never argv/files.
+    // Node pipes are sockets on Linux; OpenSSL cannot reopen those via /dev/stdin.
+    // cat supplies a real OS pipe. Private bytes remain on stdin, never in argv/files.
     const child = spawn(
-      "openssl",
+      "sh",
       [
-        "req",
-        "-new",
-        "-x509",
-        "-key",
-        "/dev/stdin",
-        "-sha256",
-        "-days",
-        "365",
-        "-subj",
+        "-c",
+        'cat | exec openssl req -new -x509 -key /dev/stdin -sha256 -days 365 -subj "$1"',
+        "saml-signing",
         `/CN=HsuLab SAML ${slug}`,
       ],
       { stdio: ["pipe", "pipe", "ignore"] },

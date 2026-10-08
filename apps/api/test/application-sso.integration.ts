@@ -353,7 +353,7 @@ try {
     type: "SAML",
     protocolSettings: samlSettings,
   });
-  assert.equal(samlCreated.status, 201);
+  assert.equal(samlCreated.status, 201, await samlCreated.clone().text());
   const samlApp = (await samlCreated.json()) as { id: string; slug: string };
   apps.push(samlApp.id);
   const samlPath = `/admin/apps/${samlApp.id}/sso`;
