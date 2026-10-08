@@ -139,14 +139,14 @@ export function NasAdminPage() {
 
   if (resource.status !== "ready")
     return (
-      <>
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader title="NAS" />
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
         />
-      </>
+      </div>
     );
   const data = resource.value;
   const account = "id" in view ? data.items.find((item) => item.userId === view.id) : undefined;

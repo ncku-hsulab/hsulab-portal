@@ -101,7 +101,7 @@ export function PasskeysPage() {
 
   if (passkeys.status !== "ready")
     return (
-      <>
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader title="Passkey" />
         <DataState
           status={passkeys.status}
@@ -109,7 +109,7 @@ export function PasskeysPage() {
           onRetry={reload}
           rows={2}
         />
-      </>
+      </div>
     );
   const items = passkeys.value;
   const passkey = "id" in view ? items.find((item) => item.id === view.id) : undefined;

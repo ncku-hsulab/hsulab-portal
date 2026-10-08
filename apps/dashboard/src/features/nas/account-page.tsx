@@ -51,14 +51,14 @@ export function NasAccountPage() {
   const { view, go, back } = useNestedPages(parseView, viewPath);
   if (resource.status !== "ready")
     return (
-      <>
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader title="NAS 帳號" />
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
         />
-      </>
+      </div>
     );
   const data = resource.value;
   const account = data.account;
@@ -66,7 +66,7 @@ export function NasAccountPage() {
     <ViewTransition
       viewKey={viewPath(view)}
       depth={view.name === "overview" ? 0 : 1}
-      className="max-w-2xl"
+      className="max-w-3xl"
     >
       {view.name === "password" && account && data.configured ? (
         <PasswordView

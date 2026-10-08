@@ -74,7 +74,7 @@ export function ApplicationsPage({ goTo }: { goTo: (path: RoutePath) => void }) 
 
   if (resource.status !== "ready")
     return (
-      <>
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader title="應用目錄" />
         <DataState
           status={resource.status}
@@ -82,7 +82,7 @@ export function ApplicationsPage({ goTo }: { goTo: (path: RoutePath) => void }) 
           onRetry={reload}
           rows={4}
         />
-      </>
+      </div>
     );
   const apps = resource.value;
   const categories = [...new Set(apps.map((app) => app.category))];

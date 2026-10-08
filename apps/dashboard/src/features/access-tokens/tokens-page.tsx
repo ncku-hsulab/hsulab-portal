@@ -87,14 +87,14 @@ function TokensPage({ scope }: { scope: TokenScope }) {
 
   if (resource.status !== "ready")
     return (
-      <>
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader title="存取權杖" />
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
         />
-      </>
+      </div>
     );
   const data = resource.value;
   const token = view.name === "token" ? data.items.find((item) => item.id === view.id) : undefined;

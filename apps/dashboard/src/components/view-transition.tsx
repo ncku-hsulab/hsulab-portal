@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import {
   AnimatePresence,
   motion,
@@ -84,7 +85,8 @@ export function ViewTransition({
       viewKey={viewKey}
       direction={entry.direction}
       viewportFixed={viewportFixed}
-      className={className}
+      // Narrow pages (a max-w-* className) sit in the middle of the shell, not against its left.
+      className={cn("mx-auto w-full", className)}
     >
       {children}
     </Surface>

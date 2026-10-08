@@ -24,7 +24,7 @@ export function AppRoutesPage() {
 
   if (resource.status !== "ready")
     return (
-      <>
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader title="應用路由" />
         <DataState
           status={resource.status}
@@ -32,7 +32,7 @@ export function AppRoutesPage() {
           onRetry={reload}
           rows={4}
         />
-      </>
+      </div>
     );
   const data = resource.value;
   const route =

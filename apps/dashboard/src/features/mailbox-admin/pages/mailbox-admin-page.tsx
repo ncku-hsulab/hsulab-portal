@@ -19,7 +19,7 @@ export function MailboxAdminPage() {
 
   if (resource.status !== "ready")
     return (
-      <>
+      <div className="mx-auto w-full max-w-3xl">
         <PageHeader title="信箱管理" />
         <DataState
           status={resource.status}
@@ -27,7 +27,7 @@ export function MailboxAdminPage() {
           onRetry={reload}
           rows={4}
         />
-      </>
+      </div>
     );
   const data = resource.value;
   const box =

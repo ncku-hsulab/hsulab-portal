@@ -204,6 +204,7 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
           depth={depthOf(route)}
           viewportFixed={route === "/mailbox"}
           sequential
+          className={wideRoutes.has(route) ? undefined : "max-w-3xl"}
         >
           {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
           {parent && (
@@ -233,6 +234,16 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
     </ReauthProvider>
   );
 }
+
+/** Lists and tables that use the whole width; every other page is a centered column. */
+const wideRoutes = new Set<RoutePath>([
+  "/apps",
+  "/mailbox",
+  "/admin/sync",
+  "/admin/infra",
+  "/admin/status",
+  "/admin/audit",
+]);
 
 function CenteredScreen({ children }: { children: ReactNode }) {
   return <div className="grid min-h-dvh place-items-center px-6">{children}</div>;
