@@ -65,7 +65,7 @@ export function SectionView({
     try {
       await updateAppRoute(route.id, route.revision, patch);
       toast.success(
-        changed.every((key) => immediate.has(key)) ? "已儲存，立即生效" : "已儲存，發布後生效",
+        changed.every((key) => immediate.has(key)) ? "已儲存，立即生效" : "已儲存，套用後生效",
       );
       reload();
       back();
@@ -101,7 +101,7 @@ export function SectionView({
         destructive
         busy={busy}
         title="改為公開？"
-        description={`發布後任何人都能直接開啟 ${route.hostname}，不需登入。`}
+        description={`套用後任何人都能直接開啟 ${route.hostname}，不需登入。`}
         confirmLabel="改為公開"
         onConfirm={() => {
           setConfirmPublic(false);

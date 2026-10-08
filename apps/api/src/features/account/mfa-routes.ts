@@ -22,18 +22,37 @@ import {
   totpStep,
   totpUri,
 } from "../../lib/mfa.ts";
-import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { isActiveSession, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 
 /** The signed-in person's authenticator (TOTP) and recovery codes. */
 export function registerAccountMfaRoutes({ app, db, config, authenticate }: RouteContext): void {
   const key = mfaKey(config.MFA_ENCRYPTION_KEY);
 
-  async function signedIn(c: Context, recent: boolean) {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+  async function signedIn(c: Context, recent: boolean, allowRecovery = false) {
+    const auth = await authenticate(
+      getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)),
+      allowRecovery,
+    );
     if (!auth) return { error: "unauthorized", status: 401 } as const;
     if (recent && !isRecentSignIn(auth.verifiedAt))
       return { error: "recent_login_required", status: 403 } as const;
     return { auth };
+  }
+
+  /** Serialize credential changes with reset and recheck authorization inside the transaction. */
+  async function lockedSession(
+    tx: Prisma.TransactionClient,
+    auth: Authenticated,
+    allowRecovery = false,
+  ) {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${auth.user.id}::uuid FOR UPDATE`;
+    const session = await tx.session.findUnique({
+      where: { id: auth.sessionId },
+      include: { user: true },
+    });
+    return isActiveSession(session, allowRecovery) && isRecentSignIn(session.verifiedAt)
+      ? session
+      : null;
   }
 
   /** Replaces the account's recovery codes and returns the new plain codes, shown once. */
@@ -64,7 +83,7 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
       responses: { 200: json(mfaStatusSchema), 401: json(errorSchema) },
     }),
     async (c) => {
-      const result = await signedIn(c, false);
+      const result = await signedIn(c, false, true);
       if (!("auth" in result)) return c.json({ error: result.error }, 401);
       const userId = result.auth.user.id;
       const [totp, remaining] = await Promise.all([
@@ -97,22 +116,30 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
     }),
     async (c) => {
       if (!key) return c.json({ error: "mfa_not_configured" }, 503);
-      const result = await signedIn(c, true);
+      const result = await signedIn(c, true, true);
       if (!("auth" in result))
         return result.status === 401
           ? c.json({ error: result.error }, 401)
           : c.json({ error: result.error }, 403);
-      const { user } = result.auth;
-      const existing = await db.totpCredential.findUnique({ where: { userId: user.id } });
-      if (existing?.confirmedAt) return c.json({ error: "already_enabled" }, 409);
+      const { auth } = result;
+      const { user } = auth;
       // A new, unconfirmed seed each time setup starts; nothing changes until it is confirmed.
       const secret = newTotpSecret();
       const secretCiphertext = encryptSecret(key, secret);
-      await db.totpCredential.upsert({
-        where: { userId: user.id },
-        create: { userId: user.id, secretCiphertext },
-        update: { secretCiphertext, confirmedAt: null, lastUsedStep: null },
+      const outcome = await db.$transaction(async (tx) => {
+        // Setup must not overwrite a credential confirmed by a concurrent request.
+        if (!(await lockedSession(tx, auth, true))) return "unauthorized";
+        const existing = await tx.totpCredential.findUnique({ where: { userId: user.id } });
+        if (existing?.confirmedAt) return "already_enabled";
+        await tx.totpCredential.upsert({
+          where: { userId: user.id },
+          create: { userId: user.id, secretCiphertext },
+          update: { secretCiphertext, confirmedAt: null, lastUsedStep: null },
+        });
+        return "ok";
       });
+      if (outcome === "unauthorized") return c.json({ error: outcome }, 401);
+      if (outcome === "already_enabled") return c.json({ error: outcome }, 409);
       return c.json({ secret, uri: totpUri(secret, user.username) }, 200);
     },
   );
@@ -132,7 +159,7 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
     }),
     async (c) => {
       if (!key) return c.json({ error: "mfa_not_configured" }, 503);
-      const result = await signedIn(c, true);
+      const result = await signedIn(c, true, true);
       if (!("auth" in result))
         return result.status === 401
           ? c.json({ error: result.error }, 401)
@@ -147,6 +174,8 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
       );
       if (step === null) return c.json({ error: "invalid_code" }, 400);
       const codes = await db.$transaction(async (tx) => {
+        const session = await lockedSession(tx, auth, true);
+        if (!session) return null;
         const confirmed = await tx.totpCredential.updateMany({
           where: {
             userId: auth.user.id,
@@ -156,6 +185,15 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
           data: { confirmedAt: new Date(), lastUsedStep: step },
         });
         if (confirmed.count !== 1) return null;
+        await tx.user.update({ where: { id: auth.user.id }, data: { mfaRecoveryRequired: false } });
+        if (session.recoveryOnly || session.user.mfaRecoveryRequired) {
+          await tx.session.update({ where: { id: auth.sessionId }, data: { recoveryOnly: true } });
+          await tx.session.updateMany({
+            where: { userId: auth.user.id, id: { not: auth.sessionId }, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+          await audit(tx, auth, "mfa.recovery.complete");
+        }
         await audit(tx, auth, "mfa.totp.enable");
         return issueRecoveryCodes(tx, auth.user.id);
       });
@@ -176,13 +214,15 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
           ? c.json({ error: result.error }, 401)
           : c.json({ error: result.error }, 403);
       const { auth } = result;
-      await db.$transaction(async (tx) => {
+      const disabled = await db.$transaction(async (tx) => {
+        if (!(await lockedSession(tx, auth))) return false;
         await tx.totpCredential.deleteMany({ where: { userId: auth.user.id } });
         await tx.recoveryCode.deleteMany({ where: { userId: auth.user.id } });
         await tx.mfaChallenge.deleteMany({ where: { userId: auth.user.id } });
         await audit(tx, auth, "mfa.totp.disable");
+        return true;
       });
-      return c.json({ ok: true as const }, 200);
+      return disabled ? c.json({ ok: true as const }, 200) : c.json({ error: "unauthorized" }, 401);
     },
   );
 
@@ -204,12 +244,15 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
           ? c.json({ error: result.error }, 401)
           : c.json({ error: result.error }, 403);
       const { auth } = result;
-      const totp = await db.totpCredential.findUnique({ where: { userId: auth.user.id } });
-      if (!totp?.confirmedAt) return c.json({ error: "mfa_not_enabled" }, 409);
       const codes = await db.$transaction(async (tx) => {
+        if (!(await lockedSession(tx, auth))) return "unauthorized";
+        const totp = await tx.totpCredential.findUnique({ where: { userId: auth.user.id } });
+        if (!totp?.confirmedAt) return "mfa_not_enabled";
         await audit(tx, auth, "mfa.recovery_codes.regenerate");
         return issueRecoveryCodes(tx, auth.user.id);
       });
+      if (codes === "unauthorized") return c.json({ error: codes }, 401);
+      if (codes === "mfa_not_enabled") return c.json({ error: codes }, 409);
       return c.json({ codes }, 200);
     },
   );

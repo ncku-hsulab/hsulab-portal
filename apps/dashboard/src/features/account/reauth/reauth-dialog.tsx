@@ -132,7 +132,11 @@ export function ReauthDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onDone(false)}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl sm:max-w-md">
+      <DialogContent
+        // A code being typed is not lost to a stray tap; close with the buttons or Esc.
+        onInteractOutside={(event) => event.preventDefault()}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
+      >
         <DialogHeader className="text-left">
           <span className="mb-1 grid size-10 place-items-center rounded-full bg-muted">
             <ShieldCheck className="size-5" aria-hidden />

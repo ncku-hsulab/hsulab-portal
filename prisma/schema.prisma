@@ -20,31 +20,47 @@ enum InventoryRunStatus {
   failed
 }
 
+// Only successful Portal-created grants can be removed. Retained after identity unlinking.
+model GithubGrant {
+  organization   String
+  providerUserId String
+  // Empty scope is organization membership; otherwise the exact Team slug.
+  scope          String
+  username       String
+  state          String
+  invitationId   Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@id([organization, providerUserId, scope])
+}
+
 // Provider observations are separate from identity and authorization records.
 model InventorySource {
   provider      InventoryProvider @id
   target        String
   snapshot      Json?
   observedAt    DateTime?
-  nextAttemptAt DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  nextAttemptAt DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
   runs          InventoryRun[]
 }
 
 model InventoryRun {
-  id            String @id @default(uuid()) @db.Uuid
-  provider      InventoryProvider
-  source        InventorySource @relation(fields: [provider], references: [provider])
-  target        String
-  status        InventoryRunStatus @default(queued)
-  attempts      Int @default(0)
-  availableAt   DateTime @default(now())
-  leaseId       String? @db.Uuid
-  leaseUntil    DateTime?
-  errorCode     String?
-  summary       String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id          String             @id @default(uuid()) @db.Uuid
+  provider    InventoryProvider
+  source      InventorySource    @relation(fields: [provider], references: [provider])
+  target      String
+  status      InventoryRunStatus @default(queued)
+  attempts    Int                @default(0)
+  availableAt DateTime           @default(now())
+  leaseId     String?            @db.Uuid
+  leaseUntil  DateTime?
+  errorCode   String?
+  summary     String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
   @@index([status, availableAt, leaseUntil])
   @@index([provider, createdAt])
 }
@@ -80,37 +96,70 @@ enum AppType {
 }
 
 model User {
-  id               String           @id @default(uuid()) @db.Uuid
-  username         String           @unique
-  email            String           @unique
-  displayName      String
-  status           UserStatus       @default(PENDING)
-  emailVerifiedAt  DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  roles            UserRole[]
-  sessions         Session[]
-  emailChallenges  EmailChallenge[]
-  passkeys         PasskeyCredential[]
-  passkeyChallenges PasskeyChallenge[]
-  gatewayCodes     GatewayCode[]
-  identities       ExternalIdentity[]
-  totp             TotpCredential?
-  recoveryCodes    RecoveryCode[]
-  mfaChallenges    MfaChallenge[]
-  appPreferences   ApplicationPreference[]
-  mailboxAccess MailboxAccess[]
-  mailStates MailUserState[]
-  ownedMailboxes Mailbox[] @relation("MailOwner")
+  id                  String                  @id @default(uuid()) @db.Uuid
+  username            String                  @unique
+  email               String                  @unique
+  displayName         String
+  status              UserStatus              @default(PENDING)
+  emailVerifiedAt     DateTime?
+  mfaRecoveryRequired Boolean                 @default(false)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  roles               UserRole[]
+  sessions            Session[]
+  emailChallenges     EmailChallenge[]
+  passkeys            PasskeyCredential[]
+  passkeyChallenges   PasskeyChallenge[]
+  gatewayCodes        GatewayCode[]
+  identities          ExternalIdentity[]
+  totp                TotpCredential?
+  recoveryCodes       RecoveryCode[]
+  mfaChallenges       MfaChallenge[]
+  appPreferences      ApplicationPreference[]
+  mailboxAccess       MailboxAccess[]
+  mailStates          MailUserState[]
+  ownedMailboxes      Mailbox[]               @relation("MailOwner")
+  nasAccount          NasAccount?
+  gatewaySessions     GatewaySession[]
+  accessTokens        AccessToken[]           @relation("AccessTokenOwner")
+  createdAccessTokens AccessToken[]           @relation("AccessTokenCreator")
+}
+
+enum NasAccountStatus {
+  APPLYING
+  ACTIVE
+  DISABLED
+  ERROR
+}
+
+enum NasTier {
+  MEMBER
+  ADMIN
+}
+
+// An explicit binding to a newly provisioned local NAS account. Existing users are never adopted.
+model NasAccount {
+  userId        String           @id @db.Uuid
+  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  username      String           @unique
+  nasUid        Int?
+  tier          NasTier          @default(MEMBER)
+  status        NasAccountStatus @default(APPLYING)
+  version       Int              @default(1)
+  passwordSetAt DateTime?
+  errorCode     String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 }
 
 model Role {
-  id       String     @id @default(uuid()) @db.Uuid
-  key      String     @unique
-  label    String
-  users    UserRole[]
-  appRules ApplicationRole[]
+  id             String                     @id @default(uuid()) @db.Uuid
+  key            String                     @unique
+  label          String
+  users          UserRole[]
+  appRules       ApplicationRole[]
   directoryRules ApplicationDirectoryRole[]
+  mailboxRules   MailboxRoleAccess[]
 }
 
 model UserRole {
@@ -123,53 +172,55 @@ model UserRole {
 }
 
 model Session {
-  id          String     @id @default(uuid()) @db.Uuid
-  tokenHash   String     @unique
-  userId      String     @db.Uuid
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  authMethod  AuthMethod
+  id              String           @id @default(uuid()) @db.Uuid
+  tokenHash       String           @unique
+  userId          String           @db.Uuid
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authMethod      AuthMethod
+  recoveryOnly    Boolean          @default(false)
   /// Device identification shown in the sign-in list: raw User-Agent (truncated) and client IP.
-  userAgent   String?
-  ipAddress   String?
-  verifiedAt  DateTime   @default(now())
-  expiresAt   DateTime
-  revokedAt   DateTime?
-  createdAt   DateTime   @default(now())
-  gatewayCodes GatewayCode[]
+  userAgent       String?
+  ipAddress       String?
+  verifiedAt      DateTime         @default(now())
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime         @default(now())
+  gatewayCodes    GatewayCode[]
+  gatewaySessions GatewaySession[]
 
   @@index([userId, expiresAt])
 }
 
 model EmailChallenge {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @db.Uuid
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  codeHash    String
-  attempts    Int      @default(0)
-  expiresAt   DateTime
-  consumedAt  DateTime?
-  createdAt   DateTime @default(now())
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([userId, createdAt])
 }
 
 model PasskeyCredential {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @db.Uuid
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  credentialId String   @unique
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String    @unique
   publicKey    Bytes
   counter      Int
   transports   String[]
   deviceType   String
   backedUp     Boolean
   /// Owner-chosen label, e.g. "工作用 Windows"; display only.
-  nickname     String?  @db.VarChar(40)
+  nickname     String?   @db.VarChar(40)
   /// Authenticator model reported at registration (self-asserted with "none" attestation);
   /// display only, never an authorization input. Null for credentials registered before it
   /// was recorded.
-  aaguid       String?  @db.Uuid
-  createdAt    DateTime @default(now())
+  aaguid       String?   @db.Uuid
+  createdAt    DateTime  @default(now())
   lastUsedAt   DateTime?
 
   @@index([userId])
@@ -261,41 +312,55 @@ model PasskeyChallenge {
 }
 
 model Application {
-  id          String            @id @default(uuid()) @db.Uuid
-  slug        String            @unique
-  name        String
-  description String            @default("")
-  category    String
-  type        AppType
-  url         String
-  oidcClientId String?           @unique
-  enabled     Boolean           @default(false)
-  listed      Boolean           @default(true)
-  sortOrder   Int               @default(0)
+  id                        String                     @id @default(uuid()) @db.Uuid
+  slug                      String                     @unique
+  name                      String
+  description               String                     @default("")
+  category                  String
+  type                      AppType
+  url                       String
+  oidcClientId              String?                    @unique
+  enabled                   Boolean                    @default(false)
+  listed                    Boolean                    @default(true)
+  sortOrder                 Int                        @default(0)
   /// Null means no maintenance notice; this is independent of enabled/SSO access.
-  maintenanceReason String?     @db.VarChar(500)
-  maintenanceAlternativeUrl String? @db.VarChar(2048)
-  iconId      String?           @unique @db.Uuid
-  icon        ApplicationIconObject? @relation(fields: [iconId], references: [id], onDelete: Restrict)
-  roles       ApplicationRole[]
-  directoryRoles ApplicationDirectoryRole[]
-  gatewayCodes GatewayCode[]
-  preferences ApplicationPreference[]
+  maintenanceReason         String?                    @db.VarChar(500)
+  maintenanceAlternativeUrl String?                    @db.VarChar(2048)
+  iconId                    String?                    @unique @db.Uuid
+  icon                      ApplicationIconObject?     @relation(fields: [iconId], references: [id], onDelete: Restrict)
+  roles                     ApplicationRole[]
+  directoryRoles            ApplicationDirectoryRole[]
+  gatewayCodes              GatewayCode[]
+  preferences               ApplicationPreference[]
   /// Forward-auth only: any active, signed-in account may pass (no role rule needed).
-  anyAccount  Boolean           @default(false)
+  anyAccount                Boolean                    @default(false)
   /// Set when an app route owns this entry (its URL, access and listing follow the route).
-  appRoute    AppRoute?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  appRoute                  AppRoute?
+  sso                       ApplicationSso?
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+}
+
+/// App-specific protocol settings; private material is encrypted outside the database.
+model ApplicationSso {
+  applicationId    String      @id @db.Uuid
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  settings         Json
+  secretCiphertext String?
+  signingCertPem   String?
+  entityId         String?
+  version          Int         @default(1)
+  revokedAt        DateTime?
+  updatedAt        DateTime    @updatedAt
 }
 
 /// Private objects are recorded before upload, so interrupted/replaced uploads can be cleaned up.
 model ApplicationIconObject {
-  id            String   @id @default(uuid()) @db.Uuid
-  applicationId String   @db.Uuid
+  id            String       @id @default(uuid()) @db.Uuid
+  applicationId String       @db.Uuid
   application   Application?
   expiresAt     DateTime?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime     @default(now())
 
   @@index([expiresAt])
 }
@@ -332,14 +397,14 @@ model ApplicationPreference {
 }
 
 model AuditEvent {
-  id          String   @id @default(uuid()) @db.Uuid
-  actorId     String?  @db.Uuid
-  action      String
-  targetType  String
-  targetId    String?
-  outcome     String
-  detail      Json?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  targetType String
+  targetId   String?
+  outcome    String
+  detail     Json?
+  createdAt  DateTime @default(now())
 
   @@index([createdAt])
 }
@@ -362,31 +427,31 @@ model OidcArtifact {
 }
 
 model SamlRequest {
-  requestId   String   @id
-  spSlug      String
-  requestHash String
+  requestId    String    @id
+  spSlug       String
+  requestHash  String
   requestQuery String
-  relayState  String?
-  expiresAt   DateTime
-  consumedAt  DateTime?
-  createdAt   DateTime @default(now())
+  relayState   String?
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
 
   @@index([expiresAt])
 }
 
 model GatewayCode {
-  codeHash   String   @id
+  codeHash   String      @id
   stateHash  String
-  userId     String   @db.Uuid
-  appId      String   @db.Uuid
-  sessionId  String?  @db.Uuid
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String      @db.Uuid
+  appId      String      @db.Uuid
+  sessionId  String?     @db.Uuid
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   app        Application @relation(fields: [appId], references: [id], onDelete: Cascade)
-  session    Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  session    Session?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   returnUrl  String
   expiresAt  DateTime
   consumedAt DateTime?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime    @default(now())
 
   @@index([expiresAt])
   @@index([sessionId])
@@ -394,78 +459,96 @@ model GatewayCode {
 
 // Planning records only. No publication state or infrastructure credentials are stored here.
 model ProxyRouteDraft {
-  id            String   @id @default(uuid()) @db.Uuid
-  name          String
-  hostnameLabel String
-  suffix        String
-  upstreamKey   String
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String
+  hostnameLabel  String
+  suffix         String
+  upstreamKey    String
   upstreamOrigin String
-  revision      Int      @default(1)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  revision       Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@unique([hostnameLabel, suffix])
   @@index([updatedAt])
 }
 
 model Mailbox {
-  id       String @id @default(uuid()) @db.Uuid
-  label    String
-  address  String? @unique
-  kind     String
-  ownerId  String? @db.Uuid
-  ownerUser User? @relation("MailOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  enabled  Boolean @default(true)
-  access   MailboxAccess[]
-  messages MailMessage[]
-  createdAt DateTime @default(now())
+  id         String              @id @default(uuid()) @db.Uuid
+  label      String
+  address    String?             @unique
+  kind       String
+  ownerId    String?             @db.Uuid
+  ownerUser  User?               @relation("MailOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  enabled    Boolean             @default(true)
+  access     MailboxAccess[]
+  /// Shared and quarantine mailboxes only: everyone holding the role may use it.
+  roleAccess MailboxRoleAccess[]
+  messages   MailMessage[]
+  /// Increments on every administrator change; edits must name the revision they started from.
+  revision   Int                 @default(1)
+  createdAt  DateTime            @default(now())
+}
+
+model MailboxRoleAccess {
+  mailboxId String  @db.Uuid
+  roleId    String  @db.Uuid
+  canManage Boolean @default(false)
+  mailbox   Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  role      Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([mailboxId, roleId])
+  @@index([roleId])
 }
 
 model MailboxAccess {
-  mailboxId String @db.Uuid
-  userId String @db.Uuid
+  mailboxId String  @db.Uuid
+  userId    String  @db.Uuid
   canManage Boolean @default(false)
-  mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mailbox   Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@id([mailboxId, userId])
   @@index([userId])
 }
 
 model MailMessage {
-  id String @id @db.Uuid
-  mailboxId String @db.Uuid
-  mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Restrict)
-  recipient String
-  sender String
-  senderName String
-  subject String
-  body String @default("")
-  remoteContentBlocked Boolean @default(false)
-  parseStatus String @default("raw_only")
-  objectKeys String[]
-  attachments Json @default("[]")
-  rawBytes Int
-  ready Boolean @default(false)
-  receivedAt DateTime @default(now())
-  trashedAt DateTime?
-  purgeAfter DateTime?
-  purgeLeaseUntil DateTime?
-  purgedAt DateTime?
-  version Int @default(1)
-  states MailUserState[]
+  id                   String          @id @db.Uuid
+  mailboxId            String          @db.Uuid
+  mailbox              Mailbox         @relation(fields: [mailboxId], references: [id], onDelete: Restrict)
+  recipient            String
+  sender               String
+  senderName           String
+  subject              String
+  body                 String          @default("")
+  remoteContentBlocked Boolean         @default(false)
+  parseStatus          String          @default("raw_only")
+  objectKeys           String[]
+  attachments          Json            @default("[]")
+  rawBytes             Int
+  ready                Boolean         @default(false)
+  receivedAt           DateTime        @default(now())
+  trashedAt            DateTime?
+  purgeAfter           DateTime?
+  purgeLeaseUntil      DateTime?
+  purgedAt             DateTime?
+  version              Int             @default(1)
+  states               MailUserState[]
+
   @@index([mailboxId, receivedAt, id])
   @@index([purgeAfter, purgeLeaseUntil])
 }
 
 model MailUserState {
-  messageId String @db.Uuid
-  userId String @db.Uuid
-  message MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  read Boolean @default(false)
-  starred Boolean @default(false)
-  archived Boolean @default(false)
-  version Int @default(0)
+  messageId String      @db.Uuid
+  userId    String      @db.Uuid
+  message   MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  read      Boolean     @default(false)
+  starred   Boolean     @default(false)
+  archived  Boolean     @default(false)
+  version   Int         @default(0)
+
   @@id([messageId, userId])
   @@index([userId])
 }
@@ -488,23 +571,28 @@ enum AppRouteAccess {
 
 /// `<label>.<suffix>` served by the apps gateway and forwarded to one approved private IP.
 model AppRoute {
-  id              String         @id @default(uuid()) @db.Uuid
-  hostnameLabel   String         @unique @db.VarChar(63)
-  upstreamScheme  String         @db.VarChar(5)
+  id               String             @id @default(uuid()) @db.Uuid
+  hostnameLabel    String             @unique @db.VarChar(63)
+  upstreamScheme   String             @db.VarChar(5)
   /// An IP literal only (no names), so DNS cannot redirect the route elsewhere.
-  upstreamHost    String         @db.VarChar(45)
-  upstreamPort    Int
+  upstreamHost     String             @db.VarChar(45)
+  upstreamPort     Int
   /// HTTPS upstreams with self-signed certificates; plaintext stays inside the lab network.
-  upstreamInsecure Boolean       @default(false)
-  enabled         Boolean        @default(true)
-  access          AppRouteAccess @default(SSO_ROLES)
+  upstreamInsecure Boolean            @default(false)
+  enabled          Boolean            @default(true)
+  access           AppRouteAccess     @default(SSO_ROLES)
   /// Client CIDRs allowed to connect; empty means anywhere.
-  sourceAllowlist String[]
-  applicationId   String         @unique @db.Uuid
-  application     Application    @relation(fields: [applicationId], references: [id], onDelete: Restrict)
-  revision        Int            @default(1)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  sourceAllowlist  String[]
+  applicationId    String             @unique @db.Uuid
+  application      Application        @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  /// Where access tokens are read: null for `Authorization: Bearer`, otherwise this header.
+  tokenHeader      String?            @db.VarChar(64)
+  rules            AppRouteRule[]
+  gatewaySessions  GatewaySession[]
+  accessTokens     AccessTokenRoute[]
+  revision         Int                @default(1)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 }
 
 /// Every published apps-gateway configuration, signed; the gateway applies only newer versions.
@@ -519,9 +607,94 @@ model GatewayConfigVersion {
 
 /// What each apps-gateway agent last reported.
 model GatewayAgentReport {
-  agentId        String    @id @db.VarChar(64)
-  appliedVersion Int?
-  lastSeenAt     DateTime
-  lastError      String?   @db.VarChar(500)
+  agentId             String    @id @db.VarChar(64)
+  appliedVersion      Int?
+  lastSeenAt          DateTime
+  lastError           String?   @db.VarChar(500)
   certificateNotAfter DateTime?
+}
+
+enum AppRouteRuleMode {
+  PUBLIC
+  SSO
+  SSO_OR_TOKEN
+  TOKEN
+}
+
+/// A path under a route with its own access mode; the longest matching prefix wins.
+model AppRouteRule {
+  id       String           @id @default(uuid()) @db.Uuid
+  routeId  String           @db.Uuid
+  route    AppRoute         @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// Normalized: starts with "/", no trailing "/"; matches the path itself and everything below.
+  prefix   String           @db.VarChar(200)
+  /// Empty means every method.
+  methods  String[]
+  mode     AppRouteRuleMode
+  position Int
+
+  @@unique([routeId, position])
+}
+
+/// A signed-in browser on one routed app. The cookie holds a random value; only its hash is kept.
+model GatewaySession {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routeId   String   @db.Uuid
+  route     AppRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// The Portal sign-in it came from; revoking that sign-in ends this one too.
+  sessionId String   @db.Uuid
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+enum AccessTokenKind {
+  PERSONAL
+  SERVICE
+}
+
+/// A credential for tools calling routed apps without single sign-on. Shown once; only the hash is kept.
+model AccessToken {
+  id          String             @id @default(uuid()) @db.Uuid
+  tokenHash   String             @unique
+  /// The first characters, so people can tell their tokens apart.
+  prefix      String             @db.VarChar(16)
+  name        String             @db.VarChar(80)
+  kind        AccessTokenKind
+  /// Personal tokens act as their owner and stop working when the owner loses access.
+  ownerId     String?            @db.Uuid
+  owner       User?              @relation("AccessTokenOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdById String?            @db.Uuid
+  createdBy   User?              @relation("AccessTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  routes      AccessTokenRoute[]
+  /// Requests per minute; null is unlimited.
+  rateLimit   Int?
+  /// Null never expires.
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  useCount    BigInt             @default(0)
+  createdAt   DateTime           @default(now())
+
+  @@index([ownerId])
+}
+
+model AccessTokenRoute {
+  tokenId String      @db.Uuid
+  token   AccessToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  routeId String      @db.Uuid
+  route   AppRoute    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@id([tokenId, routeId])
+}
+
+/// Bumped by database triggers whenever anything the gateway's access state depends on changes.
+model GatewayAuthState {
+  id         Int    @id @default(1)
+  generation BigInt @default(0)
 }

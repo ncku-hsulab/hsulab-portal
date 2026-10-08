@@ -36,12 +36,12 @@ export function NetworksView({
     setError("");
     try {
       const network = await addUpstreamNetwork(cidr, label);
-      toast.success(`已核准 ${network.cidr}。`);
+      toast.success(`已新增 ${network.cidr}`);
       setCidr("");
       setLabel("");
       reload();
     } catch (failure) {
-      setError(routeErrorMessage(failure, "暫時無法核准這個網段。"));
+      setError(routeErrorMessage(failure, "暫時無法新增這個網段。"));
     } finally {
       setBusy(false);
     }
@@ -67,13 +67,13 @@ export function NetworksView({
       <SubHeader
         back="應用路由"
         onBack={back}
-        title="核准的目的網段"
+        title="可轉送的內部網段"
         info="路由只能轉送到這些私有網段內的 IP。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
       />
-      <Group title={`已核准 · ${data.networks.length}`}>
+      <Group title={`網段 · ${data.networks.length}`}>
         {data.networks.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-            尚未核准
+            尚未設定
           </p>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
@@ -110,7 +110,7 @@ export function NetworksView({
 
       <form onSubmit={(event) => void add(event)}>
         <Group
-          title="核准新網段"
+          title="新增網段"
           info="只接受私有網段：10/8、172.16/12、192.168/16、100.64/10、fc00::/7。"
         >
           <div className="grid gap-4 rounded-2xl border border-border bg-card p-4">
@@ -146,7 +146,7 @@ export function NetworksView({
             </div>
           </div>
         </Group>
-        <SaveBar label="核准網段" busy={busy} disabled={!cidr || !label.trim()} error={error} />
+        <SaveBar label="新增網段" busy={busy} disabled={!cidr || !label.trim()} error={error} />
       </form>
 
       <ConfirmDialog

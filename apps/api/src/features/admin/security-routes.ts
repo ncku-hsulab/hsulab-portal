@@ -84,11 +84,11 @@ export function registerAdminSecurityRoutes({
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
       const { reason } = c.req.valid("json");
-      // Removes the authenticator and recovery codes and ends every session, so the person
-      // signs in again and sets up a new authenticator; nothing is silently restored.
+      // Persist recovery state atomically with credential/session revocation.
       const target = await db.$transaction(async (tx) => {
         const user = await tx.user.findUnique({ where: { id } });
         if (!user) return null;
+        await tx.user.update({ where: { id }, data: { mfaRecoveryRequired: true } });
         await tx.totpCredential.deleteMany({ where: { userId: id } });
         await tx.recoveryCode.deleteMany({ where: { userId: id } });
         await tx.mfaChallenge.deleteMany({ where: { userId: id } });

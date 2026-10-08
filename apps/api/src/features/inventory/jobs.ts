@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { InventoryConfig as Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import type { Provider } from "./contracts.ts";
+import { syncGithubMembership } from "./github-membership.ts";
 import {
   collectInventory,
   inventoryConfigured,
@@ -77,14 +78,26 @@ export async function processInventory(
   try {
     if (run.target !== inventoryTarget(config, run.provider))
       throw new InventoryError("account_mismatch", 900);
-    const snapshot = await collect(
-      config,
-      run.provider,
-      AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
-    );
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(90_000)]);
+    const snapshot =
+      run.provider === "github" && config.SYNC_GITHUB_MEMBERSHIP_ENABLED
+        ? await syncGithubMembership(db, config, deadline, async () =>
+            Boolean(
+              await db.inventoryRun.findFirst({
+                where: {
+                  id: run.id,
+                  leaseId,
+                  status: "running",
+                  leaseUntil: { gt: new Date(Date.now() + 20_000) },
+                },
+                select: { id: true },
+              }),
+            ),
+          )
+        : await collect(config, run.provider, deadline);
     const summary =
       run.provider === "github"
-        ? `${snapshot.members.length} members`
+        ? `${snapshot.members.length} members${snapshot.membership ? `; ${snapshot.membership.invited} invited, ${snapshot.membership.addedTeams} team grants, ${snapshot.membership.removed} removed, ${snapshot.membership.reviews} need review` : ""}`
         : `${snapshot.resources.length} resources`;
     await db.$transaction(async (tx) => {
       const owned = await tx.inventoryRun.updateMany({

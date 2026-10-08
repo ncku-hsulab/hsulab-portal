@@ -73,6 +73,7 @@ export function parseMe(value: unknown): Me {
     email: text(data.email),
     status: choice(data.status, ["PENDING", "ACTIVE", "DISABLED"]),
     roles: strings(data.roles),
+    recoveryRequired: data.recoveryRequired === undefined ? false : flag(data.recoveryRequired),
   };
 }
 
@@ -279,6 +280,10 @@ export function parseAdminApps(value: unknown): AdminApp[] {
     }
     return {
       ...app,
+      managedBy:
+        data.managedBy === null || data.managedBy === undefined
+          ? null
+          : choice(data.managedBy, ["nas", "app-route"] as const),
       enabled: data.enabled,
       listed: data.listed,
       oidcClientId: data.oidcClientId,
@@ -358,10 +363,24 @@ export function parseSyncOverview(value: unknown): SyncOverview {
         provider: choice(source.provider, ["github", "cloudflare"]),
         target: source.target === null ? null : text(source.target),
         configured: flag(source.configured),
+        mode: choice(source.mode, ["inventory", "membership"]),
         observedAt: source.observedAt === null ? null : text(source.observedAt),
         nextAttemptAt: source.nextAttemptAt === null ? null : text(source.nextAttemptAt),
         snapshot: snapshot
           ? {
+              ...(snapshot.membership === undefined
+                ? {}
+                : (() => {
+                    const result = record(snapshot.membership);
+                    return {
+                      membership: {
+                        invited: integer(result.invited),
+                        addedTeams: integer(result.addedTeams),
+                        removed: integer(result.removed),
+                        reviews: integer(result.reviews),
+                      },
+                    };
+                  })()),
               members: items(snapshot.members, (row) => {
                 const member = record(row);
                 return {

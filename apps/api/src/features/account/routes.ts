@@ -21,7 +21,7 @@ export function registerAccountRoutes({
       responses: { 200: json(userSchema), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), true);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       return c.json(
         {
@@ -31,6 +31,7 @@ export function registerAccountRoutes({
           displayName: auth.user.displayName,
           status: auth.user.status,
           roles: auth.roles,
+          recoveryRequired: auth.recoveryRequired,
         },
         200,
       );

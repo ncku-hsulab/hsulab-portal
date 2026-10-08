@@ -1,4 +1,4 @@
-import { Shield } from "lucide-react";
+import { Shield, Server } from "lucide-react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { DrillList } from "@/components/drill-list";
@@ -61,6 +61,12 @@ export function AccountPage({ me, goTo }: { me: Me; goTo: (path: RoutePath) => v
           label="相關設定"
           onOpen={(href) => goTo(href as RoutePath)}
           items={[
+            {
+              href: "/account/nas",
+              icon: Server,
+              title: "NAS 帳號",
+              summary: "NAS 帳號與 SMB 密碼",
+            },
             {
               href: "/security",
               icon: Shield,

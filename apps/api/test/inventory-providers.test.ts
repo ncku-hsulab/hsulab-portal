@@ -55,7 +55,7 @@ test("Cloudflare filters zones to the configured account, paginates and projects
           secret: "must-not-be-stored",
         },
       ],
-      ...(!worker ? { result_info: { total_pages: zone ? 2 : 1 } } : {}),
+      ...(!worker ? { result_info: zone ? { total_pages: 2 } : { total_count: 1 } } : {}),
     });
   }) as typeof fetch;
   const snapshot = await collectCloudflare(account, "fixture-only", signal, send);

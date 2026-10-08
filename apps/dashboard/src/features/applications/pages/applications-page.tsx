@@ -1,96 +1,44 @@
-import { AppWindow, ChevronRight, Plus } from "lucide-react";
+import { AppWindow } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  ApiError,
   createApplication,
   disableApplication,
   enableApplication,
   getAdminApps,
+  removeApplicationIcon,
   updateApplication,
   uploadApplicationIcon,
-  removeApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
-import type { AdminApp } from "@/api/contract";
-import { CardItem, FilterTabs } from "@/components/filter-tabs";
-import { DataState, EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
-import { StatusBadge } from "@/components/status-badge";
-import { ApplicationIcon } from "@/components/application-icon";
+import type { RoutePath } from "@/app/routes";
+import { DataState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
+import { ViewTransition } from "@/components/view-transition";
+import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { ApplicationSheet } from "../components/application-sheet";
-import { CreateApplicationDialog } from "../components/create-application-dialog";
-
-type Feedback = { kind: "success" | "error"; message: string; signIn?: boolean };
-
-function failureFeedback(error: unknown): Feedback {
-  return {
-    kind: "error",
-    message: errorMessage(error, "操作暫時無法完成。"),
-    signIn: error instanceof ApiError && error.status === 401,
-  };
-}
-
-function SignInLink({ feedback }: { feedback: Feedback }) {
-  return feedback.signIn ? (
-    <a href="/login" className="font-semibold underline underline-offset-4">
-      重新登入
-    </a>
-  ) : null;
-}
-
-type Filter = "all" | "enabled" | "disabled";
-const filters = [
-  { value: "all", label: "全部" },
-  { value: "enabled", label: "已啟用" },
-  { value: "disabled", label: "未啟用" },
-] as const satisfies readonly { value: Filter; label: string }[];
-
-const typeShort: Record<AdminApp["type"], string> = {
-  BOOKMARK: "書籤",
-  OIDC: "OIDC",
-  SAML: "SAML",
-  FORWARD_AUTH: "前置驗證",
-};
+import type { AppChanges } from "../components/app-shared";
+import { AppSectionView } from "../components/app-section-view";
+import { AppView, OverviewView } from "../components/app-views";
+import { NewAppView } from "../components/new-app-view";
+import { SsoPage } from "../components/sso-settings-panel";
+import { parentView, useAppPages, viewDepth, viewPath } from "../lib/views";
 
 /**
- * The app directory: a short list, one line per app; opening one shows its details, where it
- * can be edited, enabled or disabled. New apps start as disabled drafts.
+ * 應用目錄: the directory, one page per app, one page per setting, the SSO settings and a
+ * step-by-step new app. Each has its own URL below /admin/apps.
  */
-export function ApplicationsPage() {
-  const [resource, reload] = useResource(getAdminApps, ["admin", "apps"]);
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<Feedback | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
+export function ApplicationsPage({ goTo }: { goTo: (path: RoutePath) => void }) {
+  const [resource, reload] = useResource(getAdminApps, ["admin", "apps"], true, true);
+  const { view, go, replace, back } = useAppPages();
   const [busy, setBusy] = useState(false);
-  const apps = resource.status === "ready" ? resource.value : [];
-  const openApp = apps.find((app) => app.id === openId) ?? null;
-  const categories = [...new Set(apps.map((app) => app.category))];
-  const shown = apps.filter(
-    (app) => filter === "all" || (filter === "enabled" ? app.enabled : !app.enabled),
-  );
+  const [ssoBusy, setSsoBusy] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const reauth = useReauth();
+  const up = () => back(parentView(view) ?? { name: "overview" });
 
-  async function create(input: CreateApplicationInput) {
-    setBusy(true);
-    try {
-      const app = await createApplication(input);
-      setCreating(false);
-      toast.success(`「${app.name}」已建立為未啟用的草稿。`);
-      reload();
-      setOpenId(app.id);
-      return true;
-    } catch (error) {
-      setCreateError(failureFeedback(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /** Runs one change, reports it, and reloads the list; true when it worked. */
+  /** Runs one change, reports it and reloads; true when it worked. */
   async function run(action: () => Promise<unknown>, success: string, failure: string) {
     setBusy(true);
     try {
@@ -106,133 +54,126 @@ export function ApplicationsPage() {
     }
   }
 
-  return (
-    <>
-      <PageHeader
-        title="應用目錄"
-        actions={
-          <>
-            <RefreshButton onClick={reload} />
-            <Button
-              className="rounded-full"
-              disabled={busy || resource.status !== "ready"}
-              onClick={() => {
-                setCreating(true);
-                setCreateError(null);
-              }}
-            >
-              <Plus />
-              新增應用
-            </Button>
-          </>
-        }
-      />
-      {resource.status !== "ready" ? (
+  async function create(input: CreateApplicationInput) {
+    setBusy(true);
+    setCreateError("");
+    try {
+      const app = await reauth(() => createApplication(input));
+      toast.success(`已建立「${app.name}」草稿`);
+      reload();
+      replace(input.protocolSettings ? { name: "sso", id: app.id } : { name: "app", id: app.id });
+      return true;
+    } catch (error) {
+      if (!(error instanceof ReauthCancelled))
+        setCreateError(errorMessage(error, "暫時無法建立應用。"));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (resource.status !== "ready")
+    return (
+      <>
+        <PageHeader title="應用目錄" />
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
+          rows={4}
         />
-      ) : apps.length === 0 ? (
-        <EmptyState
-          icon={<AppWindow />}
-          title="尚無登錄應用"
-          description="新增的應用會先成為未啟用的草稿。"
-        />
-      ) : (
-        <>
-          <FilterTabs
-            label="依狀態篩選"
-            className="mb-4"
-            value={filter}
-            options={filters}
-            onChange={setFilter}
-          />
-          {shown.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              沒有{filter === "enabled" ? "已啟用" : "未啟用"}的應用。
-            </p>
-          ) : (
-            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-              {shown.map((app, index) => (
-                <CardItem key={app.id} index={index}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenId(app.id)}
-                    className="group flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
-                  >
-                    <ApplicationIcon app={app} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{app.name}</span>
-                      <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
-                        {app.category} · {typeShort[app.type]}
-                        {!app.listed && " · 不顯示於列表"}
-                      </span>
-                    </span>
-                    <StatusBadge
-                      label={app.enabled ? "已啟用" : "未啟用"}
-                      tone={app.enabled ? "good" : "neutral"}
-                    />
-                    <ChevronRight
-                      className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                      aria-hidden
-                    />
-                  </button>
-                </CardItem>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
+      </>
+    );
+  const apps = resource.value;
+  const categories = [...new Set(apps.map((app) => app.category))];
+  const app = "id" in view ? apps.find((item) => item.id === view.id) : undefined;
+  const pending = busy || ssoBusy;
 
-      <ApplicationSheet
-        app={openApp}
-        categories={categories}
-        busy={busy}
-        onClose={() => setOpenId(null)}
-        onSave={(app, changes) =>
-          run(() => updateApplication(app.id, changes), "已儲存變更。", "暫時無法儲存變更。")
-        }
-        onEnable={(app) =>
+  let content: React.ReactNode;
+  if ("id" in view && !app)
+    content = (
+      <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-12 text-center">
+        <AppWindow className="mb-3 size-8 text-muted-foreground" aria-hidden />
+        <p className="mb-5 font-medium">找不到這個應用</p>
+        <Button
+          variant="outline"
+          className="rounded-full"
+          onClick={() => replace({ name: "overview" })}
+        >
+          回到應用目錄
+        </Button>
+      </div>
+    );
+  else if (view.name === "app" && app)
+    content = (
+      <AppView
+        app={app}
+        busy={pending}
+        go={go}
+        onEnable={() =>
           run(
             () => enableApplication(app.id),
-            `已啟用「${app.name}」。`,
-            "暫時無法啟用，請確認伺服器設定。",
+            `已啟用「${app.name}」`,
+            "暫時無法啟用，請確認設定。",
           )
         }
-        onDisable={(app) =>
-          run(() => disableApplication(app.id), `已停用「${app.name}」。`, "暫時無法停用。")
+        onDisable={() =>
+          run(() => disableApplication(app.id), `已停用「${app.name}」`, "暫時無法停用。")
         }
-        onIconUpload={(app, file) =>
-          run(
-            () => uploadApplicationIcon(app.id, file, app.iconId),
-            "圖示已儲存。",
-            "圖示上傳失敗。",
-          )
+      />
+    );
+  else if (view.name === "section" && app)
+    content = (
+      <AppSectionView
+        key={`${app.id}:${view.section}`}
+        app={app}
+        section={view.section}
+        categories={categories}
+        busy={pending}
+        back={up}
+        onSave={(changes: AppChanges) =>
+          run(() => updateApplication(app.id, changes), "已儲存", "暫時無法儲存。")
         }
-        onIconRemove={(app) =>
+        onIconUpload={(file) =>
+          run(() => uploadApplicationIcon(app.id, file, app.iconId), "圖示已更新", "圖示上傳失敗。")
+        }
+        onIconRemove={() =>
           app.iconId
             ? run(
                 () => removeApplicationIcon(app.id, app.iconId!),
-                "圖示已移除。",
+                "圖示已移除",
                 "暫時無法移除圖示。",
               )
             : Promise.resolve(false)
         }
       />
-      <CreateApplicationDialog
-        open={creating}
-        onOpenChange={setCreating}
-        busy={busy}
-        onSubmit={create}
-        error={
-          createError && (
-            <Notice tone="error" action={<SignInLink feedback={createError} />}>
-              {createError.message}
-            </Notice>
-          )
-        }
+    );
+  else if ((view.name === "sso" || view.name === "sso-edit") && app)
+    content = (
+      <SsoPage
+        app={app}
+        editing={view.name === "sso-edit"}
+        back={up}
+        goEdit={() => go({ name: "sso-edit", id: app.id })}
+        onChange={reload}
+        onBusyChange={setSsoBusy}
       />
-    </>
+    );
+  else if (view.name === "new")
+    content = (
+      <NewAppView
+        categories={categories}
+        busy={busy}
+        error={createError}
+        back={up}
+        onSubmit={create}
+      />
+    );
+  else content = <OverviewView apps={apps} go={go} goTo={goTo} reload={reload} />;
+
+  return (
+    <ViewTransition viewKey={viewPath(view)} depth={viewDepth(view)} className="max-w-3xl">
+      {content}
+    </ViewTransition>
   );
 }

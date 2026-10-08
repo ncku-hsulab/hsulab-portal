@@ -1,0 +1,15 @@
+CREATE TYPE "NasAccountStatus" AS ENUM ('APPLYING', 'ACTIVE', 'DISABLED', 'ERROR');
+CREATE TYPE "NasTier" AS ENUM ('MEMBER', 'ADMIN');
+CREATE TABLE "NasAccount" (
+  "userId" UUID PRIMARY KEY,
+  "username" TEXT NOT NULL UNIQUE,
+  "nasUid" INTEGER,
+  "tier" "NasTier" NOT NULL DEFAULT 'MEMBER',
+  "status" "NasAccountStatus" NOT NULL DEFAULT 'APPLYING',
+  "version" INTEGER NOT NULL DEFAULT 1,
+  "passwordSetAt" TIMESTAMP(3),
+  "errorCode" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "NasAccount_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);

@@ -6,6 +6,8 @@ import {
   configProblems,
   gatewayConfigSchema,
   HOSTNAME_LABEL,
+  RULE_PREFIX,
+  TOKEN_HEADER,
   parseCidr,
   parseCidrList,
   RESERVED_LABELS,
@@ -18,6 +20,7 @@ export type RouteInput = z.infer<typeof appRouteInputSchema>;
 type Client = Db | Prisma.TransactionClient;
 
 export const routeInclude = {
+  rules: { orderBy: { position: "asc" } },
   application: {
     include: {
       roles: { include: { role: true } },
@@ -47,6 +50,13 @@ export function routeView(record: RouteRecord, suffix: string | null) {
     sourceAllowlist: record.sourceAllowlist,
     listed: record.application.listed,
     directoryRoles: record.application.directoryRoles.map((row) => row.role.key),
+    rules: record.rules.map((rule) => ({
+      id: rule.id,
+      prefix: rule.prefix,
+      methods: rule.methods as NonNullable<RouteInput["rules"]>[number]["methods"],
+      mode: rule.mode,
+    })),
+    tokenHeader: record.tokenHeader,
     updatedAt: record.updatedAt.toISOString(),
   };
 }
@@ -59,7 +69,10 @@ export type InputProblem =
   | "network_not_approved"
   | "invalid_source_allowlist"
   | "unknown_role"
-  | "roles_required";
+  | "roles_required"
+  | "invalid_rule"
+  | "duplicate_rule"
+  | "invalid_token_header";
 
 /**
  * Checks a complete route against the approved networks, blocked ranges and known roles.
@@ -90,6 +103,21 @@ export async function checkRouteInput(
   }
   if (input.access === "SSO_ROLES" && input.accessRoles.length === 0)
     return { problem: "roles_required" };
+  const seen = new Set<string>();
+  for (const rule of input.rules ?? []) {
+    if (
+      !RULE_PREFIX.test(rule.prefix) ||
+      rule.prefix === "/_hsulab" ||
+      rule.prefix.startsWith("/_hsulab/") ||
+      rule.prefix.split("/").some((part) => part === "." || part === "..")
+    )
+      return { problem: "invalid_rule" };
+    const key = `${rule.prefix} ${[...new Set(rule.methods)].sort().join(",")}`;
+    if (seen.has(key)) return { problem: "duplicate_rule" };
+    seen.add(key);
+  }
+  if (input.tokenHeader != null && !TOKEN_HEADER.test(input.tokenHeader))
+    return { problem: "invalid_token_header" };
   const keys = [...new Set([...input.accessRoles, ...input.directoryRoles])];
   if ((await db.role.count({ where: { key: { in: keys } } })) !== keys.length)
     return { problem: "unknown_role" };
@@ -119,7 +147,10 @@ export async function desiredConfig(
 ): Promise<Pick<GatewayConfig, "suffix" | "networks" | "routes">> {
   const [networks, routes] = await Promise.all([
     db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" }, select: { cidr: true } }),
-    db.appRoute.findMany({ orderBy: { hostnameLabel: "asc" } }),
+    db.appRoute.findMany({
+      orderBy: { hostnameLabel: "asc" },
+      include: { rules: { orderBy: { position: "asc" } } },
+    }),
   ]);
   return {
     suffix,
@@ -136,6 +167,26 @@ export async function desiredConfig(
       },
       access: route.access,
       sourceAllowlist: route.sourceAllowlist,
+      rules: route.rules.map((rule) => ({
+        id: rule.id,
+        prefix: rule.prefix,
+        methods: [...rule.methods].sort() as GatewayRoute["rules"][number]["methods"],
+        mode: rule.mode,
+      })),
+      tokenHeader: route.tokenHeader,
+    })),
+  };
+}
+
+/** Rows for a route's rules, in order; replaces the existing ones. */
+export function ruleRows(input: RouteInput) {
+  return {
+    deleteMany: {},
+    create: (input.rules ?? []).map((rule, position) => ({
+      prefix: rule.prefix,
+      methods: [...new Set(rule.methods)].sort(),
+      mode: rule.mode,
+      position,
     })),
   };
 }
@@ -154,6 +205,13 @@ const routeFields = (route: GatewayRoute): Record<string, string> => ({
   upstream: `${route.upstream.scheme}://${route.upstream.host.includes(":") ? `[${route.upstream.host}]` : route.upstream.host}:${route.upstream.port}${route.upstream.insecure ? " (insecure)" : ""}`,
   access: route.access,
   sourceAllowlist: route.sourceAllowlist.join(", "),
+  rules: route.rules
+    .map(
+      (rule) =>
+        `${rule.prefix}${rule.methods.length ? ` ${rule.methods.join("/")}` : ""} ${rule.mode}`,
+    )
+    .join("; "),
+  tokenHeader: route.tokenHeader ?? "Authorization",
 });
 
 type Change = {

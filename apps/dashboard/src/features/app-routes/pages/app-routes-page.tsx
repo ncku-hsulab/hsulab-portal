@@ -9,6 +9,7 @@ import { NewRouteView } from "../components/new-route-view";
 import { OverviewView } from "../components/overview-view";
 import { PublishView } from "../components/publish-view";
 import { RouteView } from "../components/route-view";
+import { RulesView } from "../components/rules-view";
 import { SectionView } from "../components/section-view";
 import { parentView, useSubPath, viewDepth, viewPath, type View } from "../lib/sub-path";
 
@@ -40,7 +41,7 @@ export function AppRoutesPage() {
       : undefined;
 
   let content: React.ReactNode;
-  if ((view.name === "route" || view.name === "section") && !route)
+  if ((view.name === "route" || view.name === "section" || view.name === "rules") && !route)
     content = (
       <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-12 text-center">
         <RouteOff className="mb-3 size-8 text-muted-foreground" aria-hidden />
@@ -64,6 +65,15 @@ export function AppRoutesPage() {
         data={data}
         route={route}
         section={view.section}
+        back={up}
+        reload={reload}
+      />
+    );
+  else if (view.name === "rules" && route)
+    content = (
+      <RulesView
+        key={`${route.id}:rules:${route.revision}`}
+        route={route}
         back={up}
         reload={reload}
       />

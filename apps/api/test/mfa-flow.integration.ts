@@ -278,10 +278,16 @@ try {
     }),
   );
 
-  // Current reset also allows linked GitHub sign-in directly; restricted re-enrollment
-  // remains a release blocker documented in RELEASE-READINESS.md.
+  // Switching the first factor must not escape required re-enrollment.
   const plain = await githubLogin();
   assert.ok(cookieOf(plain, sessionCookie));
+  const recoveryCookie = `${sessionCookie}=${cookieOf(plain, sessionCookie)}`;
+  const recoveryMe = await app.request("/api/v1/me", { headers: { cookie: recoveryCookie } });
+  assert.equal(((await recoveryMe.json()) as { recoveryRequired: boolean }).recoveryRequired, true);
+  assert.equal(
+    (await app.request("/api/v1/me/sessions", { headers: { cookie: recoveryCookie } })).status,
+    401,
+  );
 
   console.log(
     "MFA flow passed: setup, confirm, rollback, retry, replay, concurrent recovery, lockout, admin reset",

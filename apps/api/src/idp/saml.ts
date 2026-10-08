@@ -6,9 +6,15 @@ import * as saml from "samlify";
 import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
-import { sessionCookieName, sessionDigest } from "../lib/security.ts";
+import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
 import { validateSamlXml } from "./saml-validator.ts";
 import { continuePage, statusPage } from "./pages.ts";
+import {
+  identityProvider,
+  privateMaterial,
+  serviceProvider,
+} from "../features/application-sso/settings.ts";
+import { ssoSettingsSchema } from "../features/application-sso/contracts.ts";
 
 const spSchema = z
   .array(
@@ -80,15 +86,11 @@ export function createSamlServer(config: Config, db: Db) {
     throw new Error("SAML issuer must be an origin without a path");
   if (issuer.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(issuer.hostname))
     throw new Error("SAML issuer requires HTTPS");
-  const privateKey = required(config.SAML_PRIVATE_KEY_PEM, "SAML_PRIVATE_KEY_PEM").replaceAll(
-    "\\n",
-    "\n",
-  );
-  const signingCert = required(config.SAML_SIGNING_CERT_PEM, "SAML_SIGNING_CERT_PEM").replaceAll(
-    "\\n",
-    "\n",
-  );
-  const entries = spSchema.parse(JSON.parse(required(config.SAML_SP_JSON, "SAML_SP_JSON")));
+  const privateKey = (config.SAML_PRIVATE_KEY_PEM ?? "").replaceAll("\\n", "\n");
+  const signingCert = (config.SAML_SIGNING_CERT_PEM ?? "").replaceAll("\\n", "\n");
+  const entries = config.SAML_SP_JSON ? spSchema.parse(JSON.parse(config.SAML_SP_JSON)) : [];
+  if (entries.length && (!privateKey || !signingCert))
+    throw new Error("Configured SAML SPs require signing credentials");
   if (new Set(entries.map((entry) => entry.slug)).size !== entries.length)
     throw new Error("Duplicate SAML SP slug");
   saml.setSchemaValidator({ validate: validateSamlXml });
@@ -125,6 +127,22 @@ export function createSamlServer(config: Config, db: Db) {
       throw new Error(`SAML SP ${entry.slug} needs exactly one POST ACS`);
     providers.set(entry.slug, { entry, idp, sp });
   }
+  async function loadProvider(slug: string) {
+    const app = await db.application.findUnique({ where: { slug }, include: { sso: true } });
+    if (!app?.sso) return providers.get(slug);
+    if (app.type !== "SAML" || app.sso.revokedAt || !app.sso.signingCertPem) return undefined;
+    const settings = ssoSettingsSchema.parse(app.sso.settings);
+    if (settings.type !== "SAML") return undefined;
+    const key = privateMaterial(config, app.sso);
+    if (!key) return undefined;
+    return {
+      entry: { slug, metadata: settings.spMetadata, encrypted: settings.encrypted },
+      idp: identityProvider(config, slug, settings, key, app.sso.signingCertPem, app.sso.entityId),
+      sp: serviceProvider(settings),
+      nameId: settings.nameId,
+      version: app.sso.version,
+    };
+  }
 
   async function authenticated(req: IncomingMessage) {
     const token = cookie(req, sessionCookieName(config.PUBLIC_ORIGIN));
@@ -133,13 +151,7 @@ export function createSamlServer(config: Config, db: Db) {
       where: { tokenHash: sessionDigest(token) },
       include: { user: { include: { roles: { include: { role: true } } } } },
     });
-    if (
-      !session ||
-      session.revokedAt ||
-      session.expiresAt <= new Date() ||
-      session.user.status !== "ACTIVE"
-    )
-      return null;
+    if (!isActiveSession(session)) return null;
     return session;
   }
 
@@ -184,11 +196,11 @@ export function createSamlServer(config: Config, db: Db) {
       const url = new URL(req.url ?? "/", issuer.origin);
       const metadataMatch = /^\/metadata\/([a-z][a-z0-9-]{2,63})$/.exec(url.pathname);
       if (req.method === "GET" && metadataMatch) {
-        const item = providers.get(metadataMatch[1] ?? "");
+        const item = await loadProvider(metadataMatch[1] ?? "");
         if (!item) return fail(res, 404, "找不到這個應用的登入設定。");
         res.writeHead(200, {
           "content-type": "application/samlmetadata+xml; charset=utf-8",
-          "cache-control": "public, max-age=300",
+          "cache-control": "no-store",
           "x-content-type-options": "nosniff",
         });
         return res.end(item.idp.getMetadata());
@@ -196,7 +208,7 @@ export function createSamlServer(config: Config, db: Db) {
       const match = /^\/sso\/([a-z][a-z0-9-]{2,63})$/.exec(url.pathname);
       if (!match) return fail(res, 404, "找不到這個應用的登入設定。");
       const slug = match[1] ?? "";
-      const item = providers.get(slug);
+      const item = await loadProvider(slug);
       if (!item) return fail(res, 404, "找不到這個應用的登入設定。");
       const app = await db.application.findUnique({
         where: { slug },
@@ -288,12 +300,30 @@ export function createSamlServer(config: Config, db: Db) {
         item.sp,
         { extract: checked.parsed.extract },
         "post",
-        { email: session.userId },
+        {
+          email:
+            "nameId" in item && item.nameId === "username"
+              ? session.user.username
+              : "nameId" in item && item.nameId === "email"
+                ? session.user.email
+                : session.userId,
+        },
         relayState ? { relayState } : {},
       );
       const acs = item.sp.entityMeta.getAssertionConsumerService("post");
       if (typeof acs !== "string") return fail(res, 500, "這個應用的登入設定有誤，請聯絡管理員。");
       const consumed = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`application-sso:${app.id}`}, 0))::text`;
+        const current = await tx.application.findUnique({
+          where: { id: app.id },
+          include: { sso: true },
+        });
+        if (
+          !current?.enabled ||
+          current.sso?.revokedAt ||
+          (current.sso && (!("version" in item) || current.sso.version !== item.version))
+        )
+          return false;
         const claimed = await tx.samlRequest.updateMany({
           where: { requestId, consumedAt: null, expiresAt: { gt: new Date() } },
           data: { consumedAt: new Date() },

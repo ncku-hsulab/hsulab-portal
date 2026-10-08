@@ -2,6 +2,7 @@ import {
   AppWindow,
   LayoutGrid,
   Mail,
+  Mails,
   Network,
   Settings2,
   Shield,
@@ -14,15 +15,20 @@ export type RoutePath =
   | "/apps"
   | "/mailbox"
   | "/account"
+  | "/account/nas"
   | "/security"
   | "/security/passkeys"
   | "/security/authenticator"
   | "/security/linked"
   | "/security/sessions"
+  | "/security/tokens"
   | "/admin/users"
   | "/admin/apps"
   | "/admin/routes"
+  | "/admin/mailboxes"
   | "/admin/system"
+  | "/admin/nas"
+  | "/admin/tokens"
   | "/admin/sync"
   | "/admin/infra"
   | "/admin/status"
@@ -42,11 +48,16 @@ export const adminNav: NavItem[] = [
   { path: "/admin/users", label: "帳號與角色", short: "帳號", icon: UsersRound },
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
+  { path: "/admin/mailboxes", label: "信箱管理", short: "信箱", icon: Mails },
   { path: "/admin/system", label: "系統", short: "系統", icon: Settings2 },
 ];
 
 /** Second-level pages: reached from a list on their parent, with a way back to it. */
 export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
+  "/account/nas": "/account",
+  "/admin/nas": "/admin/system",
+  "/admin/tokens": "/admin/system",
+  "/security/tokens": "/security",
   "/security/passkeys": "/security",
   "/security/authenticator": "/security",
   "/security/linked": "/security",
@@ -61,15 +72,20 @@ const labels: Record<RoutePath, string> = {
   "/apps": "應用列表",
   "/mailbox": "收件匣",
   "/account": "我的帳號",
+  "/account/nas": "NAS 帳號",
   "/security": "帳號安全",
   "/security/passkeys": "Passkey",
   "/security/authenticator": "驗證器與復原碼",
   "/security/linked": "連結的帳號",
   "/security/sessions": "登入裝置",
+  "/security/tokens": "存取權杖",
   "/admin/users": "帳號與角色",
   "/admin/apps": "應用目錄",
   "/admin/routes": "應用路由",
+  "/admin/mailboxes": "信箱管理",
   "/admin/system": "系統",
+  "/admin/nas": "NAS 帳號管理",
+  "/admin/tokens": "存取權杖",
   "/admin/sync": "同步中心",
   "/admin/infra": "基礎設施",
   "/admin/status": "服務狀態",
@@ -81,7 +97,17 @@ export const isRoutePath = (path: string): path is RoutePath =>
   allPaths.some((value) => value === path);
 
 /** Sections whose own sub-pages live under their path (e.g. /admin/routes/r/<id>). */
-const nestedSections: RoutePath[] = ["/admin/routes"];
+const nestedSections: RoutePath[] = [
+  "/account/nas",
+  "/security/passkeys",
+  "/admin/users",
+  "/admin/apps",
+  "/admin/routes",
+  "/admin/mailboxes",
+  "/admin/nas",
+  "/security/tokens",
+  "/admin/tokens",
+];
 
 export function currentRoute(): RoutePath {
   const path = window.location.pathname;

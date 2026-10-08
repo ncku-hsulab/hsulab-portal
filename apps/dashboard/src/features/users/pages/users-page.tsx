@@ -1,7 +1,6 @@
-import { ChevronRight, Loader2, Plus, Search, UsersRound } from "lucide-react";
+import { ChevronRight, Loader2, Plus, Search, UserX, UsersRound } from "lucide-react";
 import { useCallback, useRef, useState, type FormEvent } from "react";
-import { toast } from "sonner";
-import { ApiError, createUser, getUsers, updateUser, type UpdateUserInput } from "@/api/client";
+import { getUsers } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
 import { CardItem } from "@/components/filter-tabs";
 import { InitialAvatar } from "@/components/initial-avatar";
@@ -9,24 +8,113 @@ import { DataState, EmptyState, Notice, PageHeader, RefreshButton } from "@/comp
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { CreateUserDialog } from "../components/create-user-dialog";
-import { UpdateUserSheet } from "../components/update-user-sheet";
+import { queryClient } from "@/lib/query-client";
+import {
+  NewUserView,
+  statusLabel,
+  UserSectionView,
+  UserView,
+  useUser,
+} from "../components/user-views";
+import { useUserPages, viewDepth, viewPath, type View } from "../lib/views";
 
-const statusLabel = { PENDING: "待啟用", ACTIVE: "啟用", DISABLED: "停用" } as const;
-type Feedback = { kind: "success" | "error"; message: string; signIn?: boolean };
-
-function failureFeedback(error: unknown): Feedback {
-  return {
-    kind: "error",
-    message: errorMessage(error, "帳號變更暫時無法完成。"),
-    signIn: error instanceof ApiError && error.status === 401,
-  };
+/** 帳號與角色: the account list, one page per account, one page per change, and new account. */
+export function UsersPage({ currentUserId }: { currentUserId: string }) {
+  const { view, go, replace, back } = useUserPages();
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin"] });
+  let content: React.ReactNode;
+  if (view.name === "user" || view.name === "section")
+    content = (
+      <AccountPages
+        key={view.id}
+        view={view}
+        currentUserId={currentUserId}
+        go={go}
+        replace={replace}
+        back={back}
+        onChanged={refresh}
+      />
+    );
+  else if (view.name === "new")
+    content = (
+      <NewUserView
+        back={() => back({ name: "list" })}
+        onCreated={(user) => {
+          refresh();
+          replace({ name: "user", id: user.id });
+        }}
+      />
+    );
+  else content = <UserList go={go} />;
+  return (
+    <ViewTransition viewKey={viewPath(view)} depth={viewDepth(view)} className="max-w-3xl">
+      {content}
+    </ViewTransition>
+  );
 }
 
-/** Central accounts: search, page through, create, and change status or roles. */
-export function UsersPage({ currentUserId }: { currentUserId: string }) {
+function AccountPages({
+  view,
+  currentUserId,
+  go,
+  replace,
+  back,
+  onChanged,
+}: {
+  view: Extract<View, { id: string }>;
+  currentUserId: string;
+  go: (view: View) => void;
+  replace: (view: View) => void;
+  back: (parent: View) => void;
+  onChanged: () => void;
+}) {
+  const [resource, reload] = useUser(view.id);
+  if (resource.status !== "ready")
+    return resource.status === "error" ? (
+      <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-12 text-center">
+        <UserX className="mb-3 size-8 text-muted-foreground" aria-hidden />
+        <p className="mb-5 font-medium">{resource.message}</p>
+        <Button
+          variant="outline"
+          className="rounded-full"
+          onClick={() => replace({ name: "list" })}
+        >
+          回到帳號與角色
+        </Button>
+      </div>
+    ) : (
+      <DataState status="loading" onRetry={reload} rows={3} />
+    );
+  const user = resource.value;
+  if (view.name === "section")
+    return (
+      <UserSectionView
+        key={`${user.id}:${view.section}`}
+        user={user}
+        section={view.section}
+        currentUserId={currentUserId}
+        back={() => back({ name: "user", id: user.id })}
+        onChanged={() => {
+          reload();
+          onChanged();
+        }}
+      />
+    );
+  return (
+    <UserView
+      user={user}
+      currentUserId={currentUserId}
+      go={go}
+      back={() => back({ name: "list" })}
+    />
+  );
+}
+
+/** Search and page through accounts; one line each, state first. */
+function UserList({ go }: { go: (view: View) => void }) {
   const [appliedQuery, setAppliedQuery] = useState("");
   const [resource, reloadFirst] = useResource(
     useCallback(
@@ -48,11 +136,6 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
   const [pageError, setPageError] = useState("");
   const listRevision = useRef(0);
   const [query, setQuery] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [createError, setCreateError] = useState<Feedback | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
 
   function reload() {
     listRevision.current++;
@@ -66,15 +149,24 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     event.preventDefault();
     listRevision.current++;
     setExtra(null);
-    setPageBusy(false);
     setPageError("");
     const next = query.trim();
     if (next === appliedQuery) reloadFirst();
     else setAppliedQuery(next);
   }
 
+  const firstPage = resource.status === "ready" ? resource.value.page : null;
+  const more = extra?.query === appliedQuery ? extra : null;
+  const users = firstPage ? [...firstPage.items, ...(more?.items ?? [])] : [];
+  const nextCursor =
+    resource.status === "ready" && resource.value.query === appliedQuery
+      ? more
+        ? more.nextCursor
+        : (firstPage?.nextCursor ?? null)
+      : null;
+
   async function loadMore() {
-    if (!nextCursor || pageBusy || (resource.status === "ready" && resource.refreshing)) return;
+    if (!nextCursor || pageBusy) return;
     const revision = listRevision.current;
     const cursor = nextCursor;
     setPageBusy(true);
@@ -95,119 +187,39 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     }
   }
 
-  async function create(input: Parameters<typeof createUser>[0]) {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await createUser(input);
-      setCreating(false);
-      toast.success("帳號已建立，請依後端啟用流程通知使用者。");
-      reload();
-      return true;
-    } catch (error) {
-      setCreateError(failureFeedback(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitUpdate(input: UpdateUserInput) {
-    const target = users.find((user) => user.id === editingId);
-    if (!target) return;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const updated = await updateUser(target.id, input);
-      const changedSelf = updated.id === currentUserId;
-      setEditingId(null);
-      setFeedback({
-        kind: "success",
-        message: changedSelf
-          ? `伺服器已更新「${updated.displayName}」並撤銷你的 sessions。請重新登入。`
-          : `伺服器已更新「${updated.displayName}」並撤銷該成員的 sessions；正在重新讀取列表。`,
-        signIn: changedSelf,
-      });
-      if (!changedSelf) reload();
-    } catch (error) {
-      setEditingId(null);
-      setFeedback(failureFeedback(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const firstPage = resource.status === "ready" ? resource.value.page : null;
-  const more = extra?.query === appliedQuery ? extra : null;
-  const users = firstPage ? [...firstPage.items, ...(more?.items ?? [])] : [];
-  const nextCursor =
-    resource.status === "ready" && resource.value.query === appliedQuery
-      ? more
-        ? more.nextCursor
-        : (firstPage?.nextCursor ?? null)
-      : null;
-  const editingUser = users.find((user) => user.id === editingId) ?? null;
-
   return (
     <>
       <PageHeader
         title="帳號與角色"
         actions={
-          <Button
-            className="rounded-full"
-            onClick={() => {
-              setCreating(true);
-              setCreateError(null);
-              setFeedback(null);
-            }}
-          >
-            <Plus />
-            新增帳號
-          </Button>
+          <>
+            <RefreshButton onClick={reload} />
+            <Button className="rounded-full" onClick={() => go({ name: "new" })}>
+              <Plus />
+              新增帳號
+            </Button>
+          </>
         }
       />
-      {feedback && (
-        <Notice
-          tone={feedback.kind === "error" ? "error" : "success"}
-          className="mb-5"
-          action={
-            feedback.signIn && (
-              <a href="/login" className="font-semibold underline underline-offset-4">
-                重新登入
-              </a>
-            )
-          }
-        >
-          {feedback.message}
-        </Notice>
-      )}
-      <div className="mb-5 flex items-center justify-between gap-2">
-        <form onSubmit={search} className="flex min-w-0 max-w-md flex-1 gap-2">
-          <div className="relative block min-w-0 flex-1">
-            <label htmlFor="users-search" className="sr-only">
-              搜尋帳號
-            </label>
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              id="users-search"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜尋姓名、帳號或郵件"
-              maxLength={100}
-              className="h-10 rounded-full bg-card pl-10"
-            />
-          </div>
-          <Button type="submit" variant="secondary" className="h-10 rounded-full">
-            搜尋
-          </Button>
-        </form>
-        <RefreshButton onClick={reload} />
-      </div>
-
+      <form onSubmit={search} className="relative mb-5">
+        <label htmlFor="users-search" className="sr-only">
+          搜尋帳號
+        </label>
+        <Search
+          className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <Input
+          id="users-search"
+          type="search"
+          enterKeyHint="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜尋姓名、帳號或 Email"
+          maxLength={100}
+          className="h-12 rounded-full bg-card pl-11 text-[15px]"
+        />
+      </form>
       {resource.status !== "ready" || !firstPage ? (
         <DataState
           status={resource.status === "ready" ? "loading" : resource.status}
@@ -217,56 +229,42 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
       ) : users.length === 0 ? (
         <EmptyState
           icon={<UsersRound />}
-          title={appliedQuery ? "沒有符合的帳號" : "尚無帳號資料"}
-          description={appliedQuery ? "請調整搜尋字詞。" : "目前 API 未回傳帳號。"}
+          title={appliedQuery ? "沒有符合的帳號" : "尚無帳號"}
+          description={appliedQuery ? "換個關鍵字試試。" : "新增帳號後會出現在這裡。"}
         />
       ) : (
         <ul
-          aria-busy={resource.status === "ready" && resource.refreshing}
-          aria-label={`中央帳號列表，已載入 ${users.length} 筆`}
-          className="grid gap-2"
+          aria-busy={resource.refreshing}
+          aria-label={`帳號，已載入 ${users.length} 筆`}
+          className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card"
         >
           {users.map((user, index) => (
             <CardItem key={user.id} index={index}>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setEditingId(user.id);
-                  setFeedback(null);
+              <a
+                href={viewPath({ name: "user", id: user.id })}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+                    return;
+                  event.preventDefault();
+                  go({ name: "user", id: user.id });
                 }}
-                className="group flex w-full items-center gap-4 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/20 disabled:opacity-60"
+                className="group flex min-h-16 w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-accent/60"
               >
-                <InitialAvatar name={user.displayName} />
+                <InitialAvatar name={user.displayName} className="size-10" />
                 <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{user.displayName}</span>
-                    <span className="text-[13px] text-muted-foreground">@{user.username}</span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
-                    {user.email}
+                  <span className="block truncate text-[15px] font-medium">{user.displayName}</span>
+                  <span className="block truncate text-[13px] text-muted-foreground">
+                    @{user.username}
                   </span>
                 </span>
-                <span className="hidden flex-wrap gap-1.5 sm:flex">
-                  {user.roles.map((role) => (
-                    <span
-                      key={role}
-                      className="rounded-full border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
-                    >
-                      {role}
-                    </span>
-                  ))}
-                </span>
-                <StatusBadge
-                  label={statusLabel[user.status]}
-                  tone={user.status === "ACTIVE" ? "good" : "warn"}
-                />
+                {user.status !== "ACTIVE" && (
+                  <StatusBadge label={statusLabel[user.status]} tone="warn" />
+                )}
                 <ChevronRight
                   className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
                   aria-hidden
                 />
-                <span className="sr-only">管理</span>
-              </button>
+              </a>
             </CardItem>
           ))}
         </ul>
@@ -276,11 +274,11 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
           <Button
             variant="outline"
             className="rounded-full"
-            disabled={pageBusy || (resource.status === "ready" && resource.refreshing)}
+            disabled={pageBusy}
             onClick={() => void loadMore()}
           >
             {pageBusy && <Loader2 className="animate-spin" />}
-            {pageBusy ? "載入中…" : "載入更多帳號"}
+            {pageBusy ? "載入中…" : "載入更多"}
           </Button>
         </div>
       )}
@@ -289,35 +287,6 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
           {pageError}
         </Notice>
       )}
-
-      <CreateUserDialog
-        open={creating}
-        onOpenChange={setCreating}
-        busy={busy}
-        onSubmit={create}
-        error={
-          createError && (
-            <Notice
-              tone="error"
-              action={
-                createError.signIn && (
-                  <a href="/login" className="font-semibold underline underline-offset-4">
-                    重新登入
-                  </a>
-                )
-              }
-            >
-              {createError.message}
-            </Notice>
-          )
-        }
-      />
-      <UpdateUserSheet
-        user={editingUser}
-        busy={busy}
-        onSubmit={submitUpdate}
-        onClose={() => setEditingId(null)}
-      />
     </>
   );
 }

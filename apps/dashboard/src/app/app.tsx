@@ -31,6 +31,10 @@ import {
   AppsPage,
   MailboxLivePage,
   AccountPage,
+  NasAccountPage,
+  NasAdminPage,
+  MyTokensPage,
+  AdminTokensPage,
   SecurityOverviewPage,
   PasskeysPage,
   AuthenticatorPage,
@@ -39,6 +43,7 @@ import {
   UsersPage,
   ApplicationsPage,
   AppRoutesPage,
+  MailboxAdminPage,
   SystemPage,
   SyncPage,
   InfraPage,
@@ -93,6 +98,14 @@ function Screen({
       return <MailboxLivePage />;
     case "/account":
       return <AccountPage me={me} goTo={goTo} />;
+    case "/account/nas":
+      return <NasAccountPage />;
+    case "/admin/nas":
+      return <NasAdminPage />;
+    case "/security/tokens":
+      return <MyTokensPage />;
+    case "/admin/tokens":
+      return <AdminTokensPage />;
     case "/security":
       return <SecurityOverviewPage goTo={goTo} />;
     case "/security/passkeys":
@@ -106,9 +119,11 @@ function Screen({
     case "/admin/users":
       return <UsersPage currentUserId={me.id} />;
     case "/admin/apps":
-      return <ApplicationsPage />;
+      return <ApplicationsPage goTo={goTo} />;
     case "/admin/routes":
       return <AppRoutesPage />;
+    case "/admin/mailboxes":
+      return <MailboxAdminPage />;
     case "/admin/system":
       return <SystemPage goTo={goTo} />;
     case "/admin/sync":
@@ -255,7 +270,7 @@ export function App() {
         if (controller.signal.aborted) return;
         // An existing central session also resumes an app's trusted sign-in transaction.
         const next = continuation();
-        if (next) return window.location.assign(next);
+        if (next && !me.recoveryRequired) return window.location.assign(next);
         setSession({ status: "ready", me });
       })
       .catch((error: unknown) => {
@@ -311,13 +326,51 @@ export function App() {
         onAuthenticated={(me) => {
           // Signed in on behalf of an app: go straight back to its (validated) sign-in step.
           const next = continuation();
-          if (next) window.location.assign(next);
+          if (next && !me.recoveryRequired) window.location.assign(next);
           else {
             queryClient.clear();
             setSession({ status: "ready", me });
           }
         }}
       />
+    );
+  else if (session.me.recoveryRequired)
+    screen = (
+      <CenteredScreen>
+        <ReauthProvider userId={session.me.id}>
+          <div className="w-full max-w-xl py-8">
+            <p
+              role="status"
+              className="mb-5 rounded-2xl border border-border bg-card p-4 text-sm leading-6"
+            >
+              你的驗證器已由管理員重設。請重新設定驗證器並保存復原碼，完成後重新登入。
+              在此之前，應用與管理功能暫時無法使用。
+            </p>
+            <Suspense fallback={<RoutePending route="/security/authenticator" />}>
+              <AuthenticatorPage
+                recovery
+                onRecovered={async () => {
+                  await logout();
+                  endSession();
+                }}
+              />
+            </Suspense>
+            <Button
+              className="mt-5 rounded-full"
+              variant="ghost"
+              onClick={() =>
+                void logout()
+                  .then(endSession)
+                  .catch((failure: unknown) =>
+                    toast.error(errorMessage(failure, "登出失敗，請稍後重試。")),
+                  )
+              }
+            >
+              登出
+            </Button>
+          </div>
+        </ReauthProvider>
+      </CenteredScreen>
     );
   else screen = <Dashboard me={session.me} onLogout={endSession} />;
 

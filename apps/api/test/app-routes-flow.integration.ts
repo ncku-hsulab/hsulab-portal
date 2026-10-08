@@ -24,8 +24,6 @@ const config = readConfig({
     .toString("base64"),
   GATEWAY_AGENT_TOKEN: agentToken,
   GATEWAY_BLOCKED_CIDRS: "10.70.50.1/32",
-  FORWARD_AUTH_SECRET: "proxy-".padEnd(40, "s"),
-  GATEWAY_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"),
 });
 const db = createDb(databaseUrl.href);
 assert.equal(await db.user.count(), 0, "App route checks need an empty isolated user database");
@@ -239,7 +237,6 @@ try {
     signature: string;
   };
   assert.equal(signed.version, version);
-  assert.ok(!signed.body.includes(config.FORWARD_AUTH_SECRET!), "no secret in the signed config");
   const decision = acceptConfig(signed, null, publicKey, config.GATEWAY_BLOCKED_CIDRS);
   assert.ok("config" in decision && decision.config.routes[0]?.access === "SSO");
   const after = (await (await call("/admin/app-routes")).json()) as { changes: unknown[] };
@@ -285,11 +282,13 @@ try {
         expiresAt: new Date(Date.now() + 60_000),
       },
     });
-    return app.request(`/_hsulab/auth/callback?code=${code}`, {
-      headers: { host, cookie: `__Host-hsulab_gateway_state=${"s".repeat(43)}` },
+    return app.request("/api/v1/gateway-agent/redeem", {
+      method: "POST",
+      headers: { authorization: `Bearer ${agentToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ code, state: "s".repeat(43), routeId: route.id, host }),
     });
   };
-  assert.equal((await consent()).status, 303, "SSO: any active account is admitted");
+  assert.equal((await consent()).status, 200, "SSO: any active account is admitted");
   const current = (await (await call("/admin/app-routes")).json()) as {
     routes: { id: string; revision: number }[];
   };

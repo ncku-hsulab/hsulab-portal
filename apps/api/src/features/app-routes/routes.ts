@@ -36,6 +36,7 @@ import {
   nextConfig,
   routeInclude,
   routeView,
+  ruleRows,
   type RouteInput,
 } from "./store.ts";
 
@@ -186,6 +187,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
               enabled: input.enabled,
               access: input.access,
               sourceAllowlist: checked.sourceAllowlist,
+              tokenHeader: input.tokenHeader ?? null,
+              rules: { create: ruleRows(input).create },
               applicationId: application.id,
             },
             include: routeInclude,
@@ -240,6 +243,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         sourceAllowlist: patch.sourceAllowlist ?? current.sourceAllowlist,
         listed: patch.listed ?? current.listed,
         directoryRoles: patch.directoryRoles ?? current.directoryRoles,
+        rules: patch.rules ?? current.rules,
+        tokenHeader: patch.tokenHeader !== undefined ? patch.tokenHeader : current.tokenHeader,
       };
       const checked = await checkRouteInput(db, input, {
         suffix,
@@ -264,6 +269,10 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
             },
           });
           if (bumped.count !== 1) return null;
+          await tx.appRoute.update({
+            where: { id },
+            data: { tokenHeader: input.tokenHeader ?? null, rules: ruleRows(input) },
+          });
           await tx.application.update({
             where: { id: existing.applicationId },
             data: {

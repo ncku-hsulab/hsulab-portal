@@ -1,0 +1,54 @@
+# Application gateway access
+
+The user approved this design on 2026-10-08. Source implementation and the isolated Traefik/Portal/database integration checks are complete. The production apps-gateway remains disabled. Performance targets and physical-device acceptance below remain release gates for that separate service.
+
+## Approved behavior
+
+- Each application has a random, host-only `__Host-` session cookie. No domain-wide cookie or JWT permission snapshot is used.
+- Permission changes should reach the gateway in approximately one second. Role additions must work without signing in again.
+- Each route supports path-prefix and optional HTTP-method rules: public, SSO, or SSO/token access. Wildcards and regular expressions are not supported.
+- Members create personal tokens for their allowed routes; administrators may create service tokens. Tokens may have no expiry. A personal token follows its owner's current account status and roles. A service token follows its bound routes.
+- Only tokens have configurable rate limits. Browser SSO requests are not token-rate-limited. The UI reports last use and flags 90-day inactivity without automatically revoking a token.
+- During a Portal outage, a gateway with a previously verified state continues existing access. An agent that has never obtained a valid state denies protected access.
+
+## Implementation
+
+```text
+Portal + PostgreSQL generation triggers
+  → authenticated long polling → Ed25519-signed complete state
+  → gateway-agent memory + private persisted signed state
+
+Visitor → Traefik → local agent /check → application
+```
+
+Database triggers increment `GatewayAuthState.generation` in the same transaction as relevant session, account, role, token and route writes. This replaces the originally proposed event outbox. The agent retrieves complete signed snapshots through `/api/v1/gateway-agent/state`; there is no event-gap recovery protocol or `GatewayEvent` table.
+
+The request path performs a local memory check and does not query Portal or PostgreSQL. The agent validates the host, route, normalized path, method, account, current roles, expiry, revocation and token limits. Public routes also run the local check so credential stripping is consistent. Ambiguous encoded slashes, backslashes, dot segments and repeated slashes fail closed.
+
+Traefik overwrites trusted identity headers and strips gateway credentials before forwarding. Normal application cookies and unrelated application Bearer credentials are preserved. `authResponseHeaders` removes an incoming matching header when the authorization response omits it; the pinned Traefik integration check verifies this behavior.
+
+The browser login flow is authorize → single-use code → agent callback → internal redeem → cookie. The agent installs the redeemed session before sending the cookie. A Portal session revocation invalidates its derived gateway sessions. State synchronization remains separate from the request path. Token use is reported in batches instead of one database write per request.
+
+Additive migrations create `GatewaySession`, `AccessToken`, `AppRouteRule` and generation triggers. Tokens contain 32 random bytes with an `hsl_` prefix; only the SHA-256 hash is stored, and the secret is returned once at creation. MFA recovery accounts and restricted recovery sessions cannot obtain normal gateway access.
+
+The existing nested settings UI provides route/rule editing, rule previews, personal tokens under `/security/tokens` and administrator token management under `/admin/tokens`.
+
+## Verified checks
+
+Run with the project's pinned toolchain:
+
+```sh
+mise exec -- node --test apps/api/test/gateway-access.test.ts
+DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_test \
+  mise exec -- node apps/api/test/apps-gateway.e2e.ts
+```
+
+The E2E command requires the isolated test database and Docker; it refuses production targets. CI provisions its own database and uses pinned Traefik 3.7.13. It covers real callback/cookie login, role removal/restoration, disabled accounts, revoked sessions, personal/service tokens, expiry, revocation, HTTP 429, credential isolation, path ambiguity, maintenance/allowlist publication, tamper rejection, Portal outage and agent restart. Permission propagation is checked with a bounded five-second deadline; this does not establish the one-second latency target.
+
+## Remaining acceptance and deployment
+
+- Measure thousands of requests per second: protected versus public p99 overhead no more than 1 ms, zero request-path Portal calls, unchanged request-path DB query counts and no degradation of another application.
+- Measure permission propagation against the approximately one-second target.
+- Verify desktop/mobile route rules and both token pages, including the one-time token display.
+- Before enabling production apps-gateway, deploy the API and agent from the same immutable release, verify signed-state bootstrap, then enable approved routes. Do not apply the initial Kubernetes manifest over existing workloads, credentials, Tunnel settings or persistent data.
+- Preserve existing NAS accounts, folders, files and permissions. Gateway rollout does not provision or adopt NAS users.

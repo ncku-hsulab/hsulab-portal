@@ -59,7 +59,10 @@ function StepHeading({
  * The authenticator (TOTP) as a second step after email or GitHub / Discord sign-in,
  * with its recovery codes. Setup runs as three short steps that slide forward.
  */
-export function AuthenticatorPage() {
+export function AuthenticatorPage({
+  recovery = false,
+  onRecovered,
+}: { recovery?: boolean; onRecovered?: () => Promise<void> } = {}) {
   const reduced = useReducedMotion();
   const [status, reload] = useResource(getMfaStatus, ["account", "mfa"]);
   const [step, setStep] = useState<Step>({ name: "status" });
@@ -115,7 +118,7 @@ export function AuthenticatorPage() {
       const codes = await reauth(() => confirmTotp(code));
       setCode("");
       go({ name: "codes", codes, duringSetup: true });
-      reload();
+      if (!recovery) reload();
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled))
         setError(errorMessage(failure, "代碼不正確，請確認驗證器上的最新代碼。"));
@@ -266,9 +269,15 @@ export function AuthenticatorPage() {
         <RecoveryCodes codes={step.codes} />
         <Button
           className="mt-5 w-full rounded-full sm:w-auto"
-          onClick={() => go({ name: "status" })}
+          onClick={() => {
+            if (recovery && onRecovered)
+              void onRecovered().catch((failure: unknown) =>
+                toast.error(errorMessage(failure, "暫時無法登出，請再試一次。")),
+              );
+            else go({ name: "status" });
+          }}
         >
-          我已妥善保存
+          {recovery ? "我已保存，重新登入" : "我已妥善保存"}
         </Button>
       </>
     );

@@ -38,6 +38,14 @@ The application origins are private ClusterIP services. The existing Tunnel name
 
 Do not delete PVs/PVCs, prune persistent volumes or restart legacy writers during normal operation.
 
+## Browser policy and access logs
+
+The rendered website/Portal sidecars apply the browser policy to HTML as well as APIs: frame denial, enforced `base-uri`/`object-src`/`frame-ancestors`, no-referrer, one-day host-only HSTS and restricted camera/microphone/geolocation. The complete script/resource CSP is report-only while SSR nonces and resource compatibility are validated; it does not yet enforce script restrictions.
+
+All three Traefik proxies discard URL fields and request/response headers before access logs are written. Only timestamp, router/service names, method, response status, duration and retry count are retained, alongside Traefik's fixed logger metadata. Calendar tokens, cookies and Authorization values must never be retained.
+
+Run `mise exec -- node deploy/k8s/check-ingress.mjs` to check rendered policies without contacting the cluster. Updating source does not update production: review the specific ConfigMaps and proxy arguments, apply only the intended changes and restart the affected proxies. Do not apply the complete initial manifest to a running environment. Assess retained historical logs privately and rotate affected subscriptions after the logging correction is deployed.
+
 ## Deployment tooling
 
 `render.mjs` produces non-secret initial resources and requires three immutable image digests:
@@ -130,7 +138,9 @@ Restore matching issuer/client configuration, signing keys, roles and mailbox AC
 
 ## Apps gateway (`*.apps.hsulab.net`)
 
-Admins manage routes in Portal (「應用路由」): `<label>.apps.hsulab.net` → an IP inside an approved private network, with an on/off switch, Portal listing, access (public / any account / roles via forward-auth) and a client IP allowlist. Publishing signs a version (Ed25519); the `apps-gateway` pod's agent pulls it, re-validates it, refuses older or tampered versions, and atomically rewrites Traefik's dynamic file. The last verified version is kept on the volume, so the gateway keeps serving when Portal is down or the pod restarts.
+Admins manage routes in Portal (「應用路由」): `<label>.apps.hsulab.net` → an IP inside an approved private network, with an on/off switch, Portal listing, access (public / any account / roles), path rules (public, sign-in, sign-in or access token, token only) and a client IP allowlist. Publishing signs a version (Ed25519); the `apps-gateway` pod's agent pulls it, re-validates it, refuses older or tampered versions, and atomically rewrites Traefik's dynamic file. The last verified version is kept on the volume, so the gateway keeps serving when Portal is down or the pod restarts.
+
+Access is decided by the agent from memory, never by Portal per request (see [the design](../../docs/GATEWAY-ACCESS-PLAN.md)). Traefik's `forwardAuth` asks the agent on loopback (`127.0.0.1:8082/check`). Portal signs an access state (gateway sessions, users' roles, access tokens, route roles) with the same Ed25519 key; database triggers bump a generation counter on every relevant change and the agent long-polls `/api/v1/gateway-agent/state`, so revocations and role changes reach the gateway within about a second. The agent keeps the last signed state in `access.json` and refuses older generations; a new agent without state denies everything. Sign-in callbacks (`/_hsulab/auth/callback`) are served by the agent, which redeems the one-time code with Portal and sets a host-only random cookie. Token usage is reported once a minute.
 
 Traffic does **not** use the Tunnel: a DNS-only A record points at the campus public IP, NATed to the node's hostPorts 80/443. Traefik obtains one Let's Encrypt wildcard certificate for `*.apps.hsulab.net` through the Cloudflare DNS-01 challenge, which needs no inbound access.
 
@@ -141,13 +151,13 @@ Not yet applied. Before applying (operator steps):
 3. Confirm nothing else holds node ports 80/443 (for example k3s's bundled Traefik/ServiceLB: `kubectl -n kube-system get svc traefik`).
 4. Create `/srv/hsulab-data/apps-gateway` on the data disk.
 5. Create a Cloudflare API token limited to **Zone → DNS → Edit** on `hsulab.net`.
-6. Generate an Ed25519 key pair (command in `.env.example`) and random `GATEWAY_AGENT_TOKEN` / `FORWARD_AUTH_SECRET` / `GATEWAY_TOKEN_KEY`.
+6. Generate an Ed25519 key pair (command in `.env.example`) and a random `GATEWAY_AGENT_TOKEN`. `FORWARD_AUTH_SECRET` and `GATEWAY_TOKEN_KEY` are no longer used.
 7. Secrets:
-   - `apps-gateway`: `ACME_EMAIL`, `CF_DNS_API_TOKEN`, `GATEWAY_AGENT_TOKEN`, `GATEWAY_CONFIG_PUBLIC_KEY`, `FORWARD_AUTH_SECRET`, optional `GATEWAY_BLOCKED_CIDRS`.
-   - `portal-runtime`: `APP_ROUTE_SUFFIX=apps.hsulab.net`, `GATEWAY_CONFIG_SIGNING_KEY`, the same `GATEWAY_AGENT_TOKEN` and `FORWARD_AUTH_SECRET`, `GATEWAY_TOKEN_KEY`, and `GATEWAY_BLOCKED_CIDRS` including at least the node itself (`10.70.50.1/32`).
-8. Deploy a Portal release containing the `20261006140000_app_routes` migration, then apply only the new rendered resources: `Service/portal-api`, the `apps-gateway` PV/PVC, `Deployment/apps-gateway`, `NetworkPolicy/apps-gateway` and the updated `NetworkPolicy/portal-app`. Never apply the whole initial manifest to production.
+   - `apps-gateway`: `ACME_EMAIL`, `CF_DNS_API_TOKEN`, `GATEWAY_AGENT_TOKEN`, `GATEWAY_CONFIG_PUBLIC_KEY`, optional `GATEWAY_BLOCKED_CIDRS`. The agent's `PORTAL_PUBLIC_ORIGIN` is set by the renderer.
+   - `portal-runtime`: `APP_ROUTE_SUFFIX=apps.hsulab.net`, `GATEWAY_CONFIG_SIGNING_KEY`, the same `GATEWAY_AGENT_TOKEN`, and `GATEWAY_BLOCKED_CIDRS` including at least the node itself (`10.70.50.1/32`).
+8. Deploy a Portal release containing the gateway migrations (`20261006140000_app_routes`, `20261008090000_gateway_access`, `20261008100000_gateway_access_recovery`), then apply only the new rendered resources: `Service/portal-api`, the `apps-gateway` PV/PVC, `Deployment/apps-gateway`, `NetworkPolicy/apps-gateway` and the updated `NetworkPolicy/portal-app`. Never apply the whole initial manifest to production.
 
-The release receiver does not yet update the agent image; set `deployment/apps-gateway` container `agent` to the new Portal image when a release changes the gateway format. An older agent refuses a newer format and keeps serving its last version. Restoring Portal's database to before the gateway's applied version requires clearing the agent's `last-good.json`, because versions never go backwards.
+The release receiver does not yet update the agent image; set `deployment/apps-gateway` container `agent` to the new Portal image whenever a release changes the gateway format or the access protocol (the API and agent must match: an old agent cannot read access state and denies everything). An older agent refuses a newer format and keeps serving its last version. Restoring Portal's database to before the gateway's applied version requires clearing the agent's `last-good.json`, because versions never go backwards.
 
 Local evidence: `node apps/api/test/apps-gateway.e2e.ts` runs the pinned Traefik image against the real API and agent.
 

@@ -342,7 +342,10 @@ export function AppShell({
           />
         </header>
         {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. */}
-        <div id={SCROLL_ROOT_ID} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div
+          id={SCROLL_ROOT_ID}
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none]"
+        >
           <main
             id="main-content"
             tabIndex={-1}

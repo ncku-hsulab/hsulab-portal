@@ -190,6 +190,23 @@ for (const [project, db, key] of [
   });
   service(s3, s3, [{ port: 9000, targetPort: 9000 }]);
 }
+// Never retain URLs, credentials, or arbitrary headers. Core fields and headers
+// are separate in Traefik; dropping headers alone still exposes calendar tokens.
+const accessLogArgs = [
+  "--accesslog=true",
+  "--accesslog.format=json",
+  "--accesslog.fields.defaultmode=drop",
+  "--accesslog.fields.headers.defaultmode=drop",
+  ...[
+    "StartUTC",
+    "RouterName",
+    "ServiceName",
+    "RequestMethod",
+    "DownstreamStatus",
+    "Duration",
+    "RetryAttempts",
+  ].map((name) => `--accesslog.fields.names.${name}=keep`),
+];
 const proxy = () => ({
   name: "proxy",
   image: traefikImage,
@@ -199,9 +216,7 @@ const proxy = () => ({
     "--providers.file.filename=/etc/traefik/routes.yaml",
     "--providers.file.watch=false",
     "--api.dashboard=false",
-    "--accesslog=true",
-    "--accesslog.format=json",
-    "--accesslog.fields.headers.defaultmode=drop",
+    ...accessLogArgs,
   ],
   ports: [{ containerPort: 8080 }],
   resources: limits("128Mi"),
@@ -212,7 +227,19 @@ function routes(project) {
   const middlewares = {
     "tunnel-only": { ipAllowList: { sourceRange: ["10.42.0.0/16"] } },
     "https-origin": {
-      headers: { customRequestHeaders: { "X-Forwarded-Proto": "https" }, contentTypeNosniff: true },
+      headers: {
+        customRequestHeaders: { "X-Forwarded-Proto": "https" },
+        contentTypeNosniff: true,
+        frameDeny: true,
+        referrerPolicy: "no-referrer",
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()",
+        stsSeconds: 86400,
+        forceSTSHeader: true,
+        // Enforce immediately without blocking SSR hydration or existing animations.
+        contentSecurityPolicy: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+        contentSecurityPolicyReportOnly:
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+      },
     },
   };
   const routers = {},
@@ -337,6 +364,8 @@ const inventory = {
     "SYNC_GITHUB_APP_ID",
     "SYNC_GITHUB_INSTALLATION_ID",
     "SYNC_GITHUB_PRIVATE_KEY_PEM",
+    "SYNC_GITHUB_MEMBERSHIP_ENABLED",
+    "SYNC_GITHUB_ADMIN_TEAM",
     "SYNC_CLOUDFLARE_ACCOUNT_ID",
     "SYNC_CLOUDFLARE_TOKEN",
     "SYNC_INTERVAL_MINUTES",
@@ -355,7 +384,7 @@ const inventory = {
 };
 deployment("portal", [api, inventory, dash, proxy("portal")], routes("portal"));
 service("portal", "portal", [{ port: 8080, targetPort: 8080 }]);
-// Only the apps gateway reaches the API directly (forward-auth, SSO callback, signed config).
+// Only the apps gateway agent reaches the API directly (signed config, access state, sign-in codes).
 service("portal-api", "portal", [{ port: 3001, targetPort: 3001 }]);
 
 // Apps gateway: *.apps.hsulab.net straight to the node (DNS-only A record), not through the
@@ -381,9 +410,7 @@ const appsTraefik = {
     "--api.dashboard=false",
     "--ping=true",
     "--ping.entrypoint=web",
-    "--accesslog=true",
-    "--accesslog.format=json",
-    "--accesslog.fields.headers.defaultmode=drop",
+    ...accessLogArgs,
   ],
   env: [
     // Static configuration from the environment; the token needs only Zone:DNS:Edit on the zone.
@@ -415,7 +442,7 @@ const appsAgent = {
     { name: "GATEWAY_AGENT_ID", valueFrom: { fieldRef: { fieldPath: "metadata.name" } } },
     sec("GATEWAY_AGENT_TOKEN", "GATEWAY_AGENT_TOKEN", "apps-gateway"),
     sec("GATEWAY_CONFIG_PUBLIC_KEY", "GATEWAY_CONFIG_PUBLIC_KEY", "apps-gateway"),
-    sec("FORWARD_AUTH_SECRET", "FORWARD_AUTH_SECRET", "apps-gateway"),
+    env("PORTAL_PUBLIC_ORIGIN", "https://protal.hsulab.net"),
     {
       name: "GATEWAY_BLOCKED_CIDRS",
       valueFrom: {
@@ -423,7 +450,8 @@ const appsAgent = {
       },
     },
   ],
-  resources: limits("192Mi", "500m"),
+  // Answers every request's access check (Node uses one core); keep it unthrottled.
+  resources: limits("256Mi", "1"),
   securityContext: { ...security, readOnlyRootFilesystem: true },
   livenessProbe: {
     exec: {
@@ -553,6 +581,14 @@ for (const project of ["web", "portal"]) {
         ],
         egress: [
           dns,
+          ...(project === "portal"
+            ? [
+                {
+                  to: [{ ipBlock: { cidr: "10.70.0.46/32" } }],
+                  ports: [{ protocol: "TCP", port: 5001 }],
+                },
+              ]
+            : []),
           {
             to: [{ podSelector: { matchLabels: { app: `${project}-postgres` } } }],
             ports: [{ protocol: "TCP", port: 5432 }],

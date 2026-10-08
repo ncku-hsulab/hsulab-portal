@@ -20,6 +20,7 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
     displayName: "Fixture",
     status: "ACTIVE" as const,
     emailVerifiedAt: now,
+    mfaRecoveryRequired: false,
     createdAt: now,
     updatedAt: now,
   };
@@ -51,6 +52,7 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
           sessionId,
           method: "email",
           verifiedAt: now,
+          recoveryRequired: false,
         }),
         clearSessionCookie() {},
         mailer: {

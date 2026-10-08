@@ -1,4 +1,4 @@
-import { KeyRound, Link2, MonitorSmartphone, Smartphone } from "lucide-react";
+import { Bot, KeyRound, Link2, MonitorSmartphone, Smartphone } from "lucide-react";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
 import type { RoutePath } from "@/app/routes";
 import { DrillList } from "@/components/drill-list";
@@ -76,6 +76,12 @@ export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void
             icon: MonitorSmartphone,
             title: "登入裝置",
             summary: summarize(sessions, (list) => `${list.length} 個有效登入`),
+          },
+          {
+            href: "/security/tokens",
+            icon: Bot,
+            title: "存取權杖",
+            summary: "讓工具與腳本不經登入呼叫應用的 API",
           },
         ]}
       />

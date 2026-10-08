@@ -67,7 +67,10 @@ export class ApiError extends UserFacingError {
   }
 }
 
-export async function request(path: string, options: RequestInit = {}): Promise<unknown> {
+export async function request(
+  path: string,
+  { invalidate = true, ...options }: RequestInit & { invalidate?: boolean } = {},
+): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
@@ -118,6 +121,34 @@ export async function request(path: string, options: RequestInit = {}): Promise<
       );
     }
     const knownErrors: Record<string, string> = {
+      nas_not_configured: "NAS 帳號服務尚未啟用。",
+      nas_unavailable: "暫時無法連線至 NAS，請稍後再試。",
+      nas_timeout: "NAS 回應逾時。請重新載入帳號狀態後再試。",
+      nas_password_too_weak: "密碼強度不足或包含個人資訊，請改用更長的隨機密碼。",
+      nas_password_result_unknown:
+        "NAS 密碼可能已更新，但未收到確認。請保留新密碼，先用它確認登入；也可重新設定密碼。",
+      nas_version_conflict: "NAS 帳號設定已更新，請重新載入後再操作。",
+      nas_account_not_owned: "此 NAS 帳號的身分紀錄不符，為保護既有帳號已停止修改。",
+      nas_user_not_active: "請先啟用 Portal 帳號，再開通 NAS 存取。",
+      nas_account_disabled: "NAS 帳號尚未啟用，請聯絡管理員。",
+      nas_api_402: "NAS 拒絕服務帳號登入，請管理員檢查連線權限。",
+      nas_api_105: "NAS 服務帳號沒有執行此操作的權限。",
+      sso_version_conflict: "SSO 設定已被更新，請重新載入後再操作。",
+      sso_storage_not_configured: "伺服器尚未設定 SSO 憑證加密金鑰。",
+      oidc_not_configured: "伺服器尚未啟用 OIDC 身份服務。",
+      saml_not_configured: "伺服器尚未啟用 SAML 身份服務。",
+      signing_algorithm_unavailable: "身份服務未配置此簽章演算法，請選擇其他演算法。",
+      invalid_sp_metadata: "SP metadata XML 無效，請從目的應用重新匯出。",
+      signed_sp_with_one_https_acs_required:
+        "SP 必須簽署登入要求，並提供單一安全的 HTTP-POST ACS。",
+      sp_signing_certificate_required: "SP metadata 必須包含簽章憑證。",
+      sp_rsa_certificate_required: "SP 簽章憑證須使用至少 2048 位元的 RSA 金鑰。",
+      sp_encryption_certificate_required: "請提供 SP 加密憑證，或關閉 assertion 加密。",
+      certificate_generation_unavailable: "暫時無法產生簽章憑證，請稍後再試。",
+      sso_not_configured: "請先儲存此應用的 SSO 接入設定。",
+      sso_credentials_revoked: "憑證已撤銷；請重新產生並配置目的應用後再啟用。",
+      secret_unavailable: "此應用目前沒有可查看的 OIDC secret。",
+      protocol_type_mismatch: "SSO 設定與應用的接入類型不符。",
       invalid_application_url: "網址需使用 HTTPS（本機可用 HTTP），且不可含帳密、查詢參數或片段。",
       oidc_client_required_or_unexpected: "OIDC 應用必須填寫 client ID；其他類型不可使用。",
       oidc_client_not_configured: "伺服器尚未配置對應的 OIDC client，無法啟用。",
@@ -167,7 +198,7 @@ export async function request(path: string, options: RequestInit = {}): Promise<
     );
   }
 
-  if ((options.method ?? "GET").toUpperCase() !== "GET") {
+  if (invalidate && (options.method ?? "GET").toUpperCase() !== "GET") {
     void queryClient.invalidateQueries();
   }
   if (response.status === 204) return undefined;
@@ -176,6 +207,13 @@ export async function request(path: string, options: RequestInit = {}): Promise<
   }
   return response.json() as Promise<unknown>;
 }
+
+/** A same-origin JSON write (the header marks it as the dashboard's own request). */
+export const jsonBody = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+  body: JSON.stringify(body),
+});
 
 function post(path: string, body?: object): Promise<unknown> {
   return request(path, {
@@ -391,6 +429,10 @@ export async function getUsers(
   if (query) search.set("query", query);
   if (before) search.set("before", before);
   return parseUserPage(await request(`/admin/users?${search}`, { signal }));
+}
+
+export async function getUser(id: string, signal?: AbortSignal): Promise<AdminUser> {
+  return parseUsers([await request(`/admin/users/${encodeURIComponent(id)}`, { signal })])[0]!;
 }
 
 export async function getAdminApps(signal?: AbortSignal): Promise<AdminApp[]> {

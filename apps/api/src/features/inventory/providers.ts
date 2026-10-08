@@ -30,16 +30,22 @@ export function inventoryConfigured(config: Config, provider: Provider): boolean
 }
 
 /** Fixed provider origins, bounded bodies/deadlines, no redirects or provider error payloads. */
-function transport(origin: string, signal: AbortSignal, send: typeof fetch) {
+export function transport(origin: string, signal: AbortSignal, send: typeof fetch) {
   let requests = 0;
-  return async (path: string, token: string, body?: object): Promise<unknown> => {
+  return async (
+    path: string,
+    token: string,
+    body?: object,
+    method = body ? "POST" : "GET",
+    missing = false,
+  ): Promise<unknown> => {
     if (++requests > 100) throw new InventoryError("limit_exceeded", 900);
     const url = new URL(path, origin);
     if (url.origin !== origin) throw new InventoryError("invalid_provider_response");
     let response: Response;
     try {
       response = await send(url, {
-        method: body ? "POST" : "GET",
+        method,
         redirect: "error",
         signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
         headers: {
@@ -55,6 +61,14 @@ function transport(origin: string, signal: AbortSignal, send: typeof fetch) {
       throw new InventoryError("provider_unavailable");
     }
     const remaining = response.headers.get("x-ratelimit-remaining");
+    if (response.status === 404 && missing) {
+      await response.body?.cancel();
+      return null;
+    }
+    if (response.status === 204) {
+      await response.body?.cancel();
+      return null;
+    }
     if (!response.ok) {
       const seconds = Number(response.headers.get("retry-after"));
       const reset = Number(response.headers.get("x-ratelimit-reset")) - Date.now() / 1000;
@@ -104,7 +118,12 @@ const githubTeam = z.object({ slug: z.string().min(1).max(100) });
 const cfEnvelope = z.object({
   success: z.literal(true),
   result: z.array(z.unknown()).max(5000),
-  result_info: z.object({ total_pages: z.number().int().nonnegative().max(100) }).optional(),
+  result_info: z
+    .object({
+      total_pages: z.number().int().nonnegative().max(100).optional(),
+      total_count: z.number().int().nonnegative().max(5000).optional(),
+    })
+    .optional(),
 });
 const cfResource = z.object({
   id: z.string().min(1).max(255),
@@ -189,7 +208,14 @@ export async function collectCloudflare(
       if (resources.length > 5000) throw new InventoryError("limit_exceeded", 900);
       if (!paged) break; // Workers scripts is an unpaginated endpoint.
       if (!envelope.result_info) throw new InventoryError("invalid_provider_response");
-      if (page >= envelope.result_info.total_pages) break;
+      // Tunnel listings expose total_count, while zones also expose total_pages.
+      const totalPages =
+        envelope.result_info.total_pages ??
+        (envelope.result_info.total_count === undefined
+          ? undefined
+          : Math.ceil(envelope.result_info.total_count / (kind === "zone" ? 50 : 100)));
+      if (totalPages === undefined) throw new InventoryError("invalid_provider_response");
+      if (page >= totalPages) break;
       if (page === 100) throw new InventoryError("limit_exceeded", 900);
     }
   }
@@ -210,34 +236,45 @@ export async function collectInventory(
         config.SYNC_CLOUDFLARE_TOKEN!,
         signal,
       );
-    const now = Math.floor(Date.now() / 1000);
-    const jwt = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256" })
-      .setIssuedAt(now - 60)
-      .setExpirationTime(now + 540)
-      .setIssuer(config.SYNC_GITHUB_APP_ID!)
-      .sign(createPrivateKey(config.SYNC_GITHUB_PRIVATE_KEY_PEM!.replaceAll("\\n", "\n")));
-    const get = transport("https://api.github.com", signal, fetch);
-    const installation = z
-      .object({ account: z.object({ login: z.string() }), target_type: z.literal("Organization") })
-      .parse(await get(`/app/installations/${config.SYNC_GITHUB_INSTALLATION_ID}`, jwt));
-    if (installation.account.login.toLowerCase() !== config.SYNC_GITHUB_ORG.toLowerCase())
-      throw new InventoryError("account_mismatch");
-    const grant = z
-      .object({ token: z.string().min(1), permissions: z.record(z.string(), z.string()) })
-      .parse(
-        await get(`/app/installations/${config.SYNC_GITHUB_INSTALLATION_ID}/access_tokens`, jwt, {
-          permissions: { members: "read" },
-        }),
-      );
-    if (
-      grant.permissions.members !== "read" ||
-      Object.values(grant.permissions).some((permission) => permission !== "read")
-    )
-      throw new InventoryError("permission_denied");
-    return await collectGithub(config.SYNC_GITHUB_ORG, grant.token, signal);
+    const token = await githubInstallationToken(config, signal);
+    return await collectGithub(config.SYNC_GITHUB_ORG, token, signal);
   } catch (error) {
     if (error instanceof InventoryError) throw error;
     throw new InventoryError("invalid_provider_response");
   }
+}
+
+/** App keys have no scheduled expiry; short-lived installation tokens are renewed per job. */
+export async function githubInstallationToken(
+  config: Config,
+  signal: AbortSignal,
+  permission: "read" | "write" = "read",
+  send = fetch,
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const jwt = await new SignJWT({})
+    .setProtectedHeader({ alg: "RS256" })
+    .setIssuedAt(now - 60)
+    .setExpirationTime(now + 540)
+    .setIssuer(config.SYNC_GITHUB_APP_ID!)
+    .sign(createPrivateKey(config.SYNC_GITHUB_PRIVATE_KEY_PEM!.replaceAll("\\n", "\n")));
+  const get = transport("https://api.github.com", signal, send);
+  const installation = z
+    .object({ account: z.object({ login: z.string() }), target_type: z.literal("Organization") })
+    .parse(await get(`/app/installations/${config.SYNC_GITHUB_INSTALLATION_ID}`, jwt));
+  if (installation.account.login.toLowerCase() !== config.SYNC_GITHUB_ORG.toLowerCase())
+    throw new InventoryError("account_mismatch");
+  const grant = z
+    .object({ token: z.string().min(1), permissions: z.record(z.string(), z.string()) })
+    .parse(
+      await get(`/app/installations/${config.SYNC_GITHUB_INSTALLATION_ID}/access_tokens`, jwt, {
+        permissions: { members: permission },
+      }),
+    );
+  if (
+    grant.permissions.members !== permission ||
+    Object.entries(grant.permissions).some(([key, value]) => key !== "members" && value !== "read")
+  )
+    throw new InventoryError("permission_denied");
+  return grant.token;
 }

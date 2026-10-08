@@ -61,7 +61,7 @@ flowchart LR
 
 使用者首頁以「我要前往哪個工具」為主，分類可為研究、開發、文件、行政，分類由管理員維護。收藏與最近使用在前，完整目錄在後。顯示應用用途及 SSO／外部連結標記；維護中能看原因與替代連結。管理首頁突出失敗同步、待接受邀請、即將到期憑證與需處理異動，不把所有資源排成等權重的入口。
 
-2026-10-03 收件匣：Portal `/mailbox` 經 Email Worker 即時 API 使用 NAS Portal PostgreSQL／私有 S3，不做匯入或同步。使用者已核定 NAS 儲存及保留既有 Gmail 副本；個人地址由管理員明確分配，共用地址與 read/manage ACL 明確配置，未知地址進管理員隔離匣。垃圾桶保留 30 天，可還原或確認後手動永久刪除；本人管理個人信箱，共用信箱只有管理者可刪除，影響所有成員。正式 UI 使用生成的 API 型別，合成資料僅留本機預覽。已核定 postal-mime 4.0.2 在 NAS Node 解析，HTML 只投影文字；契約與部署見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)。第一批真實地址與擁有者仍待提供；不能由 email 或角色推測私有信箱。
+2026-10-03 收件匣：Portal `/mailbox` 經 Email Worker 即時 API 使用 NAS Portal PostgreSQL／私有 S3，不做匯入或同步。使用者已核定 NAS 儲存及保留既有 Gmail 副本；個人地址由管理員明確分配，共用地址與 read/manage ACL 明確配置，未知地址進管理員隔離匣。垃圾桶保留 30 天，可還原或確認後手動永久刪除；本人管理個人信箱，共用信箱只有管理者可刪除，影響所有成員。正式 UI 使用生成的 API 型別，合成資料僅留本機預覽。已核定 postal-mime 4.0.2 在 NAS Node 解析，HTML 只投影文字；契約與部署見 [MAILBOX-PLAN.md](MAILBOX-PLAN.md)。第一批真實地址與擁有者仍待提供；不能由 email 或角色推測私有信箱。2026-10-07 使用者核定：共用信箱與隔離匣可依角色授權（可讀／可管理，跟隨目前持有的角色），個人信箱仍只給明確擁有者；管理員在 Portal「信箱管理」新增、改權限與停用信箱（停用後新信進隔離匣、既有信保留），本地實作尚未部署。
 
 ## 3. 無密碼帳號與登入
 
@@ -99,6 +99,8 @@ flowchart LR
 - 保留至少一個可復原的管理帳號；最後一位管理員的移除／降權要阻止。身份服務完全故障的復原需有獨立於本網站的主機管理與備份程序。
 
 ## 4. 角色與應用目錄
+
+2026-10-07: Local application SSO management is implemented, not deployed. Administrators can create and edit OIDC clients or signed SAML SP configuration, copy public integration parameters, reveal encrypted OIDC secrets after recent identity verification, and rotate or revoke per-application credentials. Existing deployment clients remain a fallback until explicitly adopted. PKCE is default-on and configurable per confidential HTTPS client; public clients always require it. Local NAS account/group and personal SMB password management is implemented separately, preserving existing NAS accounts and files. The NAS member group has been created; the connector's login privilege and real DSM/SMB acceptance remain pending. See [Application SSO](docs/APPLICATION-SSO.md) and [DSM integration](docs/NAS-DSM.md).
 
 - 平台預設 `member`、`admin`，可新增少量具名角色。角色對應應用可見／可進入、infra 可管理範圍及應用角色；不建立複雜條件語言。
 - `website:member`、`website:editor`、`website:admin` 等應用角色由中央指派，網站實作具體功能與物件權限。學術身分（教授／學生／校友）屬網站 Member，不等於管理權。
@@ -140,29 +142,30 @@ flowchart LR
 - 優先用 Traefik 原生 ForwardAuth 連自製元件；如果仍要打包成 in-process middleware plugin，沿用同一驗證契約，先實測所選 Traefik runtime 的密碼學與網路能力。插件與同步代理本階段隸屬 A，未另開第三個 repo。
 - 此功能屬身份感知的存取閘道。WAF 的 SQL injection／XSS／惡意流量偵測另外使用適當的邊界防護，JWT 驗證本身不等於完整 WAF。
 
-## 6. Read-only provider inventory
+## 6. Provider synchronization
 
-Approved on 2026-10-06. This replaces the previous proposal for automatic external invitations and role mappings.
+Approved direction on 2026-10-08: Portal manages GitHub membership using existing owner-verified GitHub bindings. Cloudflare remains a resource inventory.
 
-### GitHub organization roster
+### Portal to GitHub
 
-- Read the ncku-hsulab member roster and Team membership, preserving stable GitHub user IDs.
-- Administrators review the roster and use the existing account-management flow to create a pending Portal account. The owner must verify their assigned email before activation and prove provider ownership before linking.
-- Synchronization does not create or activate Portal accounts, bind external identities, grant roles, invite external members or revoke existing access when a person leaves the organization.
-- Organization inventory credentials are independent of GitHub/Discord social-login credentials. A dedicated GitHub App with organization Members read is the proposed credential, pending operator approval and installation.
+- Active, email-verified Portal accounts with a GitHub binding are invited to ncku-hsulab as ordinary members. Resolve the verified provider user ID to the current GitHub login before every write; never match by email or cached username.
+- Portal administrators (role key `admin`) join the existing `administrator` Team as members. Other users do not join a Team. Never grant organization Owner or Team maintainer rights.
+- Invitations require the owner's acceptance. No Portal account is automatically created or activated from the external roster.
+- A durable grant ledger records only Portal-created organization invitations and Team grants. Disablement, unlinking and role changes remove only these managed grants, preserving pre-existing members and Team memberships.
+- Unknown addition results require administrator review; do not silently adopt externally created access. Provider failures preserve the last complete observation. Manual promotions to Owner/maintainer are protected and reported for review.
+- Use a dedicated organization GitHub App with Members write and no repository contents permissions. App credentials are separate from GitHub/Discord sign-in secrets; short-lived installation tokens are renewed automatically.
 
 ### Cloudflare resource inventory
 
-- Read zones, Cloudflare Tunnels and Worker script metadata within the approved laboratory account.
-- Keep only identifiers, names and observed status. Inventory does not synchronize Cloudflare users, Access users/groups, DNS changes, Tunnel configuration or Worker code/secrets.
-- Use a dedicated account/zone-scoped read-only token; never a Global API key or the Worker deployment token.
+- Read zones, Tunnel and Worker metadata within the approved HSU Lab account. Keep identifiers, names and observed status only.
+- Do not change Cloudflare users, Access policies, DNS, Tunnel configuration, Worker code or secrets through inventory.
+- Use a dedicated account/zone-scoped read-only token with no expiry, as approved by the operator; never reuse a Global API key or deployment token.
 
-### Execution and approval boundaries
+### Execution
 
-- Store complete observations and durable jobs in the existing PostgreSQL database. Provider work runs in a separate bounded process; identity, login and page-render requests do not call provider APIs.
-- Support manual refresh with admin authorization, same-origin checks, deduplication, cooldowns, persistent leases and bounded retries. Keep the last complete snapshot on failure; never publish partial pagination results.
-- Automatic roster/resource refresh is requested. A 15-minute cadence and dedicated credential setup await operator confirmation; the shipped configuration defaults to manual-only and unconfigured sources cannot enqueue work.
-- Generated OpenAPI contracts define the dashboard inventory and job types. See [provider inventory](docs/PROVIDER-INVENTORY.md) for setup, limits and acceptance evidence.
+- Reuse PostgreSQL jobs, provider budgets, bounded retries, leases, same-origin admin refresh and complete observations. Login and page rendering never call provider management APIs.
+- The approved production cadence is 15 minutes. Configuration remains disabled/manual-only by default; explicitly set deployment credentials, membership mode and cadence.
+- Generated OpenAPI contracts define the local overview and progress. See [provider synchronization](docs/PROVIDER-INVENTORY.md).
 
 ## 7. Cloudflare Tunnel／VPN 管理
 

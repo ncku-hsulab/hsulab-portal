@@ -1,5 +1,5 @@
 import type { Db } from "../../lib/db.ts";
-import { RECENT_SIGN_IN_MS } from "../../lib/security.ts";
+import { RECENT_SIGN_IN_MS, RECOVERY_SESSION_SECONDS } from "../../lib/security.ts";
 
 type RegisteredCredential = {
   id: string;
@@ -38,9 +38,10 @@ export async function finalizePasskeyRegistration(
         id: input.sessionId,
         userId: input.userId,
         revokedAt: null,
+        recoveryOnly: false,
         expiresAt: { gt: now },
         verifiedAt: { gte: new Date(now.getTime() - RECENT_SIGN_IN_MS) },
-        user: { status: "ACTIVE" },
+        user: { status: "ACTIVE", mfaRecoveryRequired: false },
       },
     });
     if (!session) return null;
@@ -107,8 +108,9 @@ export async function finalizePasskeyLogin(
   try {
     return await db.$transaction(async (tx) => {
       const now = new Date();
-      const active = await tx.user.count({ where: { id: input.userId, status: "ACTIVE" } });
-      if (!active) return false;
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id: input.userId } });
+      if (!user || user.status !== "ACTIVE") return false;
       const consumed = await tx.passkeyChallenge.updateMany({
         where: {
           id: input.challengeId,
@@ -129,9 +131,12 @@ export async function finalizePasskeyLogin(
           userId: input.userId,
           tokenHash: input.tokenHash,
           authMethod: "PASSKEY",
+          recoveryOnly: user.mfaRecoveryRequired,
           userAgent: input.userAgent,
           ipAddress: input.ipAddress,
-          expiresAt: input.expiresAt,
+          expiresAt: user.mfaRecoveryRequired
+            ? new Date(now.getTime() + RECOVERY_SESSION_SECONDS * 1000)
+            : input.expiresAt,
         },
       });
       await tx.auditEvent.create({

@@ -34,13 +34,15 @@ function tone(status: SyncJob["status"]): Tone {
 }
 
 const failures: Record<string, string> = {
-  authentication_failed: "憑證已失效，請更新伺服器的唯讀憑證。",
-  permission_denied: "同步憑證缺少所需的讀取權限。",
+  authentication_failed: "憑證已失效，請更新伺服器的專用憑證。",
+  permission_denied: "同步憑證缺少所需的權限。",
   provider_unavailable: "外部服務暫時無法連線；仍保留上次完整資料。",
   rate_limited: "外部服務要求稍後再試，工作將依冷卻時間重試。",
   invalid_provider_response: "外部回應格式不符，尚未覆寫原有資料。",
   account_mismatch: "組織或帳號設定不符，請確認來源。",
-  not_configured: "尚未設定同步來源的唯讀憑證。",
+  not_configured: "尚未設定同步來源的專用憑證。",
+  membership_review_required: "先前新增資格的結果不明，請由管理員核對；系統不會擅自認領既有資格。",
+  desired_state_changed: "帳號或角色已變更，下一次同步將依最新設定處理。",
   lease_expired: "工作未在期限內完成，請重新更新。",
   limit_exceeded: "資料超過本次同步上限，請由管理員確認後再調整。",
 };
@@ -100,7 +102,7 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
                 <div className="flex items-start justify-between gap-3 p-5">
                   <div className="min-w-0">
                     <h2 className="font-semibold">
-                      {source.provider === "github" ? "GitHub 成員名單" : "Cloudflare 資源"}
+                      {source.provider === "github" ? "GitHub 成員與 Team" : "Cloudflare 資源"}
                     </h2>
                     <p className="mt-1 break-all text-xs text-muted-foreground">
                       {source.target ?? "尚未指定帳號"}
@@ -117,7 +119,13 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
                     </p>
                   </div>
                   <StatusBadge
-                    label={source.configured ? "唯讀" : "待設定"}
+                    label={
+                      source.configured
+                        ? source.mode === "membership"
+                          ? "同步到 GitHub"
+                          : "唯讀"
+                        : "待設定"
+                    }
                     tone={source.configured ? "good" : "warn"}
                   />
                 </div>
@@ -143,9 +151,7 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
                     更新來源
                   </Button>
                   {!source.configured && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      請設定此來源的專用唯讀憑證。
-                    </p>
+                    <p className="mt-2 text-xs text-muted-foreground">請設定此來源的專用憑證。</p>
                   )}
                 </div>
               </Card>
@@ -168,8 +174,9 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
             <Notice tone="info">
               <div className="space-y-2">
                 <p>
-                  名單不會自動建立帳號或授予權限。管理員確認本人與聯絡信箱後，再建立待啟用帳號並完成信箱驗證；GitHub
-                  綁定需由本人登入後操作。
+                  由本人綁定 GitHub 後，已開通的帳號會受邀加入組織。管理員加入 administrator
+                  Team，一般成員不加 Team。邀請需本人接受；停用或解除綁定只撤除 Portal
+                  新增的資格，保留原有成員及 Team。
                 </p>
                 <Button variant="outline" size="sm" onClick={() => goTo("/admin/users")}>
                   帳號與角色
@@ -177,6 +184,19 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
               </div>
             </Notice>
           )}
+          {tab === "github" &&
+            resource.value.sources.find((source) => source.provider === "github")?.snapshot
+              ?.membership &&
+            (() => {
+              const result = resource.value.sources.find((source) => source.provider === "github")!
+                .snapshot!.membership!;
+              return (
+                <Notice tone={result.reviews ? "error" : "info"}>
+                  上次同步：邀請 {result.invited} 人、加入 Team {result.addedTeams} 筆、撤除{" "}
+                  {result.removed} 筆；{result.reviews} 筆需管理員確認。
+                </Notice>
+              );
+            })()}
           {tab !== "history" &&
             (() => {
               const source = resource.value.sources.find((item) => item.provider === tab);
@@ -197,7 +217,7 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
                       description={
                         source?.configured
                           ? "更新來源後，完整名單將顯示於此。"
-                          : "完成唯讀憑證設定後即可更新。"
+                          : "完成專用憑證設定後即可更新。"
                       }
                     />
                   ) : rows?.length === 0 ? (

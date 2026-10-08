@@ -98,6 +98,8 @@ try {
     if (version === "v0.1.9") {
       const worker = containers.find((item) => item.name === "inventory");
       assert.deepEqual(worker.command, ["node", "apps/api/src/features/inventory/worker.ts"]);
+      assert.ok(worker.env.some((item) => item.name === "SYNC_GITHUB_MEMBERSHIP_ENABLED"));
+      assert.ok(worker.env.some((item) => item.name === "SYNC_GITHUB_ADMIN_TEAM"));
       assert.ok(
         worker.env.every((item) => item.name === "DATABASE_URL" || item.name.startsWith("SYNC_")),
       );
@@ -110,6 +112,16 @@ try {
     false,
   );
   assert.deepEqual(JSON.parse(readFileSync(join(root, "config/workloads.json"), "utf8")), base);
+  const migrationFiles = Array.from(
+    (await import("node:fs")).readdirSync(join(root, "state")),
+  ).filter((name) => name.startsWith("migrate-") && name.endsWith(".json"));
+  for (const name of migrationFiles) {
+    const command = JSON.parse(readFileSync(join(root, "state", name), "utf8")).spec.template.spec
+      .containers[0].command;
+    assert.equal(command[1], "-e");
+    assert.ok(command[2].includes("Database readiness deadline exceeded"));
+    assert.ok(command[2].includes("Bun.spawn"));
+  }
   const web = run("hsulab-web", "v0.1.9");
   assert.equal(web.status, 0, web.stderr);
   assert.equal(

@@ -89,8 +89,10 @@ export function ViewTransition({
       {children}
     </Surface>
   );
+  // No clipping here: pages may bleed into the shell's padding (full-width readers, save
+  // bars). The shell's scroll area hides the sideways overflow of the slide instead.
   return (
-    <div className="relative min-w-0 overflow-x-clip">
+    <div className="relative min-w-0">
       {retainExit ? (
         <AnimatePresence
           mode={sequential ? "wait" : "popLayout"}

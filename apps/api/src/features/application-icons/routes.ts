@@ -4,7 +4,7 @@ import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
-import { visibleTo } from "../directory/access.ts";
+import { directoryWhere } from "../directory/access.ts";
 import { createIconStorage, IconError, processIcon } from "./storage.ts";
 
 const params = z.object({ id: z.uuid() });
@@ -43,7 +43,9 @@ export function registerIconRoutes(
       const record = await db.application.findFirst({
         where: {
           id: c.req.valid("param").id,
-          ...(hasAdminRole(auth) ? {} : visibleTo(auth.roles)),
+          ...(hasAdminRole(auth)
+            ? {}
+            : await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
         },
         select: { id: true, iconId: true },
       });

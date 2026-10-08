@@ -16,6 +16,22 @@ const loadAccountPage = () =>
     default: module.AccountPage,
   }));
 export const AccountPage = lazy(loadAccountPage);
+const loadNasAccountPage = () =>
+  import("@/features/nas/account-page").then((module) => ({ default: module.NasAccountPage }));
+export const NasAccountPage = lazy(loadNasAccountPage);
+const loadNasAdminPage = () =>
+  import("@/features/nas/admin-page").then((module) => ({ default: module.NasAdminPage }));
+export const NasAdminPage = lazy(loadNasAdminPage);
+const loadMyTokensPage = () =>
+  import("@/features/access-tokens/tokens-page").then((module) => ({
+    default: module.MyTokensPage,
+  }));
+export const MyTokensPage = lazy(loadMyTokensPage);
+const loadAdminTokensPage = () =>
+  import("@/features/access-tokens/tokens-page").then((module) => ({
+    default: module.AdminTokensPage,
+  }));
+export const AdminTokensPage = lazy(loadAdminTokensPage);
 
 const loadSecurityOverviewPage = () =>
   import("@/features/account/pages/security-overview-page").then((module) => ({
@@ -63,6 +79,12 @@ const loadAppRoutesPage = () =>
   }));
 export const AppRoutesPage = lazy(loadAppRoutesPage);
 
+const loadMailboxAdminPage = () =>
+  import("@/features/mailbox-admin/pages/mailbox-admin-page").then((module) => ({
+    default: module.MailboxAdminPage,
+  }));
+export const MailboxAdminPage = lazy(loadMailboxAdminPage);
+
 const loadSystemPage = () =>
   import("@/features/operations/pages/system-page").then((module) => ({
     default: module.SystemPage,
@@ -95,6 +117,10 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/apps": loadAppsPage,
   "/mailbox": loadMailboxLivePage,
   "/account": loadAccountPage,
+  "/account/nas": loadNasAccountPage,
+  "/admin/nas": loadNasAdminPage,
+  "/security/tokens": loadMyTokensPage,
+  "/admin/tokens": loadAdminTokensPage,
   "/security": loadSecurityOverviewPage,
   "/security/passkeys": loadPasskeysPage,
   "/security/authenticator": loadAuthenticatorPage,
@@ -103,6 +129,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/users": loadUsersPage,
   "/admin/apps": loadApplicationsPage,
   "/admin/routes": loadAppRoutesPage,
+  "/admin/mailboxes": loadMailboxAdminPage,
   "/admin/system": loadSystemPage,
   "/admin/sync": loadSyncPage,
   "/admin/infra": loadInfraPage,

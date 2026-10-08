@@ -1,169 +1,185 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { getCookie, setCookie } from "hono/cookie";
-import { SignJWT, jwtVerify, type JWTPayload } from "jose";
+import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
+import { z } from "zod";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { sessionCookieName, sessionDigest } from "../../lib/security.ts";
+import { isActiveSession, sessionCookieName, sessionDigest } from "../../lib/security.ts";
+import { accessStateSchema, digestHex, type AccessState } from "../app-routes/gateway-access.ts";
+import { canonicalJson, signConfig } from "../app-routes/gateway-config.ts";
 
-const COOKIE_SECONDS = 300;
+const WAIT_MS = 25_000;
+const POLL_MS = 500;
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
-function digest(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+/** A small page for browsers, in place of a JSON error. */
+function page(title: string, text: string) {
+  return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">${title}</h1><p style="color:#5b6157">${text}</p></main></body></html>`;
 }
 
-function cookieNames(secure: boolean): { session: string; state: string } {
-  return secure
-    ? { session: "__Host-hsulab_gateway", state: "__Host-hsulab_gateway_state" }
-    : { session: "hsulab_gateway_dev", state: "hsulab_gateway_state_dev" };
-}
-
-function protectedTarget(origin: string, raw: string): URL | null {
-  try {
-    const target = new URL(raw);
-    const base = new URL(origin);
-    const prefix = base.pathname.replace(/\/$/, "");
-    if (target.origin !== base.origin || target.username || target.password || target.hash)
-      return null;
-    if (prefix && target.pathname !== prefix && !target.pathname.startsWith(`${prefix}/`))
-      return null;
-    return target;
-  } catch {
-    return null;
-  }
-}
-
-function proxyTarget(
-  proto: string | undefined,
-  host: string | undefined,
-  uri: string | undefined,
-): URL | null {
-  if (
-    !proto ||
-    !["http", "https"].includes(proto) ||
-    !host ||
-    !/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(host) ||
-    !uri ||
-    !uri.startsWith("/") ||
-    uri.startsWith("//") ||
-    uri.includes("\\")
-  )
-    return null;
-  try {
-    const target = new URL(`${proto}://${host}${uri}`);
-    return target.host === host ? target : null;
-  } catch {
-    return null;
-  }
-}
-
-export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void {
-  const secret = config.FORWARD_AUTH_SECRET;
-  const rawKey = config.GATEWAY_TOKEN_KEY;
-  if (!secret || !rawKey) throw new Error("Gateway configuration missing");
-  const key = Buffer.from(rawKey, "base64");
-  if (key.length !== 32) throw new Error("GATEWAY_TOKEN_KEY must decode to 32 bytes");
-
-  app.all("/api/v1/forward-auth", async (c) => {
-    const supplied = c.req.header("x-hsulab-proxy-secret") ?? "";
-    const left = Buffer.from(secret);
-    const right = Buffer.from(supplied);
-    if (left.length !== right.length || !timingSafeEqual(left, right))
-      return c.json({ error: "forbidden" }, 403);
-    const target = proxyTarget(
-      c.req.header("x-forwarded-proto"),
-      c.req.header("x-forwarded-host"),
-      c.req.header("x-forwarded-uri"),
-    );
-    if (!target) return c.json({ error: "invalid_target" }, 400);
-    const candidates = await db.application.findMany({
-      where: { enabled: true, type: "FORWARD_AUTH" },
-      include: { roles: { include: { role: true } } },
-    });
-    const matches = candidates
-      .filter((candidate) => protectedTarget(candidate.url, target.href))
-      .sort((a, b) => new URL(b.url).pathname.length - new URL(a.url).pathname.length);
-    const route = matches[0];
-    if (
-      !route ||
-      (matches[1] && new URL(matches[1].url).pathname.length === new URL(route.url).pathname.length)
-    )
-      return c.json({ error: "route_not_found" }, 403);
-    const secure = target.protocol === "https:";
-    const names = cookieNames(secure);
-    const token = getCookie(c, names.session);
-    if (token) {
-      let payload: JWTPayload | null = null;
-      try {
-        payload = (
-          await jwtVerify(token, key, {
-            issuer: config.PUBLIC_ORIGIN,
-            audience: route.id,
-            algorithms: ["HS256"],
-          })
-        ).payload;
-      } catch {
-        /* Expired, invalid, or wrong-audience tokens are treated as unauthenticated. */
-      }
-      if (
-        payload?.app_id === route.id &&
-        typeof payload.sub === "string" &&
-        typeof payload.sid === "string"
-      ) {
-        // ponytail: one local DB read per request; add a bounded invalidation cache only if measured load requires it.
-        const session = await db.session.findUnique({
-          where: { id: payload.sid },
-          include: { user: { include: { roles: { include: { role: true } } } } },
-        });
-        if (
-          session &&
-          session.userId === payload.sub &&
-          !session.revokedAt &&
-          session.expiresAt > new Date() &&
-          session.user.status === "ACTIVE"
-        ) {
-          const roles = new Set(session.user.roles.map((row) => row.role.key));
-          if (!route.anyAccount && !route.roles.some((rule) => roles.has(rule.role.key)))
-            return c.json({ error: "forbidden" }, 403);
-          c.header("x-auth-request-user", payload.sub);
-          return c.body(null, 200);
-        }
-      }
-    }
-    const method = c.req.header("x-forwarded-method")?.toUpperCase();
-    if (method !== "GET" || !c.req.header("accept")?.includes("text/html"))
-      return c.json({ error: "unauthorized" }, 401);
-    const state = randomBytes(32).toString("base64url");
-    setCookie(c, names.state, state, {
-      path: "/",
-      httpOnly: true,
-      secure,
-      sameSite: "Lax",
-      maxAge: 600,
-    });
-    const authorize = new URL("/api/v1/gateway/authorize", config.PUBLIC_ORIGIN);
-    authorize.searchParams.set("app", route.slug);
-    authorize.searchParams.set("returnTo", target.href);
-    authorize.searchParams.set("state", state);
-    return c.redirect(authorize.href, 302);
+/** Who may use each routed app right now, signed for the gateway agent. */
+export async function buildAccessState(db: Db, generation: number): Promise<AccessState> {
+  const now = new Date();
+  const [sessions, tokens, routes] = await Promise.all([
+    db.gatewaySession.findMany({
+      where: {
+        expiresAt: { gt: now },
+        session: { revokedAt: null, expiresAt: { gt: now }, recoveryOnly: false },
+        user: { status: "ACTIVE", mfaRecoveryRequired: false },
+      },
+      select: {
+        tokenHash: true,
+        userId: true,
+        routeId: true,
+        expiresAt: true,
+        session: { select: { expiresAt: true } },
+      },
+    }),
+    db.accessToken.findMany({
+      where: {
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      select: {
+        id: true,
+        tokenHash: true,
+        ownerId: true,
+        rateLimit: true,
+        expiresAt: true,
+        routes: { select: { routeId: true } },
+      },
+    }),
+    db.appRoute.findMany({
+      select: {
+        id: true,
+        access: true,
+        application: { select: { roles: { select: { role: { select: { key: true } } } } } },
+      },
+    }),
+  ]);
+  const userIds = [
+    ...new Set([
+      ...sessions.map((row) => row.userId),
+      ...tokens.flatMap((row) => (row.ownerId ? [row.ownerId] : [])),
+    ]),
+  ];
+  const users = await db.user.findMany({
+    where: { id: { in: userIds }, status: "ACTIVE", mfaRecoveryRequired: false },
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      roles: { select: { role: { select: { key: true } } } },
+    },
   });
+  return accessStateSchema.parse({
+    format: 1,
+    generation,
+    issuedAt: now.toISOString(),
+    sessions: sessions.map((row) => ({
+      hash: row.tokenHash,
+      user: row.userId,
+      route: row.routeId,
+      expiresAt: Math.min(row.expiresAt.getTime(), row.session.expiresAt.getTime()),
+    })),
+    users: users.map((user) => ({
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      roles: user.roles.map((row) => row.role.key),
+    })),
+    tokens: tokens.map((row) => ({
+      id: row.id,
+      hash: row.tokenHash,
+      owner: row.ownerId,
+      routes: row.routes.map((link) => link.routeId),
+      rateLimit: row.rateLimit,
+      expiresAt: row.expiresAt?.getTime() ?? null,
+    })),
+    routes: routes.map((route) => ({
+      id: route.id,
+      roles:
+        route.access === "SSO_ROLES" ? route.application.roles.map((row) => row.role.key) : null,
+    })),
+  });
+}
+
+async function currentGeneration(db: Db): Promise<number> {
+  const row = await db.gatewayAuthState.findUnique({ where: { id: 1 } });
+  return Number(row?.generation ?? 0);
+}
+
+const redeemSchema = z
+  .object({
+    code: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/),
+    state: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/),
+    routeId: z.uuid(),
+    host: z.string().max(253),
+  })
+  .strict();
+const usageSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            tokenId: z.uuid(),
+            count: z.number().int().positive(),
+            lastUsedAt: z.iso.datetime(),
+          })
+          .strict(),
+      )
+      .max(5000),
+  })
+  .strict();
+
+/**
+ * Sign-in for routed apps and the gateway agent's access state. Requests to the apps are
+ * decided by the agent from memory; Portal is involved only when someone signs in.
+ */
+export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void {
+  const suffix = config.APP_ROUTE_SUFFIX ?? null;
+  const devHttp = new URL(config.PUBLIC_ORIGIN).protocol === "http:";
+
+  function agentAllowed(c: Context): boolean {
+    const token = config.GATEWAY_AGENT_TOKEN;
+    const header = c.req.header("authorization") ?? "";
+    if (!token || !header.startsWith("Bearer ")) return false;
+    return timingSafeEqual(
+      createHash("sha256").update(header.slice(7)).digest(),
+      createHash("sha256").update(token).digest(),
+    );
+  }
+
+  /** Where a route lives and whether `returnTo` is on it. */
+  function onRoute(label: string, returnTo: string) {
+    if (!suffix) return null;
+    const host = `${label}.${suffix}`;
+    try {
+      const target = new URL(returnTo);
+      const scheme = target.protocol === "https:" || (devHttp && target.protocol === "http:");
+      if (!scheme || target.host !== host || target.username || target.password || target.hash)
+        return null;
+      return { host, target };
+    } catch {
+      return null;
+    }
+  }
 
   app.get("/api/v1/gateway/authorize", async (c) => {
-    const slug = c.req.query("app") ?? "";
+    c.header("Cache-Control", "no-store");
+    const routeId = c.req.query("route") ?? "";
     const state = c.req.query("state") ?? "";
     const returnTo = c.req.query("returnTo") ?? "";
-    if (!/^[A-Za-z0-9_-]{32,64}$/.test(state)) return c.json({ error: "invalid_state" }, 400);
-    const route = await db.application.findUnique({
-      where: { slug },
-      include: { roles: { include: { role: true } } },
+    if (!/^[A-Za-z0-9_-]{32,64}$/.test(state) || !z.uuid().safeParse(routeId).success)
+      return c.json({ error: "invalid_request" }, 400);
+    const route = await db.appRoute.findUnique({
+      where: { id: routeId },
+      include: { application: { include: { roles: { include: { role: true } } } } },
     });
-    if (
-      !route ||
-      !route.enabled ||
-      route.type !== "FORWARD_AUTH" ||
-      !protectedTarget(route.url, returnTo)
-    )
-      return c.json({ error: "route_not_found" }, 403);
+    const place = route && onRoute(route.hostnameLabel, returnTo);
+    if (!route || !route.enabled || !place) return c.json({ error: "route_not_found" }, 403);
     const token = getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN));
     const session = token
       ? await db.session.findUnique({
@@ -171,14 +187,9 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
           include: { user: { include: { roles: { include: { role: true } } } } },
         })
       : null;
-    if (
-      !session ||
-      session.revokedAt ||
-      session.expiresAt <= new Date() ||
-      session.user.status !== "ACTIVE"
-    ) {
+    if (!isActiveSession(session)) {
       const resume = new URL("/api/v1/gateway/authorize", config.PUBLIC_ORIGIN);
-      resume.searchParams.set("app", slug);
+      resume.searchParams.set("route", routeId);
       resume.searchParams.set("returnTo", returnTo);
       resume.searchParams.set("state", state);
       return c.redirect(
@@ -187,96 +198,139 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       );
     }
     const roles = new Set(session.user.roles.map((row) => row.role.key));
-    if (!route.anyAccount && !route.roles.some((rule) => roles.has(rule.role.key)))
-      return c.json({ error: "forbidden" }, 403);
+    if (
+      route.access === "SSO_ROLES" &&
+      !route.application.roles.some((rule) => roles.has(rule.role.key))
+    )
+      return c.html(
+        page(
+          "沒有使用權限",
+          `你的帳號目前不能使用「${route.application.name}」，請聯絡實驗室管理員。`,
+        ),
+        403,
+      );
     const code = randomBytes(32).toString("base64url");
     await db.gatewayCode.create({
       data: {
         codeHash: digest(code),
         stateHash: digest(state),
-        appId: route.id,
+        appId: route.applicationId,
         userId: session.userId,
         sessionId: session.id,
-        returnUrl: returnTo,
+        returnUrl: place.target.href,
         expiresAt: new Date(Date.now() + 60_000),
       },
     });
-    const callback = new URL("/_hsulab/auth/callback", route.url);
+    const callback = new URL("/_hsulab/auth/callback", place.target.origin);
     callback.searchParams.set("code", code);
     return c.redirect(callback.href, 303);
   });
 
-  app.get("/_hsulab/auth/callback", async (c) => {
-    c.header("Cache-Control", "no-store");
-    const code = c.req.query("code") ?? "";
-    if (!/^[A-Za-z0-9_-]{32,64}$/.test(code)) return c.json({ error: "invalid_code" }, 400);
+  // ── Gateway agent (bearer token only) ──
+
+  /** The signed access state, as soon as it is newer than `after` (waits up to 25 s). */
+  app.get("/api/v1/gateway-agent/state", async (c) => {
+    if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
+    const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
+    if (!signingKey) return c.json({ error: "gateway_not_configured" }, 503);
+    const after = Number(c.req.query("after") ?? -1);
+    const deadline = Date.now() + WAIT_MS;
+    let generation = await currentGeneration(db);
+    while (generation <= after && Date.now() < deadline && !c.req.raw.signal.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      generation = await currentGeneration(db);
+    }
+    if (generation <= after) return c.body(null, 204);
+    const body = canonicalJson(await buildAccessState(db, generation));
+    return c.json({ generation, body, signature: signConfig(body, signingKey) }, 200);
+  });
+
+  /** Exchanges a sign-in code for a gateway session on the agent's behalf. */
+  app.post("/api/v1/gateway-agent/redeem", async (c) => {
+    if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
+    const parsed = redeemSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const input = parsed.data;
     const record = await db.gatewayCode.findUnique({
-      where: { codeHash: digest(code) },
+      where: { codeHash: digest(input.code) },
       include: {
-        app: { include: { roles: { include: { role: true } } } },
+        app: { include: { roles: { include: { role: true } }, appRoute: true } },
         user: { include: { roles: { include: { role: true } } } },
         session: true,
       },
     });
-    const currentRoles = new Set(record?.user.roles.map((row) => row.role.key));
+    const route = record?.app.appRoute;
+    const roles = record?.user.roles.map((row) => row.role.key) ?? [];
+    const now = new Date();
     if (
       !record ||
+      !route ||
+      route.id !== input.routeId ||
+      !route.enabled ||
+      `${route.hostnameLabel}.${suffix}` !== input.host ||
       record.consumedAt ||
-      record.expiresAt <= new Date() ||
-      !record.app.enabled ||
+      record.expiresAt <= now ||
+      digest(input.state) !== record.stateHash ||
       record.user.status !== "ACTIVE" ||
+      record.user.mfaRecoveryRequired ||
       !record.session ||
       record.session.userId !== record.userId ||
       record.session.revokedAt ||
-      record.session.expiresAt <= new Date() ||
-      (!record.app.anyAccount && !record.app.roles.some((rule) => currentRoles.has(rule.role.key)))
+      record.session.recoveryOnly ||
+      record.session.expiresAt <= now ||
+      (route.access === "SSO_ROLES" &&
+        !record.app.roles.some((rule) => roles.includes(rule.role.key))) ||
+      !onRoute(route.hostnameLabel, record.returnUrl)
     )
       return c.json({ error: "invalid_code" }, 400);
-    const appOrigin = new URL(record.app.url);
-    if (
-      c.req.header("host") !== appOrigin.host ||
-      !protectedTarget(record.app.url, record.returnUrl)
-    )
-      return c.json({ error: "invalid_host" }, 403);
-    const secure = appOrigin.protocol === "https:";
-    const names = cookieNames(secure);
-    const state = getCookie(c, names.state);
-    if (!state || digest(state) !== record.stateHash)
-      return c.json({ error: "invalid_state" }, 403);
-    const consumed = await db.gatewayCode.updateMany({
-      where: { codeHash: record.codeHash, consumedAt: null, expiresAt: { gt: new Date() } },
-      data: { consumedAt: new Date() },
+    const token = randomBytes(32).toString("base64url");
+    const created = await db.$transaction(async (tx) => {
+      const consumed = await tx.gatewayCode.updateMany({
+        where: { codeHash: record.codeHash, consumedAt: null, expiresAt: { gt: now } },
+        data: { consumedAt: now },
+      });
+      if (consumed.count !== 1) return null;
+      await tx.gatewaySession.deleteMany({
+        where: { userId: record.userId, expiresAt: { lte: now } },
+      });
+      return tx.gatewaySession.create({
+        data: {
+          tokenHash: digestHex(token),
+          userId: record.userId,
+          routeId: route.id,
+          sessionId: record.session!.id,
+          expiresAt: record.session!.expiresAt,
+        },
+      });
     });
-    if (consumed.count !== 1) return c.json({ error: "invalid_code" }, 400);
-    const expiresAt = Math.min(
-      Date.now() + COOKIE_SECONDS * 1000,
-      record.session.expiresAt.getTime(),
+    if (!created) return c.json({ error: "invalid_code" }, 400);
+    return c.json(
+      {
+        token,
+        hash: created.tokenHash,
+        expiresAt: created.expiresAt.getTime(),
+        returnUrl: record.returnUrl,
+        user: {
+          id: record.user.id,
+          username: record.user.username,
+          email: record.user.email,
+          roles,
+        },
+      },
+      200,
     );
-    const maxAge = Math.floor((expiresAt - Date.now()) / 1000);
-    if (maxAge <= 0) return c.json({ error: "invalid_code" }, 400);
-    const jwt = await new SignJWT({ app_id: record.appId, sid: record.sessionId })
-      .setProtectedHeader({ alg: "HS256" })
-      .setIssuer(config.PUBLIC_ORIGIN)
-      .setAudience(record.appId)
-      .setSubject(record.userId)
-      .setIssuedAt()
-      .setExpirationTime(Math.floor(expiresAt / 1000))
-      .sign(key);
-    setCookie(c, names.session, jwt, {
-      path: "/",
-      httpOnly: true,
-      secure,
-      sameSite: "Lax",
-      maxAge,
-    });
-    setCookie(c, names.state, "", {
-      path: "/",
-      httpOnly: true,
-      secure,
-      sameSite: "Lax",
-      maxAge: 0,
-    });
-    c.header("referrer-policy", "no-referrer");
-    return c.redirect(record.returnUrl, 303);
+  });
+
+  /** Token usage, counted by the agent and sent once a minute. */
+  app.post("/api/v1/gateway-agent/usage", async (c) => {
+    if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
+    const parsed = usageSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    for (const item of parsed.data.items)
+      await db.accessToken.updateMany({
+        where: { id: item.tokenId },
+        data: { useCount: { increment: item.count }, lastUsedAt: new Date(item.lastUsedAt) },
+      });
+    return c.json({ ok: true }, 200);
   });
 }

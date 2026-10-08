@@ -1,0 +1,2 @@
+ALTER TABLE "User" ADD COLUMN "mfaRecoveryRequired" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Session" ADD COLUMN "recoveryOnly" BOOLEAN NOT NULL DEFAULT false;

@@ -53,6 +53,8 @@ export function registerMfaRoutes({ app, db, config }: RouteContext): void {
       let sessionToken: string | null;
       try {
         sessionToken = await db.$transaction(async (tx) => {
+          // Reset and verification use the same lock order: user, then factor/session.
+          await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
           const factor = await consumeSecondFactor(tx, {
             userId,
             key,
@@ -104,7 +106,8 @@ export function registerMfaRoutes({ app, db, config }: RouteContext): void {
           email: user.email,
           displayName: user.displayName,
           status: user.status,
-          roles: user.roles.map((row) => row.role.key),
+          roles: user.mfaRecoveryRequired ? [] : user.roles.map((row) => row.role.key),
+          recoveryRequired: user.mfaRecoveryRequired,
         },
         200,
       );

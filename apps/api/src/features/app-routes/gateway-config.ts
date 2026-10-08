@@ -171,6 +171,22 @@ export const RESERVED_LABELS = new Set([
   "_hsulab",
 ]);
 
+/** Path prefixes: start with "/", no trailing "/", plain URL path characters only. */
+export const RULE_PREFIX = /^(?:\/[A-Za-z0-9._~@:+-]+)+$/;
+export const RULE_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
+/** A custom header for access tokens; never one Traefik or the gateway itself relies on. */
+export const TOKEN_HEADER = /^X-(?!Forwarded-|Auth-Request-|HsuLab-)[A-Za-z0-9-]{1,48}$/i;
+
+const ruleSchema = z
+  .object({
+    id: z.uuid(),
+    prefix: z.string().max(200).regex(RULE_PREFIX),
+    methods: z.array(z.enum(RULE_METHODS)).max(RULE_METHODS.length),
+    mode: z.enum(["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"]),
+  })
+  .strict();
+export type GatewayRule = z.infer<typeof ruleSchema>;
+
 const routeSchema = z
   .object({
     id: z.uuid(),
@@ -186,6 +202,9 @@ const routeSchema = z
       .strict(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
     sourceAllowlist: z.array(z.string().max(49)).max(64),
+    // Added later: older signed versions parse with these defaults.
+    rules: z.array(ruleSchema).max(50).default([]),
+    tokenHeader: z.string().regex(TOKEN_HEADER).nullable().default(null),
   })
   .strict();
 
@@ -226,6 +245,14 @@ export function configProblems(config: GatewayConfig, blocked: readonly Cidr[] =
     if (target) problems.push(`${route.id}: ${target}`);
     if (route.sourceAllowlist.some((value) => !parseCidr(value)))
       problems.push(`${route.id}: invalid source allowlist`);
+    const keys = route.rules.map((rule) => `${rule.prefix} ${[...rule.methods].sort().join(",")}`);
+    if (new Set(keys).size !== keys.length) problems.push(`${route.id}: duplicate rule`);
+    if (
+      route.rules.some((rule) =>
+        rule.prefix.split("/").some((part) => part === "." || part === ".."),
+      )
+    )
+      problems.push(`${route.id}: rule prefix with dot segments`);
   }
   return problems;
 }
@@ -268,10 +295,8 @@ export function verifyConfig(body: string, signature: string, publicKeyBase64: s
 // ── Traefik ─────────────────────────────────────────────────────────────────
 
 export type RenderOptions = {
-  /** Portal API reachable from the gateway (forward-auth and the SSO callback). */
-  portalApiUrl: string;
-  /** Shared with Portal; added here, never part of the signed configuration. */
-  proxySecret: string;
+  /** The gateway agent's local access check and sign-in callback (same pod as Traefik). */
+  authUrl: string;
   /** The agent's own "temporarily unavailable" responder for disabled routes. */
   maintenanceUrl: string;
   certResolver: string;
@@ -283,44 +308,38 @@ const upstreamUrl = (route: GatewayRoute) => {
   return `${route.upstream.scheme}://${host}:${route.upstream.port}`;
 };
 
+/** Identity headers only the gateway sets; a visitor's copies are always removed. */
+export const IDENTITY_HEADERS = [
+  "X-Auth-Request-User",
+  "X-Auth-Request-Email",
+  "X-Auth-Request-Preferred-Username",
+  "X-HsuLab-Token-Id",
+] as const;
+
+/** What a request on this rule needs: "PUBLIC" never reaches the access check. */
+export const defaultMode = (route: GatewayRoute) => (route.access === "PUBLIC" ? "PUBLIC" : "SSO");
+
+/** A rule's path as a Traefik matcher: the prefix itself and everything below it. */
+const ruleMatcher = (rule: GatewayRule) => {
+  const path = `(Path(\`${rule.prefix}\`) || PathPrefix(\`${rule.prefix}/\`))`;
+  if (!rule.methods.length) return path;
+  return `${path} && (${rule.methods.map((method) => `Method(\`${method}\`)`).join(" || ")})`;
+};
+
 /**
- * Traefik dynamic configuration (JSON is valid YAML for the file provider). Each route gets
- * its router, optional client allowlist, SSO through Portal's forward-auth (secret added for
- * the check and stripped before the app), and one wildcard certificate for the suffix.
+ * Traefik dynamic configuration (JSON is valid YAML for the file provider). Each route gets a
+ * router per path rule plus its default. Anything not public asks the agent next to Traefik,
+ * which answers from memory: no request reaches Portal. The agent's answer replaces the
+ * cookie, token and identity headers, so the app never sees gateway credentials.
  */
 export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
   const tls = { certResolver: options.certResolver, domains: [{ main: `*.${config.suffix}` }] };
   const routers: Record<string, unknown> = {};
   const services: Record<string, unknown> = {
-    "portal-api": {
-      loadBalancer: { servers: [{ url: options.portalApiUrl }], passHostHeader: true },
-    },
+    "gateway-auth": { loadBalancer: { servers: [{ url: options.authUrl }], passHostHeader: true } },
     maintenance: { loadBalancer: { servers: [{ url: options.maintenanceUrl }] } },
   };
-  const middlewares: Record<string, unknown> = {
-    "sso-secret": {
-      headers: {
-        customRequestHeaders: {
-          "X-HsuLab-Proxy-Secret": options.proxySecret,
-          "X-Auth-Request-User": "",
-        },
-      },
-    },
-    sso: {
-      forwardAuth: {
-        address: `${options.portalApiUrl}/api/v1/forward-auth`,
-        trustForwardHeader: true,
-        authRequestHeaders: ["Cookie", "Accept", "X-HsuLab-Proxy-Secret"],
-        authResponseHeaders: ["X-Auth-Request-User"],
-        preserveLocationHeader: true,
-        forwardBody: false,
-        maxResponseBodySize: 16384,
-      },
-    },
-    "sso-strip": { headers: { customRequestHeaders: { "X-HsuLab-Proxy-Secret": "" } } },
-    // Public routes still never receive a user header a visitor could forge.
-    "no-user-header": { headers: { customRequestHeaders: { "X-Auth-Request-User": "" } } },
-  };
+  const middlewares: Record<string, unknown> = {};
   const transports: Record<string, unknown> = {
     insecure: { insecureSkipVerify: true },
   };
@@ -353,26 +372,57 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
           : {}),
       },
     };
-    const sso = route.access !== "PUBLIC";
+    const guard = (key: string) => {
+      const check = `${name}-check-${key}`;
+      middlewares[check] = {
+        forwardAuth: {
+          address: `${options.authUrl}/check?route=${route.id}&rule=${key}`,
+          trustForwardHeader: false,
+          authRequestHeaders: [
+            "Cookie",
+            "Accept",
+            "Authorization",
+            ...(route.tokenHeader ? [route.tokenHeader] : []),
+          ],
+          // Each listed header is removed from the request unless the check returns it.
+          authResponseHeaders: [
+            ...IDENTITY_HEADERS,
+            "Cookie",
+            "Authorization",
+            ...(route.tokenHeader ? [route.tokenHeader] : []),
+          ],
+          forwardBody: false,
+          maxResponseBodySize: 16384,
+        },
+      };
+      return [...allow, check];
+    };
     routers[name] = {
       rule: hostRule(route.host),
       entryPoints: ["websecure"],
       service: name,
-      middlewares: sso
-        ? [...allow, "sso-secret", "sso", "sso-strip"]
-        : [...allow, "no-user-header"],
+      middlewares: guard("default"),
       tls,
-      priority: 1,
+      priority: 10,
     };
-    if (sso)
-      routers[`${name}-callback`] = {
-        rule: `${hostRule(route.host)} && Path(\`/_hsulab/auth/callback\`)`,
+    for (const rule of route.rules)
+      routers[`${name}-rule-${rule.id}`] = {
+        rule: `${hostRule(route.host)} && ${ruleMatcher(rule)}`,
         entryPoints: ["websecure"],
-        service: "portal-api",
-        middlewares: allow,
+        service: name,
+        middlewares: guard(rule.id),
         tls,
-        priority: 100,
+        // Longer prefixes first; a rule with methods before the same prefix without.
+        priority: 1000 + rule.prefix.length * 2 + (rule.methods.length ? 1 : 0),
       };
+    routers[`${name}-callback`] = {
+      rule: `${hostRule(route.host)} && Path(\`/_hsulab/auth/callback\`)`,
+      entryPoints: ["websecure"],
+      service: "gateway-auth",
+      middlewares: allow,
+      tls,
+      priority: 100000,
+    };
   }
   return { http: { routers, services, middlewares, serversTransports: transports } };
 }

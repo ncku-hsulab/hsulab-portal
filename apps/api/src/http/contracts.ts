@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { ssoSettingsSchema } from "../features/application-sso/contracts.ts";
 
 const roleKeys = ["member", "admin", "website:member", "website:editor", "website:admin"] as const;
 const assignedRolesSchema = z
@@ -23,6 +24,7 @@ export const userSchema = z
     displayName: z.string(),
     status: z.enum(["PENDING", "ACTIVE", "DISABLED"]),
     roles: z.array(z.string()),
+    recoveryRequired: z.boolean().optional(),
   })
   .openapi("User");
 /** The first factor passed; the authenticator or a recovery code comes next. */
@@ -193,6 +195,7 @@ export const createAppSchema = z
     type: z.enum(["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]),
     url: z.url(),
     oidcClientId: z.string().min(1).max(120).optional(),
+    protocolSettings: ssoSettingsSchema.optional(),
     roles: assignedRolesSchema.describe(
       "SSO access roles; bookmarks do not protect their destination.",
     ),
@@ -204,6 +207,10 @@ export const createAppSchema = z
 
 export const adminAppSchema = appSchema
   .extend({
+    managedBy: z
+      .enum(["nas", "app-route"])
+      .nullable()
+      .describe("Owned by the NAS settings or an app route; edit it there."),
     enabled: z.boolean(),
     listed: z.boolean(),
     oidcClientId: z.string().nullable(),

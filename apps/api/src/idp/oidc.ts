@@ -8,9 +8,10 @@ import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import { isTrustedProxy } from "../lib/device.ts";
 import { centralSessionActive, oidcAdapter } from "./oidc-adapter.ts";
-import { sessionCookieName, sessionDigest } from "../lib/security.ts";
+import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml, statusPage } from "./pages.ts";
+import { oidcClientVersions } from "../features/application-sso/settings.ts";
 
 const clientSchema = z
   .array(
@@ -24,7 +25,7 @@ const clientSchema = z
       })
       .passthrough(),
   )
-  .min(1);
+  .min(0);
 
 function required(value: string | undefined, name: string): string {
   if (!value) throw new Error(`${name} is required when OIDC is enabled`);
@@ -55,7 +56,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
     })
     .parse(JSON.parse(required(config.OIDC_JWKS_JSON, "OIDC_JWKS_JSON"))) as JWKS;
   const clients = clientSchema.parse(
-    JSON.parse(required(config.OIDC_CLIENTS_JSON, "OIDC_CLIENTS_JSON")),
+    JSON.parse(config.OIDC_CLIENTS_JSON ?? "[]"),
   ) as ClientMetadata[];
   for (const client of clients) {
     const signingKeyType = client.id_token_signed_response_alg === "ES256" ? "EC" : "RSA";
@@ -98,24 +99,20 @@ export function createOidcProvider(config: Config, db: Db): Provider {
             userId: true,
             revokedAt: true,
             expiresAt: true,
-            user: { select: { status: true } },
+            recoveryOnly: true,
+            user: { select: { status: true, mfaRecoveryRequired: true } },
           },
         });
-        return (
-          !session ||
-          session.userId !== accountId ||
-          Boolean(session.revokedAt) ||
-          session.expiresAt <= new Date() ||
-          session.user.status !== "ACTIVE"
-        );
+        return !isActiveSession(session) || session.userId !== accountId;
       },
     ),
   );
-  const adapter = oidcAdapter(db, key);
+  const adapter = oidcAdapter(db, key, config);
   const bindings = adapter("CentralSessionBinding");
   const configuration: Configuration = {
     adapter,
-    clients,
+    // Configured clients also go through the adapter, allowing app-specific DB overrides.
+    clients: [],
     jwks,
     cookies: {
       names: {
@@ -135,7 +132,22 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       introspection: { enabled: true },
       rpInitiatedLogout: { enabled: true },
     },
-    pkce: { required: () => true },
+    extraClientMetadata: {
+      properties: ["require_pkce"],
+      validator: (_ctx, _key, value, metadata) => {
+        if (value !== undefined && typeof value !== "boolean")
+          throw new Error("Invalid PKCE policy");
+        if (
+          value === false &&
+          (metadata.token_endpoint_auth_method === "none" ||
+            !metadata.client_secret ||
+            !metadata.redirect_uris?.length ||
+            metadata.redirect_uris.some((uri) => new URL(uri).protocol !== "https:"))
+        )
+          throw new Error("Disabling PKCE requires a confidential HTTPS client");
+      },
+    },
+    pkce: { required: (_ctx, client) => client.metadata().require_pkce !== false },
     // Refresh tokens let confidential first-party apps renew their short sessions without a
     // browser round trip. Each use re-checks the bound central session (findAccount), so
     // central logout, revocation, disabling or role removal still cut access within minutes.
@@ -167,7 +179,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
     },
     claims: {
       openid: ["sub"],
-      profile: ["name"],
+      profile: ["name", "preferred_username"],
       email: ["email", "email_verified"],
       roles: ["hsulab_roles"],
     },
@@ -188,7 +200,14 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           include: { roles: { include: { role: true } } },
         }),
       ]);
-      if (!user || user.status !== "ACTIVE" || !app || !app.enabled || app.type !== "OIDC")
+      if (
+        !user ||
+        user.status !== "ACTIVE" ||
+        user.mfaRecoveryRequired ||
+        !app ||
+        !app.enabled ||
+        app.type !== "OIDC"
+      )
         return undefined;
       const roles = new Set(user.roles.map((row) => row.role.key));
       if (!app.roles.some((rule) => roles.has(rule.role.key))) return undefined;
@@ -198,6 +217,15 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           ["website:member", "website:editor", "website:admin"].includes(role),
       );
       if (appRoles.length === 0) return undefined;
+      const nasAccount =
+        clientId === config.NAS_OIDC_CLIENT_ID
+          ? await db.nasAccount.findUnique({ where: { userId: user.id } })
+          : null;
+      if (
+        clientId === config.NAS_OIDC_CLIENT_ID &&
+        (!nasAccount || nasAccount.status !== "ACTIVE" || nasAccount.nasUid === null)
+      )
+        return undefined;
       return {
         accountId: user.id,
         claims: async () => ({
@@ -205,6 +233,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           email: user.email,
           email_verified: Boolean(user.emailVerifiedAt),
           name: user.displayName,
+          preferred_username: nasAccount?.username ?? user.username,
           hsulab_roles: appRoles,
         }),
       };
@@ -271,147 +300,160 @@ export function createOidcServer(config: Config, db: Db) {
   const provider = createOidcProvider(config, db);
   const issuer = new URL(required(config.OIDC_ISSUER, "OIDC_ISSUER"));
   const callback = provider.callback();
-  return createServer(async (req, res) => {
-    const path = req.url ?? "/";
-    if (path.split("?")[0] === "/api/v1/member-directory")
-      return serveMemberDirectory(
-        req,
-        res,
-        provider,
-        db,
-        config.WEBSITE_DIRECTORY_CLIENT_ID,
-        bindings,
-      );
-    if (!/^\/interaction\/[A-Za-z0-9_-]+$/.test(path)) return callback(req, res);
-    if (req.method !== "GET" && req.method !== "POST")
-      return respond(
-        res,
-        405,
-        statusPage("無法完成登入", "不支援的請求方式。", config.PUBLIC_ORIGIN),
-      );
-    try {
-      const details = await provider.interactionDetails(req, res);
-      const clientId = details.params.client_id;
-      if (typeof clientId !== "string")
+  return createServer((req, res) =>
+    oidcClientVersions.run(new Map(), async () => {
+      const path = req.url ?? "/";
+      if (path.split("?")[0] === "/api/v1/member-directory")
+        return serveMemberDirectory(
+          req,
+          res,
+          provider,
+          db,
+          config.WEBSITE_DIRECTORY_CLIENT_ID,
+          bindings,
+        );
+      if (!/^\/interaction\/[A-Za-z0-9_-]+$/.test(path)) return callback(req, res);
+      if (req.method !== "GET" && req.method !== "POST")
         return respond(
           res,
-          400,
-          statusPage("無法完成登入", "登入要求無效，請返回原應用重新開始。", config.PUBLIC_ORIGIN),
+          405,
+          statusPage("無法完成登入", "不支援的請求方式。", config.PUBLIC_ORIGIN),
         );
-      const app = await db.application.findUnique({
-        where: { oidcClientId: clientId },
-        include: { roles: { include: { role: true } } },
-      });
-      if (!app || !app.enabled || app.type !== "OIDC")
-        return respond(
-          res,
-          403,
-          statusPage(
-            "應用暫停使用",
-            "這個應用目前未開放單一登入，請聯絡管理員。",
-            config.PUBLIC_ORIGIN,
-          ),
-        );
-      const token = readSessionCookie(req, sessionCookieName(config.PUBLIC_ORIGIN));
-      const session = token
-        ? await db.session.findUnique({
-            where: { tokenHash: sessionDigest(token) },
-            include: { user: { include: { roles: { include: { role: true } } } } },
-          })
-        : null;
-      if (
-        !session ||
-        session.revokedAt ||
-        session.expiresAt <= new Date() ||
-        session.user.status !== "ACTIVE"
-      ) {
-        const returnTo = `${issuer.origin}${path}`;
-        res.writeHead(303, {
-          location: `${config.PUBLIC_ORIGIN}/login?returnTo=${encodeURIComponent(returnTo)}`,
-          "cache-control": "no-store",
-        });
-        return res.end();
-      }
-      const userRoles = new Set(session.user.roles.map((row) => row.role.key));
-      if (!app.roles.some((rule) => userRoles.has(rule.role.key)))
-        return respond(
-          res,
-          403,
-          statusPage(
-            "無法前往此應用",
-            `你的帳號沒有 ${escapeHtml(app.name)} 的使用權限。請聯絡管理員，或回到單一入口選擇其他應用。`,
-            config.PUBLIC_ORIGIN,
-          ),
-        );
-      // Registered first-party apps: a valid central session with an app role completes the
-      // login and consent prompts in one server-side step (no confirmation page). POST stays
-      // accepted for older pages, with the same-origin check.
-      if (req.method === "POST" && req.headers.origin !== issuer.origin)
-        return respond(
-          res,
-          403,
-          statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN),
-        );
-      const result: InteractionResults = {};
-      if (details.prompt.name === "login")
-        result.login = {
-          accountId: session.userId,
-          amr: [session.authMethod.toLowerCase()],
-          ts: Math.floor(session.verifiedAt.getTime() / 1000),
-          remember: false,
-        };
-      else if (details.session?.accountId !== session.userId)
-        return respond(
-          res,
-          400,
-          statusPage(
-            "無法完成登入",
-            "登入狀態已變更，請返回原應用重新登入。",
-            config.PUBLIC_ORIGIN,
-          ),
-        );
-      if (details.prompt.name === "login" || details.prompt.name === "consent") {
-        const grant = details.grantId
-          ? await provider.Grant.find(details.grantId)
-          : new provider.Grant({ accountId: session.userId, clientId });
-        if (!grant || grant.accountId !== session.userId || grant.clientId !== clientId)
+      try {
+        const details = await provider.interactionDetails(req, res);
+        const clientId = details.params.client_id;
+        if (typeof clientId !== "string")
           return respond(
             res,
             400,
             statusPage(
               "無法完成登入",
-              "授權資料無效，請返回原應用重新登入。",
+              "登入要求無效，請返回原應用重新開始。",
               config.PUBLIC_ORIGIN,
             ),
           );
-        grant.addOIDCScope(
-          typeof details.params.scope === "string" ? details.params.scope : "openid",
+        const app = await db.application.findUnique({
+          where: { oidcClientId: clientId },
+          include: { roles: { include: { role: true } } },
+        });
+        if (!app || !app.enabled || app.type !== "OIDC")
+          return respond(
+            res,
+            403,
+            statusPage(
+              "應用暫停使用",
+              "這個應用目前未開放單一登入，請聯絡管理員。",
+              config.PUBLIC_ORIGIN,
+            ),
+          );
+        const token = readSessionCookie(req, sessionCookieName(config.PUBLIC_ORIGIN));
+        const session = token
+          ? await db.session.findUnique({
+              where: { tokenHash: sessionDigest(token) },
+              include: { user: { include: { roles: { include: { role: true } } } } },
+            })
+          : null;
+        if (!isActiveSession(session)) {
+          const returnTo = `${issuer.origin}${path}`;
+          res.writeHead(303, {
+            location: `${config.PUBLIC_ORIGIN}/login?returnTo=${encodeURIComponent(returnTo)}`,
+            "cache-control": "no-store",
+          });
+          return res.end();
+        }
+        const userRoles = new Set(session.user.roles.map((row) => row.role.key));
+        const nasAccount =
+          clientId === config.NAS_OIDC_CLIENT_ID
+            ? await db.nasAccount.findUnique({ where: { userId: session.userId } })
+            : null;
+        if (
+          !app.roles.some((rule) => userRoles.has(rule.role.key)) ||
+          (clientId === config.NAS_OIDC_CLIENT_ID &&
+            (!nasAccount || nasAccount.status !== "ACTIVE" || nasAccount.nasUid === null))
+        )
+          return respond(
+            res,
+            403,
+            statusPage(
+              "無法前往此應用",
+              `你的帳號沒有 ${escapeHtml(app.name)} 的使用權限。請聯絡管理員，或回到單一入口選擇其他應用。`,
+              config.PUBLIC_ORIGIN,
+            ),
+          );
+        // Registered first-party apps: a valid central session with an app role completes the
+        // login and consent prompts in one server-side step (no confirmation page). POST stays
+        // accepted for older pages, with the same-origin check.
+        if (req.method === "POST" && req.headers.origin !== issuer.origin)
+          return respond(
+            res,
+            403,
+            statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN),
+          );
+        const result: InteractionResults = {};
+        if (details.prompt.name === "login")
+          result.login = {
+            accountId: session.userId,
+            amr: [session.authMethod.toLowerCase()],
+            ts: Math.floor(session.verifiedAt.getTime() / 1000),
+            remember: false,
+          };
+        else if (details.session?.accountId !== session.userId)
+          return respond(
+            res,
+            400,
+            statusPage(
+              "無法完成登入",
+              "登入狀態已變更，請返回原應用重新登入。",
+              config.PUBLIC_ORIGIN,
+            ),
+          );
+        if (details.prompt.name === "login" || details.prompt.name === "consent") {
+          const grant = details.grantId
+            ? await provider.Grant.find(details.grantId)
+            : new provider.Grant({ accountId: session.userId, clientId });
+          if (!grant || grant.accountId !== session.userId || grant.clientId !== clientId)
+            return respond(
+              res,
+              400,
+              statusPage(
+                "無法完成登入",
+                "授權資料無效，請返回原應用重新登入。",
+                config.PUBLIC_ORIGIN,
+              ),
+            );
+          grant.addOIDCScope(
+            typeof details.params.scope === "string" ? details.params.scope : "openid",
+          );
+          const grantId = await grant.save();
+          result.consent = { grantId };
+          await bindings.upsert(
+            grantId,
+            { grantId, sessionId: session.id },
+            CENTRAL_BINDING_SECONDS,
+          );
+          await provider.interactionFinished(req, res, result, { mergeWithLastSubmission: false });
+          return;
+        }
+        return respond(
+          res,
+          400,
+          statusPage(
+            "無法完成登入",
+            "不支援的登入步驟，請返回原應用重新開始。",
+            config.PUBLIC_ORIGIN,
+          ),
         );
-        const grantId = await grant.save();
-        result.consent = { grantId };
-        await bindings.upsert(grantId, { grantId, sessionId: session.id }, CENTRAL_BINDING_SECONDS);
-        await provider.interactionFinished(req, res, result, { mergeWithLastSubmission: false });
-        return;
+      } catch {
+        return respond(
+          res,
+          400,
+          statusPage(
+            "登入連結已失效",
+            "這個登入步驟已完成或已過期（例如重新整理、返回上一頁或停留太久）。請回到原本的應用重新登入；若已登入，直接重新開啟應用即可。",
+            config.PUBLIC_ORIGIN,
+          ),
+        );
       }
-      return respond(
-        res,
-        400,
-        statusPage(
-          "無法完成登入",
-          "不支援的登入步驟，請返回原應用重新開始。",
-          config.PUBLIC_ORIGIN,
-        ),
-      );
-    } catch {
-      return respond(
-        res,
-        400,
-        statusPage(
-          "登入連結已失效",
-          "這個登入步驟已完成或已過期（例如重新整理、返回上一頁或停留太久）。請回到原本的應用重新登入；若已登入，直接重新開啟應用即可。",
-          config.PUBLIC_ORIGIN,
-        ),
-      );
-    }
-  });
+    }),
+  );
 }

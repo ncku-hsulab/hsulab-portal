@@ -4,6 +4,25 @@ export const SESSION_COOKIE = "__Host-hsulab_session";
 // Central sign-in lasts 30 days so apps can renew silently the next day; revocation,
 // account disabling and role changes still apply immediately to every renewal.
 export const SESSION_SECONDS = 60 * 60 * 24 * 30;
+export const RECOVERY_SESSION_SECONDS = 300;
+
+/** All protected services share the same session state policy. Recovery is opt-in. */
+export function isActiveSession<
+  T extends {
+    revokedAt: Date | null;
+    expiresAt: Date;
+    recoveryOnly: boolean;
+    user: { status: string; mfaRecoveryRequired: boolean };
+  },
+>(session: T | null | undefined, allowRecovery = false): session is T {
+  return Boolean(
+    session &&
+    !session.revokedAt &&
+    session.expiresAt > new Date() &&
+    session.user.status === "ACTIVE" &&
+    (allowRecovery || (!session.recoveryOnly && !session.user.mfaRecoveryRequired)),
+  );
+}
 
 export function sessionCookieName(origin: string): string {
   return new URL(origin).protocol === "https:" ? SESSION_COOKIE : "hsulab_session_dev";

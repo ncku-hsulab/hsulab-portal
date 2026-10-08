@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
 import { createServer } from "node:net";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
@@ -26,7 +27,7 @@ const UPSTREAM_IMAGE = "nginx:1.28-alpine";
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This check runs only against the local container database");
-databaseUrl.pathname = "/portal_role_flow_test";
+databaseUrl.pathname = "/portal_gateway_test";
 
 const prefix = `hsulab-apps-gw-${randomUUID().slice(0, 8)}`;
 const root = mkdtempSync(join(tmpdir(), "hsulab-apps-gw-"));
@@ -56,7 +57,6 @@ async function until<T>(what: string, probe: () => Promise<T | undefined>, ms = 
 const keys = generateKeyPairSync("ed25519");
 const publicKey = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64");
 const agentToken = randomBytes(24).toString("hex");
-const proxySecret = randomBytes(24).toString("hex");
 const config = readConfig({
   ...process.env,
   DATABASE_URL: databaseUrl.href,
@@ -65,8 +65,6 @@ const config = readConfig({
     .export({ format: "der", type: "pkcs8" })
     .toString("base64"),
   GATEWAY_AGENT_TOKEN: agentToken,
-  FORWARD_AUTH_SECRET: proxySecret,
-  GATEWAY_TOKEN_KEY: randomBytes(32).toString("base64"),
 });
 const db = createDb(databaseUrl.href);
 assert.equal(await db.user.count(), 0, "needs an empty isolated user database");
@@ -85,7 +83,7 @@ try {
     docker("network", "create", "--label", `hsulab.apps-gw-check=${prefix}`, prefix) && prefix;
   writeFileSync(
     join(root, "upstream.conf"),
-    `server { listen 8080; location / { default_type application/json; return 200 '{"host":"$host","user":"$http_x_auth_request_user","secret":"$http_x_hsulab_proxy_secret","uri":"$request_uri"}'; } }\n`,
+    `server { listen 8080; location / { default_type application/json; return 200 '{"host":"$host","user":"$http_x_auth_request_user","cookie":"$http_cookie","authorization":"$http_authorization","uri":"$request_uri"}'; } }\n`,
   );
   const upstream = `${prefix}-upstream`;
   docker(
@@ -195,22 +193,26 @@ try {
       ...extra,
     }) as Promise<{ id: string; revision: number; applicationId: string }>;
   const pub = await route("pub", {});
-  const sso = await route("lab", { access: "SSO" });
+  const sso = await route("lab", {
+    access: "SSO_ROLES",
+    accessRoles: ["admin"],
+    rules: [{ prefix: "/api", methods: [], mode: "SSO_OR_TOKEN" }],
+  });
   await route("off", { enabled: false });
   await route("fenced", { sourceAllowlist: ["203.0.113.7/32"] });
   assert.equal((await call("/admin/app-routes/publish", { expectedVersion: null })).version, 1);
 
   // ── The agent, as its own process. ──
   const maintenancePort = await freePort();
+  const authPort = await freePort();
   const startAgent = (portalPort: number) => {
     const child = spawn(process.execPath, ["apps/api/src/features/app-routes/gateway-agent.ts"], {
       env: {
         PATH: process.env.PATH,
         PORTAL_INTERNAL_URL: `http://127.0.0.1:${portalPort}`,
-        GATEWAY_TRAEFIK_PORTAL_URL: `http://host.docker.internal:${apiPort}`,
+        PORTAL_PUBLIC_ORIGIN: origin,
         GATEWAY_AGENT_TOKEN: agentToken,
         GATEWAY_CONFIG_PUBLIC_KEY: publicKey,
-        FORWARD_AUTH_SECRET: proxySecret,
         GATEWAY_DYNAMIC_FILE: join(root, "dynamic", "apps.yaml"),
         GATEWAY_STATE_DIR: join(root, "state"),
         GATEWAY_AGENT_ID: "e2e-agent",
@@ -218,11 +220,19 @@ try {
         GATEWAY_MAINTENANCE_PORT: String(maintenancePort),
         GATEWAY_MAINTENANCE_BIND: "0.0.0.0",
         GATEWAY_MAINTENANCE_URL: `http://host.docker.internal:${maintenancePort}`,
+        GATEWAY_AUTH_PORT: String(authPort),
+        GATEWAY_AUTH_URL: `http://host.docker.internal:${authPort}`,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr?.on("data", (chunk: Buffer) => process.stderr.write(`[agent] ${chunk}`));
     return child;
+  };
+  const stopAgent = async () => {
+    if (!agent || agent.exitCode !== null) return;
+    const exited = once(agent, "exit");
+    agent.kill("SIGTERM");
+    await exited;
   };
   agent = startAgent(apiPort);
 
@@ -282,7 +292,6 @@ try {
     (await fetchVia(host("pub"), "/", { "x-auth-request-user": "intruder" })).body,
   ) as { user: string; secret: string };
   assert.equal(forged.user, "", "visitors cannot inject a user identity");
-  assert.equal(forged.secret, "");
 
   // SSO: browsers go to Portal; other requests get 401; the callback reaches the API.
   const browser = await fetchVia(host("lab"), "/lab?x=1", { accept: "text/html" });
@@ -293,7 +302,7 @@ try {
     401,
   );
   const badCode = await fetchVia(host("lab"), `/_hsulab/auth/callback?code=${"x".repeat(43)}`);
-  assert.equal(badCode.status, 400, "the callback is answered by Portal, not the app");
+  assert.equal(badCode.status, 400, "the callback is answered by the agent, not the app");
 
   // Complete the SSO round trip with a one-time code, then reach the app as that account.
   const state = String(browser.headers["set-cookie"]?.[0] ?? "").split(";")[0]!;
@@ -316,7 +325,7 @@ try {
   });
   assert.equal(callback.status, 303);
   const gatewayCookie = (callback.headers["set-cookie"] as string[])
-    .find((value) => value.startsWith("__Host-hsulab_gateway="))!
+    .find((value) => value.startsWith("__Host-hsulab_gw="))!
     .split(";")[0]!;
   const signedIn = JSON.parse(
     (
@@ -327,7 +336,139 @@ try {
     ).body,
   ) as { user: string; secret: string; uri: string };
   assert.equal(signedIn.user, user.id, "the app sees the verified account");
-  assert.equal(signedIn.secret, "", "the proxy secret never reaches the app");
+  assert.equal(
+    (signedIn as unknown as { cookie: string }).cookie,
+    "",
+    "gateway cookies never reach the app",
+  );
+
+  // Public paths also scrub gateway secrets while keeping the application's credentials.
+  const publicSecrets = JSON.parse(
+    (
+      await fetchVia(host("pub"), "/", {
+        cookie: gatewayCookie + "; app=keep",
+        authorization: "Bearer hsl_fixture",
+        "x-auth-request-user": "forged",
+      })
+    ).body,
+  );
+  assert.equal(publicSecrets.cookie, "app=keep");
+  assert.equal(publicSecrets.authorization, "");
+  assert.equal(publicSecrets.user, "");
+  const appAuth = JSON.parse(
+    (await fetchVia(host("pub"), "/", { authorization: "Bearer application-token" })).body,
+  );
+  assert.equal(appAuth.authorization, "Bearer application-token");
+  for (const path of ["/api%2fsecret", "/api//secret", "/api%252fsecret"]) {
+    assert.notEqual(
+      (await fetchVia(host("lab"), path, { accept: "application/json" })).status,
+      200,
+      path,
+    );
+  }
+  assert.equal(
+    (await fetchVia(host("lab"), "/API", { accept: "application/json" })).status,
+    401,
+    "case changes cannot relax authentication",
+  );
+  const personal = await call("/me/access-tokens", {
+    name: "fixture personal",
+    routeIds: [sso.id],
+    expiresAt: null,
+  });
+  const service = await call("/admin/access-tokens", {
+    name: "fixture service",
+    routeIds: [sso.id],
+    expiresAt: null,
+    rateLimit: 1,
+  });
+  const authHeaders = { cookie: gatewayCookie, accept: "application/json" };
+  await until("personal token state", async () =>
+    (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + personal.token })).status ===
+    200
+      ? true
+      : undefined,
+  );
+  await until("service token state", async () =>
+    (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + service.token })).status ===
+    200
+      ? true
+      : undefined,
+  );
+  assert.equal(
+    (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + service.token })).status,
+    429,
+  );
+  const serviceItem = service.item as { id: string };
+  await call("/admin/access-tokens/" + serviceItem.id + "/revoke", {});
+  await until(
+    "token revocation",
+    async () =>
+      (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + service.token })).status ===
+      401
+        ? true
+        : undefined,
+    5000,
+  );
+  const role = await db.userRole.findFirstOrThrow({ where: { userId: user.id } });
+  await db.userRole.delete({ where: { userId_roleId: { userId: user.id, roleId: role.roleId } } });
+  await until(
+    "role removal",
+    async () =>
+      (await fetchVia(host("lab"), "/lab", authHeaders)).status === 403 ? true : undefined,
+    5000,
+  );
+  assert.equal(
+    (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + personal.token })).status,
+    401,
+    "personal tokens follow the owner's roles",
+  );
+  await db.userRole.create({ data: { userId: user.id, roleId: role.roleId } });
+  await until(
+    "new role without another sign-in",
+    async () =>
+      (await fetchVia(host("lab"), "/lab", authHeaders)).status === 200 ? true : undefined,
+    5000,
+  );
+  await db.user.update({ where: { id: user.id }, data: { status: "DISABLED" } });
+  await until(
+    "disabled account",
+    async () =>
+      (await fetchVia(host("lab"), "/lab", authHeaders)).status === 401 ? true : undefined,
+    5000,
+  );
+  await db.user.update({ where: { id: user.id }, data: { status: "ACTIVE" } });
+  await until(
+    "restored account",
+    async () =>
+      (await fetchVia(host("lab"), "/lab", authHeaders)).status === 200 ? true : undefined,
+    5000,
+  );
+  await db.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+  await until(
+    "session revocation",
+    async () =>
+      (await fetchVia(host("lab"), "/lab", authHeaders)).status === 401 ? true : undefined,
+    5000,
+  );
+  await db.session.update({ where: { id: session.id }, data: { revokedAt: null } });
+  await until(
+    "restored test session",
+    async () =>
+      (await fetchVia(host("lab"), "/lab", authHeaders)).status === 200 ? true : undefined,
+    5000,
+  );
+  const personalItem = personal.item as { id: string };
+  await db.accessToken.update({ where: { id: personalItem.id }, data: { expiresAt: new Date(0) } });
+  await until(
+    "expired token",
+    async () =>
+      (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + personal.token }))
+        .status === 401
+        ? true
+        : undefined,
+    5000,
+  );
 
   // Disabled → maintenance page; allowlist refuses other clients; unknown hosts are not served.
   const off = await fetchVia(host("off"));
@@ -351,16 +492,38 @@ try {
   // Portal unreachable: keep serving; an agent restart starts from the last verified copy.
   api.close();
   api = null;
-  agent.kill("SIGTERM");
+  assert.equal(
+    (await fetchVia(host("lab"), "/lab", authHeaders)).status,
+    200,
+    "known sessions work through a Portal outage",
+  );
+  await stopAgent();
   agent = startAgent(1); // nothing listens on port 1
   rmSync(join(root, "dynamic", "apps.yaml"));
   await until("the restarted agent to restore v2 from disk", async () =>
-    (await fetchVia(host("off"))).status === 503 ? true : undefined,
+    (await fetchVia(host("pub"))).status === 503 ? true : undefined,
   );
   assert.equal((await fetchVia(host("pub"))).status, 503, "v2 (pub disabled) restored, not v1");
 
+  assert.equal(
+    (await fetchVia(host("lab"), "/lab", authHeaders)).status,
+    200,
+    "signed access survives restart",
+  );
+  // A new agent without a signed access state fails closed during an outage.
+  await stopAgent();
+  const accessPath = join(root, "state", "access.json");
+  const accessSaved = readFileSync(accessPath, "utf8");
+  rmSync(accessPath);
+  agent = startAgent(1);
+  await until("fresh agent denial", async () =>
+    (await fetchVia(host("lab"), "/lab", authHeaders)).status === 503 ? true : undefined,
+  );
+  await stopAgent();
+  writeFileSync(accessPath, accessSaved, { mode: 0o600 });
+
   // A version Portal never signed is refused; the gateway keeps v2.
-  agent.kill("SIGTERM");
+  await stopAgent();
   const restartedApi = await freePort();
   api = serve({ fetch: app.fetch, port: restartedApi, hostname: "0.0.0.0" });
   const latest = await db.gatewayConfigVersion.findFirstOrThrow({ where: { version: 2 } });
@@ -386,7 +549,7 @@ try {
   );
 
   process.stdout.write(
-    `Apps gateway end to end (${TRAEFIK_IMAGE}): public, SSO round trip, header stripping, maintenance, allowlist, publish, Portal outage, restart from last-good, tampered version refused.\n`,
+    `Apps gateway end to end (${TRAEFIK_IMAGE}): public, SSO round trip, credential stripping, role/session/account revocation, personal/service tokens, expiry and limits, fresh-agent denial, maintenance, allowlist, publish, Portal outage, restart from last-good, tampered version refused.\n`,
   );
 } finally {
   agent?.kill("SIGTERM");

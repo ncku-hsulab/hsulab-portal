@@ -19,7 +19,7 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 ## Identity and account security
 
 - [ ] Implement verified email changes, old-address notification and account recovery.
-- [ ] Require a restricted re-enrollment state after administrator MFA reset.
+- [x] Restrict administrator MFA resets to a five-minute recovery-only session until re-enrollment.
 - [ ] Accept real browser Passkey, authenticator and recovery flows, including revoked accounts and sessions.
 - [ ] Decide and implement refresh-token rotation/reuse behavior, including concurrent refresh and lost responses.
 - [ ] Verify two real SAML service providers and decide/implement SAML single logout.
@@ -37,12 +37,19 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 
 ## Infrastructure and integrations
 
+- [x] Add local per-client default-on PKCE policy and NAS account/password APIs with generated dashboard contracts.
+- [x] Create the dedicated NAS member group while preserving existing users and administrator membership.
+- [x] Verify DSM Core session transport, approve the dedicated connector administrator, and rotate its credential through validated HTTPS.
+- [ ] Confirm member shared-folder ACLs; creating a group does not override permissions inherited through `users`.
+- [ ] Accept real DSM OIDC and SMB flows, then deploy the NAS integration. See [DSM integration](docs/NAS-DSM.md).
+
 - [ ] Add external health, backup-age, disk-space and PVE thin-pool data/metadata alerts.
 - [ ] Plan a second independent service node and failure recovery; current workloads share one control-plane VM.
 - [ ] Add an off-site recovery copy; current NAS backups are in the same laboratory.
-- [x] Implement read-only GitHub roster/Team and Cloudflare resource snapshots with generated contracts, durable jobs, deduplication, leases and bounded retries.
-- [ ] Confirm and install dedicated read-only provider credentials; approve the automatic refresh cadence and verify complete live inventories.
-- [ ] Verify administrator review and the normal verified-email account-opening flow for a real roster member; inventory must not change identities or roles.
+- [x] Reuse durable provider jobs for Portal-to-GitHub members/admin Team grants and Cloudflare resource observations.
+- [x] Create dedicated Members-write GitHub App and permanent read-only Cloudflare credential; approve a 15-minute cadence and verify live credential scopes.
+- [ ] Install provider credentials in production and accept scheduled outbound membership/Cloudflare jobs.
+- [ ] Accept a real Portal-owned GitHub invitation and managed Team grant, including owner acceptance and managed-only removal.
 - [ ] Complete approved DNS/proxy configuration publication with validation, conflict detection and rollback.
 - [ ] Confirm remaining organization/team mappings, provider permissions and unapproved deployment/security policies before implementation.
 

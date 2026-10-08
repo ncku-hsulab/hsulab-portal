@@ -59,6 +59,10 @@ export function registerInventoryRoutes({ app, db, config, authenticate }: Route
               provider,
               target,
               configured: inventoryConfigured(config, provider),
+              mode:
+                provider === "github" && config.SYNC_GITHUB_MEMBERSHIP_ENABLED
+                  ? ("membership" as const)
+                  : ("inventory" as const),
               observedAt: source?.observedAt?.toISOString() ?? null,
               nextAttemptAt: source?.nextAttemptAt.toISOString() ?? null,
               snapshot: source?.snapshot ? snapshotSchema.parse(source.snapshot) : null,

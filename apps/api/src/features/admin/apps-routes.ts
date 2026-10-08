@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { randomBytes, randomUUID } from "node:crypto";
 import { getCookie } from "hono/cookie";
 import {
   adminAppSchema,
@@ -8,7 +9,8 @@ import {
   okSchema,
   updateAppSchema,
 } from "../../http/contracts.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { prepareSettings, SsoError } from "../application-sso/settings.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
@@ -30,13 +32,23 @@ type AppRecord = Prisma.ApplicationGetPayload<{
   include: {
     roles: { include: { role: true } };
     directoryRoles: { include: { role: true } };
+    appRoute: { select: { id: true } };
   };
 }>;
 const appRelations = {
   roles: { include: { role: true } },
   directoryRoles: { include: { role: true } },
+  appRoute: { select: { id: true } },
 } as const;
-const adminView = (record: AppRecord) => ({
+/** Apps owned elsewhere: the NAS settings (by its OIDC client) or an app route. */
+const managedBy = (record: Pick<AppRecord, "oidcClientId" | "appRoute">, nasClientId: string) =>
+  record.oidcClientId === nasClientId
+    ? ("nas" as const)
+    : record.appRoute
+      ? ("app-route" as const)
+      : null;
+const adminView = (record: AppRecord, nasClientId: string) => ({
+  managedBy: managedBy(record, nasClientId),
   id: record.id,
   slug: record.slug,
   name: record.name,
@@ -82,40 +94,59 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const input = c.req.valid("json");
       if (!isAllowedAppUrl(input.url)) return c.json({ error: "invalid_application_url" }, 400);
-      if ((input.type === "OIDC") !== Boolean(input.oidcClientId))
+      if (input.type !== "OIDC" && input.oidcClientId)
         return c.json({ error: "oidc_client_required_or_unexpected" }, 400);
+      // The NAS client is set up from the NAS settings (slug "nas"), never as a general app.
+      if ((input.oidcClientId === config.NAS_OIDC_CLIENT_ID) !== (input.slug === "nas"))
+        return c.json({ error: "reserved_for_nas" }, 409);
+      if (input.protocolSettings && !isRecentSignIn(auth.verifiedAt))
+        return c.json({ error: "recent_login_required" }, 403);
+      const id = randomUUID();
+      const oidcClientId =
+        input.type === "OIDC"
+          ? (input.oidcClientId ?? `hsulab-${input.slug}-${randomBytes(4).toString("hex")}`)
+          : null;
       let createdApp;
       try {
-        createdApp = await db.$transaction(async (tx) => {
-          const created = await tx.application.create({
-            data: {
-              slug: input.slug,
-              name: input.name,
-              description: input.description,
-              category: input.category,
-              type: input.type,
-              url: input.url,
-              oidcClientId: input.oidcClientId ?? null,
-              roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
-              directoryRoles: {
-                create: (input.directoryRoles ?? input.roles).map((key) => ({
-                  role: { connect: { key } },
-                })),
+        createdApp = await db.$transaction(
+          async (tx) => {
+            const created = await tx.application.create({
+              data: {
+                id,
+                slug: input.slug,
+                name: input.name,
+                description: input.description,
+                category: input.category,
+                type: input.type,
+                url: input.url,
+                oidcClientId,
+                roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
+                directoryRoles: {
+                  create: (input.directoryRoles ?? input.roles).map((key) => ({
+                    role: { connect: { key } },
+                  })),
+                },
               },
-            },
-          });
-          await tx.auditEvent.create({
-            data: {
-              actorId: auth.user.id,
-              action: "application.create",
-              targetType: "application",
-              targetId: created.id,
-              outcome: "success",
-            },
-          });
-          return created;
-        });
+            });
+            if (input.protocolSettings) {
+              const prepared = await prepareSettings(config, created, input.protocolSettings, null);
+              await tx.applicationSso.create({ data: { applicationId: created.id, ...prepared } });
+            }
+            await tx.auditEvent.create({
+              data: {
+                actorId: auth.user.id,
+                action: "application.create",
+                targetType: "application",
+                targetId: created.id,
+                outcome: "success",
+              },
+            });
+            return created;
+          },
+          { timeout: 15000 },
+        );
       } catch (error) {
+        if (error instanceof SsoError) return c.json({ error: error.message }, 400);
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
           return c.json({ error: "application_exists" }, 409);
         throw error;
@@ -153,7 +184,10 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
         include: appRelations,
       });
-      return c.json(apps.map(adminView), 200);
+      return c.json(
+        apps.map((record) => adminView(record, config.NAS_OIDC_CLIENT_ID)),
+        200,
+      );
     },
   );
 
@@ -177,36 +211,50 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const record = await db.application.findUnique({
         where: { id: c.req.valid("param").id },
-        include: { appRoute: { select: { id: true } } },
+        include: { appRoute: { select: { id: true } }, sso: true },
       });
       if (!record) return c.json({ error: "not_found" }, 404);
       // Its route's on/off switch decides, together with the gateway.
       if (record.appRoute) return c.json({ error: "managed_by_app_route" }, 409);
+      if (record.sso?.revokedAt) return c.json({ error: "sso_credentials_revoked" }, 400);
+      if (
+        record.sso &&
+        (!config.OIDC_STORAGE_KEY ||
+          (record.type === "OIDC"
+            ? !config.OIDC_ISSUER
+            : !config.SAML_ISSUER && !config.OIDC_ISSUER))
+      )
+        return c.json({ error: "protocol_not_configured" }, 400);
       if (record.type === "OIDC") {
         const clients: unknown = config.OIDC_CLIENTS_JSON
           ? JSON.parse(config.OIDC_CLIENTS_JSON)
           : null;
         const parsed = z.array(z.object({ client_id: z.string() })).safeParse(clients);
         if (
-          !parsed.success ||
-          !parsed.data.some((client) => client.client_id === record.oidcClientId)
+          !record.sso &&
+          (!parsed.success ||
+            !parsed.data.some((client) => client.client_id === record.oidcClientId))
         )
           return c.json({ error: "oidc_client_not_configured" }, 400);
       } else if (record.type === "SAML") {
         const providers: unknown = config.SAML_SP_JSON ? JSON.parse(config.SAML_SP_JSON) : null;
         const parsed = z.array(z.object({ slug: z.string() })).safeParse(providers);
         if (
-          !config.SAML_ISSUER ||
-          !parsed.success ||
-          !parsed.data.some((provider) => provider.slug === record.slug)
+          !record.sso &&
+          (!config.SAML_ISSUER ||
+            !parsed.success ||
+            !parsed.data.some((provider) => provider.slug === record.slug))
         )
           return c.json({ error: "saml_sp_not_configured" }, 400);
       } else if (record.type === "FORWARD_AUTH") {
-        if (!config.FORWARD_AUTH_SECRET || !config.GATEWAY_TOKEN_KEY)
+        if (!config.APP_ROUTE_SUFFIX || !config.GATEWAY_AGENT_TOKEN)
           return c.json({ error: "gateway_not_configured" }, 400);
       } else if (record.type !== "BOOKMARK")
         return c.json({ error: "protocol_not_configured" }, 400);
-      await db.$transaction(async (tx) => {
+      const enabled = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`application-sso:${record.id}`}, 0))::text`;
+        const current = await tx.applicationSso.findUnique({ where: { applicationId: record.id } });
+        if (current?.revokedAt) return false;
         await tx.application.update({ where: { id: record.id }, data: { enabled: true } });
         await tx.auditEvent.create({
           data: {
@@ -217,7 +265,9 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
             outcome: "success",
           },
         });
+        return true;
       });
+      if (!enabled) return c.json({ error: "sso_credentials_revoked" }, 400);
       return c.json({ ok: true as const }, 200);
     },
   );
@@ -301,7 +351,9 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         });
         return record;
       });
-      return updated ? c.json(adminView(updated), 200) : c.json({ error: "not_found" }, 404);
+      return updated
+        ? c.json(adminView(updated, config.NAS_OIDC_CLIENT_ID), 200)
+        : c.json({ error: "not_found" }, 404);
     },
   );
 

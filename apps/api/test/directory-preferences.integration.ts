@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -13,16 +13,13 @@ if (
 )
   throw new Error("Use the dedicated local container test database");
 const db = createDb(databaseUrl.href);
-const config = readConfig({
-  ...process.env,
-  FORWARD_AUTH_SECRET: randomBytes(32).toString("hex"),
-  GATEWAY_TOKEN_KEY: randomBytes(32).toString("base64"),
-});
+const config = readConfig({ ...process.env, APP_ROUTE_SUFFIX: "apps.hsulab.test" });
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const prefix = `directory-${randomUUID().slice(0, 8)}`;
 const users = [randomUUID(), randomUUID(), randomUUID()];
 const applications: string[] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const roleId = randomUUID();
+const routeId = randomUUID();
 const tokens = [sessionToken(), sessionToken(), sessionToken()];
 
 function request(user: number | null, suffix = "", body?: object, origin = config.PUBLIC_ORIGIN) {
@@ -61,8 +58,8 @@ function adminRequest(user: number | null, body?: object, origin = config.PUBLIC
 
 function directAccess(user: number) {
   const params = new URLSearchParams({
-    app: `${prefix}-3`,
-    returnTo: "https://tools.example/",
+    route: routeId,
+    returnTo: `https://${prefix}.apps.hsulab.test/`,
     state: "s".repeat(32),
   });
   return api.request(`/api/v1/gateway/authorize?${params}`, {
@@ -180,6 +177,18 @@ try {
       enabled: true,
       roles: { create: { role: { connect: { key: "member" } } } },
       directoryRoles: { create: { roleId } },
+    },
+  });
+  await db.appRoute.create({
+    data: {
+      id: routeId,
+      hostnameLabel: prefix,
+      applicationId: applications[3]!,
+      upstreamScheme: "http",
+      upstreamHost: "10.70.0.46",
+      upstreamPort: 5000,
+      access: "SSO_ROLES",
+      sourceAllowlist: [],
     },
   });
   assert.equal((await adminRequest(null, { directoryRoles: ["admin"] })).status, 401);
@@ -322,6 +331,7 @@ try {
     "Directory: private preferences, independent visibility/access, validated maintenance notices, direct access and revocation passed.",
   );
 } finally {
+  await db.appRoute.deleteMany({ where: { id: routeId } });
   await db.auditEvent.deleteMany({ where: { actorId: { in: users } } });
   await db.application.deleteMany({ where: { id: { in: applications } } });
   await db.user.deleteMany({ where: { id: { in: users } } });

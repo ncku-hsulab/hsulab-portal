@@ -13,6 +13,17 @@ export const upstreamSchema = z
   .strict()
   .openapi("AppRouteUpstream");
 
+export const appRouteRuleSchema = z
+  .object({
+    /** Starts with "/", no trailing "/"; covers the path itself and everything below it. */
+    prefix: z.string().trim().min(2).max(200),
+    /** Empty means every method. */
+    methods: z.array(z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])).max(7),
+    mode: z.enum(["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"]),
+  })
+  .strict()
+  .openapi("AppRouteRule");
+
 export const appRouteInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
@@ -27,6 +38,10 @@ export const appRouteInputSchema = z
     /** Shown in the Portal app list, to the directory roles below. */
     listed: z.boolean(),
     directoryRoles: roleKeys,
+    /** Paths with their own access mode; the longest matching prefix wins. */
+    rules: z.array(appRouteRuleSchema).max(50).optional(),
+    /** Where access tokens are read: null for `Authorization: Bearer`. */
+    tokenHeader: z.string().trim().max(64).nullable().optional(),
   })
   .strict()
   .openapi("AppRouteInput");
@@ -52,6 +67,8 @@ export const appRouteSchema = z
     sourceAllowlist: z.array(z.string()),
     listed: z.boolean(),
     directoryRoles: z.array(z.string()),
+    rules: z.array(appRouteRuleSchema.extend({ id: z.uuid() })),
+    tokenHeader: z.string().nullable(),
     updatedAt: z.iso.datetime(),
   })
   .openapi("AppRoute");

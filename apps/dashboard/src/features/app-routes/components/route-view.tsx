@@ -1,11 +1,21 @@
-import { ArrowUpRight, Eye, Globe2, Rocket, Server, Shield, Tag, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  Eye,
+  Route as RouteIcon,
+  Server,
+  Shield,
+  Tag,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DrillList } from "@/components/drill-list";
-import { StatusBadge } from "@/components/status-badge";
+import { Breakable, Chip } from "@/components/resource-list";
+import { SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { viewPath, type RouteSection, type View } from "../lib/sub-path";
 import {
@@ -19,33 +29,10 @@ import {
   upstreamText,
 } from "./shared";
 
-function SwitchRow({
-  id,
-  title,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  title: string;
-  hint?: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <label htmlFor={id} className="flex min-h-16 cursor-pointer items-center gap-3 px-4 py-3">
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium">{title}</span>
-        {hint && <span className="block text-[13px] text-muted-foreground">{hint}</span>}
-      </span>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
-    </label>
-  );
-}
-
-/** One route: switches at hand, every setting one tap away on its own page. */
+/**
+ * One route. A card shows what it does (this address → that internal service) with its state;
+ * the switch to turn it on or off is at hand; every setting is one tap away.
+ */
 export function RouteView({
   data,
   route,
@@ -62,12 +49,14 @@ export function RouteView({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pending = data.changes.find((change) => change.routeId === route.id);
+  const Access = accessMeta[route.access].icon;
 
-  async function toggle(change: { enabled: boolean } | { listed: boolean }) {
+  async function toggle(enabled: boolean) {
     if (busy) return;
     setBusy(true);
     try {
-      await updateAppRoute(route.id, route.revision, change);
+      await updateAppRoute(route.id, route.revision, { enabled });
+      toast.success(enabled ? "已啟用，套用後生效" : "已停用，套用後生效");
       reload();
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法更新這條路由。"));
@@ -81,7 +70,7 @@ export function RouteView({
     setBusy(true);
     try {
       await deleteAppRoute(route.id);
-      toast.success(`已刪除 ${route.hostname}，發布後生效。`);
+      toast.success(`已刪除 ${route.hostname}，套用後生效`);
       replace({ name: "overview" });
       reload();
     } catch (failure) {
@@ -96,67 +85,78 @@ export function RouteView({
     viewPath({ name: "section", id: route.id, section: name });
   return (
     <>
-      <SubHeader
-        back="應用路由"
-        onBack={() => go({ name: "overview" })}
-        title={route.name}
-        description={
+      <SubHeader back="應用路由" onBack={() => go({ name: "overview" })} title={route.name} />
+
+      {/* What this route does, at a glance. */}
+      <section
+        aria-label="路由內容"
+        className="mb-5 overflow-hidden rounded-3xl bg-card ring-1 ring-border/70"
+      >
+        <div className="flex flex-wrap gap-1.5 px-5 pt-5">
+          {pending && <Chip label="未套用" tone="warn" />}
+          <Chip
+            label={route.enabled ? "啟用中" : "已停用"}
+            tone={route.enabled ? "good" : "neutral"}
+          />
+          <Chip
+            label={accessText(route, data.roles)}
+            tone={route.access === "PUBLIC" ? "bad" : "info"}
+          />
+          {route.sourceAllowlist.length > 0 && <Chip label="限來源 IP" />}
+        </div>
+        <div className="px-5 pt-4 pb-5">
+          <p className="text-[12px] text-muted-foreground">網址</p>
           <a
             href={`https://${route.hostname}/`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-mono break-all text-foreground underline-offset-4 hover:underline"
+            className="group mt-1 inline-flex items-start gap-1.5 font-mono text-[18px] font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
           >
-            {route.hostname}
-            <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
+            <span>
+              <Breakable text={route.hostname} />
+            </span>
+            <ArrowUpRight className="mt-1 size-4 shrink-0 opacity-60" aria-hidden />
           </a>
-        }
-      />
-      <div className="-mt-2 mb-5 flex flex-wrap gap-1.5">
-        <StatusBadge
-          label={route.enabled ? "啟用" : "停用"}
-          tone={route.enabled ? "good" : "neutral"}
-        />
-        <StatusBadge
-          label={accessMeta[route.access].label}
-          tone={route.access === "PUBLIC" ? "warn" : "neutral"}
-        />
-        {route.listed && <StatusBadge label="顯示在入口" />}
-      </div>
+          <div className="my-3 flex items-center gap-2 text-muted-foreground">
+            <ArrowDown className="size-4" aria-hidden />
+            <span className="flex items-center gap-1.5 text-[12px]">
+              <Access className="size-3.5" aria-hidden />
+              {route.access === "PUBLIC" ? "任何人都能開啟" : "經 HsuLab 登入後"}
+            </span>
+          </div>
+          <p className="text-[12px] text-muted-foreground">實驗室內部服務</p>
+          <p className="mt-1 font-mono text-[15px] [overflow-wrap:anywhere]">
+            <Breakable text={upstreamText(route)} />
+          </p>
+        </div>
+        {pending && (
+          <button
+            type="button"
+            onClick={() => go({ name: "publish" })}
+            className="flex w-full items-center gap-3 border-t border-warning/20 bg-warning-soft px-5 py-3 text-left text-sm text-warning"
+          >
+            <span className="min-w-0 flex-1">
+              還沒生效：
+              {pending.kind === "added"
+                ? "新路由"
+                : pending.fields.map((field) => fieldLabel[field] ?? field).join("、")}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
+              套用
+              <ArrowRight className="size-4" aria-hidden />
+            </span>
+          </button>
+        )}
+      </section>
 
-      {pending && (
-        <button
-          type="button"
-          onClick={() => go({ name: "publish" })}
-          className="mb-5 flex w-full items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-left text-sm text-warning"
-        >
-          <Rocket className="size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">
-            尚未發布：
-            {pending.kind === "added"
-              ? "新路由"
-              : pending.fields.map((field) => fieldLabel[field] ?? field).join("、")}
-          </span>
-          <span className="shrink-0 font-medium">去發布</span>
-        </button>
-      )}
-
-      <Group title="狀態" info="停用後 gateway 顯示「服務暫停中」，發布後生效。入口顯示立即生效。">
-        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+      <Group title="狀態" info="停用時，開啟網址會看到「服務暫停中」。套用後生效。">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
           <SwitchRow
             id="route-enabled"
             title="啟用"
             checked={route.enabled}
             disabled={busy}
-            onChange={(enabled) => void toggle({ enabled })}
-          />
-          <SwitchRow
-            id="route-listed"
-            title="顯示在入口"
-            hint={route.listed ? roleNames(route.directoryRoles, data.roles) : undefined}
-            checked={route.listed}
-            disabled={busy}
-            onChange={(listed) => void toggle({ listed })}
+            onChange={(enabled) => void toggle(enabled)}
           />
         </div>
       </Group>
@@ -164,20 +164,25 @@ export function RouteView({
       <Group title="設定">
         <DrillList
           label="路由設定"
-          onOpen={(href) =>
-            go({ name: "section", id: route.id, section: href.split("/").at(-1) as RouteSection })
-          }
+          onOpen={(href) => {
+            const last = href.split("/").at(-1);
+            go(
+              last === "rules"
+                ? { name: "rules", id: route.id }
+                : { name: "section", id: route.id, section: last as RouteSection },
+            );
+          }}
           items={[
             {
               href: section("general"),
               icon: Tag,
               title: "名稱與網址",
-              summary: `${route.name} · ${route.hostname}`,
+              summary: `${route.name} · ${route.hostnameLabel}`,
             },
             {
               href: section("target"),
               icon: Server,
-              title: "轉送到",
+              title: "內部服務",
               summary: upstreamText(route),
             },
             {
@@ -187,6 +192,15 @@ export function RouteView({
               summary: accessText(route, data.roles),
             },
             {
+              href: viewPath({ name: "rules", id: route.id }),
+              icon: RouteIcon,
+              title: "路徑規則與權杖",
+              summary: route.rules.length
+                ? `${route.rules.length} 條規則${route.rules.some((rule) => rule.mode === "SSO_OR_TOKEN" || rule.mode === "TOKEN") ? " · 可用存取權杖" : ""}`
+                : "全部路徑相同",
+              tone: route.rules.length ? "default" : "muted",
+            },
+            {
               href: section("allowlist"),
               icon: Shield,
               title: "來源 IP 限制",
@@ -194,9 +208,11 @@ export function RouteView({
             },
             {
               href: section("listing"),
-              icon: route.listed ? Eye : Globe2,
-              title: "入口顯示對象",
-              summary: route.listed ? roleNames(route.directoryRoles, data.roles) : "不顯示",
+              icon: Eye,
+              title: "顯示在入口",
+              summary: route.listed
+                ? `給 ${roleNames(route.directoryRoles, data.roles)}`
+                : "不顯示",
             },
           ]}
         />
@@ -219,7 +235,7 @@ export function RouteView({
         destructive
         busy={busy}
         title={`刪除 ${route.hostname}？`}
-        description="入口項目一併移除，發布後停止轉送。"
+        description="入口項目一併移除；套用後網址停止運作。"
         confirmLabel="刪除"
         onConfirm={() => void remove()}
       />

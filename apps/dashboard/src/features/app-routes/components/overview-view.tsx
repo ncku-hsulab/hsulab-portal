@@ -1,85 +1,77 @@
-import { ChevronRight, Network, Plus, Rocket, RouteOff, TriangleAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, Network, Plus, RouteOff, TriangleAlert } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { PageHeader, RefreshButton } from "@/components/page-layout";
-import { DrillList } from "@/components/drill-list";
 import { InfoTip } from "@/components/info-tip";
+import { PageHeader, RefreshButton } from "@/components/page-layout";
+import { ResourceList, type ResourceChip } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import type { AppRoutesOverview } from "../client";
 import { viewPath, type View } from "../lib/sub-path";
-import { accessMeta, Group } from "./shared";
+import { accessMeta, Group, upstreamText } from "./shared";
 
-/** One line about the gateway; opens the publish page with the details. */
-function GatewayLine({ data, go }: { data: AppRoutesOverview; go: (view: View) => void }) {
-  const pending = data.changes.length;
+/** What is wrong with the routing service, in plain words, or null when all is well. */
+export function serviceProblem(data: AppRoutesOverview): string | null {
   const online = data.gateways.filter((gateway) => gateway.online);
   const latest = data.published?.version ?? null;
-  const problem = !data.configured
-    ? "伺服器尚未設定 gateway，無法發布"
-    : data.gateways.length === 0
-      ? "gateway 尚未回報"
-      : online.length === 0
-        ? "gateway 離線"
-        : online.some((gateway) => gateway.lastError)
-          ? "gateway 回報錯誤"
-          : latest && online.some((gateway) => gateway.appliedVersion !== latest)
-            ? "gateway 尚未套用最新版本"
-            : null;
-  return (
-    <a
-      href={viewPath({ name: "publish" })}
-      onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-        event.preventDefault();
-        go({ name: "publish" });
-      }}
-      className={cn(
-        "group mb-6 flex min-h-16 items-center gap-3.5 rounded-2xl px-4 py-3 transition-colors",
-        pending
-          ? "bg-primary text-primary-foreground"
-          : "border border-border bg-card hover:bg-accent/60",
-      )}
-    >
-      <span
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-full",
-          pending
-            ? "bg-primary-foreground/15"
-            : problem
-              ? "bg-warning-soft text-warning"
-              : "bg-success-soft text-success",
-        )}
+  if (!data.configured) return "伺服器尚未完成路由服務設定，暫時無法套用";
+  if (data.gateways.length === 0) return "路由服務尚未連上";
+  if (online.length === 0) return "路由服務離線";
+  if (online.some((gateway) => gateway.lastError)) return "路由服務回報錯誤";
+  if (latest && online.some((gateway) => gateway.appliedVersion !== latest))
+    return "路由服務還在套用上一次的變更";
+  return null;
+}
+
+/** Whether saved changes are live yet: the one thing to act on, in plain words. */
+function ApplyStrip({ data, go }: { data: AppRoutesOverview; go: (view: View) => void }) {
+  const reduced = useReducedMotion();
+  const pending = data.changes.length;
+  const problem = serviceProblem(data);
+  const open = () => go({ name: "publish" });
+  if (pending)
+    return (
+      <motion.button
+        type="button"
+        onClick={open}
+        initial={reduced ? false : { opacity: 0, y: -6 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="group mb-6 flex w-full items-center gap-4 rounded-2xl bg-primary px-5 py-4 text-left text-primary-foreground"
       >
-        {pending ? (
-          <Rocket className="size-[18px]" aria-hidden />
-        ) : problem ? (
-          <TriangleAlert className="size-[18px]" aria-hidden />
-        ) : (
-          <Network className="size-[18px]" aria-hidden />
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium">
-          {pending
-            ? `${pending} 項變更待發布`
-            : latest
-              ? `gateway 已套用 v${latest}`
-              : "尚未發布任何設定"}
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-semibold">{pending} 項變更還沒生效</span>
+          <span className="mt-0.5 block truncate text-[13px] opacity-80">
+            {data.changes.map((change) => change.hostname.split(".")[0]).join("、")}
+          </span>
         </span>
-        <span
-          className={cn(
-            "block truncate text-[13px]",
-            pending ? "opacity-80" : "text-muted-foreground",
-          )}
-        >
-          {problem ?? (pending ? "點此檢查並發布" : `${online.length} 個 gateway 線上`)}
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary-foreground px-4 py-2 text-sm font-semibold text-primary">
+          套用
+          <ArrowRight
+            className="size-4 transition-transform group-hover:translate-x-0.5"
+            aria-hidden
+          />
         </span>
-      </span>
-      <ChevronRight
-        className="size-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5"
-        aria-hidden
-      />
-    </a>
+      </motion.button>
+    );
+  return (
+    <button
+      type="button"
+      onClick={open}
+      className="mb-6 flex w-full items-center gap-2.5 rounded-2xl px-1 py-1 text-left text-sm"
+    >
+      {problem ? (
+        <>
+          <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+          <span className="text-warning">{problem}</span>
+        </>
+      ) : (
+        <>
+          <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
+          <span className="text-muted-foreground">
+            {data.published ? "所有變更都已生效" : "還沒有套用過任何路由"}
+          </span>
+        </>
+      )}
+      <ArrowRight className="ml-auto size-4 text-muted-foreground" aria-hidden />
+    </button>
   );
 }
 
@@ -92,14 +84,9 @@ export function OverviewView({
   go: (view: View) => void;
   reload: () => void;
 }) {
-  const reduced = useReducedMotion();
   const suffix = data.suffix ?? "apps.hsulab.net";
   const pendingIds = new Set(data.changes.map((change) => change.routeId));
   const canCreate = Boolean(data.suffix) && data.networks.length > 0;
-  const open = (href: string) => {
-    const id = href.split("/").at(-1)!;
-    go(href.endsWith("/networks") ? { name: "networks" } : { name: "route", id });
-  };
 
   return (
     <>
@@ -108,7 +95,8 @@ export function OverviewView({
           <>
             應用路由
             <InfoTip label="應用路由" className="ml-1.5 -translate-y-0.5">
-              把 *.{suffix} 轉送到實驗室內部服務。改完要發布，gateway 才會套用。
+              讓 *.{suffix}{" "}
+              的網址連到實驗室內部的服務，並決定誰能開啟。改完先存起來，按「套用」後才會生效。
             </InfoTip>
           </>
         }
@@ -126,77 +114,70 @@ export function OverviewView({
           </>
         }
       />
-      <GatewayLine data={data} go={go} />
+      <ApplyStrip data={data} go={go} />
 
-      <Group title={`路由 · ${data.routes.length}`}>
-        {data.routes.length === 0 ? (
-          <motion.div
-            initial={reduced ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-10 text-center"
+      {data.routes.length === 0 ? (
+        <div className="mb-6 flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-10 text-center">
+          <span className="mb-3 grid size-12 place-items-center rounded-full bg-muted">
+            <RouteOff className="size-6" aria-hidden />
+          </span>
+          <p className="font-medium">還沒有路由</p>
+          <p className="mt-1 mb-5 text-sm text-muted-foreground">
+            {canCreate
+              ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter`
+              : "先設定可轉送的內部網段"}
+          </p>
+          <Button
+            className="rounded-full"
+            variant={canCreate ? "default" : "outline"}
+            onClick={() => go(canCreate ? { name: "new" } : { name: "networks" })}
           >
-            <span className="mb-3 grid size-12 place-items-center rounded-full bg-muted">
-              <RouteOff className="size-6" aria-hidden />
-            </span>
-            <p className="font-medium">還沒有路由</p>
-            <p className="mt-1 mb-5 max-w-xs text-sm text-muted-foreground">
-              {canCreate ? `例如 notebook.${suffix}` : "先核准目的網段"}
-            </p>
-            {canCreate ? (
-              <Button className="rounded-full" onClick={() => go({ name: "new" })}>
-                <Plus />
-                新增第一條路由
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                className="rounded-full"
-                onClick={() => go({ name: "networks" })}
-              >
-                <Network />
-                核准網段
-              </Button>
-            )}
-          </motion.div>
-        ) : (
-          <DrillList
+            {canCreate ? <Plus /> : <Network />}
+            {canCreate ? "新增第一條路由" : "設定網段"}
+          </Button>
+        </div>
+      ) : (
+        <Group title={`路由 · ${data.routes.length}`}>
+          <ResourceList
             label="路由"
-            onOpen={open}
-            items={data.routes.map((route) => ({
-              href: viewPath({ name: "route", id: route.id }),
-              icon: route.enabled ? accessMeta[route.access].icon : RouteOff,
-              title: route.name,
-              // State first, so phones still show it when the line is cut short.
-              summary: [
-                route.enabled ? accessMeta[route.access].label : "停用",
-                ...(pendingIds.has(route.id) ? ["待發布"] : []),
-                route.hostname,
-              ].join(" · "),
-              tone: route.enabled ? "default" : "muted",
-            }))}
+            onOpen={(href) => go({ name: "route", id: href.split("/").at(-1)! })}
+            items={data.routes.map((route) => {
+              const chips: ResourceChip[] = [];
+              if (pendingIds.has(route.id)) chips.push({ label: "未套用", tone: "warn" });
+              if (!route.enabled) chips.push({ label: "已停用" });
+              chips.push({
+                label: accessMeta[route.access].label,
+                tone: route.access === "PUBLIC" ? "bad" : "info",
+              });
+              if (route.sourceAllowlist.length) chips.push({ label: "限來源 IP" });
+              return {
+                href: viewPath({ name: "route", id: route.id }),
+                icon: route.enabled ? accessMeta[route.access].icon : RouteOff,
+                title: route.name,
+                address: route.hostname,
+                detail: `→ ${upstreamText(route)}`,
+                chips,
+                muted: !route.enabled,
+              };
+            })}
           />
-        )}
-      </Group>
+        </Group>
+      )}
 
-      <Group
-        title="設定"
-        info="路由只能轉送到核准網段內的 IP；本機、叢集內部與 metadata 位址永遠不允許。"
+      <button
+        type="button"
+        onClick={() => go({ name: "networks" })}
+        className="group flex w-full items-center gap-3 rounded-2xl px-1 py-2 text-left text-sm text-muted-foreground hover:text-foreground"
       >
-        <DrillList
-          label="設定"
-          onOpen={open}
-          items={[
-            {
-              href: viewPath({ name: "networks" }),
-              icon: Network,
-              title: "核准的目的網段",
-              summary: data.networks.length
-                ? data.networks.map((network) => network.cidr).join("、")
-                : "尚未核准",
-            },
-          ]}
-        />
-      </Group>
+        <Network className="size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">
+          可轉送的內部網段：
+          <span className="font-mono">
+            {data.networks.map((network) => network.cidr).join("、") || "尚未設定"}
+          </span>
+        </span>
+        <ArrowRight className="size-4 shrink-0" aria-hidden />
+      </button>
     </>
   );
 }

@@ -9,7 +9,7 @@ import {
 import { sessionCookieName } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import { visibleTo } from "./access.ts";
+import { directoryWhere } from "./access.ts";
 
 /** Entries visible to the signed-in person; SSO checks its own access rules. */
 export function registerDirectoryRoutes({ app, db, config, authenticate }: RouteContext): void {
@@ -23,7 +23,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const apps = await db.application.findMany({
-        where: visibleTo(auth.roles),
+        where: await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles),
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
         include: { preferences: { where: { userId: auth.user.id } } },
       });
@@ -83,7 +83,10 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const applicationId = c.req.valid("param").id;
       const visible = await db.application.findFirst({
-        where: { id: applicationId, ...visibleTo(auth.roles) },
+        where: {
+          id: applicationId,
+          ...(await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
+        },
         select: { id: true },
       });
       if (!visible) return c.json({ error: "not_found" }, 404);
@@ -114,7 +117,10 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const applicationId = c.req.valid("param").id;
       const visible = await db.application.findFirst({
-        where: { id: applicationId, ...visibleTo(auth.roles) },
+        where: {
+          id: applicationId,
+          ...(await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
+        },
         select: { id: true },
       });
       if (!visible) return c.json({ error: "not_found" }, 404);

@@ -61,6 +61,8 @@ Generated contracts are not edited by hand. Integration tests use isolated datab
 
 ## Identity and security
 
+Application-specific OIDC and SAML configuration, protected secret viewing, rotation and revocation are described in [Application SSO](docs/APPLICATION-SSO.md).
+
 - Email codes, Passkeys and linked GitHub/Discord identities provide passwordless sign-in. TOTP and recovery codes are additional authentication factors.
 - Account creation does not verify an email or activate an account. Bootstrap operates on an empty user database by default; adding another administrator requires explicit `--add-admin`.
 - Platform `admin` and `website:member/editor/admin` are separate grants. Application visibility, SSO access and application-internal permissions are separate decisions.

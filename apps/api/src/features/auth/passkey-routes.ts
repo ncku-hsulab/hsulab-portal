@@ -131,7 +131,8 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
           email: user.email,
           displayName: user.displayName,
           status: user.status,
-          roles: user.roles.map((row) => row.role.key),
+          roles: user.mfaRecoveryRequired ? [] : user.roles.map((row) => row.role.key),
+          recoveryRequired: user.mfaRecoveryRequired,
         },
         200,
       );

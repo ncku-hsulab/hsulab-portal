@@ -21,7 +21,7 @@ The BFF validates the current session and signs a 60-second ES256 request contai
 
 The Worker verifies that request and uses an independent storage token. The storage API revalidates the signature, live session, active account and object ACL. Arbitrary user IDs, Cloudflare IPs, matching emails and a global administrator role do not grant access to personal mailboxes.
 
-Personal addresses have explicit owner UUIDs; owners read and manage their mailbox. Shared mailboxes have explicit per-member read/manage grants; only managers may trash, restore or permanently delete shared messages. Shared deletion affects all members.
+Personal addresses have explicit owner UUIDs; owners read and manage their mailbox, and no role (including administrator) reaches them. Shared and quarantine mailboxes have explicit per-person read/manage grants and, since 2026-10-07 (approved by the user), role grants: everyone currently holding a granted role may read or manage it, and losing the role removes access on the next request. Each shared mailbox needs at least one manager (person or role). Only managers may trash, restore or permanently delete shared messages. Shared deletion affects all members.
 
 Unknown envelope recipients go to a designated administrator quarantine mailbox, excluded from the combined normal-mailbox view. The first personal/shared addresses and owners must be assigned explicitly.
 
@@ -63,6 +63,8 @@ bun run mailbox:configure shared 'Mailbox name' ADDRESS@hsulab.net MANAGER:manag
 ```
 
 The host command checks that accounts exist and are not disabled, updates explicit ACLs atomically and records an audit. It does not reassign an existing personal mailbox to another owner. The administrator API `POST /api/v1/mail/mailboxes` also validates central roles and member IDs.
+
+Administrators normally use Portal's 信箱管理 page (`/admin/mailboxes`, admin API `GET/POST /api/v1/admin/mailboxes`, `PATCH /api/v1/admin/mailboxes/{id}`): create personal or shared addresses, grant shared mailboxes to roles and people, rename, and disable. Edits carry the mailbox revision (stale edits return 409) and write an audit event. A disabled mailbox stops matching its address, so new mail lands in quarantine; stored mail is kept and hidden until it is enabled again. The quarantine mailbox cannot be disabled. These endpoints only edit Portal's mailbox records, so they do not go through the mail Worker.
 
 ## Acceptance
 

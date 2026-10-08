@@ -43,13 +43,19 @@ const envSchema = z.object({
   OIDC_COOKIE_KEYS: z.string().optional(),
   OIDC_JWKS_JSON: z.string().optional(),
   OIDC_CLIENTS_JSON: z.string().optional(),
+  NAS_OIDC_CLIENT_ID: z.string().min(1).default("hsulab-nas"),
+  /** Where members open DSM; shown in the app list and on their NAS account page. */
+  NAS_DSM_URL: z.url().default("https://nas.hsulab.net/"),
+  NAS_API_ORIGIN: z.url().optional(),
+  NAS_API_USERNAME: z.string().min(1).optional(),
+  NAS_API_PASSWORD: z.string().min(32).optional(),
+  NAS_API_CA_PEM: z.string().min(100).optional(),
+  NAS_API_SERVERNAME: z.string().min(1).default("synology"),
   SAML_ISSUER: z.string().url().optional(),
   SAML_PORT: z.coerce.number().int().min(1).max(65535).default(3003),
   SAML_PRIVATE_KEY_PEM: z.string().optional(),
   SAML_SIGNING_CERT_PEM: z.string().optional(),
   SAML_SP_JSON: z.string().optional(),
-  FORWARD_AUTH_SECRET: z.string().min(32).optional(),
-  GATEWAY_TOKEN_KEY: z.string().optional(),
   // Apps gateway: routes `<label>.<suffix>`; publishing is enabled when the suffix, the
   // Ed25519 signing key (base64 PKCS#8 DER) and the agent token are all set.
   APP_ROUTE_SUFFIX: z
@@ -63,7 +69,7 @@ const envSchema = z.object({
   // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
-  // Inventory credentials are independent of social sign-in. No provider write permissions.
+  // Provider-management credentials are independent of social sign-in.
   SYNC_GITHUB_ORG: z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/)
@@ -71,6 +77,14 @@ const envSchema = z.object({
   SYNC_GITHUB_APP_ID: z.string().regex(/^\d+$/).optional(),
   SYNC_GITHUB_INSTALLATION_ID: z.string().regex(/^\d+$/).optional(),
   SYNC_GITHUB_PRIVATE_KEY_PEM: z.string().min(1).optional(),
+  SYNC_GITHUB_MEMBERSHIP_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  SYNC_GITHUB_ADMIN_TEAM: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,99}$/)
+    .optional(),
   SYNC_CLOUDFLARE_ACCOUNT_ID: z
     .string()
     .regex(/^[a-f0-9]{32}$/)
@@ -102,6 +116,8 @@ const inventorySchema = envSchema.pick({
   SYNC_GITHUB_APP_ID: true,
   SYNC_GITHUB_INSTALLATION_ID: true,
   SYNC_GITHUB_PRIVATE_KEY_PEM: true,
+  SYNC_GITHUB_MEMBERSHIP_ENABLED: true,
+  SYNC_GITHUB_ADMIN_TEAM: true,
   SYNC_CLOUDFLARE_ACCOUNT_ID: true,
   SYNC_CLOUDFLARE_TOKEN: true,
   SYNC_INTERVAL_MINUTES: true,
@@ -123,6 +139,8 @@ function validateInventoryConfig(config: InventoryConfig): void {
   ];
   if (github.some(Boolean) && !github.every(Boolean))
     throw new Error("Configure all GitHub inventory App credentials");
+  if (config.SYNC_GITHUB_MEMBERSHIP_ENABLED && !github.every(Boolean))
+    throw new Error("GitHub membership synchronization requires App credentials");
   if (Boolean(config.SYNC_CLOUDFLARE_ACCOUNT_ID) !== Boolean(config.SYNC_CLOUDFLARE_TOKEN))
     throw new Error("Configure both Cloudflare inventory account and read-only token");
   if (config.SYNC_INTERVAL_MINUTES > 0 && config.SYNC_INTERVAL_MINUTES < 15)
@@ -132,6 +150,23 @@ function validateInventoryConfig(config: InventoryConfig): void {
 export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema.parse(source);
   validateInventoryConfig(config);
+  const nas = [
+    config.NAS_API_ORIGIN,
+    config.NAS_API_USERNAME,
+    config.NAS_API_PASSWORD,
+    config.NAS_API_CA_PEM,
+  ];
+  if (nas.some(Boolean) && !nas.every(Boolean)) throw new Error("Configure all NAS API settings");
+  if (config.NAS_API_ORIGIN) {
+    const url = new URL(config.NAS_API_ORIGIN);
+    if (
+      url.protocol !== "https:" ||
+      url.origin !== config.NAS_API_ORIGIN ||
+      url.username ||
+      url.password
+    )
+      throw new Error("NAS API requires an exact HTTPS origin");
+  }
   const mailbox = [
     config.MAILBOX_WORKER_ORIGIN,
     config.MAILBOX_SIGNING_JWK,

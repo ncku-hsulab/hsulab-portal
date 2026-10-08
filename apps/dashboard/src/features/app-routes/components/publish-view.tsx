@@ -31,11 +31,11 @@ export function PublishView({
     if (busy) return;
     setBusy(true);
     try {
-      const version = await publishGateway(latest);
-      toast.success(`已發布 v${version}`);
+      await publishGateway(latest);
+      toast.success(`已套用，路由服務會在數秒內生效`);
       reload();
     } catch (failure) {
-      toast.error(routeErrorMessage(failure, "暫時無法發布。"));
+      toast.error(routeErrorMessage(failure, "暫時無法套用。"));
       reload();
     } finally {
       setBusy(false);
@@ -48,14 +48,16 @@ export function PublishView({
       <SubHeader
         back="應用路由"
         onBack={back}
-        title="發布"
+        title="套用變更"
         description={
-          latest ? `目前 v${latest} · ${formatDate(data.published!.publishedAt)}` : "尚未發布"
+          latest ? `目前 v${latest} · ${formatDate(data.published!.publishedAt)}` : "尚未套用過"
         }
-        info="gateway 只接受簽章過的版本；任何檢查失敗都會保留目前版本繼續服務。"
+        info="路由服務只接受簽章過的設定；任何檢查失敗都會保留目前設定繼續運作。"
       />
 
-      <Group title={data.changes.length ? `待發布的變更 · ${data.changes.length}` : "待發布的變更"}>
+      <Group
+        title={data.changes.length ? `還沒生效的變更 · ${data.changes.length}` : "還沒生效的變更"}
+      >
         {data.changes.length === 0 ? (
           <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4 text-sm">
             <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden />
@@ -130,10 +132,13 @@ export function PublishView({
         )}
       </Group>
 
-      <Group title="gateway" info="部署 apps-gateway 後，這裡顯示它套用的版本與萬用憑證期限。">
+      <Group
+        title="路由服務"
+        info="負責實際轉送的服務（apps gateway）。這裡顯示它目前用的設定版本與萬用憑證期限。"
+      >
         {data.gateways.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
-            尚未回報
+            尚未連上
           </p>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
@@ -179,8 +184,8 @@ export function PublishView({
 
       {!data.configured && (
         <p className="mb-4 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
-          伺服器尚未設定 gateway，無法發布
-          <InfoTip label="gateway 設定" className="ml-1 text-warning">
+          伺服器尚未完成路由服務設定，無法套用
+          <InfoTip label="路由服務設定" className="ml-1 text-warning">
             需要 APP_ROUTE_SUFFIX、簽章金鑰與 agent token。
           </InfoTip>
         </p>
@@ -192,16 +197,16 @@ export function PublishView({
           onClick={() => setConfirm(true)}
         >
           {busy ? <Loader2 className="animate-spin" /> : <Rocket />}
-          {data.changes.length ? `發布 v${(latest ?? 0) + 1}` : "沒有需要發布的變更"}
+          {data.changes.length ? "套用變更" : "沒有需要套用的變更"}
         </Button>
       </div>
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
         busy={busy}
-        title={`發布 v${(latest ?? 0) + 1}？`}
+        title="套用這些變更？"
         description={`套用 ${data.changes.length} 項變更。`}
-        confirmLabel="發布"
+        confirmLabel="套用"
         onConfirm={() => void publish()}
       />
     </>

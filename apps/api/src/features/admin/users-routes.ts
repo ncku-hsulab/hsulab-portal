@@ -80,6 +80,41 @@ export function registerAdminUserRoutes({ app, db, config, authenticate }: Route
 
   app.openapi(
     createRoute({
+      method: "get",
+      path: "/api/v1/admin/users/{id}",
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: {
+        200: json(userSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      const user = await db.user.findUnique({
+        where: { id: c.req.valid("param").id },
+        include: { roles: { include: { role: true } } },
+      });
+      if (!user) return c.json({ error: "not_found" }, 404);
+      return c.json(
+        {
+          id: user.id,
+          username: user.username,
+          email: user.email,
+          displayName: user.displayName,
+          status: user.status,
+          roles: user.roles.map((row) => row.role.key),
+        },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "post",
       path: "/api/v1/admin/users",
       request: { body: json(createUserSchema) },

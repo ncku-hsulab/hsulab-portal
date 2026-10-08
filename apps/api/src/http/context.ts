@@ -4,7 +4,7 @@ import { setCookie } from "hono/cookie";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import type { Mailer } from "../lib/mail.ts";
-import { sessionCookieName, sessionDigest } from "../lib/security.ts";
+import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
 
 export type Authenticated = {
   user: NonNullable<Awaited<ReturnType<Db["user"]["findUnique"]>>>;
@@ -12,6 +12,7 @@ export type Authenticated = {
   sessionId: string;
   method: string;
   verifiedAt: Date;
+  recoveryRequired: boolean;
 };
 
 /** What every feature's routes receive from the app. */
@@ -22,7 +23,10 @@ export type RouteContext = {
   mailer: Mailer;
   /** The portal's own origin; state-changing requests must come from it. */
   origin: string;
-  authenticate: (token: string | undefined) => Promise<Authenticated | null>;
+  authenticate: (
+    token: string | undefined,
+    allowRecovery?: boolean,
+  ) => Promise<Authenticated | null>;
   clearSessionCookie: (c: Context) => void;
 };
 
@@ -34,25 +38,24 @@ export const json = <T extends z.ZodTypeAny>(schema: T, description = "OK") => (
 
 /** Session lookup and cookie clearing, bound to this deployment's database and origin. */
 export function sessionHelpers(db: Db, config: Config, origin: string) {
-  async function authenticate(token: string | undefined): Promise<Authenticated | null> {
+  async function authenticate(
+    token: string | undefined,
+    allowRecovery = false,
+  ): Promise<Authenticated | null> {
     if (!token) return null;
     const session = await db.session.findUnique({
       where: { tokenHash: sessionDigest(token) },
       include: { user: { include: { roles: { include: { role: true } } } } },
     });
-    if (
-      !session ||
-      session.revokedAt ||
-      session.expiresAt <= new Date() ||
-      session.user.status !== "ACTIVE"
-    )
-      return null;
+    if (!isActiveSession(session, allowRecovery)) return null;
+    const recoveryRequired = session.recoveryOnly || session.user.mfaRecoveryRequired;
     return {
       user: session.user,
-      roles: session.user.roles.map((row) => row.role.key),
+      roles: recoveryRequired ? [] : session.user.roles.map((row) => row.role.key),
       sessionId: session.id,
       method: session.authMethod,
       verifiedAt: session.verifiedAt,
+      recoveryRequired,
     };
   }
 

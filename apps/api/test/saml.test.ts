@@ -7,7 +7,6 @@ import { join } from "node:path";
 import test from "node:test";
 import * as saml from "samlify";
 import { readConfig } from "../src/lib/config.ts";
-import { createDb } from "../src/lib/db.ts";
 import { createSamlServer } from "../src/idp/saml.ts";
 import { sessionDigest } from "../src/lib/security.ts";
 import type { Db } from "../src/lib/db.ts";
@@ -62,7 +61,14 @@ test("SAML IdP exposes metadata only for a pinned, signed-request SP", async () 
         { slug: "test-sp", metadata: sp.getMetadata(), encrypted: false },
       ]),
     });
-    const server = createSamlServer(config, createDb(config.DATABASE_URL));
+    const db = {
+      application: {
+        async findUnique() {
+          return null;
+        },
+      },
+    } as unknown as Db;
+    const server = createSamlServer(config, db);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
       const address = server.address();
@@ -161,6 +167,9 @@ test("signed SP request can be parsed, issued once, and then rejected as replay"
     const userId = "00000000-0000-4000-8000-000000000001";
     const sessionToken = "test-session-token";
     const db = {
+      async $queryRaw() {
+        return [];
+      },
       async $transaction<T>(work: (tx: Db) => Promise<T>) {
         return work(db);
       },

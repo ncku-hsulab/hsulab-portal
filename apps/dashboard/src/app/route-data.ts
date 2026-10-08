@@ -15,6 +15,8 @@ import { queryClient } from "@/lib/query-client";
 import { getMailboxes, getMessages } from "@/features/mailbox/client";
 import { loadInfrastructure, loadServiceStatus } from "@/features/operations/client";
 import { loadAppRoutes } from "@/features/app-routes/client";
+import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
+import { getMyNas, getNasOverview } from "@/features/nas/client";
 import type { RoutePath } from "./routes";
 
 function prepare<T>(key: QueryKey, load: (signal: AbortSignal) => Promise<T>) {
@@ -35,6 +37,12 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
   if (route.startsWith("/admin/") && !canManage) return;
   const reads: Promise<void>[] = [];
   switch (route) {
+    case "/account/nas":
+      reads.push(prepare(["nas", "me"], getMyNas));
+      break;
+    case "/admin/nas":
+      reads.push(prepare(["nas", "admin"], getNasOverview));
+      break;
     case "/apps":
       reads.push(prepare(["apps"], getApps));
       break;
@@ -84,6 +92,9 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       break;
     case "/admin/routes":
       reads.push(prepare(["admin", "app-routes"], loadAppRoutes));
+      break;
+    case "/admin/mailboxes":
+      reads.push(prepare(["admin", "mailboxes"], loadMailboxAdmin));
       break;
     case "/admin/sync":
       reads.push(prepare(["admin", "sync"], getSyncOverview));

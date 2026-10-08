@@ -19,6 +19,14 @@ export const snapshotSchema = z
         status: z.string(),
       }),
     ),
+    membership: z
+      .object({
+        invited: z.number().int(),
+        addedTeams: z.number().int(),
+        removed: z.number().int(),
+        reviews: z.number().int(),
+      })
+      .optional(),
   })
   .openapi("InventorySnapshot");
 export const jobSchema = z
@@ -40,6 +48,7 @@ export const overviewSchema = z
         provider: providerSchema,
         target: z.string().nullable(),
         configured: z.boolean(),
+        mode: z.enum(["inventory", "membership"]),
         observedAt: z.iso.datetime().nullable(),
         nextAttemptAt: z.iso.datetime().nullable(),
         snapshot: snapshotSchema.nullable(),

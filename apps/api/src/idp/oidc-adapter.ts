@@ -2,6 +2,9 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { Adapter, AdapterPayload } from "oidc-provider";
 import { errors } from "oidc-provider";
 import type { Db } from "../lib/db.ts";
+import { isActiveSession } from "../lib/security.ts";
+import type { Config } from "../lib/config.ts";
+import { loadOidcClient, oidcClientVersions } from "../features/application-sso/settings.ts";
 
 function seal(key: Buffer, aad: string, value: AdapterPayload): Buffer {
   const iv = randomBytes(12);
@@ -21,7 +24,7 @@ function open(key: Buffer, aad: string, value: Uint8Array): AdapterPayload {
   return JSON.parse(plaintext.toString("utf8")) as AdapterPayload;
 }
 
-export function oidcAdapter(db: Db, key: Buffer): (kind: string) => Adapter {
+export function oidcAdapter(db: Db, key: Buffer, config?: Config): (kind: string) => Adapter {
   if (key.length !== 32) throw new Error("OIDC storage key must be 32 bytes");
   return (kind) => {
     async function get(where: {
@@ -29,16 +32,45 @@ export function oidcAdapter(db: Db, key: Buffer): (kind: string) => Adapter {
       uid?: string;
       userCode?: string;
     }): Promise<AdapterPayload | undefined> {
+      if (kind === "Client" && config && where.id)
+        return (await loadOidcClient(db, config, where.id)) as AdapterPayload | undefined;
       const row = await db.oidcArtifact.findFirst({
         where: { kind, ...where, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
       });
       if (!row) return undefined;
       const payload = open(key, `${kind}:${row.id}`, row.ciphertext);
+      if (config && typeof payload.clientId === "string") {
+        const app = await db.application.findUnique({
+          where: { oidcClientId: payload.clientId },
+          include: { sso: true },
+        });
+        if (
+          !app?.enabled ||
+          app.sso?.revokedAt ||
+          (app.sso && payload.hsulabSsoVersion !== app.sso.version)
+        )
+          return undefined;
+        delete payload.hsulabSsoVersion;
+      }
       if (row.consumedAt) payload.consumed = Math.floor(row.consumedAt.getTime() / 1000);
       return payload;
     }
     return {
       async upsert(id, payload, expiresIn) {
+        if (config && typeof payload.clientId === "string") {
+          const app = await db.application.findUnique({
+            where: { oidcClientId: payload.clientId },
+            include: { sso: true },
+          });
+          const observed = oidcClientVersions.getStore()?.get(payload.clientId);
+          if (
+            !app?.enabled ||
+            app.sso?.revokedAt ||
+            (observed !== undefined && observed !== (app.sso?.version ?? 0))
+          )
+            throw new errors.InvalidGrant("client credentials changed during the request");
+          payload = { ...payload, hsulabSsoVersion: app?.sso?.version ?? 0 };
+        }
         const data = {
           ciphertext: Uint8Array.from(seal(key, `${kind}:${id}`, payload)),
           uid: payload.uid ?? null,
@@ -90,13 +122,13 @@ export async function centralSessionActive(
   if (!sessionId) return false;
   const session = await db.session.findUnique({
     where: { id: sessionId },
-    select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { status: true } } },
+    select: {
+      userId: true,
+      revokedAt: true,
+      expiresAt: true,
+      recoveryOnly: true,
+      user: { select: { status: true, mfaRecoveryRequired: true } },
+    },
   });
-  return Boolean(
-    session &&
-    session.userId === subject &&
-    !session.revokedAt &&
-    session.expiresAt > new Date() &&
-    session.user.status === "ACTIVE",
-  );
+  return isActiveSession(session) && session.userId === subject;
 }

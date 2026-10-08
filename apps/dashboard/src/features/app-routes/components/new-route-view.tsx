@@ -32,9 +32,9 @@ const stepOf: Record<string, number> = {
 
 const steps = [
   { title: "名稱與網址", info: null, Fields: GeneralFields },
-  { title: "轉送到", info: "實驗室裡實際提供服務的位址。", Fields: TargetFields },
+  { title: "內部服務", info: "實驗室裡實際提供服務的位址。", Fields: TargetFields },
   { title: "誰可以開啟", info: "之後隨時能改。", Fields: AccessFields },
-  { title: "確認", info: "建立後要發布，gateway 才開始轉送。", Fields: null },
+  { title: "確認", info: "建立後先存起來，按「套用」後網址才開始運作。", Fields: null },
 ] as const;
 
 function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
@@ -42,7 +42,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   const rows: [string, string][] = [
     ["名稱", input.name],
     ["網址", `${input.hostnameLabel}.${data.suffix ?? "apps.hsulab.net"}`],
-    ["轉送到", upstreamText(input)],
+    ["內部服務", upstreamText(input)],
     ["誰可以開啟", accessText(input, data.roles)],
   ];
   return (
@@ -104,7 +104,7 @@ export function NewRouteView({
     setError("");
     try {
       const route = await createAppRoute(toInput(draft));
-      toast.success("已建立，發布後生效。");
+      toast.success("已建立，套用後生效");
       reload();
       replace({ name: "route", id: route.id });
     } catch (failure) {
@@ -189,7 +189,7 @@ export function NewRouteView({
         destructive
         busy={busy}
         title="建立公開路由？"
-        description="發布後任何人都能直接開啟，不需登入。"
+        description="套用後任何人都能直接開啟，不需登入。"
         confirmLabel="建立公開路由"
         onConfirm={() => {
           setConfirmPublic(false);

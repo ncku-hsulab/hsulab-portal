@@ -22,13 +22,9 @@ import {
   mailVersionSchema,
 } from "./contracts.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
+import { mailboxWhere, manageableWhere } from "./access.ts";
 import type { Context } from "hono";
 
-const mailboxWhere = (actorId: string): Prisma.MailboxWhereInput => ({
-  enabled: true,
-  access: { some: { userId: actorId } },
-  OR: [{ kind: { not: "personal" } }, { ownerId: actorId }],
-});
 const messageWhere = (actorId: string): Prisma.MailMessageWhereInput => ({
   ready: true,
   purgedAt: null,
@@ -244,8 +240,9 @@ export function registerMailRoutes(context: RouteContext) {
         id: actor.sessionId,
         userId: actor.id,
         revokedAt: null,
+        recoveryOnly: false,
         expiresAt: { gt: new Date() },
-        user: { status: "ACTIVE" },
+        user: { status: "ACTIVE", mfaRecoveryRequired: false },
       },
       include: { user: { include: { roles: { include: { role: true } } } } },
     });
@@ -320,18 +317,18 @@ export function registerMailRoutes(context: RouteContext) {
         return c.json({ ok: true }, 201);
       }
       if (c.req.method !== "GET") return fail("not_found", 404);
-      const boxes = await db.mailbox.findMany({
-        where: mailboxWhere(userId),
-        include: { access: { where: { userId } } },
-        orderBy: { label: "asc" },
-      });
+      const [boxes, manageable] = await Promise.all([
+        db.mailbox.findMany({ where: mailboxWhere(userId), orderBy: { label: "asc" } }),
+        db.mailbox.findMany({ where: manageableWhere(userId), select: { id: true } }),
+      ]);
+      const manages = new Set(manageable.map((box) => box.id));
       const output = await Promise.all(
         boxes.map(async (box) => ({
           id: box.id,
           label: box.label,
           address: box.address ?? "",
           kind: box.kind,
-          canManage: box.access[0]?.canManage ?? false,
+          canManage: manages.has(box.id),
           unread: await db.mailMessage.count({
             where: {
               ...messageWhere(userId),
@@ -403,10 +400,7 @@ export function registerMailRoutes(context: RouteContext) {
     const action = match[2];
     const row = await db.mailMessage.findFirst({
       where: { ...messageWhere(userId), id },
-      include: {
-        states: { where: { userId } },
-        mailbox: { include: { access: { where: { userId } } } },
-      },
+      include: { states: { where: { userId } } },
     });
     if (!row) return fail("not_found", 404);
     if (c.req.method === "GET") {
@@ -449,7 +443,8 @@ export function registerMailRoutes(context: RouteContext) {
       });
       if (!changed.count) return fail("mail_version_conflict", 409);
     } else {
-      if (!row.mailbox.access[0]?.canManage) return fail("forbidden", 403);
+      if (!(await db.mailbox.count({ where: { id: row.mailboxId, ...manageableWhere(userId) } })))
+        return fail("forbidden", 403);
       const parsed = mailVersionSchema.safeParse(JSON.parse(new TextDecoder().decode(body)));
       if (!parsed.success) return fail("invalid_version", 400);
       if (!action && c.req.method === "DELETE") {
@@ -473,7 +468,7 @@ export function registerMailRoutes(context: RouteContext) {
             ...messageWhere(userId),
             id,
             version: parsed.data.version,
-            mailbox: { ...mailboxWhere(userId), access: { some: { userId, canManage: true } } },
+            mailbox: manageableWhere(userId),
           },
           data: {
             trashedAt: trash ? now : null,

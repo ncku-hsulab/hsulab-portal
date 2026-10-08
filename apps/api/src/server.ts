@@ -19,8 +19,12 @@ if (config.OIDC_ISSUER) {
     process.stdout.write(`OIDC provider listening on ${config.HOST}:${config.OIDC_PORT}\n`);
   });
 }
-if (config.SAML_ISSUER) {
-  createSamlServer(config, db).listen(config.SAML_PORT, config.HOST, () => {
-    process.stdout.write(`SAML IdP listening on ${config.HOST}:${config.SAML_PORT}\n`);
-  });
+if (config.SAML_ISSUER || config.OIDC_ISSUER) {
+  createSamlServer({ ...config, SAML_ISSUER: config.SAML_ISSUER ?? config.OIDC_ISSUER }, db).listen(
+    config.SAML_PORT,
+    config.HOST,
+    () => {
+      process.stdout.write(`SAML IdP listening on ${config.HOST}:${config.SAML_PORT}\n`);
+    },
+  );
 }

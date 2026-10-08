@@ -1,11 +1,10 @@
 import { Lock, LockOpen } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { InfoTip } from "@/components/info-tip";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { AppRouteInput, UpstreamNetwork } from "../client";
 import type { RouteSection } from "../lib/sub-path";
+import { Field, settingsInput } from "@/components/settings-page";
 import { accessOptions, ChoiceList, RoleChips, type Role } from "./shared";
 
 /** The form state: the API input, with the allowlist as typed (one entry per line). */
@@ -30,32 +29,7 @@ type Props = {
   networks: UpstreamNetwork[];
 };
 
-function Field({
-  id,
-  label,
-  info,
-  children,
-}: {
-  id?: string;
-  label: string;
-  /** The explanation, behind an ⓘ next to the label. */
-  info?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <div className="flex min-h-6 items-center gap-0.5">
-        <Label htmlFor={id} className="text-[13px] text-muted-foreground">
-          {label}
-        </Label>
-        {info && <InfoTip label={label}>{info}</InfoTip>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-const inputClass = "h-12 rounded-xl bg-card text-[15px]";
+const inputClass = settingsInput;
 
 export function GeneralFields({ draft, set, suffix }: Props) {
   return (
@@ -74,7 +48,7 @@ export function GeneralFields({ draft, set, suffix }: Props) {
       <Field
         id="route-host"
         label="網址"
-        info={`小寫英數與連字號，只能一層；萬用憑證涵蓋 *.${suffix}。改網址後，舊網址在下次發布時停止服務。`}
+        info={`小寫英數與連字號，只能一層；萬用憑證涵蓋 *.${suffix}。改網址後，舊網址在下次套用時停止運作。`}
       >
         <div className="flex h-12 items-center rounded-xl border border-input bg-card pr-3 focus-within:ring-2 focus-within:ring-ring/40">
           <span className="pl-3 font-mono text-sm text-muted-foreground">https://</span>
@@ -127,8 +101,8 @@ export function TargetFields({ draft, set, networks }: Props) {
         <Field
           id="route-ip"
           label="IP 位址"
-          info={`只接受 IP，避免 DNS 被改指向別處。須在核准網段內：${
-            networks.map((network) => network.cidr).join("、") || "尚未核准"
+          info={`只接受 IP，避免 DNS 被改指向別處。須在可轉送的內部網段內：${
+            networks.map((network) => network.cidr).join("、") || "尚未設定"
           }。`}
         >
           <Input
@@ -262,30 +236,30 @@ export const sectionMeta: Record<
 > = {
   general: {
     title: "名稱與網址",
-    info: "改網址後，舊網址在下次發布時停止服務。",
+    info: "改網址後，舊網址在下次套用時停止運作。",
     Fields: GeneralFields,
     keys: ["name", "hostnameLabel"],
   },
   target: {
-    title: "轉送到",
-    info: "gateway 把請求轉給實驗室內的這個服務；發布後生效。",
+    title: "內部服務",
+    info: "網址的請求會轉給實驗室內的這個服務；套用後生效。",
     Fields: TargetFields,
     keys: ["upstream"],
   },
   access: {
     title: "誰可以開啟",
-    info: "登入經 HsuLab SSO。角色改動立即生效，模式改動在發布後生效。",
+    info: "登入經 HsuLab SSO。角色改動立即生效，模式改動在套用後生效。",
     Fields: AccessFields,
     keys: ["access", "accessRoles"],
   },
   allowlist: {
     title: "來源 IP 限制",
-    info: "只允許特定網路連入，例如只限校內；發布後生效。",
+    info: "只允許特定網路連入，例如只限校內；套用後生效。",
     Fields: AllowlistFields,
     keys: ["sourceAllowlist"],
   },
   listing: {
-    title: "入口顯示對象",
+    title: "顯示在入口",
     info: "決定是否出現在 Portal 應用列表、給誰看見；立即生效。",
     Fields: ListingFields,
     keys: ["listed", "directoryRoles"],

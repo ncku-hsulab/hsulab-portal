@@ -5,6 +5,7 @@ import {
   codeDigest,
   equalHex,
   hasAdminRole,
+  isActiveSession,
   isSafeReturnPath,
   normalizedIdentity,
   randomCode,
@@ -28,6 +29,30 @@ test("sessions use unique opaque tokens and store only digests", () => {
   assert.notEqual(first, second);
   assert.notEqual(first, sessionDigest(first));
   assert.equal(sessionDigest(first).length, 64);
+});
+
+test("recovery access is explicit and cannot bypass expiry, revocation or disabled accounts", () => {
+  const session = {
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    recoveryOnly: false,
+    user: { status: "ACTIVE", mfaRecoveryRequired: false },
+  };
+  assert.equal(isActiveSession(session), true);
+  for (const restricted of [
+    { ...session, recoveryOnly: true },
+    { ...session, user: { ...session.user, mfaRecoveryRequired: true } },
+  ]) {
+    assert.equal(isActiveSession(restricted), false);
+    assert.equal(isActiveSession(restricted, true), true);
+  }
+  for (const invalid of [
+    null,
+    { ...session, revokedAt: new Date() },
+    { ...session, expiresAt: new Date(0) },
+    { ...session, user: { ...session.user, status: "DISABLED" } },
+  ])
+    assert.equal(isActiveSession(invalid, true), false);
 });
 
 test("admin authorization depends on an active session's role, not its login method", () => {

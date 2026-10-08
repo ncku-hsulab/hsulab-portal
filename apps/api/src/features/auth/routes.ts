@@ -106,7 +106,10 @@ export function registerAuthRoutes({
           email: updated.user.email,
           displayName: updated.user.displayName,
           status: updated.user.status,
-          roles: updated.user.roles.map((row) => row.role.key),
+          roles: updated.user.mfaRecoveryRequired
+            ? []
+            : updated.user.roles.map((row) => row.role.key),
+          recoveryRequired: updated.user.mfaRecoveryRequired,
         },
         200,
       );

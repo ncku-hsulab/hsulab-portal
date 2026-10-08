@@ -8,6 +8,9 @@ import { registerAppRouteRoutes } from "./features/app-routes/routes.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
+import { registerSsoRoutes } from "./features/application-sso/routes.ts";
+import { registerNasRoutes } from "./features/nas/routes.ts";
+import { registerAccessTokenRoutes } from "./features/access-tokens/routes.ts";
 import { registerAdminStatusRoutes } from "./features/admin/status-routes.ts";
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
 import { registerAdminSecurityRoutes } from "./features/admin/security-routes.ts";
@@ -28,6 +31,7 @@ import { registerClientDiagnostics } from "./features/client-diagnostics/routes.
 import { registerInventoryRoutes } from "./features/inventory/routes.ts";
 import { registerGateway } from "./features/gateway/gateway.ts";
 import { registerRoutePlanner } from "./features/route-planner/routes.ts";
+import { registerMailboxAdminRoutes } from "./features/mailbox/admin-routes.ts";
 import { registerMailRoutes } from "./features/mailbox/routes.ts";
 import { maxMailBytes } from "./features/mailbox/storage.ts";
 import { okSchema } from "./http/contracts.ts";
@@ -83,10 +87,9 @@ export function createApp({
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       const requestOrigin = c.req.header("origin");
       if (
-        c.req.path !== "/api/v1/forward-auth" &&
         !c.req.path.startsWith("/api/v1/internal/mail/") &&
-        // Bearer-token only and never reads cookies, so a browser cannot be made to call it.
-        c.req.path !== "/api/v1/gateway-agent/report" &&
+        // Bearer-token only and never reads cookies, so a browser cannot be made to call them.
+        !c.req.path.startsWith("/api/v1/gateway-agent/") &&
         requestOrigin !== origin
       )
         return c.json({ error: "invalid_origin" }, 403);
@@ -130,14 +133,18 @@ export function createApp({
   registerAdminStatusRoutes(context);
   registerInventoryRoutes(context);
   registerAdminAppRoutes(context);
+  registerSsoRoutes(context);
+  registerNasRoutes(context);
+  registerAccessTokenRoutes(context);
   registerIconRoutes(context, iconStorage);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);
+  registerMailboxAdminRoutes(context);
   registerMailRoutes(context);
-  app.doc("/api/openapi.json", {
+  app.doc31("/api/openapi.json", {
     openapi: "3.1.0",
     info: { title: "HsuLab Portal API", version: "1.0.0" },
   });
-  if (config.FORWARD_AUTH_SECRET && config.GATEWAY_TOKEN_KEY) registerGateway(app, config, db);
+  registerGateway(app, config, db);
   app.onError(
     () =>
       new Response(JSON.stringify({ error: "internal_error" }), {

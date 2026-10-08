@@ -1,12 +1,12 @@
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
 import type { AuthMethod, Prisma } from "../../generated/prisma/client.ts";
-import type { Db } from "../../lib/db.ts";
 import {
   sessionCookieName,
   sessionDigest,
   sessionToken,
   SESSION_SECONDS,
+  RECOVERY_SESSION_SECONDS,
 } from "../../lib/security.ts";
 
 export const MFA_SECONDS = 300;
@@ -16,22 +16,28 @@ export const mfaCookieName = (origin: string) =>
 
 export type ClientMeta = { userAgent: string | null; ipAddress: string | null };
 export type SignIn = { kind: "session"; token: string } | { kind: "mfa"; token: string };
-type Client = Db | Prisma.TransactionClient;
+type Client = Prisma.TransactionClient;
 
-/** A full session for this account, with the device it was created on. */
+/** Recovery sessions stay restricted after re-enrollment; sign in again for full access. */
 export async function createSession(
   tx: Client,
   input: { userId: string; method: AuthMethod; meta: ClientMeta },
 ): Promise<string> {
   const token = sessionToken();
+  // Login and reset serialize on the same user; a stale read cannot create full access after reset.
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
+  const user = await tx.user.findUniqueOrThrow({ where: { id: input.userId } });
   await tx.session.create({
     data: {
       userId: input.userId,
       tokenHash: sessionDigest(token),
       authMethod: input.method,
+      recoveryOnly: user.mfaRecoveryRequired,
       userAgent: input.meta.userAgent,
       ipAddress: input.meta.ipAddress,
-      expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
+      expiresAt: new Date(
+        Date.now() + (user.mfaRecoveryRequired ? RECOVERY_SESSION_SECONDS : SESSION_SECONDS) * 1000,
+      ),
     },
   });
   return token;
@@ -46,6 +52,8 @@ export async function prepareSignIn(
   tx: Client,
   input: { userId: string; method: AuthMethod; meta: ClientMeta; returnTo?: string | null },
 ): Promise<SignIn> {
+  // Decide whether MFA is required under the same lock as reset/re-enrollment.
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
   if (input.method !== "PASSKEY") {
     const totp = await tx.totpCredential.findUnique({ where: { userId: input.userId } });
     if (totp?.confirmedAt) {

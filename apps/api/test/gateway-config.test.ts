@@ -64,6 +64,15 @@ const config: GatewayConfig = {
       upstream: { scheme: "http", host: "10.70.50.20", port: 8888, insecure: false },
       access: "SSO_ROLES",
       sourceAllowlist: ["140.116.0.0/16"],
+      rules: [
+        {
+          id: "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1b01",
+          prefix: "/api",
+          methods: [],
+          mode: "SSO_OR_TOKEN",
+        },
+      ],
+      tokenHeader: null,
     },
     {
       id: "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a02",
@@ -72,6 +81,8 @@ const config: GatewayConfig = {
       upstream: { scheme: "https", host: "10.70.50.21", port: 443, insecure: true },
       access: "PUBLIC",
       sourceAllowlist: [],
+      rules: [],
+      tokenHeader: null,
     },
   ],
 };
@@ -110,29 +121,30 @@ test("signatures cover the canonical body; any change or other key fails", () =>
   assert.equal(verifyConfig(body, "not-a-signature", pub), false);
 });
 
-test("Traefik rendering: SSO strips the secret, disabled routes hit maintenance, one wildcard cert", () => {
+test("Traefik rendering: local access check per rule, disabled routes hit maintenance, one wildcard cert", () => {
   const rendered = renderTraefik(config, {
-    portalApiUrl: "http://portal-api:3001",
-    proxySecret: "s".repeat(32),
+    authUrl: "http://127.0.0.1:8082",
     maintenanceUrl: "http://127.0.0.1:8081",
     certResolver: "letsencrypt",
   });
   const routers = rendered.http.routers as Record<string, Record<string, unknown>>;
-  const sso = routers["app-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01"]!;
-  assert.deepEqual(sso.middlewares, [
-    "app-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01-allow",
-    "sso-secret",
-    "sso",
-    "sso-strip",
-  ]);
+  const middlewares = rendered.http.middlewares as Record<string, Record<string, unknown>>;
+  const id = "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01";
+  const sso = routers[`app-${id}`]!;
+  assert.deepEqual(sso.middlewares, [`app-${id}-allow`, `app-${id}-check-default`]);
+  const check = middlewares[`app-${id}-check-default`]!.forwardAuth as Record<string, unknown>;
+  assert.equal(check.address, `http://127.0.0.1:8082/check?route=${id}&rule=default`);
+  const rule = routers[`app-${id}-rule-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1b01`]!;
+  assert.equal(
+    rule.rule,
+    "Host(`notebook.apps.hsulab.net`) && (Path(`/api`) || PathPrefix(`/api/`))",
+  );
+  assert.ok((rule.priority as number) > (sso.priority as number));
   assert.deepEqual(sso.tls, {
     certResolver: "letsencrypt",
     domains: [{ main: "*.apps.hsulab.net" }],
   });
-  assert.equal(
-    routers["app-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01-callback"]!.rule,
-    "Host(`notebook.apps.hsulab.net`) && Path(`/_hsulab/auth/callback`)",
-  );
+  assert.equal(routers[`app-${id}-callback`]!.service, "gateway-auth");
   assert.equal(routers["app-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a02"]!.service, "maintenance");
   const services = rendered.http.services as Record<string, unknown>;
   assert.equal(
@@ -140,5 +152,4 @@ test("Traefik rendering: SSO strips the secret, disabled routes hit maintenance,
     undefined,
     "no upstream for disabled",
   );
-  assert.ok(!canonicalJson(config).includes("s".repeat(32)), "the secret is never signed");
 });

@@ -1,36 +1,44 @@
-# Provider inventory
+# Provider synchronization
 
-The approved scope is a GitHub organization roster for administrator review and a Cloudflare zone/Tunnel/Worker resource list. Inventory is separate from Portal identities, roles and provider sign-in. It cannot invite members, activate accounts, bind identities or publish infrastructure changes.
+Portal is the source of GitHub organization and administrator Team membership. Existing owner-verified GitHub bindings supply stable user IDs. Cloudflare remains a read-only zone/Tunnel/Worker inventory. The approved schedule is 15 minutes; provider sign-in secrets remain separate.
 
 ## Data flow
 
 1. An administrator requests refresh or the configured schedule becomes due.
 2. PostgreSQL serializes requests per provider and retains one active job per source.
-3. A separate Node worker claims a two-minute lease and reads provider APIs within a 90-second deadline.
+3. A separate Node worker claims a two-minute lease and reconciles/reads provider APIs within a 90-second deadline.
 4. Only a complete, validated observation replaces the saved snapshot. An expired lease cannot overwrite a newer result.
 5. The dashboard reads PostgreSQL observations through authenticated admin APIs. It polls the local job overview while a job is active and the page is visible; it never calls provider APIs.
 
-The worker processes one job at a time. Each provider collection is capped at 100 requests, 2 MiB per response and 5,000 projected rows. GitHub pages contain at most 100 items; member and Team reads must all succeed. Cloudflare zones and tunnels follow pagination, while the Workers scripts endpoint returns an unpaginated array. Failure retains the last complete snapshot. Temporary failures retry up to three attempts, including lease recovery. Rate-limit cooldown follows Retry-After or the provider reset time, bounded to 24 hours.
+The worker processes one job at a time. Each reconciliation/collection is capped at 100 requests, 2 MiB per response and 5,000 projected rows. GitHub pages contain at most 100 items; member and Team reads must all succeed. Cloudflare zones and tunnels follow pagination, while the Workers scripts endpoint returns an unpaginated array. Failure retains the last complete snapshot. Temporary failures retry up to three attempts, including lease recovery. Rate-limit cooldown follows Retry-After or the provider reset time, bounded to 24 hours.
 
 ## Credentials and schedule
 
-Dedicated credential setup and the proposed 15-minute cadence require operator confirmation. No provider credential is shipped. Without credentials, the source displays its configuration state and refresh is rejected. `SYNC_INTERVAL_MINUTES=0` is manual-only; automatic refresh accepts intervals from 15 to 1,440 minutes.
+Dedicated credentials and the 15-minute production cadence were approved on 2026-10-08. No provider credential is shipped. Without credentials, the source displays its configuration state and refresh is rejected. `SYNC_INTERVAL_MINUTES=0` is manual-only; automatic refresh accepts intervals from 15 to 1,440 minutes.
 
 | Variable | Purpose |
 | --- | --- |
-| `SYNC_GITHUB_ORG` | Approved source organization; defaults to `ncku-hsulab` |
-| `SYNC_GITHUB_APP_ID` | Dedicated read-only GitHub App ID |
+| `SYNC_GITHUB_ORG` | Approved target organization; defaults to `ncku-hsulab` |
+| `SYNC_GITHUB_APP_ID` | Dedicated organization GitHub App ID |
 | `SYNC_GITHUB_INSTALLATION_ID` | Installation on that organization |
 | `SYNC_GITHUB_PRIVATE_KEY_PEM` | Private App signing key; literal or escaped PEM newlines |
+| `SYNC_GITHUB_MEMBERSHIP_ENABLED` | Set `true` for Portal-to-GitHub reconciliation; default `false` |
+| `SYNC_GITHUB_ADMIN_TEAM` | Approved administrator Team slug: `administrator` |
 | `SYNC_CLOUDFLARE_ACCOUNT_ID` | Approved laboratory account |
-| `SYNC_CLOUDFLARE_TOKEN` | Dedicated read-only inventory token |
+| `SYNC_CLOUDFLARE_TOKEN` | Dedicated read-only inventory token; approved with no expiry |
 | `SYNC_INTERVAL_MINUTES` | `0` until a schedule is approved |
 
-Configure GitHub organization **Members: read**, with no write permissions, repository content permissions or webhook subscriptions. The server verifies the installation belongs to the configured organization and narrows each installation token to Members read. Social-login client secrets are not inventory credentials.
+Configure GitHub organization **Members: write**, without repository content permissions or webhook subscriptions. The server verifies the installation belongs to the configured organization and narrows installation tokens to Members write for reconciliation, or read for inventory-only mode. App signing keys have no scheduled expiry; installation tokens remain short-lived and are renewed per job. Social-login client secrets are not inventory credentials.
 
 Cloudflare requires **Zone: Zone: Read**, **Account: Cloudflare Tunnel: Read** and **Account: Workers Scripts: Read**, scoped to the laboratory account and its zones. Do not reuse the mail Worker deployment token. Only resource metadata is projected; connector secrets, Worker bindings/code and account members are not read by the collector. A listed Worker is not evidence of healthy execution.
 
 Store credentials in ignored local environment files or the existing Kubernetes `portal-runtime` Secret, never Git or build arguments. The inventory sidecar receives only `DATABASE_URL` and `SYNC_*` variables. It does not receive OIDC, session, mail or S3 secrets. Changes to the configured source require an explicit operator review; existing snapshots are never silently reassigned to another organization/account.
+
+## Grant ownership and revocation
+
+Only active, email-verified accounts with owner-linked GitHub identities are eligible. Organization invitations use the stable ID and ordinary-member role. The owner accepts the invitation before Team grants begin. Portal `admin` maps to `administrator` Team membership; it never grants Owner or maintainer. Disabling an account, unlinking GitHub or removing the admin role removes only grants recorded as Portal-owned. Pre-existing organization/Team membership is never adopted.
+
+Every mutation rechecks the current binding, user status, roles and job lease. The durable `GithubGrant` ledger and audit records retain the intent before the provider call and ownership only after successful acknowledgement. Interrupted/unknown additions block further writes with `membership_review_required`; an administrator must inspect the exact external grant and durable intent before resolving it. Do not claim ownership simply because access now exists. Removals are idempotent. Manual Owner/maintainer promotions remain unchanged and appear in the review count. GitHub organization membership removal also removes its Team/repository access; this is applied only to members invited by Portal.
 
 ## Development
 
@@ -55,6 +63,6 @@ Inventory first ships in Portal v0.1.9. The receiver removes its sidecar for com
 - `GET /api/v1/admin/sync-jobs`: the same stored job list.
 - `POST /api/v1/admin/sync/{provider}/refresh`: admin/session and same-origin protected enqueue; active requests deduplicate; cooldown returns 429.
 
-OpenAPI and dashboard DTOs are generated from the API schemas. The isolated PostgreSQL check covers concurrent enqueue, cooldown, failed-snapshot preservation, lease ownership and unchanged account/identity records. Provider fixtures cover pagination, Team associations, account filtering and read-only requests. Live credential scope, complete private roster, scheduled updates and administrator account activation require separate production acceptance; passing fixtures is not evidence of provider connectivity.
+OpenAPI and dashboard DTOs are generated from the API schemas. The isolated PostgreSQL check covers concurrent enqueue, cooldown, failed-snapshot preservation, lease ownership and unchanged account/identity records. Provider fixtures cover pagination, Team associations, account filtering and read-only requests. The outbound integration check also covers verified IDs, ordinary invitations, admin Team grants, preserved external members, managed-only revocation, lease loss and unknown write results. Live scheduled reconciliation requires separate production acceptance; passing fixtures is not evidence of provider connectivity.
 
 Primary references: [GitHub members](https://docs.github.com/en/rest/orgs/members), [installation tokens](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app), [Cloudflare zones](https://developers.cloudflare.com/api/resources/zones/methods/list/), [Tunnels](https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/methods/list/) and [Workers scripts](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/list/).
