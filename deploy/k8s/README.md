@@ -85,7 +85,7 @@ sudo -n cat /opt/hsulab/state/last-hourly-backup /opt/hsulab/state/last-daily-ba
 sudo -n journalctl -u hsulab-backup@daily.service --since today --no-pager
 ```
 
-A restart does not apply migrations or select a new image. Releases preload their immutable application and dashboard images before maintenance, then perform their own stop-write backup, migration and readiness sequence. Registry delays cannot take the current release offline during preparation.
+A restart does not apply migrations or select a new image. Releases preload their immutable application and dashboard images before maintenance, with a bounded thirty-minute preparation deadline, then perform their own stop-write backup, migration and readiness sequence. Registry delays cannot take the current release offline during preparation. The longer preparation deadline handles the observed slow registry transfer; migration retains its separate five-minute deadline and executes only once.
 
 Tunnel route changes make at most three attempts for transient connection, rate-limit or server failures. Each attempt reads the current configuration before changing only the selected application's service; an already-applied route requires no write. This handles an accepted Cloudflare update whose response times out without replaying stale configuration. Authentication errors, ambiguous hostnames and invalid provider responses stop deployment. The deployment lock serializes application releases; avoid concurrent manual Tunnel edits during a release.
 

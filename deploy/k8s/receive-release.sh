@@ -30,10 +30,10 @@ k=(kubectl -n hsulab-production)
 # migration deadline or take a healthy application offline.
 warm_digest=$(printf '%s\n%s\n' "$image" "$dashboard" | sha256sum | cut -c1-32)
 warm="warm-$project-$warm_digest"
-jq -n --arg warm "$warm" --arg project "$project" --arg image "$image" --arg dashboard "$dashboard" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$warm,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:900,ttlSecondsAfterFinished:86400,template:{metadata:{labels:{app:($project+"-image-warm")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:([$image,$dashboard]|map(select(length>0))|to_entries|map({name:("image-"+(.key|tostring)),image:.value,imagePullPolicy:"IfNotPresent",command:["/bin/sh","-c","exit 0"],resources:{requests:{cpu:"10m",memory:"16Mi"},limits:{cpu:"100m",memory:"64Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}))}}}}' > "$root/state/$warm.json"
+jq -n --arg warm "$warm" --arg project "$project" --arg image "$image" --arg dashboard "$dashboard" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$warm,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:1800,ttlSecondsAfterFinished:86400,template:{metadata:{labels:{app:($project+"-image-warm")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:([$image,$dashboard]|map(select(length>0))|to_entries|map({name:("image-"+(.key|tostring)),image:.value,imagePullPolicy:"IfNotPresent",command:["/bin/sh","-c","exit 0"],resources:{requests:{cpu:"10m",memory:"16Mi"},limits:{cpu:"100m",memory:"64Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}))}}}}' > "$root/state/$warm.json"
 "${k[@]}" delete job "$warm" --ignore-not-found --wait=true
 "${k[@]}" create -f "$root/state/$warm.json"
-"${k[@]}" wait --for=condition=complete "job/$warm" --timeout=930s || { echo 'Image preparation failed; the running release was not changed.' >&2; exit 1; }
+"${k[@]}" wait --for=condition=complete "job/$warm" --timeout=1830s || { echo 'Image preparation failed; the running release was not changed.' >&2; exit 1; }
 "$root/bin/tunnel-route.sh" "$project" maintenance
 "${k[@]}" scale deployment "$project" --replicas=0
 if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=0; fi

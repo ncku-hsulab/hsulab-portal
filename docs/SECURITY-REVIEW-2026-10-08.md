@@ -2,7 +2,7 @@
 
 ## Assessment
 
-The reviewed management APIs enforce authorization on the server. This review did not find an anonymous or ordinary-member bypass into the tested Portal administrator operations. The initial audit reproduced two authorization/recovery defects locally and confirmed that production access logging retained token-bearing calendar paths. The authorized remediation below fixes the reviewed source; production has not received these changes.
+The reviewed management APIs enforce authorization on the server. This review did not find an anonymous or ordinary-member bypass into the tested Portal administrator operations. The initial audit reproduced two authorization/recovery defects locally and confirmed that production access logging retained token-bearing calendar paths. Website v0.1.9, Portal v0.1.12 and the targeted ingress updates are now deployed with their remediations. Historical evidence below describes the initial audit, not current runtime behavior.
 
 | ID  | Priority               | Finding                                                                        | Evidence                                                        |
 | --- | ---------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
@@ -18,15 +18,15 @@ Priorities describe project remediation order, not independently calculated CVSS
 
 | ID  | Current working-tree result                                                                                                                                                                                                       | Release boundary                                                                                                                                                                      |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1  | Persistent MFA recovery state, five-minute restricted sessions, shared API/protocol policy and serialized reset/setup/verification. Re-enrollment leaves the recovery session restricted; fresh verified sign-in restores access. | Additive local migration applied. Production migration and application release pending.                                                                                               |
-| F2  | Push endpoint ownership is immutable. An owner-qualified atomic upsert rejects foreign writes; owner key updates still work.                                                                                                      | Real database regression passed. Website release pending.                                                                                                                             |
-| F3  | All three rendered Traefik proxies drop core fields and headers by default and keep only operational fields.                                                                                                                      | Isolated Traefik 3.7.13 runtime omitted synthetic path/query/cookie/Authorization values. Production ConfigMaps and proxy restart pending; historical logs remain an assessment item. |
-| F4  | Both HTML origins receive enforced base/object/frame CSP, frame denial, no-referrer, one-day host-only HSTS and a Permissions-Policy baseline.                                                                                    | Runtime header check passed. Full script/resource CSP remains report-only until SSR nonces and resource compatibility are verified; production ingress update pending.                |
-| F5  | Website resolves `source-map-js` to `1.2.2` through a targeted Bun override/lockfile change.                                                                                                                                      | Dependency audit reports no known vulnerabilities; build, SSR and relevant content checks passed. Release pending.                                                                    |
+| F1  | Persistent MFA recovery state, five-minute restricted sessions, shared API/protocol policy and serialized reset/setup/verification. Re-enrollment leaves the recovery session restricted; fresh verified sign-in restores access. | Additive migration and Portal v0.1.12 are deployed after an acknowledged encrypted NAS backup. The production image matches the passing exact-commit CI.                                                                                               |
+| F2  | Push endpoint ownership is immutable. An owner-qualified atomic upsert rejects foreign writes; owner key updates still work.                                                                                                      | Real database regression passed. Website v0.1.9 is deployed with its verified immutable digest.                                                                                                                             |
+| F3  | All three rendered Traefik proxies drop core fields and headers by default and keep only operational fields.                                                                                                                      | Website/Portal ConfigMaps and proxy arguments are deployed. Fresh synthetic requests and bounded live logs contain no URL/header fields or query sentinel. Apps-gateway remains undeployed; historical logs are retained for private assessment. |
+| F4  | Both HTML origins receive enforced base/object/frame CSP, frame denial, no-referrer, one-day host-only HSTS and a Permissions-Policy baseline.                                                                                    | Both public HTML responses carry the deployed baseline. Full script/resource CSP remains report-only until SSR nonces and resource compatibility are verified.                |
+| F5  | Website resolves `source-map-js` to `1.2.2` through a targeted Bun override/lockfile change.                                                                                                                                      | Dependency audit reports no known vulnerabilities; build, SSR and relevant content checks passed. Website v0.1.9 is deployed.                                                                    |
 
 The implementation reuses existing layers: a shared session policy, explicit persisted recovery state, PostgreSQL transaction/row locks, an owner-qualified database write, and native Traefik configuration. Existing roles and account data are retained. There is no new authorization framework or blanket administrator Passkey requirement.
 
-The finding descriptions below retain the initial audit evidence. They describe the original behavior, not the current corrected working tree. Concurrent Gateway development was preserved; the initial Gateway source review does not certify later implementation changes.
+The finding descriptions below retain the initial audit evidence. They describe the original behavior, not the corrected releases. Concurrent Gateway development was preserved; the initial Gateway source review does not certify later implementation changes. The subsequent targeted ingress changes have private checkpoints and preserve images, Secrets, storage, Tunnel routes and unrelated services.
 
 ## Scope and method
 
@@ -34,7 +34,7 @@ The finding descriptions below retain the initial audit evidence. They describe 
 - Traced API handlers, shared authentication helpers, Server Functions, database ownership filters, OAuth/OIDC/SAML boundaries, mailbox permissions, content visibility, calendar/booking operations, and deployment ingress settings.
 - Exercised unauthenticated, ordinary-member, revoked-session, expired-session, disabled-account, and cross-account scenarios through focused checks.
 - Production work was limited to read-only configuration/status inspection, unauthenticated HTTP requests, and a synthetic nonexistent calendar-token request. No real user's private calendar, email, credentials, or session was used to demonstrate an exploit.
-- The initial audit made no application fix, dependency change, commit, or deployment. The subsequent authorized remediation changed source/configuration/dependencies and applied additive local migrations; no commit or production deployment was made. Existing concurrent development changes were preserved.
+- The initial audit made no application fix, dependency change, commit, or deployment. Subsequent authorized remediation preserved concurrent development, committed the reviewed fixes, applied additive migrations and deployed website v0.1.9 and Portal v0.1.12 through the existing backup/release flow. Targeted ingress changes were checkpointed separately.
 
 ## F1 — MFA reset restores full administrator access without enforced recovery
 
@@ -154,7 +154,7 @@ From the website repository, with its existing local development database/schema
 mise exec -- node --env-file=.env.local --import tsx test/push-ownership.security.mjs
 ```
 
-The Portal development database and dedicated local test databases received reviewed additive schema migrations so the current application could run. Existing development accounts were not reset. Production was not migrated. Security regressions clean up their synthetic users, members and Push endpoints.
+The Portal development database and dedicated local test databases received reviewed additive schema migrations so the current application could run. Existing development accounts were not reset. Both production migrations completed after acknowledged encrypted NAS backups. Security regressions clean up their synthetic users, members and Push endpoints.
 
 Additional remediation checks passed: Portal API/dashboard type checks and dashboard build; MFA, email-login, Passkey, reauthentication and session integration checks; website type check, build and Bun SSR check; rich-content, identity-session and notification checks. Runtime/toolchain versions remain Bun 1.3.14 and Node.js 24.20.0.
 
@@ -164,7 +164,7 @@ The ingress regression renders into a disposable directory and never contacts Ku
 mise exec -- node deploy/k8s/check-ingress.mjs
 ```
 
-An isolated container using the deployed Traefik version separately confirmed both HTML header sets and the absence of synthetic credentials in access logs. This is configuration/runtime compatibility evidence, not proof that production already uses the new policy.
+An isolated container using the deployed Traefik version separately confirmed both HTML header sets and the absence of synthetic credentials in access logs. Subsequent live HTTP and bounded log checks confirmed the targeted website/Portal ingress changes. These checks do not establish a complete script CSP or certify retained historical logs.
 
 ## Policy decisions and remaining verification
 
@@ -172,7 +172,7 @@ An isolated container using the deployed Traefik version separately confirmed bo
 - **MFA policy:** general mandatory administrator MFA is not currently an approved requirement. Do not claim the existing email-login policy offers enforced administrator MFA. F1 concerns loss of the explicitly required reset/recovery state.
 - **Concurrency and runtime coverage:** working trees include ongoing development. SAML interoperability, DSM integration, production authenticated member flows, exhaustive race conditions, sustained resource-exhaustion testing, and every possible Server Function input were not fully exercised.
 - **Ingress trust:** broad pod-CIDR proxy trust relies on the observed NetworkPolicies. Confirm actual CNI enforcement during a dedicated infrastructure check; configuration alone is not packet-level proof.
-- **Release criteria:** F1–F3 source regressions, baseline header checks and the patched dependency checks have passed. Review the final concurrent diff, apply the additive production migration and reviewed ingress updates, restart affected proxies, and verify deployed immutable artifacts and live response/log behavior. A normal image-only release does not update ingress configuration.
+- **Release criteria:** F1–F3 source regressions, baseline header checks and the patched dependency checks passed. The reviewed application revisions, additive production migrations and targeted ingress updates are deployed; immutable artifacts, live headers and new access-log fields were verified. New concurrent UI changes remain a separate publication boundary. A normal image-only release does not update ingress configuration.
 
 ## Review references
 

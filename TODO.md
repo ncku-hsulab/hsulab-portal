@@ -41,15 +41,18 @@ This list tracks unfinished implementation and acceptance work. The complete pro
 - [x] Create the dedicated NAS member group while preserving existing users and administrator membership.
 - [x] Verify DSM Core session transport, approve the dedicated connector administrator, and rotate its credential through validated HTTPS.
 - [ ] Confirm member shared-folder ACLs; creating a group does not override permissions inherited through `users`.
-- [ ] Accept real DSM OIDC and SMB flows, then deploy the NAS integration. See [DSM integration](docs/NAS-DSM.md).
+- [x] Verify the isolated member account can authenticate to its own SMB home; restore its disabled state without touching existing files.
+- [ ] Accept real DSM OIDC and effective shared-folder access, then enable the NAS integration. See [DSM integration](docs/NAS-DSM.md).
 
 - [ ] Add external health, backup-age, disk-space and PVE thin-pool data/metadata alerts.
 - [ ] Plan a second independent service node and failure recovery; current workloads share one control-plane VM.
 - [ ] Add an off-site recovery copy; current NAS backups are in the same laboratory.
 - [x] Reuse durable provider jobs for Portal-to-GitHub members/admin Team grants and Cloudflare resource observations.
 - [x] Create dedicated Members-write GitHub App and permanent read-only Cloudflare credential; approve a 15-minute cadence and verify live credential scopes.
-- [ ] Install provider credentials in production and accept scheduled outbound membership/Cloudflare jobs.
+- [x] Install provider credentials in the production Secret and private recovery manifest, preserving other runtime keys.
+- [x] Verify successful scheduled GitHub membership and Cloudflare inventory jobs in production, with the next attempts fifteen minutes later.
 - [ ] Accept a real Portal-owned GitHub invitation and managed Team grant, including owner acceptance and managed-only removal.
+- [ ] Add an operator workflow for ambiguous GitHub additions; current jobs fail closed and preserve uncertain grants for review.
 - [ ] Complete approved DNS/proxy configuration publication with validation, conflict detection and rollback.
 - [ ] Confirm remaining organization/team mappings, provider permissions and unapproved deployment/security policies before implementation.
 

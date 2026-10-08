@@ -2,9 +2,11 @@
 
 ## Current state
 
-Local implementation includes per-application PKCE policy, a DSM-specific OIDC username binding, NAS account administration and personal SMB password management. The additive `20261007170000_nas_accounts` migration is applied to the local development database. This feature is not deployed and DSM SSO remains disabled.
+Portal v0.1.12 deploys per-application PKCE policy, a DSM-specific OIDC username binding, NAS account administration and personal SMB password management, with additive database migrations. The production NAS connection remains unconfigured and provisioning is disabled; DSM SSO also remains disabled until acceptance.
 
-The NAS runs DSM 7.3.2 build 86009 update 4. Its existing `administrators` group is retained; `hsulab_members` was created without changing existing group members or shared-folder ACLs. The user approved the dedicated `hsulab_portal_api` connector in `administrators` after the installed DSM API rejected delegated-only login with error 402. Its bootstrap password was rotated through validated HTTPS, and authenticated Core user/share reads passed. Original administrator membership and account UIDs are preserved. The previously created isolated probe passed member/admin assignment, downgrade, strong-password setting and disable; its original description and disabled state were restored, and the original administrator baseline remained intact. Member login returned error 402, so application privileges, member ACLs, SMB and OIDC acceptance remain pending. Do not enable production account provisioning before those checks.
+The NAS runs DSM 7.3.2 build 86009 update 4. Its existing `administrators` group is retained; `hsulab_members` was created without changing existing group members or shared-folder ACLs. The user approved the dedicated `hsulab_portal_api` connector in `administrators` after the installed DSM API rejected delegated-only login with error 402. Its bootstrap password was rotated through validated HTTPS, and authenticated Core user/share reads passed. Original administrator membership and account UIDs are preserved. The previously created isolated probe passed member/admin assignment, downgrade, strong-password setting and disable. Native SMB authenticated successfully into its own `home`, without listing, reading or writing existing files. Its original description and disabled state were restored, and the original administrator baseline remained intact. A member HTTP Auth request still returned 402; browser OIDC and effective shared-folder permissions remain pending. Production NAS credentials and provisioning remain disabled until acceptance.
+
+A fresh read confirmed all seven original accounts and seven shared folders remain present and the known original administrator UIDs are unchanged. The user's preservation boundary includes existing files, folders, applications and ACL entries. The proposed permission additions target only the new `hsulab_members` group and await the concrete browser confirmation. No recursive permission rewrite, account adoption or deletion is permitted.
 
 ## OIDC configuration
 
@@ -52,7 +54,7 @@ NAS_API_SERVERNAME=synology
 
 Use the deployment secret store; never commit credentials. `synology` is the name on this NAS's private certificate. The connector validates the TLS chain and hostname using the verified NAS CA, retains certificate expiration checks and never disables certificate validation. Re-verify a CA change through the trusted administrative path. No public DSM API port or new Tunnel route is required.
 
-The K3s renderer includes Portal-only egress to `10.70.0.46/32` on TCP 5001. Apply only the reviewed `portal-app` NetworkPolicy during release; do not reapply the initial cluster manifest over running images, secrets or Tunnel configuration. This rule has not yet been applied to the cluster.
+The Portal NetworkPolicy now includes private egress to `10.70.0.46/32` on TCP 5001. This was a targeted additive change, preserving all previous rules and updating the private recovery manifest. It does not expose a public management port. Do not reapply the initial cluster manifest over running images, secrets or Tunnel configuration.
 
 DSM Core user/group APIs are installed, versioned interfaces inspected on this NAS, rather than a guaranteed stable public provisioning API. Before a DSM upgrade, recheck the request/response contracts on an isolated account. Provider errors, HTTP failures, response limits and timeouts are surfaced as bounded error codes.
 
