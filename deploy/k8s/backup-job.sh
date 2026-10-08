@@ -33,8 +33,9 @@ tar -czf - "${paths[@]}" | openssl cms -encrypt -binary -stream -aes-256-gcm -ou
 mv "$archive.partial" "$archive"
 size=$(stat -c %s "$archive")
 checksum=$(sha256sum "$archive" | cut -d ' ' -f 1)
-# Keep the transfer key outside the encrypted archive. Its forced receiver only
-# accepts bounded backup uploads; it cannot run a deployment or a remote shell.
+# Create the temporary key after sealing the payload. Daily recovery includes
+# its encrypted Secret; the decrypting private key is never available here.
+# The forced receiver accepts backup uploads, not a deployment or shell.
 cp /backup-target/transfer-key "$stage/transfer-key"
 chmod 600 "$stage/transfer-key"
 ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o UserKnownHostsFile=/backup-target/known-hosts -i "$stage/transfer-key" "$BACKUP_USER@$BACKUP_HOST" "store $mode $stamp $size $checksum" < "$archive"

@@ -50,7 +50,14 @@ const clean = (value) => {
   return value;
 };
 const secrets = [];
-for (const name of ["infra", "web-runtime", "portal-runtime", "tunnel-token", "ghcr-pull-secret"])
+for (const name of [
+  "infra",
+  "web-runtime",
+  "portal-runtime",
+  "tunnel-token",
+  "ghcr-pull-secret",
+  "backup-target",
+])
   secrets.push(clean(await get(`/api/v1/namespaces/${namespace}/secrets/${name}`)));
 await writeFile(
   join(directory, "runtime-secrets.json"),

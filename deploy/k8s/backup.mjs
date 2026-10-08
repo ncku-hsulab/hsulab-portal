@@ -19,6 +19,7 @@ const items = [
           "portal-runtime",
           "tunnel-token",
           "ghcr-pull-secret",
+          "backup-target",
         ],
         verbs: ["get"],
       },
