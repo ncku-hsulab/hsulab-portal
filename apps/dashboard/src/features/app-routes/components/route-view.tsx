@@ -18,6 +18,7 @@ import { SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { viewPath, type RouteSection, type View } from "../lib/sub-path";
+import { SectionSheet } from "./section-view";
 import {
   accessMeta,
   accessText,
@@ -39,14 +40,19 @@ export function RouteView({
   go,
   replace,
   reload,
+  openPublish,
 }: {
   data: AppRoutesOverview;
   route: AppRoute;
   go: (view: View) => void;
   replace: (view: View) => void;
   reload: () => void;
+  openPublish: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  // The setting being edited, kept while its sheet closes so the content does not vanish.
+  const [editing, setEditing] = useState<RouteSection | null>(null);
+  const [shown, setShown] = useState<RouteSection>("general");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pending = data.changes.find((change) => change.routeId === route.id);
   const Access = accessMeta[route.access].icon;
@@ -81,8 +87,7 @@ export function RouteView({
     }
   }
 
-  const section = (name: RouteSection) =>
-    viewPath({ name: "section", id: route.id, section: name });
+  const section = (name: RouteSection) => `${viewPath({ name: "route", id: route.id })}/${name}`;
   return (
     <>
       <SubHeader back="應用路由" onBack={() => go({ name: "overview" })} title={route.name} />
@@ -132,7 +137,7 @@ export function RouteView({
         {pending && (
           <button
             type="button"
-            onClick={() => go({ name: "publish" })}
+            onClick={openPublish}
             className="flex w-full items-center gap-3 border-t border-warning/20 bg-warning-soft px-5 py-3 text-left text-sm text-warning"
           >
             <span className="min-w-0 flex-1">
@@ -166,11 +171,9 @@ export function RouteView({
           label="路由設定"
           onOpen={(href) => {
             const last = href.split("/").at(-1);
-            go(
-              last === "rules"
-                ? { name: "rules", id: route.id }
-                : { name: "section", id: route.id, section: last as RouteSection },
-            );
+            if (last === "rules") return go({ name: "rules", id: route.id });
+            setShown(last as RouteSection);
+            setEditing(last as RouteSection);
           }}
           items={[
             {
@@ -229,6 +232,15 @@ export function RouteView({
         </Button>
       </Group>
 
+      <SectionSheet
+        key={`${shown}:${route.revision}`}
+        data={data}
+        route={route}
+        section={shown}
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        reload={reload}
+      />
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

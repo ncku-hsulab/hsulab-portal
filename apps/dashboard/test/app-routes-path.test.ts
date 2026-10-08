@@ -12,12 +12,16 @@ test("every page under /admin/routes round-trips through its URL", () => {
   for (const path of [
     "/admin/routes",
     "/admin/routes/new",
-    "/admin/routes/networks",
-    "/admin/routes/publish",
     `/admin/routes/r/${id}`,
-    `/admin/routes/r/${id}/target`,
+    `/admin/routes/r/${id}/rules`,
   ])
     expect(viewPath(parseView(path))).toBe(path);
+});
+
+test("settings, networks and 套用 are sheets: their old URLs land on the page beneath", () => {
+  expect(parseView(`/admin/routes/r/${id}/target`)).toEqual({ name: "route", id });
+  expect(parseView("/admin/routes/networks")).toEqual({ name: "overview" });
+  expect(parseView("/admin/routes/publish")).toEqual({ name: "overview" });
 });
 
 test("unknown or malformed paths fall back to the overview", () => {
@@ -27,9 +31,9 @@ test("unknown or malformed paths fall back to the overview", () => {
 });
 
 test("each page knows its depth and parent", () => {
-  const section = parseView(`/admin/routes/r/${id}/access`);
-  expect(viewDepth(section)).toBe(2);
-  expect(parentView(section)).toEqual({ name: "route", id });
+  const rules = parseView(`/admin/routes/r/${id}/rules`);
+  expect(viewDepth(rules)).toBe(2);
+  expect(parentView(rules)).toEqual({ name: "route", id });
   expect(parentView({ name: "route", id })).toEqual({ name: "overview" });
   expect(parentView({ name: "overview" })).toBeNull();
 });

@@ -52,15 +52,15 @@ function grantProblem(
   kind: string,
   members: MemberGrant[],
   roles: RoleGrant[],
-): "personal_grants" | "duplicate_grant" | "manager_required" | null {
+): "personal_grants" | "duplicate_grant" | "access_required" | null {
   if (kind === "personal") return members.length || roles.length ? "personal_grants" : null;
   if (
     new Set(members.map((member) => member.userId)).size !== members.length ||
     new Set(roles.map((role) => role.key)).size !== roles.length
   )
     return "duplicate_grant";
-  // Someone must be able to trash and restore shared mail.
-  if (![...members, ...roles].some((grant) => grant.canManage)) return "manager_required";
+  // A shared mailbox needs someone who can read it; managing (trash, delete) is optional.
+  if (!members.length && !roles.length) return "access_required";
   return null;
 }
 

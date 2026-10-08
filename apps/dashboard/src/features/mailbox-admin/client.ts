@@ -77,7 +77,7 @@ export async function updateMailbox(
 export const mailboxErrors: Record<string, string> = {
   mailbox_exists: "這個地址已經有信箱了。",
   mailbox_changed: "其他人剛改過這個信箱，已重新載入，請再改一次。",
-  manager_required: "至少要有一個角色或成員可以管理。",
+  access_required: "至少要讓一個角色或成員可以使用。",
   personal_grants: "個人信箱只屬於擁有者，不能再加角色或成員。",
   duplicate_grant: "同一個角色或成員只能出現一次。",
   invalid_members: "有成員不存在或已停用。",

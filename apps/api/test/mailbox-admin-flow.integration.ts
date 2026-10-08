@@ -107,10 +107,11 @@ try {
     await error(
       await call("/admin/mailboxes", {
         ...sharedInput,
-        roles: [{ key: "member", canManage: false }],
+        roles: [],
+        members: [],
       }),
     ),
-    "manager_required",
+    "access_required",
   );
   assert.equal(
     await error(

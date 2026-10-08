@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -9,7 +9,8 @@ import {
 } from "../client";
 import type { RouteSection } from "../lib/sub-path";
 import { sectionMeta, toInput, type Draft } from "./route-fields";
-import { routeErrorMessage, SaveBar, SubHeader } from "./shared";
+import { EditSheet } from "@/components/edit-sheet";
+import { routeErrorMessage } from "./shared";
 
 /** Changes Portal applies at once; everything else waits for the next publish. */
 const immediate = new Set<keyof AppRouteInput>(["name", "accessRoles", "listed", "directoryRoles"]);
@@ -26,18 +27,20 @@ export const draftOf = (route: AppRoute): Draft => ({
   directoryRoles: route.directoryRoles,
 });
 
-/** One setting of one route, on its own page. */
-export function SectionView({
+/** One setting of one route, edited in a sheet over the route page. */
+export function SectionSheet({
   data,
   route,
   section,
-  back,
+  open,
+  onOpenChange,
   reload,
 }: {
   data: AppRoutesOverview;
   route: AppRoute;
   section: RouteSection;
-  back: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   reload: () => void;
 }) {
   const meta = sectionMeta[section];
@@ -68,7 +71,7 @@ export function SectionView({
         changed.every((key) => immediate.has(key)) ? "已儲存，立即生效" : "已儲存，套用後生效",
       );
       reload();
-      back();
+      onOpenChange(false);
     } catch (failure) {
       setError(routeErrorMessage(failure, "暫時無法儲存。"));
     } finally {
@@ -76,25 +79,32 @@ export function SectionView({
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    // Opening an internal service to the whole internet is confirmed explicitly.
-    if (draft.access === "PUBLIC" && route.access !== "PUBLIC") setConfirmPublic(true);
-    else void save();
-  }
-
   const { Fields } = meta;
   return (
-    <form onSubmit={submit}>
-      <SubHeader back={route.name} onBack={back} title={meta.title} info={meta.info} />
-      <Fields
-        draft={draft}
-        set={set}
-        suffix={data.suffix ?? "apps.hsulab.net"}
-        roles={data.roles}
-        networks={data.networks}
-      />
-      <SaveBar label="儲存" busy={busy} disabled={changed.length === 0} error={error} />
+    <>
+      <EditSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title={meta.title}
+        info={meta.info}
+        submitLabel="儲存"
+        busy={busy}
+        disabled={changed.length === 0}
+        error={error}
+        onSubmit={() => {
+          // Opening an internal service to the whole internet is confirmed explicitly.
+          if (draft.access === "PUBLIC" && route.access !== "PUBLIC") setConfirmPublic(true);
+          else void save();
+        }}
+      >
+        <Fields
+          draft={draft}
+          set={set}
+          suffix={data.suffix ?? "apps.hsulab.net"}
+          roles={data.roles}
+          networks={data.networks}
+        />
+      </EditSheet>
       <ConfirmDialog
         open={confirmPublic}
         onOpenChange={setConfirmPublic}
@@ -108,6 +118,6 @@ export function SectionView({
           void save();
         }}
       />
-    </form>
+    </>
   );
 }

@@ -236,6 +236,12 @@ export function GrantsEditor({
           )}
         </div>
       </Group>
+      {(roles.length > 0 || members.length > 0) &&
+        ![...roles, ...members].some((grant) => grant.canManage) && (
+          <p className="-mt-2 px-1 text-[13px] text-muted-foreground">
+            目前沒有人「可管理」，信件無法移到垃圾桶或永久刪除。
+          </p>
+        )}
     </>
   );
 }

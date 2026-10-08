@@ -1,37 +1,54 @@
-import { Network, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Network, Plus, Trash2 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EditSheet } from "@/components/edit-sheet";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import {
   addUpstreamNetwork,
   deleteUpstreamNetwork,
   type AppRoutesOverview,
   type UpstreamNetwork,
 } from "../client";
-import { Group, routeErrorMessage, SaveBar, SubHeader } from "./shared";
+import { routeErrorMessage } from "./shared";
 
-/** The private networks routes may point into; an approval is needed before any route. */
-export function NetworksView({
+/**
+ * The private networks routes may point into. A setting made once, so it lives in a sheet
+ * off the route list rather than on it; adding one is a step you open, not a form left open.
+ */
+export function NetworksSheet({
   data,
-  back,
+  open,
+  onOpenChange,
   reload,
 }: {
   data: AppRoutesOverview;
-  back: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   reload: () => void;
 }) {
+  const reduced = useReducedMotion();
+  const [adding, setAdding] = useState(false);
   const [cidr, setCidr] = useState("");
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<UpstreamNetwork | null>(null);
 
-  async function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
+  function close(next: boolean) {
+    if (!next) {
+      setAdding(false);
+      setCidr("");
+      setLabel("");
+      setError("");
+    }
+    onOpenChange(next);
+  }
+
+  async function add() {
     setBusy(true);
     setError("");
     try {
@@ -39,6 +56,7 @@ export function NetworksView({
       toast.success(`已新增 ${network.cidr}`);
       setCidr("");
       setLabel("");
+      setAdding(false);
       reload();
     } catch (failure) {
       setError(routeErrorMessage(failure, "暫時無法新增這個網段。"));
@@ -52,7 +70,7 @@ export function NetworksView({
     setBusy(true);
     try {
       await deleteUpstreamNetwork(removing.id);
-      toast.success(`已移除 ${removing.cidr}。`);
+      toast.success(`已移除 ${removing.cidr}`);
       reload();
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法移除網段。"));
@@ -64,24 +82,40 @@ export function NetworksView({
 
   return (
     <>
-      <SubHeader
-        back="應用路由"
-        onBack={back}
+      <EditSheet
+        open={open}
+        onOpenChange={close}
         title="可轉送的內部網段"
         info="路由只能轉送到這些私有網段內的 IP。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
-      />
-      <Group title={`網段 · ${data.networks.length}`}>
+        submitLabel={adding ? "新增網段" : undefined}
+        busy={busy}
+        disabled={!cidr || !label.trim()}
+        error={error}
+        onSubmit={() => void add()}
+        footer={
+          adding ? undefined : (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 rounded-full"
+                onClick={() => close(false)}
+              >
+                完成
+              </Button>
+            </div>
+          )
+        }
+      >
         {data.networks.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-            尚未設定
+            尚未設定，新增後才能建立路由
           </p>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
             {data.networks.map((network) => (
               <li key={network.id} className="flex min-h-16 items-center gap-3.5 px-4 py-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
-                  <Network className="size-[18px]" aria-hidden />
-                </span>
+                <Network className="size-[18px] shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block font-mono text-[15px]">{network.cidr}</span>
                   <span className="block truncate text-[13px] text-muted-foreground">
@@ -89,6 +123,7 @@ export function NetworksView({
                   </span>
                 </span>
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon"
                   className="size-11 rounded-full text-muted-foreground hover:text-destructive"
@@ -106,52 +141,71 @@ export function NetworksView({
             ))}
           </ul>
         )}
-      </Group>
 
-      <form onSubmit={(event) => void add(event)}>
-        <Group
-          title="新增網段"
-          info="只接受私有網段：10/8、172.16/12、192.168/16、100.64/10、fc00::/7。"
-        >
-          <div className="grid gap-4 rounded-2xl border border-border bg-card p-4">
-            <div className="grid gap-2">
-              <Label htmlFor="network-cidr" className="text-[13px] text-muted-foreground">
-                網段（CIDR）
-              </Label>
-              <Input
-                id="network-cidr"
-                value={cidr}
-                onChange={(event) => setCidr(event.target.value.trim())}
-                required
-                spellCheck={false}
-                autoCapitalize="off"
-                inputMode="decimal"
-                placeholder="10.70.0.0/16"
-                className="h-12 rounded-xl font-mono text-[15px]"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="network-label" className="text-[13px] text-muted-foreground">
-                說明
-              </Label>
-              <Input
-                id="network-label"
-                value={label}
-                onChange={(event) => setLabel(event.target.value)}
-                required
-                maxLength={80}
-                placeholder="例如：實驗室伺服器"
-                className="h-12 rounded-xl text-[15px]"
-              />
-            </div>
-          </div>
-        </Group>
-        <SaveBar label="新增網段" busy={busy} disabled={!cidr || !label.trim()} error={error} />
-      </form>
+        <AnimatePresence initial={false} mode="wait">
+          {adding ? (
+            <motion.div
+              key="form"
+              initial={reduced ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="mt-5 grid gap-4"
+            >
+              <div className="grid gap-2">
+                <Label htmlFor="network-cidr" className="text-[13px] text-muted-foreground">
+                  網段（CIDR）
+                </Label>
+                <Input
+                  id="network-cidr"
+                  value={cidr}
+                  onChange={(event) => {
+                    setCidr(event.target.value.trim());
+                    setError("");
+                  }}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  inputMode="decimal"
+                  placeholder="10.70.0.0/16"
+                  className="h-12 rounded-xl bg-card font-mono text-[15px]"
+                />
+                <p className="text-[12px] text-muted-foreground">
+                  只接受私有網段：10/8、172.16/12、192.168/16、100.64/10、fc00::/7
+                </p>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="network-label" className="text-[13px] text-muted-foreground">
+                  說明
+                </Label>
+                <Input
+                  id="network-label"
+                  value={label}
+                  onChange={(event) => setLabel(event.target.value)}
+                  maxLength={80}
+                  placeholder="例如：實驗室伺服器"
+                  className="h-12 rounded-xl bg-card text-[15px]"
+                />
+              </div>
+            </motion.div>
+          ) : (
+            <motion.button
+              key="add"
+              type="button"
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setAdding(true)}
+              className="mt-3 flex min-h-12 w-full items-center gap-2.5 rounded-2xl px-4 text-[15px] font-medium text-primary hover:bg-muted/60"
+            >
+              <Plus className="size-4" aria-hidden />
+              新增網段
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </EditSheet>
 
       <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        onOpenChange={(next) => !next && setRemoving(null)}
         destructive
         busy={busy}
         title={`移除 ${removing?.cidr ?? "網段"}？`}

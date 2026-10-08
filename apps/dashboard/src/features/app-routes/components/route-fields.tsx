@@ -75,6 +75,25 @@ export function GeneralFields({ draft, set, suffix }: Props) {
   );
 }
 
+const ipv4 = (text: string) => {
+  const parts = text.split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part) || Number(part) > 255))
+    return null;
+  return parts.reduce((total, part) => total * 256 + Number(part), 0);
+};
+/** False when an IPv4 address lies outside every approved IPv4 network (IPv6 left to the server). */
+function inNetworks(host: string, networks: UpstreamNetwork[]) {
+  const address = ipv4(host);
+  if (address === null) return true;
+  return networks.some((network) => {
+    const [base = "", bits = ""] = network.cidr.split("/");
+    const start = ipv4(base);
+    if (start === null) return false;
+    const size = 2 ** (32 - Number(bits));
+    return address >= start && address < start + size;
+  });
+}
+
 export function TargetFields({ draft, set, networks }: Props) {
   const upstream = draft.upstream;
   const setUpstream = (patch: Partial<Draft["upstream"]>) =>
@@ -114,8 +133,15 @@ export function TargetFields({ draft, set, networks }: Props) {
             autoCapitalize="off"
             spellCheck={false}
             placeholder="10.70.50.20"
+            aria-invalid={!inNetworks(upstream.host, networks)}
             className={`${inputClass} font-mono`}
           />
+          {!inNetworks(upstream.host, networks) && (
+            <p className="text-[12px] text-destructive">
+              不在可轉送的內部網段（
+              {networks.map((network) => network.cidr).join("、") || "尚未設定"}）
+            </p>
+          )}
         </Field>
         <Field id="route-port" label="連接埠">
           <Input

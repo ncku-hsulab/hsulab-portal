@@ -1,29 +1,29 @@
-import { ArrowRight, CheckCircle2, Loader2, Rocket, Server } from "lucide-react";
+import { ArrowRight, CheckCircle2, Server } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EditSheet } from "@/components/edit-sheet";
 import { InfoTip } from "@/components/info-tip";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { publishGateway, type AppRoutesOverview } from "../client";
 import type { View } from "../lib/sub-path";
-import { changeLabel, fieldLabel, fieldValue, Group, routeErrorMessage, SubHeader } from "./shared";
+import { changeLabel, fieldLabel, fieldValue, Group, routeErrorMessage } from "./shared";
 
-/** What publishing would change, the gateway's health, and the publish action. */
-export function PublishView({
+/** What applying would change and the routing service's health, reviewed in a sheet. */
+export function PublishSheet({
   data,
-  back,
+  open,
+  onOpenChange,
   go,
   reload,
 }: {
   data: AppRoutesOverview;
-  back: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   go: (view: View) => void;
   reload: () => void;
 }) {
-  const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const latest = data.published?.version ?? null;
 
@@ -34,27 +34,31 @@ export function PublishView({
       await publishGateway(latest);
       toast.success(`已套用，路由服務會在數秒內生效`);
       reload();
+      onOpenChange(false);
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法套用。"));
       reload();
     } finally {
       setBusy(false);
-      setConfirm(false);
     }
   }
 
   return (
-    <>
-      <SubHeader
-        back="應用路由"
-        onBack={back}
-        title="套用變更"
-        description={
-          latest ? `目前 v${latest} · ${formatDate(data.published!.publishedAt)}` : "尚未套用過"
-        }
-        info="路由服務只接受簽章過的設定；任何檢查失敗都會保留目前設定繼續運作。"
-      />
-
+    <EditSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="套用變更"
+      description={
+        latest ? `目前 v${latest} · ${formatDate(data.published!.publishedAt)}` : "尚未套用過"
+      }
+      info="路由服務只接受簽章過的設定；任何檢查失敗都會保留目前設定繼續運作。"
+      submitLabel={
+        data.changes.length ? `套用 ${data.changes.length} 項變更` : "沒有需要套用的變更"
+      }
+      busy={busy}
+      disabled={!data.configured || data.changes.length === 0}
+      onSubmit={() => void publish()}
+    >
       <Group
         title={data.changes.length ? `還沒生效的變更 · ${data.changes.length}` : "還沒生效的變更"}
       >
@@ -75,7 +79,11 @@ export function PublishView({
                   <button
                     type="button"
                     disabled={!route}
-                    onClick={() => route && go({ name: "route", id: route.id })}
+                    onClick={() => {
+                      if (!route) return;
+                      onOpenChange(false);
+                      go({ name: "route", id: route.id });
+                    }}
                     className="flex w-full items-center gap-2 px-4 pt-3 text-left enabled:hover:underline"
                   >
                     <StatusBadge
@@ -190,25 +198,6 @@ export function PublishView({
           </InfoTip>
         </p>
       )}
-      <div className="sticky bottom-0 z-20 -mx-4 -mb-6 bg-background/90 px-4 py-3 backdrop-blur lg:mx-0 lg:-mb-9 lg:px-0">
-        <Button
-          className="h-12 w-full rounded-full text-[15px]"
-          disabled={!data.configured || data.changes.length === 0 || busy}
-          onClick={() => setConfirm(true)}
-        >
-          {busy ? <Loader2 className="animate-spin" /> : <Rocket />}
-          {data.changes.length ? "套用變更" : "沒有需要套用的變更"}
-        </Button>
-      </div>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        busy={busy}
-        title="套用這些變更？"
-        description={`套用 ${data.changes.length} 項變更。`}
-        confirmLabel="套用"
-        onConfirm={() => void publish()}
-      />
-    </>
+    </EditSheet>
   );
 }

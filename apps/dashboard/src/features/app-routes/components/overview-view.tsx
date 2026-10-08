@@ -22,11 +22,10 @@ export function serviceProblem(data: AppRoutesOverview): string | null {
 }
 
 /** Whether saved changes are live yet: the one thing to act on, in plain words. */
-function ApplyStrip({ data, go }: { data: AppRoutesOverview; go: (view: View) => void }) {
+function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void }) {
   const reduced = useReducedMotion();
   const pending = data.changes.length;
   const problem = serviceProblem(data);
-  const open = () => go({ name: "publish" });
   if (pending)
     return (
       <motion.button
@@ -79,10 +78,14 @@ export function OverviewView({
   data,
   go,
   reload,
+  openNetworks,
+  openPublish,
 }: {
   data: AppRoutesOverview;
   go: (view: View) => void;
   reload: () => void;
+  openNetworks: () => void;
+  openPublish: () => void;
 }) {
   const suffix = data.suffix ?? "apps.hsulab.net";
   const pendingIds = new Set(data.changes.map((change) => change.routeId));
@@ -104,6 +107,15 @@ export function OverviewView({
           <>
             <RefreshButton onClick={reload} />
             <Button
+              variant="ghost"
+              className="rounded-full"
+              onClick={openNetworks}
+              aria-label="可轉送的內部網段"
+            >
+              <Network />
+              <span className="hidden sm:inline">內部網段</span>
+            </Button>
+            <Button
               className="rounded-full"
               disabled={!canCreate}
               onClick={() => go({ name: "new" })}
@@ -114,7 +126,7 @@ export function OverviewView({
           </>
         }
       />
-      <ApplyStrip data={data} go={go} />
+      <ApplyStrip data={data} open={openPublish} />
 
       {data.routes.length === 0 ? (
         <div className="mb-6 flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-10 text-center">
@@ -130,7 +142,7 @@ export function OverviewView({
           <Button
             className="rounded-full"
             variant={canCreate ? "default" : "outline"}
-            onClick={() => go(canCreate ? { name: "new" } : { name: "networks" })}
+            onClick={() => (canCreate ? go({ name: "new" }) : openNetworks())}
           >
             {canCreate ? <Plus /> : <Network />}
             {canCreate ? "新增第一條路由" : "設定網段"}
@@ -163,21 +175,6 @@ export function OverviewView({
           />
         </Group>
       )}
-
-      <button
-        type="button"
-        onClick={() => go({ name: "networks" })}
-        className="group flex w-full items-center gap-3 rounded-2xl px-1 py-2 text-left text-sm text-muted-foreground hover:text-foreground"
-      >
-        <Network className="size-4 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">
-          可轉送的內部網段：
-          <span className="font-mono">
-            {data.networks.map((network) => network.cidr).join("、") || "尚未設定"}
-          </span>
-        </span>
-        <ArrowRight className="size-4 shrink-0" aria-hidden />
-      </button>
     </>
   );
 }

@@ -32,7 +32,7 @@ const steps = [
 /** The step whose fields a server refusal is about. */
 const stepOf: Record<string, number> = {
   mailbox_exists: 1,
-  manager_required: 2,
+  access_required: 2,
   invalid_members: 2,
   invalid_owner: 2,
   owner_required: 2,
