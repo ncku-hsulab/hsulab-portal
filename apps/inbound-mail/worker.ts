@@ -182,6 +182,7 @@ export default {
       if (!forwarded) throw new Error("mail_delivery_failed");
       return;
     }
+    let storageStatus: number | null = null;
     try {
       const response = await storage(productionSettings(env), "/mail/ingest", {
         method: "POST",
@@ -193,11 +194,28 @@ export default {
           "X-Mail-To": encodeURIComponent(message.to),
         },
       });
-      if (!response.ok) throw new Error("storage_failed");
+      storageStatus = response.status;
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error("storage_failed");
+      }
       await response.body?.cancel();
       console.log(JSON.stringify({ event: "mail.stored", id }));
-    } catch {
-      console.error(JSON.stringify({ event: "mail.storage_failed", id, gmailRetained: forwarded }));
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "mail.storage_failed",
+          id,
+          gmailRetained: forwarded,
+          storageStatus,
+          reason:
+            error instanceof Error
+              ? error.message === "mail_storage_redirect"
+                ? "mail_storage_redirect"
+                : error.name
+              : "unknown",
+        }),
+      );
       if (!forwarded) throw new Error("mail_delivery_failed");
     }
   },

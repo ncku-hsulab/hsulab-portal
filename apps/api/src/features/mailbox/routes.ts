@@ -14,6 +14,7 @@ import {
 } from "./storage.ts";
 import {
   createMailboxSchema,
+  mailEnvelopeSchema,
   mailboxSchema,
   mailListSchema,
   mailMessageSchema,
@@ -196,17 +197,11 @@ export function registerMailRoutes(context: RouteContext) {
     if (!timingSafeEqual(digest(token), digest(config.MAILBOX_STORAGE_TOKEN)))
       return c.json({ error: "unauthorized" }, 401);
     if (c.req.path === "/api/v1/internal/mail/ingest" && c.req.method === "POST") {
-      const parsed = z
-        .object({
-          id: z.uuid(),
-          sender: z.email().max(254).or(z.literal("")),
-          recipient: z.email().max(254),
-        })
-        .safeParse({
-          id: c.req.header("x-mail-delivery"),
-          sender: decodeURIComponent(c.req.header("x-mail-from") ?? ""),
-          recipient: decodeURIComponent(c.req.header("x-mail-to") ?? ""),
-        });
+      const parsed = mailEnvelopeSchema.safeParse({
+        id: c.req.header("x-mail-delivery"),
+        sender: decodeURIComponent(c.req.header("x-mail-from") ?? ""),
+        recipient: decodeURIComponent(c.req.header("x-mail-to") ?? ""),
+      });
       if (!parsed.success) return c.json({ error: "invalid_envelope" }, 400);
       await ingestMail(
         db,

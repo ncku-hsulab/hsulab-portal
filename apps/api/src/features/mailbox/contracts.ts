@@ -1,5 +1,19 @@
 import { z } from "@hono/zod-openapi";
 
+// SMTP bounce addresses can contain '=' and other characters excluded by z.email's default.
+const envelopeAddress = z
+  .email({ pattern: z.regexes.html5Email })
+  .max(254)
+  .refine((address) => {
+    const local = address.split("@")[0]!;
+    return local.length <= 64 && local.split(".").every((part) => part.length > 0);
+  });
+export const mailEnvelopeSchema = z.object({
+  id: z.uuid(),
+  sender: envelopeAddress.or(z.literal("")),
+  recipient: envelopeAddress,
+});
+
 export const mailAttachmentSchema = z
   .object({
     id: z.uuid(),
