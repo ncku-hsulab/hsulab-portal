@@ -177,7 +177,7 @@ export const createUserSchema = z
 
 export const updateUserSchema = z
   .object({
-    status: z.enum(["ACTIVE", "DISABLED"]).optional(),
+    status: z.enum(["PENDING", "ACTIVE", "DISABLED"]).optional(),
     roles: assignedRolesSchema.optional(),
   })
   .refine((input) => input.status !== undefined || input.roles !== undefined)

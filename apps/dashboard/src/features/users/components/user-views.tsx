@@ -15,6 +15,7 @@ import {
   getUserSecurity,
   resetUserMfa,
   updateUser,
+  sendUserInvitation,
   type UpdateUserInput,
 } from "@/api/client";
 import { isAssignedRole, type AdminUser } from "@/api/contract";
@@ -72,6 +73,20 @@ export function UserView({
   );
   const section = (name: UserSection) => viewPath({ name: "section", id: user.id, section: name });
   const value = security.status === "ready" ? security.value : null;
+  const [sending, setSending] = useState(false);
+  async function invite() {
+    setSending(true);
+    try {
+      await sendUserInvitation(user.id);
+      toast.success("寄信服務已接受啟用通知，請收件人檢查信箱");
+    } catch (failure) {
+      toast.error(
+        errorMessage(failure, "啟用通知未能寄出；請確認 Cloudflare 收件地址驗證及寄信設定。"),
+      );
+    } finally {
+      setSending(false);
+    }
+  }
   return (
     <>
       <SubHeader back="帳號與角色" onBack={back} title={user.displayName} />
@@ -88,6 +103,11 @@ export function UserView({
       </div>
 
       <Group title="設定" info={sessionsInfo}>
+        {user.status === "PENDING" && (
+          <Button type="button" disabled={sending} onClick={() => void invite()}>
+            {sending ? "寄送中…" : "重寄啟用通知"}
+          </Button>
+        )}
         <DrillList
           label="帳號設定"
           onOpen={(href) =>
@@ -183,9 +203,7 @@ export function UserSectionView({
   onChanged: () => void;
 }) {
   const otherRoles = user.roles.some((role) => !isAssignedRole(role));
-  const [status, setStatus] = useState<"ACTIVE" | "DISABLED">(
-    user.status === "ACTIVE" ? "ACTIVE" : "DISABLED",
-  );
+  const [status, setStatus] = useState<AdminUser["status"]>(user.status);
   const [roles, setRoles] = useState<string[]>(user.roles);
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -240,13 +258,14 @@ export function UserSectionView({
             back={user.displayName}
             onBack={back}
             title="帳號狀態"
-            info={`最後一位啟用中的管理員不能停用；未驗證 email 的帳號不能啟用，由伺服器判定。${sessionsInfo}`}
+            info={`誤停用且尚未驗證 Email 的帳號可恢復為待啟用，再重寄通知；完成 Email 驗證才能啟用。最後一位啟用中的管理員不能停用。${sessionsInfo}`}
           />
           <ChoiceList
             name="user-status"
             value={status}
             onChange={setStatus}
             options={[
+              { value: "PENDING", label: "待啟用", hint: "恢復首次登入流程，仍須驗證 Email" },
               { value: "ACTIVE", label: "啟用", hint: "可以登入與使用應用" },
               { value: "DISABLED", label: "停用", hint: "不能登入，所有裝置登出" },
             ]}
@@ -348,7 +367,9 @@ export function NewUserView({
         email: email.trim(),
         roles: roles.filter(isAssignedRole),
       });
-      toast.success("已建立，帳號待啟用");
+      if (user.invitation === "accepted") toast.success("已建立；寄信服務已接受啟用通知");
+      else
+        toast.warning("帳號已建立，但啟用通知未寄出。請檢查 Cloudflare 收件地址驗證，稍後重寄。");
       onCreated(user);
     } catch (failure) {
       setError(errorMessage(failure, "暫時無法建立帳號。"));
@@ -363,7 +384,7 @@ export function NewUserView({
         back="帳號與角色"
         onBack={back}
         title="新增帳號"
-        info="新帳號先是待啟用；此人驗證 email 後才能登入。這裡不會寄出邀請信。"
+        info="新帳號先是待啟用，建立後寄送首次登入通知；此人須驗證 Email。Cloudflare Free 僅能寄給已完成收件地址驗證的人。"
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <Field id="new-user-name" label="顯示名稱">

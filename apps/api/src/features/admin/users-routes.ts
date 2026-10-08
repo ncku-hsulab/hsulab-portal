@@ -7,6 +7,7 @@ import {
   updateUserSchema,
   userPageSchema,
   userSchema,
+  okSchema,
 } from "../../http/contracts.ts";
 import {
   hasAdminRole,
@@ -19,7 +20,97 @@ import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 
 /** Central accounts: list, create and change status or roles. */
-export function registerAdminUserRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerAdminUserRoutes({
+  app,
+  db,
+  config,
+  mailer,
+  authenticate,
+}: RouteContext): void {
+  async function invite(actorId: string, user: { id: string; email: string; username: string }) {
+    const allowed = await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`user-invite:${user.id}`}, 0))::text`;
+      if (
+        await tx.auditEvent.count({
+          where: {
+            action: "user.invite",
+            targetId: user.id,
+            createdAt: { gt: new Date(Date.now() - 60_000) },
+          },
+        })
+      )
+        return false;
+      if (
+        (await tx.auditEvent.count({
+          where: {
+            action: "user.invite",
+            targetId: user.id,
+            createdAt: { gt: new Date(Date.now() - 86_400_000) },
+          },
+        })) >= 10
+      )
+        return false;
+      await tx.auditEvent.create({
+        data: {
+          actorId,
+          action: "user.invite",
+          targetType: "user",
+          targetId: user.id,
+          outcome: "requested",
+        },
+      });
+      return true;
+    });
+    if (!allowed) return "limited" as const;
+    let outcome: "accepted" | "failed" = "accepted";
+    try {
+      await mailer.sendNotice(
+        user.email,
+        "HsuLab 帳號啟用通知",
+        `您的 HsuLab 帳號已建立。\n使用者名稱：${user.username}\n請前往 ${new URL("/login", config.PUBLIC_ORIGIN).href}，輸入使用者名稱或 Email 索取一次性登入驗證碼，完成信箱驗證後啟用帳號。\n若無法收到驗證碼，請聯絡 contact@hsulab.net。`,
+      );
+    } catch {
+      outcome = "failed";
+    }
+    await db.auditEvent.create({
+      data: {
+        actorId,
+        action: "user.invite.result",
+        targetType: "user",
+        targetId: user.id,
+        outcome,
+      },
+    });
+    return outcome;
+  }
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/users/{id}/invitation",
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: {
+        200: json(okSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        429: json(errorSchema),
+        503: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      const user = await db.user.findUnique({ where: { id: c.req.valid("param").id } });
+      if (!user) return c.json({ error: "not_found" }, 404);
+      if (user.status !== "PENDING") return c.json({ error: "account_not_pending" }, 400);
+      const result = await invite(auth.user.id, user);
+      if (result === "limited") return c.json({ error: "rate_limited" }, 429);
+      if (result === "failed") return c.json({ error: "invitation_delivery_failed" }, 503);
+      return c.json({ ok: true as const }, 200);
+    },
+  );
   app.openapi(
     createRoute({
       method: "get",
@@ -119,7 +210,11 @@ export function registerAdminUserRoutes({ app, db, config, authenticate }: Route
       path: "/api/v1/admin/users",
       request: { body: json(createUserSchema) },
       responses: {
-        201: json(userSchema),
+        201: json(
+          userSchema
+            .extend({ invitation: z.enum(["accepted", "failed", "limited"]) })
+            .openapi("CreatedUser"),
+        ),
         401: json(errorSchema),
         403: json(errorSchema),
         409: json(errorSchema),
@@ -161,9 +256,11 @@ export function registerAdminUserRoutes({ app, db, config, authenticate }: Route
           return c.json({ error: "identity_exists" }, 409);
         throw error;
       }
+      const invitation = await invite(auth.user.id, created);
       return c.json(
         {
           id: created.id,
+          invitation,
           username: created.username,
           email: created.email,
           displayName: created.displayName,
@@ -205,6 +302,8 @@ export function registerAdminUserRoutes({ app, db, config, authenticate }: Route
             if (!current) return { kind: "not_found" as const };
             if (input.status === "ACTIVE" && !current.emailVerifiedAt)
               return { kind: "email_unverified" as const };
+            if (input.status === "PENDING" && current.emailVerifiedAt)
+              return { kind: "already_verified" as const };
             const oldRoles = current.roles.map((row) => row.role.key);
             if (removesActiveAdmin(current.status, oldRoles, input.status, input.roles)) {
               const activeAdmins = await tx.user.count({
@@ -252,6 +351,7 @@ export function registerAdminUserRoutes({ app, db, config, authenticate }: Route
         );
         if (result.kind === "not_found") return c.json({ error: "not_found" }, 404);
         if (result.kind === "email_unverified") return c.json({ error: "email_unverified" }, 400);
+        if (result.kind === "already_verified") return c.json({ error: "already_verified" }, 400);
         if (result.kind === "last_admin") return c.json({ error: "last_admin" }, 409);
         const user = result.user;
         return c.json(

@@ -22,6 +22,8 @@ import {
   parseSyncOverview,
   parseUsers,
   parseUserPage,
+  record,
+  choice,
   type AdminUser,
   type UserPage,
   type AdminApp,
@@ -504,8 +506,18 @@ export async function resetUserMfa(id: UpdateUserId, reason: string): Promise<vo
   parseOk(await post(`/admin/users/${encodeURIComponent(id)}/mfa/reset`, { reason }));
 }
 
-export async function createUser(input: components["schemas"]["CreateUser"]): Promise<AdminUser> {
-  return parseUsers([await post("/admin/users", input)])[0];
+export async function createUser(
+  input: components["schemas"]["CreateUser"],
+): Promise<AdminUser & { invitation: "accepted" | "failed" | "limited" }> {
+  const response = record(await post("/admin/users", input));
+  return {
+    ...parseUsers([response])[0]!,
+    invitation: choice(response.invitation, ["accepted", "failed", "limited"] as const),
+  };
+}
+
+export async function sendUserInvitation(id: UpdateUserId): Promise<void> {
+  parseOk(await post(`/admin/users/${encodeURIComponent(id)}/invitation`, {}));
 }
 
 export async function updateUser(id: UpdateUserId, input: UpdateUserInput): Promise<AdminUser> {

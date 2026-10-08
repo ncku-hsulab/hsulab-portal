@@ -37,10 +37,18 @@ await db.session.create({
     expiresAt: new Date(Date.now() + 600_000),
   },
 });
+const notices: string[] = [];
+let failNotice = false;
 const api = createApp({
   db,
   config,
-  mailer: { async sendCode() {}, async sendNotice() {} },
+  mailer: {
+    async sendCode() {},
+    async sendNotice(to) {
+      if (failNotice) throw new Error("provider rejected");
+      notices.push(to);
+    },
+  },
 });
 
 function post(path: string, body: object) {
@@ -74,9 +82,41 @@ try {
   ]);
   assert.deepEqual(users.map((response) => response.status).sort(), [201, 409]);
   assert.equal(await db.user.count({ where: { username } }), 1);
+  const created = await users.find((response) => response.status === 201)!.json();
+  assert.equal(created.invitation, "accepted");
+  assert.deepEqual(notices, [`${username}@hsulab.test`]);
+  assert.equal((await post(`/api/v1/admin/users/${created.id}/invitation`, {})).status, 429);
+  const changeStatus = (status: string) =>
+    api.request(`/api/v1/admin/users/${created.id}`, {
+      method: "PATCH",
+      headers: {
+        origin: config.PUBLIC_ORIGIN,
+        cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ status }),
+    });
+  assert.equal((await changeStatus("DISABLED")).status, 200);
+  assert.equal((await post(`/api/v1/admin/users/${created.id}/invitation`, {})).status, 400);
+  assert.equal((await changeStatus("ACTIVE")).status, 400);
+  assert.equal((await changeStatus("PENDING")).status, 200);
+  assert.equal(
+    (await db.user.findUniqueOrThrow({ where: { id: created.id } })).emailVerifiedAt,
+    null,
+  );
+  failNotice = true;
+  const failed = await post("/api/v1/admin/users", {
+    username: username + "-f",
+    email: `${username}-f@hsulab.test`,
+    displayName: "Failed Notice",
+    roles: ["member"],
+  });
+  assert.equal(failed.status, 201);
+  assert.equal((await failed.json()).invitation, "failed");
+  assert.equal(await db.user.count({ where: { username: username + "-f", status: "PENDING" } }), 1);
   assert.equal(
     await db.auditEvent.count({ where: { actorId: admin.id, action: "user.create" } }),
-    1,
+    2,
   );
   for (const response of users)
     assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -109,7 +149,7 @@ try {
 } finally {
   await db.auditEvent.deleteMany({ where: { actorId: admin.id } });
   await db.application.deleteMany({ where: { slug } });
-  await db.user.deleteMany({ where: { username } });
+  await db.user.deleteMany({ where: { username: { in: [username, username + "-f"] } } });
   await db.user.delete({ where: { id: admin.id } });
   await db.$disconnect();
 }
