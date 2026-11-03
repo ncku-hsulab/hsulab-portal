@@ -5,9 +5,9 @@ Website and Portal run in the `hsulab-production` namespace on the PVE Kubernete
 | Resource               | Address                                                                        |
 | ---------------------- | ------------------------------------------------------------------------------ |
 | Website                | [hsulab.net](https://hsulab.net)                                               |
-| Portal                 | [protal.hsulab.net](https://protal.hsulab.net)                                 |
-| Portal account linking | [protal.hsulab.net/security/linked](https://protal.hsulab.net/security/linked) |
-| Mailbox                | [protal.hsulab.net/mailbox](https://protal.hsulab.net/mailbox)                 |
+| Portal                 | [portal.hsulab.net](https://portal.hsulab.net)                                 |
+| Portal account linking | [portal.hsulab.net/security/linked](https://portal.hsulab.net/security/linked) |
+| Mailbox                | [portal.hsulab.net/mailbox](https://portal.hsulab.net/mailbox)                 |
 | PVE                    | `10.70.1.10`                                                                   |
 | Kubernetes host        | `10.70.50.1`                                                                   |
 | Backup NAS             | `10.70.0.46`                                                                   |
@@ -26,8 +26,8 @@ Both production providers were configured on 2026-10-05. The live providers endp
 
 | Provider | Application                                         | Callback                                                       | Requested access                                      |
 | -------- | --------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------- |
-| GitHub   | Organization-owned HsuLab Portal                    | `https://protal.hsulab.net/api/v1/auth/oauth/github/callback`  | Public identity; no repository or organization scopes |
-| Discord  | HsuLab Portal, application ID `1556374263680860281` | `https://protal.hsulab.net/api/v1/auth/oauth/discord/callback` | `identify` only                                       |
+| GitHub   | Organization-owned HsuLab Portal                    | `https://portal.hsulab.net/api/v1/auth/oauth/github/callback`  | Public identity; no repository or organization scopes |
+| Discord  | HsuLab Portal, application ID `1556374263680860281` | `https://portal.hsulab.net/api/v1/auth/oauth/discord/callback` | `identify` only                                       |
 
 Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` only in `portal-runtime` and the private recovery manifest. GitHub wildcard redirects and device flow are disabled; Discord is a confidential server-side client.
 

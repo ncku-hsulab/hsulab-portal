@@ -18,13 +18,13 @@ services:
     image: ${POSTGRES_IMAGE:?}
     restart: unless-stopped
     environment:
-      POSTGRES_DB: hsulab_protal
-      POSTGRES_USER: hsulab_protal
+      POSTGRES_DB: hsulab_portal
+      POSTGRES_USER: hsulab_portal
       POSTGRES_PASSWORD: ${PORTAL_DB_PASSWORD:?}
     volumes: [portal-postgres:/var/lib/postgresql/data]
     networks:
       portal-data:
-        aliases: [hsulab-protal-postgres]
+        aliases: [hsulab-portal-postgres]
     healthcheck: {disable: true}
   rustfs:
     image: ${RUSTFS_IMAGE:?}
@@ -67,7 +67,7 @@ services:
     volumes: [portal-s3:/data]
     networks:
       portal-data:
-        aliases: [hsulab-protal-s3]
+        aliases: [hsulab-portal-s3]
   portal-s3-init:
     image: ${AWS_CLI_IMAGE:?}
     depends_on: [portal-rustfs]
@@ -80,11 +80,11 @@ services:
     entrypoint: [/bin/sh, -ec]
     command:
       - |
-        for bucket in hsulab-protal-application-icons hsulab-protal-mail-do-not-delete; do
+        for bucket in hsulab-portal-application-icons hsulab-portal-mail-do-not-delete; do
           ready=0
           for i in $$(seq 1 30); do
-            if aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-protal-s3:9000 s3api head-bucket --bucket "$$bucket" ||
-               aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-protal-s3:9000 s3api create-bucket --bucket "$$bucket"; then
+            if aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-portal-s3:9000 s3api head-bucket --bucket "$$bucket" ||
+               aws --cli-connect-timeout 2 --cli-read-timeout 3 --endpoint-url http://hsulab-portal-s3:9000 s3api create-bucket --bucket "$$bucket"; then
               ready=1
               break
             fi
@@ -146,7 +146,7 @@ networks:
     name: hsulab-web-data
     internal: true
   portal-data:
-    name: hsulab-protal-data
+    name: hsulab-portal-data
     internal: true
 volumes:
   web-postgres:
@@ -154,10 +154,10 @@ volumes:
     name: hsulab-web-postgresql-17-DO-NOT-DELETE
   portal-postgres:
     external: true
-    name: hsulab-protal-postgresql-17-DO-NOT-DELETE
+    name: hsulab-portal-postgresql-17-DO-NOT-DELETE
   web-s3:
     external: true
     name: hsulab-web-s3-DO-NOT-DELETE
   portal-s3:
     external: true
-    name: hsulab-protal-s3-DO-NOT-DELETE
+    name: hsulab-portal-s3-DO-NOT-DELETE

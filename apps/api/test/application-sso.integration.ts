@@ -31,9 +31,9 @@ const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const legacySecret = randomBytes(32).toString("hex");
 const config = readConfig({
   DATABASE_URL: url.href,
-  PUBLIC_ORIGIN: "https://protal.hsulab.test",
+  PUBLIC_ORIGIN: "https://portal.hsulab.test",
   OTP_SECRET: randomBytes(32).toString("hex"),
-  OIDC_ISSUER: "https://protal.hsulab.test",
+  OIDC_ISSUER: "https://portal.hsulab.test",
   OIDC_STORAGE_KEY: storageKey.toString("base64"),
   OIDC_COOKIE_KEYS: JSON.stringify([
     randomBytes(32).toString("hex"),
@@ -42,7 +42,7 @@ const config = readConfig({
   OIDC_JWKS_JSON: JSON.stringify({
     keys: [{ ...privateKey.export({ format: "jwk" }), kid: "sso-test" }],
   }),
-  SAML_ISSUER: "https://protal.hsulab.test",
+  SAML_ISSUER: "https://portal.hsulab.test",
   OIDC_CLIENTS_JSON: JSON.stringify([
     {
       client_id: "legacy-other",

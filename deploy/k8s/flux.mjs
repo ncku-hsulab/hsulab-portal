@@ -1,6 +1,6 @@
 // Uses the existing Flux controllers. Apply only these delivery resources.
 const namespace = "hsulab-production";
-const items = ["hsulab-web", "hsulab-protal"].flatMap((repo) => {
+const items = ["hsulab-web", "hsulab-portal"].flatMap((repo) => {
   const name = `${repo}-release`;
   const metadata = { name, namespace };
   return [

@@ -74,7 +74,7 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
     headers: (name) => headers[name],
   };
   const options = {
-    portalOrigin: "https://protal.hsulab.test",
+    portalOrigin: "https://portal.hsulab.test",
     now,
     newState: () => "s".repeat(43),
   };

@@ -1,7 +1,7 @@
 import { importJWK, jwtVerify, SignJWT, type JWK } from "jose";
 
 export const mailAudience = "hsulab-mailbox";
-export const mailIssuer = "hsulab-protal";
+export const mailIssuer = "hsulab-portal";
 export const bodyDigest = async (body: Uint8Array) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(body).buffer)))
     .map((byte) => byte.toString(16).padStart(2, "0"))

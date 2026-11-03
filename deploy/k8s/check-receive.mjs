@@ -67,8 +67,8 @@ try {
     );
     const digest = `ghcr.io/ncku-hsulab/${repo}@sha256:${"a".repeat(64)}`;
     const dashboard =
-      repo === "hsulab-protal"
-        ? `ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:${"b".repeat(64)}`
+      repo === "hsulab-portal"
+        ? `ghcr.io/ncku-hsulab/hsulab-portal-dashboard@sha256:${"b".repeat(64)}`
         : "";
     return spawnSync("bash", [join(root, "receiver.sh"), repo], {
       encoding: "utf8",
@@ -82,7 +82,7 @@ try {
     });
   };
   for (const version of ["v0.1.9", "v0.1.8"]) {
-    const result = run("hsulab-protal", version);
+    const result = run("hsulab-portal", version);
     assert.equal(result.status, 0, result.stderr);
     const events = readFileSync(join(root, "events"), "utf8");
     assert.ok(events.indexOf("scale deployment portal --replicas=0") < events.indexOf("backup\n"));
@@ -105,7 +105,7 @@ try {
       );
     }
   }
-  const rejected = run("hsulab-protal", "v0.1.9", "1");
+  const rejected = run("hsulab-portal", "v0.1.9", "1");
   assert.notEqual(rejected.status, 0);
   assert.equal(
     readFileSync(join(root, "events"), "utf8").includes("patch deployment/portal"),

@@ -9,7 +9,7 @@ stage=$(mktemp -d /exports/.partial.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 for project in web portal; do
- if [[ $project == web ]]; then db=hsulab_web; password=$WEB_DB_PASSWORD; else db=hsulab_protal; password=$PORTAL_DB_PASSWORD; fi
+ if [[ $project == web ]]; then db=hsulab_web; password=$WEB_DB_PASSWORD; else db=hsulab_portal; password=$PORTAL_DB_PASSWORD; fi
  # Wait for fresh-pod CNI readiness, then create the database snapshot once.
  for ((attempt=0; attempt<30; attempt++)); do
   pg_isready -q -h "$project-postgres" -U "$db" -d "$db" && break

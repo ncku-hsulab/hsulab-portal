@@ -90,7 +90,7 @@ try {
   assert.ok(endpoint.startsWith("unix://"), "Proxy rehearsal requires a local Unix Docker socket");
   for (const [key, image] of Object.entries({
     traefik: settings.TRAEFIK_IMAGE,
-    portal: "hsulab-protal:ci-check",
+    portal: "hsulab-portal:ci-check",
     website: "hsulab-web:ci-check",
   })) {
     const result = spawnSync("docker", ["image", "inspect", image], { encoding: "utf8" });
@@ -159,9 +159,9 @@ for (const port of [80, 3001, 3002, 3003]) {
     report.images.portal,
     [
       "--network-alias",
-      "hsulab-protal-api",
+      "hsulab-portal-api",
       "--network-alias",
-      "hsulab-protal-dashboard",
+      "hsulab-portal-dashboard",
       "--env",
       `TRUSTED_PROXY_IPS=${proxyIp}`,
       "--entrypoint",
@@ -226,13 +226,13 @@ req.end();
   const proxyUrl = `http://${address(proxy, edge)}:8080`;
   const cases = [
     ["hsulab.net", "/proxy-check", "web", null],
-    ["protal.hsulab.net", "/proxy-check", "dashboard", 80],
-    ["protal.hsulab.net", "/api/proxy-check", "api", 3001],
-    ["protal.hsulab.net", "/.well-known/proxy-check", "oidc", 3002],
-    ["protal.hsulab.net", "/auth?client_id=proxy-check", "oidc", 3002],
-    ["protal.hsulab.net", "/auth/proxy-check-resume", "oidc", 3002],
-    ["protal.hsulab.net", "/authentication", "dashboard", 80],
-    ["protal.hsulab.net", "/sso/proxy-check", "saml", 3003],
+    ["portal.hsulab.net", "/proxy-check", "dashboard", 80],
+    ["portal.hsulab.net", "/api/proxy-check", "api", 3001],
+    ["portal.hsulab.net", "/.well-known/proxy-check", "oidc", 3002],
+    ["portal.hsulab.net", "/auth?client_id=proxy-check", "oidc", 3002],
+    ["portal.hsulab.net", "/auth/proxy-check-resume", "oidc", 3002],
+    ["portal.hsulab.net", "/authentication", "dashboard", 80],
+    ["portal.hsulab.net", "/sso/proxy-check", "saml", 3003],
   ];
   await ready(() =>
     body(

@@ -16,25 +16,25 @@ http:
       middlewares: [tunnel-only, https-origin]
       service: web
     dashboard:
-      rule: Host(`protal.hsulab.net`)
+      rule: Host(`portal.hsulab.net`)
       entryPoints: [tunnel]
       middlewares: [tunnel-only, https-origin]
       service: dashboard
       priority: 1
     api:
-      rule: Host(`protal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))
+      rule: Host(`portal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))
       entryPoints: [tunnel]
       middlewares: [tunnel-only, https-origin]
       service: api
       priority: 10
     oidc:
-      rule: Host(`protal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))
+      rule: Host(`portal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))
       entryPoints: [tunnel]
       middlewares: [tunnel-only, https-origin]
       service: oidc
       priority: 20
     saml:
-      rule: Host(`protal.hsulab.net`) && (PathPrefix(`/metadata/`) || PathPrefix(`/sso/`))
+      rule: Host(`portal.hsulab.net`) && (PathPrefix(`/metadata/`) || PathPrefix(`/sso/`))
       entryPoints: [tunnel]
       middlewares: [tunnel-only, https-origin]
       service: saml
@@ -45,13 +45,13 @@ http:
         servers: [{url: "http://hsulab-web:3000"}]
     dashboard:
       loadBalancer:
-        servers: [{url: "http://hsulab-protal-dashboard:80"}]
+        servers: [{url: "http://hsulab-portal-dashboard:80"}]
     api:
       loadBalancer:
-        servers: [{url: "http://hsulab-protal-api:3001"}]
+        servers: [{url: "http://hsulab-portal-api:3001"}]
     oidc:
       loadBalancer:
-        servers: [{url: "http://hsulab-protal-api:3002"}]
+        servers: [{url: "http://hsulab-portal-api:3002"}]
     saml:
       loadBalancer:
-        servers: [{url: "http://hsulab-protal-api:3003"}]
+        servers: [{url: "http://hsulab-portal-api:3003"}]

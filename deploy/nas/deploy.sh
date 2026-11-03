@@ -6,11 +6,11 @@ version=${2:-}
 image=${3:-}
 source_compose=${4:-}
 dashboard=${5:-}
-[[ "$project" == hsulab-web || "$project" == hsulab-protal ]] || exit 2
+[[ "$project" == hsulab-web || "$project" == hsulab-portal ]] || exit 2
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 [[ "$image" =~ ^ghcr.io/ncku-hsulab/$project@sha256:[a-f0-9]{64}$ ]] || exit 2
-if [[ "$project" == hsulab-protal ]]; then
-  [[ "$dashboard" =~ ^ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
+if [[ "$project" == hsulab-portal ]]; then
+  [[ "$dashboard" =~ ^ghcr.io/ncku-hsulab/hsulab-portal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
 fi
 test -f "$source_compose"
 root=${HSULAB_ROOT:-/volume1/hsulab-services}
@@ -43,7 +43,7 @@ if [[ "$project" == hsulab-web ]]; then
   s3_init=s3-init
 else
   database_service=portal-postgres
-  database_name=hsulab_protal
+  database_name=hsulab_portal
   app_service=api
   migrate=db:deploy
   s3_service=portal-rustfs

@@ -4,7 +4,7 @@ umask 077
 project=${1:-}; mode=${2:-}
 [[ $project == web || $project == portal ]] || exit 2
 [[ $mode == maintenance || $mode == k8s ]] || exit 2
-if [[ $project == web ]]; then host=hsulab.net; else host=protal.hsulab.net; fi
+if [[ $project == web ]]; then host=hsulab.net; else host=portal.hsulab.net; fi
 if [[ $mode == maintenance ]]; then service=http_status:503; else service="http://$project.hsulab-production.svc.cluster.local:8080"; fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT

@@ -31,7 +31,7 @@ try {
   const user = await db.user.findUniqueOrThrow({ where: { username: owner } });
   if (user.status !== "ACTIVE" || !user.emailVerifiedAt)
     throw new Error("Select an active, verified development account");
-  const bucket = config.S3_MAIL_BUCKET ?? "hsulab-protal-mail-local-do-not-delete";
+  const bucket = config.S3_MAIL_BUCKET ?? "hsulab-portal-mail-local-do-not-delete";
   if (!bucket.includes("-local-")) throw new Error("Use a dedicated local mailbox bucket");
   const s3 = new S3Client({
     endpoint: config.S3_ENDPOINT,

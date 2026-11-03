@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 project=${1:-}
-[[ "$project" == hsulab-web || "$project" == hsulab-protal ]] || exit 2
+[[ "$project" == hsulab-web || "$project" == hsulab-portal ]] || exit 2
 root=${HSULAB_ROOT:-/volume1/hsulab-services}
 if [[ -f "$root/state/deployment-target" && $(cat "$root/state/deployment-target") == k8s ]]; then
   if [[ $project == hsulab-web ]]; then key=web; else key=portal; fi
@@ -27,8 +27,8 @@ IFS= read -r -n 8192 token
 if IFS= read -r -n 1 extra || [[ -n "$extra" ]]; then exit 2; fi
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 [[ "$image" =~ ^ghcr.io/ncku-hsulab/$project@sha256:[a-f0-9]{64}$ ]] || exit 2
-if [[ "$project" == hsulab-protal ]]; then
-  [[ "$dashboard" =~ ^ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
+if [[ "$project" == hsulab-portal ]]; then
+  [[ "$dashboard" =~ ^ghcr.io/ncku-hsulab/hsulab-portal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
 else
   [[ -z "$dashboard" ]] || exit 2
 fi

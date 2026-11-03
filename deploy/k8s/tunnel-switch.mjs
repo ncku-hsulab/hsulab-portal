@@ -23,7 +23,7 @@ const current = await request("GET");
 const config = structuredClone(current.config);
 for (const [host, service] of [
   ["hsulab.net", "web"],
-  ["protal.hsulab.net", "portal"],
+  ["portal.hsulab.net", "portal"],
 ]) {
   const matches = config.ingress.filter((rule) => rule.hostname === host);
   if (matches.length !== 1) throw new Error(`Expected one existing ${host} route`);
@@ -39,4 +39,4 @@ writeFileSync(`${dir}/tunnel-before-${mode}-${Date.now()}.json`, JSON.stringify(
   mode: 0o600,
 });
 const result = await request("PUT", { config });
-console.log({ mode, version: result.version, hosts: ["hsulab.net", "protal.hsulab.net"] });
+console.log({ mode, version: result.version, hosts: ["hsulab.net", "portal.hsulab.net"] });

@@ -17,11 +17,11 @@ services:
   portal:
     image: hsulab-nas-runner:2.337.0-1
     restart: unless-stopped
-    environment: { RUNNER_REPO: hsulab-protal }
+    environment: { RUNNER_REPO: hsulab-portal }
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${HSULAB_ROOT:?}:${HSULAB_ROOT:?}
-      - ${HSULAB_ROOT:?}/persistent/runners/hsulab-protal:/runner
+      - ${HSULAB_ROOT:?}/persistent/runners/hsulab-portal:/runner
       - ${HSULAB_ROOT:?}/secrets/runner-portal-token:/run/secrets/registration-token:ro
     cpu_shares: 512
     mem_limit: 768m

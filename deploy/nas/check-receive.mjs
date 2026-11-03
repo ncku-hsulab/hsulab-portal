@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 const root = mkdtempSync(join(tmpdir(), "hsulab-receive-"));
 try {
   for (const dir of ["config", "bin", "fake-bin"]) mkdirSync(join(root, dir));
-  for (const project of ["hsulab-web", "hsulab-protal"])
+  for (const project of ["hsulab-web", "hsulab-portal"])
     writeFileSync(join(root, `config/${project}.yaml`), "services: {}\n");
   writeFileSync(
     join(root, "bin/deploy.sh"),
@@ -27,13 +27,13 @@ try {
       input: `${fields.join("\n")}\n`,
       env: { ...process.env, HSULAB_ROOT: root, PATH: `${root}/fake-bin:${process.env.PATH}` },
     });
-  for (const project of ["hsulab-web", "hsulab-protal"]) {
+  for (const project of ["hsulab-web", "hsulab-portal"]) {
     assert.equal(run(project, ["check"]).status, 0);
     const fields = [
       "v1.2.3",
       `ghcr.io/ncku-hsulab/${project}@sha256:${digest}`,
-      project === "hsulab-protal"
-        ? `ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:${digest}`
+      project === "hsulab-portal"
+        ? `ghcr.io/ncku-hsulab/hsulab-portal-dashboard@sha256:${digest}`
         : "",
       "henry753951",
       "synthetic_token",

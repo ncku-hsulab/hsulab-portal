@@ -32,8 +32,8 @@ const clients = {
 };
 const targets = [
   ["web", "hsulab-web-media"],
-  ["portal", "hsulab-protal-application-icons"],
-  ["portal", "hsulab-protal-mail-do-not-delete"],
+  ["portal", "hsulab-portal-application-icons"],
+  ["portal", "hsulab-portal-mail-do-not-delete"],
 ];
 await mkdir(root, { recursive: true });
 let count = 0;
