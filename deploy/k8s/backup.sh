@@ -12,7 +12,7 @@ trap 'rm -rf "$stage"' EXIT
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 k=(kubectl -n hsulab-production)
 for project in web portal; do
- if [[ $project == web ]]; then db=hsulab_web; else db=hsulab_protal; fi
+ if [[ $project == web ]]; then db=hsulab_web; else db=hsulab_portal; fi
  "${k[@]}" exec "$project-postgres-0" -- pg_dump -U "$db" -d "$db" -Fc > "$stage/$project.dump"
  test -s "$stage/$project.dump"
  "${k[@]}" exec -i "$project-postgres-0" -- pg_restore --list < "$stage/$project.dump" > "$stage/$project.contents"

@@ -22,7 +22,7 @@ test("release requires exact main push CI and never runs local builds", () => {
         `printf 'git %s\\n' "$*" >> "$RELEASE_LOG"
 case "$1" in
   status) printf '%s' "$RELEASE_DIRTY" ;;
-  remote) echo 'git@github.com:ncku-hsulab/hsulab-protal.git' ;;
+  remote) echo 'git@github.com:ncku-hsulab/hsulab-portal.git' ;;
   rev-parse) [ "$2" != "--verify" ] || exit 1; echo "$RELEASE_COMMIT" ;;
 esac`,
       ],
@@ -75,7 +75,7 @@ fi`,
       }
       if (!scenario.dirty)
         for (const filter of [
-          "--repo ncku-hsulab/hsulab-protal",
+          "--repo ncku-hsulab/hsulab-portal",
           "--workflow ci.yml",
           "--branch main",
           "--event push",

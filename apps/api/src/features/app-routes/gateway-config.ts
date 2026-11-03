@@ -165,7 +165,7 @@ export const RESERVED_LABELS = new Set([
   "identity",
   "login",
   "portal",
-  "protal",
+  "portal",
   "sso",
   "www",
   "_hsulab",

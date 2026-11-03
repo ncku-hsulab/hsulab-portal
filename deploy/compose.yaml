@@ -1,18 +1,18 @@
-name: hsulab-protal
+name: hsulab-portal
 services:
   api:
     image: ${APP_IMAGE:?Use an immutable GHCR digest}
     restart: unless-stopped
     # NAS Docker 24.0.2 exec-probe panic; deploy.sh checks HTTP from the host.
     healthcheck: {disable: true}
-    env_file: ${HSULAB_ROOT:?}/secrets/hsulab-protal.env
+    env_file: ${HSULAB_ROOT:?}/secrets/hsulab-portal.env
     environment:
       HOST: 0.0.0.0
       TRUST_PROXY: "true"
       TRUSTED_PROXY_IPS: ${TRAEFIK_APP_IP:?}
     networks:
       apps:
-        aliases: [hsulab-protal-api]
+        aliases: [hsulab-portal-api]
       database: {}
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
@@ -24,7 +24,7 @@ services:
     healthcheck: {disable: true}
     networks:
       apps:
-        aliases: [hsulab-protal-dashboard]
+        aliases: [hsulab-portal-dashboard]
     security_opt: [no-new-privileges:true]
     logging:
       options: {max-size: "10m", max-file: "3"}
@@ -34,4 +34,4 @@ networks:
     name: hsulab-apps
   database:
     external: true
-    name: hsulab-protal-data
+    name: hsulab-portal-data

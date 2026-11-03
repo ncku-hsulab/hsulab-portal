@@ -4,7 +4,7 @@ snapshot=/opt/hsulab/migration-snapshot
 [[ -s "$snapshot/web.dump" && -s "$snapshot/portal.dump" ]] || exit 1
 (cd "$snapshot" && sha256sum --check SHA256SUMS)
 for project in web portal; do
- if [[ $project == web ]]; then db=hsulab_web; else db=hsulab_protal; fi
+ if [[ $project == web ]]; then db=hsulab_web; else db=hsulab_portal; fi
  # Refuse to overwrite any populated database, even on the newly created namespace.
  tables=$(kubectl -n hsulab-production exec "$project-postgres-0" -- psql -U "$db" -d "$db" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
  [[ $tables == 0 ]] || { echo "$project target is not empty" >&2; exit 1; }

@@ -12,7 +12,7 @@ if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This integration check runs only against the local container");
 databaseUrl.pathname = "/portal_role_flow_test";
 // Exercise production HTTPS cookies behind the same trusted TLS-offloading proxy boundary.
-const issuer = "https://protal.hsulab.test";
+const issuer = "https://portal.hsulab.test";
 const transportOrigin = "http://127.0.0.1:33002";
 const redirect = "http://127.0.0.1:5173/auth/callback";
 const clientSecret = randomBytes(32).toString("hex");

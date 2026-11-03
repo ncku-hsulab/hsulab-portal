@@ -89,7 +89,7 @@ Traefik access logging is enabled in JSON format. The configuration drops reques
 
 ## F4 — Browser security headers do not cover the delivered HTML
 
-Live `200` HTML responses from `https://hsulab.net/zh` and `https://protal.hsulab.net/` included `X-Content-Type-Options: nosniff`, but did not include:
+Live `200` HTML responses from `https://hsulab.net/zh` and `https://portal.hsulab.net/` included `X-Content-Type-Options: nosniff`, but did not include:
 
 - `Content-Security-Policy`, including `frame-ancestors`;
 - `X-Frame-Options`;

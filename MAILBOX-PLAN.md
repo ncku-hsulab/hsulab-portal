@@ -35,7 +35,7 @@ Writes enforce same-origin/CSRF protection, absolute state and version CAS; conf
 - postal-mime 4.0.2 parses with MIME depth 20, 64 KiB headers, at most 100 attachments and bounded body projection.
 - HTML is projected to text. The reader does not render remote images, scripts or untrusted HTML. Original MIME is downloadable through authorization.
 - Parser or attachment-write failure retains the complete raw message as `raw_only`. Incomplete attachments are unavailable, with the exact delivery manifest retained for cleanup.
-- `hsulab-protal-mail-do-not-delete` is a private bucket separate from application icons. It has no public permission or host port.
+- `hsulab-portal-mail-do-not-delete` is a private bucket separate from application icons. It has no public permission or host port.
 - Every download rechecks authorization and streams through the BFF with attachment, octet-stream, nosniff, sandbox and no-store semantics; clients receive no S3 credentials, keys or public URLs.
 
 The Worker attempts the configured Gmail forwarding path and backend persistence independently. If only Gmail succeeds, record that backend storage failed. If both fail, fail the handler; do not assume automatic Cloudflare redelivery or prematurely acknowledge delivery through a background task.

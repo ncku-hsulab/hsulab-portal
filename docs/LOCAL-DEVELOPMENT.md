@@ -115,7 +115,7 @@ cd portal
 mise exec -- bun run inbox:setup OWNER_USERNAME
 ```
 
-Setup creates a dedicated private `hsulab-protal-mail-local-do-not-delete` bucket, independent signing keys and a storage token. It saves a protected environment backup, updates the ignored `.env.local`, and writes ignored Worker secrets to `apps/inbound-mail/.dev.vars.local`. It preserves existing users and roles and does not import production messages. The account owns only its explicitly created `USERNAME.dev@hsulab.net` local mailbox; this address is not a Cloudflare routing rule.
+Setup creates a dedicated private `hsulab-portal-mail-local-do-not-delete` bucket, independent signing keys and a storage token. It saves a protected environment backup, updates the ignored `.env.local`, and writes ignored Worker secrets to `apps/inbound-mail/.dev.vars.local`. It preserves existing users and roles and does not import production messages. The account owns only its explicitly created `USERNAME.dev@hsulab.net` local mailbox; this address is not a Cloudflare routing rule.
 
 In a separate terminal, run the same inbound Worker implementation locally:
 

@@ -7,7 +7,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "vars": { "STORAGE_ORIGIN": "https://protal.hsulab.net", "DEVELOPMENT_STORAGE_ORIGIN": "" },
+  "vars": { "STORAGE_ORIGIN": "https://portal.hsulab.net", "DEVELOPMENT_STORAGE_ORIGIN": "" },
   "secrets": {
     "required": [
       "STORAGE_TOKEN",

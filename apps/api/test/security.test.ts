@@ -129,14 +129,14 @@ test("mailbox development channel is confined to a local Portal and loopback HTT
     /requires HTTPS/,
   );
   assert.throws(
-    () => readConfig({ ...base, PUBLIC_ORIGIN: "https://protal.hsulab.net" }),
+    () => readConfig({ ...base, PUBLIC_ORIGIN: "https://portal.hsulab.net" }),
     /requires HTTPS/,
   );
   assert.throws(
     () =>
       readConfig({
         ...base,
-        PUBLIC_ORIGIN: "https://protal.hsulab.net",
+        PUBLIC_ORIGIN: "https://portal.hsulab.net",
         MAILBOX_WORKER_ORIGIN: "https://worker.example",
       }),
     /local Portal/,

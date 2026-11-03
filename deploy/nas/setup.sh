@@ -27,9 +27,9 @@ docker info >/dev/null
 mkdir -p "$root/config/traefik" "$root/bin" "$root/state" "$root/releases" "$root/backups"
 for record in \
   'hsulab-web-postgresql-17-DO-NOT-DELETE:hsulab-web/postgresql/17' \
-  'hsulab-protal-postgresql-17-DO-NOT-DELETE:hsulab-protal/postgresql/17' \
+  'hsulab-portal-postgresql-17-DO-NOT-DELETE:hsulab-portal/postgresql/17' \
   'hsulab-web-s3-DO-NOT-DELETE:hsulab-web/s3' \
-  'hsulab-protal-s3-DO-NOT-DELETE:hsulab-protal/s3'; do
+  'hsulab-portal-s3-DO-NOT-DELETE:hsulab-portal/s3'; do
   name=${record%%:*}
   directory="$root/persistent/${record#*:}"
   mkdir -p "$directory"
@@ -41,7 +41,7 @@ for record in \
   fi
 done
 chown 10001:10001 "$root/persistent/hsulab-web/s3"
-chown 10001:10001 "$root/persistent/hsulab-protal/s3"
+chown 10001:10001 "$root/persistent/hsulab-portal/s3"
 cp compose.yaml "$root/config/compose.yaml"
 if [[ ${TUNNEL_MODE:-nas} == udm ]]; then cp udm.yaml "$root/config/udm.yaml"; fi
 sed "s|172.29.47.3/32|$peer/32|" routes.yaml > "$root/config/traefik/routes.yaml.next"

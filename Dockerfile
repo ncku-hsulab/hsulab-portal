@@ -10,8 +10,8 @@ RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lock
 
 FROM dependencies AS build
 COPY . .
-ARG VITE_OIDC_ISSUER_ORIGIN=https://protal.hsulab.net
-ARG VITE_SAML_ISSUER_ORIGIN=https://protal.hsulab.net
+ARG VITE_OIDC_ISSUER_ORIGIN=https://portal.hsulab.net
+ARG VITE_SAML_ISSUER_ORIGIN=https://portal.hsulab.net
 RUN bun run db:generate && bun run build
 
 FROM node:24.20.0-bookworm-slim AS api

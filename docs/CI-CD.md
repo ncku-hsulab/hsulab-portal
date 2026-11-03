@@ -45,7 +45,7 @@ The release backup is a separate Job created from the daily CronJob template. It
 
 ```sh
 gh run list --repo ncku-hsulab/hsulab-web --workflow release.yml --limit 3
-gh run list --repo ncku-hsulab/hsulab-protal --workflow release.yml --limit 3
+gh run list --repo ncku-hsulab/hsulab-portal --workflow release.yml --limit 3
 gh run view RUN_ID --repo REPOSITORY --log-failed
 
 # On the K3s host, through the authenticated operator path:

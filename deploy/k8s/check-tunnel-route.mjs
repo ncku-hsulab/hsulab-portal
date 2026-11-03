@@ -34,7 +34,7 @@ fs.writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify({ success: code ==
 process.stdout.write(status);
 process.exit(code);
 function assertUnrelated(next, current) {
- const unrelated = config => JSON.stringify(config.ingress.filter(route => route.hostname !== 'protal.hsulab.net'));
+ const unrelated = config => JSON.stringify(config.ingress.filter(route => route.hostname !== 'portal.hsulab.net'));
  if (unrelated(next) !== unrelated(current) || next.originRequest.connectTimeout !== current.originRequest.connectTimeout)
   throw new Error('Unrelated tunnel configuration changed');
 }
@@ -61,7 +61,7 @@ try {
       originRequest: { connectTimeout: 15 },
       ingress: [
         {
-          hostname: "protal.hsulab.net",
+          hostname: "portal.hsulab.net",
           service: mode === "already" ? service : "http_status:503",
         },
         { hostname: "other.example", service: "http://original:8080" },

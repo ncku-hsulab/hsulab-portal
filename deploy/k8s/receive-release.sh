@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 repo=${1:-}
-[[ $repo == hsulab-web || $repo == hsulab-protal ]] || exit 2
+[[ $repo == hsulab-web || $repo == hsulab-portal ]] || exit 2
 IFS= read -r -n 100 version
 if [[ $version == check ]]; then echo "K8s deployment receiver ready: $repo"; exit 0; fi
 IFS= read -r -n 200 image
@@ -12,8 +12,8 @@ IFS= read -r -n 8192 token
 if IFS= read -r -n 1 extra || [[ -n $extra ]]; then exit 2; fi
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $image =~ ^ghcr.io/ncku-hsulab/$repo@sha256:[a-f0-9]{64}$ ]] || exit 2
 [[ $actor =~ ^[a-zA-Z0-9-]{1,39}$ && $token =~ ^[a-zA-Z0-9_.-]+$ ]] || exit 2
-if [[ $repo == hsulab-protal ]]; then
- [[ $dashboard =~ ^ghcr.io/ncku-hsulab/hsulab-protal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
+if [[ $repo == hsulab-portal ]]; then
+ [[ $dashboard =~ ^ghcr.io/ncku-hsulab/hsulab-portal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
  project=portal; migrate=db:deploy; secret=portal-runtime
 else
  [[ -z $dashboard ]] || exit 2
@@ -84,11 +84,11 @@ else
 fi
 "${k[@]}" rollout status "deployment/$project" --timeout=180s
 "$root/bin/tunnel-route.sh" "$project" k8s
-if [[ $project == web ]]; then health=https://hsulab.net/healthz; else health=https://protal.hsulab.net/health; fi
+if [[ $project == web ]]; then health=https://hsulab.net/healthz; else health=https://portal.hsulab.net/health; fi
 # The provider, tunnel route and public endpoint must work before success is recorded.
 curl -fsS --connect-timeout 5 --max-time 10 --retry 8 --retry-delay 2 --retry-all-errors -o /dev/null "$health"
 if [[ $project == portal ]]; then
- curl -fsS --connect-timeout 5 --max-time 10 --retry 8 --retry-delay 2 --retry-all-errors -o /dev/null https://protal.hsulab.net/.well-known/openid-configuration
+ curl -fsS --connect-timeout 5 --max-time 10 --retry 8 --retry-delay 2 --retry-all-errors -o /dev/null https://portal.hsulab.net/.well-known/openid-configuration
 fi
 previous="$root/state/$repo.json"
 [[ ! -f $previous ]] || cp "$previous" "$root/state/$repo.previous.json"

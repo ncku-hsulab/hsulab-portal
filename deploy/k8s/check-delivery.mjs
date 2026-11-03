@@ -48,7 +48,7 @@ try {
     });
   };
   assert.equal(
-    run({ ...data, image: data.image.replace("hsulab-web@", "hsulab-protal@") }).status,
+    run({ ...data, image: data.image.replace("hsulab-web@", "hsulab-portal@") }).status,
     0,
   );
   assert.equal(run({ ...data, releaseID: "b".repeat(64) }).status, 0);

@@ -19,7 +19,7 @@ try {
         ...Object.fromEntries(
           ["WEB", "PORTAL", "DASHBOARD"].map((name, index) => [
             `${name}_IMAGE`,
-            `ghcr.io/ncku-hsulab/${["hsulab-web", "hsulab-protal", "hsulab-protal-dashboard"][index]}@sha256:${"a".repeat(64)}`,
+            `ghcr.io/ncku-hsulab/${["hsulab-web", "hsulab-portal", "hsulab-portal-dashboard"][index]}@sha256:${"a".repeat(64)}`,
           ]),
         ),
       },

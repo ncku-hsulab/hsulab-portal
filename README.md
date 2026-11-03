@@ -2,7 +2,7 @@
 
 HsuLab Portal provides passwordless accounts, single sign-on, an application directory and a private mailbox. Its React dashboard uses a same-origin Node.js/TypeScript API. PostgreSQL and Prisma own persistence; Zod/OpenAPI generates the dashboard contract.
 
-Production: [protal.hsulab.net](https://protal.hsulab.net). Repository: `ncku-hsulab/hsulab-protal`.
+Production: [portal.hsulab.net](https://portal.hsulab.net). Repository: `ncku-hsulab/hsulab-portal`.
 
 ## Development
 

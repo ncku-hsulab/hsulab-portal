@@ -41,7 +41,7 @@ test("NAS ownership, environment isolation and password policy fail closed", () 
     assert.throws(() => assertOwnership(config, account, changed));
   assert.notEqual(
     username,
-    nasUsername({ ...config, PUBLIC_ORIGIN: "https://protal.hsulab.net" }, userId, "some.user"),
+    nasUsername({ ...config, PUBLIC_ORIGIN: "https://portal.hsulab.net" }, userId, "some.user"),
   );
   assert.ok(username.length <= 31 && /^hsu_[a-z0-9_]+$/.test(username));
   const strong = { score: 4, entropy: 120 };

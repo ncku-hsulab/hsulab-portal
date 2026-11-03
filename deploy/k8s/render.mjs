@@ -5,7 +5,7 @@ const images = Object.fromEntries(
   ["WEB_IMAGE", "PORTAL_IMAGE", "DASHBOARD_IMAGE"].map((key) => {
     const value = process.env[key];
     if (
-      !/^ghcr\.io\/ncku-hsulab\/hsulab-(?:web|protal|protal-dashboard)@sha256:[a-f0-9]{64}$/.test(
+      !/^ghcr\.io\/ncku-hsulab\/hsulab-(?:web|portal|portal-dashboard)@sha256:[a-f0-9]{64}$/.test(
         value ?? "",
       )
     )
@@ -111,7 +111,7 @@ function persistent(name, path, size) {
 }
 for (const [project, db, key] of [
   ["web", "hsulab_web", "WEB_DB_PASSWORD"],
-  ["portal", "hsulab_protal", "PORTAL_DB_PASSWORD"],
+  ["portal", "hsulab_portal", "PORTAL_DB_PASSWORD"],
 ]) {
   const name = `${project}-postgres`;
   const volume = persistent(`${project}-postgresql-17`, `${project}/postgresql-17`, "20Gi");
@@ -256,17 +256,17 @@ function routes(project) {
   };
   if (project === "web") route("web", "Host(`hsulab.net`)", 3000);
   else {
-    route("dashboard", "Host(`protal.hsulab.net`)", 80);
-    route("api", "Host(`protal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))", 3001, 10);
+    route("dashboard", "Host(`portal.hsulab.net`)", 80);
+    route("api", "Host(`portal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))", 3001, 10);
     route(
       "oidc",
-      "Host(`protal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))",
+      "Host(`portal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))",
       3002,
       20,
     );
     route(
       "saml",
-      "Host(`protal.hsulab.net`) && (PathPrefix(`/metadata/`) || PathPrefix(`/sso/`))",
+      "Host(`portal.hsulab.net`) && (PathPrefix(`/metadata/`) || PathPrefix(`/sso/`))",
       3003,
       20,
     );
@@ -442,7 +442,7 @@ const appsAgent = {
     { name: "GATEWAY_AGENT_ID", valueFrom: { fieldRef: { fieldPath: "metadata.name" } } },
     sec("GATEWAY_AGENT_TOKEN", "GATEWAY_AGENT_TOKEN", "apps-gateway"),
     sec("GATEWAY_CONFIG_PUBLIC_KEY", "GATEWAY_CONFIG_PUBLIC_KEY", "apps-gateway"),
-    env("PORTAL_PUBLIC_ORIGIN", "https://protal.hsulab.net"),
+    env("PORTAL_PUBLIC_ORIGIN", "https://portal.hsulab.net"),
     {
       name: "GATEWAY_BLOCKED_CIDRS",
       valueFrom: {

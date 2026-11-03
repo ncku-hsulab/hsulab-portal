@@ -90,13 +90,13 @@ test("OIDC requires persistent configuration and allowlists TLS offloading peers
       };
       const headers = {
         "x-forwarded-proto": "https",
-        "x-forwarded-host": "protal.hsulab.net",
+        "x-forwarded-host": "portal.hsulab.net",
         "x-forwarded-for": "203.0.113.66, 172.29.47.3",
       };
       assert.deepEqual(await probe({ ...headers, "cf-connecting-ip": "198.51.100.46" }), {
         ip: allowed ? "198.51.100.46" : "127.0.0.1",
         protocol: allowed ? "https" : "http",
-        hostname: allowed ? "protal.hsulab.net" : "127.0.0.1",
+        hostname: allowed ? "portal.hsulab.net" : "127.0.0.1",
       });
       assert.equal(
         (await probe({ ...headers, "cf-connecting-ip": "2001:db8::46" })).ip,

@@ -5,9 +5,9 @@ Two independent repositories share a parent directory:
 | Directory  | Repository                  | Responsibility                                                              |
 | ---------- | --------------------------- | --------------------------------------------------------------------------- |
 | `website/` | `ncku-hsulab/hsulab-web`    | Public website, content, members and bookings                               |
-| `portal/`  | `ncku-hsulab/hsulab-protal` | Accounts, SSO, application directory, mailbox and infrastructure management |
+| `portal/`  | `ncku-hsulab/hsulab-portal` | Accounts, SSO, application directory, mailbox and infrastructure management |
 
-Keep the repository and domain spelling `protal`. Each repository owns its dependencies, database, migrations, CI and releases. The workspace directory is not a third Git repository.
+Keep the repository and domain spelling `portal`. Each repository owns its dependencies, database, migrations, CI and releases. The workspace directory is not a third Git repository.
 
 ## Documentation
 
