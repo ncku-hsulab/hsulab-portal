@@ -38,7 +38,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/ncku-hsulab/hsulab-backup:${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/ncku-hsulab/hsulab-protal
+          labels: org.opencontainers.image.source=https://github.com/ncku-hsulab/hsulab-portal
           cache-from: type=gha,scope=hsulab-backup
           cache-to: type=gha,mode=max,scope=hsulab-backup
       - name: Record immutable infrastructure image
