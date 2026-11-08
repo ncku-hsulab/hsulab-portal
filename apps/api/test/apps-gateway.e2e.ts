@@ -22,7 +22,11 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
  * Run: DATABASE_URL=… OTP_SECRET=… PUBLIC_ORIGIN=http://localhost:5174 \
  *   node apps/api/test/apps-gateway.e2e.ts
  */
-const TRAEFIK_IMAGE = "traefik:v3.7.13";
+const TRAEFIK_IMAGE = process.env.GATEWAY_E2E_TRAEFIK_IMAGE ?? "traefik:v3.7.13";
+assert.ok(
+  ["traefik:v3.6.10", "traefik:v3.7.13"].includes(TRAEFIK_IMAGE),
+  "GATEWAY_E2E_TRAEFIK_IMAGE must be traefik:v3.6.10 or traefik:v3.7.13",
+);
 const UPSTREAM_IMAGE = "nginx:1.28-alpine";
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")

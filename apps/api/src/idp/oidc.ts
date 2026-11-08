@@ -223,7 +223,10 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           : null;
       if (
         clientId === config.NAS_OIDC_CLIENT_ID &&
-        (!nasAccount || nasAccount.status !== "ACTIVE" || nasAccount.nasUid === null)
+        (!nasAccount ||
+          nasAccount.status !== "ACTIVE" ||
+          nasAccount.nasUid === null ||
+          user.nasTier !== nasAccount.tier)
       )
         return undefined;
       return {
@@ -369,7 +372,10 @@ export function createOidcServer(config: Config, db: Db) {
         if (
           !app.roles.some((rule) => userRoles.has(rule.role.key)) ||
           (clientId === config.NAS_OIDC_CLIENT_ID &&
-            (!nasAccount || nasAccount.status !== "ACTIVE" || nasAccount.nasUid === null))
+            (!nasAccount ||
+              nasAccount.status !== "ACTIVE" ||
+              nasAccount.nasUid === null ||
+              session.user.nasTier !== nasAccount.tier))
         )
           return respond(
             res,

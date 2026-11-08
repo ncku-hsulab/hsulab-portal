@@ -103,6 +103,8 @@ model User {
   status              UserStatus              @default(PENDING)
   emailVerifiedAt     DateTime?
   mfaRecoveryRequired Boolean                 @default(false)
+  nasTier             NasTier?
+  nasAccessUpdatedAt  DateTime?
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
   roles               UserRole[]

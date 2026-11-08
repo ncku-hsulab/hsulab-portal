@@ -110,6 +110,8 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       try {
         createdApp = await db.$transaction(
           async (tx) => {
+            if (input.protocolSettings?.type === "SAML")
+              await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('saml-username-nameid', 0))::text`;
             const created = await tx.application.create({
               data: {
                 id,

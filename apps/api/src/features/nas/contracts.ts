@@ -19,6 +19,7 @@ export const nasLinksSchema = {
 export const nasOverviewSchema = z
   .object({
     configured: z.boolean(),
+    automaticSync: z.boolean(),
     ...nasLinksSchema,
     /** The OIDC client DSM uses; the NAS app is created with it from the NAS settings. */
     clientId: z.string(),
@@ -51,14 +52,6 @@ export const nasOverviewSchema = z
     ),
   })
   .openapi("NasOverview");
-export const nasAssignmentSchema = z
-  .object({
-    version: z.number().int().min(0),
-    tier: z.enum(["MEMBER", "ADMIN"]),
-    enabled: z.boolean(),
-  })
-  .strict()
-  .openapi("NasAssignment");
 export const nasPasswordValue = z
   .string()
   .min(16)

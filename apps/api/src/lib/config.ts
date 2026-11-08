@@ -44,6 +44,10 @@ const envSchema = z.object({
   OIDC_JWKS_JSON: z.string().optional(),
   OIDC_CLIENTS_JSON: z.string().optional(),
   NAS_OIDC_CLIENT_ID: z.string().min(1).default("hsulab-nas"),
+  NAS_SYNC_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   /** Where members open DSM; shown in the app list and on their NAS account page. */
   NAS_DSM_URL: z.url().default("https://nas.hsulab.net/"),
   NAS_API_ORIGIN: z.url().optional(),
@@ -66,6 +70,10 @@ const envSchema = z.object({
   GATEWAY_AGENT_TOKEN: z.string().min(32).optional(),
   // Extra targets never allowed (e.g. the k3s node itself or the real cluster CIDRs).
   GATEWAY_BLOCKED_CIDRS: z.string().optional(),
+  GATEWAY_ALLOW_ANY_UPSTREAM: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),

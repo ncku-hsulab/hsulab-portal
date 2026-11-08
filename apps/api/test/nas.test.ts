@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { createApp } from "../src/app.ts";
+import { createUserSchema } from "../src/http/contracts.ts";
+import type { Db } from "../src/lib/db.ts";
+import { sessionCookieName } from "../src/lib/security.ts";
 import {
   acceptablePassword,
   assertOwnership,
@@ -65,5 +69,233 @@ test("NAS ownership, environment isolation and password policy fail closed", () 
   assert.equal(
     nasPasswordSchema.safeParse({ version: 1, password: "strong-password\0example" }).success,
     false,
+  );
+});
+
+test("NAS rename preserves an existing eight-hex suffix across username and origin changes", () => {
+  const config = readConfig({
+    DATABASE_URL: "postgresql://localhost/unused",
+    PUBLIC_ORIGIN: "https://portal.hsulab.net",
+    OTP_SECRET: "0".repeat(32),
+  });
+  const id = randomUUID();
+  for (const name of ["New.Name", "a".repeat(40), "中文", "A_B-9"]) {
+    const renamed = nasUsername(config, id, name, "hsu_previous_deadbeef");
+    assert.match(renamed, /^hsu_[a-z0-9]{1,17}_deadbeef$/);
+    assert.ok(renamed.length <= 31);
+  }
+  assert.equal(
+    nasUsername(config, id, "New.Name", "hsu_previous_deadbeef"),
+    "hsu_newname_deadbeef",
+  );
+  assert.equal(nasUsername(config, id, "中文", "hsu_previous_deadbeef"), "hsu_user_deadbeef");
+  assert.equal(nasUsername(config, id, "new", "invalid_suffix"), nasUsername(config, id, "new"));
+});
+
+test("legacy production ownership needs the exact full marker and a recorded matching UID", () => {
+  const config = readConfig({
+    DATABASE_URL: "postgresql://localhost/unused",
+    PUBLIC_ORIGIN: "https://portal.hsulab.net",
+    OTP_SECRET: "0".repeat(32),
+  });
+  const userId = randomUUID();
+  const account: NasAccount = {
+    userId,
+    username: "hsu_member_deadbeef",
+    nasUid: 1033,
+    tier: "MEMBER",
+    status: "ACTIVE",
+    version: 1,
+    passwordSetAt: null,
+    errorCode: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const remote = {
+    name: account.username,
+    uid: 1033,
+    description: `HsuLab Portal protal.hsulab.net:${userId}`,
+  };
+  assert.doesNotThrow(() => assertOwnership(config, account, remote));
+  assert.throws(() => assertOwnership(config, { ...account, nasUid: null }, remote));
+  assert.throws(() => assertOwnership(config, account, { ...remote, uid: 1034 }));
+  for (const origin of [
+    "http://portal.hsulab.net",
+    "https://portal.hsulab.net:8443",
+    "https://staging.hsulab.net",
+    "http://localhost:5174",
+  ]) {
+    assert.throws(() => assertOwnership({ ...config, PUBLIC_ORIGIN: origin }, account, remote));
+  }
+  for (const description of [
+    `HsuLab Portal protal.hsulab.net:${randomUUID()}`,
+    remote.description + " extra",
+    remote.description.slice(1),
+    `HsuLab Portal foreign.test:${userId}`,
+  ])
+    assert.throws(() => assertOwnership(config, account, { ...remote, description }));
+});
+
+test("NAS sync is opt-in and a new Portal administrator defaults to no NAS access", () => {
+  const config = readConfig({
+    DATABASE_URL: "postgresql://localhost/unused",
+    PUBLIC_ORIGIN: "http://localhost:5174",
+    OTP_SECRET: "0".repeat(32),
+  });
+  assert.equal(config.NAS_SYNC_ENABLED, false);
+  assert.equal(
+    createUserSchema.parse({
+      username: "newadmin",
+      email: "admin@example.test",
+      displayName: "Admin",
+      roles: ["admin"],
+    }).nasTier,
+    null,
+  );
+});
+
+function permissionFixture() {
+  const config = readConfig({
+    DATABASE_URL: "postgresql://localhost/unused",
+    PUBLIC_ORIGIN: "http://localhost:5174",
+    OTP_SECRET: "0".repeat(32),
+  });
+  const target: {
+    id: string;
+    username: string;
+    email: string;
+    displayName: string;
+    status: string;
+    nasTier: "MEMBER" | "ADMIN" | null;
+    nasAccessUpdatedAt: Date | null;
+    emailVerifiedAt: Date;
+    roles: { role: { key: string } }[];
+  } = {
+    id: randomUUID(),
+    username: "target",
+    email: "target@example.test",
+    displayName: "Target",
+    status: "ACTIVE",
+    nasTier: "MEMBER",
+    nasAccessUpdatedAt: new Date(0),
+    emailVerifiedAt: new Date(),
+    roles: [{ role: { key: "member" } }],
+  };
+  let admin = false;
+  let verifiedAt = new Date();
+  const writes: unknown[] = [];
+  const models = {
+    session: {
+      async findUnique() {
+        return {
+          id: randomUUID(),
+          authMethod: "EMAIL",
+          verifiedAt,
+          recoveryOnly: false,
+          revokedAt: null,
+          expiresAt: new Date(Date.now() + 86400_000),
+          user: {
+            ...target,
+            id: randomUUID(),
+            mfaRecoveryRequired: false,
+            roles: admin ? [{ role: { key: "admin" } }] : [],
+          },
+        };
+      },
+      async updateMany(input: unknown) {
+        writes.push(input);
+        return { count: 1 };
+      },
+    },
+    user: {
+      async findUnique() {
+        return { ...target };
+      },
+      async update({
+        data,
+      }: {
+        data: { nasTier?: "MEMBER" | "ADMIN" | null; nasAccessUpdatedAt?: Date };
+      }) {
+        writes.push(data);
+        Object.assign(target, data);
+        return { ...target };
+      },
+    },
+    auditEvent: {
+      async create(input: unknown) {
+        writes.push(input);
+      },
+    },
+  };
+  const db = {
+    ...models,
+    async $transaction(callback: (tx: typeof models) => Promise<unknown>) {
+      return callback(models);
+    },
+  } as unknown as Db;
+  const app = createApp({
+    db,
+    config,
+    mailer: { async sendCode() {}, async sendNotice() {} },
+    oauthProviders: new Map(),
+  });
+  const request = (input: object, signedIn = true, origin = config.PUBLIC_ORIGIN) =>
+    app.request(`/api/v1/admin/users/${target.id}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        origin,
+        ...(signedIn ? { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=fake-session` } : {}),
+      },
+      body: JSON.stringify(input),
+    });
+  return {
+    target,
+    writes,
+    request,
+    setAdmin: () => {
+      admin = true;
+    },
+    setStale: () => {
+      verifiedAt = new Date(0);
+    },
+  };
+}
+
+test("actual NAS permission endpoint requires a signed-in admin, same origin and recent verification", async () => {
+  const f = permissionFixture();
+  const input = { nasTier: "ADMIN", expectedNasTier: "MEMBER" };
+  assert.equal((await f.request(input, false)).status, 401);
+  assert.equal((await f.request(input)).status, 403);
+  f.setAdmin();
+  assert.equal((await f.request(input, true, "https://foreign.test")).status, 403);
+  f.setStale();
+  const response = await f.request(input);
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "recent_login_required" });
+  assert.equal(f.target.nasTier, "MEMBER");
+  assert.equal(f.writes.length, 0);
+});
+
+test("actual NAS permission endpoint rejects stale policy and persists explicit grants and revocation", async () => {
+  const f = permissionFixture();
+  f.setAdmin();
+  for (const input of [
+    { nasTier: "ADMIN", expectedNasTier: null },
+    { nasTier: "ADMIN", expectedNasTier: "ADMIN" },
+  ]) {
+    const response = await f.request(input);
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: "concurrent_change" });
+  }
+  assert.equal(f.writes.length, 0);
+  assert.equal((await f.request({ nasTier: "ADMIN", expectedNasTier: "MEMBER" })).status, 200);
+  assert.equal(f.target.nasTier, "ADMIN");
+  assert.ok(f.target.nasAccessUpdatedAt!.getTime() > 0);
+  assert.equal((await f.request({ nasTier: null, expectedNasTier: "ADMIN" })).status, 200);
+  assert.equal(f.target.nasTier, null);
+  assert.ok(
+    f.target.nasAccessUpdatedAt!.getTime() > 0,
+    "revocation remains opted in for reconciliation",
   );
 });

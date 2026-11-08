@@ -49,9 +49,14 @@ import type { components, paths } from "./schema.gen";
 export type CreateApplicationInput = NonNullable<
   paths["/api/v1/admin/apps"]["post"]["requestBody"]
 >["content"]["application/json"];
-export type UpdateUserInput = NonNullable<
+type GeneratedUserUpdate = NonNullable<
   paths["/api/v1/admin/users/{id}"]["patch"]["requestBody"]
 >["content"]["application/json"];
+export type UpdateUserInput = GeneratedUserUpdate &
+  (
+    | { roles: NonNullable<GeneratedUserUpdate["roles"]>; expectedRoles: string[] }
+    | { roles?: never; expectedRoles?: never }
+  );
 type EnableApplicationId =
   paths["/api/v1/admin/apps/{id}/enable"]["post"]["parameters"]["path"]["id"];
 type UpdateUserId = paths["/api/v1/admin/users/{id}"]["patch"]["parameters"]["path"]["id"];
@@ -252,6 +257,18 @@ function parsePasskeyOptions(value: unknown): { challengeId: string; options: un
 
 export async function getMe(signal?: AbortSignal): Promise<Me> {
   return parseMe(await request("/me", { signal }));
+}
+
+export async function changeUsername(
+  input: { username: string; expectedUsername: string },
+  userId?: string,
+): Promise<void> {
+  parseOk(
+    await request(
+      userId ? `/admin/users/${encodeURIComponent(userId)}/username` : "/me/username",
+      jsonBody(userId ? "PATCH" : "POST", input),
+    ),
+  );
 }
 
 export async function getPasskeys(signal?: AbortSignal): Promise<Passkey[]> {

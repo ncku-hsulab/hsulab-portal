@@ -11,6 +11,7 @@ import {
 } from "../../http/contracts.ts";
 import {
   hasAdminRole,
+  isRecentSignIn,
   normalizedIdentity,
   removesActiveAdmin,
   sessionCookieName,
@@ -160,6 +161,7 @@ export function registerAdminUserRoutes({
             email: user.email,
             displayName: user.displayName,
             status: user.status,
+            nasTier: user.nasTier,
             roles: user.roles.map((row) => row.role.key),
           })),
           nextCursor: users.length > 50 ? users[49]!.id : null,
@@ -197,6 +199,7 @@ export function registerAdminUserRoutes({
           email: user.email,
           displayName: user.displayName,
           status: user.status,
+          nasTier: user.nasTier,
           roles: user.roles.map((row) => row.role.key),
         },
         200,
@@ -226,6 +229,8 @@ export function registerAdminUserRoutes({
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const input = c.req.valid("json");
       const username = normalizedIdentity(input.username);
+      if (input.nasTier !== null && !isRecentSignIn(auth.verifiedAt))
+        return c.json({ error: "recent_login_required" }, 403);
       const email = normalizedIdentity(input.email);
       let created;
       try {
@@ -235,6 +240,8 @@ export function registerAdminUserRoutes({
               username,
               email,
               displayName: input.displayName,
+              nasTier: input.nasTier,
+              nasAccessUpdatedAt: input.nasTier !== null ? new Date() : null,
               roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
             },
             include: { roles: { include: { role: true } } },
@@ -265,6 +272,7 @@ export function registerAdminUserRoutes({
           email: created.email,
           displayName: created.displayName,
           status: created.status,
+          nasTier: created.nasTier,
           roles: created.roles.map((row) => row.role.key),
         },
         201,
@@ -292,6 +300,8 @@ export function registerAdminUserRoutes({
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const id = c.req.valid("param").id;
       const input = c.req.valid("json");
+      if (input.nasTier !== undefined && !isRecentSignIn(auth.verifiedAt))
+        return c.json({ error: "recent_login_required" }, 403);
       try {
         const result = await db.$transaction(
           async (tx) => {
@@ -300,11 +310,20 @@ export function registerAdminUserRoutes({
               include: { roles: { include: { role: true } } },
             });
             if (!current) return { kind: "not_found" as const };
+            if (input.nasTier !== undefined && input.expectedNasTier !== current.nasTier)
+              return { kind: "concurrent_change" as const };
             if (input.status === "ACTIVE" && !current.emailVerifiedAt)
               return { kind: "email_unverified" as const };
             if (input.status === "PENDING" && current.emailVerifiedAt)
               return { kind: "already_verified" as const };
             const oldRoles = current.roles.map((row) => row.role.key);
+            if (
+              input.roles &&
+              (!input.expectedRoles ||
+                JSON.stringify([...oldRoles].sort()) !==
+                  JSON.stringify([...input.expectedRoles].sort()))
+            )
+              return { kind: "concurrent_change" as const };
             if (removesActiveAdmin(current.status, oldRoles, input.status, input.roles)) {
               const activeAdmins = await tx.user.count({
                 where: { status: "ACTIVE", roles: { some: { role: { key: "admin" } } } },
@@ -315,6 +334,9 @@ export function registerAdminUserRoutes({
               where: { id },
               data: {
                 ...(input.status ? { status: input.status } : {}),
+                ...(input.nasTier !== undefined
+                  ? { nasTier: input.nasTier, nasAccessUpdatedAt: new Date() }
+                  : {}),
                 ...(input.roles
                   ? {
                       roles: {
@@ -342,6 +364,8 @@ export function registerAdminUserRoutes({
                   newStatus: updated.status,
                   oldRoles,
                   newRoles: updated.roles.map((row) => row.role.key),
+                  oldNasTier: current.nasTier,
+                  newNasTier: updated.nasTier,
                 },
               },
             });
@@ -350,6 +374,7 @@ export function registerAdminUserRoutes({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
         if (result.kind === "not_found") return c.json({ error: "not_found" }, 404);
+        if (result.kind === "concurrent_change") return c.json({ error: "concurrent_change" }, 409);
         if (result.kind === "email_unverified") return c.json({ error: "email_unverified" }, 400);
         if (result.kind === "already_verified") return c.json({ error: "already_verified" }, 400);
         if (result.kind === "last_admin") return c.json({ error: "last_admin" }, 409);
@@ -361,6 +386,7 @@ export function registerAdminUserRoutes({
             email: user.email,
             displayName: user.displayName,
             status: user.status,
+            nasTier: user.nasTier,
             roles: user.roles.map((row) => row.role.key),
           },
           200,

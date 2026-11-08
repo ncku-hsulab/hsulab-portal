@@ -45,6 +45,7 @@ export const accessStateSchema = z
   .strict();
 export type AccessState = z.infer<typeof accessStateSchema>;
 export type AccessUser = AccessState["users"][number];
+export const ACCESS_STATE_MAX_AGE_MS = 300_000;
 
 export const digestHex = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -84,19 +85,25 @@ export function appCookies(header: string | undefined): string | undefined {
   return kept.length ? kept.join("; ") : undefined;
 }
 
-/** Indexed for lookups; rebuilt whenever a newer signed state arrives. */
+/** Indexed for lookups; rebuilt whenever an accepted signed state arrives. */
 export class AccessIndex {
   readonly generation: number;
+  readonly issuedAt: number;
   readonly sessions: Map<string, AccessState["sessions"][number]>;
   readonly users: Map<string, AccessUser>;
   readonly tokens: Map<string, AccessState["tokens"][number]>;
   readonly routes: Map<string, string[] | null>;
   constructor(state: AccessState) {
     this.generation = state.generation;
+    this.issuedAt = Date.parse(state.issuedAt);
     this.sessions = new Map(state.sessions.map((row) => [row.hash, row]));
     this.users = new Map(state.users.map((row) => [row.id, row]));
     this.tokens = new Map(state.tokens.map((row) => [row.hash, row]));
     this.routes = new Map(state.routes.map((row) => [row.id, row.roles]));
+  }
+  fresh(now: number): boolean {
+    const age = now - this.issuedAt;
+    return age >= 0 && age < ACCESS_STATE_MAX_AGE_MS;
   }
   /** A session created by the agent's own sign-in, usable before the next state arrives. */
   addSession(row: AccessState["sessions"][number], user: AccessUser) {
@@ -163,7 +170,7 @@ export function checkAccess(
   request: CheckRequest,
   options: { portalOrigin: string; now: number; newState: () => string },
 ): CheckResult {
-  if (!config || !index) return json(503, "gateway_starting", { "retry-after": "5" });
+  if (!config) return json(503, "gateway_starting", { "retry-after": "5" });
   const route = config.routes.find((item) => item.id === request.routeId);
   if (!route?.enabled || route.host !== request.host) return json(404, "route_not_found");
   const path = request.uri.split("?")[0] ?? "";
@@ -195,6 +202,8 @@ export function checkAccess(
       passed.authorization = authorization;
     return { status: 200, headers: identity(undefined) };
   }
+  if (!index) return json(503, "gateway_starting", { "retry-after": "5" });
+  if (!index.fresh(options.now)) return json(503, "access_state_stale", { "retry-after": "5" });
 
   // Access tokens: only where the rule accepts them, and only values that look like ours.
   const bearer = authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() : undefined;

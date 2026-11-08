@@ -98,8 +98,7 @@ export const PRIVATE_SPACE = cidrs([
 
 /**
  * Never a route target, whatever is approved: loopback, link-local and cloud metadata,
- * unspecified, multicast, and the cluster's own pod/service ranges (k3s defaults; add the
- * real ones with GATEWAY_BLOCKED_CIDRS).
+ * unspecified, multicast, control endpoints and ingress VIPs. Operator blocks always apply.
  */
 export const ALWAYS_BLOCKED = cidrs([
   "0.0.0.0/8",
@@ -107,13 +106,23 @@ export const ALWAYS_BLOCKED = cidrs([
   "169.254.0.0/16",
   "224.0.0.0/4",
   "240.0.0.0/4",
-  "10.42.0.0/16",
-  "10.43.0.0/16",
+  "10.43.0.1/32",
+  "10.70.50.1/32",
+  "10.70.50.100/32",
+  "100.100.100.200/32",
   "::/128",
   "::1/128",
   "fe80::/10",
   "ff00::/8",
+  "::/96",
+  "::ffff:0:0/96",
+  "64:ff9b::/96",
+  "64:ff9b:1::/48",
+  "fd00:ec2::254/128",
+  "fd20:ce::254/128",
 ]);
+
+const RESTRICTED_CLUSTER_RANGES = cidrs(["10.42.0.0/16", "10.43.0.0/16"]);
 
 export function parseCidrList(value: string | undefined): Cidr[] {
   return (value ?? "")
@@ -134,11 +143,17 @@ export function targetProblem(
   address: string,
   approved: readonly Cidr[],
   blocked: readonly Cidr[] = [],
+  allowAnyUpstream = false,
 ): TargetProblem | null {
   if (!ipBits(address)) return "not_ip";
-  if ([...ALWAYS_BLOCKED, ...blocked].some((network) => cidrContains(network, address)))
+  if (
+    [...ALWAYS_BLOCKED, ...blocked, ...(!allowAnyUpstream ? RESTRICTED_CLUSTER_RANGES : [])].some(
+      (network) => cidrContains(network, address),
+    )
+  )
     return "blocked_target";
-  if (!approved.some((network) => cidrContains(network, address))) return "network_not_approved";
+  if (!allowAnyUpstream && !approved.some((network) => cidrContains(network, address)))
+    return "network_not_approved";
   return null;
 }
 
@@ -215,6 +230,7 @@ export const gatewayConfigSchema = z
     issuedAt: z.iso.datetime(),
     suffix: z.string().max(200),
     networks: z.array(z.string().max(49)).max(256),
+    allowAnyUpstream: z.boolean().default(false),
     routes: z.array(routeSchema).max(500),
   })
   .strict();
@@ -223,8 +239,8 @@ export type GatewayConfig = z.infer<typeof gatewayConfigSchema>;
 export type GatewayRoute = z.infer<typeof routeSchema>;
 
 /**
- * Every invariant the gateway relies on, checked on both sides: unique hosts directly under
- * the suffix, targets inside the signed approved networks and never blocked, valid client CIDRs.
+ * Checked on both sides: unique hosts under the suffix, strict IP targets obeying the signed
+ * network policy and all hard blocks, plus valid client CIDRs.
  */
 export function configProblems(config: GatewayConfig, blocked: readonly Cidr[] = []): string[] {
   const problems: string[] = [];
@@ -241,7 +257,7 @@ export function configProblems(config: GatewayConfig, blocked: readonly Cidr[] =
       problems.push(`${route.id}: host must be one label under ${config.suffix}`);
     if (hosts.has(route.host)) problems.push(`${route.id}: duplicate host`);
     hosts.add(route.host);
-    const target = targetProblem(route.upstream.host, approved, blocked);
+    const target = targetProblem(route.upstream.host, approved, blocked, config.allowAnyUpstream);
     if (target) problems.push(`${route.id}: ${target}`);
     if (route.sourceAllowlist.some((value) => !parseCidr(value)))
       problems.push(`${route.id}: invalid source allowlist`);
@@ -295,7 +311,7 @@ export function verifyConfig(body: string, signature: string, publicKeyBase64: s
 // ── Traefik ─────────────────────────────────────────────────────────────────
 
 export type RenderOptions = {
-  /** The gateway agent's local access check and sign-in callback (same pod as Traefik). */
+  /** The gateway agent's access check/callback endpoint, local or a private Service. */
   authUrl: string;
   /** The agent's own "temporarily unavailable" responder for disabled routes. */
   maintenanceUrl: string;

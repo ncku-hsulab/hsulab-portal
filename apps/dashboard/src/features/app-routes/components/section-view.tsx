@@ -103,6 +103,7 @@ export function SectionSheet({
           suffix={data.suffix ?? "apps.hsulab.net"}
           roles={data.roles}
           networks={data.networks}
+          allowAnyUpstream={data.allowAnyUpstream}
         />
       </EditSheet>
       <ConfirmDialog

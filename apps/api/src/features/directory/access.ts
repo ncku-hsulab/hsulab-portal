@@ -19,7 +19,15 @@ export async function directoryWhere(
   roles: string[],
 ): Promise<Prisma.ApplicationWhereInput> {
   const hasNas = await db.nasAccount.count({
-    where: { userId: user.id, status: "ACTIVE", nasUid: { not: null } },
+    where: {
+      userId: user.id,
+      status: "ACTIVE",
+      nasUid: { not: null },
+      OR: [
+        { tier: "MEMBER", user: { status: "ACTIVE", nasTier: "MEMBER" } },
+        { tier: "ADMIN", user: { status: "ACTIVE", nasTier: "ADMIN" } },
+      ],
+    },
   });
   const notNas: Prisma.ApplicationWhereInput = {
     OR: [{ oidcClientId: null }, { oidcClientId: { not: nasClientId } }],

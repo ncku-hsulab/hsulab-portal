@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import test from "node:test";
+import { canonicalJson, signConfig } from "../src/features/app-routes/gateway-config.ts";
+import { digestHex } from "../src/features/app-routes/gateway-access.ts";
+
+test(
+  "live signed refresh, stale health/report and restart age use the real agent without external services",
+  { timeout: 30_000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), "gateway-refresh-"));
+    const keys = generateKeyPairSync("ed25519");
+    const privateKey = keys.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
+    const publicKey = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+    let now = Date.now();
+    const initial = now;
+    const routeId = randomUUID(),
+      ruleId = randomUUID(),
+      userId = randomUUID();
+    const body = canonicalJson({
+      format: 1,
+      version: 1,
+      issuedAt: new Date(now).toISOString(),
+      suffix: "apps.hsulab.test",
+      networks: ["10.70.0.0/16"],
+      routes: [
+        {
+          id: routeId,
+          host: "lab.apps.hsulab.test",
+          enabled: true,
+          access: "SSO",
+          sourceAllowlist: [],
+          upstream: { scheme: "http", host: "10.70.0.46", port: 5000, insecure: false },
+          rules: [{ id: ruleId, prefix: "/public", methods: [], mode: "PUBLIC" }],
+        },
+      ],
+    });
+    const signedState = (generation = 5) => {
+      const body = canonicalJson({
+        format: 1,
+        generation,
+        issuedAt: new Date(now).toISOString(),
+        users: [{ id: userId, username: "member", email: "test@hsulab.test", roles: [] }],
+        sessions: [
+          {
+            hash: digestHex("session"),
+            user: userId,
+            route: routeId,
+            expiresAt: initial + 3_600_000,
+          },
+        ],
+        tokens: [],
+        routes: [{ id: routeId, roles: null }],
+      });
+      return { generation, body, signature: signConfig(body, privateKey) };
+    };
+    const pending: ServerResponse[] = [];
+    const after: string[] = [];
+    const reports: { error: string | null }[] = [];
+    const token = "test-only-agent-token".padEnd(40, "x");
+    const portal = createServer(async (request, response) => {
+      if (request.headers.authorization !== `Bearer ${token}`) {
+        response.writeHead(401).end();
+        return;
+      }
+      const url = new URL(request.url!, "http://local.test");
+      if (url.pathname.endsWith("/state")) {
+        after.push(url.searchParams.get("after")!);
+        pending.push(response);
+      } else if (url.pathname.endsWith("/config")) {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ version: 1, body, signature: signConfig(body, privateKey) }));
+      } else if (url.pathname.endsWith("/report")) {
+        let text = "";
+        for await (const chunk of request) text += chunk;
+        reports.push(JSON.parse(text));
+        response.end("{}");
+      } else response.writeHead(404).end();
+    });
+    portal.listen(0, "127.0.0.1");
+    await once(portal, "listening");
+    const address = portal.address();
+    assert.ok(address && typeof address !== "string");
+    const freePort = async () => {
+      const server = createServer();
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      return address.port;
+    };
+    const authPort = await freePort(),
+      maintenancePort = await freePort();
+    const clock = join(root, "clock");
+    await writeFile(clock, String(now));
+    let agent: ChildProcess | null = null;
+    const stop = async () => {
+      if (agent && agent.exitCode === null && agent.signalCode === null) {
+        const exited = once(agent, "exit");
+        agent.kill("SIGTERM");
+        await exited;
+      }
+    };
+    t.after(async () => {
+      await stop();
+      portal.closeAllConnections();
+      await new Promise<void>((resolve) => portal.close(() => resolve()));
+      await rm(root, { recursive: true, force: true });
+    });
+    const start = () => {
+      agent = spawn(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `import {readFileSync} from 'node:fs'; import {runAgent,agentSettingsSchema} from './apps/api/src/features/app-routes/gateway-agent.ts'; Date.now=()=>Number(readFileSync(process.env.TEST_CLOCK,'utf8')); await runAgent(agentSettingsSchema.parse(process.env));`,
+        ],
+        {
+          env: {
+            PATH: "/usr/bin:/bin",
+            TEST_CLOCK: clock,
+            PORTAL_INTERNAL_URL: `http://127.0.0.1:${address.port}`,
+            PORTAL_PUBLIC_ORIGIN: "https://portal.hsulab.test",
+            GATEWAY_AGENT_TOKEN: token,
+            GATEWAY_CONFIG_PUBLIC_KEY: publicKey,
+            GATEWAY_DYNAMIC_FILE: join(root, "dynamic", "apps.yaml"),
+            GATEWAY_STATE_DIR: join(root, "state"),
+            GATEWAY_AUTH_PORT: String(authPort),
+            GATEWAY_MAINTENANCE_PORT: String(maintenancePort),
+            GATEWAY_TLS_PROBE: "127.0.0.1:1",
+            GATEWAY_POLL_SECONDS: "5",
+          },
+          stdio: "ignore",
+        },
+      );
+    };
+    const until = async (check: () => Promise<boolean> | boolean) => {
+      const deadline = Date.now() + 8_000;
+      while (Date.now() < deadline) {
+        if (await check()) return;
+        await pause(20);
+      }
+      assert.fail("local agent check timed out");
+    };
+    const health = async () => {
+      try {
+        return (await fetch(`http://127.0.0.1:${authPort}/healthz`)).status;
+      } catch {
+        return 0;
+      }
+    };
+    const sendState = async (status: number, payload?: unknown) => {
+      await until(() => pending.length > 0);
+      pending
+        .shift()!
+        .writeHead(status, { "content-type": "application/json" })
+        .end(payload === undefined ? undefined : JSON.stringify(payload));
+    };
+    const check = async (rule: string) =>
+      fetch(`http://127.0.0.1:${authPort}/check?route=${routeId}&rule=${rule}`, {
+        headers: {
+          "x-forwarded-host": "lab.apps.hsulab.test",
+          "x-forwarded-uri": rule === "default" ? "/" : "/public",
+          cookie: "__Host-hsulab_gw=session",
+        },
+      });
+    start();
+    await sendState(200, signedState());
+    await until(async () => (await health()) === 200);
+    await until(async () => {
+      try {
+        return (await check("default")).status === 200;
+      } catch {
+        return false;
+      }
+    });
+    now = initial + 299_999;
+    await writeFile(clock, String(now));
+    assert.equal((await check("default")).status, 200);
+    now++;
+    await writeFile(clock, String(now));
+    assert.equal(await health(), 503);
+    assert.equal((await check("default")).status, 503);
+    assert.equal((await check(ruleId)).status, 200);
+    await until(() =>
+      reports.some((report) => report.error?.includes("access_state_stale") === true),
+    );
+    for (const status of [204, 304, 401]) {
+      await sendState(status);
+      await until(() => pending.length > 0);
+      assert.equal(after.at(-1), "-1", "empty replies require a full signed proof");
+      assert.equal(await health(), 503, "empty replies cannot reset age");
+    }
+    await sendState(200, {});
+    await until(() => pending.length > 0);
+    assert.equal(await health(), 503, "malformed envelope cannot reset age");
+    await sendState(200, signedState(4));
+    await until(() => pending.length > 0);
+    assert.equal(await health(), 503, "older generation cannot reset age");
+    await sendState(200, signedState());
+    await until(async () => (await health()) === 200);
+    assert.equal(
+      (await check("default")).status,
+      200,
+      "same generation, fresh signed timestamp recovers",
+    );
+    await until(() => reports.at(-1)?.error === null);
+    await until(
+      async () =>
+        JSON.parse(
+          (JSON.parse(await readFile(join(root, "state/access.json"), "utf8")) as { body: string })
+            .body,
+        ).issuedAt === new Date(now).toISOString(),
+    );
+    now += 300_000;
+    await writeFile(clock, String(now));
+    await stop();
+    pending.length = 0;
+    start();
+    await until(() => pending.length > 0);
+    await until(async () => (await health()) === 503);
+    assert.equal(
+      (await check("default")).status,
+      503,
+      "restart retains age from persisted signed state",
+    );
+    assert.equal((await check(ruleId)).status, 200);
+  },
+);

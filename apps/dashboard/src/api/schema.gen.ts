@@ -674,6 +674,180 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ChangeUsername"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ChangeUsername"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/v1/me/client-errors": {
         parameters: {
             query?: never;
@@ -4409,111 +4583,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/nas/accounts/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    userId: string;
-                };
-                cookie?: never;
-            };
-            /** @description OK */
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["NasAssignment"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NasAccount"];
-                    };
-                };
-                /** @description OK */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/me/nas/password-strength": {
         parameters: {
             query?: never;
@@ -6819,6 +6888,8 @@ export interface components {
             status: "PENDING" | "ACTIVE" | "DISABLED";
             roles: string[];
             recoveryRequired?: boolean;
+            /** @enum {string|null} */
+            nasTier?: "MEMBER" | "ADMIN" | null;
         };
         MfaRequired: {
             /** @enum {string} */
@@ -6858,6 +6929,10 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             current: boolean;
+        };
+        ChangeUsername: {
+            username: string;
+            expectedUsername: string;
         };
         Passkey: {
             /** Format: uuid */
@@ -6925,6 +7000,8 @@ export interface components {
         };
         AppRoutesOverview: {
             configured: boolean;
+            allowAnyUpstream: boolean;
+            upstreamPolicyChanged: boolean;
             suffix: string | null;
             roles: {
                 key: string;
@@ -7103,11 +7180,21 @@ export interface components {
             email: string;
             displayName: string;
             roles: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            nasTier: "MEMBER" | "ADMIN" | null;
         };
         UpdateUser: {
             /** @enum {string} */
             status?: "PENDING" | "ACTIVE" | "DISABLED";
             roles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
+            expectedRoles?: string[];
+            /** @enum {string|null} */
+            nasTier?: "MEMBER" | "ADMIN" | null;
+            /** @enum {string|null} */
+            expectedNasTier?: "MEMBER" | "ADMIN" | null;
         };
         UserSecurity: {
             totpEnabled: boolean;
@@ -7320,6 +7407,7 @@ export interface components {
         };
         NasOverview: {
             configured: boolean;
+            automaticSync: boolean;
             /** Format: uri */
             dsmUrl: string;
             smbPath: string | null;
@@ -7360,12 +7448,6 @@ export interface components {
             /** Format: date-time */
             passwordSetAt: string | null;
             errorCode: string | null;
-        };
-        NasAssignment: {
-            version: number;
-            /** @enum {string} */
-            tier: "MEMBER" | "ADMIN";
-            enabled: boolean;
         };
         NasPasswordStrength: {
             score: number;

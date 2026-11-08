@@ -27,6 +27,7 @@ type Props = {
   suffix: string;
   roles: Role[];
   networks: UpstreamNetwork[];
+  allowAnyUpstream: boolean;
 };
 
 const inputClass = settingsInput;
@@ -94,7 +95,7 @@ function inNetworks(host: string, networks: UpstreamNetwork[]) {
   });
 }
 
-export function TargetFields({ draft, set, networks }: Props) {
+export function TargetFields({ draft, set, networks, allowAnyUpstream }: Props) {
   const upstream = draft.upstream;
   const setUpstream = (patch: Partial<Draft["upstream"]>) =>
     set({ upstream: { ...upstream, ...patch } });
@@ -102,7 +103,7 @@ export function TargetFields({ draft, set, networks }: Props) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Field
         label="通訊協定"
-        info="目的服務本身是否有 TLS。對外一律是 HTTPS，HTTP 只走實驗室內網。"
+        info="目的服務本身是否有 TLS。入口一律使用 HTTPS；選擇 HTTP 時，到目的服務的連線不加密。"
       >
         <ChoiceList
           name="route-scheme"
@@ -120,23 +121,27 @@ export function TargetFields({ draft, set, networks }: Props) {
         <Field
           id="route-ip"
           label="IP 位址"
-          info={`只接受 IP，避免 DNS 被改指向別處。須在可轉送的內部網段內：${
-            networks.map((network) => network.cidr).join("、") || "尚未設定"
-          }。`}
+          info={
+            allowAnyUpstream
+              ? "可直接指定 IPv4 或 IPv6，包含一般 Pod／Service IP，不需預先登錄網段；本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與管理員封鎖位址仍禁止。"
+              : `只接受 IP，避免 DNS 被改指向別處。須在可轉送的內部網段內：${
+                  networks.map((network) => network.cidr).join("、") || "尚未設定"
+                }。`
+          }
         >
           <Input
             id="route-ip"
             value={upstream.host}
             onChange={(event) => setUpstream({ host: event.target.value.trim() })}
             required
-            inputMode="decimal"
+            inputMode="text"
             autoCapitalize="off"
             spellCheck={false}
             placeholder="10.70.50.20"
-            aria-invalid={!inNetworks(upstream.host, networks)}
+            aria-invalid={!allowAnyUpstream && !inNetworks(upstream.host, networks)}
             className={`${inputClass} font-mono`}
           />
-          {!inNetworks(upstream.host, networks) && (
+          {!allowAnyUpstream && !inNetworks(upstream.host, networks) && (
             <p className="text-[12px] text-destructive">
               不在可轉送的內部網段（
               {networks.map((network) => network.cidr).join("、") || "尚未設定"}）
@@ -267,8 +272,8 @@ export const sectionMeta: Record<
     keys: ["name", "hostnameLabel"],
   },
   target: {
-    title: "內部服務",
-    info: "網址的請求會轉給實驗室內的這個服務；套用後生效。",
+    title: "目的服務",
+    info: "網址的請求會轉給這個服務；明確套用發布後生效。",
     Fields: TargetFields,
     keys: ["upstream"],
   },

@@ -5,26 +5,20 @@ import {
   KeyRound,
   Loader2,
   Plus,
-  RotateCw,
-  Search,
   ShieldCheck,
   UserRound,
   UsersRound,
   Plug,
 } from "lucide-react";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import {
   createApplication,
   disableApplication,
   enableApplication,
   getAdminApps,
-  getUsers,
 } from "@/api/client";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DrillList } from "@/components/drill-list";
 import { InfoTip } from "@/components/info-tip";
-import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
 import {
   Breakable,
@@ -33,9 +27,8 @@ import {
   ResourceList,
   type ResourceChip,
 } from "@/components/resource-list";
-import { ChoiceList, Group, SaveBar, SubHeader, SwitchRow } from "@/components/settings-page";
+import { Group, SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { SsoPage } from "@/features/applications/components/sso-settings-panel";
@@ -43,26 +36,14 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { useNestedPages } from "@/lib/nested-pages";
 import { roleText } from "@/lib/roles";
-import { cn } from "@/lib/utils";
-import { assignNas, getNasOverview, nasStatus, type NasAccount, type NasOverview } from "./client";
+import { getNasOverview, nasStatus, type NasAccount, type NasOverview } from "./client";
 
 const BASE = "/admin/nas";
-type View =
-  | { name: "overview" }
-  | { name: "sso" }
-  | { name: "sso-edit" }
-  | { name: "new" }
-  | { name: "account"; id: string }
-  | { name: "tier"; id: string };
+type View = { name: "overview" } | { name: "sso" } | { name: "sso-edit" };
 
 function parseView(pathname: string): View {
   const parts = pathname.slice(BASE.length).split("/").filter(Boolean);
   if (parts[0] === "sso") return parts[1] === "edit" ? { name: "sso-edit" } : { name: "sso" };
-  if (parts[0] === "new") return { name: "new" };
-  if (parts[0] === "u" && parts[1] && /^[0-9a-f-]{36}$/.test(parts[1]))
-    return parts[2] === "group"
-      ? { name: "tier", id: parts[1] }
-      : { name: "account", id: parts[1] };
   return { name: "overview" };
 }
 function viewPath(view: View): string {
@@ -73,24 +54,15 @@ function viewPath(view: View): string {
       return `${BASE}/sso`;
     case "sso-edit":
       return `${BASE}/sso/edit`;
-    case "new":
-      return `${BASE}/new`;
-    case "account":
-      return `${BASE}/u/${view.id}`;
-    case "tier":
-      return `${BASE}/u/${view.id}/group`;
   }
 }
-const depth = (view: View) =>
-  view.name === "overview" ? 0 : view.name === "tier" || view.name === "sso-edit" ? 2 : 1;
+const depth = (view: View) => (view.name === "overview" ? 0 : view.name === "sso-edit" ? 2 : 1);
 function parentOf(view: View): View {
-  if (view.name === "tier") return { name: "account", id: view.id };
   if (view.name === "sso-edit") return { name: "sso" };
   return { name: "overview" };
 }
 
-type Item = NasOverview["items"][number];
-const tierLabel = { MEMBER: "NAS 成員", ADMIN: "NAS 管理員" } as const;
+const tierLabel = { MEMBER: "NAS 一般成員", ADMIN: "NAS 管理員" } as const;
 const statusTone: Record<NasAccount["status"], ResourceChip["tone"]> = {
   APPLYING: "warn",
   ACTIVE: "good",
@@ -113,30 +85,6 @@ export function NasAdminPage() {
   const [resource, reload] = useResource(getNasOverview, ["nas", "admin"], true, true);
   const { view, go, replace, back } = useNestedPages(parseView, viewPath);
   const up = () => back(parentOf(view));
-  const reauth = useReauth();
-  const [busy, setBusy] = useState(false);
-
-  /** One change to one account; the server applies it on the NAS and verifies it. */
-  async function assign(
-    item: Pick<Item, "userId" | "version">,
-    tier: Item["tier"],
-    enabled: boolean,
-  ) {
-    setBusy(true);
-    try {
-      await reauth(() => assignNas(item.userId, { version: item.version, tier, enabled }));
-      toast.success(enabled ? "NAS 帳號已更新" : "已停用 NAS 存取，帳號與檔案保留");
-      return true;
-    } catch (failure) {
-      if (!(failure instanceof ReauthCancelled))
-        toast.error(errorMessage(failure, "NAS 設定沒有完成，請重新載入狀態後再試。"));
-      return false;
-    } finally {
-      reload();
-      setBusy(false);
-    }
-  }
-
   if (resource.status !== "ready")
     return (
       <div className="mx-auto w-full max-w-3xl">
@@ -149,7 +97,6 @@ export function NasAdminPage() {
       </div>
     );
   const data = resource.value;
-  const account = "id" in view ? data.items.find((item) => item.userId === view.id) : undefined;
 
   let content: React.ReactNode;
   if (view.name === "sso" || view.name === "sso-edit")
@@ -163,42 +110,6 @@ export function NasAdminPage() {
       />
     ) : (
       <Missing text="尚未設定 NAS 單一登入" back={() => replace({ name: "overview" })} />
-    );
-  else if (view.name === "new")
-    content = (
-      <NewAccountView
-        data={data}
-        busy={busy}
-        back={up}
-        onCreate={async (userId, tier) => {
-          if (await assign({ userId, version: 0 }, tier, true))
-            replace({ name: "account", id: userId });
-        }}
-      />
-    );
-  else if ("id" in view && !account)
-    content = <Missing text="找不到這個 NAS 帳號" back={() => replace({ name: "overview" })} />;
-  else if (view.name === "account" && account)
-    content = (
-      <AccountView
-        item={account}
-        busy={busy}
-        back={up}
-        openTier={() => go({ name: "tier", id: account.userId })}
-        onAssign={(tier, enabled) => assign(account, tier, enabled)}
-      />
-    );
-  else if (view.name === "tier" && account)
-    content = (
-      <TierView
-        key={account.userId}
-        item={account}
-        busy={busy}
-        back={up}
-        onSave={async (tier) => {
-          if (await assign(account, tier, account.status !== "DISABLED")) up();
-        }}
-      />
     );
   else content = <OverviewView data={data} go={go} reload={reload} />;
 
@@ -232,6 +143,7 @@ function OverviewView({
   return (
     <>
       <PageHeader
+        description="NAS 權限請在「帳號與角色 → NAS 存取」設定；此處顯示同步結果。"
         title={
           <>
             NAS
@@ -241,37 +153,34 @@ function OverviewView({
             </InfoTip>
           </>
         }
-        actions={
-          <>
-            <RefreshButton onClick={reload} />
-            <Button
-              className="rounded-full"
-              disabled={!data.configured}
-              onClick={() => go({ name: "new" })}
-            >
-              <Plus />
-              開通帳號
-            </Button>
-          </>
-        }
+        actions={<RefreshButton onClick={reload} />}
       />
       {!data.configured && (
         <Notice tone="warning" className="mb-6">
           NAS 連線尚未設定，目前只能查看。
         </Notice>
       )}
+      <Notice tone={data.automaticSync ? "info" : "warning"} className="mb-6">
+        {data.automaticSync
+          ? "自動同步已啟用。待啟用帳號完成 email 驗證後，系統依所選權限自動開通 NAS。"
+          : "自動同步尚未啟用，已儲存的 NAS 權限暫不會自動套用。"}
+        <a href="/admin/users" className="ml-1 underline underline-offset-4">
+          前往帳號與角色
+        </a>
+      </Notice>
       <SsoCard data={data} go={go} reload={reload} />
       <GroupMap data={data} />
       <Group title={`NAS 帳號 · ${data.items.length}`}>
         {data.items.length ? (
           <ResourceList
             label="NAS 帳號"
-            onOpen={(href) => go({ name: "account", id: href.split("/").at(-1)! })}
+            onOpen={(href) => window.location.assign(href)}
             items={data.items.map((item) => ({
-              href: viewPath({ name: "account", id: item.userId }),
+              href: `/admin/users/u/${encodeURIComponent(item.userId)}/nas`,
               icon: item.tier === "ADMIN" ? ShieldCheck : UserRound,
               title: item.displayName,
               address: item.username,
+              detail: `Portal @${item.portalUsername}${item.status === "ERROR" ? " · 同步失敗，請確認連線與帳號狀態" : ""}`,
               chips: [
                 { label: nasStatus[item.status], tone: statusTone[item.status] },
                 { label: tierLabel[item.tier], tone: item.tier === "ADMIN" ? "warn" : "info" },
@@ -511,320 +420,5 @@ function NasSso({
       onChange={onChange}
       onBusyChange={onBusyChange}
     />
-  );
-}
-
-function AccountView({
-  item,
-  busy,
-  back,
-  openTier,
-  onAssign,
-}: {
-  item: Item;
-  busy: boolean;
-  back: () => void;
-  openTier: () => void;
-  onAssign: (tier: Item["tier"], enabled: boolean) => Promise<boolean>;
-}) {
-  const [confirm, setConfirm] = useState<"disable" | "enable" | null>(null);
-  return (
-    <>
-      <SubHeader back="NAS" onBack={back} title={item.displayName} />
-      <section aria-label="NAS 帳號" className="mb-5 rounded-3xl bg-card p-5 ring-1 ring-border/70">
-        <div className="flex flex-wrap gap-1.5">
-          <Chip label={nasStatus[item.status]} tone={statusTone[item.status]} />
-          <Chip label={tierLabel[item.tier]} tone={item.tier === "ADMIN" ? "warn" : "info"} />
-        </div>
-        <p className="mt-4 text-[12px] text-muted-foreground">NAS 帳號</p>
-        <p className="mt-1 font-mono text-[18px] font-semibold [overflow-wrap:anywhere] select-all">
-          {item.username}
-        </p>
-        <p className="mt-4 text-[12px] text-muted-foreground">Portal 帳號</p>
-        <p className="mt-1 flex items-center gap-2 text-[15px]">
-          <InitialAvatar name={item.displayName} className="size-6 text-[10px]" />
-          {item.displayName}
-          <span className="text-muted-foreground">@{item.portalUsername}</span>
-        </p>
-        {item.passwordSetAt && (
-          <p className="mt-3 text-[13px] text-muted-foreground">
-            SMB 密碼上次設定於 {new Date(item.passwordSetAt).toLocaleString()}
-          </p>
-        )}
-      </section>
-
-      {item.status === "ERROR" && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <span className="min-w-0 flex-1">
-            上次設定沒有完成{item.errorCode ? `（${item.errorCode}）` : ""}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            disabled={busy}
-            onClick={() => void onAssign(item.tier, true)}
-          >
-            <RotateCw />
-            重試
-          </Button>
-        </div>
-      )}
-
-      <Group
-        title="存取"
-        info="停用會保留 NAS 帳號與檔案，移除 Portal 管理的群組成員資格；既有連線何時結束由 DSM 決定。"
-      >
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <SwitchRow
-            id="nas-access"
-            title="允許 NAS 存取"
-            checked={item.status === "ACTIVE" || item.status === "APPLYING"}
-            disabled={busy}
-            onChange={(next) => setConfirm(next ? "enable" : "disable")}
-          />
-        </div>
-      </Group>
-      <Group title="設定">
-        <DrillList
-          label="NAS 帳號設定"
-          onOpen={openTier}
-          items={[
-            {
-              href: viewPath({ name: "tier", id: item.userId }),
-              icon: ShieldCheck,
-              title: "NAS 群組",
-              summary:
-                item.tier === "ADMIN" ? "管理員（administrators）" : "成員（hsulab_members）",
-            },
-          ]}
-        />
-      </Group>
-      <ConfirmDialog
-        open={confirm !== null}
-        onOpenChange={(open) => !open && setConfirm(null)}
-        destructive={confirm === "disable"}
-        busy={busy}
-        title={confirm === "disable" ? "停用 NAS 存取？" : "恢復 NAS 存取？"}
-        description={
-          confirm === "disable"
-            ? "保留帳號與檔案，關閉新的 DSM 與 SMB 登入。"
-            : `重新加入${item.tier === "ADMIN" ? " administrators" : " hsulab_members"} 群組並啟用帳號。`
-        }
-        confirmLabel={confirm === "disable" ? "停用" : "恢復"}
-        onConfirm={async () => {
-          await onAssign(item.tier, confirm === "enable");
-          setConfirm(null);
-        }}
-      />
-    </>
-  );
-}
-
-function TierView({
-  item,
-  busy,
-  back,
-  onSave,
-}: {
-  item: Item;
-  busy: boolean;
-  back: () => void;
-  onSave: (tier: Item["tier"]) => Promise<void>;
-}) {
-  const [tier, setTier] = useState(item.tier);
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        setConfirm(true);
-      }}
-    >
-      <SubHeader
-        back={item.displayName}
-        onBack={back}
-        title="NAS 群組"
-        info="與 Portal 的管理員角色分開授予。變更時會先停用帳號、調整群組、確認後再啟用。"
-      />
-      <TierChoice value={tier} onChange={setTier} />
-      <SaveBar label="儲存" busy={busy} disabled={tier === item.tier} />
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        destructive={tier === "ADMIN"}
-        busy={busy}
-        title={tier === "ADMIN" ? "授予 NAS 管理員？" : "改為 NAS 成員？"}
-        description={
-          tier === "ADMIN"
-            ? "此人將能管理 DSM 並存取所有共享資料夾。"
-            : "移除 administrators 群組，加入 hsulab_members。"
-        }
-        confirmLabel="確認"
-        onConfirm={async () => {
-          await onSave(tier);
-          setConfirm(false);
-        }}
-      />
-    </form>
-  );
-}
-
-function TierChoice({
-  value,
-  onChange,
-}: {
-  value: Item["tier"];
-  onChange: (tier: Item["tier"]) => void;
-}) {
-  return (
-    <ChoiceList
-      name="nas-tier"
-      value={value}
-      onChange={onChange}
-      options={[
-        {
-          value: "MEMBER",
-          label: "NAS 成員",
-          hint: "依 hsulab_members 的資料夾權限",
-          icon: UserRound,
-        },
-        { value: "ADMIN", label: "NAS 管理員", hint: "可管理 DSM 與所有資料夾", icon: ShieldCheck },
-      ]}
-    />
-  );
-}
-
-/** Pick a Portal person, then their NAS group. */
-function NewAccountView({
-  data,
-  busy,
-  back,
-  onCreate,
-}: {
-  data: NasOverview;
-  busy: boolean;
-  back: () => void;
-  onCreate: (userId: string, tier: Item["tier"]) => Promise<void>;
-}) {
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
-  const load = useCallback((signal: AbortSignal) => getUsers(query, undefined, signal), [query]);
-  const [users, reload] = useResource(load, ["nas", "users", query], true);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [tier, setTier] = useState<Item["tier"]>("MEMBER");
-  const [confirm, setConfirm] = useState(false);
-  const taken = new Set(data.items.map((item) => item.userId));
-  const candidates =
-    users.status === "ready"
-      ? users.value.items.filter((user) => user.status === "ACTIVE" && !taken.has(user.id))
-      : [];
-  const chosen = candidates.find((user) => user.id === userId);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (chosen) setConfirm(true);
-  }
-
-  return (
-    <form onSubmit={submit}>
-      <SubHeader
-        back="NAS"
-        onBack={back}
-        title="開通 NAS 帳號"
-        info="會為此人建立一個新的 NAS 帳號（不會沿用既有帳號），密碼由本人在「我的帳號 → NAS 帳號」設定。只列出已啟用、尚未開通的帳號。"
-      />
-      <Group title="誰">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="flex min-h-14 items-center gap-3 border-b border-border px-4">
-            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <Input
-              aria-label="搜尋 Portal 帳號"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  setQuery(search.trim());
-                }
-              }}
-              onBlur={() => setQuery(search.trim())}
-              enterKeyHint="search"
-              placeholder="姓名、帳號或 Email"
-              className="h-12 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
-            />
-          </div>
-          {users.status !== "ready" ? (
-            <div className="p-3">
-              <DataState
-                status={users.status}
-                message={users.status === "error" ? users.message : undefined}
-                onRetry={reload}
-                rows={2}
-              />
-            </div>
-          ) : candidates.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted-foreground">沒有可開通的帳號</p>
-          ) : (
-            <div
-              role="radiogroup"
-              aria-label="Portal 帳號"
-              className="max-h-80 divide-y divide-border overflow-y-auto"
-            >
-              {candidates.map((user) => (
-                <label
-                  key={user.id}
-                  className={cn(
-                    "flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 has-focus-visible:ring-2 has-focus-visible:ring-ring/40",
-                    userId === user.id ? "bg-accent text-accent-foreground" : "hover:bg-muted",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="nas-user"
-                    checked={userId === user.id}
-                    onChange={() => setUserId(user.id)}
-                    className="sr-only"
-                  />
-                  <InitialAvatar name={user.displayName} className="size-8 text-xs" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{user.displayName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      @{user.username}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-      </Group>
-      <Group title="NAS 群組">
-        <TierChoice value={tier} onChange={setTier} />
-      </Group>
-      <SaveBar
-        label="開通"
-        busy={busy}
-        disabled={!chosen || !data.configured}
-        error={data.configured ? undefined : "NAS 連線尚未設定。"}
-      />
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        destructive={tier === "ADMIN"}
-        busy={busy}
-        title={`為「${chosen?.displayName ?? ""}」開通 NAS？`}
-        description={
-          tier === "ADMIN"
-            ? "會建立新的 NAS 帳號並加入 administrators：此人將能管理 DSM 並存取所有共享資料夾。"
-            : "會建立新的 NAS 帳號並加入 hsulab_members；資料夾權限依 NAS 的群組設定。"
-        }
-        confirmLabel="開通"
-        onConfirm={async () => {
-          if (chosen) await onCreate(chosen.id, tier);
-          setConfirm(false);
-        }}
-      />
-    </form>
   );
 }

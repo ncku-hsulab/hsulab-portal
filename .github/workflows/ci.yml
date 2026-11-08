@@ -51,6 +51,18 @@ jobs:
       - name: Install the SAML schema validator runtime
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
       - run: bun run check
+      - run: bun test deploy/k8s/shared-traefik.test.mjs
+      - name: Check username and NAS lifecycle with real PostgreSQL locks
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_account_lifecycle_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_account_lifecycle_test bun run db:deploy
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_account_lifecycle_test node apps/api/test/nas-lifecycle.integration.ts
       - run: bun deploy/k8s/check-receive.mjs
       - run: node deploy/k8s/check-delivery.mjs
       - run: node deploy/k8s/check-tunnel-route.mjs
@@ -109,7 +121,9 @@ jobs:
       - run: node apps/api/test/passkey-flow.integration.ts
       - run: node apps/api/test/reauth-flow.integration.ts
       - run: node apps/api/test/app-routes-flow.integration.ts
-      - name: Check the gateway agent with pinned Traefik and isolated data
+      - name: Check the gateway agent with shared Traefik 3.6.10 and isolated data
+        env:
+          GATEWAY_E2E_TRAEFIK_IMAGE: traefik:v3.6.10
         run: |
           node --input-type=module <<'NODE'
           import pg from 'pg';

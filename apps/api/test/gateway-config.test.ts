@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   canonicalJson,
   configProblems,
+  gatewayConfigSchema,
   networkProblem,
   parseCidr,
   renderTraefik,
@@ -52,6 +53,7 @@ test("approved networks must be private address space (no open proxy)", () => {
 
 const config: GatewayConfig = {
   format: 1,
+  allowAnyUpstream: false,
   version: 3,
   issuedAt: "2026-10-06T00:00:00.000Z",
   suffix: "apps.hsulab.net",
@@ -87,6 +89,19 @@ const config: GatewayConfig = {
   ],
 };
 
+test("Traefik rendering accepts independent private-Service auth and maintenance endpoints", () => {
+  const authUrl = "http://portal-gateway-agent.kube-system.svc.cluster.local:8082";
+  const maintenanceUrl = "http://portal-gateway-agent.kube-system.svc.cluster.local:8081";
+  const rendered = renderTraefik(config, { authUrl, maintenanceUrl, certResolver: "letsencrypt" });
+  assert.equal(
+    rendered.http.services["gateway-auth"] &&
+      JSON.stringify(rendered.http.services["gateway-auth"]).includes(authUrl),
+    true,
+  );
+  assert.equal(JSON.stringify(rendered.http.services.maintenance).includes(maintenanceUrl), true);
+  assert.ok(JSON.stringify(rendered.http.middlewares).includes(`${authUrl}/check?route=`));
+});
+
 test("configuration invariants are checked on both sides", () => {
   assert.deepEqual(configProblems(config), []);
   const bad: GatewayConfig = {
@@ -105,6 +120,75 @@ test("configuration invariants are checked on both sides", () => {
   assert.ok(problems.some((item) => item.includes("one label")));
   assert.ok(problems.some((item) => item.endsWith("blocked_target")));
   assert.equal(problems.filter((item) => item.includes("one label")).length, 2);
+});
+
+test("signed any-upstream policy permits direct global/private IPv4/IPv6, while legacy configs default to approved networks", () => {
+  const { allowAnyUpstream: _mode, ...legacy } = config;
+  assert.equal(gatewayConfigSchema.parse(legacy).allowAnyUpstream, false);
+  for (const host of ["8.8.8.8", "10.71.0.5", "2001:4860:4860::8888", "fd12:3456::5"]) {
+    assert.equal(targetProblem(host, []), "network_not_approved");
+    assert.equal(targetProblem(host, [], [], true), null);
+    for (const access of ["PUBLIC", "SSO", "SSO_ROLES"] as const) {
+      const candidate = {
+        ...config,
+        networks: [],
+        allowAnyUpstream: true,
+        routes: [
+          { ...config.routes[0]!, access, upstream: { ...config.routes[0]!.upstream, host } },
+        ],
+      };
+      assert.deepEqual(configProblems(candidate), []);
+      assert.ok(
+        configProblems({ ...candidate, allowAnyUpstream: false }).some((problem) =>
+          problem.includes("network_not_approved"),
+        ),
+      );
+    }
+  }
+  for (const any of [false, true]) {
+    for (const host of [
+      "127.0.0.1",
+      "169.254.169.254",
+      "100.100.100.200",
+      "224.0.0.1",
+      "255.255.255.255",
+      "10.43.0.1",
+      "10.70.50.1",
+      "10.70.50.100",
+      "::1",
+      "fe80::1",
+      "ff02::1",
+      "::ffff:7f00:1",
+      "64:ff9b::7f00:1",
+      "fd00:ec2::254",
+      "fd20:ce::254",
+    ]) {
+      assert.equal(targetProblem(host, approved, [], any), "blocked_target", `${any}: ${host}`);
+    }
+    assert.equal(
+      targetProblem("10.70.50.2", approved, [parseCidr("10.70.50.2/32")!], any),
+      "blocked_target",
+    );
+    for (const host of [
+      "nas.local",
+      "http://10.70.0.46",
+      "10.70.0.46:5000",
+      "fe80::1%eth0",
+      "010.0.0.1",
+    ])
+      assert.equal(targetProblem(host, approved, [], any), "not_ip");
+  }
+});
+
+test("only any-mode permits ordinary cluster application IPs; API, controls and VIP remain denied", () => {
+  for (const host of ["10.42.1.2", "10.43.4.5"]) {
+    assert.equal(targetProblem(host, approved), "blocked_target");
+    assert.equal(targetProblem(host, [], [], true), null);
+  }
+  for (const any of [false, true]) {
+    for (const host of ["10.43.0.1", "10.70.50.1", "10.70.50.100"])
+      assert.equal(targetProblem(host, approved, [], any), "blocked_target");
+  }
 });
 
 test("signatures cover the canonical body; any change or other key fails", () => {

@@ -2,7 +2,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { NasAccount } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
-import { dsmRequest, dsmUser, NasError, passwordStrength, type DsmSession } from "./dsm.ts";
+import {
+  dsmRequest,
+  dsmUser,
+  dsmUserSchema,
+  NasError,
+  passwordStrength,
+  type DsmSession,
+} from "./dsm.ts";
 import { nasPasswordValue } from "./contracts.ts";
 
 /** The only DSM groups Portal changes; each NAS tier is exactly one of them. */
@@ -10,11 +17,15 @@ export const nasGroups = { MEMBER: "hsulab_members", ADMIN: "administrators" } a
 
 export const nasMarker = (config: Config, userId: string) =>
   `HsuLab Portal ${new URL(config.PUBLIC_ORIGIN).host}:${userId}`;
-export function nasUsername(config: Config, userId: string, username: string): string {
-  const suffix = createHash("sha256")
-    .update(`${config.PUBLIC_ORIGIN}\0${userId}`)
-    .digest("hex")
-    .slice(0, 8);
+export function nasUsername(
+  config: Config,
+  userId: string,
+  username: string,
+  existing?: string,
+): string {
+  const suffix =
+    existing?.match(/_([a-f0-9]{8})$/)?.[1] ??
+    createHash("sha256").update(`${config.PUBLIC_ORIGIN}\0${userId}`).digest("hex").slice(0, 8);
   return `hsu_${
     username
       .toLowerCase()
@@ -30,10 +41,123 @@ export function assertOwnership(
   if (
     !account.username.startsWith("hsu_") ||
     remote.name !== account.username ||
-    remote.description !== nasMarker(config, account.userId) ||
+    ![
+      nasMarker(config, account.userId),
+      ...(config.PUBLIC_ORIGIN === "https://portal.hsulab.net" && account.nasUid !== null
+        ? [nasMarker({ ...config, PUBLIC_ORIGIN: "https://protal.hsulab.net" }, account.userId)]
+        : []),
+    ].includes(remote.description) ||
     (account.nasUid !== null && account.nasUid !== remote.uid)
   )
     throw new NasError("nas_account_not_owned");
+}
+
+/** Re-find an interrupted rename by immutable ownership, never by a username prefix alone. */
+export async function recoverNasAccount(config: Config, sid: DsmSession, account: NasAccount) {
+  let remote;
+  try {
+    remote = await dsmUser(config, sid, account.username);
+  } catch (error) {
+    if (!(error instanceof NasError) || error.message !== "nas_api_3106") throw error;
+    // The installed DSM UI uses User.list v1 with offset/limit and additional uid/description.
+    // shortcut: stop above 1,000 local users; add bounded pagination for larger directories.
+    const limit = 1000;
+    const listed = z
+      .object({
+        total: z.number().int().nonnegative(),
+        users: z.array(dsmUserSchema.pick({ name: true, uid: true, description: true })).max(limit),
+      })
+      .parse(
+        await dsmRequest(
+          config,
+          "SYNO.Core.User",
+          "list",
+          {
+            type: "local",
+            offset: 0,
+            limit,
+            additional: ["uid", "description"],
+          },
+          sid,
+        ),
+      );
+    if (listed.total > limit || listed.users.length !== listed.total)
+      throw new NasError("nas_account_recovery_incomplete");
+    const owned = listed.users.filter((candidate) => {
+      try {
+        assertOwnership(config, { ...account, username: candidate.name }, candidate);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (owned.length === 0 && account.nasUid === null) return account;
+    if (owned.length !== 1) throw new NasError("nas_account_not_owned");
+    const candidate = owned[0]!;
+    if (
+      !/^hsu_[a-z0-9]{1,17}_[a-f0-9]{8}$/.test(candidate.name) ||
+      !candidate.name.endsWith(account.username.slice(-9))
+    )
+      throw new NasError("nas_account_not_owned");
+    account = { ...account, username: candidate.name };
+    remote = await dsmUser(config, sid, account.username);
+    if (remote.uid !== candidate.uid || remote.description !== candidate.description)
+      throw new NasError("nas_account_not_owned");
+  }
+  // A null UID accepts only the exact current marker; assertOwnership excludes legacy adoption.
+  assertOwnership(config, account, remote);
+  return { ...account, nasUid: remote.uid };
+}
+
+/** Recover a lost rename response only by the recorded UID and full ownership marker. */
+export async function renameNasAccount(
+  config: Config,
+  sid: DsmSession,
+  account: NasAccount,
+  username: string,
+) {
+  if (username === account.username) return account;
+  if (
+    account.nasUid === null ||
+    !/^hsu_[a-z0-9]{1,17}_[a-f0-9]{8}$/.test(username) ||
+    !username.endsWith(account.username.slice(-9))
+  )
+    throw new NasError("nas_account_not_owned");
+  let remote;
+  try {
+    remote = await dsmUser(config, sid, account.username);
+  } catch (error) {
+    if (!(error instanceof NasError) || error.message !== "nas_api_3106") throw error;
+    const renamed = { ...account, username };
+    assertOwnership(config, renamed, await dsmUser(config, sid, username));
+    return renamed;
+  }
+  assertOwnership(config, account, remote);
+  let occupied = false;
+  try {
+    await dsmUser(config, sid, username);
+    occupied = true;
+  } catch (error) {
+    if (!(error instanceof NasError) || error.message !== "nas_api_3106") throw error;
+  }
+  if (occupied) throw new NasError("nas_username_exists");
+  await dsmRequest(
+    config,
+    "SYNO.Core.User",
+    "set",
+    { name: account.username, expired: "now" },
+    sid,
+  );
+  await dsmRequest(
+    config,
+    "SYNO.Core.User",
+    "set",
+    { name: account.username, new_name: username },
+    sid,
+  );
+  const renamed = { ...account, username };
+  assertOwnership(config, renamed, await dsmUser(config, sid, username));
+  return renamed;
 }
 export function acceptablePassword(
   password: string,

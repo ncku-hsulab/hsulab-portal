@@ -6,7 +6,11 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-const input = { status: "DISABLED", roles: ["member"] } satisfies UpdateUserInput;
+const input = {
+  status: "DISABLED",
+  roles: ["member"],
+  expectedRoles: ["admin"],
+} satisfies UpdateUserInput;
 
 test("GET sends search and cursor and parses the next page", async () => {
   let path = "";
@@ -64,7 +68,9 @@ test("409 last_admin reports the server guard and never retries", async () => {
     return Response.json({ error: "last_admin" }, { status: 409 });
   };
 
-  await expect(updateUser("user-1", { roles: ["member"] })).rejects.toMatchObject({
+  await expect(
+    updateUser("user-1", { roles: ["member"], expectedRoles: ["admin"] }),
+  ).rejects.toMatchObject({
     status: 409,
     code: "last_admin",
     message: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",
@@ -90,4 +96,21 @@ test("403 forbidden reports missing permission instead of asking for Passkey", a
     code: "forbidden",
     message: "目前帳號沒有執行此操作的權限。",
   });
+});
+
+test("409 concurrent_change keeps expectedRoles unchanged and never retries a stale grant", async () => {
+  const bodies: unknown[] = [];
+  globalThis.fetch = async (_, options) => {
+    bodies.push(JSON.parse(String(options?.body)));
+    return Response.json({ error: "concurrent_change" }, { status: 409 });
+  };
+  const edit = {
+    roles: ["member", "website:editor"],
+    expectedRoles: ["website:admin", "member"],
+  } satisfies UpdateUserInput;
+  await expect(updateUser("user-1", edit)).rejects.toMatchObject({
+    status: 409,
+    code: "concurrent_change",
+  });
+  expect(bodies).toEqual([edit]);
 });

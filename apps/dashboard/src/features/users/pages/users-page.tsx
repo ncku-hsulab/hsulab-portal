@@ -22,7 +22,13 @@ import {
 import { useUserPages, viewDepth, viewPath, type View } from "../lib/views";
 
 /** 帳號與角色: the account list, one page per account, one page per change, and new account. */
-export function UsersPage({ currentUserId }: { currentUserId: string }) {
+export function UsersPage({
+  currentUserId,
+  onMeChanged,
+}: {
+  currentUserId: string;
+  onMeChanged: () => Promise<void>;
+}) {
   const { view, go, replace, back } = useUserPages();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin"] });
   let content: React.ReactNode;
@@ -36,6 +42,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
         replace={replace}
         back={back}
         onChanged={refresh}
+        onMeChanged={onMeChanged}
       />
     );
   else if (view.name === "new")
@@ -63,6 +70,7 @@ function AccountPages({
   replace,
   back,
   onChanged,
+  onMeChanged,
 }: {
   view: Extract<View, { id: string }>;
   currentUserId: string;
@@ -70,6 +78,7 @@ function AccountPages({
   replace: (view: View) => void;
   back: (parent: View) => void;
   onChanged: () => void;
+  onMeChanged: () => Promise<void>;
 }) {
   const [resource, reload] = useUser(view.id);
   if (resource.status !== "ready")
@@ -96,6 +105,7 @@ function AccountPages({
         user={user}
         section={view.section}
         currentUserId={currentUserId}
+        onMeChanged={onMeChanged}
         back={() => back({ name: "user", id: user.id })}
         onChanged={() => {
           reload();

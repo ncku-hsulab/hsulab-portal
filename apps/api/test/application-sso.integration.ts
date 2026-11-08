@@ -43,6 +43,7 @@ const config = readConfig({
     keys: [{ ...privateKey.export({ format: "jwk" }), kid: "sso-test" }],
   }),
   SAML_ISSUER: "https://portal.hsulab.test",
+  NAS_SYNC_ENABLED: "false",
   OIDC_CLIENTS_JSON: JSON.stringify([
     {
       client_id: "legacy-other",
@@ -73,17 +74,20 @@ async function account(role: string, fresh = true) {
     },
   });
   users.push(user.id);
+  return { user, token: await signedIn(user.id, fresh) };
+}
+async function signedIn(userId: string, fresh = true) {
   const token = sessionToken();
   await db.session.create({
     data: {
-      userId: user.id,
+      userId,
       tokenHash: sessionDigest(token),
       authMethod: "PASSKEY",
       verifiedAt: new Date(Date.now() - (fresh ? 0 : 600_000)),
       expiresAt: new Date(Date.now() + 600_000),
     },
   });
-  return { user, token };
+  return token;
 }
 function request(
   path: string,
@@ -113,18 +117,40 @@ try {
   const admin = await account("admin");
   const member = await account("member");
   const stale = await account("admin", false);
-  const nasPath = `/admin/nas/accounts/${member.user.id}`;
-  const assignment = { version: 0, tier: "MEMBER", enabled: true };
+  const nasPath = `/admin/users/${member.user.id}`;
+  const assignment = { nasTier: "MEMBER", expectedNasTier: null };
   assert.equal((await request("/me/nas", "")).status, 401);
   assert.equal((await request("/admin/nas", member.token)).status, 403);
-  assert.equal((await request(nasPath, member.token, "PUT", assignment)).status, 403);
-  assert.equal((await request(nasPath, stale.token, "PUT", assignment)).status, 403);
-  assert.equal((await request(nasPath, admin.token, "PUT", assignment)).status, 503);
+  assert.equal((await request(nasPath, member.token, "PATCH", assignment)).status, 403);
+  assert.equal((await request(nasPath, stale.token, "PATCH", assignment)).status, 403);
+  const granted = await request(nasPath, admin.token, "PATCH", assignment);
+  assert.equal(granted.status, 200);
+  assert.equal(((await granted.json()) as { nasTier: string }).nasTier, "MEMBER");
+  const desired = await db.user.findUniqueOrThrow({ where: { id: member.user.id } });
+  assert.equal(desired.nasTier, "MEMBER");
+  assert.ok(desired.nasAccessUpdatedAt);
+  assert.equal(
+    await db.nasAccount.count({ where: { userId: member.user.id } }),
+    0,
+    "sync-off records intent without provisioning",
+  );
+  assert.equal(
+    ((await (await request("/admin/nas", admin.token)).json()) as { automaticSync: boolean })
+      .automaticSync,
+    false,
+  );
+  assert.equal(
+    (await request("/me/nas", member.token)).status,
+    401,
+    "NAS policy update revokes existing sessions",
+  );
+  member.token = await signedIn(member.user.id);
   const nas = await db.nasAccount.create({
     data: {
       userId: member.user.id,
       username: `hsu_test_${suffix}`,
       nasUid: 1033,
+      tier: "MEMBER",
       status: "ACTIVE",
     },
   });
@@ -158,6 +184,39 @@ try {
     !JSON.stringify(await db.auditEvent.findMany({ where: { actorId: member.user.id } })).includes(
       nasPassword,
     ),
+  );
+  assert.equal(
+    (await request(nasPath, admin.token, "PATCH", { nasTier: null, expectedNasTier: "MEMBER" }))
+      .status,
+    200,
+  );
+  assert.equal((await request("/me/nas", member.token)).status, 401);
+  member.token = await signedIn(member.user.id);
+  const deniedPassword = await request("/me/nas/password", member.token, "PUT", {
+    version: nas.version,
+    password: nasPassword,
+  });
+  assert.equal(deniedPassword.status, 403);
+  assert.deepEqual(await deniedPassword.json(), { error: "nas_account_disabled" });
+  assert.deepEqual(
+    await db.nasAccount.findUniqueOrThrow({ where: { userId: member.user.id } }),
+    nas,
+    "sync-off revocation preserves the observed account binding",
+  );
+  assert.equal(
+    (await request(nasPath, admin.token, "PATCH", { nasTier: "MEMBER", expectedNasTier: null }))
+      .status,
+    200,
+  );
+  assert.equal((await request("/me/nas", member.token)).status, 401);
+  member.token = await signedIn(member.user.id);
+  assert.equal(
+    (await db.user.findUniqueOrThrow({ where: { id: member.user.id } })).nasTier,
+    "MEMBER",
+  );
+  assert.deepEqual(
+    await db.nasAccount.findUniqueOrThrow({ where: { userId: member.user.id } }),
+    nas,
   );
   const base = {
     slug: `nas-${suffix}`,

@@ -32,7 +32,7 @@ const stepOf: Record<string, number> = {
 
 const steps = [
   { title: "名稱與網址", info: null, Fields: GeneralFields },
-  { title: "內部服務", info: "實驗室裡實際提供服務的位址。", Fields: TargetFields },
+  { title: "目的服務", info: "實際提供服務的 IP 位址。", Fields: TargetFields },
   { title: "誰可以開啟", info: "之後隨時能改。", Fields: AccessFields },
   { title: "確認", info: "建立後先存起來，按「套用」後網址才開始運作。", Fields: null },
 ] as const;
@@ -131,6 +131,7 @@ export function NewRouteView({
     suffix: data.suffix ?? "apps.hsulab.net",
     roles: data.roles,
     networks: data.networks,
+    allowAnyUpstream: data.allowAnyUpstream,
   };
   return (
     <form onSubmit={submit}>

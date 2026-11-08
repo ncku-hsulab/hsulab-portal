@@ -76,11 +76,13 @@ function Screen({
   route,
   me,
   onLogout,
+  onMeChanged,
   goTo,
 }: {
   route: RoutePath;
   me: Me;
   onLogout: () => void;
+  onMeChanged: () => Promise<void>;
   goTo: (path: RoutePath) => void;
 }) {
   if (route.startsWith("/admin/") && !me.roles.includes("admin"))
@@ -97,7 +99,7 @@ function Screen({
     case "/mailbox":
       return <MailboxLivePage />;
     case "/account":
-      return <AccountPage me={me} goTo={goTo} />;
+      return <AccountPage me={me} goTo={goTo} onMeChanged={onMeChanged} />;
     case "/account/nas":
       return <NasAccountPage />;
     case "/admin/nas":
@@ -117,7 +119,7 @@ function Screen({
     case "/security/sessions":
       return <SessionsPage onLogout={onLogout} />;
     case "/admin/users":
-      return <UsersPage currentUserId={me.id} />;
+      return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/apps":
       return <ApplicationsPage goTo={goTo} />;
     case "/admin/routes":
@@ -139,7 +141,15 @@ function Screen({
   }
 }
 
-function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
+function Dashboard({
+  me,
+  onLogout,
+  onMeChanged,
+}: {
+  me: Me;
+  onLogout: () => void;
+  onMeChanged: () => Promise<void>;
+}) {
   useEffect(() => {
     // Once per page load, even when React re-runs effects in development.
     const notice = pendingOAuthNotice;
@@ -226,7 +236,13 @@ function Dashboard({ me, onLogout }: { me: Me; onLogout: () => void }) {
           )}
           <RouteBoundary key={route}>
             <Suspense fallback={<RoutePending route={route} />}>
-              <Screen route={route} me={me} onLogout={onLogout} goTo={goTo} />
+              <Screen
+                route={route}
+                me={me}
+                onLogout={onLogout}
+                goTo={goTo}
+                onMeChanged={onMeChanged}
+              />
             </Suspense>
           </RouteBoundary>
         </ViewTransition>
@@ -255,6 +271,12 @@ export function App() {
   function endSession() {
     queryClient.clear();
     setSession({ status: "guest" });
+  }
+  async function refreshMe() {
+    const me = await getMe();
+    setSession((current) =>
+      current.status === "ready" && current.me.id === me.id ? { ...current, me } : current,
+    );
   }
   useEffect(() => {
     // Any query or action that finds the central session ended lands here once: private data
@@ -383,7 +405,7 @@ export function App() {
         </ReauthProvider>
       </CenteredScreen>
     );
-  else screen = <Dashboard me={session.me} onLogout={endSession} />;
+  else screen = <Dashboard me={session.me} onLogout={endSession} onMeChanged={refreshMe} />;
 
   return (
     <TooltipProvider delayDuration={200}>

@@ -107,11 +107,16 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         latestPublished(db),
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
       ]);
-      const desired = suffix ? await desiredConfig(db, suffix) : null;
+      const desired = suffix
+        ? await desiredConfig(db, suffix, config.GATEWAY_ALLOW_ANY_UPSTREAM)
+        : null;
       const now = Date.now();
       return c.json(
         {
           configured: publishable,
+          allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
+          upstreamPolicyChanged:
+            (published?.config.allowAnyUpstream ?? false) !== config.GATEWAY_ALLOW_ANY_UPSTREAM,
           suffix,
           roles,
           networks: networks.map((network) => ({
@@ -164,6 +169,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         suffix,
         portalHost,
         blocked: config.GATEWAY_BLOCKED_CIDRS,
+        allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
       });
       if ("problem" in checked) return c.json({ error: checked.problem }, 400);
       try {
@@ -250,6 +256,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         suffix,
         portalHost,
         blocked: config.GATEWAY_BLOCKED_CIDRS,
+        allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
       });
       if ("problem" in checked) return c.json({ error: checked.problem }, 400);
       try {
@@ -451,7 +458,11 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
             if ((latest?.version ?? null) !== expectedVersion) return null;
             const version = (latest?.version ?? 0) + 1;
             const body = canonicalJson(
-              nextConfig(await desiredConfig(tx, suffix), version, config.GATEWAY_BLOCKED_CIDRS),
+              nextConfig(
+                await desiredConfig(tx, suffix, config.GATEWAY_ALLOW_ANY_UPSTREAM),
+                version,
+                config.GATEWAY_BLOCKED_CIDRS,
+              ),
             );
             await tx.gatewayConfigVersion.create({
               data: {

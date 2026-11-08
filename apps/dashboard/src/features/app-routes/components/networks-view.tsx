@@ -86,7 +86,11 @@ export function NetworksSheet({
         open={open}
         onOpenChange={close}
         title="可轉送的內部網段"
-        info="路由只能轉送到這些私有網段內的 IP。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
+        info={
+          data.allowAnyUpstream
+            ? "目前可直接指定 IPv4／IPv6，包含一般 Pod／Service IP，不需登錄網段；這份舊模式清單不限制目前目的地。本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與管理員封鎖位址仍禁止。"
+            : "路由只能轉送到這些私有網段內的 IP。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
+        }
         submitLabel={adding ? "新增網段" : undefined}
         busy={busy}
         disabled={!cidr || !label.trim()}
@@ -109,7 +113,9 @@ export function NetworksSheet({
       >
         {data.networks.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-            尚未設定，新增後才能建立路由
+            {data.allowAnyUpstream
+              ? "目前不需預先登錄網段，可直接建立 IP 路由。"
+              : "尚未設定，新增後才能建立路由"}
           </p>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">

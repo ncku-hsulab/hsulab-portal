@@ -43,6 +43,7 @@ export async function getNasOverview(signal?: AbortSignal): Promise<NasOverview>
     configured: boolean(result.configured),
     ...links(result),
     clientId: text(result.clientId),
+    automaticSync: boolean(result.automaticSync),
     app: app && {
       id: text(app.id),
       enabled: boolean(app.enabled),
@@ -71,17 +72,6 @@ export async function getNasOverview(signal?: AbortSignal): Promise<NasOverview>
       };
     }),
   };
-}
-export async function assignNas(
-  userId: string,
-  assignment: components["schemas"]["NasAssignment"],
-): Promise<NasAccount> {
-  return parseAccount(
-    await request(`/admin/nas/accounts/${encodeURIComponent(userId)}`, {
-      ...jsonBody("PUT", assignment),
-      invalidate: false,
-    }),
-  );
 }
 export async function changeNasPassword(
   account: NasAccount,

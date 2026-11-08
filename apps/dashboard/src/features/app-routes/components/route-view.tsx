@@ -185,7 +185,7 @@ export function RouteView({
             {
               href: section("target"),
               icon: Server,
-              title: "內部服務",
+              title: "目的服務",
               summary: upstreamText(route),
             },
             {

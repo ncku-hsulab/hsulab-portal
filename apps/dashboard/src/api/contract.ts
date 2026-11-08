@@ -307,6 +307,12 @@ export function parseUsers(value: unknown): AdminUser[] {
       email: text(data.email),
       roles: strings(data.roles),
       status: choice(data.status, ["PENDING", "ACTIVE", "DISABLED"]),
+      ...(data.nasTier === undefined
+        ? {}
+        : {
+            nasTier:
+              data.nasTier === null ? null : choice(data.nasTier, ["MEMBER", "ADMIN"] as const),
+          }),
     };
   });
 }

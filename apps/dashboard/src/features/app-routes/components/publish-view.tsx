@@ -26,13 +26,14 @@ export function PublishSheet({
 }) {
   const [busy, setBusy] = useState(false);
   const latest = data.published?.version ?? null;
+  const pending = data.changes.length + Number(data.upstreamPolicyChanged);
 
   async function publish() {
     if (busy) return;
     setBusy(true);
     try {
       await publishGateway(latest);
-      toast.success(`已套用，路由服務會在數秒內生效`);
+      toast.success("已發布，等待路由服務驗證並載入。");
       reload();
       onOpenChange(false);
     } catch (failure) {
@@ -52,17 +53,20 @@ export function PublishSheet({
         latest ? `目前 v${latest} · ${formatDate(data.published!.publishedAt)}` : "尚未套用過"
       }
       info="路由服務只接受簽章過的設定；任何檢查失敗都會保留目前設定繼續運作。"
-      submitLabel={
-        data.changes.length ? `套用 ${data.changes.length} 項變更` : "沒有需要套用的變更"
-      }
+      submitLabel={pending ? `套用 ${pending} 項變更` : "沒有需要套用的變更"}
       busy={busy}
-      disabled={!data.configured || data.changes.length === 0}
+      disabled={!data.configured || pending === 0}
       onSubmit={() => void publish()}
     >
-      <Group
-        title={data.changes.length ? `還沒生效的變更 · ${data.changes.length}` : "還沒生效的變更"}
-      >
-        {data.changes.length === 0 ? (
+      {data.upstreamPolicyChanged && (
+        <p className="mb-4 text-sm">
+          目的地政策將改為：{data.allowAnyUpstream ? "直接指定 IP，不需登錄網段" : "僅限已核准網段"}
+          。 本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與封鎖位址仍禁止；發布後由
+          agent 驗證載入。
+        </p>
+      )}
+      <Group title={pending ? `還沒生效的變更 · ${pending}` : "還沒生效的變更"}>
+        {pending === 0 ? (
           <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4 text-sm">
             <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden />
             已是最新

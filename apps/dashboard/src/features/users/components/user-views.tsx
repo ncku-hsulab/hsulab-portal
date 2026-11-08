@@ -5,6 +5,7 @@ import {
   RotateCcw,
   Smartphone,
   ToggleRight,
+  HardDrive,
   UsersRound,
 } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
@@ -38,13 +39,36 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useResource } from "@/hooks/use-resource";
+import { UsernameEditor } from "@/features/account/components/username-editor";
+import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { roleChoices, roleText } from "@/lib/roles";
 import { viewPath, type UserSection, type View } from "../lib/views";
 
 export const statusLabel = { PENDING: "待啟用", ACTIVE: "啟用", DISABLED: "停用" } as const;
 const listClass = "divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card";
-const sessionsInfo = "變更成功會登出此人的所有裝置；若變更的是你自己，也需要重新登入。";
+const sessionsInfo =
+  "帳號狀態、角色或 NAS 存取變更成功後，會登出此人的所有裝置；若變更的是你自己，也需要重新登入。";
+const nasChoices = [
+  { value: "NONE", label: "不開通", hint: "不允許 NAS 存取；既有帳號與檔案保留" },
+  { value: "MEMBER", label: "NAS 一般成員", hint: "依 NAS 成員群組的資料夾權限" },
+  { value: "ADMIN", label: "NAS 管理員", hint: "可管理 DSM 與所有共享資料夾" },
+] as const;
+type NasChoice = (typeof nasChoices)[number]["value"];
+const nasLabel = (tier: AdminUser["nasTier"]) =>
+  nasChoices.find((choice) => choice.value === (tier ?? "NONE"))!.label;
+
+function NasChoiceList({
+  value,
+  onChange,
+}: {
+  value: NasChoice;
+  onChange: (tier: NasChoice) => void;
+}) {
+  return (
+    <ChoiceList name="user-nas-tier" value={value} onChange={onChange} options={[...nasChoices]} />
+  );
+}
 
 /** Loads one account; the list may not hold it (search, paging, a direct link). */
 export function useUser(id: string) {
@@ -102,7 +126,7 @@ export function UserView({
         />
       </div>
 
-      <Group title="設定" info={sessionsInfo}>
+      <Group title="設定" info={`${sessionsInfo}使用者名稱變更會保留 Portal 登入。`}>
         {user.status === "PENDING" && (
           <Button type="button" disabled={sending} onClick={() => void invite()}>
             {sending ? "寄送中…" : "重寄啟用通知"}
@@ -114,6 +138,18 @@ export function UserView({
             go({ name: "section", id: user.id, section: href.split("/").at(-1) as UserSection })
           }
           items={[
+            {
+              href: section("nas"),
+              icon: HardDrive,
+              title: "NAS 存取",
+              summary: nasLabel(user.nasTier),
+            },
+            {
+              href: section("username"),
+              icon: UsersRound,
+              title: "使用者名稱",
+              summary: `@${user.username}`,
+            },
             {
               href: section("status"),
               icon: ToggleRight,
@@ -188,28 +224,35 @@ export function UserView({
   );
 }
 
-/** One change to one account, on its own page; saving asks once more because it signs them out. */
+/** One change to one account, with its own confirmation and authorization flow. */
 export function UserSectionView({
   user,
   section,
   currentUserId,
   back,
   onChanged,
+  onMeChanged,
 }: {
   user: AdminUser;
   section: UserSection;
   currentUserId: string;
   back: () => void;
   onChanged: () => void;
+  onMeChanged: () => Promise<void>;
 }) {
   const otherRoles = user.roles.some((role) => !isAssignedRole(role));
   const [status, setStatus] = useState<AdminUser["status"]>(user.status);
   const [roles, setRoles] = useState<string[]>(user.roles);
+  const [expectedRoles] = useState(user.roles);
+  const [expectedNasTier] = useState(user.nasTier ?? null);
+  const [nasTier, setNasTier] = useState<NasChoice>(expectedNasTier ?? "NONE");
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const self = user.id === currentUserId;
+  const reauth = useReauth();
+  const desiredNasTier = nasTier === "NONE" ? null : nasTier;
 
   const input: UpdateUserInput =
     section === "status"
@@ -219,18 +262,25 @@ export function UserSectionView({
       : section === "roles" &&
           !otherRoles &&
           (roles.length !== user.roles.length || roles.some((role) => !user.roles.includes(role)))
-        ? { roles: roles.filter(isAssignedRole) }
-        : {};
+        ? { roles: roles.filter(isAssignedRole), expectedRoles }
+        : section === "nas" && desiredNasTier !== expectedNasTier
+          ? { nasTier: desiredNasTier, expectedNasTier }
+          : {};
   const changed = Object.keys(input).length > 0;
   const invalid = section === "roles" && roles.length === 0;
 
   async function apply() {
+    if (busy) return;
+    if (section === "nas") setConfirming(false);
     setBusy(true);
     setError("");
     try {
       if (section === "mfa") {
         await resetUserMfa(user.id, reason.trim());
         toast.success("已重設驗證器並登出此人的所有裝置，通知信已寄出");
+      } else if (section === "nas") {
+        await reauth(() => updateUser(user.id, input));
+        toast.success("已儲存 NAS 權限，等待系統同步");
       } else {
         await updateUser(user.id, input);
         toast.success(self ? "已更新，請重新登入" : "已更新，此人的裝置已登出");
@@ -238,7 +288,8 @@ export function UserSectionView({
       onChanged();
       back();
     } catch (failure) {
-      setError(errorMessage(failure, "暫時無法完成變更。"));
+      if (!(failure instanceof ReauthCancelled))
+        setError(errorMessage(failure, "暫時無法完成變更。"));
     } finally {
       setBusy(false);
       setConfirming(false);
@@ -250,8 +301,41 @@ export function UserSectionView({
     setConfirming(true);
   }
 
+  if (section === "username")
+    return (
+      <>
+        <SubHeader
+          back={user.displayName}
+          onBack={back}
+          title="使用者名稱"
+          info="變更後使用新名稱登入；帳號 ID、SSO 關聯與現有登入保持不變。"
+        />
+        <UsernameEditor
+          key={user.username}
+          username={user.username}
+          userId={user.id}
+          onChanged={async () => {
+            if (self) await onMeChanged();
+            onChanged();
+            back();
+          }}
+        />
+      </>
+    );
+
   return (
     <form onSubmit={submit}>
+      {section === "nas" && (
+        <>
+          <SubHeader
+            back={user.displayName}
+            onBack={back}
+            title="NAS 存取"
+            description={`與 Portal 角色分開設定。待啟用帳號先保留權限，完成 email 驗證後自動開通；停用帳號不會取得 NAS 存取。${sessionsInfo}`}
+          />
+          <NasChoiceList value={nasTier} onChange={setNasTier} />
+        </>
+      )}
       {section === "status" && (
         <>
           <SubHeader
@@ -312,14 +396,20 @@ export function UserSectionView({
       <SaveBar
         label={section === "mfa" ? "重設" : "儲存"}
         busy={busy}
-        disabled={section === "mfa" ? reason.trim().length < 2 : !changed || invalid || otherRoles}
+        disabled={
+          section === "mfa"
+            ? reason.trim().length < 2
+            : !changed || invalid || (section === "roles" && otherRoles)
+        }
         error={error}
       />
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
         busy={busy}
-        destructive={section === "mfa" || status === "DISABLED"}
+        destructive={
+          section === "mfa" || (section === "nas" ? nasTier !== "MEMBER" : status === "DISABLED")
+        }
         title={
           section === "mfa"
             ? `重設「${user.displayName}」的驗證器？`
@@ -328,9 +418,11 @@ export function UserSectionView({
         description={
           section === "mfa"
             ? "驗證器與復原碼會被移除，此人的所有裝置會登出。"
-            : section === "status"
-              ? `狀態：${statusLabel[user.status]} → ${statusLabel[status]}。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`
-              : `角色：${roleText(user.roles)} → ${roleText(roles)}。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`
+            : section === "nas"
+              ? `NAS 權限：${nasLabel(expectedNasTier)} → ${nasLabel(desiredNasTier)}。${nasTier === "ADMIN" ? "此人將能管理 DSM 與所有共享資料夾。" : nasTier === "NONE" ? "既有 NAS 帳號與檔案保留，系統將停用存取。" : "依 NAS 成員群組權限存取。"}系統會自動同步。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`
+              : section === "status"
+                ? `狀態：${statusLabel[user.status]} → ${statusLabel[status]}。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`
+                : `角色：${roleText(user.roles)} → ${roleText(roles)}。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`
         }
         confirmLabel={section === "mfa" ? "重設" : "確認更新"}
         onConfirm={() => void apply()}
@@ -351,6 +443,8 @@ export function NewUserView({
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [roles, setRoles] = useState<string[]>(["member"]);
+  const [nasTier, setNasTier] = useState<NasChoice>("NONE");
+  const reauth = useReauth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const validUsername = /^[a-zA-Z][a-zA-Z0-9._-]{2,31}$/.test(username);
@@ -361,18 +455,22 @@ export function NewUserView({
     setBusy(true);
     setError("");
     try {
-      const user = await createUser({
-        username: username.trim(),
-        displayName: displayName.trim(),
-        email: email.trim(),
-        roles: roles.filter(isAssignedRole),
-      });
+      const user = await reauth(() =>
+        createUser({
+          username: username.trim(),
+          displayName: displayName.trim(),
+          email: email.trim(),
+          roles: roles.filter(isAssignedRole),
+          nasTier: nasTier === "NONE" ? null : nasTier,
+        }),
+      );
       if (user.invitation === "accepted") toast.success("已建立；寄信服務已接受啟用通知");
       else
         toast.warning("帳號已建立，但啟用通知未寄出。請檢查 Cloudflare 收件地址驗證，稍後重寄。");
       onCreated(user);
     } catch (failure) {
-      setError(errorMessage(failure, "暫時無法建立帳號。"));
+      if (!(failure instanceof ReauthCancelled))
+        setError(errorMessage(failure, "暫時無法建立帳號。"));
     } finally {
       setBusy(false);
     }
@@ -429,6 +527,13 @@ export function NewUserView({
         </Field>
         <Field label="角色">
           <RoleChips label="角色" roles={roleChoices} value={roles} onChange={setRoles} />
+        </Field>
+        <Field label="NAS 存取">
+          <NasChoiceList value={nasTier} onChange={setNasTier} />
+          <p className="text-[13px] text-muted-foreground">
+            待啟用帳號先保留所選權限，完成 email 驗證後自動開通 NAS。NAS 管理員與 Portal
+            管理員角色分開授予。
+          </p>
         </Field>
       </div>
       <SaveBar

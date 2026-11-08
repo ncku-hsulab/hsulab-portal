@@ -21,6 +21,8 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
     status: "ACTIVE" as const,
     emailVerifiedAt: now,
     mfaRecoveryRequired: false,
+    nasTier: null,
+    nasAccessUpdatedAt: null,
     createdAt: now,
     updatedAt: now,
   };

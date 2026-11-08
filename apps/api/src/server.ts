@@ -6,11 +6,13 @@ import { createMailer } from "./lib/mail.ts";
 import { createOidcServer } from "./idp/oidc.ts";
 import { createSamlServer } from "./idp/saml.ts";
 import { startIconCleanup } from "./features/application-icons/storage.ts";
+import { startNasSync } from "./features/nas/sync.ts";
 
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);
 const app = createApp({ db, config, mailer: createMailer(config) });
 startIconCleanup(db, config);
+startNasSync(db, config);
 serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   process.stdout.write(`Portal API listening on http://${config.HOST}:${info.port}\n`);
 });

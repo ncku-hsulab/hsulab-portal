@@ -9,7 +9,7 @@ The user approved this design on 2026-10-08. Source implementation and the isola
 - Each route supports path-prefix and optional HTTP-method rules: public, SSO, or SSO/token access. Wildcards and regular expressions are not supported.
 - Members create personal tokens for their allowed routes; administrators may create service tokens. Tokens may have no expiry. A personal token follows its owner's current account status and roles. A service token follows its bound routes.
 - Only tokens have configurable rate limits. Browser SSO requests are not token-rate-limited. The UI reports last use and flags 90-day inactivity without automatically revoking a token.
-- During a Portal outage, a gateway with a previously verified state continues existing access. An agent that has never obtained a valid state denies protected access.
+- During a Portal outage, existing protected access continues for at most 300 seconds from the last signed state timestamp. After that it fails closed; public routes continue. Restarts and unsigned empty poll replies do not renew the timestamp. An agent that has never obtained a valid state denies protected access.
 
 ## Implementation
 

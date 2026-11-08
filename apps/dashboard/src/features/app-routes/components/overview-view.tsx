@@ -24,7 +24,7 @@ export function serviceProblem(data: AppRoutesOverview): string | null {
 /** Whether saved changes are live yet: the one thing to act on, in plain words. */
 function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void }) {
   const reduced = useReducedMotion();
-  const pending = data.changes.length;
+  const pending = data.changes.length + Number(data.upstreamPolicyChanged);
   const problem = serviceProblem(data);
   if (pending)
     return (
@@ -38,7 +38,10 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold">{pending} 項變更還沒生效</span>
           <span className="mt-0.5 block truncate text-[13px] opacity-80">
-            {data.changes.map((change) => change.hostname.split(".")[0]).join("、")}
+            {[
+              ...data.changes.map((change) => change.hostname.split(".")[0]),
+              ...(data.upstreamPolicyChanged ? ["目的地政策"] : []),
+            ].join("、")}
           </span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary-foreground px-4 py-2 text-sm font-semibold text-primary">
@@ -89,7 +92,7 @@ export function OverviewView({
 }) {
   const suffix = data.suffix ?? "apps.hsulab.net";
   const pendingIds = new Set(data.changes.map((change) => change.routeId));
-  const canCreate = Boolean(data.suffix) && data.networks.length > 0;
+  const canCreate = Boolean(data.suffix) && (data.allowAnyUpstream || data.networks.length > 0);
 
   return (
     <>
@@ -99,7 +102,7 @@ export function OverviewView({
             應用路由
             <InfoTip label="應用路由" className="ml-1.5 -translate-y-0.5">
               讓 *.{suffix}{" "}
-              的網址連到實驗室內部的服務，並決定誰能開啟。改完先存起來，按「套用」後才會生效。
+              的網址連到目的服務，並決定誰能開啟。改完先存起來，按「套用」明確發布後才會生效。
             </InfoTip>
           </>
         }
@@ -135,17 +138,20 @@ export function OverviewView({
           </span>
           <p className="font-medium">還沒有路由</p>
           <p className="mt-1 mb-5 text-sm text-muted-foreground">
-            {canCreate
-              ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter`
-              : "先設定可轉送的內部網段"}
+            {!data.suffix
+              ? "伺服器尚未設定應用路由網域"
+              : canCreate
+                ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter`
+                : "先設定可轉送的內部網段"}
           </p>
           <Button
             className="rounded-full"
             variant={canCreate ? "default" : "outline"}
+            disabled={!data.suffix}
             onClick={() => (canCreate ? go({ name: "new" }) : openNetworks())}
           >
             {canCreate ? <Plus /> : <Network />}
-            {canCreate ? "新增第一條路由" : "設定網段"}
+            {canCreate ? "新增第一條路由" : data.suffix ? "設定網段" : "等待伺服器設定"}
           </Button>
         </div>
       ) : (

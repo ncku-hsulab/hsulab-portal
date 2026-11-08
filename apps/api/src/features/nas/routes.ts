@@ -3,17 +3,9 @@ import { getCookie } from "hono/cookie";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
-import {
-  accountView,
-  acceptablePassword,
-  nasGroups,
-  applyNasAccount,
-  nasUsername,
-  setNasPassword,
-} from "./accounts.ts";
+import { accountView, acceptablePassword, nasGroups, setNasPassword } from "./accounts.ts";
 import {
   nasAccountSchema,
-  nasAssignmentSchema,
   nasLinksSchema,
   nasOverviewSchema,
   nasPasswordSchema,
@@ -84,6 +76,7 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
       return c.json(
         {
           configured: nasConfigured(config),
+          automaticSync: config.NAS_SYNC_ENABLED,
           ...links,
           clientId: config.NAS_OIDC_CLIENT_ID,
           app: nasApp
@@ -142,91 +135,6 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
   );
   app.openapi(
     createRoute({
-      method: "put",
-      path: "/api/v1/admin/nas/accounts/{userId}",
-      request: { params: z.object({ userId: z.uuid() }), body: json(nasAssignmentSchema) },
-      responses: { 200: json(nasAccountSchema), ...errors },
-    }),
-    async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
-      if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
-      if (!nasConfigured(config)) return c.json({ error: "nas_not_configured" }, 503);
-      if (!(await budget(auth.user.id))) return c.json({ error: "rate_limited" }, 429);
-      const { userId } = c.req.valid("param");
-      const input = c.req.valid("json");
-      const result = await db.$transaction(
-        async (tx) => {
-          // ponytail: one transaction per NAS operation; use durable jobs if provisioning volume grows.
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`nas-account:${userId}`}, 0))::text`;
-          const user = await tx.user.findUnique({ where: { id: userId } });
-          if (!user) return { error: "not_found" as const };
-          if (input.enabled && user.status !== "ACTIVE")
-            return { error: "nas_user_not_active" as const };
-          let account = await tx.nasAccount.findUnique({ where: { userId } });
-          if (input.version !== (account?.version ?? 0))
-            return { error: "nas_version_conflict" as const };
-          if (!account && !input.enabled) return { error: "not_found" as const };
-          account = account
-            ? await tx.nasAccount.update({
-                where: { userId },
-                data: { tier: input.tier, status: "APPLYING", version: { increment: 1 } },
-              })
-            : await tx.nasAccount.create({
-                data: {
-                  userId,
-                  username: nasUsername(config, userId, user.username),
-                  tier: input.tier,
-                },
-              });
-          let errorCode: string | null = null;
-          try {
-            const target = account;
-            const nasUid = await withDsm(config, (sid) =>
-              applyNasAccount(config, sid, target, user.email, input.enabled),
-            );
-            account = await tx.nasAccount.update({
-              where: { userId },
-              data: { nasUid, status: input.enabled ? "ACTIVE" : "DISABLED", errorCode: null },
-            });
-          } catch (error) {
-            errorCode = error instanceof NasError ? error.message : "nas_invalid_response";
-            account = await tx.nasAccount.update({
-              where: { userId },
-              data: { status: "ERROR", errorCode },
-            });
-          }
-          await tx.auditEvent.create({
-            data: {
-              actorId: auth.user.id,
-              action: "nas.assignment",
-              targetType: "user",
-              targetId: userId,
-              outcome: errorCode ? "failed" : "success",
-              detail: { tier: input.tier, enabled: input.enabled, errorCode },
-            },
-          });
-          return errorCode ? { error: errorCode } : { account };
-        },
-        { timeout: 120000 },
-      );
-      if (result.error)
-        return c.json(
-          { error: result.error },
-          result.error === "not_found"
-            ? 404
-            : result.error === "nas_version_conflict"
-              ? 409
-              : result.error === "nas_user_not_active"
-                ? 400
-                : 503,
-        );
-      return c.json(accountView(result.account!), 200);
-    },
-  );
-  app.openapi(
-    createRoute({
       method: "post",
       path: "/api/v1/me/nas/password-strength",
       request: { body: json(nasStrengthInput) },
@@ -236,7 +144,12 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
       const auth = await authenticate(getCookie(c, cookie));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       // Only people with a NAS account can have passwords scored by the NAS.
-      if (!(await db.nasAccount.count({ where: { userId: auth.user.id, status: "ACTIVE" } })))
+      if (
+        !auth.user.nasTier ||
+        !(await db.nasAccount.count({
+          where: { userId: auth.user.id, status: "ACTIVE", tier: auth.user.nasTier },
+        }))
+      )
         return c.json({ error: "not_found" }, 404);
       if (!(await budget(auth.user.id, "nas.strength", 20)))
         return c.json({ error: "rate_limited" }, 429);
@@ -276,8 +189,12 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
       const result = await db.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`nas-account:${userId}`}, 0))::text`;
+          await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+          const owner = await tx.user.findUnique({ where: { id: userId } });
           const account = await tx.nasAccount.findUnique({ where: { userId } });
           if (!account) return { error: "not_found" };
+          if (!owner || owner.status !== "ACTIVE" || owner.nasTier !== account.tier)
+            return { error: "nas_account_disabled" };
           if (account.version !== version) return { error: "nas_version_conflict" };
           let errorCode: string | null = null;
           try {
@@ -328,11 +245,13 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
           { error: result.error },
           result.error === "not_found"
             ? 404
-            : result.error === "nas_version_conflict"
-              ? 409
-              : result.error === "nas_password_too_weak"
-                ? 400
-                : 503,
+            : result.error === "nas_account_disabled"
+              ? 403
+              : result.error === "nas_version_conflict"
+                ? 409
+                : result.error === "nas_password_too_weak"
+                  ? 400
+                  : 503,
         );
       return c.json(accountView(result.account!), 200);
     },

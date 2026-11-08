@@ -113,7 +113,7 @@ try {
   // PENDING is not an allowed admin update. A pending administrator is not an
   // active fallback when disabling or removing the last active administrator.
   assert.equal((await update(user.id, { status: "PENDING" })).status, 400);
-  for (const input of [{ status: "DISABLED" }, { roles: ["member"] }]) {
+  for (const input of [{ status: "DISABLED" }, { roles: ["member"], expectedRoles: ["admin"] }]) {
     const blocked = await update(user.id, input);
     assert.equal(blocked.status, 409);
     assert.deepEqual(await blocked.json(), { error: "last_admin" });
@@ -135,6 +135,70 @@ try {
       },
     }),
     3,
+  );
+  // An editor based on the old grants must not restore a role removed by another admin.
+  assert.equal(
+    (await update(user.id, { roles: ["member"], expectedRoles: ["admin"] }, otherCookie)).status,
+    200,
+  );
+  const auditCount = await db.auditEvent.count({
+    where: { targetId: user.id, action: "user.update" },
+  });
+  const stale = await update(
+    user.id,
+    { roles: ["admin", "website:editor"], expectedRoles: ["admin"] },
+    otherCookie,
+  );
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await stale.json(), { error: "concurrent_change" });
+  assert.deepEqual(
+    (
+      await db.user.findUniqueOrThrow({
+        where: { id: user.id },
+        include: { roles: { include: { role: true } } },
+      })
+    ).roles.map((row) => row.role.key),
+    ["member"],
+  );
+  assert.equal(
+    await db.auditEvent.count({ where: { targetId: user.id, action: "user.update" } }),
+    auditCount,
+  );
+  // Order does not change the expected role set; keep the final active admin's guard.
+  assert.equal(
+    (
+      await update(
+        siteUser.id,
+        { roles: ["admin", "website:admin"], expectedRoles: ["website:admin", "admin"] },
+        otherCookie,
+      )
+    ).status,
+    200,
+  );
+  const freshAdminCookie = await signedIn(siteUser.id);
+  const lastAdmin = await update(
+    siteUser.id,
+    { roles: ["member"], expectedRoles: ["website:admin", "admin"] },
+    freshAdminCookie,
+  );
+  assert.equal(lastAdmin.status, 409);
+  assert.deepEqual(await lastAdmin.json(), { error: "last_admin" });
+  const concurrentRoles = await Promise.all([
+    update(
+      user.id,
+      { roles: ["member", "website:editor"], expectedRoles: ["member"] },
+      freshAdminCookie,
+    ),
+    update(
+      user.id,
+      { roles: ["member", "website:admin"], expectedRoles: ["member"] },
+      freshAdminCookie,
+    ),
+  ]);
+  assert.deepEqual(concurrentRoles.map((response) => response.status).sort(), [200, 409]);
+  assert.equal(
+    await db.auditEvent.count({ where: { targetId: user.id, action: "user.update" } }),
+    auditCount + 1,
   );
   await cleanupUsers();
 

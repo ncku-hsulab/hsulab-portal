@@ -116,6 +116,8 @@ export const appRoutesOverviewSchema = z
   .object({
     /** Publishing needs the suffix, signing key and agent token. */
     configured: z.boolean(),
+    allowAnyUpstream: z.boolean(),
+    upstreamPolicyChanged: z.boolean(),
     suffix: z.string().nullable(),
     roles: z.array(z.object({ key: z.string(), label: z.string() })),
     networks: z.array(upstreamNetworkSchema),

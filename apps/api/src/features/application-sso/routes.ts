@@ -198,6 +198,9 @@ export function registerSsoRoutes({ app, db, config, authenticate }: RouteContex
                 }
               : await prepareSettings(config, record, settings, record.sso, operation === "rotate");
           const updated = await db.$transaction(async (tx) => {
+            // Keep NameID configuration changes ordered with username changes across replicas.
+            if (record.type === "SAML")
+              await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('saml-username-nameid', 0))::text`;
             await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`application-sso:${id}`}, 0))::text`;
             const current = await tx.applicationSso.findUnique({ where: { applicationId: id } });
             if ((current?.version ?? 0) !== input.version) return null;

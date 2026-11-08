@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { Resolver } from "node:dns/promises";
+import { isIP } from "node:net";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { hostname } from "node:os";
+import { hostname, networkInterfaces } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
 import { connect } from "node:tls";
 import { dirname, join } from "node:path";
@@ -21,13 +23,14 @@ import {
   gatewayConfigSchema,
   parseCidrList,
   renderTraefik,
+  targetProblem,
   verifyConfig,
   type GatewayConfig,
   type RenderOptions,
 } from "./gateway-config.ts";
 
 /**
- * Apps-gateway agent, next to Traefik. It pulls the signed configuration from Portal, verifies
+ * Apps-gateway agent serving Traefik. It pulls signed configuration from Portal, verifies
  * the signature and every invariant again, never goes back to an older version, and replaces
  * Traefik's dynamic file atomically. The last applied version is kept on disk, so the gateway
  * keeps serving it when Portal is unreachable or after a restart.
@@ -47,23 +50,70 @@ const settingsSchema = z.object({
     .default(hostname().slice(0, 64)),
   GATEWAY_POLL_SECONDS: z.coerce.number().int().min(5).max(600).default(15),
   GATEWAY_MAINTENANCE_PORT: z.coerce.number().int().min(1).max(65535).default(8081),
-  // Only when Traefik does not share the agent's network namespace (the pod default does).
+  // Legacy standalone defaults to loopback; independent deployment binds its private Service.
   GATEWAY_MAINTENANCE_BIND: z.string().default("127.0.0.1"),
   GATEWAY_MAINTENANCE_URL: z.url().optional(),
-  /** The access check and sign-in callback, on loopback next to Traefik. */
+  /** Access check and sign-in callback, with a configurable local or private-Service URL. */
   GATEWAY_AUTH_PORT: z.coerce.number().int().min(1).max(65535).default(8082),
   GATEWAY_AUTH_URL: z.url().optional(),
   GATEWAY_CERT_RESOLVER: z.string().default("letsencrypt"),
-  /** Traefik's TLS entrypoint, probed locally to report the wildcard certificate's expiry. */
+  /** Traefik's local or shared-Service TLS entrypoint for wildcard certificate expiry. */
   GATEWAY_TLS_PROBE: z
     .string()
     .regex(/^[A-Za-z0-9.-]+:\d{1,5}$/)
     .default("127.0.0.1:8443"),
   GATEWAY_BLOCKED_CIDRS: z.string().optional(),
+  /** Approved headless Service selecting every shared ingress pod, including unready pods. */
+  GATEWAY_INGRESS_POD_HOST: z.hostname().optional(),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
 export type Signed = { version: number; body: string; signature: string };
+
+/** Exact interface hosts protect this agent independently of Portal's signed policy. */
+export function runtimeBlockedCidrs(
+  blocked: string | undefined,
+  interfaces = networkInterfaces(),
+): string {
+  const hosts = Object.values(interfaces).flatMap((entries) =>
+    (entries ?? []).map(
+      ({ address, family }) => `${address.split("%")[0]}/${family === "IPv4" ? 32 : 128}`,
+    ),
+  );
+  return [blocked, ...hosts].filter(Boolean).join(",");
+}
+
+/** Resolve both address families; partial DNS failures cannot silently omit self targets. */
+export async function discoverIngressCidrs(
+  hosts: string[],
+  query?: (host: string, family: 4 | 6) => Promise<string[]>,
+): Promise<string> {
+  const resolver = new Resolver({ timeout: 2000, tries: 1 });
+  const resolve =
+    query ?? ((host, family) => (family === 4 ? resolver.resolve4(host) : resolver.resolve6(host)));
+  const addresses = await Promise.all(
+    [...new Set(hosts)].map(async (host) => {
+      const replies = await Promise.allSettled([resolve(host, 4), resolve(host, 6)]);
+      const ips: string[] = [];
+      for (const reply of replies) {
+        if (reply.status === "fulfilled") ips.push(...reply.value);
+        else if (
+          !(
+            reply.reason &&
+            typeof reply.reason === "object" &&
+            "code" in reply.reason &&
+            reply.reason.code === "ENODATA"
+          )
+        )
+          throw new Error("Ingress DNS unavailable");
+      }
+      if (!ips.length || ips.some((address) => !isIP(address)))
+        throw new Error("Ingress DNS has no valid addresses");
+      return ips.map((address) => `${address}/${isIP(address) === 4 ? 32 : 128}`);
+    }),
+  );
+  return addresses.flat().join(",");
+}
 
 /**
  * Decides whether a signed configuration may replace what is applied. Returns the parsed
@@ -91,10 +141,12 @@ export function acceptConfig(
   return { config: parsed };
 }
 
-async function writeAtomically(path: string, contents: string) {
+export async function writeAtomically(path: string, contents: string, mode = 0o600) {
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, contents, { mode: 0o600 });
+  await writeFile(temporary, contents, { mode });
+  // Preserve the intended sharing mode even with a restrictive process umask.
+  await chmod(temporary, mode);
   await rename(temporary, path);
 }
 
@@ -137,17 +189,23 @@ export { settingsSchema as agentSettingsSchema };
 
 export type SignedAccess = { generation: number; body: string; signature: string };
 
-/** A newer signed access state, parsed; null when it must not replace the current one. */
+/** A signed access state at the current or newer generation; null when refused. */
 export function acceptAccess(
   signed: SignedAccess,
   current: number | null,
   publicKey: string,
+  now = Date.now(),
 ): AccessState | null {
   if (!verifyConfig(signed.body, signed.signature, publicKey)) return null;
-  const parsed = accessStateSchema.safeParse(JSON.parse(signed.body));
-  if (!parsed.success || parsed.data.generation !== signed.generation) return null;
-  if (current !== null && parsed.data.generation < current) return null;
-  return parsed.data;
+  try {
+    const parsed = accessStateSchema.safeParse(JSON.parse(signed.body));
+    if (!parsed.success || parsed.data.generation !== signed.generation) return null;
+    if (current !== null && parsed.data.generation < current) return null;
+    if (Date.parse(parsed.data.issuedAt) > now) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
 }
 
 const callbackPage = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登入連結已失效</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">登入連結已失效</h1><p style="color:#5b6157">請回到原本的網址重新開啟。</p></main></body></html>`;
@@ -169,6 +227,28 @@ export async function runAgent(settings: Settings) {
   let applied: GatewayConfig | null = null;
   let lastError: string | null = null;
   let access: AccessIndex | null = null;
+  let accessError: string | null = null;
+  let ingressBlocks: ReturnType<typeof parseCidrList> | null = null;
+  let ingressError: string | null = null;
+  async function refreshIngress() {
+    if (!settings.GATEWAY_INGRESS_POD_HOST) return;
+    try {
+      const hosts = [
+        settings.GATEWAY_INGRESS_POD_HOST,
+        settings.GATEWAY_TLS_PROBE.split(":")[0]!,
+        new URL(options.authUrl).hostname,
+        new URL(options.maintenanceUrl).hostname,
+      ];
+      const discovered = await discoverIngressCidrs(hosts);
+      ingressBlocks = parseCidrList(
+        runtimeBlockedCidrs([settings.GATEWAY_BLOCKED_CIDRS, discovered].filter(Boolean).join(",")),
+      );
+      ingressError = null;
+    } catch {
+      ingressBlocks = null;
+      ingressError = "ingress_discovery_unavailable";
+    }
+  }
   const limiter = new TokenLimiter();
   const usage = new Map<string, { count: number; lastUsedAt: number }>();
   /** Sessions signed in here, kept until a state issued after them includes or drops them. */
@@ -177,11 +257,17 @@ export async function runAgent(settings: Settings) {
     { at: number; row: AccessState["sessions"][number]; user: AccessState["users"][number] }
   >();
   async function apply(signed: Signed, source: "portal" | "disk") {
+    if (settings.GATEWAY_INGRESS_POD_HOST && !ingressBlocks) return;
     const decision = acceptConfig(
       signed,
       applied?.version ?? null,
       settings.GATEWAY_CONFIG_PUBLIC_KEY,
-      settings.GATEWAY_BLOCKED_CIDRS,
+      [
+        runtimeBlockedCidrs(settings.GATEWAY_BLOCKED_CIDRS),
+        ...(ingressBlocks ?? []).map((cidr) => cidr.text),
+      ]
+        .filter(Boolean)
+        .join(","),
     );
     if ("refused" in decision) {
       lastError = `${source}: ${decision.refused}`;
@@ -191,6 +277,7 @@ export async function runAgent(settings: Settings) {
     await writeAtomically(
       settings.GATEWAY_DYNAMIC_FILE,
       `${JSON.stringify(renderTraefik(decision.config, options), null, 2)}\n`,
+      0o640,
     );
     if (source === "portal") await writeAtomically(lastGood, JSON.stringify(signed));
     applied = decision.config;
@@ -205,8 +292,8 @@ export async function runAgent(settings: Settings) {
       settings.GATEWAY_CONFIG_PUBLIC_KEY,
     );
     if (!state) {
-      lastError = `${source}: access state refused`;
-      return;
+      accessError = `${source}: access state refused`;
+      return false;
     }
     const next = new AccessIndex(state);
     const issued = Date.parse(state.issuedAt);
@@ -215,10 +302,13 @@ export async function runAgent(settings: Settings) {
       else if (!next.sessions.has(hash)) next.addSession(entry.row, entry.user);
     }
     access = next;
+    accessError = null;
     if (source === "portal") await writeAtomically(lastAccess, JSON.stringify(signed));
+    return true;
   }
 
   // Serve the last verified configuration and access state before Portal answers.
+  await refreshIngress();
   try {
     await apply(JSON.parse(await readFile(lastGood, "utf8")) as Signed, "disk");
   } catch {
@@ -259,6 +349,25 @@ export async function runAgent(settings: Settings) {
 
   /** Traefik's forwardAuth: one memory lookup, never a call to Portal. */
   function check(request: IncomingMessage, response: ServerResponse, url: URL) {
+    if (settings.GATEWAY_INGRESS_POD_HOST) {
+      const route = applied?.routes.find((item) => item.id === url.searchParams.get("route"));
+      if (
+        !ingressBlocks ||
+        (route && targetProblem(route.upstream.host, [], ingressBlocks, true))
+      ) {
+        response.writeHead(503, {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "retry-after": "5",
+        });
+        response.end(
+          JSON.stringify({
+            error: ingressBlocks ? "ingress_self_target" : "ingress_discovery_unavailable",
+          }),
+        );
+        return;
+      }
+    }
     const get = header(request);
     const result = checkAccess(
       applied,
@@ -359,13 +468,18 @@ export async function runAgent(settings: Settings) {
     const url = new URL(request.url ?? "/", "http://gateway.local");
     if (url.pathname === "/check") return check(request, response, url);
     if (url.pathname === "/_hsulab/auth/callback") return void callback(request, response, url);
-    if (url.pathname === "/healthz")
+    if (url.pathname === "/healthz") {
+      const fresh = (access?.fresh(Date.now()) ?? false) && !ingressError;
       return send(
         response,
-        access ? 200 : 503,
+        fresh ? 200 : 503,
         { "content-type": "text/plain" },
-        access ? `access g${access.generation}` : "no access state",
+        ingressError ??
+          (access
+            ? `${fresh ? "access" : "stale access"} g${access.generation}`
+            : "no access state"),
       );
+    }
     send(response, 404, { "content-type": "text/plain" }, "not found");
   });
   auth.keepAliveTimeout = 65_000;
@@ -373,20 +487,28 @@ export async function runAgent(settings: Settings) {
 
   /** Waits for each newer access state; Portal answers as soon as anything changes. */
   async function follow() {
+    let snapshot = false;
     while (!stopped) {
       try {
-        const after = access?.generation ?? -1;
+        const after = snapshot ? -1 : (access?.generation ?? -1);
         const reply = await fetch(`${portal}/api/v1/gateway-agent/state?after=${after}`, {
           headers,
           signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]),
         });
-        if (reply.status === 200) await applyAccess((await reply.json()) as SignedAccess, "portal");
-        else if (reply.status !== 204) {
-          lastError = `portal: access state HTTP ${reply.status}`;
+        if (reply.status === 200) {
+          if (await applyAccess((await reply.json()) as SignedAccess, "portal")) snapshot = false;
+          else await wait(2000);
+        } else if (reply.status === 204 || reply.status === 304) {
+          // Empty replies alone cannot prove freshness. Obtain a newly signed timestamp,
+          // even at the same generation; disk restore keeps that timestamp unchanged.
+          snapshot = true;
+          if (after === -1) await wait(2000);
+        } else {
+          accessError = `portal: access state HTTP ${reply.status}`;
           await wait(2000);
         }
       } catch {
-        lastError = "portal: unreachable (keeping the current access state)";
+        accessError = "portal: access state unavailable";
         await wait(2000);
       }
     }
@@ -412,6 +534,7 @@ export async function runAgent(settings: Settings) {
     }
   }
   async function tick() {
+    await refreshIngress();
     try {
       const response = await fetch(`${portal}/api/v1/gateway-agent/config`, {
         headers,
@@ -429,7 +552,20 @@ export async function runAgent(settings: Settings) {
         body: JSON.stringify({
           agentId: settings.GATEWAY_AGENT_ID,
           appliedVersion: applied?.version ?? null,
-          error: lastError?.slice(0, 500) ?? null,
+          error:
+            [
+              ingressError,
+              !access
+                ? "access_state_missing"
+                : !access.fresh(Date.now())
+                  ? "access_state_stale"
+                  : null,
+              accessError,
+              lastError,
+            ]
+              .filter(Boolean)
+              .join("; ")
+              .slice(0, 500) || null,
           certificateNotAfter: await certificateExpiry(
             settings.GATEWAY_TLS_PROBE,
             applied?.suffix ?? null,

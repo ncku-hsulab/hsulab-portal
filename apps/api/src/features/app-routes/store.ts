@@ -81,7 +81,12 @@ export type InputProblem =
 export async function checkRouteInput(
   db: Client,
   input: RouteInput,
-  options: { suffix: string; portalHost: string; blocked: string | undefined },
+  options: {
+    suffix: string;
+    portalHost: string;
+    blocked: string | undefined;
+    allowAnyUpstream?: boolean;
+  },
 ): Promise<{ sourceAllowlist: string[] } | { problem: InputProblem }> {
   const host = `${input.hostnameLabel}.${options.suffix}`;
   if (!HOSTNAME_LABEL.test(input.hostnameLabel) || host.length > 253)
@@ -91,7 +96,12 @@ export async function checkRouteInput(
   const networks = (await db.upstreamNetwork.findMany({ select: { cidr: true } }))
     .map((network) => parseCidr(network.cidr))
     .filter((network) => network !== null);
-  const target = targetProblem(input.upstream.host, networks, parseCidrList(options.blocked));
+  const target = targetProblem(
+    input.upstream.host,
+    networks,
+    parseCidrList(options.blocked),
+    options.allowAnyUpstream,
+  );
   if (target) return { problem: target };
   const sourceAllowlist: string[] = [];
   for (const value of input.sourceAllowlist) {
@@ -144,7 +154,8 @@ export function applicationData(input: RouteInput, suffix: string) {
 export async function desiredConfig(
   db: Client,
   suffix: string,
-): Promise<Pick<GatewayConfig, "suffix" | "networks" | "routes">> {
+  allowAnyUpstream = false,
+): Promise<Pick<GatewayConfig, "suffix" | "networks" | "routes" | "allowAnyUpstream">> {
   const [networks, routes] = await Promise.all([
     db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" }, select: { cidr: true } }),
     db.appRoute.findMany({
@@ -154,6 +165,7 @@ export async function desiredConfig(
   ]);
   return {
     suffix,
+    allowAnyUpstream,
     networks: networks.map((network) => network.cidr),
     routes: routes.map((route): GatewayRoute => ({
       id: route.id,
@@ -273,7 +285,7 @@ export function gatewayChanges(
 
 /** A complete, validated configuration for the next version (throws if any invariant fails). */
 export function nextConfig(
-  desired: Pick<GatewayConfig, "suffix" | "networks" | "routes">,
+  desired: Pick<GatewayConfig, "suffix" | "networks" | "routes" | "allowAnyUpstream">,
   version: number,
   blocked: string | undefined,
 ): GatewayConfig {

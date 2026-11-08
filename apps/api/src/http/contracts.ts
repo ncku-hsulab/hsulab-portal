@@ -25,6 +25,7 @@ export const userSchema = z
     status: z.enum(["PENDING", "ACTIVE", "DISABLED"]),
     roles: z.array(z.string()),
     recoveryRequired: z.boolean().optional(),
+    nasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
   })
   .openapi("User");
 /** The first factor passed; the authenticator or a recovery code comes next. */
@@ -172,6 +173,7 @@ export const createUserSchema = z
     email: z.email().max(254),
     displayName: z.string().trim().min(1).max(120),
     roles: assignedRolesSchema,
+    nasTier: z.enum(["MEMBER", "ADMIN"]).nullable().default(null),
   })
   .openapi("CreateUser");
 
@@ -179,8 +181,21 @@ export const updateUserSchema = z
   .object({
     status: z.enum(["PENDING", "ACTIVE", "DISABLED"]).optional(),
     roles: assignedRolesSchema.optional(),
+    expectedRoles: z
+      .array(z.string().min(1))
+      .refine((roles) => new Set(roles).size === roles.length)
+      .optional(),
+    nasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
+    expectedNasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
   })
-  .refine((input) => input.status !== undefined || input.roles !== undefined)
+  .refine(
+    (input) =>
+      input.status !== undefined || input.roles !== undefined || input.nasTier !== undefined,
+  )
+  .refine((input) => input.roles === undefined || input.expectedRoles !== undefined, {
+    path: ["expectedRoles"],
+    message: "expectedRoles is required when changing roles",
+  })
   .openapi("UpdateUser");
 
 export const createAppSchema = z

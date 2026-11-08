@@ -5,6 +5,7 @@ import { DrillList } from "@/components/drill-list";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Card, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
+import { UsernameEditor } from "../components/username-editor";
 
 const statusLabels: Record<Me["status"], string> = {
   ACTIVE: "啟用",
@@ -13,7 +14,15 @@ const statusLabels: Record<Me["status"], string> = {
 };
 
 /** The signed-in person's account: profile, identifiers and platform roles. */
-export function AccountPage({ me, goTo }: { me: Me; goTo: (path: RoutePath) => void }) {
+export function AccountPage({
+  me,
+  goTo,
+  onMeChanged,
+}: {
+  me: Me;
+  goTo: (path: RoutePath) => void;
+  onMeChanged: () => Promise<void>;
+}) {
   return (
     <>
       <PageHeader title="我的帳號" />
@@ -56,6 +65,9 @@ export function AccountPage({ me, goTo }: { me: Me; goTo: (path: RoutePath) => v
       <p className="mt-3 text-[13px] text-muted-foreground">
         角色由入口平台管理；各應用內的資料權限依該應用設定。
       </p>
+      <div className="mt-8">
+        <UsernameEditor key={me.username} username={me.username} onChanged={onMeChanged} />
+      </div>
       <div className="mt-8">
         <DrillList
           label="相關設定"
