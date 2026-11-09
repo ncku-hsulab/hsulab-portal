@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { digestHex } from "../src/features/app-routes/gateway-access.ts";
 
 test(
   "live signed refresh, stale health/report and restart age use the real agent without external services",
-  { timeout: 30_000 },
+  { timeout: 45_000 },
   async (t) => {
     const root = await mkdtemp(join(tmpdir(), "gateway-refresh-"));
     const keys = generateKeyPairSync("ed25519");
@@ -63,7 +63,8 @@ test(
     };
     const pending: ServerResponse[] = [];
     const after: string[] = [];
-    const reports: { error: string | null }[] = [];
+    const reports: { error: string | null; appliedVersion: number | null }[] = [];
+    let configOffline = false;
     const token = "test-only-agent-token".padEnd(40, "x");
     const portal = createServer(async (request, response) => {
       if (request.headers.authorization !== `Bearer ${token}`) {
@@ -75,6 +76,10 @@ test(
         after.push(url.searchParams.get("after")!);
         pending.push(response);
       } else if (url.pathname.endsWith("/config")) {
+        if (configOffline) {
+          request.destroy();
+          return;
+        }
         response.setHeader("content-type", "application/json");
         response.end(JSON.stringify({ version: 1, body, signature: signConfig(body, privateKey) }));
       } else if (url.pathname.endsWith("/report")) {
@@ -182,6 +187,28 @@ test(
         return false;
       }
     });
+    await until(() => reports.at(-1)?.error === null);
+    const configFiles = [join(root, "dynamic/apps.yaml"), join(root, "state/last-good.json")];
+    const snapshot = () =>
+      Promise.all(
+        configFiles.map(async (path) => {
+          const info = await stat(path);
+          return { body: await readFile(path, "utf8"), ino: info.ino, mtimeMs: info.mtimeMs };
+        }),
+      );
+    const beforeOutage = await snapshot();
+    configOffline = true;
+    await until(() => reports.at(-1)?.error?.includes("portal: unreachable") === true);
+    assert.equal(reports.at(-1)?.appliedVersion, 1);
+    const failedReportCount = reports.length;
+    configOffline = false;
+    await until(() => reports.length > failedReportCount && reports.at(-1)?.error === null);
+    assert.equal(reports.at(-1)?.appliedVersion, 1, "same verified version recovers the report");
+    assert.deepEqual(
+      await snapshot(),
+      beforeOutage,
+      "recovery does not rewrite config or signed cache",
+    );
     now = initial + 299_999;
     await writeFile(clock, String(now));
     assert.equal((await check("default")).status, 200);

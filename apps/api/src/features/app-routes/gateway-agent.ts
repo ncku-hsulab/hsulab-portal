@@ -282,7 +282,10 @@ export async function runAgent(settings: Settings) {
       lastError = `${source}: ${decision.refused}`;
       return;
     }
-    if (applied?.version === decision.config.version) return;
+    if (applied?.version === decision.config.version) {
+      lastError = null;
+      return;
+    }
     await writeAtomically(
       settings.GATEWAY_DYNAMIC_FILE,
       `${JSON.stringify(renderTraefik(decision.config, options), null, 2)}\n`,
