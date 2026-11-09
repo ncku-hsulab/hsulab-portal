@@ -146,6 +146,10 @@ The default upstream policy requires a registered approved network, which may be
 
 Authorization stays in agent memory, never a Portal request per visitor request. The signed access state is usable for at most **300 seconds from its issued timestamp**; protected access then fails closed. Unsigned empty poll responses and process restarts do not renew that age. Public routes remain available during a Portal outage. See [the access design](../../docs/GATEWAY-ACCESS-PLAN.md).
 
+Portal refreshes route status in the background while the page is visible. Saved changes still require explicit publication; an agent acknowledgement means the published configuration was loaded, not that an application passed an end-to-end connectivity check. Versions, certificate expiry and raw agent diagnostics are available under service details.
+
+After a healthy, applied heartbeat, reports from other agents older than 24 hours are pruned. Recent reports and diagnostics during an outage are retained; pruning does not delete routes or alter the running configuration.
+
 The infra GitOps repository alone owns the agent's immutable image digest. Deploy a compatible Portal API first and coordinate the agent digest; the application release receiver must not also patch it. `appliedVersion` proves file replacement, not that Traefik accepted the configuration, obtained the certificate or reached the upstream. Verify those separately before enabling each actual application.
 
 ### Per-application LAN/VPN or WAN ingress

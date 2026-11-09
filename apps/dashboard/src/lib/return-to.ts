@@ -45,7 +45,11 @@ export function safeReturnTo(
       if (
         entries.length === 3 &&
         new Set(entries).size === 3 &&
-        ["app", "returnTo", "state"].every((key) => target.searchParams.has(key)) &&
+        ["route", "returnTo", "state"].every((key) => target.searchParams.has(key)) &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          target.searchParams.get("route") ?? "",
+        ) &&
+        Boolean(target.searchParams.get("returnTo")) &&
         /^[A-Za-z0-9_-]{32,64}$/.test(target.searchParams.get("state") ?? "")
       )
         return target.href;

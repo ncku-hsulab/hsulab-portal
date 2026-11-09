@@ -31,7 +31,7 @@ export const draftOf = (route: AppRoute): Draft => ({
 /** One setting of one route, edited in a sheet over the route page. */
 export function SectionSheet({
   data,
-  route,
+  route: currentRoute,
   section,
   open,
   onOpenChange,
@@ -44,6 +44,8 @@ export function SectionSheet({
   onOpenChange: (open: boolean) => void;
   reload: () => void;
 }) {
+  // Keep the original revision so background refresh cannot overwrite an in-progress edit.
+  const [route] = useState(currentRoute);
   const meta = sectionMeta[section];
   const [draft, setDraft] = useState<Draft>(() => draftOf(route));
   const [busy, setBusy] = useState(false);

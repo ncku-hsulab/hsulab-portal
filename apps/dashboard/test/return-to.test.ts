@@ -22,11 +22,11 @@ test("accepts only issuer interaction URLs", () => {
 test("accepts only known SAML and gateway continuation routes", () => {
   const portal = "https://login.example.org";
   const saml = "https://saml.example.org";
-  const gateway = `${portal}/api/v1/gateway/authorize?app=research&returnTo=https%3A%2F%2Fresearch.example.org%2F&state=${"x".repeat(43)}`;
+  const gateway = `${portal}/api/v1/gateway/authorize?route=11111111-2222-4333-8444-555555555555&returnTo=https%3A%2F%2Fresearch.example.org%2F&state=${"x".repeat(43)}`;
   expect(safeReturnTo(gateway, issuer, saml, portal)).toBe(gateway);
   expect(
     safeReturnTo(
-      `${portal}/api/v1/gateway/authorize?app=research&returnTo=https://evil.example.org`,
+      `${portal}/api/v1/gateway/authorize?route=11111111-2222-4333-8444-555555555555&returnTo=https://evil.example.org`,
       issuer,
       saml,
       portal,
@@ -37,4 +37,46 @@ test("accepts only known SAML and gateway continuation routes", () => {
   expect(
     safeReturnTo(`${samlRequest}&next=https://evil.example.org`, issuer, saml, portal),
   ).toBeNull();
+});
+
+const portal = "https://portal.hsulab.test";
+const route = "11111111-2222-4333-8444-555555555555";
+const state = "s".repeat(43);
+const gateway = `${portal}/api/v1/gateway/authorize?route=${route}&returnTo=https%3A%2F%2Fexample.apps.hsulab.test%2F&state=${state}`;
+
+test("the nested gateway login URL is decoded once and continues on the current Portal origin", () => {
+  const login = new URL("/login", portal);
+  login.searchParams.set("returnTo", gateway);
+  const next = login.searchParams.get("returnTo");
+  expect(safeReturnTo(next, issuer, undefined, portal)).toBe(gateway);
+  expect(safeReturnTo(encodeURIComponent(gateway), issuer, undefined, portal)).toBeNull();
+  expect(safeReturnTo(gateway.replace("portal.", "protal."), issuer, undefined, portal)).toBeNull();
+  const legacyOrigin = "https://protal.hsulab.test";
+  const legacyHost = gateway.replace(portal, legacyOrigin);
+  expect(safeReturnTo(legacyHost, issuer, undefined, legacyOrigin)).toBe(legacyHost);
+});
+
+test("gateway continuations require exactly route UUID, returnTo and state on the trusted endpoint", () => {
+  const invalid = [
+    gateway.replace(`route=${route}`, "app=example"),
+    gateway.replace(`route=${route}`, "route="),
+    gateway.replace(`route=${route}`, "route=example"),
+    gateway.replace(`route=${route}`, "route=11111111-2222-3333-4444-555555555555"),
+    gateway.replace("returnTo=https%3A%2F%2Fexample.apps.hsulab.test%2F", "returnTo="),
+    `${gateway}&app=example`,
+    `${gateway}&route=${route}`,
+    `${gateway}&state=${state}`,
+    `${gateway}&returnTo=https%3A%2F%2Fevil.test`,
+    `${gateway}&next=%2F`,
+    gateway.replace(`state=${state}`, "state="),
+    gateway.replace(`state=${state}`, "state=short"),
+    `${gateway}#fragment`,
+    gateway.replace(portal, "https://evil.test"),
+    gateway.replace(portal, "https://portal.hsulab.test.evil.test"),
+    gateway.replace(portal, "https://user:password@portal.hsulab.test"),
+    gateway.replace(portal, "//portal.hsulab.test"),
+    gateway.replace("/gateway/authorize", "/gateway%2Fauthorize"),
+    gateway.replace("/gateway/authorize", "/gateway/authorize/"),
+  ];
+  for (const target of invalid) expect(safeReturnTo(target, issuer, undefined, portal)).toBeNull();
 });

@@ -1,16 +1,18 @@
-import { ArrowRight, CheckCircle2, Server } from "lucide-react";
+import { ArrowRight, ChevronRight, Server } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DrillList } from "@/components/drill-list";
 import { EditSheet } from "@/components/edit-sheet";
-import { InfoTip } from "@/components/info-tip";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { publishGateway, type AppRoutesOverview } from "../client";
+import { gatewayOnline, gatewayStatus } from "../lib/gateway-status";
 import type { View } from "../lib/sub-path";
 import { changeLabel, fieldLabel, fieldValue, Group, routeErrorMessage } from "./shared";
 
-/** What applying would change and the routing service's health, reviewed in a sheet. */
+/** Review the next action first; service diagnostics and field diffs live one level down. */
 export function PublishSheet({
   data,
   open,
@@ -25,21 +27,31 @@ export function PublishSheet({
   reload: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const latest = data.published?.version ?? null;
   const pending = data.changes.length + Number(data.upstreamPolicyChanged);
+  const status = gatewayStatus(data);
+  const selectedChange = data.changes.find(
+    (change) => `${change.kind}:${change.routeId}` === detail,
+  );
+  const selectedRoute = data.routes.find((route) => route.id === selectedChange?.routeId);
   const wanRoutes = data.routes.filter((route) => route.ingress === "WAN");
   const wanBlocked = wanRoutes.length > 0 && !data.wanConfigured;
 
   async function publish() {
     if (busy || wanBlocked) return;
     setBusy(true);
+    setPublishError(null);
     try {
       await publishGateway(latest);
-      toast.success("已發布，等待路由服務驗證並載入。");
+      toast.success("已送出，等待路由服務套用。");
       reload();
       onOpenChange(false);
     } catch (failure) {
-      toast.error(routeErrorMessage(failure, "暫時無法套用。"));
+      const message = routeErrorMessage(failure, "暫時無法套用。");
+      setPublishError(message);
+      toast.error(message);
       reload();
     } finally {
       setBusy(false);
@@ -47,181 +59,260 @@ export function PublishSheet({
   }
 
   return (
-    <EditSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      title="套用變更"
-      description={
-        latest ? `目前 v${latest} · ${formatDate(data.published!.publishedAt)}` : "尚未套用過"
-      }
-      info="路由服務只接受簽章過的設定；任何檢查失敗都會保留目前設定繼續運作。"
-      submitLabel={pending ? `套用 ${pending} 項變更` : "沒有需要套用的變更"}
-      busy={busy}
-      disabled={!data.configured || pending === 0 || wanBlocked}
-      onSubmit={() => void publish()}
-    >
-      {wanRoutes.length > 0 && (
-        <Group title="WAN 入口">
-          <output className="mb-3 block text-sm text-muted-foreground">
-            {wanBlocked
-              ? "WAN 入口尚未配置，暫時無法套用。可將路由改回內網／VPN，或先完成 WAN 入口配置。"
-              : "以下網址需設定 DNS-only A 記錄，並確認 WAN 的 HTTPS 轉送已開放；此操作只套用路由設定。"}
+    <>
+      <EditSheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) setDetail(null);
+          onOpenChange(next);
+        }}
+        title={pending ? "套用變更" : "路由狀態"}
+        description={pending ? "變更已儲存，確認後按「套用」才會生效。" : status.hint}
+        submitLabel={pending ? `套用 ${pending} 項變更` : undefined}
+        busy={busy}
+        disabled={!data.configured || pending === 0 || wanBlocked}
+        onSubmit={() => void publish()}
+      >
+        <Group title="目前狀態">
+          <output className="block" aria-live="polite">
+            <StatusBadge
+              label={pending && status.state === "applied" ? "服務已連線" : status.label}
+              tone={status.tone}
+            />
           </output>
-          {data.wanAddress && (
-            <ul className="space-y-1 text-sm">
-              {wanRoutes.map((route) => (
-                <li key={route.id} className="break-words font-mono">
-                  {route.hostname} → {data.wanAddress}
+        </Group>
+        {wanBlocked && (
+          <p className="mb-4 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
+            外部入口尚未準備好，暫時無法套用。請先完成入口設定，或將路由改回內網／VPN。
+          </p>
+        )}
+        {publishError && (
+          <p role="alert" className="mb-4 text-sm text-warning">
+            {publishError}
+          </p>
+        )}
+        <Group title={pending ? `待套用 · ${pending}` : "待套用"}>
+          {pending === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {status.state === "applying"
+                ? "已送出變更，等待服務完成套用。"
+                : "目前沒有新的變更需要套用。"}
+            </p>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+              {data.changes.map((change) => {
+                const route = data.routes.find((item) => item.id === change.routeId);
+                return (
+                  <li key={`${change.kind}:${change.routeId}`}>
+                    <button
+                      type="button"
+                      onClick={() => setDetail(`${change.kind}:${change.routeId}`)}
+                      className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {changeLabel[change.kind]}
+                          {route ? ` · ${route.name}` : ""}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
+                          {change.hostname}
+                        </span>
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+              {data.upstreamPolicyChanged && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setDetail("policy")}
+                    className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
+                  >
+                    <span className="flex-1 text-sm font-medium">更新目的服務設定</span>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </button>
                 </li>
-              ))}
+              )}
             </ul>
           )}
         </Group>
-      )}
-      {data.upstreamPolicyChanged && (
-        <p className="mb-4 text-sm">
-          目的地政策將改為：{data.allowAnyUpstream ? "直接指定 IP，不需登錄網段" : "僅限已核准網段"}
-          。 本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與封鎖位址仍禁止；發布後由
-          agent 驗證載入。
-        </p>
-      )}
-      <Group title={pending ? `還沒生效的變更 · ${pending}` : "還沒生效的變更"}>
-        {pending === 0 ? (
-          <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4 text-sm">
-            <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden />
-            已是最新
-          </div>
-        ) : (
-          <ul className="grid gap-3">
-            {data.changes.map((change) => {
-              const route = data.routes.find((item) => item.id === change.routeId);
-              return (
-                <li
-                  key={`${change.kind}:${change.routeId}`}
-                  className="overflow-hidden rounded-2xl border border-border bg-card"
-                >
-                  <button
-                    type="button"
-                    disabled={!route}
-                    onClick={() => {
-                      if (!route) return;
-                      onOpenChange(false);
-                      go({ name: "route", id: route.id });
-                    }}
-                    className="flex w-full items-center gap-2 px-4 pt-3 text-left enabled:hover:underline"
-                  >
-                    <StatusBadge
-                      label={changeLabel[change.kind]}
-                      tone={
-                        change.kind === "removed"
-                          ? "bad"
-                          : change.kind === "added"
-                            ? "good"
-                            : "neutral"
-                      }
-                    />
-                    <span className="min-w-0 truncate font-mono text-sm">{change.hostname}</span>
-                  </button>
-                  <dl className="grid gap-1.5 px-4 pt-2 pb-3.5 text-[13px]">
-                    {change.details.map((detail) => (
-                      <div
-                        key={detail.field}
-                        className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2"
-                      >
-                        <dt className="text-muted-foreground">
-                          {fieldLabel[detail.field] ?? detail.field}
-                        </dt>
-                        <dd className="flex min-w-0 flex-wrap items-center gap-1.5 break-all">
-                          {change.kind === "changed" && (
-                            <>
-                              <span className="text-muted-foreground line-through decoration-muted-foreground/50">
-                                {fieldValue(detail.field, detail.from)}
-                              </span>
-                              <ArrowRight
-                                className="size-3.5 shrink-0 text-muted-foreground"
-                                aria-label="改為"
-                              />
-                            </>
-                          )}
-                          <span
-                            className={cn(
-                              change.kind === "removed" && "text-muted-foreground line-through",
-                            )}
-                          >
-                            {fieldValue(
-                              detail.field,
-                              change.kind === "removed" ? detail.from : detail.to,
-                            )}
-                          </span>
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Group>
+        <DrillList
+          label="套用詳情"
+          items={[
+            {
+              href: "#gateway-details",
+              icon: Server,
+              title: "服務詳情",
+              summary: "查看設定與檢查結果",
+            },
+          ]}
+          onOpen={() => setDetail("service")}
+        />
+      </EditSheet>
 
-      <Group
-        title="路由服務"
-        info="負責實際轉送的服務（apps gateway）。這裡顯示它目前用的設定版本與萬用憑證期限。"
+      <EditSheet
+        open={open && detail !== null}
+        onOpenChange={(next) => {
+          if (!next) setDetail(null);
+        }}
+        title={
+          detail === "service" ? "服務詳情" : detail === "policy" ? "目的服務設定" : "變更詳情"
+        }
+        description={selectedChange?.hostname}
       >
-        {data.gateways.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
-            尚未連上
+        {detail === "service" ? (
+          <>
+            <Group title="目前設定" info="路由服務只接受簽章過的設定；檢查失敗時保留目前設定。">
+              <dl className="grid gap-2 text-sm">
+                <div>
+                  <dt className="text-muted-foreground">發布版本</dt>
+                  <dd>{latest === null ? "尚未發布" : `v${latest}`}</dd>
+                </div>
+                {data.published && (
+                  <div>
+                    <dt className="text-muted-foreground">發布時間</dt>
+                    <dd>{formatDate(data.published.publishedAt)}</dd>
+                  </div>
+                )}
+                {!data.configured && (
+                  <div>
+                    <dt className="text-muted-foreground">待完成設定</dt>
+                    <dd>需要 APP_ROUTE_SUFFIX、簽章金鑰與 agent token。</dd>
+                  </div>
+                )}
+              </dl>
+              {publishError && (
+                <p className="mt-3 text-sm break-words text-warning">{publishError}</p>
+              )}
+            </Group>
+            {wanRoutes.length > 0 && (
+              <Group title="WAN 入口">
+                <p className="mb-3 text-sm text-muted-foreground">
+                  {wanBlocked
+                    ? "WAN 入口尚未配置，無法套用。"
+                    : "網址需設定 DNS-only A 記錄，並確認 WAN HTTPS 轉送已開放；套用只變更路由設定。"}
+                </p>
+                {data.wanAddress && (
+                  <ul className="space-y-1 text-sm">
+                    {wanRoutes.map((route) => (
+                      <li key={route.id} className="break-words font-mono">
+                        {route.hostname} → {data.wanAddress}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Group>
+            )}
+            <Group title="服務回報">
+              {data.gateways.length === 0 ? (
+                <p className="text-sm text-muted-foreground">尚未收到回報</p>
+              ) : (
+                <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+                  {data.gateways.map((gateway) => (
+                    <li key={gateway.agentId} className="grid gap-2 px-4 py-3.5 text-sm">
+                      <span className="break-all font-mono">{gateway.agentId}</span>
+                      <StatusBadge
+                        label={gatewayOnline(gateway) ? "線上" : "離線"}
+                        tone={gatewayOnline(gateway) ? "good" : "neutral"}
+                      />
+                      <dl className="grid gap-2">
+                        <div>
+                          <dt className="text-muted-foreground">套用版本</dt>
+                          <dd>
+                            {gateway.appliedVersion === null
+                              ? "尚未套用"
+                              : `v${gateway.appliedVersion}`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">憑證期限</dt>
+                          <dd>
+                            {gateway.certificateNotAfter
+                              ? formatDate(gateway.certificateNotAfter)
+                              : "尚未簽發"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">最後回報</dt>
+                          <dd>{formatDate(gateway.lastSeenAt)}</dd>
+                        </div>
+                        {gateway.lastError && (
+                          <div>
+                            <dt className="text-muted-foreground">檢查結果</dt>
+                            <dd className="break-words text-warning">{gateway.lastError}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Group>
+          </>
+        ) : detail === "policy" ? (
+          <p className="text-sm">
+            目的地政策將改為：
+            {data.allowAnyUpstream ? "直接指定 IP，不需登錄網段" : "僅限已核准網段"}。
+            本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與封鎖位址仍禁止；套用後由
+            agent 驗證載入。
           </p>
+        ) : selectedChange ? (
+          <>
+            <Group title={changeLabel[selectedChange.kind]}>
+              <dl className="grid gap-3 text-sm">
+                {selectedChange.details.map((item) => (
+                  <div key={item.field}>
+                    <dt className="mb-1 text-muted-foreground">
+                      {fieldLabel[item.field] ?? item.field}
+                    </dt>
+                    <dd className="flex min-w-0 flex-wrap items-center gap-1.5 break-all">
+                      {selectedChange.kind === "changed" && (
+                        <>
+                          <span className="text-muted-foreground line-through">
+                            {fieldValue(item.field, item.from)}
+                          </span>
+                          <ArrowRight
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-label="改為"
+                          />
+                        </>
+                      )}
+                      <span
+                        className={cn(
+                          selectedChange.kind === "removed" && "text-muted-foreground line-through",
+                        )}
+                      >
+                        {fieldValue(
+                          item.field,
+                          selectedChange.kind === "removed" ? item.from : item.to,
+                        )}
+                      </span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Group>
+            {selectedRoute && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-full"
+                onClick={() => {
+                  setDetail(null);
+                  onOpenChange(false);
+                  go({ name: "route", id: selectedRoute.id });
+                }}
+              >
+                編輯這個服務
+              </Button>
+            )}
+          </>
         ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-            {data.gateways.map((gateway) => (
-              <li key={gateway.agentId} className="flex items-start gap-3.5 px-4 py-3.5">
-                <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-muted">
-                  <Server className="size-[18px]" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-mono text-sm">{gateway.agentId}</span>
-                  <span className="mt-1.5 flex flex-wrap gap-1.5">
-                    <StatusBadge
-                      label={gateway.online ? "線上" : "離線"}
-                      tone={gateway.online ? "good" : "warn"}
-                    />
-                    <StatusBadge
-                      label={`套用 v${gateway.appliedVersion ?? "—"}`}
-                      tone={gateway.appliedVersion === latest ? "good" : "warn"}
-                    />
-                    <StatusBadge
-                      label={
-                        gateway.certificateNotAfter
-                          ? `憑證到 ${formatDate(gateway.certificateNotAfter)}`
-                          : "萬用憑證尚未簽發"
-                      }
-                      tone={gateway.certificateNotAfter ? "good" : "warn"}
-                    />
-                  </span>
-                  {gateway.lastError && (
-                    <span className="mt-1.5 block text-xs break-words text-warning">
-                      {gateway.lastError}
-                    </span>
-                  )}
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    最後回報 {formatDate(gateway.lastSeenAt)}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <p className="text-sm text-muted-foreground">這項變更已更新，請返回確認目前狀態。</p>
         )}
-      </Group>
-
-      {!data.configured && (
-        <p className="mb-4 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
-          伺服器尚未完成路由服務設定，無法套用
-          <InfoTip label="路由服務設定" className="ml-1 text-warning">
-            需要 APP_ROUTE_SUFFIX、簽章金鑰與 agent token。
-          </InfoTip>
-        </p>
-      )}
-    </EditSheet>
+      </EditSheet>
+    </>
   );
 }

@@ -18,6 +18,7 @@ import { Breakable, Chip } from "@/components/resource-list";
 import { SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
+import { gatewayStatus } from "../lib/gateway-status";
 import { viewPath, type RouteSection, type View } from "../lib/sub-path";
 import { SectionSheet } from "./section-view";
 import {
@@ -55,8 +56,10 @@ export function RouteView({
   // The setting being edited, kept while its sheet closes so the content does not vanish.
   const [editing, setEditing] = useState<RouteSection | null>(null);
   const [shown, setShown] = useState<RouteSection>("general");
+  const [editSession, setEditSession] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pending = data.changes.find((change) => change.routeId === route.id);
+  const status = gatewayStatus(data);
   const Access = accessMeta[route.access].icon;
 
   async function toggle(enabled: boolean) {
@@ -64,7 +67,7 @@ export function RouteView({
     setBusy(true);
     try {
       await updateAppRoute(route.id, route.revision, { enabled });
-      toast.success(enabled ? "已啟用，套用後生效" : "已停用，套用後生效");
+      toast.success("已儲存，按「套用」後生效");
       reload();
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法更新這條路由。"));
@@ -100,11 +103,26 @@ export function RouteView({
         className="mb-5 overflow-hidden rounded-3xl bg-card ring-1 ring-border/70"
       >
         <div className="flex flex-wrap gap-1.5 px-5 pt-5">
-          {pending && <Chip label="未套用" tone="warn" />}
           <Chip label={ingressLabel[route.ingress]} />
           <Chip
-            label={route.enabled ? "啟用中" : "已停用"}
-            tone={route.enabled ? "good" : "neutral"}
+            label={
+              pending
+                ? "待套用"
+                : status.state !== "applied"
+                  ? status.label
+                  : route.enabled
+                    ? "已啟用"
+                    : "已停用"
+            }
+            tone={
+              pending
+                ? "warn"
+                : status.state !== "applied"
+                  ? status.tone
+                  : route.enabled
+                    ? "good"
+                    : "neutral"
+            }
           />
           <Chip
             label={accessText(route, data.roles)}
@@ -175,6 +193,7 @@ export function RouteView({
           onOpen={(href) => {
             const last = href.split("/").at(-1);
             if (last === "rules") return go({ name: "rules", id: route.id });
+            setEditSession((current) => current + 1);
             setShown(last as RouteSection);
             setEditing(last as RouteSection);
           }}
@@ -242,7 +261,7 @@ export function RouteView({
       </Group>
 
       <SectionSheet
-        key={`${shown}:${route.revision}`}
+        key={`${route.id}:${shown}:${editSession}`}
         data={data}
         route={route}
         section={shown}

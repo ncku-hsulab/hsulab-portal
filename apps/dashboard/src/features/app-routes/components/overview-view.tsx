@@ -1,31 +1,27 @@
-import { ArrowRight, CheckCircle2, Network, Plus, RouteOff, TriangleAlert } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock3,
+  Network,
+  Plus,
+  RouteOff,
+  TriangleAlert,
+} from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { InfoTip } from "@/components/info-tip";
 import { PageHeader, RefreshButton } from "@/components/page-layout";
 import { ResourceList, type ResourceChip } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
 import type { AppRoutesOverview } from "../client";
+import { gatewayStatus } from "../lib/gateway-status";
 import { viewPath, type View } from "../lib/sub-path";
 import { ingressLabel, accessMeta, Group, upstreamText } from "./shared";
-
-/** What is wrong with the routing service, in plain words, or null when all is well. */
-export function serviceProblem(data: AppRoutesOverview): string | null {
-  const online = data.gateways.filter((gateway) => gateway.online);
-  const latest = data.published?.version ?? null;
-  if (!data.configured) return "伺服器尚未完成路由服務設定，暫時無法套用";
-  if (data.gateways.length === 0) return "路由服務尚未連上";
-  if (online.length === 0) return "路由服務離線";
-  if (online.some((gateway) => gateway.lastError)) return "路由服務回報錯誤";
-  if (latest && online.some((gateway) => gateway.appliedVersion !== latest))
-    return "路由服務還在套用上一次的變更";
-  return null;
-}
 
 /** Whether saved changes are live yet: the one thing to act on, in plain words. */
 function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void }) {
   const reduced = useReducedMotion();
   const pending = data.changes.length + Number(data.upstreamPolicyChanged);
-  const problem = serviceProblem(data);
+  const status = gatewayStatus(data);
   if (pending)
     return (
       <motion.button
@@ -59,17 +55,19 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
       onClick={open}
       className="mb-6 flex w-full items-center gap-2.5 rounded-2xl px-1 py-1 text-left text-sm"
     >
-      {problem ? (
+      {status.tone === "warn" ? (
         <>
           <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
-          <span className="text-warning">{problem}</span>
+          <span className="text-warning">{status.label}</span>
         </>
       ) : (
         <>
-          <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
-          <span className="text-muted-foreground">
-            {data.published ? "所有變更都已生效" : "還沒有套用過任何路由"}
-          </span>
+          {status.state === "applied" ? (
+            <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
+          ) : (
+            <Clock3 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          )}
+          <span className="text-muted-foreground">{status.label}</span>
         </>
       )}
       <ArrowRight className="ml-auto size-4 text-muted-foreground" aria-hidden />

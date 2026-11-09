@@ -73,7 +73,7 @@ function Chip({
  * Saved here, served after the next 套用 like every gateway setting.
  */
 export function RulesView({
-  route,
+  route: currentRoute,
   back,
   reload,
 }: {
@@ -81,6 +81,8 @@ export function RulesView({
   back: () => void;
   reload: () => void;
 }) {
+  // Keep the original revision so background refresh cannot overwrite an in-progress edit.
+  const [route] = useState(currentRoute);
   const [rules, setRules] = useState<DraftRule[]>(() =>
     route.rules.map((rule) => ({ ...rule, key: rule.id, methods: [...rule.methods] })),
   );

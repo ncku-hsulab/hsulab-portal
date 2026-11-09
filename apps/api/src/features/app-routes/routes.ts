@@ -41,6 +41,7 @@ import {
 } from "./store.ts";
 
 const AGENT_ONLINE_MS = 120_000;
+const AGENT_REPORT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const idParam = z.object({ id: z.uuid() });
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
@@ -556,6 +557,16 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         create: { agentId: report.agentId, ...data },
         update: data,
       });
+      // Unhealthy heartbeats retain diagnostics; age alone never identifies a retired replica.
+      if (report.error === null && report.appliedVersion !== null) {
+        // Check age in DELETE itself so a concurrently refreshed heartbeat survives cleanup.
+        await db.gatewayAgentReport.deleteMany({
+          where: {
+            agentId: { not: report.agentId },
+            lastSeenAt: { lt: new Date(data.lastSeenAt.getTime() - AGENT_REPORT_RETENTION_MS) },
+          },
+        });
+      }
       return c.json({ ok: true as const }, 200);
     },
   );

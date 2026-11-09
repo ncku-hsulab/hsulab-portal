@@ -1,8 +1,9 @@
 import { RouteOff } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DataState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
+import { queryClient } from "@/lib/query-client";
 import { useResource } from "@/hooks/use-resource";
 import { loadAppRoutes } from "../client";
 import { NetworksSheet } from "../components/networks-view";
@@ -19,6 +20,17 @@ import { parentView, useSubPath, viewDepth, viewPath, type View } from "../lib/s
  */
 export function AppRoutesPage() {
   const [resource, reload] = useResource(loadAppRoutes, ["admin", "app-routes"], true, true);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible")
+        void queryClient.refetchQueries({
+          queryKey: ["admin", "app-routes"],
+          exact: true,
+          type: "active",
+        });
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const { view, go, replace, back } = useSubPath();
   const up = () => back(parentView(view) ?? { name: "overview" });
   const [sheet, setSheet] = useState<"networks" | "publish" | null>(null);
@@ -69,14 +81,7 @@ export function AppRoutesPage() {
       />
     );
   else if (view.name === "rules" && route)
-    content = (
-      <RulesView
-        key={`${route.id}:rules:${route.revision}`}
-        route={route}
-        back={up}
-        reload={reload}
-      />
-    );
+    content = <RulesView key={`${route.id}:rules`} route={route} back={up} reload={reload} />;
   else if (view.name === "new")
     content = <NewRouteView data={data} back={up} replace={replace} reload={reload} />;
   else
