@@ -44,7 +44,7 @@ const data = {
 };
 function Fixture() {
   const [open, setOpen] = useState(true);
-  return <TooltipProvider><PublishSheet data={data} open={open} onOpenChange={setOpen} go={()=>{throw new Error("unexpected navigation")}} reload={()=>{}} /></TooltipProvider>;
+  return <TooltipProvider><button id="reopen" onClick={()=>setOpen(true)}>重新開啟</button><PublishSheet data={data} open={open} onOpenChange={setOpen} go={()=>{throw new Error("unexpected navigation")}} reload={()=>{}} /></TooltipProvider>;
 }
 createRoot(document.getElementById("root")).render(<Fixture />);
 const check = (condition, message) => {if(!condition)throw new Error(message)};
@@ -52,7 +52,7 @@ const wait = async (condition) => {const deadline=Date.now()+5000;while(!conditi
 const dialogs = () => [...document.querySelectorAll('[role="dialog"]')];
 try {
   await wait(()=>dialogs().length===1);
-  const main=dialogs()[0];
+  let main=dialogs()[0];
   check(main.textContent.includes(idle ? "設定已套用" : "服務已連線"),"old offline gateway must not override current availability");
   check(!/pod-current-fixture|pod-old-fixture|RAW_OLD_ERROR|192.0.2.2|2030|v8/.test(main.textContent),"technical details leaked into first layer");
   check(idle || (main.textContent.includes("研究工具")&&main.textContent.includes(route.hostname)),"pending row needs human name and hostname");
@@ -68,24 +68,35 @@ try {
   }else{
     check(!submit.disabled,"internal pending change must allow explicit apply");
     main.querySelector('a[href="#gateway-details"]').click();
-    await wait(()=>dialogs().length===2);
+    await wait(()=>dialogs().length===1 && dialogs()[0].textContent.includes("pod-current-fixture"));
     let detail=dialogs().at(-1);
     check(detail.textContent.includes("服務詳情")&&detail.textContent.includes("pod-current-fixture"),"service sheet must expose technical ID");
     check(detail.textContent.includes("RAW_OLD_ERROR")&&detail.textContent.includes("v8"),"secondary diagnostics retained");
     const old = [...detail.querySelectorAll("li")].find(row=>row.textContent.includes("pod-old-fixture"));
     check(old.textContent.includes("離線"),"stale online flag must use shared freshness helper in details");
-    check(!document.querySelector("form form"),"EditSheets must have sibling forms");
-    check(!main.textContent.includes("pod-current-fixture"),"details must remain outside main layer");
-    [...detail.querySelectorAll("button")].find(button=>button.textContent.includes("關閉")).click();
-    await wait(()=>dialogs().length===1);
+    check(document.querySelectorAll("form").length===1 && !document.querySelector("form form"),"single sheet must have one form");
+    check(detail===main,"details must reuse the same panel");
+    check(!detail.querySelector('button[type="submit"]'),"secondary view must not publish");
+    [...detail.querySelectorAll("button")].find(button=>button.textContent==="返回").click();
+    await wait(()=>!main.textContent.includes("pod-current-fixture"));
     [...main.querySelectorAll('button[type="button"]')].find(button=>button.textContent.includes("研究工具")).click();
-    await wait(()=>dialogs().length===2);
+    await wait(()=>dialogs().length===1 && dialogs()[0].textContent.includes("192.0.2.2:8080"));
     detail=dialogs().at(-1);
     check(detail.textContent.includes("192.0.2.2:8080"),"field diff must be available in secondary sheet");
-    check(!document.querySelector("form form"),"diff must not nest forms");
-    [...detail.querySelectorAll("button")].find(button=>button.textContent.includes("關閉")).click();
+    check(document.querySelectorAll("form").length===1 && !document.querySelector("form form"),"diff must reuse one form");
+    [...detail.querySelectorAll("button")].find(button=>button.textContent==="返回").click();
+    await wait(()=>!main.textContent.includes("192.0.2.2:8080"));
+    main.querySelector('a[href="#gateway-details"]').click();
+    await wait(()=>main.textContent.includes("pod-current-fixture"));
+    [...main.querySelectorAll("button")].find(button=>button.textContent.includes("關閉")).click();
+    await wait(()=>dialogs().length===0);
+    check(main.querySelector('[data-slot="sheet-title"]').textContent==="服務詳情","closing must retain detail title instead of rendering fallback");
+    document.getElementById("reopen").click();
     await wait(()=>dialogs().length===1);
-    submit.click();
+    main=dialogs()[0];
+    check(main.querySelector('[data-slot="sheet-title"]').textContent==="套用變更" && !main.textContent.includes("pod-current-fixture"),"reopening must reset to main view");
+    check(document.querySelectorAll("form").length===1,"reopened panel must have one form");
+    main.querySelector('button[type="submit"]').click();
     await wait(()=>dialogs().length===0);
   }
   document.body.dataset.result="PASS";
