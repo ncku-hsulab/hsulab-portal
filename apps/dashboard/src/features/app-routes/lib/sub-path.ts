@@ -9,7 +9,14 @@ export type View =
   | { name: "route"; id: string }
   | { name: "rules"; id: string };
 
-export const routeSections = ["general", "target", "access", "allowlist", "listing"] as const;
+export const routeSections = [
+  "general",
+  "ingress",
+  "target",
+  "access",
+  "allowlist",
+  "listing",
+] as const;
 export type RouteSection = (typeof routeSections)[number];
 
 export function parseView(pathname: string): View {

@@ -27,9 +27,11 @@ export function PublishSheet({
   const [busy, setBusy] = useState(false);
   const latest = data.published?.version ?? null;
   const pending = data.changes.length + Number(data.upstreamPolicyChanged);
+  const wanRoutes = data.routes.filter((route) => route.ingress === "WAN");
+  const wanBlocked = wanRoutes.length > 0 && !data.wanConfigured;
 
   async function publish() {
-    if (busy) return;
+    if (busy || wanBlocked) return;
     setBusy(true);
     try {
       await publishGateway(latest);
@@ -55,9 +57,27 @@ export function PublishSheet({
       info="路由服務只接受簽章過的設定；任何檢查失敗都會保留目前設定繼續運作。"
       submitLabel={pending ? `套用 ${pending} 項變更` : "沒有需要套用的變更"}
       busy={busy}
-      disabled={!data.configured || pending === 0}
+      disabled={!data.configured || pending === 0 || wanBlocked}
       onSubmit={() => void publish()}
     >
+      {wanRoutes.length > 0 && (
+        <Group title="WAN 入口">
+          <output className="mb-3 block text-sm text-muted-foreground">
+            {wanBlocked
+              ? "WAN 入口尚未配置，暫時無法套用。可將路由改回內網／VPN，或先完成 WAN 入口配置。"
+              : "以下網址需設定 DNS-only A 記錄，並確認 WAN 的 HTTPS 轉送已開放；此操作只套用路由設定。"}
+          </output>
+          {data.wanAddress && (
+            <ul className="space-y-1 text-sm">
+              {wanRoutes.map((route) => (
+                <li key={route.id} className="break-words font-mono">
+                  {route.hostname} → {data.wanAddress}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Group>
+      )}
       {data.upstreamPolicyChanged && (
         <p className="mb-4 text-sm">
           目的地政策將改為：{data.allowAnyUpstream ? "直接指定 IP，不需登錄網段" : "僅限已核准網段"}

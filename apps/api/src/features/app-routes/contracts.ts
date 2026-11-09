@@ -28,6 +28,7 @@ export const appRouteInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     hostnameLabel: z.string().trim().toLowerCase().min(1).max(63),
+    ingress: z.enum(["INTERNAL", "WAN"]).default("INTERNAL"),
     upstream: upstreamSchema,
     enabled: z.boolean(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
@@ -48,7 +49,10 @@ export const appRouteInputSchema = z
 
 export const updateAppRouteSchema = appRouteInputSchema
   .partial()
-  .extend({ expectedRevision: z.number().int().positive() })
+  .extend({
+    expectedRevision: z.number().int().positive(),
+    ingress: z.enum(["INTERNAL", "WAN"]).optional(),
+  })
   .strict()
   .openapi("UpdateAppRoute");
 
@@ -60,6 +64,7 @@ export const appRouteSchema = z
     name: z.string(),
     hostnameLabel: z.string(),
     hostname: z.string(),
+    ingress: z.enum(["INTERNAL", "WAN"]),
     upstream: upstreamSchema,
     enabled: z.boolean(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
@@ -116,6 +121,8 @@ export const appRoutesOverviewSchema = z
   .object({
     /** Publishing needs the suffix, signing key and agent token. */
     configured: z.boolean(),
+    wanAddress: z.ipv4().nullable(),
+    wanConfigured: z.boolean(),
     allowAnyUpstream: z.boolean(),
     upstreamPolicyChanged: z.boolean(),
     suffix: z.string().nullable(),

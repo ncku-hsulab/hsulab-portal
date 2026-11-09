@@ -148,6 +148,45 @@ Authorization stays in agent memory, never a Portal request per visitor request.
 
 The infra GitOps repository alone owns the agent's immutable image digest. Deploy a compatible Portal API first and coordinate the agent digest; the application release receiver must not also patch it. `appliedVersion` proves file replacement, not that Traefik accepted the configuration, obtained the certificate or reached the upstream. Verify those separately before enabling each actual application.
 
+### Per-application LAN/VPN or WAN ingress
+
+Routes select `INTERNAL` or `WAN` independently of SSO and upstream policy.
+Existing database rows and older signed routes default to INTERNAL. All routers
+for one application (default, path rules, disabled maintenance and login callback)
+use its selected entrypoint only: `websecure` for INTERNAL, `apps-wan` for WAN.
+Never forward public traffic to the shared `websecure` listener to enable WAN apps.
+Keep the existing NAS routes, private VIP and shared 80/443 mappings unchanged.
+
+`GATEWAY_WAN_ADDRESS` is an optional planned public IPv4 address on Portal.
+`GATEWAY_WAN_ENABLED` defaults to false on both Portal and the agent. Saving a WAN
+draft is allowed, but Portal refuses publication when the capability/address is
+missing, and the agent independently refuses WAN rendering without its capability.
+The UI reports this as unconfigured, not as a successful public deployment.
+The confirmed planned address is `140.116.167.101`; campus inbound is not yet
+accepted. Do not enable this flag merely because the address is known.
+
+Ordered rollout:
+
+1. Confirm the encrypted backup, apply the additive ingress-column migration and
+   update Portal without publishing a new gateway version.
+2. Upgrade the infra-owned agent digest to a compatible version. Older agents
+   reject the new signed field and retain their last valid configuration.
+3. Prepare the isolated `apps-wan` listener/private Service in the shared Traefik.
+   A private ClusterIP alone is not an Internet endpoint.
+4. Separately review a dedicated routable WAN ingress/NAT mapping. Do not expose
+   INTERNAL routers through that mapping, reuse the shared 443 listener or change
+   existing NAS/firewall rules implicitly.
+5. Configure the address and capability flags only after ingress preparation.
+   DNS-only A records for WAN application hostnames must point to the public
+   address; the internal wildcard/private resolution remains unchanged. Route
+   publication does not manage DNS, NAT or firewalls.
+6. Review the per-route ingress diff, publish explicitly, and verify TLS, the
+   upstream and real SSO from an external client. Confirm INTERNAL hostnames
+   cannot be opened through the WAN listener, including forged Host headers.
+
+A saved address, published signed version or ready Pod is not proof that campus
+inbound connectivity works. Keep WAN disabled until that path is accepted.
+
 ## Current limits
 
 All workloads currently share one control-plane VM; the second worker is not running. Two Tunnel connectors do not provide host-level HA. NAS remains in the same laboratory. Thin-pool physical capacity, filesystem space, backup age and external health require monitored alerts.

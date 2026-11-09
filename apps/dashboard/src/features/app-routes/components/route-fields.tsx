@@ -1,4 +1,4 @@
-import { Lock, LockOpen } from "lucide-react";
+import { Globe, Network, Lock, LockOpen } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,6 +28,8 @@ type Props = {
   roles: Role[];
   networks: UpstreamNetwork[];
   allowAnyUpstream: boolean;
+  wanConfigured?: boolean;
+  wanAddress?: string | null;
 };
 
 const inputClass = settingsInput;
@@ -72,6 +74,46 @@ export function GeneralFields({ draft, set, suffix }: Props) {
           </span>
         </div>
       </Field>
+    </div>
+  );
+}
+
+export function IngressFields({
+  draft,
+  set,
+  wanConfigured = false,
+  wanAddress = null,
+}: Pick<Props, "draft" | "set" | "wanConfigured" | "wanAddress">) {
+  return (
+    <div className="grid gap-4">
+      <Field label="入口方式" info="與誰可以登入分開設定；變更在套用後生效。">
+        <ChoiceList
+          name="route-ingress"
+          value={draft.ingress ?? "INTERNAL"}
+          onChange={(ingress) => set({ ingress })}
+          options={[
+            {
+              value: "INTERNAL",
+              label: "內網／VPN",
+              hint: "從實驗室網路或 VPN 連入",
+              icon: Network,
+            },
+            {
+              value: "WAN",
+              label: "外部可訪問",
+              hint: "使用公網 IP，從校外直接連入",
+              icon: Globe,
+            },
+          ]}
+        />
+      </Field>
+      {draft.ingress === "WAN" && (
+        <output className="block text-sm text-muted-foreground">
+          {wanConfigured
+            ? `WAN 位址：${wanAddress}。此應用的 DNS-only A 記錄需指向這個位址，並開放對外 HTTPS 轉送。套用路由不會自動修改 DNS 或防火牆。`
+            : `WAN 入口尚未配置${wanAddress ? `（預計使用 ${wanAddress}）` : ""}。可以先儲存，完成入口配置後才能套用；目前服務維持原有入口。`}
+        </output>
+      )}
     </div>
   );
 }
@@ -270,6 +312,12 @@ export const sectionMeta: Record<
     info: "改網址後，舊網址在下次套用時停止運作。",
     Fields: GeneralFields,
     keys: ["name", "hostnameLabel"],
+  },
+  ingress: {
+    title: "入口方式",
+    info: "選擇內網／VPN 或外部 WAN 直連；與登入權限分開。",
+    Fields: IngressFields,
+    keys: ["ingress"],
   },
   target: {
     title: "目的服務",

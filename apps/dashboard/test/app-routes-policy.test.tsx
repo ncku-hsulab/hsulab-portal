@@ -1,7 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadAppRoutes, type AppRoutesOverview } from "../src/features/app-routes/client";
-import { TargetFields, type Draft } from "../src/features/app-routes/components/route-fields";
+import {
+  IngressFields,
+  TargetFields,
+  type Draft,
+} from "../src/features/app-routes/components/route-fields";
 import { OverviewView } from "../src/features/app-routes/components/overview-view";
 
 const originalFetch = globalThis.fetch;
@@ -10,6 +14,8 @@ afterEach(() => {
 });
 const data: AppRoutesOverview = {
   configured: false,
+  wanConfigured: false,
+  wanAddress: null,
   allowAnyUpstream: true,
   upstreamPolicyChanged: true,
   suffix: "apps.hsulab.test",
@@ -23,6 +29,7 @@ const data: AppRoutesOverview = {
 const draft: Draft = {
   name: "Example",
   hostnameLabel: "example",
+  ingress: "INTERNAL",
   upstream: { scheme: "http", host: "8.8.8.8", port: 80, insecure: false },
   enabled: false,
   access: "PUBLIC",
@@ -102,4 +109,29 @@ test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the netw
     expect(overview).not.toContain("內部網段");
     expect(overview).toContain("新增第一條路由");
   }
+});
+
+test("ingress choices use existing controls and distinguish a WAN draft from a working endpoint", () => {
+  const markup = renderToStaticMarkup(
+    <IngressFields
+      draft={{ ...draft, ingress: "WAN" }}
+      set={() => {}}
+      wanConfigured={false}
+      wanAddress="140.116.167.101"
+    />,
+  );
+  expect(markup).toContain('value="INTERNAL"');
+  expect(markup).toContain('value="WAN"');
+  expect(markup).not.toContain('value="CLOUDFLARE_TUNNEL"');
+  expect(markup).toContain("WAN 入口尚未配置");
+  expect(markup).toContain("預計使用 140.116.167.101");
+  const configured = renderToStaticMarkup(
+    <IngressFields
+      draft={{ ...draft, ingress: "WAN" }}
+      set={() => {}}
+      wanConfigured
+      wanAddress="140.116.167.101"
+    />,
+  );
+  expect(configured).toContain("不會自動修改 DNS 或防火牆");
 });

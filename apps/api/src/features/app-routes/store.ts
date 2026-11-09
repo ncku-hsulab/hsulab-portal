@@ -37,6 +37,7 @@ export function routeView(record: RouteRecord, suffix: string | null) {
     applicationId: record.applicationId,
     name: record.application.name,
     hostnameLabel: record.hostnameLabel,
+    ingress: record.ingress,
     hostname: suffix ? `${record.hostnameLabel}.${suffix}` : record.hostnameLabel,
     upstream: {
       scheme: record.upstreamScheme as "http" | "https",
@@ -171,6 +172,7 @@ export async function desiredConfig(
       id: route.id,
       host: `${route.hostnameLabel}.${suffix}`,
       enabled: route.enabled,
+      ingress: route.ingress,
       upstream: {
         scheme: route.upstreamScheme as "http" | "https",
         host: route.upstreamHost,
@@ -213,6 +215,7 @@ export async function latestPublished(db: Client) {
 /** Each gateway-relevant field as short, language-neutral display text. */
 const routeFields = (route: GatewayRoute): Record<string, string> => ({
   hostname: route.host,
+  ingress: route.ingress,
   enabled: route.enabled ? "on" : "off",
   upstream: `${route.upstream.scheme}://${route.upstream.host.includes(":") ? `[${route.upstream.host}]` : route.upstream.host}:${route.upstream.port}${route.upstream.insecure ? " (insecure)" : ""}`,
   access: route.access,

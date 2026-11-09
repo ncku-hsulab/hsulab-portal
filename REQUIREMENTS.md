@@ -194,6 +194,9 @@ Approved direction on 2026-10-08: Portal manages GitHub membership using existin
 
 - 2026-11-09 使用者修正：已登錄的「可轉送網段」不限內部，接受公網／私網 IPv4／IPv6 CIDR，取代上述僅限私有網段的限制。預設核准清單模式仍只准許清單內目的 IP；CIDR 必須是合法網段位址，不接受帶主機位元。任何網段核准都不能繞過 metadata、loopback、控制端點、自身與營運者封鎖；新增網段不會自動建立或發布路由。此變更不啟用 runtime any-mode、憑證或對外 DNS。
 
+- 2026-11-09 confirmed application ingress: each route selects `INTERNAL` (LAN/VPN) or `WAN` (direct public IPv4). Cloudflare Tunnel is excluded for these application routes. Both retain `<label>.apps.hsulab.net`; ingress exposure is independent of authentication, directory visibility and upstream networks. Existing routes default to INTERNAL. Signed configuration binds every router, including path rules, maintenance and authentication callbacks, to its selected entrypoint only. WAN drafts may be saved, but publication and agent rendering must fail closed until the operator enables the dedicated WAN ingress. The planned lab WAN address is `140.116.167.101`; campus inbound availability is pending. DNS and firewall/NAT changes remain an explicit infrastructure operation, not an implication of saving a route.
+
+
 ## 9. 外部 API 同步與即時狀態
 
 平台持有「期望設定」、外部「最近觀察值」與「最後套用值」，記錄 resource ID、版本／hash、來源與更新時間。對外部 API 寫入只由背景工作執行；前端讀平台的快照與工作狀態。

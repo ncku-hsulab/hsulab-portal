@@ -155,10 +155,16 @@ try {
     id: string;
     revision: number;
     applicationId: string;
+    ingress: "INTERNAL" | "WAN";
     hostname: string;
     sourceAllowlist: string[];
   };
   created.push(route.id);
+  assert.equal(route.ingress, "INTERNAL", "legacy create input preserves the private entrypoint");
+  assert.equal(
+    (await db.appRoute.findUniqueOrThrow({ where: { id: route.id } })).ingress,
+    "INTERNAL",
+  );
   assert.equal(route.hostname, `nb-${suffix}.apps.hsulab.test`);
   assert.deepEqual(route.sourceAllowlist, ["140.116.0.0/16", "203.0.113.7/32"]);
   const application = await db.application.findUniqueOrThrow({
@@ -254,6 +260,7 @@ try {
   assert.equal(signed.version, version);
   const decision = acceptConfig(signed, null, publicKey, config.GATEWAY_BLOCKED_CIDRS);
   assert.ok("config" in decision && decision.config.routes[0]?.access === "SSO");
+  assert.equal(decision.config.routes[0]?.ingress, "INTERNAL");
   const after = (await (await call("/admin/app-routes")).json()) as { changes: unknown[] };
   assert.deepEqual(after.changes, [], "nothing pending after publishing");
 

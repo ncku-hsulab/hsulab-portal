@@ -1,4 +1,24 @@
+import { BlockList } from "node:net";
 import { z } from "zod";
+
+const nonPublicWan = new BlockList();
+for (const [address, prefix] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.88.99.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 3],
+] as const)
+  nonPublicWan.addSubnet(address, prefix, "ipv4");
 
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
@@ -68,6 +88,14 @@ const envSchema = z.object({
     .optional(),
   GATEWAY_CONFIG_SIGNING_KEY: z.string().min(40).optional(),
   GATEWAY_AGENT_TOKEN: z.string().min(32).optional(),
+  GATEWAY_WAN_ADDRESS: z
+    .ipv4()
+    .refine((address) => !nonPublicWan.check(address, "ipv4"), "Expected a public IPv4 address")
+    .optional(),
+  GATEWAY_WAN_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   // Extra targets never allowed (e.g. the k3s node itself or the real cluster CIDRs).
   GATEWAY_BLOCKED_CIDRS: z.string().optional(),
   GATEWAY_ALLOW_ANY_UPSTREAM: z

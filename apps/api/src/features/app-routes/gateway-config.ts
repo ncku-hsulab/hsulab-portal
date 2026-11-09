@@ -197,6 +197,7 @@ const routeSchema = z
   .object({
     id: z.uuid(),
     host: z.string().max(253),
+    ingress: z.enum(["INTERNAL", "WAN"]).default("INTERNAL"),
     enabled: z.boolean(),
     upstream: z
       .object({
@@ -307,6 +308,7 @@ export type RenderOptions = {
   /** The agent's own "temporarily unavailable" responder for disabled routes. */
   maintenanceUrl: string;
   certResolver: string;
+  wanEnabled?: boolean;
 };
 
 const hostRule = (host: string) => `Host(\`${host}\`)`;
@@ -340,6 +342,8 @@ const ruleMatcher = (rule: GatewayRule) => {
  * cookie, token and identity headers, so the app never sees gateway credentials.
  */
 export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
+  if (!options.wanEnabled && config.routes.some((route) => route.ingress === "WAN"))
+    throw new Error("wan_ingress_not_configured");
   const tls = { certResolver: options.certResolver, domains: [{ main: `*.${config.suffix}` }] };
   const routers: Record<string, unknown> = {};
   const services: Record<string, unknown> = {
@@ -353,6 +357,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
 
   for (const route of config.routes) {
     const name = `app-${route.id}`;
+    const entryPoints = [route.ingress === "WAN" ? "apps-wan" : "websecure"];
     const allow: string[] = [];
     if (route.sourceAllowlist.length) {
       middlewares[`${name}-allow`] = {
@@ -363,7 +368,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
     if (!route.enabled) {
       routers[name] = {
         rule: hostRule(route.host),
-        entryPoints: ["websecure"],
+        entryPoints,
         service: "maintenance",
         middlewares: allow,
         tls,
@@ -406,7 +411,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
     };
     routers[name] = {
       rule: hostRule(route.host),
-      entryPoints: ["websecure"],
+      entryPoints,
       service: name,
       middlewares: guard("default"),
       tls,
@@ -415,7 +420,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
     for (const rule of route.rules)
       routers[`${name}-rule-${rule.id}`] = {
         rule: `${hostRule(route.host)} && ${ruleMatcher(rule)}`,
-        entryPoints: ["websecure"],
+        entryPoints,
         service: name,
         middlewares: guard(rule.id),
         tls,
@@ -424,7 +429,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
       };
     routers[`${name}-callback`] = {
       rule: `${hostRule(route.host)} && Path(\`/_hsulab/auth/callback\`)`,
-      entryPoints: ["websecure"],
+      entryPoints,
       service: "gateway-auth",
       middlewares: allow,
       tls,

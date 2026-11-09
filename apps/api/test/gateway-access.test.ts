@@ -29,6 +29,7 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
       {
         id: routeId,
         host: "lab.apps.hsulab.test",
+        ingress: "INTERNAL",
         enabled: true,
         access: "SSO_ROLES",
         sourceAllowlist: [],
@@ -137,6 +138,7 @@ test("protected checks fail closed at 300 seconds; public routes and rules still
       {
         id: routeId,
         host: "lab.apps.hsulab.test",
+        ingress: "INTERNAL",
         enabled: true,
         access: "SSO",
         sourceAllowlist: [],

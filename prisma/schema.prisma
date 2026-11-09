@@ -565,6 +565,11 @@ model UpstreamNetwork {
   updatedAt DateTime @updatedAt
 }
 
+enum AppRouteIngress {
+  INTERNAL
+  WAN
+}
+
 enum AppRouteAccess {
   PUBLIC
   SSO
@@ -575,6 +580,7 @@ enum AppRouteAccess {
 model AppRoute {
   id               String             @id @default(uuid()) @db.Uuid
   hostnameLabel    String             @unique @db.VarChar(63)
+  ingress          AppRouteIngress    @default(INTERNAL)
   upstreamScheme   String             @db.VarChar(5)
   /// An IP literal only (no names), so DNS cannot redirect the route elsewhere.
   upstreamHost     String             @db.VarChar(45)

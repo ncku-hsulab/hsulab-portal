@@ -54,6 +54,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
   const publishable = Boolean(
     suffix && config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN,
   );
+  const wanConfigured = Boolean(config.GATEWAY_WAN_ENABLED && config.GATEWAY_WAN_ADDRESS);
   const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
 
   async function admin(c: Context) {
@@ -114,6 +115,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       return c.json(
         {
           configured: publishable,
+          wanAddress: config.GATEWAY_WAN_ADDRESS ?? null,
+          wanConfigured,
           allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
           upstreamPolicyChanged:
             (published?.config.allowAnyUpstream ?? false) !== config.GATEWAY_ALLOW_ANY_UPSTREAM,
@@ -186,6 +189,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           const route = await tx.appRoute.create({
             data: {
               hostnameLabel: input.hostnameLabel,
+              ingress: input.ingress,
               upstreamScheme: input.upstream.scheme,
               upstreamHost: input.upstream.host,
               upstreamPort: input.upstream.port,
@@ -242,6 +246,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       const input: RouteInput = {
         name: patch.name ?? current.name,
         hostnameLabel: patch.hostnameLabel ?? current.hostnameLabel,
+        ingress: patch.ingress ?? current.ingress,
         upstream: patch.upstream ?? current.upstream,
         enabled: patch.enabled ?? current.enabled,
         access: patch.access ?? current.access,
@@ -265,6 +270,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
             where: { id, revision: expectedRevision },
             data: {
               hostnameLabel: input.hostnameLabel,
+              ingress: input.ingress,
               upstreamScheme: input.upstream.scheme,
               upstreamHost: input.upstream.host,
               upstreamPort: input.upstream.port,
@@ -456,14 +462,11 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
             const latest = await latestPublished(tx);
             // Two admins publishing at once: the second must look again first.
             if ((latest?.version ?? null) !== expectedVersion) return null;
+            const desired = await desiredConfig(tx, suffix, config.GATEWAY_ALLOW_ANY_UPSTREAM);
+            if (!wanConfigured && desired.routes.some((route) => route.ingress === "WAN"))
+              throw new Error("wan_ingress_not_configured");
             const version = (latest?.version ?? 0) + 1;
-            const body = canonicalJson(
-              nextConfig(
-                await desiredConfig(tx, suffix, config.GATEWAY_ALLOW_ANY_UPSTREAM),
-                version,
-                config.GATEWAY_BLOCKED_CIDRS,
-              ),
-            );
+            const body = canonicalJson(nextConfig(desired, version, config.GATEWAY_BLOCKED_CIDRS));
             await tx.gatewayConfigVersion.create({
               data: {
                 version,
@@ -489,6 +492,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           ? c.json(published, 200)
           : c.json({ error: "gateway_version_conflict" }, 409);
       } catch (error) {
+        if (error instanceof Error && error.message === "wan_ingress_not_configured")
+          return c.json({ error: "wan_ingress_not_configured" }, 400);
         if (isTransactionWriteConflict(error))
           return c.json({ error: "gateway_version_conflict" }, 409);
         if (error instanceof Error && error.message.startsWith("Gateway configuration rejected"))

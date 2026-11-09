@@ -30,6 +30,7 @@ const db = {
 } as unknown as Db;
 const input: RouteInput = {
   name: "Example",
+  ingress: "INTERNAL",
   hostnameLabel: "example",
   upstream: { scheme: "http", host: "8.8.8.8", port: 80, insecure: false },
   enabled: false,

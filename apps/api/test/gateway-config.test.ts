@@ -88,6 +88,7 @@ const config: GatewayConfig = {
     {
       id: "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01",
       host: "notebook.apps.hsulab.net",
+      ingress: "INTERNAL",
       enabled: true,
       upstream: { scheme: "http", host: "10.70.50.20", port: 8888, insecure: false },
       access: "SSO_ROLES",
@@ -105,6 +106,7 @@ const config: GatewayConfig = {
     {
       id: "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a02",
       host: "status.apps.hsulab.net",
+      ingress: "INTERNAL",
       enabled: false,
       upstream: { scheme: "https", host: "10.70.50.21", port: 443, insecure: true },
       access: "PUBLIC",

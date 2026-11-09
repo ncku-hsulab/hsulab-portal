@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Eye,
+  Network,
   Route as RouteIcon,
   Server,
   Shield,
@@ -20,6 +21,7 @@ import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview }
 import { viewPath, type RouteSection, type View } from "../lib/sub-path";
 import { SectionSheet } from "./section-view";
 import {
+  ingressLabel,
   accessMeta,
   accessText,
   fieldLabel,
@@ -99,6 +101,7 @@ export function RouteView({
       >
         <div className="flex flex-wrap gap-1.5 px-5 pt-5">
           {pending && <Chip label="未套用" tone="warn" />}
+          <Chip label={ingressLabel[route.ingress]} />
           <Chip
             label={route.enabled ? "啟用中" : "已停用"}
             tone={route.enabled ? "good" : "neutral"}
@@ -129,7 +132,7 @@ export function RouteView({
               {route.access === "PUBLIC" ? "任何人都能開啟" : "經 HsuLab 登入後"}
             </span>
           </div>
-          <p className="text-[12px] text-muted-foreground">實驗室內部服務</p>
+          <p className="text-[12px] text-muted-foreground">目的服務</p>
           <p className="mt-1 font-mono text-[15px] [overflow-wrap:anywhere]">
             <Breakable text={upstreamText(route)} />
           </p>
@@ -181,6 +184,12 @@ export function RouteView({
               icon: Tag,
               title: "名稱與網址",
               summary: `${route.name} · ${route.hostnameLabel}`,
+            },
+            {
+              href: section("ingress"),
+              icon: Network,
+              title: "入口方式",
+              summary: `${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未配置" : ""}`,
             },
             {
               href: section("target"),

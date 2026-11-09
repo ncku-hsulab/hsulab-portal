@@ -56,6 +56,10 @@ const settingsSchema = z.object({
   /** Access check and sign-in callback, with a configurable local or private-Service URL. */
   GATEWAY_AUTH_PORT: z.coerce.number().int().min(1).max(65535).default(8082),
   GATEWAY_AUTH_URL: z.url().optional(),
+  GATEWAY_WAN_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   GATEWAY_CERT_RESOLVER: z.string().default("letsencrypt"),
   /** Traefik's local or shared-Service TLS entrypoint for wildcard certificate expiry. */
   GATEWAY_TLS_PROBE: z
@@ -124,6 +128,7 @@ export function acceptConfig(
   appliedVersion: number | null,
   publicKey: string,
   blocked: string | undefined,
+  wanEnabled = false,
 ): { config: GatewayConfig } | { refused: string } {
   if (!verifyConfig(signed.body, signed.signature, publicKey)) return { refused: "bad_signature" };
   let parsed: GatewayConfig;
@@ -138,6 +143,8 @@ export function acceptConfig(
     return { refused: "older_version" };
   const problems = configProblems(parsed, parseCidrList(blocked));
   if (problems.length) return { refused: `invalid: ${problems[0]}` };
+  if (!wanEnabled && parsed.routes.some((route) => route.ingress === "WAN"))
+    return { refused: "wan_ingress_not_configured" };
   return { config: parsed };
 }
 
@@ -223,6 +230,7 @@ export async function runAgent(settings: Settings) {
     maintenanceUrl:
       settings.GATEWAY_MAINTENANCE_URL ?? `http://127.0.0.1:${settings.GATEWAY_MAINTENANCE_PORT}`,
     certResolver: settings.GATEWAY_CERT_RESOLVER,
+    wanEnabled: settings.GATEWAY_WAN_ENABLED,
   };
   let applied: GatewayConfig | null = null;
   let lastError: string | null = null;
@@ -268,6 +276,7 @@ export async function runAgent(settings: Settings) {
       ]
         .filter(Boolean)
         .join(","),
+      settings.GATEWAY_WAN_ENABLED,
     );
     if ("refused" in decision) {
       lastError = `${source}: ${decision.refused}`;

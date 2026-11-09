@@ -195,8 +195,14 @@ try {
       listed: false,
       directoryRoles: [],
       ...extra,
-    }) as Promise<{ id: string; revision: number; applicationId: string }>;
+    }) as Promise<{
+      id: string;
+      revision: number;
+      applicationId: string;
+      ingress: "INTERNAL" | "WAN";
+    }>;
   const pub = await route("pub", {});
+  assert.equal(pub.ingress, "INTERNAL", "omitted ingress stays on the existing private listener");
   const sso = await route("lab", {
     access: "SSO_ROLES",
     accessRoles: ["admin"],

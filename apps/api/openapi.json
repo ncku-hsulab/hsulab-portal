@@ -514,6 +514,16 @@
           "configured": {
             "type": "boolean"
           },
+          "wanAddress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "ip"
+          },
+          "wanConfigured": {
+            "type": "boolean"
+          },
           "allowAnyUpstream": {
             "type": "boolean"
           },
@@ -590,6 +600,8 @@
         },
         "required": [
           "configured",
+          "wanAddress",
+          "wanConfigured",
           "allowAnyUpstream",
           "upstreamPolicyChanged",
           "suffix",
@@ -648,6 +660,13 @@
           },
           "hostname": {
             "type": "string"
+          },
+          "ingress": {
+            "type": "string",
+            "enum": [
+              "INTERNAL",
+              "WAN"
+            ]
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
@@ -725,6 +744,7 @@
           "name",
           "hostnameLabel",
           "hostname",
+          "ingress",
           "upstream",
           "enabled",
           "access",
@@ -926,6 +946,14 @@
             "minLength": 1,
             "maxLength": 63
           },
+          "ingress": {
+            "type": "string",
+            "enum": [
+              "INTERNAL",
+              "WAN"
+            ],
+            "default": "INTERNAL"
+          },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
@@ -1009,6 +1037,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 63
+          },
+          "ingress": {
+            "type": "string",
+            "enum": [
+              "INTERNAL",
+              "WAN"
+            ]
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"

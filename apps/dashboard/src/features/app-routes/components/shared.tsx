@@ -46,10 +46,13 @@ export const accessOptions = (Object.keys(accessMeta) as RouteAccess[]).map((val
 
 /** Change list wording on the publish page. */
 export const changeLabel = { added: "新增", removed: "移除", changed: "變更" } as const;
+export const ingressLabel = { INTERNAL: "內網／VPN", WAN: "外部 · WAN IP" } as const;
+
 export const fieldLabel: Record<string, string> = {
   hostname: "網址",
+  ingress: "入口方式",
   enabled: "狀態",
-  upstream: "內部服務",
+  upstream: "目的服務",
   access: "誰可以開啟",
   sourceAllowlist: "來源限制",
   rules: "路徑規則",
@@ -57,6 +60,7 @@ export const fieldLabel: Record<string, string> = {
 };
 export function fieldValue(field: string, value: string | null): string {
   if (value === null) return "—";
+  if (field === "ingress") return ingressLabel[value as keyof typeof ingressLabel] ?? value;
   if (field === "enabled") return value === "on" ? "啟用" : "停用";
   if (field === "access") return accessMeta[value as RouteAccess]?.label ?? value;
   if (field === "sourceAllowlist") return value || "不限";

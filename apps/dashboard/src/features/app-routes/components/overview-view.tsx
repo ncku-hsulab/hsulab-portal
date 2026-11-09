@@ -6,7 +6,7 @@ import { ResourceList, type ResourceChip } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
 import type { AppRoutesOverview } from "../client";
 import { viewPath, type View } from "../lib/sub-path";
-import { accessMeta, Group, upstreamText } from "./shared";
+import { ingressLabel, accessMeta, Group, upstreamText } from "./shared";
 
 /** What is wrong with the routing service, in plain words, or null when all is well. */
 export function serviceProblem(data: AppRoutesOverview): string | null {
@@ -160,7 +160,7 @@ export function OverviewView({
             label="路由"
             onOpen={(href) => go({ name: "route", id: href.split("/").at(-1)! })}
             items={data.routes.map((route) => {
-              const chips: ResourceChip[] = [];
+              const chips: ResourceChip[] = [{ label: ingressLabel[route.ingress] }];
               if (pendingIds.has(route.id)) chips.push({ label: "未套用", tone: "warn" });
               if (!route.enabled) chips.push({ label: "已停用" });
               chips.push({

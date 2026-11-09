@@ -18,6 +18,7 @@ const immediate = new Set<keyof AppRouteInput>(["name", "accessRoles", "listed",
 export const draftOf = (route: AppRoute): Draft => ({
   name: route.name,
   hostnameLabel: route.hostnameLabel,
+  ingress: route.ingress,
   upstream: route.upstream,
   enabled: route.enabled,
   access: route.access,
@@ -104,6 +105,8 @@ export function SectionSheet({
           roles={data.roles}
           networks={data.networks}
           allowAnyUpstream={data.allowAnyUpstream}
+          wanConfigured={data.wanConfigured}
+          wanAddress={data.wanAddress}
         />
       </EditSheet>
       <ConfirmDialog

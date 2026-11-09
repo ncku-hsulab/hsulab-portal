@@ -1,0 +1,3 @@
+CREATE TYPE "AppRouteIngress" AS ENUM ('INTERNAL', 'WAN');
+
+ALTER TABLE "AppRoute" ADD COLUMN "ingress" "AppRouteIngress" NOT NULL DEFAULT 'INTERNAL';

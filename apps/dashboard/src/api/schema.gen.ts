@@ -7000,6 +7000,9 @@ export interface components {
         };
         AppRoutesOverview: {
             configured: boolean;
+            /** Format: ip */
+            wanAddress: string | null;
+            wanConfigured: boolean;
             allowAnyUpstream: boolean;
             upstreamPolicyChanged: boolean;
             suffix: string | null;
@@ -7033,6 +7036,8 @@ export interface components {
             name: string;
             hostnameLabel: string;
             hostname: string;
+            /** @enum {string} */
+            ingress: "INTERNAL" | "WAN";
             upstream: components["schemas"]["AppRouteUpstream"];
             enabled: boolean;
             /** @enum {string} */
@@ -7088,6 +7093,11 @@ export interface components {
         AppRouteInput: {
             name: string;
             hostnameLabel: string;
+            /**
+             * @default INTERNAL
+             * @enum {string}
+             */
+            ingress: "INTERNAL" | "WAN";
             upstream: components["schemas"]["AppRouteUpstream"];
             enabled: boolean;
             /** @enum {string} */
@@ -7102,6 +7112,8 @@ export interface components {
         UpdateAppRoute: {
             name?: string;
             hostnameLabel?: string;
+            /** @enum {string} */
+            ingress?: "INTERNAL" | "WAN";
             upstream?: components["schemas"]["AppRouteUpstream"];
             enabled?: boolean;
             /** @enum {string} */

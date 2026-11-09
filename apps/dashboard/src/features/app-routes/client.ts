@@ -25,6 +25,7 @@ function parseRoute(value: unknown): AppRoute {
     name: text(data.name),
     hostnameLabel: text(data.hostnameLabel),
     hostname: text(data.hostname),
+    ingress: choice(data.ingress, ["INTERNAL", "WAN"]),
     upstream: {
       scheme: choice(upstream.scheme, ["http", "https"]),
       host: text(upstream.host),
@@ -66,6 +67,8 @@ export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverv
   const published = data.published === null ? null : record(data.published);
   return {
     configured: flag(data.configured),
+    wanConfigured: flag(data.wanConfigured),
+    wanAddress: nullableText(data.wanAddress),
     allowAnyUpstream: flag(data.allowAnyUpstream),
     upstreamPolicyChanged: flag(data.upstreamPolicyChanged),
     suffix: nullableText(data.suffix),
@@ -153,6 +156,7 @@ export async function publishGateway(expectedVersion: number | null): Promise<nu
 
 /** What each server refusal means for the person editing. */
 export const routeErrors: Record<string, string> = {
+  wan_ingress_not_configured: "WAN 入口尚未配置完成。可先儲存，或改為內網／VPN 後套用。",
   invalid_hostname: "網址名稱只能用小寫英數與連字號，且不能以連字號開頭或結尾。",
   reserved_hostname: "這個名稱保留給登入或管理用途，請換一個。",
   not_ip: "目的地請填 IP 位址（不接受主機名稱，避免 DNS 被改指向其他地方）。",

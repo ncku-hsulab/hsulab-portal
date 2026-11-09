@@ -11,12 +11,20 @@ import {
   AccessFields,
   AllowlistFields,
   GeneralFields,
+  IngressFields,
   ListingFields,
   TargetFields,
   toInput,
   type Draft,
 } from "./route-fields";
-import { accessText, routeErrorMessage, SaveBar, SubHeader, upstreamText } from "./shared";
+import {
+  ingressLabel,
+  accessText,
+  routeErrorMessage,
+  SaveBar,
+  SubHeader,
+  upstreamText,
+} from "./shared";
 
 /** The step whose fields a server refusal is about. */
 const stepOf: Record<string, number> = {
@@ -42,7 +50,8 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   const rows: [string, string][] = [
     ["名稱", input.name],
     ["網址", `${input.hostnameLabel}.${data.suffix ?? "apps.hsulab.net"}`],
-    ["內部服務", upstreamText(input)],
+    ["入口方式", ingressLabel[input.ingress ?? "INTERNAL"]],
+    ["目的服務", upstreamText(input)],
     ["誰可以開啟", accessText(input, data.roles)],
   ];
   return (
@@ -74,6 +83,7 @@ export function NewRouteView({
   const [draft, setDraft] = useState<Draft>({
     name: "",
     hostnameLabel: "",
+    ingress: "INTERNAL",
     upstream: { scheme: "http", host: "", port: 80, insecure: false },
     enabled: true,
     access: "SSO",
@@ -132,6 +142,8 @@ export function NewRouteView({
     roles: data.roles,
     networks: data.networks,
     allowAnyUpstream: data.allowAnyUpstream,
+    wanConfigured: data.wanConfigured,
+    wanAddress: data.wanAddress,
   };
   return (
     <form onSubmit={submit}>
@@ -171,7 +183,10 @@ export function NewRouteView({
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
           {Fields ? (
-            <Fields {...props} />
+            <div className="grid gap-6">
+              <Fields {...props} />
+              {step === 0 && <IngressFields {...props} />}
+            </div>
           ) : (
             <>
               <Summary draft={draft} data={data} />
