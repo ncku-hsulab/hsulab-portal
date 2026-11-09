@@ -16,7 +16,7 @@ import {
 import { routeErrorMessage } from "./shared";
 
 /**
- * The private networks routes may point into. A setting made once, so it lives in a sheet
+ * The approved public/private networks routes may point into. A setting made once, so it lives in a sheet
  * off the route list rather than on it; adding one is a step you open, not a form left open.
  */
 export function NetworksSheet({
@@ -85,11 +85,11 @@ export function NetworksSheet({
       <EditSheet
         open={open}
         onOpenChange={close}
-        title="可轉送的內部網段"
+        title="可轉送網段"
         info={
           data.allowAnyUpstream
             ? "目前可直接指定 IPv4／IPv6，包含一般 Pod／Service IP，不需登錄網段；這份舊模式清單不限制目前目的地。本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與管理員封鎖位址仍禁止。"
-            : "路由只能轉送到這些私有網段內的 IP。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
+            : "路由只能轉送到已核准網段內的 IP，可使用公網或私網的 IPv4／IPv6。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
         }
         submitLabel={adding ? "新增網段" : undefined}
         busy={busy}
@@ -170,12 +170,13 @@ export function NetworksSheet({
                   }}
                   spellCheck={false}
                   autoCapitalize="off"
-                  inputMode="decimal"
+                  inputMode="text"
                   placeholder="10.70.0.0/16"
                   className="h-12 rounded-xl bg-card font-mono text-[15px]"
                 />
                 <p className="text-[12px] text-muted-foreground">
-                  只接受私有網段：10/8、172.16/12、192.168/16、100.64/10、fc00::/7
+                  支援公網與私網 IPv4／IPv6 CIDR，例如
+                  140.116.0.0/16、10.70.0.0/16、2001:db8::/32；網段位址不可帶主機位元。
                 </p>
               </div>
               <div className="grid gap-2">

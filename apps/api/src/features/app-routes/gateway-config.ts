@@ -87,15 +87,6 @@ const cidrs = (values: readonly string[]) =>
     return parsed;
   });
 
-/** Private address space; approved upstream networks must lie inside it (no open proxy). */
-export const PRIVATE_SPACE = cidrs([
-  "10.0.0.0/8",
-  "172.16.0.0/12",
-  "192.168.0.0/16",
-  "100.64.0.0/10",
-  "fc00::/7",
-]);
-
 /**
  * Never a route target, whatever is approved: loopback, link-local and cloud metadata,
  * unspecified, multicast, control endpoints and ingress VIPs. Operator blocks always apply.
@@ -157,16 +148,16 @@ export function targetProblem(
   return null;
 }
 
-/** An approved network must lie inside private address space (blocked targets stay blocked). */
-export function networkProblem(network: Cidr): "not_private" | null {
-  return PRIVATE_SPACE.some(
+/** Public/private networks are allowed; wholly forbidden ranges are never useful approvals. */
+export function networkProblem(network: Cidr): "blocked" | null {
+  return ALWAYS_BLOCKED.some(
     (space) =>
       space.family === network.family &&
       space.prefix <= network.prefix &&
       cidrOverlaps(space, network),
   )
-    ? null
-    : "not_private";
+    ? "blocked"
+    : null;
 }
 
 // ── Configuration ───────────────────────────────────────────────────────────
@@ -246,7 +237,7 @@ export function configProblems(config: GatewayConfig, blocked: readonly Cidr[] =
   const problems: string[] = [];
   const networks = config.networks.map(parseCidr);
   if (networks.some((network) => !network || networkProblem(network)))
-    problems.push("networks: invalid or not private");
+    problems.push("networks: invalid or blocked");
   const approved = networks.filter((network): network is Cidr => Boolean(network));
   const hosts = new Set<string>();
   for (const route of config.routes) {

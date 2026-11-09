@@ -45,8 +45,8 @@ test("enabled policy removes network-registration errors and creation prerequisi
       />,
     );
   expect(target(true)).toContain('aria-invalid="false"');
-  expect(target(true)).not.toContain("不在可轉送的內部網段");
-  expect(target(false)).toContain("不在可轉送的內部網段");
+  expect(target(true)).not.toContain("不在可轉送網段");
+  expect(target(false)).toContain("不在可轉送網段");
   const overview = (allowAnyUpstream: boolean) =>
     renderToStaticMarkup(
       <OverviewView
@@ -58,8 +58,8 @@ test("enabled policy removes network-registration errors and creation prerequisi
       />,
     );
   expect(overview(true)).toContain("新增第一條路由");
-  expect(overview(true)).not.toContain("先設定可轉送的內部網段");
-  expect(overview(false)).toContain("先設定可轉送的內部網段");
+  expect(overview(true)).not.toContain("先設定可轉送網段");
+  expect(overview(false)).toContain("先設定可轉送網段");
   expect(overview(true)).toContain("1 項變更還沒生效");
 });
 
@@ -69,4 +69,37 @@ test("overview response exposes policy state but remains unconfigured without ac
   expect(result.allowAnyUpstream).toBe(true);
   expect(result.upstreamPolicyChanged).toBe(true);
   expect(result.configured).toBe(false);
+});
+
+test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the network list without an internal-only claim", () => {
+  for (const [cidr, host] of [
+    ["140.116.0.0/16", "140.116.1.2"],
+    ["2001:4860::/32", "2001:4860::8888"],
+  ]) {
+    const networks = [{ id: "test-network", cidr: cidr!, label: "Public network", routes: 0 }];
+    const target = renderToStaticMarkup(
+      <TargetFields
+        draft={{ ...draft, upstream: { ...draft.upstream, host: host! } }}
+        set={() => {}}
+        suffix={data.suffix!}
+        roles={[]}
+        networks={networks}
+        allowAnyUpstream={false}
+      />,
+    );
+    expect(target).toContain('aria-invalid="false"');
+    expect(target).not.toContain("不在可轉送網段");
+    const overview = renderToStaticMarkup(
+      <OverviewView
+        data={{ ...data, allowAnyUpstream: false, networks }}
+        go={() => {}}
+        reload={() => {}}
+        openNetworks={() => {}}
+        openPublish={() => {}}
+      />,
+    );
+    expect(overview).toContain('aria-label="可轉送網段"');
+    expect(overview).not.toContain("內部網段");
+    expect(overview).toContain("新增第一條路由");
+  }
 });

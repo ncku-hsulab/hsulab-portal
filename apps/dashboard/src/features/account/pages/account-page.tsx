@@ -1,10 +1,12 @@
-import { Shield, Server } from "lucide-react";
+import { Shield, Server, UserRound } from "lucide-react";
+import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { DrillList } from "@/components/drill-list";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Card, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
+import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
 
 const statusLabels: Record<Me["status"], string> = {
@@ -23,6 +25,15 @@ export function AccountPage({
   goTo: (path: RoutePath) => void;
   onMeChanged: () => Promise<void>;
 }) {
+  const [editingUsername, setEditingUsername] = useState(false);
+  const settings = useRef<HTMLDivElement>(null);
+  function closeUsername() {
+    setEditingUsername(false);
+    setTimeout(
+      () => settings.current?.querySelector<HTMLAnchorElement>('a[href="#username"]')?.focus(),
+      0,
+    );
+  }
   return (
     <>
       <PageHeader title="我的帳號" />
@@ -36,11 +47,11 @@ export function AccountPage({
         </div>
         <dl className="divide-y divide-border px-5 text-sm">
           <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-muted-foreground">電子郵件</dt>
+            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">電子郵件</dt>
             <dd className="min-w-0 truncate text-right">{me.email}</dd>
           </div>
           <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-muted-foreground">狀態</dt>
+            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">狀態</dt>
             <dd>
               <StatusBadge
                 label={statusLabels[me.status]}
@@ -49,13 +60,13 @@ export function AccountPage({
             </dd>
           </div>
           <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-muted-foreground">平台角色</dt>
-            <dd className="font-mono text-[13px]">
-              {me.roles.length ? me.roles.join(", ") : "未提供角色資訊"}
+            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">平台角色</dt>
+            <dd className="min-w-0 text-right text-[13px]">
+              {me.roles.length ? roleText(me.roles) : "未提供角色資訊"}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-muted-foreground">帳號 ID</dt>
+            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">帳號 ID</dt>
             <dd className="min-w-0 truncate text-right font-mono text-xs text-muted-foreground">
               {me.id}
             </dd>
@@ -65,14 +76,19 @@ export function AccountPage({
       <p className="mt-3 text-[13px] text-muted-foreground">
         角色由入口平台管理；各應用內的資料權限依該應用設定。
       </p>
-      <div className="mt-8">
-        <UsernameEditor key={me.username} username={me.username} onChanged={onMeChanged} />
-      </div>
-      <div className="mt-8">
+      <div ref={settings} className="mt-8">
         <DrillList
           label="相關設定"
-          onOpen={(href) => goTo(href as RoutePath)}
+          onOpen={(href) =>
+            href === "#username" ? setEditingUsername(true) : goTo(href as RoutePath)
+          }
           items={[
+            {
+              href: "#username",
+              icon: UserRound,
+              title: "使用者名稱",
+              summary: `@${me.username}`,
+            },
             {
               href: "/account/nas",
               icon: Server,
@@ -88,6 +104,15 @@ export function AccountPage({
           ]}
         />
       </div>
+      <UsernameEditor
+        open={editingUsername}
+        username={me.username}
+        onClose={closeUsername}
+        onChanged={async () => {
+          await onMeChanged();
+          closeUsername();
+        }}
+      />
     </>
   );
 }

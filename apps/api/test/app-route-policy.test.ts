@@ -107,6 +107,41 @@ test("publication carries the deployment policy in the exact validated body", as
   assert.deepEqual(body.networks, []);
 });
 
+test("restricted-mode route validation permits only explicitly registered public IPv4/IPv6 targets", async () => {
+  const approvedDb = {
+    ...db,
+    upstreamNetwork: {
+      async findMany() {
+        return [{ cidr: "140.116.0.0/16" }, { cidr: "2001:4860::/32" }, { cidr: "0.0.0.0/0" }];
+      },
+    },
+  } as unknown as Db;
+  for (const host of ["140.116.1.2", "2001:4860::8888"]) {
+    const route = { ...input, upstream: { ...input.upstream, host } };
+    assert.deepEqual(await checkRouteInput(approvedDb, route, options), { sourceAllowlist: [] });
+    assert.deepEqual(await checkRouteInput(db, route, options), {
+      problem: "network_not_approved",
+    });
+  }
+  for (const host of [
+    "127.0.0.1",
+    "169.254.169.254",
+    "fd20:ce::254",
+    "10.43.0.1",
+    "10.70.50.1",
+    "10.70.50.100",
+    "10.70.50.2",
+  ])
+    assert.deepEqual(
+      await checkRouteInput(
+        approvedDb,
+        { ...input, upstream: { ...input.upstream, host } },
+        options,
+      ),
+      { problem: "blocked_target" },
+    );
+});
+
 test("overview exposes the deployment policy and policy-only pending change without claiming activation", async () => {
   const overviewDb = {
     ...db,
@@ -124,6 +159,16 @@ test("overview exposes the deployment policy and policy-only pending change with
       async findMany() {
         return [];
       },
+    },
+    async $transaction(run: (tx: unknown) => Promise<unknown>) {
+      return run({
+        upstreamNetwork: {
+          async create({ data }: { data: { cidr: string; label: string } }) {
+            return { id: crypto.randomUUID(), ...data };
+          },
+        },
+        auditEvent: { async create() {} },
+      });
     },
   } as unknown as Db;
   for (const enabled of [false, true]) {
@@ -170,5 +215,27 @@ test("overview exposes the deployment policy and policy-only pending change with
     assert.equal(result.upstreamPolicyChanged, enabled);
     assert.equal(result.configured, false, "no signing key or agent token supplied");
     assert.deepEqual(result.networks, []);
+    const register = (cidr: string) =>
+      app.request("/api/v1/admin/app-routes/networks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cidr, label: "Test approval" }),
+      });
+    for (const cidr of ["140.116.0.0/16", "2001:4860::/32"]) {
+      const response = await register(cidr);
+      assert.equal(response.status, 200, cidr);
+    }
+    for (const cidr of [
+      "127.0.0.0/8",
+      "fd20:ce::254/128",
+      "10.43.0.1/32",
+      "10.70.50.1/32",
+      "10.70.50.100/32",
+    ]) {
+      const response = await register(cidr);
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).error, "network_blocked");
+    }
+    assert.equal((await register("140.116.1.0/16")).status, 400);
   }
 });

@@ -1,3 +1,4 @@
+import { applicationCategory } from "@/lib/application-category";
 import { AppWindow } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -84,7 +85,10 @@ export function ApplicationsPage({ goTo }: { goTo: (path: RoutePath) => void }) 
         />
       </div>
     );
-  const apps = resource.value;
+  const apps = resource.value.map((app) => ({
+    ...app,
+    category: applicationCategory(app.category),
+  }));
   const categories = [...new Set(apps.map((app) => app.category))];
   const app = "id" in view ? apps.find((item) => item.id === view.id) : undefined;
   const pending = busy || ssoBusy;

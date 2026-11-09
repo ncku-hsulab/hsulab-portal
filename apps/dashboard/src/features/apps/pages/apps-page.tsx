@@ -1,3 +1,4 @@
+import { applicationCategory } from "@/lib/application-category";
 import { LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,7 +19,10 @@ export function AppsPage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(all);
   const [savingId, setSavingId] = useState<string | null>(null);
-  const apps = resource.status === "ready" ? resource.value : [];
+  const apps = (resource.status === "ready" ? resource.value : []).map((app) => ({
+    ...app,
+    category: applicationCategory(app.category),
+  }));
   const categories = [all, ...new Set(apps.map((app) => app.category))];
   const term = query.trim().toLocaleLowerCase();
   const filtered = apps.filter(

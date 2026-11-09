@@ -45,7 +45,7 @@ const idParam = z.object({ id: z.uuid() });
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
 /**
- * Apps gateway: admins manage `<label>.<suffix>` routes to approved private IPs, with an
+ * Apps gateway: admins manage `<label>.<suffix>` routes to approved public/private IPs, with an
  * on/off switch, access mode (public, any account, roles), client allowlist and Portal
  * listing, then publish a signed version that the gateway agent pulls and applies.
  */
@@ -355,7 +355,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       const input = c.req.valid("json");
       const network = parseCidr(input.cidr);
       if (!network) return c.json({ error: "invalid_cidr" }, 400);
-      if (networkProblem(network)) return c.json({ error: "network_not_private" }, 400);
+      if (networkProblem(network)) return c.json({ error: "network_blocked" }, 400);
       try {
         const created = await db.$transaction(async (tx) => {
           const row = await tx.upstreamNetwork.create({

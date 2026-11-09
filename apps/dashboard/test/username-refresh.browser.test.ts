@@ -13,7 +13,7 @@ const chrome = [
 ].find((path): path is string => Boolean(path && existsSync(path)));
 
 test.skipIf(!chrome)(
-  "saved username retries only refresh, retaining the document, form and existing focus",
+  "username settings sheet adapts to desktop/mobile and retries only refresh without reloading",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "portal-username-refresh-"));
     const dashboard = fileURLToPath(new URL("../", import.meta.url));
@@ -30,17 +30,21 @@ test.skipIf(!chrome)(
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { UsernameEditor } from ${JSON.stringify(join(dashboard, "src/features/account/components/username-editor.tsx"))};
+import { AccountPage } from ${JSON.stringify(join(dashboard, "src/features/account/pages/account-page.tsx"))};
 import { ReauthProvider } from ${JSON.stringify(join(dashboard, "src/features/account/reauth/reauth-context.tsx"))};
 import { TooltipProvider } from ${JSON.stringify(join(dashboard, "src/components/ui/tooltip.tsx"))};
 function Fixture() {
   const [label, setLabel] = useState("member");
+  const account = new URLSearchParams(location.search).has("account");
+  const refresh = async () => {
+    const response = await fetch("/refresh");
+    if (!response.ok) throw new Error("refresh failed");
+    setLabel((await response.json()).username);
+  };
   return <TooltipProvider><ReauthProvider userId="test-user">
+    {account ? <AccountPage me={{ id: "test-user", username: label, displayName: "Member", email: "member@example.test", status: "ACTIVE", roles: ["member"], recoveryRequired: false }} goTo={() => { throw new Error("Unexpected navigation"); }} onMeChanged={refresh} /> : <>
     <button id="stable-focus">Focus anchor</button><output>{label}</output>
-    <UsernameEditor username="member" onChanged={async () => {
-      const response = await fetch("/refresh");
-      if (!response.ok) throw new Error("refresh failed");
-      setLabel((await response.json()).username);
-    }} />
+    <UsernameEditor username="member" onChanged={refresh} /></>}
   </ReauthProvider></TooltipProvider>;
 }
 const root = document.getElementById("root");
@@ -48,16 +52,27 @@ createRoot(root).render(<Fixture />);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 const wait = async (condition) => {
   const deadline = Date.now() + 5000;
-  while (!condition()) { if (Date.now() > deadline) throw new Error("UI did not settle"); await new Promise(resolve => setTimeout(resolve, 10)); }
+  while (!condition()) { if (Date.now() > deadline) throw new Error("UI did not settle: " + condition.toString()); await new Promise(resolve => setTimeout(resolve, 10)); }
 };
 try {
+  const account = new URLSearchParams(location.search).has("account");
+  if (account) {
+    await wait(() => document.querySelector('a[href="#username"]'));
+    check(!document.querySelector("form, input"), "summary must not display an editor");
+    document.querySelector('a[href="#username"]').click();
+    await wait(() => document.querySelector('[role="dialog"] input'));
+    const sheet = document.querySelector('[data-slot="sheet-content"]');
+    check(sheet.classList.contains(matchMedia("(min-width: 640px)").matches ? "right-0" : "bottom-0"), "sheet must use the existing responsive side");
+    check(document.querySelectorAll("form").length === 1, "sheet must not nest forms");
+  }
   await wait(() => document.querySelector("input"));
   const form = document.querySelector("form");
   const input = form.querySelector("input");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "renamed");
   input.dispatchEvent(new Event("input", { bubbles: true }));
   await wait(() => !form.querySelector('button[type="submit"]').disabled);
-  const focus = document.getElementById("stable-focus");
+  const focus = account ? document.querySelector('[data-slot="sheet-title"]') : document.getElementById("stable-focus");
+  if (account) focus.tabIndex = -1;
   focus.focus();
   form.requestSubmit();
   await wait(() => form.querySelector('[role="alert"]') && !form.querySelector('button[type="submit"]').disabled);
@@ -65,9 +80,17 @@ try {
   check(form.querySelector('button[type="submit"]').textContent.includes("重新載入帳號資料"), "retry must reload account data");
   check(document.activeElement === focus, "failed refresh moved existing focus");
   form.requestSubmit();
-  await wait(() => document.querySelector("output").textContent === "renamed" && !form.querySelector('button[type="submit"]').disabled);
-  check(document.querySelector("form") === form && document.getElementById("root") === root, "retry replaced the mounted form");
-  check(document.activeElement === focus, "successful retry moved existing focus");
+  if (account) {
+    await wait(() => !document.querySelector('[role="dialog"]') && document.querySelector('a[href="#username"]').textContent.includes("renamed"));
+    check(!document.querySelector("form, input"), "success must return to the clean summary");
+    await wait(() => document.activeElement === document.querySelector('a[href="#username"]'));
+    check(!location.hash, "opening the sheet must preserve the route");
+  } else {
+    await wait(() => document.querySelector("output").textContent === "renamed" && !form.querySelector('button[type="submit"]').disabled);
+    check(document.querySelector("form") === form, "retry replaced the mounted form");
+    check(document.activeElement === focus, "successful retry moved existing focus");
+  }
+  check(document.getElementById("root") === root, "retry replaced the page");
   document.body.dataset.result = "PASS";
 } catch (error) { document.body.dataset.result = String(error); }
 `,
@@ -120,28 +143,32 @@ try {
           );
         },
       });
-      browser = Bun.spawn(
-        [
-          chrome!,
-          "--headless",
-          "--no-sandbox",
-          "--no-first-run",
-          "--disable-extensions",
-          `--user-data-dir=${join(directory, "profile")}`,
-          "--dump-dom",
-          "--virtual-time-budget=10000",
-          server.url.href,
-        ],
-        { stdout: "pipe", stderr: "ignore" },
-      );
-      const html = await new Response(browser.stdout).text();
-      expect(await browser.exited).toBe(0);
-      expect(html).toContain('data-result="PASS"');
-      expect({ mutationCount, refreshCount, documentCount }).toEqual({
-        mutationCount: 1,
-        refreshCount: 2,
-        documentCount: 1,
-      });
+      for (const size of [null, "1280,900", "390,844"]) {
+        mutationCount = refreshCount = documentCount = 0;
+        browser = Bun.spawn(
+          [
+            chrome!,
+            "--headless",
+            "--no-sandbox",
+            "--no-first-run",
+            "--disable-extensions",
+            `--user-data-dir=${join(directory, "profile")}`,
+            "--dump-dom",
+            "--virtual-time-budget=10000",
+            ...(size ? [`--window-size=${size}`] : []),
+            `${server.url.href}${size ? "?account" : ""}`,
+          ],
+          { stdout: "pipe", stderr: "ignore" },
+        );
+        const html = await new Response(browser.stdout).text();
+        expect(await browser.exited).toBe(0);
+        expect(html.match(/data-result="([^"]*)"/)?.[1]).toBe("PASS");
+        expect({ mutationCount, refreshCount, documentCount }).toEqual({
+          mutationCount: 1,
+          refreshCount: 2,
+          documentCount: 1,
+        });
+      }
     } finally {
       browser?.kill();
       server?.stop(true);

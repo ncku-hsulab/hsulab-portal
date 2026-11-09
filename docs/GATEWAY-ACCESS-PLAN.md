@@ -4,6 +4,8 @@ The user approved this design on 2026-10-08. Source implementation and the isola
 
 ## Approved behavior
 
+- Registered approved networks may be public or private IPv4/IPv6 CIDRs. The default policy still requires an explicitly approved destination network; enabling any-mode is a separate deployment decision. CIDRs must be canonical, and registration never bypasses target hard-denies or automatically creates/publishes routes. The UI calls this list 「可轉送網段」.
+
 - Each application has a random, host-only `__Host-` session cookie. No domain-wide cookie or JWT permission snapshot is used.
 - Permission changes should reach the gateway in approximately one second. Role additions must work without signing in again.
 - Each route supports path-prefix and optional HTTP-method rules: public, SSO, or SSO/token access. Wildcards and regular expressions are not supported.

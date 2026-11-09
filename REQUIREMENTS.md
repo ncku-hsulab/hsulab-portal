@@ -183,7 +183,7 @@ Approved direction on 2026-10-08: Portal manages GitHub membership using existin
 新增畫面示意：`[ notebook ] [ apps.hsulab.net ▾ ]`，完整預覽 `notebook.apps.hsulab.net`。下拉也可選 `hsulab.net`；候選來自已核准且已驗證控制權的 suffix 清單，suffix 對應實際 zone，不假定每個 suffix 都是獨立 Cloudflare zone。
 
 - 表單：名稱、域名前綴、suffix、目的服務 scheme／host／port、必要 path、HTTPS 策略、SSO 應用／角色、是否公開、是否顯示於應用入口、健康檢查與維護狀態。
-- 允許的 upstream 依已核准實驗室網段與目的服務管理，支援需要的私有 IP；阻擋 metadata、管理 socket、未授權網段與任意公開轉送。檢查重導向／DNS 重綁風險，不將此功能做成 open proxy。
+- 允許的 upstream 依管理員已核准的可轉送網段與目的服務管理，網段支援公網及私網 IPv4／IPv6；阻擋 metadata、管理 socket、未授權網段與任意公開轉送。檢查重導向／DNS 重綁風險，不將此功能做成 open proxy。
 - 驗證完整 hostname 唯一、保留登入／管理網域、合法 label、DNS 記錄衝突與憑證覆蓋。沒有顯式授權不能覆蓋已存在記錄；以 provider resource ID 管理。
 - 顯示路徑：使用者 → DNS／Cloudflare（如有代理／Tunnel）→ Traefik → origin，並區分入口憑證與 origin 憑證。`*.hsulab.net` 不覆蓋 `notebook.apps.hsulab.net`；Cloudflare full setup 的 Universal SSL 一般只涵蓋 apex 與第一層，巢狀子網域另核對 Total TLS／其他適用憑證方案。
 - 保存草稿 → 預覽 DNS、TLS、路由與權限 diff → 發布版本 → 本地代理驗證 schema／簽章／版本 → 原子替換本機動態檔 → Traefik 載入 → 健康檢查 → 標示生效。整合測試須確認該版本 Traefik 的檔案監看行為。
@@ -191,6 +191,8 @@ Approved direction on 2026-10-08: Portal manages GitHub membership using existin
 - 保留上一個已驗證配置於本地磁碟，管理平台故障或代理重啟仍能載入；新設定錯誤時拒絕替換。可透過 Traefik File Provider 載入，管理頁不能把 Traefik dashboard API 當一般路由寫入 API。
 - 設定代理使用專用服務身份、可輪替憑證與最小權限，支援有界限的長連線／輪詢與重連補同步；不給前端 Docker socket 或主機 shell。
 - 2026-10-07 使用者核定並本地實作（尚未部署）：`*.apps.hsulab.net` 以 DNS-only A 記錄指向校園公網 IP，不經 Tunnel；Traefik 以 Cloudflare DNS-01 取得 Let's Encrypt 萬用憑證。目的地僅限管理員核准的私有網段內 IP（不接受主機名稱；本機、叢集、metadata 與營運者封鎖位址一律拒絕）。每條路由有啟用開關、入口顯示開關、存取模式（公開／任何帳號 SSO／指定角色 SSO）與來源 IP 白名單。發布為 Ed25519 簽章版本，由 gateway agent 拉取、重新驗證、拒絕舊版或竄改版本並原子替換；Portal 故障時沿用本機最後驗證版本。原「路由草稿」介面已由「應用路由」取代，舊草稿 API 與資料表暫留待移除。
+
+- 2026-11-09 使用者修正：已登錄的「可轉送網段」不限內部，接受公網／私網 IPv4／IPv6 CIDR，取代上述僅限私有網段的限制。預設核准清單模式仍只准許清單內目的 IP；CIDR 必須是合法網段位址，不接受帶主機位元。任何網段核准都不能繞過 metadata、loopback、控制端點、自身與營運者封鎖；新增網段不會自動建立或發布路由。此變更不啟用 runtime any-mode、憑證或對外 DNS。
 
 ## 9. 外部 API 同步與即時狀態
 

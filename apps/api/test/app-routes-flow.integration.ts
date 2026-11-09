@@ -11,7 +11,13 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_role_flow_test";
+const databaseName = process.env.APP_ROUTES_TEST_DATABASE ?? "portal_role_flow_test";
+assert.match(
+  databaseName,
+  /^portal_[a-z0-9_]+_test$/,
+  "Only an isolated Portal test database is allowed",
+);
+databaseUrl.pathname = `/${databaseName}`;
 const keys = generateKeyPairSync("ed25519");
 const publicKey = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64");
 const agentToken = "agent-".padEnd(40, "x");
@@ -84,15 +90,24 @@ try {
   assert.equal((await call("/admin/app-routes", undefined, memberCookie)).status, 403);
   assert.equal((await call("/admin/app-routes", undefined, "")).status, 401);
 
-  // Networks: private space only, normalized, unique.
+  // Public/private networks: canonical, unique, with hard-denied host ranges rejected.
   assert.equal(
-    await error(await call("/admin/app-routes/networks", { cidr: "0.0.0.0/0", label: "x" })),
-    "network_not_private",
+    await error(await call("/admin/app-routes/networks", { cidr: "127.0.0.0/8", label: "x" })),
+    "network_blocked",
   );
   assert.equal(
-    await error(await call("/admin/app-routes/networks", { cidr: "140.116.0.0/16", label: "x" })),
-    "network_not_private",
+    await error(await call("/admin/app-routes/networks", { cidr: "fd20:ce::254/128", label: "x" })),
+    "network_blocked",
   );
+  for (const cidr of ["140.116.0.0/16", "2001:4860::/32"]) {
+    const response = await call("/admin/app-routes/networks", { cidr, label: "Public approval" });
+    assert.equal(response.status, 200);
+    const registered = (await response.json()) as { id: string };
+    assert.equal(
+      (await call(`/admin/app-routes/networks/${registered.id}/delete`, {})).status,
+      200,
+    );
+  }
   assert.equal(
     await error(await call("/admin/app-routes/networks", { cidr: "10.70.1.0/16", label: "x" })),
     "invalid_cidr",
@@ -316,7 +331,7 @@ try {
   );
 
   process.stdout.write(
-    "App routes: admin-only, private networks, blocked targets, unique hosts, guarded app editor, revisions, signed publish, agent token, SSO modes, delete.\n",
+    "App routes: admin-only, public/private networks, blocked targets, unique hosts, guarded app editor, revisions, signed publish, agent token, SSO modes, delete.\n",
   );
 } finally {
   for (const id of created) {

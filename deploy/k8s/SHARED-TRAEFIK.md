@@ -111,6 +111,11 @@ later agent-only image updates must not roll shared Traefik.
 Saving is not publishing. Admins explicitly publish a signed config, then the
 agent automatically validates/writes it and Traefik watches the shared directory.
 The published `allowAnyUpstream` flag is signed and defaults false for old payloads;
+registered approved CIDRs may be public or private IPv4/IPv6 in either mode.
+With the flag false, targets must still match that explicit approval list. CIDRs
+must be canonical network addresses; wholly hard-denied ranges are rejected.
+Broad approvals never override individual hard-denied, control or self targets,
+and registering a CIDR never creates or publishes a route automatically.
 Portal enables the approved mode with `GATEWAY_ALLOW_ANY_UPSTREAM=true`. The overview
 fields `allowAnyUpstream` and `upstreamPolicyChanged` support policy-only publishing.
 

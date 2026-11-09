@@ -113,10 +113,10 @@ export function OverviewView({
               variant="ghost"
               className="rounded-full"
               onClick={openNetworks}
-              aria-label="可轉送的內部網段"
+              aria-label="可轉送網段"
             >
               <Network />
-              <span className="hidden sm:inline">內部網段</span>
+              <span className="hidden sm:inline">可轉送網段</span>
             </Button>
             <Button
               className="rounded-full"
@@ -142,7 +142,7 @@ export function OverviewView({
               ? "伺服器尚未設定應用路由網域"
               : canCreate
                 ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter`
-                : "先設定可轉送的內部網段"}
+                : "先設定可轉送網段"}
           </p>
           <Button
             className="rounded-full"

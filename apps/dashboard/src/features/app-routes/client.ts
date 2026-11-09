@@ -158,13 +158,14 @@ export const routeErrors: Record<string, string> = {
   not_ip: "目的地請填 IP 位址（不接受主機名稱，避免 DNS 被改指向其他地方）。",
   blocked_target:
     "這個 IP 屬於禁止轉送的範圍（本機、metadata、政策限制的叢集位址、控制節點、入口 VIP、本代理或管理員封鎖的位址）。",
-  network_not_approved: "這個 IP 不在可轉送的內部網段內，請先新增網段或確認位址。",
+  network_not_approved: "這個 IP 不在可轉送網段內，請先新增網段或確認位址。",
   invalid_source_allowlist: "來源 IP 白名單有無法辨識的項目；每行一個 IP 或 CIDR。",
   roles_required: "「需登入＋角色」至少要選一個角色。",
   unknown_role: "選了不存在的角色，請重新整理後再試。",
   hostname_exists: "這個網址已被其他路由使用。",
   route_revision_conflict: "這條路由剛被其他人修改，請重新整理後再編輯。",
-  network_not_private: "只能使用私有網段（10/8、172.16/12、192.168/16、100.64/10 或 fc00::/7）。",
+  network_blocked:
+    "這個網段完全落在禁止轉送的範圍，請確認 CIDR；本機、metadata、控制端點與入口 VIP 仍禁止。",
   invalid_cidr: "網段格式不正確，例如 10.70.0.0/16（網段位址不能帶主機位元）。",
   network_exists: "這個網段已經在清單中。",
   network_in_use: "仍有路由指向這個網段，請先修改或刪除那些路由。",

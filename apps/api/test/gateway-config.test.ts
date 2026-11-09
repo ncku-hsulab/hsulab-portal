@@ -43,12 +43,38 @@ test("targets: only IPs inside approved networks, never blocked ranges", () => {
   );
 });
 
-test("approved networks must be private address space (no open proxy)", () => {
-  assert.equal(networkProblem(parseCidr("10.70.0.0/16")!), null);
-  assert.equal(networkProblem(parseCidr("192.168.1.0/24")!), null);
-  assert.equal(networkProblem(parseCidr("0.0.0.0/0")!), "not_private");
-  assert.equal(networkProblem(parseCidr("140.116.0.0/16")!), "not_private");
-  assert.equal(networkProblem(parseCidr("8.0.0.0/7")!), "not_private");
+test("approved networks accept public/private IPv4/IPv6 while wholly forbidden ranges remain blocked", () => {
+  for (const cidr of [
+    "10.70.0.0/16",
+    "192.168.1.0/24",
+    "140.116.0.0/16",
+    "8.0.0.0/7",
+    "2001:4860::/32",
+    "fd12:3456::/32",
+    "0.0.0.0/0",
+    "::/0",
+  ])
+    assert.equal(networkProblem(parseCidr(cidr)!), null, cidr);
+  for (const cidr of [
+    "127.0.0.0/8",
+    "169.254.169.254/32",
+    "224.0.0.0/4",
+    "::1/128",
+    "fd20:ce::254/128",
+    "fd00:ec2::254/128",
+    "10.43.0.1/32",
+    "10.70.50.1/32",
+    "10.70.50.100/32",
+  ])
+    assert.equal(networkProblem(parseCidr(cidr)!), "blocked", cidr);
+  for (const cidr of [
+    "140.116.1.0/16",
+    "2001:4860::1/32",
+    "8.8.8.8/33",
+    "2001:4860::/129",
+    "example.test/24",
+  ])
+    assert.equal(parseCidr(cidr), null, cidr);
 });
 
 const config: GatewayConfig = {
@@ -88,6 +114,45 @@ const config: GatewayConfig = {
     },
   ],
 };
+
+test("registered public networks work with any-mode disabled without bypassing hard or operator blocks", () => {
+  for (const [cidr, host] of [
+    ["140.116.0.0/16", "140.116.1.2"],
+    ["2001:4860::/32", "2001:4860::8888"],
+  ]) {
+    const candidate = {
+      ...config,
+      networks: [cidr!],
+      routes: [{ ...config.routes[0]!, upstream: { ...config.routes[0]!.upstream, host: host! } }],
+    };
+    assert.deepEqual(configProblems(candidate), []);
+    assert.ok(
+      configProblems(candidate, [parseCidr(`${host}/${host!.includes(":") ? 128 : 32}`)!]).some(
+        (problem) => problem.includes("blocked_target"),
+      ),
+    );
+    assert.ok(
+      configProblems({ ...candidate, networks: [] }).some((problem) =>
+        problem.includes("network_not_approved"),
+      ),
+    );
+  }
+  const wide = [parseCidr("0.0.0.0/0")!, parseCidr("::/0")!];
+  for (const host of [
+    "127.0.0.1",
+    "169.254.169.254",
+    "fd20:ce::254",
+    "10.43.0.1",
+    "10.70.50.1",
+    "10.70.50.100",
+  ])
+    assert.equal(targetProblem(host, wide), "blocked_target", host);
+  assert.ok(
+    configProblems({ ...config, networks: ["140.116.1.0/16"] }).some((problem) =>
+      problem.startsWith("networks:"),
+    ),
+  );
+});
 
 test("Traefik rendering accepts independent private-Service auth and maintenance endpoints", () => {
   const authUrl = "http://portal-gateway-agent.kube-system.svc.cluster.local:8082";

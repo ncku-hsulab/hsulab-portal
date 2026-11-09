@@ -101,6 +101,35 @@ test("even a correctly signed configuration cannot target blocked addresses", ()
   assert.ok("refused" in outside && outside.refused.includes("network_not_approved"));
 });
 
+test("agent accepts canonical signed public approval CIDRs in restricted mode and still rejects controls/self", () => {
+  const candidate = (network: string, host: string) => {
+    const data = JSON.parse(signed(8).body);
+    data.networks = [network];
+    data.routes[0].upstream.host = host;
+    const body = canonicalJson(data);
+    return { version: 8, body, signature: signConfig(body, priv) };
+  };
+  for (const [cidr, host] of [
+    ["140.116.0.0/16", "140.116.1.2"],
+    ["2001:4860::/32", "2001:4860::8888"],
+  ] as const) {
+    assert.ok("config" in acceptConfig(candidate(cidr, host), null, pub, undefined));
+    assert.ok(
+      "refused" in
+        acceptConfig(candidate(cidr, host), null, pub, `${host}/${host.includes(":") ? 128 : 32}`),
+    );
+  }
+  for (const [cidr, host] of [
+    ["0.0.0.0/0", "10.43.0.1"],
+    ["0.0.0.0/0", "10.70.50.1"],
+    ["0.0.0.0/0", "10.70.50.100"],
+    ["::/0", "fd20:ce::254"],
+    ["140.116.1.0/16", "140.116.1.2"],
+    ["2001:4860::1/32", "2001:4860::8888"],
+  ] as const)
+    assert.ok("refused" in acceptConfig(candidate(cidr, host), null, pub, undefined), host);
+});
+
 test("access freshness uses the signed timestamp across reloads, rejecting malformed, future and older states", () => {
   const now = Date.now();
   const envelope = (generation: number, issuedAt: number) => {

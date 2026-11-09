@@ -124,7 +124,7 @@ export function TargetFields({ draft, set, networks, allowAnyUpstream }: Props) 
           info={
             allowAnyUpstream
               ? "可直接指定 IPv4 或 IPv6，包含一般 Pod／Service IP，不需預先登錄網段；本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與管理員封鎖位址仍禁止。"
-              : `只接受 IP，避免 DNS 被改指向別處。須在可轉送的內部網段內：${
+              : `只接受 IP，避免 DNS 被改指向別處。須在可轉送網段內：${
                   networks.map((network) => network.cidr).join("、") || "尚未設定"
                 }。`
           }
@@ -143,7 +143,7 @@ export function TargetFields({ draft, set, networks, allowAnyUpstream }: Props) 
           />
           {!allowAnyUpstream && !inNetworks(upstream.host, networks) && (
             <p className="text-[12px] text-destructive">
-              不在可轉送的內部網段（
+              不在可轉送網段（
               {networks.map((network) => network.cidr).join("、") || "尚未設定"}）
             </p>
           )}
