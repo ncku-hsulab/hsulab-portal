@@ -722,11 +722,11 @@ test("missing-name recovery rejects foreign, wrong UID, wrong suffix, ambiguous 
   }
 });
 
-test("null-UID recovery never adopts legacy or foreign accounts even after a remote rename", async (t) => {
+test("null-UID recovery never adopts other-origin or foreign accounts even after a remote rename", async (t) => {
   for (const fault of [
-    "legacy",
+    "other-origin",
     "foreign",
-    "missing-old-name-legacy",
+    "missing-old-name-other-origin",
     "missing-old-name-foreign",
   ] as const) {
     const f = await fixture(t);
@@ -734,9 +734,9 @@ test("null-UID recovery never adopts legacy or foreign accounts even after a rem
     await f.reconcile();
     const original = { ...f.state.account! };
     const remote = f.users.get(original.username)!;
-    if (fault.endsWith("legacy"))
+    if (fault.endsWith("other-origin"))
       remote.description = nasMarker(
-        { ...f.config, PUBLIC_ORIGIN: "https://protal.hsulab.net" },
+        { ...f.config, PUBLIC_ORIGIN: "https://staging.hsulab.net" },
         f.user.id,
       );
     if (fault.endsWith("foreign")) remote.description = nasMarker(f.config, randomUUID());

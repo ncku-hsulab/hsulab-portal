@@ -92,7 +92,7 @@ test("NAS rename preserves an existing eight-hex suffix across username and orig
   assert.equal(nasUsername(config, id, "new", "invalid_suffix"), nasUsername(config, id, "new"));
 });
 
-test("legacy production ownership needs the exact full marker and a recorded matching UID", () => {
+test("production ownership needs the exact full marker and a recorded matching UID", () => {
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost/unused",
     PUBLIC_ORIGIN: "https://portal.hsulab.net",
@@ -114,13 +114,11 @@ test("legacy production ownership needs the exact full marker and a recorded mat
   const remote = {
     name: account.username,
     uid: 1033,
-    description: `HsuLab Portal protal.hsulab.net:${userId}`,
+    description: `HsuLab Portal portal.hsulab.net:${userId}`,
   };
   assert.doesNotThrow(() => assertOwnership(config, account, remote));
-  assert.throws(() => assertOwnership(config, { ...account, nasUid: null }, remote));
   assert.throws(() => assertOwnership(config, account, { ...remote, uid: 1034 }));
   for (const origin of [
-    "http://portal.hsulab.net",
     "https://portal.hsulab.net:8443",
     "https://staging.hsulab.net",
     "http://localhost:5174",
@@ -128,7 +126,7 @@ test("legacy production ownership needs the exact full marker and a recorded mat
     assert.throws(() => assertOwnership({ ...config, PUBLIC_ORIGIN: origin }, account, remote));
   }
   for (const description of [
-    `HsuLab Portal protal.hsulab.net:${randomUUID()}`,
+    `HsuLab Portal portal.hsulab.net:${randomUUID()}`,
     remote.description + " extra",
     remote.description.slice(1),
     `HsuLab Portal foreign.test:${userId}`,

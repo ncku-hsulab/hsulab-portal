@@ -50,10 +50,12 @@ test("the nested gateway login URL is decoded once and continues on the current 
   const next = login.searchParams.get("returnTo");
   expect(safeReturnTo(next, issuer, undefined, portal)).toBe(gateway);
   expect(safeReturnTo(encodeURIComponent(gateway), issuer, undefined, portal)).toBeNull();
-  expect(safeReturnTo(gateway.replace("portal.", "protal."), issuer, undefined, portal)).toBeNull();
-  const legacyOrigin = "https://protal.hsulab.test";
-  const legacyHost = gateway.replace(portal, legacyOrigin);
-  expect(safeReturnTo(legacyHost, issuer, undefined, legacyOrigin)).toBe(legacyHost);
+  expect(
+    safeReturnTo(gateway.replace("portal.", "accounts."), issuer, undefined, portal),
+  ).toBeNull();
+  const otherOrigin = "https://accounts.hsulab.test";
+  const otherHost = gateway.replace(portal, otherOrigin);
+  expect(safeReturnTo(otherHost, issuer, undefined, otherOrigin)).toBe(otherHost);
 });
 
 test("gateway continuations require exactly route UUID, returnTo and state on the trusted endpoint", () => {

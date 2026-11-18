@@ -41,12 +41,7 @@ export function assertOwnership(
   if (
     !account.username.startsWith("hsu_") ||
     remote.name !== account.username ||
-    ![
-      nasMarker(config, account.userId),
-      ...(config.PUBLIC_ORIGIN === "https://portal.hsulab.net" && account.nasUid !== null
-        ? [nasMarker({ ...config, PUBLIC_ORIGIN: "https://protal.hsulab.net" }, account.userId)]
-        : []),
-    ].includes(remote.description) ||
+    remote.description !== nasMarker(config, account.userId) ||
     (account.nasUid !== null && account.nasUid !== remote.uid)
   )
     throw new NasError("nas_account_not_owned");
