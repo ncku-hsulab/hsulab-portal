@@ -2,24 +2,29 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "./worker.ts";
 
-test("authenticated mail is bounded, allowlisted and never reports failed sends as accepted", async () => {
+test("authenticated mail is bounded, allowlisted and sent through Resend", async (t) => {
   const sent = [];
+  const idempotencyKeys = [];
+  const replyToSend = t.mock.fn(() => Response.json({ id: "test-message" }));
   const env = {
     PORTAL_TOKEN: "a".repeat(64),
     WEBSITE_TOKEN: "b".repeat(64),
+    RESEND_API_KEY: "re_fake_for_tests",
     ALLOWED_RECIPIENTS: ["yiyuhsu@gs.ncku.edu.tw", "nm6154041@gs.ncku.edu.tw"],
-    EMAIL: {
-      async send(message) {
-        sent.push(message);
-        return { messageId: "test-message" };
-      },
-    },
     SEND_LIMIT: {
       async limit() {
         return { success: true };
       },
     },
   };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    assert.equal(options.headers.get("Authorization"), `Bearer ${env.RESEND_API_KEY}`);
+    assert.equal(options.redirect, "error");
+    sent.push(JSON.parse(options.body));
+    idempotencyKeys.push(options.headers.get("Idempotency-Key"));
+    return replyToSend();
+  });
   const payload = {
     to: env.ALLOWED_RECIPIENTS[0],
     subject: "登入驗證碼",
@@ -44,8 +49,13 @@ test("authenticated mail is bounded, allowlisted and never reports failed sends 
   assert.equal((await send({ ...payload, text: "x".repeat(65_536) })).status, 413);
   assert.equal((await send({ ...payload, text: "x".repeat(8_001) })).status, 400);
   assert.equal(sent.length, 0);
-  for (const token of [env.PORTAL_TOKEN, env.WEBSITE_TOKEN])
-    assert.equal((await send(payload, token)).status, 202);
+  for (const token of [env.PORTAL_TOKEN, env.WEBSITE_TOKEN]) {
+    const accepted = await send(payload, token);
+    assert.equal(accepted.status, 202);
+    assert.deepEqual(await accepted.json(), { accepted: true, messageId: "test-message" });
+  }
+  assert.match(idempotencyKeys[0], /^portal\/[a-f0-9-]{36}$/);
+  assert.match(idempotencyKeys[1], /^website\/[a-f0-9-]{36}$/);
   assert.equal(sent[0].from, "noreply@hsulab.net");
   assert.equal(sent[0].html, "<p>您的驗證碼<br>&lt;script&gt;</p>");
   assert.equal(sent[0].text, payload.text);
@@ -55,14 +65,25 @@ test("authenticated mail is bounded, allowlisted and never reports failed sends 
   assert.equal(limited.headers.get("Retry-After"), "60");
   assert.equal(sent.length, 2);
   env.SEND_LIMIT.limit = async () => ({ success: true });
-  env.EMAIL.send = async () => {
-    throw Object.assign(new Error("not verified"), { code: "E_RECIPIENT_NOT_ALLOWED" });
-  };
+  replyToSend.mock.mockImplementation(() => Response.json({ statusCode: 422 }, { status: 422 }));
   assert.equal((await send()).status, 422);
-  env.EMAIL.send = async () => {
-    throw new Error("provider unavailable");
-  };
+  assert.equal(sent.length, 3);
+  replyToSend.mock.mockImplementation(() =>
+    Response.json({ statusCode: 429 }, { status: 429, headers: { "Retry-After": "120" } }),
+  );
+  const providerLimited = await send();
+  assert.equal(providerLimited.status, 429);
+  assert.equal(providerLimited.headers.get("Retry-After"), "120");
+  assert.equal(sent.length, 4);
+  replyToSend.mock.mockImplementation(() => Response.json({ statusCode: 503 }, { status: 503 }));
   assert.equal((await send()).status, 502);
+  assert.equal(sent.length, 6);
+  assert.equal(idempotencyKeys[4], idempotencyKeys[5]);
+  assert.notEqual(idempotencyKeys[0], idempotencyKeys[4]);
+  replyToSend.mock.mockImplementation(() => Response.json({}));
+  assert.equal((await send()).status, 502);
+  env.RESEND_API_KEY = "";
+  assert.equal((await send()).status, 503);
   env.PORTAL_TOKEN = "";
   assert.equal((await send()).status, 503);
 });

@@ -7,17 +7,6 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "send_email": [
-    {
-      "name": "EMAIL",
-      "allowed_sender_addresses": ["noreply@hsulab.net"],
-      "allowed_destination_addresses": [
-        "yiyuhsu@gs.ncku.edu.tw",
-        "nm6154041@gs.ncku.edu.tw",
-        "kevink0725n@gmail.com",
-      ],
-    },
-  ],
   "vars": {
     "ALLOWED_RECIPIENTS": [
       "yiyuhsu@gs.ncku.edu.tw",
@@ -26,7 +15,7 @@
     ],
   },
   "secrets": {
-    "required": ["PORTAL_TOKEN", "WEBSITE_TOKEN"],
+    "required": ["PORTAL_TOKEN", "WEBSITE_TOKEN", "RESEND_API_KEY"],
   },
   "ratelimits": [
     {

@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { Resend } from "resend";
 
 const MAX_BYTES = 65_536;
 const reply = (body: object, status = 200, retryAfter?: string) =>
@@ -93,23 +94,31 @@ export default {
     // ponytail: the native limit is per Cloudflare location; exact daily quotas belong in each NAS outbox DB.
     if (!(await env.SEND_LIMIT.limit({ key: client })).success)
       return reply({ error: "rate_limited" }, 429, "60");
+    if (!env.RESEND_API_KEY) return reply({ error: "mail_not_configured" }, 503);
+
     const html = `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>")}</p>`;
-    try {
-      const result = await env.EMAIL.send({ from: "noreply@hsulab.net", to, subject, text, html });
-      console.log(JSON.stringify({ event: "mail.accepted", client, messageId: result.messageId }));
-      return reply({ accepted: true, messageId: result.messageId }, 202);
-    } catch (error) {
-      const code =
-        error && typeof error === "object" && "code" in error && typeof error.code === "string"
-          ? error.code
-          : "E_DELIVERY_FAILED";
-      // No addresses, subjects, bodies or verification codes in Worker logs.
-      console.error(JSON.stringify({ event: "mail.failed", client, code }));
-      if (["E_RECIPIENT_NOT_ALLOWED", "E_RECIPIENT_SUPPRESSED"].includes(code))
-        return reply({ error: "recipient_unavailable" }, 422);
-      if (["E_RATE_LIMIT_EXCEEDED", "E_DAILY_LIMIT_EXCEEDED"].includes(code))
-        return reply({ error: "provider_rate_limited" }, 429, "60");
-      return reply({ error: "delivery_failed" }, 502);
+    const resend = new Resend(env.RESEND_API_KEY, { baseUrl: "https://api.resend.com" });
+    const email = { from: "noreply@hsulab.net", to, subject, text, html };
+    const options = {
+      idempotencyKey: `${client}/${crypto.randomUUID()}`,
+      signal: AbortSignal.timeout(8_000),
+      redirect: "error" as const,
+    };
+    let { data, error, headers } = await resend.emails.send(email, options);
+    if (error && (error.statusCode === null || error.statusCode >= 500)) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (!options.signal.aborted)
+        ({ data, error, headers } = await resend.emails.send(email, options));
     }
+    if (!error && typeof data?.id === "string" && /^[\w-]{1,128}$/.test(data.id)) {
+      console.log(JSON.stringify({ event: "mail.accepted", client, messageId: data.id }));
+      return reply({ accepted: true, messageId: data.id }, 202);
+    }
+    // Provider error details may contain recipient data.
+    console.error(JSON.stringify({ event: "mail.failed", client, status: error?.statusCode }));
+    if (error?.statusCode === 422) return reply({ error: "recipient_unavailable" }, 422);
+    if (error?.statusCode === 429)
+      return reply({ error: "provider_rate_limited" }, 429, headers?.["retry-after"] ?? "60");
+    return reply({ error: "delivery_failed" }, 502);
   },
 } satisfies ExportedHandler<Env>;

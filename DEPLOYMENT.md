@@ -37,13 +37,13 @@ Use separate applications and secrets for local development. Provider configurat
 
 ## Outgoing mail
 
-`hsulab-mail` exposes `https://hsulab-mail.hsulab000.workers.dev/send`. The sender is `noreply@hsulab.net`. Cloudflare Free delivery is limited to individually verified destinations on the Worker allowlist; Portal account email verification is a separate requirement. [Cloudflare pricing](https://developers.cloudflare.com/email-service/platform/pricing/).
+`hsulab-mail` exposes `https://hsulab-mail.hsulab000.workers.dev/send` and sends through Resend as `noreply@hsulab.net`. Verify `hsulab.net` for sending in Resend with its DKIM and return-path records. Cloudflare Email Routing handles incoming mail at the root domain, so its MX records stay in place.
 
-Portal uses `MAIL_WORKER_URL` and its independent `MAIL_WORKER_TOKEN`, with `SMTP_URL` removed in production. Website notification delivery has its own service token; its durable notification worker remains incomplete.
+Portal and the Website booking notification worker use the same `MAIL_WORKER_URL` with independent `MAIL_WORKER_TOKEN` values. SMTP is used for local development.
 
-Worker secrets `PORTAL_TOKEN` and `WEBSITE_TOKEN` authorize only their respective application. The Workers deployment token is not accepted as a send token. Local development retains Mailpit and simulated Worker credentials.
+Worker secrets `PORTAL_TOKEN` and `WEBSITE_TOKEN` authorize their respective applications. `RESEND_API_KEY` has sending access limited to `hsulab.net`. Local development retains Mailpit and simulated Worker credentials.
 
-The handler validates authorization, bounded JSON, known templates, verified recipients and private caller identity before delivery. Secret-free health endpoints do not establish inbox receipt. Verify a real received message's SPF, DKIM, DMARC and From alignment before accepting deliverability.
+The handler validates authorization, bounded JSON and the application's recipient allowlist before delivery. Portal account email verification still applies. Verify the Resend delivery event and a real received message's SPF, DKIM, DMARC and From alignment before accepting deliverability.
 
 No inbound SMTP port or public NAS origin is required. Applications communicate through outbound HTTPS.
 
