@@ -1,7 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Resend } from "resend";
+import { email } from "zod/mini";
 
 const MAX_BYTES = 65_536;
+const recipientAddress = email();
 const reply = (body: object, status = 200, retryAfter?: string) =>
   Response.json(body, {
     status,
@@ -77,6 +79,8 @@ export default {
     if (
       Object.keys(message).some((key) => !["to", "subject", "text"].includes(key)) ||
       typeof to !== "string" ||
+      to.length > 254 ||
+      !recipientAddress.safeParse(to).success ||
       typeof subject !== "string" ||
       typeof text !== "string" ||
       !subject.length ||
@@ -88,8 +92,6 @@ export default {
       text.includes("\x00")
     )
       return reply({ error: "invalid_message" }, 400);
-    if (!env.ALLOWED_RECIPIENTS.some((address) => address === to))
-      return reply({ error: "recipient_not_allowed" }, 403);
     const client = portal ? "portal" : "website";
     // ponytail: the native limit is per Cloudflare location; exact daily quotas belong in each NAS outbox DB.
     if (!(await env.SEND_LIMIT.limit({ key: client })).success)

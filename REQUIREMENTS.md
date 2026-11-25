@@ -2,6 +2,8 @@
 
 ## 2026-09-30 已確認的部署方向
 
+2026-11-26：Portal 與網站透過共用寄信 Worker 使用 Resend，寄件人為 `noreply@hsulab.net`。已授權的應用可寄信到有效的收件地址，Portal 繼續要求帳號本人以一次性驗證碼驗證信箱。Cloudflare Email Routing 負責收信。
+
 2026-10-02：使用者指定徐禕佑與張宏宇為正式管理員，不使用 local-admin；已選 Cloudflare Free Worker 寄信，寄件地址 `noreply@hsulab.net`，接受每位收件人逐一完成 Cloudflare destination 驗證。任意未驗證收件人不能寄送；不購買 Workers Paid。NAS 只需向 Worker 建立 HTTPS 出站連線，不依賴成大 IP 的入站 SMTP 或 PTR。兩位地址已在 Cloudflare 完成 destination 驗證；完整 outbox／worker、DNS 驗證與實際投遞仍須驗收，詳見 `RELEASE-READINESS.md`。
 
 2026-10-08 approved deployment: GitHub hosted Actions builds and publishes cached immutable GHCR images and release metadata. Existing Flux controllers in K3s pull the promoted release metadata. The local release receiver serializes image preparation, stopped-writer backup Jobs, Prisma migration and readiness. Scheduled Kubernetes CronJobs produce hourly database and daily complete encrypted recovery copies on NAS. Production compute, PostgreSQL 17 and private RustFS remain on PVE `10.70.1.10`, VM 111 (`10.70.50.1`); NAS `10.70.0.46` stores backups. Actions has no NAS or cluster SSH credential. The existing `hsulab-nas-tunnel` name is retained with two K3s connectors and Traefik sidecars. Other infrastructure routes and existing NAS data/accounts/folder permissions are outside this change. See the Kubernetes runbook for runtime acceptance and recovery.

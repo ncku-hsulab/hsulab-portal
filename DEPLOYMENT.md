@@ -43,7 +43,7 @@ Portal and the Website booking notification worker use the same `MAIL_WORKER_URL
 
 Worker secrets `PORTAL_TOKEN` and `WEBSITE_TOKEN` authorize their respective applications. `RESEND_API_KEY` has sending access limited to `hsulab.net`. Local development retains Mailpit and simulated Worker credentials.
 
-The handler validates authorization, bounded JSON and the application's recipient allowlist before delivery. Portal account email verification still applies. Verify the Resend delivery event and a real received message's SPF, DKIM, DMARC and From alignment before accepting deliverability.
+The handler validates authorization, bounded JSON and a single recipient address before delivery. Portal controls who may create accounts and keeps email verification and send quotas. Verify the Resend delivery event and a real received message's SPF, DKIM, DMARC and From alignment before accepting deliverability.
 
 No inbound SMTP port or public NAS origin is required. Applications communicate through outbound HTTPS.
 

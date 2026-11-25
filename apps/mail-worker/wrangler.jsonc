@@ -7,13 +7,6 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "vars": {
-    "ALLOWED_RECIPIENTS": [
-      "yiyuhsu@gs.ncku.edu.tw",
-      "nm6154041@gs.ncku.edu.tw",
-      "kevink0725n@gmail.com",
-    ],
-  },
   "secrets": {
     "required": ["PORTAL_TOKEN", "WEBSITE_TOKEN", "RESEND_API_KEY"],
   },

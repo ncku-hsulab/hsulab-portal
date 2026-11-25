@@ -104,9 +104,7 @@ export function UserView({
       await sendUserInvitation(user.id);
       toast.success("寄信服務已接受啟用通知，請收件人檢查信箱");
     } catch (failure) {
-      toast.error(
-        errorMessage(failure, "啟用通知未能寄出；請確認 Cloudflare 收件地址驗證及寄信設定。"),
-      );
+      toast.error(errorMessage(failure, "啟用通知未能寄出。請確認 Email 地址，稍後再重寄。"));
     } finally {
       setSending(false);
     }
@@ -465,8 +463,7 @@ export function NewUserView({
         }),
       );
       if (user.invitation === "accepted") toast.success("已建立；寄信服務已接受啟用通知");
-      else
-        toast.warning("帳號已建立，但啟用通知未寄出。請檢查 Cloudflare 收件地址驗證，稍後重寄。");
+      else toast.warning("帳號已建立，但啟用通知未寄出。請確認 Email 地址，再按「重寄啟用通知」。");
       onCreated(user);
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled))
@@ -482,7 +479,7 @@ export function NewUserView({
         back="帳號與角色"
         onBack={back}
         title="新增帳號"
-        info="新帳號先是待啟用，建立後寄送首次登入通知；此人須驗證 Email。Cloudflare Free 僅能寄給已完成收件地址驗證的人。"
+        info="建立後會寄出啟用通知。收件人可用 Email 驗證碼完成首次登入並啟用帳號。"
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <Field id="new-user-name" label="顯示名稱">

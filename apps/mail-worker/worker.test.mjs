@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "./worker.ts";
 
-test("authenticated mail is bounded, allowlisted and sent through Resend", async (t) => {
+test("both authenticated applications can send to new email addresses through Resend", async (t) => {
   const sent = [];
   const idempotencyKeys = [];
   const replyToSend = t.mock.fn(() => Response.json({ id: "test-message" }));
@@ -10,7 +10,6 @@ test("authenticated mail is bounded, allowlisted and sent through Resend", async
     PORTAL_TOKEN: "a".repeat(64),
     WEBSITE_TOKEN: "b".repeat(64),
     RESEND_API_KEY: "re_fake_for_tests",
-    ALLOWED_RECIPIENTS: ["yiyuhsu@gs.ncku.edu.tw", "nm6154041@gs.ncku.edu.tw"],
     SEND_LIMIT: {
       async limit() {
         return { success: true };
@@ -26,7 +25,7 @@ test("authenticated mail is bounded, allowlisted and sent through Resend", async
     return replyToSend();
   });
   const payload = {
-    to: env.ALLOWED_RECIPIENTS[0],
+    to: "new.member+activation@example.test",
     subject: "登入驗證碼",
     text: "您的驗證碼\n<script>",
   };
@@ -40,7 +39,16 @@ test("authenticated mail is bounded, allowlisted and sent through Resend", async
       env,
     );
   assert.equal((await send(payload, "c".repeat(64))).status, 401);
-  assert.equal((await send({ ...payload, to: "outside@example.test" })).status, 403);
+  for (const to of [
+    "not-an-email",
+    "Member <member@example.test>",
+    "member@example.test,other@example.test",
+    "member@example.test\r\nBcc: other@example.test",
+    `${"x".repeat(254)}@example.test`,
+    [payload.to],
+  ]) {
+    assert.equal((await send({ ...payload, to })).status, 400);
+  }
   assert.equal((await send({ ...payload, from: "spoof@example.test" })).status, 400);
   assert.equal(
     (await send({ ...payload, subject: "Header\r\nBcc: injected@example.test" })).status,
@@ -57,6 +65,7 @@ test("authenticated mail is bounded, allowlisted and sent through Resend", async
   assert.match(idempotencyKeys[0], /^portal\/[a-f0-9-]{36}$/);
   assert.match(idempotencyKeys[1], /^website\/[a-f0-9-]{36}$/);
   assert.equal(sent[0].from, "noreply@hsulab.net");
+  assert.equal(sent[0].to, payload.to);
   assert.equal(sent[0].html, "<p>您的驗證碼<br>&lt;script&gt;</p>");
   assert.equal(sent[0].text, payload.text);
   env.SEND_LIMIT.limit = async () => ({ success: false });
