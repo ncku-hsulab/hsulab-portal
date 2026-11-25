@@ -10,12 +10,17 @@ const token = (await readFile(join(serviceAccount, "token"), "utf8")).trim();
 const ca = await readFile(join(serviceAccount, "ca.crt"));
 const origin = `https://${process.env.KUBERNETES_SERVICE_HOST}:${process.env.KUBERNETES_SERVICE_PORT_HTTPS}`;
 const namespace = "hsulab-production";
-const get = (path) =>
+const get = (path, allowMissing = false) =>
   new Promise((resolve, reject) => {
     const req = request(
       origin + path,
       { ca, headers: { authorization: `Bearer ${token}` }, timeout: 30000 },
       (response) => {
+        if (allowMissing && response.statusCode === 404) {
+          response.resume();
+          resolve(null);
+          return;
+        }
         if (response.statusCode !== 200) {
           response.resume();
           reject(new Error(`Backup API read failed: ${path} (${response.statusCode})`));
@@ -49,21 +54,6 @@ const clean = (value) => {
   delete value.metadata.annotations?.["kubectl.kubernetes.io/last-applied-configuration"];
   return value;
 };
-const secrets = [];
-for (const name of [
-  "infra",
-  "web-runtime",
-  "portal-runtime",
-  "tunnel-token",
-  "ghcr-pull-secret",
-  "backup-target",
-])
-  secrets.push(clean(await get(`/api/v1/namespaces/${namespace}/secrets/${name}`)));
-await writeFile(
-  join(directory, "runtime-secrets.json"),
-  JSON.stringify({ apiVersion: "v1", kind: "List", items: secrets }),
-  { mode: 0o600 },
-);
 const base = JSON.parse(await readFile("/backup-base/workloads.json", "utf8"));
 const items = base.items.filter((item) => ["PersistentVolume", "Namespace"].includes(item.kind));
 for (const group of [
@@ -94,6 +84,31 @@ for (const group of [
     );
   }
 }
+const usesTunnelToken = items.some(
+  (item) =>
+    item.kind === "Deployment" &&
+    item.spec.template.spec.volumes?.some((volume) => volume.secret?.secretName === "tunnel-token"),
+);
+const secrets = [];
+for (const name of [
+  "infra",
+  "web-runtime",
+  "portal-runtime",
+  "tunnel-token",
+  "ghcr-pull-secret",
+  "backup-target",
+]) {
+  const secret = await get(
+    `/api/v1/namespaces/${namespace}/secrets/${name}`,
+    name === "tunnel-token" && !usesTunnelToken,
+  );
+  if (secret) secrets.push(clean(secret));
+}
+await writeFile(
+  join(directory, "runtime-secrets.json"),
+  JSON.stringify({ apiVersion: "v1", kind: "List", items: secrets }),
+  { mode: 0o600 },
+);
 await writeFile(
   join(directory, "workloads.json"),
   JSON.stringify({ apiVersion: "v1", kind: "List", items }),
