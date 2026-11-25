@@ -5,6 +5,18 @@ project=${1:-}; mode=${2:-}
 [[ $project == web || $project == portal ]] || exit 2
 [[ $mode == maintenance || $mode == k8s ]] || exit 2
 if [[ $project == web ]]; then host=hsulab.net; else host=portal.hsulab.net; fi
+ingress=$(kubectl -n hsulab-production get ingress hsulab-public --ignore-not-found -o json)
+if [[ -n $ingress ]]; then
+ jq -e --arg host "$host" --arg project "$project" '
+   .spec.ingressClassName == "traefik" and
+   ([.spec.rules[] | select(.host == $host) | .http.paths[]] |
+     length == 1 and .[0].path == "/" and .[0].pathType == "Prefix" and
+     .[0].backend.service.name == $project and .[0].backend.service.port.number == 8080)
+ ' <<< "$ingress" >/dev/null || { echo "Unexpected public Ingress for $host." >&2; exit 1; }
+ # On direct ingress, the receiver stops and restores Service endpoints for maintenance.
+ echo "$host route: Kubernetes Ingress ($mode)"
+ exit 0
+fi
 if [[ $mode == maintenance ]]; then service=http_status:503; else service="http://$project.hsulab-production.svc.cluster.local:8080"; fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT

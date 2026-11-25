@@ -35,6 +35,8 @@ The script rejects dirty/unpushed checkouts, reused versions and unsuccessful ex
 
 Flux does not directly reconcile serving Deployments, so it cannot undo the maintenance checkpoint before backup/migration. Application and data remain on K3s. NAS stores encrypted recovery archives using the existing fixed upload receiver; its folders, original accounts, data and ACLs are unchanged.
 
+For direct public ingress, the receiver verifies the application's Traefik Ingress and uses the Service endpoint shutdown and restart as the maintenance window. Tunnel route changes apply to installations without that Ingress.
+
 ## Backup scheduling
 
 Kubernetes CronJobs run database backups at minute 17 of each hour and complete backups at 19:10 UTC (03:10 Asia/Taipei). They use the existing dedicated export PVC, a shared filesystem lock, non-root containers and a read-only recovery service account. No application PV or host directory is mounted. Encryption and transfer credentials stay in the cluster's backup target Secret; the recovery private key remains outside Kubernetes. Transfer failure retains the encrypted file and does not advance the success marker.

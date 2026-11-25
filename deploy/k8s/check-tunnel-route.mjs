@@ -42,9 +42,14 @@ function assertUnrelated(next, current) {
 try {
   mkdirSync(join(root, "bin"));
   writeFileSync(join(root, "bin/curl"), mock, { mode: 0o700 });
-  writeFileSync(join(root, "bin/kubectl"), '#!/bin/sh\nprintf "fixture-only" | base64\n', {
-    mode: 0o700,
-  });
+  writeFileSync(
+    join(root, "bin/kubectl"),
+    '#!/bin/sh\nif [ "$3 $4 $5" = "get ingress hsulab-public" ]; then\n  cat "$FIXTURE_ROOT/ingress.json"\nelse\n  printf "fixture-only" | base64\nfi\n',
+    {
+      mode: 0o700,
+    },
+  );
+  writeFileSync(join(root, "ingress.json"), "");
   writeFileSync(join(root, "bin/sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
   const service = "http://portal.hsulab-production.svc.cluster.local:8080";
   for (const [mode, expected, calls] of [
@@ -80,8 +85,50 @@ try {
     assert.deepEqual(state.calls, calls, mode);
     if (expected === 0) assert.equal(state.config.ingress[0].service, service, mode);
   }
+  for (const [project, host] of [
+    ["portal", "portal.hsulab.net"],
+    ["web", "hsulab.net"],
+  ]) {
+    for (const [port, expected] of [
+      [8080, 0],
+      [8081, 1],
+    ]) {
+      writeFileSync(join(root, "state.json"), JSON.stringify({ mode: "denied", calls: [] }));
+      writeFileSync(
+        join(root, "ingress.json"),
+        JSON.stringify({
+          spec: {
+            ingressClassName: "traefik",
+            rules: [
+              {
+                host,
+                http: {
+                  paths: [
+                    {
+                      path: "/",
+                      pathType: "Prefix",
+                      backend: { service: { name: project, port: { number: port } } },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+      );
+      for (const mode of ["maintenance", "k8s"]) {
+        const direct = spawnSync("bash", ["deploy/k8s/tunnel-route.sh", project, mode], {
+          encoding: "utf8",
+          timeout: 10_000,
+          env: { ...process.env, FIXTURE_ROOT: root, PATH: `${root}/bin:${process.env.PATH}` },
+        });
+        assert.equal(direct.status, expected, direct.stderr);
+      }
+      assert.deepEqual(JSON.parse(readFileSync(join(root, "state.json"), "utf8")).calls, []);
+    }
+  }
   console.log(
-    "Tunnel retries recover lost responses, preserve unrelated routes and stop on permanent errors.",
+    "Direct ingress validates its Service without changing DNS or Tunnel settings. Legacy Tunnel retries preserve unrelated routes.",
   );
 } finally {
   rmSync(root, { recursive: true, force: true });
