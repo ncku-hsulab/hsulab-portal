@@ -104,7 +104,8 @@ export default {
     const options = {
       idempotencyKey: `${client}/${crypto.randomUUID()}`,
       signal: AbortSignal.timeout(8_000),
-      redirect: "error" as const,
+      // Workers only support follow and manual. Keep the API key on the original host.
+      redirect: "manual" as const,
     };
     let { data, error, headers } = await resend.emails.send(email, options);
     if (error && (error.statusCode === null || error.statusCode >= 500)) {

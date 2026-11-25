@@ -19,7 +19,7 @@ test("both authenticated applications can send to new email addresses through Re
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, "https://api.resend.com/emails");
     assert.equal(options.headers.get("Authorization"), `Bearer ${env.RESEND_API_KEY}`);
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     sent.push(JSON.parse(options.body));
     idempotencyKeys.push(options.headers.get("Idempotency-Key"));
     return replyToSend();
@@ -84,11 +84,17 @@ test("both authenticated applications can send to new email addresses through Re
   assert.equal(providerLimited.status, 429);
   assert.equal(providerLimited.headers.get("Retry-After"), "120");
   assert.equal(sent.length, 4);
+  replyToSend.mock.mockImplementation(
+    () =>
+      new Response(null, { status: 302, headers: { Location: "https://redirect.example.test" } }),
+  );
+  assert.equal((await send()).status, 502);
+  assert.equal(sent.length, 5);
   replyToSend.mock.mockImplementation(() => Response.json({ statusCode: 503 }, { status: 503 }));
   assert.equal((await send()).status, 502);
-  assert.equal(sent.length, 6);
-  assert.equal(idempotencyKeys[4], idempotencyKeys[5]);
-  assert.notEqual(idempotencyKeys[0], idempotencyKeys[4]);
+  assert.equal(sent.length, 7);
+  assert.equal(idempotencyKeys[5], idempotencyKeys[6]);
+  assert.notEqual(idempotencyKeys[0], idempotencyKeys[5]);
   replyToSend.mock.mockImplementation(() => Response.json({}));
   assert.equal((await send()).status, 502);
   env.RESEND_API_KEY = "";
