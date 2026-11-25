@@ -112,24 +112,33 @@ export function UserView({
   return (
     <>
       <SubHeader back="帳號與角色" onBack={back} title={user.displayName} />
-      <div className="-mt-3 mb-5 flex items-center gap-3">
+      <div className="-mt-3 mb-5 flex items-start gap-3 sm:items-center">
         <InitialAvatar name={user.displayName} className="size-11" />
-        <div className="min-w-0 text-sm">
-          <p className="truncate font-medium">@{user.username}</p>
-          <p className="truncate text-muted-foreground">{user.email}</p>
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
+          <div className="min-w-0 text-sm">
+            <p className="truncate font-medium">@{user.username}</p>
+            <p className="text-muted-foreground wrap-anywhere">{user.email}</p>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <StatusBadge
+              label={statusLabel[user.status]}
+              tone={user.status === "ACTIVE" ? "good" : "warn"}
+            />
+            {user.status === "PENDING" && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={() => void invite()}
+              >
+                {sending ? "寄送中…" : "重寄啟用通知"}
+              </Button>
+            )}
+          </div>
         </div>
-        <StatusBadge
-          label={statusLabel[user.status]}
-          tone={user.status === "ACTIVE" ? "good" : "warn"}
-        />
       </div>
 
       <Group title="設定" info={`${sessionsInfo}使用者名稱變更會保留 Portal 登入。`}>
-        {user.status === "PENDING" && (
-          <Button type="button" disabled={sending} onClick={() => void invite()}>
-            {sending ? "寄送中…" : "重寄啟用通知"}
-          </Button>
-        )}
         <DrillList
           label="帳號設定"
           onOpen={(href) =>
