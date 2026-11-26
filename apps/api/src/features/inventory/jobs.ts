@@ -30,16 +30,29 @@ export async function enqueueInventory(
     });
     if (active) return { status: "queued" as const, id: active.id };
     if (source.target !== target) return { status: "account_mismatch" as const };
-    if (source.nextAttemptAt > new Date()) return { status: "cooldown" as const };
+    if (actorId) {
+      // A manual refresh ignores the schedule (nextAttemptAt is the next automatic run), but
+      // waits a minute after the previous run and honours a provider's own rate limit.
+      const last = await tx.inventoryRun.findFirst({
+        where: { provider },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true, errorCode: true },
+      });
+      if (last && last.createdAt > new Date(Date.now() - 60_000))
+        return { status: "cooldown" as const };
+      if (last?.errorCode === "rate_limited" && source.nextAttemptAt > new Date())
+        return { status: "provider_cooldown" as const };
+    } else if (source.nextAttemptAt > new Date()) return { status: "cooldown" as const };
     // Initial work is immediately eligible; retries alone use a future availability.
     // Avoid precision/clock differences between a DB default timestamp and claim NOW().
     const run = await tx.inventoryRun.create({
       data: { provider, target, availableAt: new Date(0) },
     });
-    await tx.inventorySource.update({
-      where: { provider },
-      data: { nextAttemptAt: new Date(Date.now() + 60_000) },
-    });
+    if (!actorId)
+      await tx.inventorySource.update({
+        where: { provider },
+        data: { nextAttemptAt: new Date(Date.now() + 60_000) },
+      });
     if (actorId)
       await tx.auditEvent.create({
         data: {

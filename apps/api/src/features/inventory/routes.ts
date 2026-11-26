@@ -96,7 +96,9 @@ export function registerInventoryRoutes({ app, db, config, authenticate }: Route
         auth.user.id,
       );
       if (result.status === "queued") return c.json({ id: result.id }, 202);
-      if (result.status === "cooldown") return c.json({ error: "rate_limited" }, 429);
+      if (result.status === "cooldown") return c.json({ error: "refresh_cooldown" }, 429);
+      if (result.status === "provider_cooldown")
+        return c.json({ error: "provider_rate_limited" }, 429);
       return c.json(
         {
           error:

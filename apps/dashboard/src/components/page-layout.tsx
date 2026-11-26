@@ -1,5 +1,5 @@
 import { CircleAlert, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -154,16 +154,39 @@ export function Notice({
   );
 }
 
-export function RefreshButton({ onClick }: { onClick: () => void }) {
+/** Re-reads the page's data in place (no reload); an icon-only ghost button that spins briefly. */
+export function RefreshButton({
+  onClick,
+  refreshing,
+}: {
+  onClick: () => void;
+  refreshing?: boolean;
+}) {
+  const [spinning, setSpinning] = useState(false);
+  useEffect(() => {
+    if (!spinning) return;
+    const timer = window.setTimeout(() => setSpinning(false), 700);
+    return () => window.clearTimeout(timer);
+  }, [spinning]);
   return (
     <Button
-      variant="outline"
-      className="rounded-full max-sm:size-9 max-sm:px-0"
-      onClick={onClick}
-      aria-label="重新載入"
+      variant="ghost"
+      size="icon"
+      className="rounded-full text-muted-foreground hover:text-foreground"
+      onClick={() => {
+        setSpinning(true);
+        onClick();
+      }}
+      aria-label="重新整理"
+      title="重新整理"
     >
-      <RefreshCw />
-      <span className="max-sm:hidden">重新載入</span>
+      <RefreshCw
+        className={cn(
+          "size-4",
+          (spinning || refreshing) && "animate-spin motion-reduce:animate-none",
+        )}
+        aria-hidden
+      />
     </Button>
   );
 }
