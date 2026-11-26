@@ -207,7 +207,10 @@ export async function request(
   }
 
   if (invalidate && (options.method ?? "GET").toUpperCase() !== "GET") {
-    void queryClient.invalidateQueries();
+    // Pages not on screen drop their copy, so opening one again (Back included) loads what the
+    // server holds now instead of showing pre-save data first; visible ones refetch in place.
+    queryClient.removeQueries({ type: "inactive" });
+    void queryClient.invalidateQueries({ type: "active" });
   }
   if (response.status === 204) return undefined;
   if (!response.headers.get("content-type")?.includes("application/json")) {
