@@ -1,0 +1,17 @@
+{
+  "id": "/apps",
+  "name": "HsuLab 單一入口",
+  "short_name": "單一入口",
+  "description": "HsuLab 帳號、應用入口與信箱。",
+  "lang": "zh-Hant",
+  "start_url": "/apps",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f0",
+  "theme_color": "#f6f5f0",
+  "icons": [
+    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
