@@ -9,6 +9,7 @@ import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { canManageApp, canUseLabServices, manageableAppsWhere } from "../admin/app-access.ts";
 import {
   agentConfigSchema,
   agentReportSchema,
@@ -35,6 +36,8 @@ import {
   gatewayChanges,
   latestPublished,
   nextConfig,
+  othersPending,
+  pendingChangeOwners,
   routeInclude,
   routeView,
   ruleRows,
@@ -48,7 +51,7 @@ const idParam = z.object({ id: z.uuid() });
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
 /**
- * Apps gateway: admins manage `<label>.<suffix>` routes to approved public/private IPs, with an
+ * Apps gateway: members manage routes of their own apps and admins manage all of them, `<label>.<suffix>` routes to approved public/private IPs, with an
  * on/off switch, access mode (public, any account, roles), client allowlist and Portal
  * listing, then publish a signed version that the gateway agent pulls and applies.
  */
@@ -65,6 +68,27 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
     if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
     if (!hasAdminRole(auth)) return { response: c.json({ error: "forbidden" }, 403) } as const;
     return { auth } as const;
+  }
+
+  /** Members and admins; each route below still checks the app's owner. */
+  async function manager(c: Context) {
+    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
+    if (!canUseLabServices(auth)) return { response: c.json({ error: "forbidden" }, 403) } as const;
+    return { auth } as const;
+  }
+
+  /** The route when this person may manage its app; null answers 404. */
+  async function manageableRoute(
+    tx: Prisma.TransactionClient | typeof db,
+    auth: Parameters<typeof manageableAppsWhere>[0],
+    id: string,
+  ) {
+    const route = await tx.appRoute.findFirst({
+      where: { id, application: manageableAppsWhere(auth) },
+      include: routeInclude,
+    });
+    return route && canManageApp(config, auth, route.application) ? route : null;
   }
 
   const audit = (
@@ -102,18 +126,29 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const result = await admin(c);
+      const result = await manager(c);
       if ("response" in result) return result.response;
+      const { auth } = result;
+      const isAdmin = hasAdminRole(auth);
       const [roles, networks, routes, published, reports] = await Promise.all([
         db.role.findMany({ orderBy: { key: "asc" }, select: { key: true, label: true } }),
         db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" } }),
-        db.appRoute.findMany({ orderBy: { hostnameLabel: "asc" }, include: routeInclude }),
+        db.appRoute.findMany({
+          where: { application: manageableAppsWhere(auth) },
+          orderBy: { hostnameLabel: "asc" },
+          include: routeInclude,
+        }),
         latestPublished(db),
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
       ]);
       const desired = suffixes
         ? await desiredConfig(db, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM)
         : null;
+      const allChanges = desired ? gatewayChanges(published?.config ?? null, desired) : [];
+      const owners = isAdmin ? null : await pendingChangeOwners(db, allChanges);
+      const changes = owners
+        ? allChanges.filter((change) => owners.get(change.routeId) === auth.user.id)
+        : allChanges;
       const now = Date.now();
       return c.json(
         {
@@ -121,7 +156,9 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           wanAddress: config.GATEWAY_WAN_ADDRESS ?? null,
           wanConfigured,
           allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
+          // Gateway-wide; for members it is part of othersPending.
           upstreamPolicyChanged:
+            isAdmin &&
             (published?.config.allowAnyUpstream ?? false) !== config.GATEWAY_ALLOW_ANY_UPSTREAM,
           suffix: suffixes?.wan ?? null,
           internalSuffix: suffixes?.internal ?? null,
@@ -139,7 +176,11 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           published: published
             ? { version: published.version, publishedAt: published.createdAt.toISOString() }
             : null,
-          changes: desired ? gatewayChanges(published?.config ?? null, desired) : [],
+          changes,
+          othersPending:
+            !isAdmin && desired
+              ? await othersPending(db, published?.config ?? null, desired, auth.user.id)
+              : false,
           gateways: reports.map((report) => ({
             agentId: report.agentId,
             appliedVersion: report.appliedVersion,
@@ -168,7 +209,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const result = await admin(c);
+      const result = await manager(c);
       if ("response" in result) return result.response;
       if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
       const input = c.req.valid("json");
@@ -186,6 +227,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
               ...applicationData(input, suffixes),
               slug: `route-${input.hostnameLabel}`,
               category: "應用路由",
+              ownerId: result.auth.user.id,
               roles: newRoleLinks(input.accessRoles),
               directoryRoles: newRoleLinks(input.directoryRoles),
             },
@@ -236,12 +278,12 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const result = await admin(c);
+      const result = await manager(c);
       if ("response" in result) return result.response;
       if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
       const { id } = c.req.valid("param");
       const { expectedRevision, ...patch } = c.req.valid("json");
-      const existing = await db.appRoute.findUnique({ where: { id }, include: routeInclude });
+      const existing = await manageableRoute(db, result.auth, id);
       if (!existing) return c.json({ error: "not_found" }, 404);
       if (existing.revision !== expectedRevision)
         return c.json({ error: "route_revision_conflict" }, 409);
@@ -328,17 +370,19 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const result = await admin(c);
+      const result = await manager(c);
       if ("response" in result) return result.response;
       const { id } = c.req.valid("param");
       const removed = await db.$transaction(async (tx) => {
-        const route = await tx.appRoute.findUnique({ where: { id } });
+        const route = await manageableRoute(tx, result.auth, id);
         if (!route) return false;
         await tx.appRoute.delete({ where: { id } });
         // Its sign-in codes, roles and preferences go with the application.
         await tx.application.delete({ where: { id: route.applicationId } });
+        // The owner is kept so the owner can still publish the removal.
         await audit(tx, result.auth.user.id, "app_route.delete", id, {
           hostname: route.hostnameLabel,
+          ownerId: route.application.ownerId,
         });
         return true;
       });
@@ -444,6 +488,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
     createRoute({
       method: "post",
       path: "/api/v1/admin/app-routes/publish",
+      description:
+        "Publishes the whole desired configuration. Members may publish only when every pending change belongs to their own apps; otherwise 409 others_pending.",
       request: { body: json(publishSchema) },
       responses: {
         200: json(publishedSchema),
@@ -454,8 +500,9 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const result = await admin(c);
+      const result = await manager(c);
       if ("response" in result) return result.response;
+      const isAdmin = hasAdminRole(result.auth);
       if (!publishable || !suffixes || !config.GATEWAY_CONFIG_SIGNING_KEY)
         return c.json({ error: "gateway_not_configured" }, 400);
       const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
@@ -467,6 +514,12 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
             // Two admins publishing at once: the second must look again first.
             if ((latest?.version ?? null) !== expectedVersion) return null;
             const desired = await desiredConfig(tx, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM);
+            // Same snapshot as the version check, so nobody else's change slips in.
+            if (
+              !isAdmin &&
+              (await othersPending(tx, latest?.config ?? null, desired, result.auth.user.id))
+            )
+              throw new Error("others_pending");
             if (!wanConfigured && desired.routes.some((route) => route.ingress === "WAN"))
               throw new Error("wan_ingress_not_configured");
             const version = (latest?.version ?? 0) + 1;
@@ -498,6 +551,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       } catch (error) {
         if (error instanceof Error && error.message === "wan_ingress_not_configured")
           return c.json({ error: "wan_ingress_not_configured" }, 400);
+        if (error instanceof Error && error.message === "others_pending")
+          return c.json({ error: "others_pending" }, 409);
         if (isTransactionWriteConflict(error))
           return c.json({ error: "gateway_version_conflict" }, 409);
         if (error instanceof Error && error.message.startsWith("Gateway configuration rejected"))

@@ -83,6 +83,7 @@ export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverv
       version: integer(published.version),
       publishedAt: text(published.publishedAt),
     },
+    othersPending: flag(data.othersPending),
     changes: items(data.changes, (item) => {
       const change = record(item);
       return {
@@ -176,6 +177,7 @@ export const routeErrors: Record<string, string> = {
   network_in_use: "仍有路由指向這個網段，請先修改或刪除那些路由。",
   gateway_not_configured: "伺服器尚未完成路由服務設定（網域、簽章金鑰或 agent token）。",
   gateway_version_conflict: "設定剛被其他人套用，請重新整理確認變更後再套用。",
+  others_pending: "還有其他人的變更沒有套用。請管理員先套用，之後就能套用你的變更。",
   gateway_config_invalid: "目前的設定無法通過檢查，沒有套用。請確認每條路由的內部服務與來源限制。",
   invalid_rule:
     "路徑要以 / 開頭，只能用英數與 . _ ~ @ : + -，不能含 . 或 .. 片段，也不能是 /_hsulab。",

@@ -30,7 +30,14 @@ import { parentView, useAppPages, viewDepth, viewPath } from "../lib/views";
  * 應用目錄: the directory, one page per app, one page per setting, the SSO settings and a
  * step-by-step new app. Each has its own URL below /admin/apps.
  */
-export function ApplicationsPage({ goTo }: { goTo: (path: RoutePath) => void }) {
+export function ApplicationsPage({
+  goTo,
+  viewer,
+}: {
+  goTo: (path: RoutePath) => void;
+  /** Admins see every app; members only their own. */
+  viewer: { id: string; isAdmin: boolean };
+}) {
   const [resource, reload] = useResource(getAdminApps, ["admin", "apps"], true, true);
   const { view, go, replace, back } = useAppPages();
   const [busy, setBusy] = useState(false);
@@ -112,6 +119,7 @@ export function ApplicationsPage({ goTo }: { goTo: (path: RoutePath) => void }) 
     content = (
       <AppView
         app={app}
+        showOwner={viewer.isAdmin}
         busy={pending}
         go={go}
         onEnable={() =>
@@ -167,13 +175,14 @@ export function ApplicationsPage({ goTo }: { goTo: (path: RoutePath) => void }) 
     content = (
       <NewAppView
         categories={categories}
+        customClientId={viewer.isAdmin}
         busy={busy}
         error={createError}
         back={up}
         onSubmit={create}
       />
     );
-  else content = <OverviewView apps={apps} go={go} goTo={goTo} reload={reload} />;
+  else content = <OverviewView apps={apps} viewer={viewer} go={go} goTo={goTo} reload={reload} />;
 
   return (
     <ViewTransition viewKey={viewPath(view)} depth={viewDepth(view)} className="max-w-3xl">

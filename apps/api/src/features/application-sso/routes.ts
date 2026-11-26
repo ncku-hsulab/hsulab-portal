@@ -5,7 +5,8 @@ import type { Application, ApplicationSso } from "../../generated/prisma/client.
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
-import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { canUseLabServices, requireAppAccess } from "../admin/app-access.ts";
 import {
   ssoSecretSchema,
   ssoSettingsSchema,
@@ -99,10 +100,9 @@ export function registerSsoRoutes({ app, db, config, authenticate }: RouteContex
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      const record = await db.application.findUnique({
-        where: { id: c.req.valid("param").id },
-        include: { sso: true },
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      const record = await requireAppAccess(db, config, auth, c.req.valid("param").id, {
+        sso: true,
       });
       if (!record) return c.json({ error: "not_found" }, 404);
       if (!["OIDC", "SAML"].includes(record.type))
@@ -124,10 +124,13 @@ export function registerSsoRoutes({ app, db, config, authenticate }: RouteContex
       async (c) => {
         const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
         if (!auth) return c.json({ error: "unauthorized" }, 401);
-        if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+        if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+        const id = c.req.valid("param").id;
+        // Before the budget, so probing other people's app IDs neither spends it nor tells.
+        if (!(await requireAppAccess(db, config, auth, id)))
+          return c.json({ error: "not_found" }, 404);
         if (!isRecentSignIn(auth.verifiedAt))
           return c.json({ error: "recent_login_required" }, 403);
-        const id = c.req.valid("param").id;
         const input = c.req.valid("json");
         // Audited, actor-wide budget remains effective across API replicas.
         const allowed = await db.$transaction(async (tx) => {
@@ -153,7 +156,7 @@ export function registerSsoRoutes({ app, db, config, authenticate }: RouteContex
           return true;
         });
         if (!allowed) return c.json({ error: "rate_limited" }, 429);
-        const record = await db.application.findUnique({ where: { id }, include: { sso: true } });
+        const record = await requireAppAccess(db, config, auth, id, { sso: true });
         if (!record) return c.json({ error: "not_found" }, 404);
         if (!["OIDC", "SAML"].includes(record.type))
           return c.json({ error: "protocol_type_mismatch" }, 400);

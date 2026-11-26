@@ -26,6 +26,7 @@ test.skipIf(!chrome)(
       wanAddress: null,
       allowAnyUpstream: true,
       upstreamPolicyChanged: false,
+      othersPending: false,
       suffix: "apps.example.test",
       internalSuffix: null,
       roles: [],
@@ -90,7 +91,7 @@ window.setInterval = (callback, delay, ...args) => {
   return originalInterval(callback, delay === 5000 ? 50 : delay, ...args);
 };
 const root = document.getElementById("root");
-createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><AppRoutesPage /></TooltipProvider></QueryClientProvider>);
+createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><AppRoutesPage isAdmin /></TooltipProvider></QueryClientProvider>);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 const wait = async condition => {
   const deadline = Date.now() + 5000;

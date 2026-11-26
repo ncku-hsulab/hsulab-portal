@@ -291,10 +291,16 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       directoryRoles: strings(data.directoryRoles),
       sortOrder: data.sortOrder,
       iconId: iconId(data.iconId),
+      owner: data.owner === null ? null : parseOwner(data.owner),
       maintenance: parseMaintenance(data.maintenance),
       updatedAt: text(data.updatedAt),
     };
   });
+}
+
+function parseOwner(value: unknown): { id: string; name: string } {
+  const owner = record(value);
+  return { id: text(owner.id), name: text(owner.name) };
 }
 
 export function parseUsers(value: unknown): AdminUser[] {

@@ -21,6 +21,7 @@ test("SAML writes and creation take the shared username lock before app-specific
     slug: "test-sp",
     type: "SAML",
     oidcClientId: null,
+    ownerId: null,
     sso: {
       applicationId: id,
       version: 1,
@@ -63,6 +64,9 @@ test("SAML writes and creation take the shared username lock before app-specific
         throw new Error("Stop the fixture before SAML key generation");
       },
       async findUnique() {
+        return record;
+      },
+      async findFirst() {
         return record;
       },
       async findUniqueOrThrow() {

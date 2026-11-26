@@ -42,6 +42,7 @@ const role = async (key: string) =>
   db.role.upsert({ where: { key }, create: { key, label: key }, update: {} });
 await role("admin");
 await role("member");
+await role("website:member");
 const lab = await role(`lab-${suffix}`);
 const person = (name: string, roleKeys: string[]) =>
   db.user.create({
@@ -56,6 +57,7 @@ const person = (name: string, roleKeys: string[]) =>
   });
 const adminUser = await person("route-admin", ["admin"]);
 const memberUser = await person("route-member", ["member"]);
+const websiteUser = await person("route-website", ["website:member"]);
 const created: string[] = [];
 
 async function signIn(userId: string) {
@@ -74,6 +76,7 @@ async function signIn(userId: string) {
 try {
   const adminCookie = await signIn(adminUser.id);
   const memberCookie = await signIn(memberUser.id);
+  const websiteCookie = await signIn(websiteUser.id);
   const call = (path: string, body?: unknown, cookie = adminCookie, method?: string) =>
     app.request(`/api/v1${path}`, {
       method: method ?? (body === undefined ? "GET" : "POST"),
@@ -86,9 +89,15 @@ try {
     });
   const error = async (response: Response) => ((await response.json()) as { error: string }).error;
 
-  // Admin only.
-  assert.equal((await call("/admin/app-routes", undefined, memberCookie)).status, 403);
+  // Members and admins; network settings stay admin-only.
+  assert.equal((await call("/admin/app-routes", undefined, websiteCookie)).status, 403);
   assert.equal((await call("/admin/app-routes", undefined, "")).status, 401);
+  assert.equal((await call("/admin/app-routes", undefined, memberCookie)).status, 200);
+  assert.equal(
+    (await call("/admin/app-routes/networks", { cidr: "10.71.0.0/16", label: "x" }, memberCookie))
+      .status,
+    403,
+  );
 
   // Public/private networks: canonical, unique, with hard-denied host ranges rejected.
   assert.equal(
@@ -263,6 +272,12 @@ try {
   assert.equal(decision.config.routes[0]?.ingress, "INTERNAL");
   const after = (await (await call("/admin/app-routes")).json()) as { changes: unknown[] };
   assert.deepEqual(after.changes, [], "nothing pending after publishing");
+  // Admin-managed routes stay out of a member's view.
+  assert.deepEqual(
+    ((await (await call("/admin/app-routes", undefined, memberCookie)).json()) as { routes: [] })
+      .routes,
+    [],
+  );
 
   // Agent report: bearer only, no origin needed; visible to admins.
   const report = await app.request("/api/v1/gateway-agent/report", {
@@ -282,6 +297,110 @@ try {
   assert.deepEqual(
     overview.gateways.map((gw) => [gw.agentId, gw.appliedVersion, gw.online]),
     [["gw-test", version, true]],
+  );
+
+  // A member's own route: owned, invisible to others, publishable while only theirs is pending.
+  type Overview = {
+    routes: { id: string; revision: number }[];
+    changes: { routeId: string; kind: string }[];
+    othersPending: boolean;
+    published: { version: number } | null;
+  };
+  const view = async (cookie: string) =>
+    (await (await call("/admin/app-routes", undefined, cookie)).json()) as Overview;
+  const own = (await (
+    await call(
+      "/admin/app-routes",
+      { ...base, name: "Member notebook", hostnameLabel: `mb-${suffix}` },
+      memberCookie,
+    )
+  ).json()) as { id: string; revision: number; applicationId: string };
+  created.push(own.id);
+  assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: own.applicationId } })).ownerId,
+    memberUser.id,
+  );
+  const memberView = await view(memberCookie);
+  assert.deepEqual(
+    memberView.routes.map((item) => item.id),
+    [own.id],
+  );
+  assert.deepEqual(
+    memberView.changes.map((change) => [change.routeId, change.kind]),
+    [[own.id, "added"]],
+  );
+  assert.equal(memberView.othersPending, false);
+  for (const [path, body, method] of [
+    [`/admin/app-routes/${route.id}`, { expectedRevision: 1, enabled: false }, "PATCH"],
+    [`/admin/app-routes/${route.id}/delete`, {}, "POST"],
+    [`/admin/apps/${route.applicationId}`, { name: "Taken" }, "PATCH"],
+    [`/admin/apps/${route.applicationId}/disable`, {}, "POST"],
+  ] as const)
+    assert.equal((await call(path, body, memberCookie, method)).status, 404, path);
+  const memberPublish = await call(
+    "/admin/app-routes/publish",
+    { expectedVersion: version },
+    memberCookie,
+  );
+  assert.equal(memberPublish.status, 200);
+  const memberVersion = ((await memberPublish.json()) as { version: number }).version;
+
+  // Someone else's pending change blocks a member's publication until an admin publishes.
+  assert.equal(
+    (
+      await call(
+        `/admin/app-routes/${own.id}`,
+        { expectedRevision: own.revision, upstream: { ...base.upstream, port: 8889 } },
+        memberCookie,
+        "PATCH",
+      )
+    ).status,
+    200,
+  );
+  const adminRevision = (await view(adminCookie)).routes.find(
+    (item) => item.id === route.id,
+  )!.revision;
+  assert.equal(
+    (
+      await call(
+        `/admin/app-routes/${route.id}`,
+        { expectedRevision: adminRevision, sourceAllowlist: ["140.116.0.0/16"] },
+        adminCookie,
+        "PATCH",
+      )
+    ).status,
+    200,
+  );
+  const blocked = await view(memberCookie);
+  assert.equal(blocked.othersPending, true);
+  assert.deepEqual(
+    blocked.changes.map((change) => change.routeId),
+    [own.id],
+  );
+  assert.equal(
+    await error(
+      await call("/admin/app-routes/publish", { expectedVersion: memberVersion }, memberCookie),
+    ),
+    "others_pending",
+  );
+  assert.equal((await view(adminCookie)).othersPending, false);
+  const adminPublish = await call("/admin/app-routes/publish", { expectedVersion: memberVersion });
+  assert.equal(adminPublish.status, 200);
+  const adminVersion = ((await adminPublish.json()) as { version: number }).version;
+
+  // Removing one's own route is still the member's to publish.
+  assert.equal((await call(`/admin/app-routes/${own.id}/delete`, {}, memberCookie)).status, 200);
+  created.splice(created.indexOf(own.id), 1);
+  const removal = await view(memberCookie);
+  assert.deepEqual(
+    removal.changes.map((change) => [change.routeId, change.kind]),
+    [[own.id, "removed"]],
+  );
+  assert.equal(removal.othersPending, false);
+  assert.equal(
+    (await call("/admin/app-routes/publish", { expectedVersion: adminVersion }, memberCookie))
+      .status,
+    200,
   );
 
   // SSO mode lets any active account through forward-auth; SSO_ROLES needs the role.
@@ -338,7 +457,7 @@ try {
   );
 
   process.stdout.write(
-    "App routes: admin-only, public/private networks, blocked targets, unique hosts, guarded app editor, revisions, signed publish, agent token, SSO modes, delete.\n",
+    "App routes: member ownership and publish gating, admin-only networks, public/private networks, blocked targets, unique hosts, guarded app editor, revisions, signed publish, agent token, SSO modes, delete.\n",
   );
 } finally {
   for (const id of created) {
@@ -351,8 +470,9 @@ try {
   await db.gatewayAgentReport.deleteMany({ where: { agentId: "gw-test" } });
   await db.gatewayConfigVersion.deleteMany({});
   await db.upstreamNetwork.deleteMany({});
-  await db.auditEvent.deleteMany({ where: { actorId: { in: [adminUser.id, memberUser.id] } } });
-  await db.user.deleteMany({ where: { id: { in: [adminUser.id, memberUser.id] } } });
+  const people = [adminUser.id, memberUser.id, websiteUser.id];
+  await db.auditEvent.deleteMany({ where: { actorId: { in: people } } });
+  await db.user.deleteMany({ where: { id: { in: people } } });
   await db.role.deleteMany({ where: { key: lab.key } });
   await db.$disconnect();
 }

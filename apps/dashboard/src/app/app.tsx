@@ -19,6 +19,7 @@ import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
 import { SsoContinue } from "./components/sso-continue";
 import {
+  canOpenRoute,
   currentRoute,
   depthOf,
   LOCATION_CHANGED,
@@ -87,14 +88,14 @@ function Screen({
   onMeChanged: () => Promise<void>;
   goTo: (path: RoutePath) => void;
 }) {
-  if (route.startsWith("/admin/") && !me.roles.includes("admin"))
+  if (!canOpenRoute(route, me.roles))
     return (
       <div className="flex flex-col items-center rounded-2xl border border-border bg-card px-6 py-14 text-center">
         <span className="mb-3 grid size-11 place-items-center rounded-full bg-warning-soft text-warning">
           <ShieldAlert className="size-5" aria-hidden />
         </span>
         <h1 className="text-xl font-semibold">無法存取此頁</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">目前帳號沒有管理角色。</p>
+        <p className="mt-1.5 text-sm text-muted-foreground">這個頁面只有管理員可以開啟。</p>
       </div>
     );
   switch (route) {
@@ -123,9 +124,11 @@ function Screen({
     case "/admin/users":
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/apps":
-      return <ApplicationsPage goTo={goTo} />;
+      return (
+        <ApplicationsPage goTo={goTo} viewer={{ id: me.id, isAdmin: me.roles.includes("admin") }} />
+      );
     case "/admin/routes":
-      return <AppRoutesPage />;
+      return <AppRoutesPage isAdmin={me.roles.includes("admin")} />;
     case "/admin/mailboxes":
       return <MailboxAdminPage />;
     case "/admin/system":
@@ -169,7 +172,7 @@ function Dashboard({
   useEffect(() => {
     const onPopState = () => {
       const next = currentRoute();
-      void prepareRouteData(next, me.roles.includes("admin"));
+      void prepareRouteData(next, canOpenRoute(next, me.roles));
       void prepareRouteComponent(next);
       setRoute(next);
     };
@@ -182,7 +185,7 @@ function Dashboard({
 
   function goTo(next: RoutePath) {
     // Begin the shared read immediately, without delaying the page's existing entrance.
-    void prepareRouteData(next, me.roles.includes("admin"));
+    void prepareRouteData(next, canOpenRoute(next, me.roles));
     void prepareRouteComponent(next);
     if (window.location.pathname !== next) window.history.pushState(null, "", next);
     setRoute(next);

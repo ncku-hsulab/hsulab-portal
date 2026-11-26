@@ -5,6 +5,7 @@ import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
 import { directoryWhere } from "../directory/access.ts";
+import { canUseLabServices, manageableAppsWhere, requireAppAccess } from "../admin/app-access.ts";
 import { createIconStorage, IconError, processIcon } from "./storage.ts";
 
 const params = z.object({ id: z.uuid() });
@@ -13,7 +14,7 @@ const iconSaved = z
   .object({ ok: z.literal(true), iconId: z.uuid() })
   .openapi("ApplicationIconSaved");
 
-/** Private reads, administrator writes, immutable objects and compare-and-swap replacement. */
+/** Private reads, writes by the app's managers, immutable objects and compare-and-swap replacement. */
 export function registerIconRoutes(
   context: RouteContext,
   storage = createIconStorage(context.config),
@@ -40,15 +41,23 @@ export function registerIconRoutes(
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      const record = await db.application.findFirst({
-        where: {
-          id: c.req.valid("param").id,
-          ...(hasAdminRole(auth)
-            ? {}
-            : await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
-        },
-        select: { id: true, iconId: true },
-      });
+      const id = c.req.valid("param").id;
+      // Visible in the directory, or managed by this person (unlisted drafts too).
+      const record = hasAdminRole(auth)
+        ? await db.application.findUnique({ where: { id }, select: { id: true, iconId: true } })
+        : ((await db.application.findFirst({
+            where: {
+              id,
+              ...(await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
+            },
+            select: { id: true, iconId: true },
+          })) ??
+          (canUseLabServices(auth)
+            ? await db.application.findFirst({
+                where: { id, ...manageableAppsWhere(auth) },
+                select: { id: true, iconId: true },
+              })
+            : null));
       if (!record?.iconId) return c.json({ error: "not_found" }, 404);
       if (!storage) return c.json({ error: "icon_storage_unavailable" }, 503);
       try {
@@ -98,11 +107,13 @@ export function registerIconRoutes(
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      const id = c.req.valid("param").id;
+      if (!(await requireAppAccess(db, config, auth, id)))
+        return c.json({ error: "not_found" }, 404);
       if (!storage) return c.json({ error: "icon_storage_unavailable" }, 503);
       if (c.req.header("content-type") !== "application/octet-stream")
         return c.json({ error: "unsupported_icon" }, 415);
-      const id = c.req.valid("param").id;
       const expected = c.req.valid("header")["if-match"];
       const iconId = expected === "none" ? null : expected;
       const record = await db.application.findFirst({
@@ -199,14 +210,17 @@ export function registerIconRoutes(
         400: json(errorSchema),
         401: json(errorSchema),
         403: json(errorSchema),
+        404: json(errorSchema),
         409: json(errorSchema),
       },
     }),
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const id = c.req.valid("param").id;
+      if (!(await requireAppAccess(db, config, auth, id)))
+        return c.json({ error: "not_found" }, 404);
       const expected = c.req.valid("header")["if-match"];
       if (expected === "none") return c.json({ error: "icon_version_conflict" }, 409);
       const done = await db.$transaction(async (tx) => {

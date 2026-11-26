@@ -22,7 +22,7 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
   const reduced = useReducedMotion();
   const pending = data.changes.length + Number(data.upstreamPolicyChanged);
   const status = gatewayStatus(data);
-  if (pending)
+  if (pending || data.othersPending)
     return (
       <motion.button
         type="button"
@@ -32,12 +32,16 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
         className="group mb-6 flex w-full items-center gap-4 rounded-2xl bg-primary px-5 py-4 text-left text-primary-foreground"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold">{pending} 項變更還沒生效</span>
+          <span className="block text-[16px] font-semibold">
+            {pending ? `${pending} 項變更還沒生效` : "其他人的變更待管理員套用"}
+          </span>
           <span className="mt-0.5 block truncate text-[13px] opacity-80">
-            {[
-              ...data.changes.map((change) => change.hostname.split(".")[0]),
-              ...(data.upstreamPolicyChanged ? ["目的地政策"] : []),
-            ].join("、")}
+            {pending
+              ? [
+                  ...data.changes.map((change) => change.hostname.split(".")[0]),
+                  ...(data.upstreamPolicyChanged ? ["目的地政策"] : []),
+                ].join("、")
+              : "套用後才能發布你之後的變更"}
           </span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary-foreground px-4 py-2 text-sm font-semibold text-primary">
@@ -77,12 +81,15 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
 
 export function OverviewView({
   data,
+  isAdmin,
   go,
   reload,
   openNetworks,
   openPublish,
 }: {
   data: AppRoutesOverview;
+  /** Members manage only their own routes; networks stay with admins. */
+  isAdmin: boolean;
   go: (view: View) => void;
   reload: () => void;
   openNetworks: () => void;
@@ -101,21 +108,24 @@ export function OverviewView({
             <InfoTip label="應用路由" className="ml-1.5 -translate-y-0.5">
               讓 *.{suffix}{" "}
               的網址連到目的服務，並決定誰能開啟。改完先存起來，按「套用」明確發布後才會生效。
+              {isAdmin ? "" : "這裡只列出你建立的路由。"}
             </InfoTip>
           </>
         }
         actions={
           <>
             <RefreshButton onClick={reload} />
-            <Button
-              variant="ghost"
-              className="rounded-full"
-              onClick={openNetworks}
-              aria-label="可轉送網段"
-            >
-              <Network />
-              <span className="hidden sm:inline">可轉送網段</span>
-            </Button>
+            {isAdmin && (
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={openNetworks}
+                aria-label="可轉送網段"
+              >
+                <Network />
+                <span className="hidden sm:inline">可轉送網段</span>
+              </Button>
+            )}
             <Button
               className="rounded-full"
               disabled={!canCreate}
@@ -140,17 +150,21 @@ export function OverviewView({
               ? "伺服器尚未設定應用路由網域"
               : canCreate
                 ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter`
-                : "先設定可轉送網段"}
+                : isAdmin
+                  ? "先設定可轉送網段"
+                  : "管理員設定可轉送網段後即可新增"}
           </p>
-          <Button
-            className="rounded-full"
-            variant={canCreate ? "default" : "outline"}
-            disabled={!data.suffix}
-            onClick={() => (canCreate ? go({ name: "new" }) : openNetworks())}
-          >
-            {canCreate ? <Plus /> : <Network />}
-            {canCreate ? "新增第一條路由" : data.suffix ? "設定網段" : "等待伺服器設定"}
-          </Button>
+          {(canCreate || isAdmin) && (
+            <Button
+              className="rounded-full"
+              variant={canCreate ? "default" : "outline"}
+              disabled={!data.suffix}
+              onClick={() => (canCreate ? go({ name: "new" }) : openNetworks())}
+            >
+              {canCreate ? <Plus /> : <Network />}
+              {canCreate ? "新增第一條路由" : data.suffix ? "設定網段" : "等待伺服器設定"}
+            </Button>
+          )}
         </div>
       ) : (
         <Group title={`路由 · ${data.routes.length}`}>

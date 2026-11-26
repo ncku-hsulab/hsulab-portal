@@ -18,6 +18,7 @@ const data: AppRoutesOverview = {
   wanAddress: null,
   allowAnyUpstream: true,
   upstreamPolicyChanged: true,
+  othersPending: false,
   suffix: "apps.hsulab.test",
   internalSuffix: null,
   roles: [],
@@ -58,6 +59,7 @@ test("enabled policy removes network-registration errors and creation prerequisi
   const overview = (allowAnyUpstream: boolean) =>
     renderToStaticMarkup(
       <OverviewView
+        isAdmin
         data={{ ...data, allowAnyUpstream }}
         go={() => {}}
         reload={() => {}}
@@ -69,6 +71,21 @@ test("enabled policy removes network-registration errors and creation prerequisi
   expect(overview(true)).not.toContain("先設定可轉送網段");
   expect(overview(false)).toContain("先設定可轉送網段");
   expect(overview(true)).toContain("1 項變更還沒生效");
+  // Members: no network settings, and others' pending changes are explained, not offered.
+  const memberView = renderToStaticMarkup(
+    <OverviewView
+      isAdmin={false}
+      data={{ ...data, allowAnyUpstream: false, upstreamPolicyChanged: false, othersPending: true }}
+      go={() => {}}
+      reload={() => {}}
+      openNetworks={() => {}}
+      openPublish={() => {}}
+    />,
+  );
+  expect(memberView).not.toContain('aria-label="可轉送網段"');
+  expect(memberView).not.toContain("設定網段");
+  expect(memberView).toContain("管理員設定可轉送網段後即可新增");
+  expect(memberView).toContain("其他人的變更待管理員套用");
 });
 
 test("overview response exposes policy state but remains unconfigured without activation keys", async () => {
@@ -99,6 +116,7 @@ test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the netw
     expect(target).not.toContain("不在可轉送網段");
     const overview = renderToStaticMarkup(
       <OverviewView
+        isAdmin
         data={{ ...data, allowAnyUpstream: false, networks }}
         go={() => {}}
         reload={() => {}}

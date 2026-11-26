@@ -2457,6 +2457,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Publishes the whole desired configuration. Members may publish only when every pending change belongs to their own apps; otherwise 409 others_pending. */
         post: {
             parameters: {
                 query?: never;
@@ -3592,7 +3593,10 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Only apps the signed-in person owns. Members always get only their own. */
+                    owner?: "me";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -5686,6 +5690,15 @@ export interface paths {
                     };
                 };
                 /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7183,6 +7196,7 @@ export interface components {
                 publishedAt: string;
             } | null;
             changes: components["schemas"]["GatewayChange"][];
+            othersPending: boolean;
             gateways: components["schemas"]["GatewayAgent"][];
         };
         UpstreamNetwork: {
@@ -7534,6 +7548,12 @@ export interface components {
             sortOrder: number;
             /** Format: uuid */
             iconId: string | null;
+            /** @description Who manages the app besides administrators; null means administrators only. */
+            owner: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
             maintenance: components["schemas"]["ApplicationMaintenance"];
             /** Format: date-time */
             updatedAt: string;
@@ -7554,6 +7574,11 @@ export interface components {
                 /** Format: uri */
                 alternativeUrl: string | null;
             } | null;
+            /**
+             * Format: uuid
+             * @description Administrators only. Null makes the app administrator-managed.
+             */
+            ownerId?: string | null;
         };
         ApplicationSso: {
             version: number;

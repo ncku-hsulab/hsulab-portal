@@ -192,7 +192,11 @@ try {
     },
   });
   assert.equal((await adminRequest(null, { directoryRoles: ["admin"] })).status, 401);
-  assert.equal((await adminRequest(0, { directoryRoles: ["admin"] })).status, 403);
+  assert.equal(
+    (await adminRequest(0, { directoryRoles: ["admin"] })).status,
+    404,
+    "members cannot see admin-managed apps",
+  );
   assert.equal(
     (await adminRequest(2, { directoryRoles: ["admin"] }, "https://evil.example")).status,
     403,
@@ -204,7 +208,7 @@ try {
   assert.equal((await directAccess(1)).status, 403);
   const notice = { reason: "儲存服務維護", alternativeUrl: "https://docs.example/" };
   assert.equal((await adminRequest(null, { maintenance: notice })).status, 401);
-  assert.equal((await adminRequest(0, { maintenance: notice })).status, 403);
+  assert.equal((await adminRequest(0, { maintenance: notice })).status, 404);
   assert.equal(
     (await adminRequest(2, { maintenance: notice }, "https://evil.example")).status,
     403,

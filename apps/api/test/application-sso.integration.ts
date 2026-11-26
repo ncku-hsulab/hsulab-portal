@@ -246,7 +246,7 @@ try {
   assert.equal(app.enabled, false);
   assert.ok(app.sso);
   const path = `/admin/apps/${app.id}/sso`;
-  assert.equal((await request(path, member.token)).status, 403);
+  assert.equal((await request(path, member.token)).status, 404, "admin-managed apps stay hidden");
   assert.equal((await request(`${path}/secret`, stale.token, "POST", { version: 1 })).status, 403);
   assert.equal(
     (await request(`${path}/secret`, admin.token, "POST", { version: 1 }, "https://evil.invalid"))
@@ -488,8 +488,118 @@ try {
   assert.ok(
     !JSON.stringify(audits).includes(original) && !JSON.stringify(audits).includes(newSecret),
   );
+
+  // Members manage the apps they own, and only those.
+  const other = await account("member");
+  const memberApp = {
+    slug: `mine-${suffix}`,
+    name: "Member app",
+    category: "Research",
+    type: "OIDC",
+    url: "https://mine.hsulab.test",
+    roles: ["member"],
+  };
+  const chosen = await request("/admin/apps", member.token, "POST", {
+    ...memberApp,
+    oidcClientId: "legacy-other",
+  });
+  assert.equal(chosen.status, 403, "members cannot name a client, e.g. a deployment one");
+  assert.equal(
+    (await request("/admin/apps", member.token, "POST", { ...memberApp, slug: "nas" })).status,
+    409,
+  );
+  const mine = await request("/admin/apps", member.token, "POST", {
+    ...memberApp,
+    protocolSettings: { ...settings, redirectUris: ["https://mine.hsulab.test/callback"] },
+  });
+  assert.equal(mine.status, 201);
+  const mineId = ((await mine.json()) as { id: string }).id;
+  apps.push(mineId);
+  assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: mineId } })).ownerId,
+    member.user.id,
+  );
+  const listed = (await (await request("/admin/apps", member.token)).json()) as { id: string }[];
+  assert.deepEqual(
+    listed.map((item) => item.id),
+    [mineId],
+  );
+  const minePath = `/admin/apps/${mineId}/sso`;
+  assert.equal((await request(minePath, member.token)).status, 200);
+  assert.equal(
+    (await request(`${minePath}/secret`, member.token, "POST", { version: 1 })).status,
+    200,
+  );
+  assert.equal(
+    (await request(`${minePath}/rotate`, member.token, "POST", { version: 1 })).status,
+    200,
+  );
+  assert.equal(
+    (await request(`/admin/apps/${mineId}/enable`, member.token, "POST", {})).status,
+    200,
+  );
+  assert.equal(
+    (await request(`/admin/apps/${mineId}`, member.token, "PATCH", { name: "Renamed" })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(`/admin/apps/${mineId}`, member.token, "PATCH", {
+        ownerId: other.user.id,
+      })
+    ).status,
+    403,
+    "members cannot hand an app over",
+  );
+  for (const [target, method, body] of [
+    [minePath, "GET", undefined],
+    [`${minePath}/secret`, "POST", { version: 2 }],
+    [`/admin/apps/${mineId}`, "PATCH", { name: "Taken" }],
+    [`/admin/apps/${mineId}/enable`, "POST", {}],
+    [`/admin/apps/${mineId}/disable`, "POST", {}],
+    [`/admin/apps/${mineId}/icon/remove`, "POST", {}],
+    [`/admin/apps/${app.id}/sso/secret`, "POST", { version: 2 }],
+    [`/admin/apps/${app.id}`, "PATCH", { name: "Taken" }],
+  ] as const) {
+    const token = target.includes(mineId) ? other.token : member.token;
+    const headers = target.endsWith("/icon/remove") ? { "if-match": randomUUID() } : {};
+    const response = await api.request(`/api/v1${target}`, {
+      method,
+      headers: {
+        origin: config.PUBLIC_ORIGIN,
+        cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${token}`,
+        "content-type": "application/json",
+        ...headers,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(response.status, 404, `${method} ${target}`);
+  }
+
+  // Admins see everything with owners, can narrow to their own, and can reassign.
+  const everything = (await (await request("/admin/apps", admin.token)).json()) as {
+    id: string;
+    owner: { id: string; name: string } | null;
+  }[];
+  assert.deepEqual(everything.find((item) => item.id === mineId)?.owner, {
+    id: member.user.id,
+    name: "SSO check",
+  });
+  const adminOwn = (await (await request("/admin/apps?owner=me", admin.token)).json()) as {
+    id: string;
+  }[];
+  assert.ok(adminOwn.some((item) => item.id === app.id));
+  assert.ok(!adminOwn.some((item) => item.id === mineId));
+  assert.equal(
+    (await request(`/admin/apps/${mineId}`, admin.token, "PATCH", { ownerId: other.user.id }))
+      .status,
+    200,
+  );
+  assert.equal((await request(minePath, member.token)).status, 404);
+  assert.equal((await request(minePath, other.token)).status, 200);
+
   process.stdout.write(
-    "Application SSO: protected reveal, encrypted storage, live client rotation, conflict/revocation, legacy isolation and signed managed SAML verified.\n",
+    "Application SSO: member ownership, protected reveal, encrypted storage, live client rotation, conflict/revocation, legacy isolation and signed managed SAML verified.\n",
   );
 } finally {
   if (samlServer?.listening)
