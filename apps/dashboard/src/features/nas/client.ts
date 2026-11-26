@@ -1,6 +1,7 @@
 import { jsonBody, request } from "@/api/client";
 import { choice, items, record, text } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
+import type { SealedPassword } from "./vault-crypto";
 
 export type NasAccount = components["schemas"]["NasAccount"];
 export type NasOverview = components["schemas"]["NasOverview"];
@@ -107,3 +108,48 @@ export const nasStatus = {
   DISABLED: "已停用",
   ERROR: "設定失敗",
 } as const;
+
+export type VaultOptions = {
+  challengeId: string;
+  options: PublicKeyCredentialRequestOptionsJSON;
+  salts: { credentialId: string; prfSalt: string }[];
+};
+function parseVaultOptions(value: unknown): VaultOptions {
+  const item = record(value);
+  const options = record(item.options);
+  text(options.challenge);
+  return {
+    challengeId: text(item.challengeId),
+    options: options as unknown as PublicKeyCredentialRequestOptionsJSON,
+    salts: items(item.salts, (salt) => {
+      const entry = record(salt);
+      return { credentialId: text(entry.credentialId), prfSalt: text(entry.prfSalt) };
+    }),
+  };
+}
+function parseSealed(value: unknown): SealedPassword {
+  const item = record(value);
+  return {
+    ciphertext: text(item.ciphertext),
+    iv: text(item.iv),
+    prfSalt: text(item.prfSalt),
+    wrappedKey: text(item.wrappedKey),
+    wrapIv: text(item.wrapIv),
+  };
+}
+const post = (path: string, body?: unknown) =>
+  request(path, { ...jsonBody("POST", body ?? {}), invalidate: false });
+export const getVaultOptions = async () =>
+  parseVaultOptions(await post("/me/nas/password/vault/options"));
+export async function saveVault(input: {
+  challengeId: string;
+  credential: PublicKeyCredentialJSON;
+  version: number;
+  sealed: SealedPassword;
+}): Promise<void> {
+  await request("/me/nas/password/vault", { ...jsonBody("PUT", input), invalidate: false });
+}
+export const getRevealOptions = async () =>
+  parseVaultOptions(await post("/me/nas/password/reveal/options"));
+export const revealSealed = async (challengeId: string, credential: PublicKeyCredentialJSON) =>
+  parseSealed(await post("/me/nas/password/reveal", { challengeId, credential }));

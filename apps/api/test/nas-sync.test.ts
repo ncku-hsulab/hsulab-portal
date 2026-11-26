@@ -187,11 +187,13 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
     locked: boolean;
     available: boolean;
     transactions: number;
+    vaultCleared: number;
   } = {
     account: null,
     locked: false,
     available: true,
     transactions: 0,
+    vaultCleared: 0,
   };
   const audits: unknown[] = [];
   const sql: string[] = [];
@@ -250,6 +252,12 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
         Object.assign(state.account, fields, { updatedAt: new Date() });
         if (version) state.account.version += version.increment;
         return { ...state.account };
+      },
+    },
+    nasPasswordVault: {
+      async deleteMany() {
+        state.vaultCleared++;
+        return { count: 0 };
       },
     },
     auditEvent: {
@@ -342,6 +350,8 @@ test("NAS create, promote, demote, revoke and reactivate retain UID and unrelate
     });
     await f.reconcile();
     assert.equal(f.state.account!.status, step.enabled ? "ACTIVE" : "DISABLED");
+    // Disabling removes any stored copy of the SMB password.
+    if (!step.enabled) assert.ok(f.state.vaultCleared > 0);
     assert.equal(f.state.account!.nasUid, uid);
     assert.equal(f.users.get(name)!.uid, uid);
     assert.equal(f.users.get(name)!.expired, step.enabled ? "normal" : "now");

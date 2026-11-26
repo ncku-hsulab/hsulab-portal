@@ -13,6 +13,7 @@ import {
   nasStrengthSchema,
 } from "./contracts.ts";
 import { nasConfigured, NasError, passwordStrength, withDsm } from "./dsm.ts";
+import { clearNasVault } from "./vault.ts";
 
 export function registerNasRoutes({ app, db, config, authenticate }: RouteContext): void {
   const errors = {
@@ -224,13 +225,18 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
             },
           });
           if (errorCode) {
-            if (errorCode === "nas_password_result_unknown")
+            if (errorCode === "nas_password_result_unknown") {
+              // The stored copy may no longer match what DSM has.
+              await clearNasVault(tx, userId);
               await tx.nasAccount.update({
                 where: { userId },
                 data: { errorCode, version: { increment: 1 } },
               });
+            }
             return { error: errorCode };
           }
+          // The browser stores a new encrypted copy afterwards, if the Passkey supports it.
+          await clearNasVault(tx, userId);
           return {
             account: await tx.nasAccount.update({
               where: { userId },

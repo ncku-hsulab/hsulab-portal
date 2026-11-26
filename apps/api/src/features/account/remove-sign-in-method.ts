@@ -1,6 +1,7 @@
 import type { User } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { providerEnum, type ProviderKey } from "../auth/oauth.ts";
+import { dropUnopenableNasVault } from "../nas/vault.ts";
 
 type Method = { kind: "passkey"; id: string } | { kind: "identity"; provider: ProviderKey };
 
@@ -41,8 +42,11 @@ export async function removeSignInMethod(
       if (passkeys + identities === 0) return "last_sign_in_method";
     }
     const isPasskey = method.kind === "passkey";
-    if (isPasskey) await tx.passkeyCredential.delete({ where: { id: credential.id } });
-    else await tx.externalIdentity.delete({ where: { id: credential.id } });
+    if (isPasskey) {
+      // Its wrap of the NAS password goes with it; a copy nothing can open goes too.
+      await tx.passkeyCredential.delete({ where: { id: credential.id } });
+      await dropUnopenableNasVault(tx, userId);
+    } else await tx.externalIdentity.delete({ where: { id: credential.id } });
     await tx.auditEvent.create({
       data: {
         actorId: userId,
