@@ -48,7 +48,7 @@ function harness(rows: Map<string, Row>, beforeDelete?: (cutoff: Date) => Promis
       const current = rows.get(payload.agentId)!;
       assert.equal(
         current.lastSeenAt.getTime() - where.lastSeenAt.lt.getTime(),
-        24 * 60 * 60 * 1000,
+        60 * 60 * 1000,
       );
       await beforeDelete?.(where.lastSeenAt.lt);
       let count = 0;

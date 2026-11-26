@@ -42,7 +42,8 @@ import {
 } from "./store.ts";
 
 const AGENT_ONLINE_MS = 120_000;
-const AGENT_REPORT_RETENTION_MS = 24 * 60 * 60 * 1000;
+// A replaced agent pod stops reporting; its row goes once a healthy agent has reported for an hour.
+const AGENT_REPORT_RETENTION_MS = 60 * 60 * 1000;
 const idParam = z.object({ id: z.uuid() });
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
