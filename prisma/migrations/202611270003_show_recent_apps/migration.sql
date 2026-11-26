@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "showRecentApps" BOOLEAN NOT NULL DEFAULT true;

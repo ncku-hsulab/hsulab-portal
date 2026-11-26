@@ -23,6 +23,7 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
     mfaRecoveryRequired: false,
     nasTier: null,
     nasAccessUpdatedAt: null,
+    showRecentApps: true,
     createdAt: now,
     updatedAt: now,
   };

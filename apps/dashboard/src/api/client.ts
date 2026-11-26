@@ -435,6 +435,31 @@ export async function getApps(signal?: AbortSignal): Promise<DirectoryApp[]> {
   return parseDirectoryApps(await request("/apps", { signal }));
 }
 
+function parseDirectorySettings(value: unknown): { showRecent: boolean } {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    typeof (value as { showRecent?: unknown }).showRecent !== "boolean"
+  )
+    throw new ApiError(502, "伺服器回應格式不正確。");
+  return { showRecent: (value as { showRecent: boolean }).showRecent };
+}
+
+/** Whether 我的應用 shows 最近使用; kept on the account so it follows the person. */
+export async function getDirectorySettings(signal?: AbortSignal) {
+  return parseDirectorySettings(await request("/me/directory-settings", { signal }));
+}
+
+export async function setShowRecentApps(showRecent: boolean) {
+  return parseDirectorySettings(
+    await request("/me/directory-settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+      body: JSON.stringify({ showRecent }),
+    }),
+  );
+}
+
 export async function setAppFavorite(id: string, favorite: boolean): Promise<void> {
   parseOk(await post(`/apps/${encodeURIComponent(id)}/favorite`, { favorite }));
 }

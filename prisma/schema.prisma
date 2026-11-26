@@ -105,6 +105,8 @@ model User {
   mfaRecoveryRequired Boolean                 @default(false)
   nasTier             NasTier?
   nasAccessUpdatedAt  DateTime?
+  /// Whether 我的應用 lists 最近使用 (people with few apps may turn it off).
+  showRecentApps      Boolean                 @default(true)
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
   roles               UserRole[]

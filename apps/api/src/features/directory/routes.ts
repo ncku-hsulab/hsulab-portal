@@ -11,8 +11,44 @@ import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { directoryWhere } from "./access.ts";
 
+const directorySettingsSchema = z
+  .object({ showRecent: z.boolean() })
+  .strict()
+  .openapi("DirectorySettings");
+
 /** Entries visible to the signed-in person; SSO checks its own access rules. */
 export function registerDirectoryRoutes({ app, db, config, authenticate }: RouteContext): void {
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/me/directory-settings",
+      responses: { 200: json(directorySettingsSchema), 401: json(errorSchema) },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      return c.json({ showRecent: auth.user.showRecentApps }, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/api/v1/me/directory-settings",
+      request: { body: json(directorySettingsSchema) },
+      responses: {
+        200: json(directorySettingsSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const { showRecent } = c.req.valid("json");
+      await db.user.update({ where: { id: auth.user.id }, data: { showRecentApps: showRecent } });
+      return c.json({ showRecent }, 200);
+    },
+  );
   app.openapi(
     createRoute({
       method: "get",

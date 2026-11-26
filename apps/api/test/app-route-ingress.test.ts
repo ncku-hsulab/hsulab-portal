@@ -205,6 +205,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
               updatedAt: new Date(),
               nasTier: null,
               nasAccessUpdatedAt: null,
+              showRecentApps: true,
             },
             roles: [role],
             sessionId: randomUUID(),

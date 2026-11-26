@@ -294,6 +294,32 @@ try {
     false,
   );
 
+  // 最近使用 visibility is a per-account setting.
+  const settings = (user: number, body?: unknown) =>
+    api.request("/api/v1/me/directory-settings", {
+      method: body === undefined ? "GET" : "PUT",
+      headers: {
+        origin: config.PUBLIC_ORIGIN,
+        cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[user]}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  assert.deepEqual(await (await settings(0)).json(), { showRecent: true });
+  assert.equal((await settings(0, { showRecent: false })).status, 200);
+  assert.deepEqual(await (await settings(0)).json(), { showRecent: false });
+  assert.deepEqual(
+    await (await settings(1)).json(),
+    { showRecent: true },
+    "settings are per account",
+  );
+  assert.equal((await settings(0, { showRecent: "no" })).status, 400);
+  assert.equal(
+    (await api.request("/api/v1/me/directory-settings")).status,
+    401,
+    "signed-out callers have no settings",
+  );
+
   // Legacy create callers get a copied initial visibility, then the two scopes stay independent.
   const legacy = await api.request("/api/v1/admin/apps", {
     method: "POST",

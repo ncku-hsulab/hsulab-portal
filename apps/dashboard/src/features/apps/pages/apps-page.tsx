@@ -2,11 +2,18 @@ import { applicationCategory } from "@/lib/application-category";
 import { LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { getApps, recordAppOpen, setAppFavorite } from "@/api/client";
+import {
+  getApps,
+  getDirectorySettings,
+  recordAppOpen,
+  setAppFavorite,
+  setShowRecentApps,
+} from "@/api/client";
 import type { DirectoryApp } from "@/api/contract";
 import { CardItem, FilterTabs } from "@/components/filter-tabs";
 import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { AppCard } from "../components/app-card";
@@ -19,6 +26,13 @@ export function AppsPage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(all);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [settings, reloadSettings] = useResource(getDirectorySettings, [
+    "me",
+    "directory-settings",
+  ]);
+  const [recentOverride, setRecentOverride] = useState<boolean | null>(null);
+  const showRecent =
+    recentOverride ?? (settings.status === "ready" ? settings.value.showRecent : true);
   const apps = (resource.status === "ready" ? resource.value : []).map((app) => ({
     ...app,
     category: applicationCategory(app.category),
@@ -39,6 +53,17 @@ export function AppsPage() {
     .filter((app) => app.lastOpenedAt !== null)
     .sort((a, b) => b.lastOpenedAt!.localeCompare(a.lastOpenedAt!))
     .slice(0, 6);
+
+  async function toggleRecent(next: boolean) {
+    setRecentOverride(next);
+    try {
+      await setShowRecentApps(next);
+      reloadSettings();
+    } catch (error) {
+      setRecentOverride(null);
+      toast.error(errorMessage(error, "設定未儲存，請重試。"));
+    }
+  }
 
   async function favorite(app: DirectoryApp) {
     if (savingId) return;
@@ -76,7 +101,29 @@ export function AppsPage() {
 
   return (
     <>
-      <PageHeader title="我的應用" actions={<RefreshButton onClick={reload} />} />
+      <PageHeader
+        title="我的應用"
+        actions={
+          <>
+            <label
+              htmlFor="show-recent-apps"
+              className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground"
+            >
+              <Switch
+                id="show-recent-apps"
+                checked={showRecent}
+                onCheckedChange={(next) => void toggleRecent(next)}
+                aria-label="顯示最近使用"
+              />
+              <span className="max-sm:sr-only">最近使用</span>
+            </label>
+            <RefreshButton
+              onClick={reload}
+              refreshing={resource.status === "ready" && resource.refreshing}
+            />
+          </>
+        }
+      />
       {resource.status !== "ready" ? (
         <DataState
           status={resource.status}
@@ -141,7 +188,7 @@ export function AppsPage() {
                   {cards(favorites)}
                 </section>
               )}
-              {recent.length > 0 && (
+              {showRecent && recent.length > 0 && (
                 <section aria-labelledby="recent-apps">
                   <h2 id="recent-apps" className="mb-3 text-sm font-semibold text-muted-foreground">
                     最近使用

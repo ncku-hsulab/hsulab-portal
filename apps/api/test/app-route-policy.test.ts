@@ -201,6 +201,7 @@ test("overview exposes the deployment policy and policy-only pending change with
           updatedAt: new Date(),
           nasTier: null,
           nasAccessUpdatedAt: null,
+          showRecentApps: true,
         },
         roles: ["admin"],
         sessionId: crypto.randomUUID(),
