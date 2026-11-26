@@ -61,6 +61,8 @@ function deployment(name, containers, volumes = [], replicas = 1) {
   add("Deployment", name, {
     spec: {
       replicas,
+      // Old ReplicaSets are only rollback history; three are enough.
+      revisionHistoryLimit: 3,
       selector: { matchLabels: { app: name } },
       template: pod(name, containers, volumes),
     },
