@@ -46,10 +46,7 @@ function harness(rows: Map<string, Row>, beforeDelete?: (cutoff: Date) => Promis
       assert.deepEqual(Object.keys(where.lastSeenAt), ["lt"]);
       assert.equal(where.agentId.not, payload.agentId);
       const current = rows.get(payload.agentId)!;
-      assert.equal(
-        current.lastSeenAt.getTime() - where.lastSeenAt.lt.getTime(),
-        60 * 60 * 1000,
-      );
+      assert.equal(current.lastSeenAt.getTime() - where.lastSeenAt.lt.getTime(), 60 * 60 * 1000);
       await beforeDelete?.(where.lastSeenAt.lt);
       let count = 0;
       for (const [id, report] of rows) {
