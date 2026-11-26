@@ -69,3 +69,24 @@ export function continuePage(options: {
     `<h1>繼續前往 ${name}</h1><p>${options.note ?? "以 HsuLab 帳號登入此應用。"}</p><form method="post" action="${escapeHtml(options.action)}">${fields}<div class="actions"><button class="primary" type="submit">繼續前往 ${name} ${arrow}</button></div></form>`,
   );
 }
+
+/**
+ * Sign-out page for OIDC RP-initiated logout. `form` is oidc-provider's own confirmation form
+ * (with its XSRF field); the page submits it right away, and the button covers browsers that
+ * block the script. `logout=yes` ends every app's sign-in, not just the requesting one.
+ */
+export function logoutPage(form: string, nonce: string): string {
+  const fields = `<input type="hidden" name="logout" value="yes"><div class="actions"><button class="primary" type="submit">繼續登出 ${arrow}</button></div></form>`;
+  return frame(
+    "正在登出",
+    `<h1>正在登出</h1><p>同時登出單一入口與所有應用。</p>${form.replace("</form>", fields)}<script nonce="${escapeHtml(nonce)}">document.getElementById("op.logoutForm").submit()</script>`,
+  );
+}
+
+/** Shown after a logout that named no app to return to. */
+export function loggedOutPage(portalOrigin: string): string {
+  return frame(
+    "已登出",
+    `<h1>已登出</h1><p>單一入口與所有應用都已登出。</p><div class="actions"><a class="primary" href="${escapeHtml(portalOrigin)}/">重新登入 ${arrow}</a></div>`,
+  );
+}

@@ -39,6 +39,7 @@ const config = readConfig({
     {
       client_id: "flow-client",
       redirect_uris: [redirect],
+      post_logout_redirect_uris: ["http://127.0.0.1:5173/"],
       token_endpoint_auth_method: "client_secret_basic",
       client_secret: clientSecret,
       id_token_signed_response_alg: "ES256",
@@ -324,6 +325,66 @@ try {
     }
   }
   assert.ok(returnedToLogin, "revoked central sessions must return to login");
+
+  // Signing in again (e.g. after a role change revoked every session) keeps the browser's
+  // OIDC cookie and grant; the reused grant must follow the new central session.
+  const reloginToken = sessionToken();
+  await db.session.create({
+    data: {
+      userId: user.id,
+      tokenHash: sessionDigest(reloginToken),
+      authMethod: "PASSKEY",
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  cookies.set(sessionCookieName(config.PUBLIC_ORIGIN), { value: reloginToken, path: "/" });
+  authorize.searchParams.set("state", "after-central-relogin");
+  const reloginResponse = await exchangeCode(await authorizationCode(authorize.href));
+  const reloginTokens = (await reloginResponse.json()) as Record<string, string>;
+  assert.equal(reloginResponse.status, 200, JSON.stringify(reloginTokens));
+  assert.equal(
+    (await userInfo(reloginTokens.access_token!)).status,
+    200,
+    "a new central login restores app sign-in with the same browser",
+  );
+  assert.equal(
+    (await userInfo(tokens.access_token)).status,
+    401,
+    "tokens of the revoked session stay revoked",
+  );
+
+  // RP-initiated logout from the app ends the central session as well ("log out everywhere").
+  const endSession = new URL(metadata.end_session_endpoint ?? "");
+  endSession.searchParams.set("client_id", "flow-client");
+  endSession.searchParams.set("post_logout_redirect_uri", "http://127.0.0.1:5173/");
+  const logoutPage = await request(endSession.href);
+  assert.equal(logoutPage.status, 200);
+  const logoutHtml = await logoutPage.text();
+  const nonce = /script-src 'nonce-([^']+)'/.exec(
+    logoutPage.headers.get("content-security-policy") ?? "",
+  )?.[1];
+  assert.ok(nonce && logoutHtml.includes(`nonce="${nonce}"`), "auto-submit runs under its nonce");
+  const action = /<form id="op.logoutForm" method="post" action="([^"]+)"/.exec(logoutHtml)?.[1];
+  const xsrf = /name="xsrf" value="([^"]+)"/.exec(logoutHtml)?.[1];
+  assert.ok(action && xsrf && logoutHtml.includes('name="logout" value="yes"'));
+  const confirmed = await request(new URL(action, issuer).href, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: issuer },
+    body: new URLSearchParams({ xsrf, logout: "yes" }),
+  });
+  assert.equal(confirmed.status, 303);
+  assert.equal(confirmed.headers.get("location"), "http://127.0.0.1:5173/");
+  assert.ok(
+    !cookies.has(sessionCookieName(config.PUBLIC_ORIGIN)),
+    "logout clears the central session cookie",
+  );
+  const ended = await db.session.findUnique({ where: { tokenHash: sessionDigest(reloginToken) } });
+  assert.ok(ended?.revokedAt, "logout from an app ends the central session");
+  assert.equal(
+    (await userInfo(reloginTokens.access_token!)).status,
+    401,
+    "logout revokes the app's tokens",
+  );
 
   // A new central login and OIDC cookie isolate the replay test from the preceding grant.
   const freshToken = sessionToken();

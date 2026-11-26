@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isIP } from "node:net";
@@ -10,7 +11,7 @@ import { isTrustedProxy } from "../lib/device.ts";
 import { centralSessionActive, oidcAdapter } from "./oidc-adapter.ts";
 import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
-import { escapeHtml, statusPage } from "./pages.ts";
+import { escapeHtml, loggedOutPage, logoutPage, statusPage } from "./pages.ts";
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
 
 const clientSchema = z
@@ -81,6 +82,8 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       throw new Error("Only code response clients are supported");
   }
   const https = parsedIssuer.protocol === "https:";
+  const adapter = oidcAdapter(db, key, config);
+  const bindings = adapter("CentralSessionBinding");
   const policy = interactionPolicy.base();
   const loginPrompt = policy.get("login");
   if (!loginPrompt) throw new Error("OIDC login prompt is unavailable");
@@ -96,6 +99,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         const session = await db.session.findUnique({
           where: { tokenHash: sessionDigest(token) },
           select: {
+            id: true,
             userId: true,
             revokedAt: true,
             expiresAt: true,
@@ -103,12 +107,19 @@ export function createOidcProvider(config: Config, db: Db): Provider {
             user: { select: { status: true, mfaRecoveryRequired: true } },
           },
         });
-        return !isActiveSession(session) || session.userId !== accountId;
+        if (!isActiveSession(session) || session.userId !== accountId) return true;
+        // The browser's existing grant keeps the central session that approved it. After a new
+        // central login (logout, or a role change that revoked every session) that binding is
+        // stale, and reusing the grant would issue codes no token request can redeem. Running
+        // the login step again rebinds the grant to the current session.
+        const clientId = ctx.oidc.client?.clientId;
+        const grantId = clientId ? ctx.oidc.session?.grantIdFor(clientId) : undefined;
+        if (!grantId) return false;
+        const binding = await bindings.find(grantId);
+        return binding?.sessionId !== session.id;
       },
     ),
   );
-  const adapter = oidcAdapter(db, key, config);
-  const bindings = adapter("CentralSessionBinding");
   const configuration: Configuration = {
     adapter,
     // Configured clients also go through the adapter, allowing app-specific DB overrides.
@@ -130,7 +141,24 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       registration: { enabled: false },
       revocation: { enabled: true },
       introspection: { enabled: true },
-      rpInitiatedLogout: { enabled: true },
+      rpInitiatedLogout: {
+        enabled: true,
+        logoutSource: async (ctx, form) => {
+          const nonce = randomBytes(16).toString("base64");
+          ctx.set(
+            "Content-Security-Policy",
+            `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+          );
+          ctx.body = logoutPage(form, nonce);
+        },
+        postLogoutSuccessSource: async (ctx) => {
+          ctx.set(
+            "Content-Security-Policy",
+            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+          );
+          ctx.body = loggedOutPage(config.PUBLIC_ORIGIN);
+        },
+      },
     },
     extraClientMetadata: {
       properties: ["require_pkce"],
@@ -245,6 +273,22 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   };
   const provider = new Provider(issuer, configuration);
   provider.proxy = config.TRUST_PROXY;
+  // Signing out of an app signs out everywhere: once oidc-provider has ended its own session
+  // and revoked the grants, the central Portal session behind this browser ends too.
+  provider.use(async (ctx, next) => {
+    await next();
+    if (ctx.oidc?.route !== "end_session_confirm" || ctx.status !== 303) return;
+    const token = readSessionCookie(ctx.req, sessionCookieName(config.PUBLIC_ORIGIN));
+    if (token)
+      await db.session.updateMany({
+        where: { tokenHash: sessionDigest(token), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    ctx.append(
+      "Set-Cookie",
+      `${sessionCookieName(config.PUBLIC_ORIGIN)}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`,
+    );
+  });
   provider.use(async (ctx, next) => {
     const headers = ctx.req.headers;
     if (
@@ -414,8 +458,17 @@ export function createOidcServer(config: Config, db: Db) {
             ),
           );
         if (details.prompt.name === "login" || details.prompt.name === "consent") {
-          const grant = details.grantId
-            ? await provider.Grant.find(details.grantId)
+          // A grant approved by an earlier (ended) central session is discarded with all of its
+          // tokens rather than rebound, so revoked tokens never become valid again.
+          const previous = details.grantId ? await bindings.find(details.grantId) : undefined;
+          const reusable = Boolean(details.grantId) && previous?.sessionId === session.id;
+          if (details.grantId && !reusable)
+            // Keep the running interaction, which carries the same grant id.
+            await db.oidcArtifact.deleteMany({
+              where: { grantId: details.grantId, kind: { not: "Interaction" } },
+            });
+          const grant = reusable
+            ? await provider.Grant.find(details.grantId!)
             : new provider.Grant({ accountId: session.userId, clientId });
           if (!grant || grant.accountId !== session.userId || grant.clientId !== clientId)
             return respond(
