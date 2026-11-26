@@ -44,10 +44,14 @@ export const memberNav: NavItem[] = [
   { path: "/security", label: "帳號安全", short: "安全", icon: Shield },
 ];
 
-export const adminNav: NavItem[] = [
-  { path: "/admin/users", label: "帳號與角色", short: "帳號", icon: UsersRound },
+/** The lab's shared services: what members reach, and how it is published. Admins for now. */
+export const serviceNav: NavItem[] = [
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
+];
+
+export const adminNav: NavItem[] = [
+  { path: "/admin/users", label: "帳號與角色", short: "帳號", icon: UsersRound },
   { path: "/admin/mailboxes", label: "信箱管理", short: "信箱", icon: Mails },
   { path: "/admin/system", label: "系統", short: "系統", icon: Settings2 },
 ];

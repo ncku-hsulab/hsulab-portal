@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   adminNav,
   memberNav,
+  serviceNav,
   parentOf,
   routeLabel,
   sectionOf,
@@ -287,7 +288,12 @@ export function AppShell({
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
           <SidebarGroup title="個人" items={memberNav} route={route} goTo={navigate} />
-          {isAdmin && <SidebarGroup title="管理" items={adminNav} route={route} goTo={navigate} />}
+          {isAdmin && (
+            <>
+              <SidebarGroup title="實驗室服務" items={serviceNav} route={route} goTo={navigate} />
+              <SidebarGroup title="管理" items={adminNav} route={route} goTo={navigate} />
+            </>
+          )}
         </nav>
         <div className="border-t border-sidebar-border p-3">
           <AccountMenu me={me} goTo={navigate} onSignOut={onSignOut} signingOut={signingOut} />
@@ -366,26 +372,34 @@ export function AppShell({
         <Sheet open={adminOpen} onOpenChange={setAdminOpen}>
           <SheetContent side="bottom" className="gap-0 rounded-t-[28px] border-0 px-3 pb-6">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
-            <SheetTitle className="px-2 pt-4 text-base">管理</SheetTitle>
-            <SheetDescription className="sr-only">入口管理頁面</SheetDescription>
-            <ul className="mt-3 grid grid-cols-2 gap-2">
-              {adminNav.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.path}>
-                    <NavAnchor
-                      path={item.path}
-                      goTo={navigate}
-                      current={sectionOf(route) === item.path}
-                      className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-border bg-card px-3 text-sm font-medium aria-[current=page]:border-primary/30 aria-[current=page]:bg-accent"
-                    >
-                      <Icon className="size-4 text-muted-foreground" aria-hidden />
-                      <span className="truncate">{item.label}</span>
-                    </NavAnchor>
-                  </li>
-                );
-              })}
-            </ul>
+            <SheetTitle className="sr-only">實驗室服務與管理</SheetTitle>
+            <SheetDescription className="sr-only">實驗室服務與入口管理頁面</SheetDescription>
+            {[
+              { title: "實驗室服務", items: serviceNav },
+              { title: "管理", items: adminNav },
+            ].map((group) => (
+              <section key={group.title} aria-label={group.title}>
+                <h2 className="px-2 pt-4 text-base font-semibold">{group.title}</h2>
+                <ul className="mt-3 grid grid-cols-2 gap-2">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <li key={item.path}>
+                        <NavAnchor
+                          path={item.path}
+                          goTo={navigate}
+                          current={sectionOf(route) === item.path}
+                          className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-border bg-card px-3 text-sm font-medium aria-[current=page]:border-primary/30 aria-[current=page]:bg-accent"
+                        >
+                          <Icon className="size-4 text-muted-foreground" aria-hidden />
+                          <span className="truncate">{item.label}</span>
+                        </NavAnchor>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
           </SheetContent>
         </Sheet>
       )}
