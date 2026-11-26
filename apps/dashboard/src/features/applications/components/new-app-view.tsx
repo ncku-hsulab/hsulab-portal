@@ -32,12 +32,15 @@ const urlInfo = "HTTPS；本機可用 HTTP。不可含帳密、查詢參數或�
 /** A new app in short steps; it is created as a disabled draft and enabled later. */
 export function NewAppView({
   categories,
+  customClientId,
   busy,
   error,
   back,
   onSubmit,
 }: {
   categories: string[];
+  /** Admins may name the OIDC client; members always get a generated one. */
+  customClientId: boolean;
   busy: boolean;
   error: string;
   back: () => void;
@@ -102,7 +105,9 @@ export function NewAppView({
       url: url.trim(),
       roles: (type === "BOOKMARK" ? directoryRoles : roles).filter(isAssignedRole),
       directoryRoles: directoryRoles.filter(isAssignedRole),
-      ...(type === "OIDC" && clientId.trim() ? { oidcClientId: clientId.trim() } : {}),
+      ...(type === "OIDC" && customClientId && clientId.trim()
+        ? { oidcClientId: clientId.trim() }
+        : {}),
       ...(sso_ ? { protocolSettings: normalizedSettings(sso) } : {}),
     });
   }
@@ -236,7 +241,7 @@ export function NewAppView({
           )}
           {current.key === "sso" && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-              {type === "OIDC" && (
+              {type === "OIDC" && customClientId && (
                 <Field
                   id="new-client"
                   label="Client ID（選填）"

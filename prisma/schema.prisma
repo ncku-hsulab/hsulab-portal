@@ -126,6 +126,7 @@ model User {
   accessTokens        AccessToken[]           @relation("AccessTokenOwner")
   createdAccessTokens AccessToken[]           @relation("AccessTokenCreator")
   onboarding          OnboardingProgress?
+  ownedApplications   Application[]           @relation("ApplicationOwner")
 }
 
 enum OnboardingOutcome {
@@ -355,8 +356,13 @@ model Application {
   /// Set when an app route owns this entry (its URL, access and listing follow the route).
   appRoute                  AppRoute?
   sso                       ApplicationSso?
+  /// Who manages the app besides administrators. Null means administrators only.
+  ownerId                   String?                    @db.Uuid
+  owner                     User?                      @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
+
+  @@index([ownerId])
 }
 
 /// App-specific protocol settings; private material is encrypted outside the database.

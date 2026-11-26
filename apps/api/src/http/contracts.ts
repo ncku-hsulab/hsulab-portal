@@ -235,6 +235,10 @@ export const adminAppSchema = appSchema
       .describe("Directory visibility roles; do not grant SSO access."),
     sortOrder: z.number().int(),
     iconId: z.uuid().nullable(),
+    owner: z
+      .object({ id: z.uuid(), name: z.string() })
+      .nullable()
+      .describe("Who manages the app besides administrators; null means administrators only."),
     maintenance: maintenanceSchema.nullable(),
     updatedAt: z.iso.datetime(),
   })
@@ -256,6 +260,11 @@ export const updateAppSchema = z
       .describe(
         "Maintenance notice only; null clears it. Does not change SSO access or enabled status.",
       ),
+    ownerId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .describe("Administrators only. Null makes the app administrator-managed."),
   })
   .openapi("UpdateApplication");
 export const auditSchema = z

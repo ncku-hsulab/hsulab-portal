@@ -124,6 +124,7 @@ export const appRoutesOverviewSchema = z
     wanAddress: z.ipv4().nullable(),
     wanConfigured: z.boolean(),
     allowAnyUpstream: z.boolean(),
+    /** Admins only; members see it through othersPending. */
     upstreamPolicyChanged: z.boolean(),
     suffix: z.string().nullable(),
     /** Suffix for INTERNAL routes; equals `suffix` when no separate one is configured. */
@@ -132,8 +133,13 @@ export const appRoutesOverviewSchema = z
     networks: z.array(upstreamNetworkSchema),
     routes: z.array(appRouteSchema),
     published: z.object({ version: z.number().int(), publishedAt: z.iso.datetime() }).nullable(),
-    /** What publishing now would change at the gateway. */
+    /** What publishing now would change at the gateway (members: only their own routes). */
     changes: z.array(gatewayChangeSchema),
+    /**
+     * Publishing would also apply changes this person cannot publish (other people's routes or
+     * gateway-wide settings); an administrator must publish them first. Always false for admins.
+     */
+    othersPending: z.boolean(),
     gateways: z.array(gatewayAgentSchema),
   })
   .openapi("AppRoutesOverview");

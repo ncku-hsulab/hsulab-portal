@@ -16,6 +16,8 @@ import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import {
   adminNav,
+  canOpenRoute,
+  canUseServices,
   memberNav,
   serviceNav,
   parentOf,
@@ -186,11 +188,13 @@ function MobileTabBar({
   route,
   goTo,
   isAdmin,
+  services,
   onAdmin,
 }: {
   route: RoutePath;
   goTo: Navigate;
   isAdmin: boolean;
+  services: boolean;
   onAdmin: () => void;
 }) {
   const inAdmin = route.startsWith("/admin/");
@@ -216,7 +220,7 @@ function MobileTabBar({
             </li>
           );
         })}
-        {isAdmin && (
+        {services && (
           <li className="flex-1">
             <button
               type="button"
@@ -225,7 +229,7 @@ function MobileTabBar({
               className="flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
             >
               <Settings2 className="size-5" aria-hidden />
-              管理
+              {isAdmin ? "管理" : "服務"}
             </button>
           </li>
         )}
@@ -257,6 +261,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const isAdmin = me.roles.includes("admin");
+  const services = canUseServices(me.roles);
   const reduced = useReducedMotion();
   const parent = parentOf[route];
   const [adminOpen, setAdminOpen] = useState(false);
@@ -268,7 +273,7 @@ export function AppShell({
     if (!(event.target instanceof Element)) return;
     const href = event.target.closest("a")?.getAttribute("href");
     if (href && isRoutePath(href)) {
-      void prepareRouteData(href, isAdmin);
+      void prepareRouteData(href, canOpenRoute(href, me.roles));
       void prepareRouteComponent(href);
     }
   };
@@ -297,12 +302,10 @@ export function AppShell({
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
           <SidebarGroup title="個人" items={memberNav} route={route} goTo={navigate} />
-          {isAdmin && (
-            <>
-              <SidebarGroup title="實驗室服務" items={serviceNav} route={route} goTo={navigate} />
-              <SidebarGroup title="管理" items={adminNav} route={route} goTo={navigate} />
-            </>
+          {services && (
+            <SidebarGroup title="實驗室服務" items={serviceNav} route={route} goTo={navigate} />
           )}
+          {isAdmin && <SidebarGroup title="管理" items={adminNav} route={route} goTo={navigate} />}
         </nav>
         <div className="border-t border-sidebar-border p-3">
           <AccountMenu
@@ -382,17 +385,22 @@ export function AppShell({
         route={route}
         goTo={navigate}
         isAdmin={isAdmin}
+        services={services}
         onAdmin={() => setAdminOpen(true)}
       />
-      {isAdmin && (
+      {services && (
         <Sheet open={adminOpen} onOpenChange={setAdminOpen}>
           <SheetContent side="bottom" className="gap-0 rounded-t-[28px] border-0 px-3 pb-6">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
-            <SheetTitle className="sr-only">實驗室服務與管理</SheetTitle>
-            <SheetDescription className="sr-only">實驗室服務與入口管理頁面</SheetDescription>
+            <SheetTitle className="sr-only">
+              {isAdmin ? "實驗室服務與管理" : "實驗室服務"}
+            </SheetTitle>
+            <SheetDescription className="sr-only">
+              {isAdmin ? "實驗室服務與入口管理頁面" : "管理你建立的應用與路由"}
+            </SheetDescription>
             {[
               { title: "實驗室服務", items: serviceNav },
-              { title: "管理", items: adminNav },
+              ...(isAdmin ? [{ title: "管理", items: adminNav }] : []),
             ].map((group) => (
               <section key={group.title} aria-label={group.title}>
                 <h2 className="px-2 pt-4 text-base font-semibold">{group.title}</h2>

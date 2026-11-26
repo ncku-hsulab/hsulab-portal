@@ -312,3 +312,68 @@ export function nextConfig(
   if (problems.length) throw new Error(`Gateway configuration rejected: ${problems.join("; ")}`);
   return config;
 }
+
+type Desired = Pick<
+  GatewayConfig,
+  "suffix" | "internalSuffix" | "networks" | "routes" | "allowAnyUpstream"
+>;
+
+/**
+ * Settings outside any one route: suffixes, approved networks and the upstream policy. The
+ * first publication sets all of them up.
+ */
+export function globalGatewayChanged(published: GatewayConfig | null, desired: Desired): boolean {
+  return (
+    !published ||
+    published.suffix !== desired.suffix ||
+    (published.internalSuffix ?? null) !== (desired.internalSuffix ?? null) ||
+    published.allowAnyUpstream !== (desired.allowAnyUpstream ?? false) ||
+    [...published.networks].sort().join() !== [...desired.networks].sort().join()
+  );
+}
+
+/**
+ * Who owns each pending route change. Live routes answer through their app; a removed route
+ * answers through the owner its deletion recorded. Unknown owners are null (administrators).
+ */
+export async function pendingChangeOwners(
+  db: Client,
+  changes: Pick<Change, "routeId" | "kind">[],
+): Promise<Map<string, string | null>> {
+  const ids = changes.map((change) => change.routeId);
+  const [live, deleted] = await Promise.all([
+    db.appRoute.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, application: { select: { ownerId: true } } },
+    }),
+    db.auditEvent.findMany({
+      where: { action: "app_route.delete", targetType: "app_route", targetId: { in: ids } },
+      orderBy: { createdAt: "desc" },
+      select: { targetId: true, detail: true },
+    }),
+  ]);
+  const owners = new Map<string, string | null>();
+  for (const route of live) owners.set(route.id, route.application.ownerId);
+  for (const event of deleted) {
+    if (!event.targetId || owners.has(event.targetId)) continue;
+    const detail = event.detail as { ownerId?: unknown } | null;
+    owners.set(event.targetId, typeof detail?.ownerId === "string" ? detail.ownerId : null);
+  }
+  return owners;
+}
+
+/**
+ * Publishing applies the whole configuration at once, so a member may publish only when every
+ * pending change is to a route of an app they own.
+ */
+export async function othersPending(
+  db: Client,
+  published: GatewayConfig | null,
+  desired: Desired,
+  userId: string,
+): Promise<boolean> {
+  if (globalGatewayChanged(published, desired)) return true;
+  const changes = gatewayChanges(published, desired);
+  const owners = await pendingChangeOwners(db, changes);
+  return changes.some((change) => owners.get(change.routeId) !== userId);
+}

@@ -18,7 +18,7 @@ import { parentView, useSubPath, viewDepth, viewPath, type View } from "../lib/s
  * 應用路由: an overview, one page per route, its path rules and a step-by-step new route, each
  * with its own URL below /admin/routes. Short tasks (a setting, the networks, 套用) are sheets.
  */
-export function AppRoutesPage() {
+export function AppRoutesPage({ isAdmin }: { isAdmin: boolean }) {
   const [resource, reload] = useResource(loadAppRoutes, ["admin", "app-routes"], true, true);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -88,6 +88,7 @@ export function AppRoutesPage() {
     content = (
       <OverviewView
         data={data}
+        isAdmin={isAdmin}
         go={go}
         reload={reload}
         openNetworks={() => setSheet("networks")}
@@ -106,12 +107,14 @@ export function AppRoutesPage() {
       >
         {content}
       </ViewTransition>
-      <NetworksSheet
-        data={data}
-        open={sheet === "networks"}
-        onOpenChange={(open) => setSheet(open ? "networks" : null)}
-        reload={reload}
-      />
+      {isAdmin && (
+        <NetworksSheet
+          data={data}
+          open={sheet === "networks"}
+          onOpenChange={(open) => setSheet(open ? "networks" : null)}
+          reload={reload}
+        />
+      )}
       <PublishSheet
         data={data}
         open={sheet === "publish"}

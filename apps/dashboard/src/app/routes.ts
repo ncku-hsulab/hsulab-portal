@@ -44,11 +44,19 @@ export const memberNav: NavItem[] = [
   { path: "/security", label: "帳號安全", short: "安全", icon: Shield },
 ];
 
-/** The lab's shared services: what members reach, and how it is published. Admins for now. */
+/** The lab's shared services: members manage their own apps here, admins every app. */
 export const serviceNav: NavItem[] = [
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
 ];
+
+/** Members (and admins) may use 實驗室服務; every other /admin page is for admins. */
+export const canUseServices = (roles: readonly string[]) =>
+  roles.includes("admin") || roles.includes("member");
+export function canOpenRoute(route: RoutePath, roles: readonly string[]): boolean {
+  if (!route.startsWith("/admin/") || roles.includes("admin")) return true;
+  return canUseServices(roles) && serviceNav.some((item) => item.path === route);
+}
 
 export const adminNav: NavItem[] = [
   { path: "/admin/users", label: "帳號與角色", short: "帳號", icon: UsersRound },

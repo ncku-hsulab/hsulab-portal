@@ -10,6 +10,12 @@ import {
   updateAppSchema,
 } from "../../http/contracts.ts";
 import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import {
+  canUseLabServices,
+  isReservedApp,
+  manageableAppsWhere,
+  requireAppAccess,
+} from "./app-access.ts";
 import { prepareSettings, SsoError } from "../application-sso/settings.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -33,12 +39,14 @@ type AppRecord = Prisma.ApplicationGetPayload<{
     roles: { include: { role: true } };
     directoryRoles: { include: { role: true } };
     appRoute: { select: { id: true } };
+    owner: { select: { id: true; displayName: true } };
   };
 }>;
 const appRelations = {
   roles: { include: { role: true } },
   directoryRoles: { include: { role: true } },
   appRoute: { select: { id: true } },
+  owner: { select: { id: true, displayName: true } },
 } as const;
 /** Apps owned elsewhere: the NAS settings (by its OIDC client) or an app route. */
 const managedBy = (record: Pick<AppRecord, "oidcClientId" | "appRoute">, nasClientId: string) =>
@@ -63,6 +71,7 @@ const adminView = (record: AppRecord, nasClientId: string) => ({
   directoryRoles: record.directoryRoles.map((row) => row.role.key),
   sortOrder: record.sortOrder,
   iconId: record.iconId,
+  owner: record.owner ? { id: record.owner.id, name: record.owner.displayName } : null,
   maintenance:
     record.maintenanceReason === null
       ? null
@@ -91,9 +100,12 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      const admin = hasAdminRole(auth);
       const input = c.req.valid("json");
       if (!isAllowedAppUrl(input.url)) return c.json({ error: "invalid_application_url" }, 400);
+      // Members get a generated client ID; a chosen one could name a first-party client.
+      if (!admin && input.oidcClientId) return c.json({ error: "oidc_client_id_admin_only" }, 403);
       if (input.type !== "OIDC" && input.oidcClientId)
         return c.json({ error: "oidc_client_required_or_unexpected" }, 400);
       // The NAS client is set up from the NAS settings (slug "nas"), never as a general app.
@@ -106,6 +118,8 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         input.type === "OIDC"
           ? (input.oidcClientId ?? `hsulab-${input.slug}-${randomBytes(4).toString("hex")}`)
           : null;
+      if (!admin && isReservedApp(config, { slug: input.slug, oidcClientId }))
+        return c.json({ error: "reserved_application" }, 409);
       let createdApp;
       try {
         createdApp = await db.$transaction(
@@ -122,6 +136,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
                 type: input.type,
                 url: input.url,
                 oidcClientId,
+                ownerId: auth.user.id,
                 roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
                 directoryRoles: {
                   create: (input.directoryRoles ?? input.roles).map((key) => ({
@@ -172,6 +187,14 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
     createRoute({
       method: "get",
       path: "/api/v1/admin/apps",
+      request: {
+        query: z.object({
+          owner: z
+            .enum(["me"])
+            .optional()
+            .describe("Only apps the signed-in person owns. Members always get only their own."),
+        }),
+      },
       responses: {
         200: json(z.array(adminAppSchema)),
         401: json(errorSchema),
@@ -181,13 +204,17 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      const mine = c.req.valid("query").owner === "me";
       const apps = await db.application.findMany({
+        where: manageableAppsWhere(auth, { mine }),
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
         include: appRelations,
       });
       return c.json(
-        apps.map((record) => adminView(record, config.NAS_OIDC_CLIENT_ID)),
+        apps
+          .filter((record) => hasAdminRole(auth) || !isReservedApp(config, record))
+          .map((record) => adminView(record, config.NAS_OIDC_CLIENT_ID)),
         200,
       );
     },
@@ -210,10 +237,10 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      const record = await db.application.findUnique({
-        where: { id: c.req.valid("param").id },
-        include: { appRoute: { select: { id: true } }, sso: true },
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      const record = await requireAppAccess(db, config, auth, c.req.valid("param").id, {
+        appRoute: { select: { id: true } },
+        sso: true,
       });
       if (!record) return c.json({ error: "not_found" }, 404);
       // Its route's on/off switch decides, together with the gateway.
@@ -291,9 +318,16 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
-      const { roles, directoryRoles, maintenance, ...fields } = c.req.valid("json");
+      const { roles, directoryRoles, maintenance, ownerId, ...fields } = c.req.valid("json");
+      if (!(await requireAppAccess(db, config, auth, id)))
+        return c.json({ error: "not_found" }, 404);
+      if (ownerId !== undefined) {
+        if (!hasAdminRole(auth)) return c.json({ error: "owner_change_admin_only" }, 403);
+        if (ownerId && !(await db.user.count({ where: { id: ownerId } })))
+          return c.json({ error: "unknown_owner" }, 400);
+      }
       if (fields.url !== undefined && !isAllowedAppUrl(fields.url))
         return c.json({ error: "invalid_application_url" }, 400);
       if (maintenance?.alternativeUrl && !isAllowedAppUrl(maintenance.alternativeUrl))
@@ -305,6 +339,8 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         data.maintenanceReason = maintenance?.reason ?? null;
         data.maintenanceAlternativeUrl = maintenance?.alternativeUrl ?? null;
       }
+      if (ownerId !== undefined)
+        data.owner = ownerId ? { connect: { id: ownerId } } : { disconnect: true };
       const managed = await db.appRoute.count({ where: { applicationId: id } });
       // A route's address and access rules belong to the route; the gateway serves them.
       if (managed && (fields.url !== undefined || roles !== undefined))
@@ -348,6 +384,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
                 ...(roles ? ["roles"] : []),
                 ...(directoryRoles ? ["directoryRoles"] : []),
               ],
+              ...(ownerId !== undefined ? { ownerId } : {}),
             },
           },
         });
@@ -375,8 +412,10 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
+      if (!(await requireAppAccess(db, config, auth, id)))
+        return c.json({ error: "not_found" }, 404);
       if (await db.appRoute.count({ where: { applicationId: id } }))
         return c.json({ error: "managed_by_app_route" }, 409);
       const done = await db.$transaction(async (tx) => {

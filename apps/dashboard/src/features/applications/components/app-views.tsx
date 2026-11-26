@@ -24,12 +24,23 @@ import { Button } from "@/components/ui/button";
 import { viewPath, type AppSection, type View } from "../lib/views";
 import { CopyRow, isSso, listClass, roleText, typeMeta, typeNote } from "./app-shared";
 
-type Filter = "all" | "enabled" | "disabled";
+type Filter = "all" | "enabled" | "disabled" | "mine";
 const filters = [
   { value: "all", label: "全部" },
   { value: "enabled", label: "已啟用" },
   { value: "disabled", label: "未啟用" },
 ] as const satisfies readonly { value: Filter; label: string }[];
+/** Admins also see everyone else's apps, so they can narrow to their own. */
+const adminFilters = [
+  ...filters,
+  { value: "mine", label: "只看我的" },
+] as const satisfies readonly { value: Filter; label: string }[];
+const emptyText: Record<Filter, string> = {
+  all: "沒有應用",
+  enabled: "沒有已啟用的應用",
+  disabled: "沒有未啟用的應用",
+  mine: "你還沒有建立應用",
+};
 
 const hostOf = (url: string) => {
   try {
@@ -42,11 +53,13 @@ const hostOf = (url: string) => {
 /** The directory: one line per app, state first so phones keep it when the line is cut. */
 export function OverviewView({
   apps,
+  viewer,
   go,
   goTo,
   reload,
 }: {
   apps: AdminApp[];
+  viewer: { id: string; isAdmin: boolean };
   go: (view: View) => void;
   goTo: (path: RoutePath) => void;
   reload: () => void;
@@ -59,8 +72,14 @@ export function OverviewView({
     else if (app) go({ name: "app", id: app.id });
   };
   const [filter, setFilter] = useState<Filter>("all");
-  const shown = apps.filter(
-    (app) => filter === "all" || (filter === "enabled" ? app.enabled : !app.enabled),
+  const shown = apps.filter((app) =>
+    filter === "all"
+      ? true
+      : filter === "mine"
+        ? app.owner?.id === viewer.id
+        : filter === "enabled"
+          ? app.enabled
+          : !app.enabled,
   );
   const categories = [...new Set(shown.map((app) => app.category))];
   return (
@@ -71,6 +90,7 @@ export function OverviewView({
             應用目錄
             <InfoTip label="應用目錄" className="ml-1.5 -translate-y-0.5">
               入口列出的應用與它們的登入方式。新應用先是未啟用的草稿，確認設定後再啟用。
+              {viewer.isAdmin ? "" : "這裡只列出你建立的應用。"}
             </InfoTip>
           </>
         }
@@ -87,7 +107,7 @@ export function OverviewView({
       {apps.length === 0 ? (
         <EmptyState
           icon={<AppWindow />}
-          title="尚無應用"
+          title={viewer.isAdmin ? "尚無應用" : "你還沒有建立應用"}
           description="新增的應用會先成為未啟用的草稿。"
         />
       ) : (
@@ -96,12 +116,12 @@ export function OverviewView({
             label="依狀態篩選"
             className="mb-5"
             value={filter}
-            options={filters}
+            options={viewer.isAdmin ? adminFilters : filters}
             onChange={setFilter}
           />
           {shown.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              沒有{filter === "enabled" ? "已啟用" : "未啟用"}的應用
+              {emptyText[filter]}
             </p>
           ) : (
             categories.map((category) => {
@@ -126,6 +146,9 @@ export function OverviewView({
                         ...(app.maintenance ? [{ label: "維護中", tone: "warn" as const }] : []),
                         { label: typeMeta[app.type].short },
                         ...(app.listed ? [] : [{ label: "不顯示於列表" }]),
+                        ...(viewer.isAdmin && app.owner && app.owner.id !== viewer.id
+                          ? [{ label: app.owner.name }]
+                          : []),
                       ],
                       muted: !app.enabled,
                     }))}
@@ -143,12 +166,15 @@ export function OverviewView({
 /** One app: state at hand, every setting one tap away on its own page. */
 export function AppView({
   app,
+  showOwner,
   busy,
   go,
   onEnable,
   onDisable,
 }: {
   app: AdminApp;
+  /** Admins see who besides them manages the app. */
+  showOwner: boolean;
   busy: boolean;
   go: (view: View) => void;
   onEnable: () => Promise<boolean>;
@@ -190,6 +216,9 @@ export function AppView({
         <StatusBadge label={typeMeta[app.type].label} />
         {app.maintenance && <StatusBadge label="維護中" tone="warn" />}
         {!app.listed && <StatusBadge label="不顯示於列表" />}
+        {showOwner && (
+          <StatusBadge label={app.owner ? `負責人：${app.owner.name}` : "管理員管理"} />
+        )}
       </div>
 
       <Group

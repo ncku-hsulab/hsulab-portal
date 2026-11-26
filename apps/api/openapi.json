@@ -602,6 +602,9 @@
               "$ref": "#/components/schemas/GatewayChange"
             }
           },
+          "othersPending": {
+            "type": "boolean"
+          },
           "gateways": {
             "type": "array",
             "items": {
@@ -622,6 +625,7 @@
           "routes",
           "published",
           "changes",
+          "othersPending",
           "gateways"
         ]
       },
@@ -2166,6 +2170,26 @@
                 ],
                 "format": "uuid"
               },
+              "owner": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "description": "Who manages the app besides administrators; null means administrators only."
+              },
               "maintenance": {
                 "$ref": "#/components/schemas/ApplicationMaintenance"
               },
@@ -2183,6 +2207,7 @@
               "directoryRoles",
               "sortOrder",
               "iconId",
+              "owner",
               "maintenance",
               "updatedAt"
             ]
@@ -2274,6 +2299,14 @@
             ],
             "additionalProperties": false,
             "description": "Maintenance notice only; null clears it. Does not change SSO access or enabled status."
+          },
+          "ownerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Administrators only. Null makes the app administrator-managed."
           }
         }
       },
@@ -6023,6 +6056,7 @@
     },
     "/api/v1/admin/app-routes/publish": {
       "post": {
+        "description": "Publishes the whole desired configuration. Members may publish only when every pending change belongs to their own apps; otherwise 409 others_pending.",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -7080,6 +7114,21 @@
         }
       },
       "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "me"
+              ],
+              "description": "Only apps the signed-in person owns. Members always get only their own."
+            },
+            "required": false,
+            "description": "Only apps the signed-in person owns. Members always get only their own.",
+            "name": "owner",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -9110,6 +9159,16 @@
             }
           },
           "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "OK",
             "content": {
               "application/json": {

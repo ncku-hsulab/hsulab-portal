@@ -69,6 +69,8 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
     null;
   let inTransaction = false;
   let publishing = false;
+  let ownerId: string | null = null;
+  const userId = randomUUID();
   const appRoute = {
     async findMany() {
       if (publishing)
@@ -76,6 +78,9 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
       return record ? [record] : [];
     },
     async findUnique() {
+      return record;
+    },
+    async findFirst() {
       return record;
     },
     async findUniqueOrThrow() {
@@ -92,6 +97,9 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
         application: {
           id: data.applicationId,
           name: input.name,
+          ownerId,
+          slug: `route-${String(data.hostnameLabel)}`,
+          oidcClientId: null,
           listed: false,
           roles: [],
           directoryRoles: [],
@@ -115,7 +123,8 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
   const tx = {
     appRoute,
     application: {
-      async create() {
+      async create({ data }: { data: { ownerId?: string } }) {
+        ownerId = data.ownerId ?? null;
         return { id: randomUUID() };
       },
       async update({ data }: { data: { name: string } }) {
@@ -150,7 +159,12 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
         published = { ...data, createdAt: new Date() };
       },
     },
-    auditEvent: { async create() {} },
+    auditEvent: {
+      async create() {},
+      async findMany() {
+        return [];
+      },
+    },
   };
   const db = {
     ...tx,
@@ -180,7 +194,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
         ? null
         : {
             user: {
-              id: randomUUID(),
+              id: userId,
               username: "admin",
               email: "admin@hsulab.test",
               displayName: "Admin",
@@ -364,7 +378,7 @@ test("configured WAN publishes signed ingress; INTERNAL publishes without WAN; a
     assert.equal(accepted.config.routes[0]!.ingress, ingress);
     assert.equal((await (await h.call()).json()).wanConfigured, ingress === "WAN");
   }
-  for (const role of [null, "member"]) {
+  for (const role of [null, "website:member"]) {
     const h = harness({}, role);
     assert.equal(
       (await h.call("", { ...input, ingress: "WAN" })).status,
@@ -375,6 +389,14 @@ test("configured WAN publishes signed ingress; INTERNAL publishes without WAN; a
       role === null ? 401 : 403,
     );
   }
+  // Members draft their own routes; the first publication sets up the gateway, so it is admin's.
+  const member = harness({}, "member");
+  assert.equal((await member.call("", input)).status, 200);
+  const first = await member.call("/publish", { expectedVersion: null });
+  assert.equal(first.status, 409);
+  assert.deepEqual(await first.json(), { error: "others_pending" });
+  assert.equal((await (await member.call()).json()).othersPending, true);
+  assert.equal(member.published(), null);
 });
 
 test("creation persists INTERNAL by default and changing ingress alone becomes a pending signed diff", async () => {

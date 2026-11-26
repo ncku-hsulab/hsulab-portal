@@ -17,6 +17,7 @@ const data: AppRoutesOverview = {
   wanAddress: null,
   allowAnyUpstream: true,
   upstreamPolicyChanged: false,
+  othersPending: false,
   suffix: "apps.example.test",
   internalSuffix: null,
   roles: [],

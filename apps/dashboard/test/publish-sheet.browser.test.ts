@@ -34,7 +34,7 @@ const idle = location.search.includes("idle");
 const route = { id: "route-1", name: "研究工具", hostname: "research.apps.example.test", ingress: blocked ? "WAN" : "INTERNAL" };
 const data = {
   configured: true, wanConfigured: false, wanAddress: null, routes: [route],
-  allowAnyUpstream: true, upstreamPolicyChanged: false, roles: [], networks: [], suffix: "apps.example.test", internalSuffix: null,
+  allowAnyUpstream: true, upstreamPolicyChanged: false, othersPending: false, roles: [], networks: [], suffix: "apps.example.test", internalSuffix: null,
   published: { version: 8, publishedAt: new Date().toISOString() },
   changes: idle ? [] : [{kind: "changed", routeId: route.id, hostname: route.hostname, details:[{field:"upstream",from:"http://192.0.2.1:80",to:"http://192.0.2.2:8080"}]}],
   gateways: [

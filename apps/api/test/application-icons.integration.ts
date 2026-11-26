@@ -211,7 +211,11 @@ try {
     .toBuffer();
   await assert.rejects(processIcon(huge));
   assert.equal((await request(null, "POST", null, png)).status, 401);
-  assert.equal((await request(1, "POST", null, png)).status, 403);
+  assert.equal(
+    (await request(1, "POST", null, png)).status,
+    404,
+    "members cannot see others' apps",
+  );
   assert.equal((await request(0, "POST", null, png, api, "https://evil.example")).status, 403);
   assert.equal((await request(0, "POST", undefined, png)).status, 400);
   assert.equal((await request(0, "POST", null, Buffer.alloc(2_097_153))).status, 413);

@@ -7,7 +7,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
-import { publishGateway, type AppRoutesOverview } from "../client";
+import { publishGateway, routeErrors, type AppRoutesOverview } from "../client";
 import { gatewayOnline, gatewayStatus } from "../lib/gateway-status";
 import type { View } from "../lib/sub-path";
 import { changeLabel, fieldLabel, fieldValue, Group, routeErrorMessage } from "./shared";
@@ -45,7 +45,7 @@ export function PublishSheet({
   const wanBlocked = wanRoutes.length > 0 && !data.wanConfigured;
 
   async function publish() {
-    if (detail !== null || busy || wanBlocked) return;
+    if (detail !== null || busy || wanBlocked || data.othersPending) return;
     setBusy(true);
     setPublishError(null);
     try {
@@ -87,7 +87,9 @@ export function PublishSheet({
       }
       submitLabel={detail === null && pending ? `套用 ${pending} 項變更` : undefined}
       busy={busy}
-      disabled={detail !== null || !data.configured || pending === 0 || wanBlocked}
+      disabled={
+        detail !== null || !data.configured || pending === 0 || wanBlocked || data.othersPending
+      }
       onSubmit={() => void publish()}
     >
       {detail === null ? (
@@ -100,6 +102,11 @@ export function PublishSheet({
               />
             </output>
           </Group>
+          {data.othersPending && (
+            <p className="mb-4 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
+              {routeErrors.others_pending}
+            </p>
+          )}
           {wanBlocked && (
             <p className="mb-4 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
               外部入口尚未準備好，暫時無法套用。請先完成入口設定，或將路由改回內網／VPN。
