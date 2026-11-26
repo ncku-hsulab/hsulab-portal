@@ -1,21 +1,20 @@
 import type { ProviderKey } from "@/api/contract";
+import type { RoutePath } from "@/app/routes";
 
-export const guideSteps = [
-  { key: "passkey", label: "Passkey" },
-  { key: "authenticator", label: "驗證器" },
-  { key: "linked", label: "連結帳號" },
-  { key: "nas", label: "NAS" },
-  { key: "sso", label: "單一登入" },
-  { key: "routes", label: "應用路由" },
-] as const;
-export type GuideStep = (typeof guideSteps)[number]["key"];
-export type GuideScreen = "welcome" | GuideStep | "finish";
+/** The account setup the tour center lists; each item opens the page that does it. */
+export const setupItems = [
+  { key: "passkey", label: "Passkey", path: "/security/passkeys" },
+  { key: "authenticator", label: "驗證器與復原碼", path: "/security/authenticator" },
+  { key: "linked", label: "GitHub、Discord", path: "/security/linked" },
+  { key: "nas", label: "NAS 帳號", path: "/account/nas" },
+] as const satisfies readonly { key: string; label: string; path: RoutePath }[];
+export type SetupKey = (typeof setupItems)[number]["key"];
 
 /** done: really set up; todo: the person can do it now; unavailable: not up to them. */
-export type StepStatus = "done" | "todo" | "unavailable" | "info" | "unknown";
+export type SetupStatus = "done" | "todo" | "unavailable" | "unknown";
 
 /** What the account already has, from the same reads the security and NAS pages use. */
-export type GuideFacts = {
+export type SetupFacts = {
   passkeys?: number;
   mfa?: { available: boolean; totpEnabled: boolean };
   providers?: { provider: ProviderKey; configured: boolean }[];
@@ -23,8 +22,8 @@ export type GuideFacts = {
   nas?: { configured: boolean; status: "APPLYING" | "ACTIVE" | "DISABLED" | "ERROR" | null };
 };
 
-export function stepStatus(step: GuideStep, facts: GuideFacts): StepStatus {
-  switch (step) {
+export function setupStatus(item: SetupKey, facts: SetupFacts): SetupStatus {
+  switch (item) {
     case "passkey":
       return facts.passkeys === undefined ? "unknown" : facts.passkeys > 0 ? "done" : "todo";
     case "authenticator":
@@ -34,63 +33,19 @@ export function stepStatus(step: GuideStep, facts: GuideFacts): StepStatus {
     case "linked": {
       if (!facts.providers || !facts.linked) return "unknown";
       const linked = facts.linked;
-      const open = facts.providers.filter((item) => item.configured);
-      if (open.length > 0 && open.every((item) => linked.includes(item.provider))) return "done";
-      return open.some((item) => !linked.includes(item.provider)) ? "todo" : "unavailable";
+      const open = facts.providers.filter((provider) => provider.configured);
+      if (open.length > 0 && open.every((provider) => linked.includes(provider.provider)))
+        return "done";
+      return open.some((provider) => !linked.includes(provider.provider)) ? "todo" : "unavailable";
     }
     case "nas":
       if (!facts.nas) return "unknown";
       return facts.nas.status === "ACTIVE" ? "done" : "unavailable";
-    default:
-      return "info";
   }
 }
 
-export const stepIndex = (step: GuideStep) => guideSteps.findIndex((item) => item.key === step);
-
-export function nextScreen(screen: GuideScreen): GuideScreen {
-  if (screen === "welcome") return guideSteps[0].key;
-  if (screen === "finish") return "finish";
-  return guideSteps[stepIndex(screen) + 1]?.key ?? "finish";
-}
-
-export function previousScreen(screen: GuideScreen): GuideScreen {
-  if (screen === "welcome") return "welcome";
-  if (screen === "finish") return guideSteps[guideSteps.length - 1]!.key;
-  return guideSteps[stepIndex(screen) - 1]?.key ?? "welcome";
-}
-
-/** Screens in order, so moving between them can slide the right way. */
-export const screenOrder = (screen: GuideScreen) =>
-  screen === "welcome" ? -1 : screen === "finish" ? guideSteps.length : stepIndex(screen);
-
-const RESUME_KEY = "hsulab:onboarding-step";
-const isStep = (value: unknown): value is GuideStep =>
-  guideSteps.some((item) => item.key === value);
-
-/** Where to reopen the guide after leaving the page (a GitHub / Discord round trip). */
-export function rememberStep(step: GuideStep): void {
-  try {
-    sessionStorage.setItem(RESUME_KEY, step);
-  } catch {
-    // Without storage the guide simply does not reopen by itself.
-  }
-}
-
-export function takeRememberedStep(): GuideStep | null {
-  try {
-    const value = sessionStorage.getItem(RESUME_KEY);
-    sessionStorage.removeItem(RESUME_KEY);
-    return isStep(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-export function forgetStep(): void {
-  try {
-    sessionStorage.removeItem(RESUME_KEY);
-  } catch {
-    // Nothing stored.
-  }
-}
+/** Items worth listing: NAS only once the person has an account there. */
+export const visibleSetupItems = (facts: SetupFacts) =>
+  setupItems.filter(
+    (item) => item.key !== "nas" || (facts.nas?.configured && facts.nas.status !== null),
+  );

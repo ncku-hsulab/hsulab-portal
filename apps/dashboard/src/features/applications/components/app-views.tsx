@@ -97,68 +97,74 @@ export function OverviewView({
         actions={
           <>
             <RefreshButton onClick={reload} />
-            <Button className="rounded-full" onClick={() => go({ name: "new" })}>
+            <Button
+              className="rounded-full"
+              data-tour="apps-new"
+              onClick={() => go({ name: "new" })}
+            >
               <Plus />
               新增應用
             </Button>
           </>
         }
       />
-      {apps.length === 0 ? (
-        <EmptyState
-          icon={<AppWindow />}
-          title={viewer.isAdmin ? "尚無應用" : "你還沒有建立應用"}
-          description="新增的應用會先成為未啟用的草稿。"
-        />
-      ) : (
-        <>
-          <FilterTabs
-            label="依狀態篩選"
-            className="mb-5"
-            value={filter}
-            options={viewer.isAdmin ? adminFilters : filters}
-            onChange={setFilter}
+      <div data-tour="apps-directory">
+        {apps.length === 0 ? (
+          <EmptyState
+            icon={<AppWindow />}
+            title={viewer.isAdmin ? "尚無應用" : "你還沒有建立應用"}
+            description="新增的應用會先成為未啟用的草稿。"
           />
-          {shown.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              {emptyText[filter]}
-            </p>
-          ) : (
-            categories.map((category) => {
-              const items = shown.filter((app) => app.category === category);
-              return (
-                <Group key={category} title={`${category} · ${items.length}`}>
-                  <ResourceList
-                    label={category}
-                    onOpen={open}
-                    items={items.map((app) => ({
-                      href: viewPath({ name: "app", id: app.id }),
-                      icon: typeMeta[app.type].icon,
-                      title: app.name,
-                      address: hostOf(app.url),
-                      chips: [
-                        ...(app.managedBy === "nas"
-                          ? [{ label: "由 NAS 設定管理", tone: "info" as const }]
-                          : app.managedBy === "app-route"
-                            ? [{ label: "由應用路由管理", tone: "info" as const }]
+        ) : (
+          <>
+            <FilterTabs
+              label="依狀態篩選"
+              className="mb-5"
+              value={filter}
+              options={viewer.isAdmin ? adminFilters : filters}
+              onChange={setFilter}
+            />
+            {shown.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                {emptyText[filter]}
+              </p>
+            ) : (
+              categories.map((category) => {
+                const items = shown.filter((app) => app.category === category);
+                return (
+                  <Group key={category} title={`${category} · ${items.length}`}>
+                    <ResourceList
+                      label={category}
+                      onOpen={open}
+                      items={items.map((app) => ({
+                        href: viewPath({ name: "app", id: app.id }),
+                        icon: typeMeta[app.type].icon,
+                        title: app.name,
+                        address: hostOf(app.url),
+                        chips: [
+                          ...(app.managedBy === "nas"
+                            ? [{ label: "由 NAS 設定管理", tone: "info" as const }]
+                            : app.managedBy === "app-route"
+                              ? [{ label: "由應用路由管理", tone: "info" as const }]
+                              : []),
+                          ...(app.enabled ? [] : [{ label: "未啟用" }]),
+                          ...(app.maintenance ? [{ label: "維護中", tone: "warn" as const }] : []),
+                          { label: typeMeta[app.type].short },
+                          ...(app.listed ? [] : [{ label: "不顯示於列表" }]),
+                          ...(viewer.isAdmin && app.owner && app.owner.id !== viewer.id
+                            ? [{ label: app.owner.name }]
                             : []),
-                        ...(app.enabled ? [] : [{ label: "未啟用" }]),
-                        ...(app.maintenance ? [{ label: "維護中", tone: "warn" as const }] : []),
-                        { label: typeMeta[app.type].short },
-                        ...(app.listed ? [] : [{ label: "不顯示於列表" }]),
-                        ...(viewer.isAdmin && app.owner && app.owner.id !== viewer.id
-                          ? [{ label: app.owner.name }]
-                          : []),
-                      ],
-                      muted: !app.enabled,
-                    }))}
-                  />
-                </Group>
-              );
-            })
-          )}
-        </>
-      )}
+                        ],
+                        muted: !app.enabled,
+                      }))}
+                    />
+                  </Group>
+                );
+              })
+            )}
+          </>
+        )}
+      </div>
     </>
   );
 }

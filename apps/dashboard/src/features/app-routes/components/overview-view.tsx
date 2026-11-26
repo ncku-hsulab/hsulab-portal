@@ -27,6 +27,7 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
       <motion.button
         type="button"
         onClick={open}
+        data-tour="routes-apply"
         initial={reduced ? false : { opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
         className="group mb-6 flex w-full items-center gap-4 rounded-2xl bg-primary px-5 py-4 text-left text-primary-foreground"
@@ -57,6 +58,7 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
     <button
       type="button"
       onClick={open}
+      data-tour="routes-apply"
       className="mb-6 flex w-full items-center gap-2.5 rounded-2xl px-1 py-1 text-left text-sm"
     >
       {status.tone === "warn" ? (
@@ -128,6 +130,7 @@ export function OverviewView({
             )}
             <Button
               className="rounded-full"
+              data-tour="routes-new"
               disabled={!canCreate}
               onClick={() => go({ name: "new" })}
             >

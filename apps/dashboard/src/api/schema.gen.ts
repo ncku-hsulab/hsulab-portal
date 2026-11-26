@@ -8155,6 +8155,7 @@ export interface components {
                 invites: boolean;
             };
             appRouteSuffix: string | null;
+            appRouteInternalSuffix: string | null;
         };
         SaveOnboarding: {
             version: number;

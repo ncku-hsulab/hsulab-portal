@@ -10,6 +10,8 @@ export type DrillItem = {
   /** A short state such as "已啟用" or "2 把"; the details live on the next page. */
   summary?: ReactNode;
   tone?: "default" | "good" | "muted";
+  /** A `data-tour` anchor for the guided tour. */
+  tour?: string;
 };
 
 /**
@@ -49,6 +51,7 @@ export function DrillList({
             <a
               href={item.href}
               onClick={(event) => open(event, item.href)}
+              data-tour={item.tour}
               className="group flex min-h-16 items-center gap-3.5 px-4 py-3 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-foreground/80">

@@ -33,6 +33,9 @@ import { prepareRouteComponent } from "../route-components";
 
 type Navigate = (path: RoutePath) => void;
 
+/** The tour's anchor for a page link, e.g. /admin/routes → nav-admin-routes. */
+const tourAnchor = (path: RoutePath) => `nav-${path.slice(1).replaceAll("/", "-")}`;
+
 /** A same-tab link that navigates without reloading, but still works as a normal link. */
 function NavAnchor({
   path,
@@ -40,12 +43,15 @@ function NavAnchor({
   className,
   children,
   current,
+  tour,
 }: {
   path: RoutePath;
   goTo: Navigate;
   className?: string;
   children: ReactNode;
   current: boolean;
+  /** A `data-tour` anchor for the guided tour. */
+  tour?: string;
 }) {
   function click(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
@@ -58,6 +64,7 @@ function NavAnchor({
       href={path}
       onClick={click}
       aria-current={current ? "page" : undefined}
+      data-tour={tour}
       className={className}
     >
       {children}
@@ -92,6 +99,7 @@ function SidebarGroup({
                 path={item.path}
                 goTo={goTo}
                 current={active}
+                tour={tourAnchor(item.path)}
                 className={cn(
                   "relative flex h-9 items-center gap-3 rounded-full px-3 text-[13.5px] transition-colors",
                   active
@@ -124,20 +132,21 @@ function AccountMenu({
   goTo,
   onSignOut,
   signingOut,
-  onOpenGuide,
+  onOpenTour,
   compact,
 }: {
   me: Me;
   goTo: Navigate;
   onSignOut: () => void;
   signingOut: boolean;
-  onOpenGuide: () => void;
+  onOpenTour: () => void;
   compact?: boolean;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`帳號選單：${me.displayName}`}
+        data-tour="tour-entry"
         className={cn(
           "flex items-center gap-2.5 rounded-xl text-left transition-colors hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent",
           compact ? "size-10 justify-center rounded-full" : "w-full p-2",
@@ -170,9 +179,9 @@ function AccountMenu({
           <Shield />
           帳號安全
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onOpenGuide}>
+        <DropdownMenuItem onSelect={onOpenTour}>
           <Compass />
-          新手導覽
+          使用導覽
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={signingOut} onSelect={onSignOut}>
@@ -212,6 +221,7 @@ function MobileTabBar({
                 path={item.path}
                 goTo={goTo}
                 current={sectionOf(route) === item.path}
+                tour={tourAnchor(item.path)}
                 className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
               >
                 <Icon className="size-5" aria-hidden />
@@ -226,6 +236,7 @@ function MobileTabBar({
               type="button"
               onClick={onAdmin}
               aria-current={inAdmin ? "page" : undefined}
+              data-tour="nav-services"
               className="flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
             >
               <Settings2 className="size-5" aria-hidden />
@@ -248,7 +259,7 @@ export function AppShell({
   goTo,
   onSignOut,
   signingOut,
-  onOpenGuide,
+  onOpenTour,
   children,
 }: {
   me: Me;
@@ -256,8 +267,8 @@ export function AppShell({
   goTo: Navigate;
   onSignOut: () => void;
   signingOut: boolean;
-  /** Reopens the first-sign-in guide. */
-  onOpenGuide: () => void;
+  /** Opens the guided tour's topic list. */
+  onOpenTour: () => void;
   children: ReactNode;
 }) {
   const isAdmin = me.roles.includes("admin");
@@ -313,7 +324,7 @@ export function AppShell({
             goTo={navigate}
             onSignOut={onSignOut}
             signingOut={signingOut}
-            onOpenGuide={onOpenGuide}
+            onOpenTour={onOpenTour}
           />
         </div>
       </aside>
@@ -362,7 +373,7 @@ export function AppShell({
             goTo={navigate}
             onSignOut={onSignOut}
             signingOut={signingOut}
-            onOpenGuide={onOpenGuide}
+            onOpenTour={onOpenTour}
             compact
           />
         </header>

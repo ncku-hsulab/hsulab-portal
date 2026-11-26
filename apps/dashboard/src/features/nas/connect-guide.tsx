@@ -54,7 +54,7 @@ export function ConnectGuide({
   }
 
   return (
-    <div>
+    <div data-tour="nas-connect">
       <div role="tablist" aria-label="電腦的作業系統" className="mb-2 flex gap-1">
         {systems.map((system, index) => {
           const selected = system === os;

@@ -16,6 +16,8 @@ export function parseOnboarding(value: unknown): Onboarding {
       data.outcome === null ? null : choice(data.outcome, ["completed", "dismissed"] as const),
     github: { organization: text(github.organization), invites: flag(github.invites) },
     appRouteSuffix: data.appRouteSuffix === null ? null : text(data.appRouteSuffix),
+    appRouteInternalSuffix:
+      data.appRouteInternalSuffix === null ? null : text(data.appRouteInternalSuffix),
   };
 }
 

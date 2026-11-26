@@ -2820,6 +2820,12 @@
               "string",
               "null"
             ]
+          },
+          "appRouteInternalSuffix": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2827,7 +2833,8 @@
           "show",
           "outcome",
           "github",
-          "appRouteSuffix"
+          "appRouteSuffix",
+          "appRouteInternalSuffix"
         ]
       },
       "SaveOnboarding": {

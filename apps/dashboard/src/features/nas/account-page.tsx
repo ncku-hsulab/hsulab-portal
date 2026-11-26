@@ -100,7 +100,11 @@ function Overview({
   const active = account.status === "ACTIVE";
   return (
     <>
-      <section aria-label="NAS 帳號" className="mb-6 rounded-3xl bg-card p-5 ring-1 ring-border/70">
+      <section
+        aria-label="NAS 帳號"
+        data-tour="nas-account"
+        className="mb-6 rounded-3xl bg-card p-5 ring-1 ring-border/70"
+      >
         <div className="flex flex-wrap gap-1.5">
           <Chip label={nasStatus[account.status]} tone={active ? "good" : "warn"} />
           <Chip label={account.tier === "ADMIN" ? "NAS 管理員" : "NAS 成員"} tone="info" />
@@ -158,6 +162,7 @@ function PasswordRows({
         href={viewPath({ name: "password" })}
         icon={KeyRound}
         title={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
+        tour="nas-password"
         summary={account.passwordSetAt ? undefined : "尚未設定，掛載前需要先設定"}
         onOpen={openPassword}
       />

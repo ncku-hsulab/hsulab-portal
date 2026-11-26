@@ -1,5 +1,8 @@
-/** The guide's current revision. Raise it when a revised guide should show once more. */
-export const ONBOARDING_VERSION = 1;
+/**
+ * The tour's current revision. Raise it when a revised tour should be offered once more.
+ * 2: the guided tour that replaced the first-sign-in wizard (2026-11-27).
+ */
+export const ONBOARDING_VERSION = 2;
 
 export type OnboardingOutcome = "COMPLETED" | "DISMISSED";
 type Progress = { version: number; outcome: OnboardingOutcome } | null;

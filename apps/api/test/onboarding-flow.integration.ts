@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
+import { ONBOARDING_VERSION as V } from "../src/features/onboarding/progress.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 // Run against a dedicated local/CI test database, never the application database.
@@ -16,6 +17,7 @@ const db = createDb(databaseUrl.href);
 const config = readConfig({
   ...process.env,
   APP_ROUTE_SUFFIX: "apps.hsulab.test",
+  APP_ROUTE_INTERNAL_SUFFIX: "int.hsulab.test",
   SYNC_GITHUB_ORG: "lab-test-org",
 });
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
@@ -58,16 +60,17 @@ try {
     });
 
   assert.equal((await call(null)).status, 401);
-  assert.equal((await call(null, { version: 1, outcome: "dismissed" })).status, 401);
+  assert.equal((await call(null, { version: V, outcome: "dismissed" })).status, 401);
   const first = await call(0);
   assert.equal(first.status, 200);
   // Membership sync is off unless configured, so the guide promises no invitation.
   assert.deepEqual(await first.json(), {
-    version: 1,
+    version: V,
     show: true,
     outcome: null,
     github: { organization: "lab-test-org", invites: false },
     appRouteSuffix: "apps.hsulab.test",
+    appRouteInternalSuffix: "int.hsulab.test",
   });
 
   // With membership sync on, the guide may say that linking GitHub leads to an invitation.
@@ -93,23 +96,35 @@ try {
 
   // Writes need the portal's origin and a valid body; nothing is stored otherwise.
   assert.equal(
-    (await call(0, { version: 1, outcome: "dismissed" }, "https://evil.example")).status,
+    (await call(0, { version: V, outcome: "dismissed" }, "https://evil.example")).status,
     403,
   );
   for (const body of [
     {},
-    { version: 1, outcome: "skipped" },
-    { version: 1, outcome: "completed", userId: users[1] },
+    { version: V, outcome: "skipped" },
+    { version: V, outcome: "completed", userId: users[1] },
   ])
     assert.equal((await call(0, body)).status, 400, JSON.stringify(body));
-  assert.equal((await call(0, { version: 2, outcome: "completed" })).status, 409);
+  assert.equal((await call(0, { version: V + 1, outcome: "completed" })).status, 409);
   assert.equal(await db.onboardingProgress.count({ where: { userId: { in: users } } }), 0);
 
-  const dismissed = await call(0, { version: 1, outcome: "dismissed" });
+  const dismissed = await call(0, { version: V, outcome: "dismissed" });
   assert.equal(dismissed.status, 200);
   assert.deepEqual(
-    { ...((await dismissed.json()) as object), github: undefined, appRouteSuffix: undefined },
-    { version: 1, show: false, outcome: "dismissed", github: undefined, appRouteSuffix: undefined },
+    {
+      ...((await dismissed.json()) as object),
+      github: undefined,
+      appRouteSuffix: undefined,
+      appRouteInternalSuffix: undefined,
+    },
+    {
+      version: V,
+      show: false,
+      outcome: "dismissed",
+      github: undefined,
+      appRouteSuffix: undefined,
+      appRouteInternalSuffix: undefined,
+    },
   );
   assert.equal(((await (await call(0)).json()) as { show: boolean }).show, false);
   // Another person's guide is untouched.
@@ -117,18 +132,18 @@ try {
 
   // Finishing later counts; closing it again afterwards does not undo that.
   assert.equal(
-    ((await (await call(0, { version: 1, outcome: "completed" })).json()) as { outcome: string })
+    ((await (await call(0, { version: V, outcome: "completed" })).json()) as { outcome: string })
       .outcome,
     "completed",
   );
   assert.equal(
-    ((await (await call(0, { version: 1, outcome: "dismissed" })).json()) as { outcome: string })
+    ((await (await call(0, { version: V, outcome: "dismissed" })).json()) as { outcome: string })
       .outcome,
     "completed",
   );
   const row = await db.onboardingProgress.findUniqueOrThrow({ where: { userId: users[0]! } });
   assert.equal(row.outcome, "COMPLETED");
-  assert.equal(row.version, 1);
+  assert.equal(row.version, V);
 
   // Deleting the account removes its guide progress.
   await db.user.delete({ where: { id: users[0]! } });

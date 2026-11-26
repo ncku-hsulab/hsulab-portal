@@ -107,6 +107,7 @@ export function AppsPage() {
           <>
             <label
               htmlFor="show-recent-apps"
+              data-tour="apps-recent"
               className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground"
             >
               <Switch
@@ -133,7 +134,7 @@ export function AppsPage() {
       ) : (
         <>
           <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="relative block w-full lg:max-w-xs">
+            <div data-tour="apps-search" className="relative block w-full lg:max-w-xs">
               <label htmlFor="apps-search" className="sr-only">
                 搜尋應用
               </label>

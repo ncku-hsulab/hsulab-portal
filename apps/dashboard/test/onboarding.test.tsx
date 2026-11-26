@@ -1,191 +1,189 @@
 import { expect, test } from "bun:test";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderToStaticMarkup } from "react-dom/server";
-import type { ReactNode } from "react";
-import { ReauthProvider } from "../src/features/account/reauth/reauth-context";
 import { parseOnboarding } from "../src/features/onboarding/client";
+import { setupStatus, visibleSetupItems } from "../src/features/onboarding/model";
 import {
-  guideSteps,
-  nextScreen,
-  previousScreen,
-  stepStatus,
-} from "../src/features/onboarding/model";
+  atPath,
+  availableTopics,
+  buildPlan,
+  dismissBetween,
+  paragraphs,
+  seek,
+} from "../src/features/onboarding/tour-plan";
 import {
-  AuthenticatorStep,
-  LinkedStep,
-  NasStep,
-  RoutesStep,
-  SsoStep,
-} from "../src/features/onboarding/steps";
+  closingTopic,
+  tourTopics,
+  type TourFacts,
+  type TourNeed,
+} from "../src/features/onboarding/tour-topics";
 
-const noop = () => {};
-function render(children: ReactNode) {
-  return renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
-      <ReauthProvider userId="11111111-1111-4111-8111-111111111111">{children}</ReauthProvider>
-    </QueryClientProvider>,
-  );
-}
+const facts: TourFacts = {
+  admin: false,
+  suffixes: { wan: "apps.hsulab.net", internal: "int.hsulab.net" },
+  github: { organization: "ncku-hsulab", invites: true },
+};
+const access = (granted: TourNeed[]) => (need: TourNeed) => granted.includes(need);
+const ids = (granted: TourNeed[]) =>
+  availableTopics(tourTopics, access(granted)).map((topic) => topic.id);
 
-test("step status follows what the account really has", () => {
-  expect(stepStatus("passkey", {})).toBe("unknown");
-  expect(stepStatus("passkey", { passkeys: 0 })).toBe("todo");
-  expect(stepStatus("passkey", { passkeys: 2 })).toBe("done");
-  expect(stepStatus("authenticator", { mfa: { available: false, totpEnabled: false } })).toBe(
+test("setup status follows what the account really has", () => {
+  expect(setupStatus("passkey", {})).toBe("unknown");
+  expect(setupStatus("passkey", { passkeys: 0 })).toBe("todo");
+  expect(setupStatus("passkey", { passkeys: 2 })).toBe("done");
+  expect(setupStatus("authenticator", { mfa: { available: false, totpEnabled: false } })).toBe(
     "unavailable",
   );
-  expect(stepStatus("authenticator", { mfa: { available: true, totpEnabled: false } })).toBe(
+  expect(setupStatus("authenticator", { mfa: { available: true, totpEnabled: false } })).toBe(
     "todo",
   );
-  expect(stepStatus("authenticator", { mfa: { available: true, totpEnabled: true } })).toBe("done");
+  expect(setupStatus("authenticator", { mfa: { available: true, totpEnabled: true } })).toBe(
+    "done",
+  );
   const providers = [
     { provider: "github" as const, configured: true },
     { provider: "discord" as const, configured: false },
   ];
-  expect(stepStatus("linked", { providers, linked: [] })).toBe("todo");
-  // Only providers the server offers count; an unoffered one cannot hold the step open.
-  expect(stepStatus("linked", { providers, linked: ["github"] })).toBe("done");
-  expect(
-    stepStatus("linked", {
-      providers: providers.map((item) => ({ ...item, configured: false })),
-      linked: [],
-    }),
-  ).toBe("unavailable");
-  expect(stepStatus("nas", { nas: { configured: true, status: null } })).toBe("unavailable");
-  expect(stepStatus("nas", { nas: { configured: true, status: "APPLYING" } })).toBe("unavailable");
-  expect(stepStatus("nas", { nas: { configured: true, status: "ACTIVE" } })).toBe("done");
-  expect(stepStatus("sso", {})).toBe("info");
-});
-
-test("screens run welcome, the six steps in order, then finish", () => {
-  expect(guideSteps.map((step) => step.key)).toEqual([
-    "passkey",
-    "authenticator",
-    "linked",
-    "nas",
-    "sso",
-    "routes",
-  ]);
-  const visited = ["welcome" as const];
-  let screen = nextScreen("welcome");
-  while (screen !== "finish") {
-    visited.push(screen as never);
-    screen = nextScreen(screen);
-  }
-  expect(visited).toEqual(["welcome", ...guideSteps.map((step) => step.key)] as never);
-  expect(previousScreen("finish")).toBe("routes");
-  expect(previousScreen("passkey")).toBe("welcome");
+  expect(setupStatus("linked", { providers, linked: [] })).toBe("todo");
+  // Only providers the server offers count; an unoffered one cannot hold the item open.
+  expect(setupStatus("linked", { providers, linked: ["github"] })).toBe("done");
+  expect(setupStatus("nas", { nas: { configured: true, status: "APPLYING" } })).toBe("unavailable");
+  expect(setupStatus("nas", { nas: { configured: true, status: "ACTIVE" } })).toBe("done");
+  // NAS is listed only for people who have an account there.
+  const keys = (nas?: { configured: boolean; status: null | "ACTIVE" }) =>
+    visibleSetupItems({ nas }).map((item) => item.key);
+  expect(keys({ configured: true, status: null })).toEqual(["passkey", "authenticator", "linked"]);
+  expect(keys({ configured: true, status: "ACTIVE" })).toContain("nas");
 });
 
 test("the onboarding response is checked at the browser boundary", () => {
   const valid = {
-    version: 1,
+    version: 2,
     show: true,
     outcome: null,
     github: { organization: "ncku-hsulab", invites: true },
     appRouteSuffix: "apps.hsulab.net",
+    appRouteInternalSuffix: "int.hsulab.net",
   };
   expect(parseOnboarding(valid)).toEqual(valid);
   expect(() => parseOnboarding({ ...valid, outcome: "skipped" })).toThrow();
   expect(() => parseOnboarding({ ...valid, github: null })).toThrow();
-  expect(() => parseOnboarding({ ...valid, show: "yes" })).toThrow();
+  expect(() => parseOnboarding({ ...valid, appRouteInternalSuffix: 3 })).toThrow();
 });
 
-test("GitHub invitation copy appears only when membership sync is on", () => {
-  const props = {
-    providers: [
-      { provider: "github" as const, configured: true },
-      { provider: "discord" as const, configured: true },
-    ],
-    linked: [],
-    done: false,
-    headingRef: null,
-  };
-  const on = render(
-    <LinkedStep {...props} github={{ organization: "ncku-hsulab", invites: true }} />,
-  );
-  expect(on).toContain("https://github.com/ncku-hsulab");
-  expect(on).toContain("邀請你加入實驗室的 GitHub 組織");
-  const off = render(
-    <LinkedStep {...props} github={{ organization: "ncku-hsulab", invites: false }} />,
-  );
-  expect(off).not.toContain("GitHub 組織");
-  expect(off).not.toContain("github.com/ncku-hsulab");
+test("topics follow what the person may use", () => {
+  expect(ids([])).toEqual(["apps", "security"]);
+  // Members who own apps get the lab services; mailbox and NAS only with access.
+  expect(ids(["services", "mailbox"])).toEqual([
+    "apps",
+    "services",
+    "routes",
+    "mailbox",
+    "security",
+  ]);
+  expect(ids(["services", "admin", "mailbox", "nas"])).toEqual([
+    "apps",
+    "services",
+    "routes",
+    "mailbox",
+    "security",
+    "nas",
+    "admin",
+  ]);
 });
 
-test("route and directory actions are shown to administrators only", () => {
-  const member = render(
-    <>
-      <SsoStep admin={false} goTo={noop} headingRef={null} />
-      <RoutesStep admin={false} suffix="apps.hsulab.net" goTo={noop} headingRef={null} />
-    </>,
-  );
-  expect(member).not.toContain('href="/admin/routes"');
-  expect(member).not.toContain('href="/admin/apps"');
-  expect(member).toContain("請聯絡管理員");
-  expect(member).toContain("名稱.apps.hsulab.net");
-  const admin = render(
-    <>
-      <SsoStep admin goTo={noop} headingRef={null} />
-      <RoutesStep admin suffix={null} goTo={noop} headingRef={null} />
-    </>,
-  );
-  expect(admin).toContain('href="/admin/routes"');
-  expect(admin).toContain('href="/admin/apps"');
-  expect(admin).toContain("實驗室網域下的網址");
+test("the plan keeps only steps for this screen and the chosen topics", () => {
+  const desktop = buildPlan(tourTopics, {
+    allows: access(["services", "admin"]),
+    viewport: "desktop",
+    facts,
+  });
+  const mobile = buildPlan(tourTopics, {
+    allows: access(["services", "admin"]),
+    viewport: "mobile",
+    facts,
+  });
+  const adminDesktop = desktop.filter((step) => step.topic === "admin");
+  const adminMobile = mobile.filter((step) => step.topic === "admin");
+  expect(adminDesktop.map((step) => step.anchors[0])).toEqual([
+    "nav-admin-users",
+    "nav-admin-mailboxes",
+    "nav-admin-system",
+  ]);
+  // Phones have no sidebar: the admin pages are one step on the 管理 tab.
+  expect(adminMobile.map((step) => step.anchors[0])).toEqual(["nav-services"]);
+  expect(adminMobile[0]).toMatchObject({ position: 1, count: 1 });
+  expect(desktop.some((step) => step.topic === "mailbox" || step.topic === "nas")).toBe(false);
+
+  const one = buildPlan([...tourTopics, closingTopic], {
+    allows: access(["services"]),
+    viewport: "desktop",
+    facts,
+    only: ["routes"],
+  });
+  expect(new Set(one.map((step) => step.topic))).toEqual(new Set(["routes"]));
+  expect(one.map((step) => `${step.position}/${step.count}`)).toEqual([
+    "1/5",
+    "2/5",
+    "3/5",
+    "4/5",
+    "5/5",
+  ]);
+  // Leaving the tour inside the new-route form goes back to the list.
+  expect(one.find((step) => step.anchors[0] === "route-host")?.exitTo).toBe("/admin/routes");
 });
 
-test("authenticator and NAS steps reflect the real state", () => {
-  const enabled = render(
-    <AuthenticatorStep
-      mfa={{ available: true, totpEnabled: true, recoveryCodesRemaining: 7, confirmedAt: null }}
-      goTo={noop}
-      headingRef={null}
-      onLock={noop}
-    />,
-  );
-  expect(enabled).toContain("已完成");
-  expect(enabled).toContain("剩 7 組復原碼");
-  const off = render(
-    <AuthenticatorStep
-      mfa={{ available: true, totpEnabled: false, recoveryCodesRemaining: 0, confirmedAt: null }}
-      goTo={noop}
-      headingRef={null}
-      onLock={noop}
-    />,
-  );
-  expect(off).toContain("設定驗證器");
-  expect(off).not.toContain("已完成");
-  const nas = render(
-    <NasStep
-      nas={{
-        configured: true,
-        dsmUrl: "https://nas.example/",
-        smbPath: "\\\\nas.example\\home",
-        account: {
-          userId: "11111111-1111-4111-8111-111111111111",
-          username: "member1",
-          tier: "MEMBER",
-          status: "ACTIVE",
-          version: 1,
-          passwordSetAt: null,
-          errorCode: null,
-        },
-      }}
-      goTo={noop}
-      headingRef={null}
-    />,
-  );
-  expect(nas).toContain("member1");
-  expect(nas).toContain('href="https://nas.example/"');
-  expect(nas).toContain("設定 SMB 密碼");
+test("copy states the server's facts, escaped", () => {
+  const plan = buildPlan(tourTopics, {
+    allows: access(["services"]),
+    viewport: "desktop",
+    facts: { ...facts, github: { organization: "<b>lab</b>", invites: true } },
+  });
+  const ingress = plan.find((step) => step.anchors[0] === "route-ingress")!;
+  expect(ingress.html).toContain("名稱.int.hsulab.net");
+  expect(ingress.html).toContain("名稱.apps.hsulab.net");
+  const linked = plan.find((step) => step.anchors[0] === "security-linked")!;
+  expect(linked.html).toContain("&lt;b&gt;lab&lt;/b&gt;");
+  expect(linked.html).not.toContain("<b>");
+  const noInvites = buildPlan(tourTopics, {
+    allows: access([]),
+    viewport: "desktop",
+    facts: { ...facts, github: { organization: "x", invites: false } },
+  }).find((step) => step.anchors[0] === "security-linked")!;
+  expect(noInvites.html).not.toContain("組織");
+  expect(paragraphs("一\n\n二")).toBe("<p>一</p><p>二</p>");
+});
+
+test("steps whose anchor never shows are skipped, both ways", async () => {
+  const present = new Set([0, 3]);
+  const probe = async (index: number) => present.has(index);
+  expect(await seek(1, 1, 5, probe)).toBe(3);
+  expect(await seek(4, 1, 5, probe)).toBeNull();
+  expect(await seek(2, -1, 5, probe)).toBe(0);
+  expect(await seek(-1, -1, 5, probe)).toBeNull();
+});
+
+test("a revealed tab or panel is undone only when the next step does not need it", () => {
+  const step = (reveal?: { click: string; dismiss?: string }) =>
+    ({ reveal }) as Parameters<typeof dismissBetween>[0];
+  const panel = { click: "calendar-sync", dismiss: "panel-close" };
+  expect(dismissBetween(step(panel), step(panel))).toBeNull();
+  expect(dismissBetween(step(panel), step())).toBe("panel-close");
+  expect(dismissBetween(step(panel), undefined)).toBe("panel-close");
+  expect(dismissBetween(step(), step(panel))).toBeNull();
+});
+
+test("a step's page counts as open when its path and query match", () => {
+  expect(atPath("/admin/routes", { pathname: "/admin/routes/", search: "" })).toBe(true);
+  expect(atPath("/admin/routes/new", { pathname: "/admin/routes", search: "" })).toBe(false);
   expect(
-    render(
-      <NasStep
-        nas={{ configured: true, dsmUrl: "https://nas.example/", smbPath: null, account: null }}
-        goTo={noop}
-        headingRef={null}
-      />,
-    ),
-  ).toContain("請管理員開通");
+    atPath("/workspace/content?kind=blog", {
+      pathname: "/workspace/content",
+      search: "?kind=blog&q=x",
+    }),
+  ).toBe(true);
+  expect(
+    atPath("/workspace/content?kind=blog", {
+      pathname: "/workspace/content",
+      search: "?kind=news",
+    }),
+  ).toBe(false);
 });

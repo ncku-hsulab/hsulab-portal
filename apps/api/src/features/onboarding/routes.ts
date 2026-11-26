@@ -3,13 +3,14 @@ import { getCookie } from "hono/cookie";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { sessionCookieName } from "../../lib/security.ts";
+import { routeSuffixes } from "../app-routes/suffixes.ts";
 import { nextOutcome, ONBOARDING_VERSION, onboardingView } from "./progress.ts";
 
 const outcomeSchema = z.enum(["completed", "dismissed"]);
 export const onboardingSchema = z
   .object({
     version: z.number().int().positive(),
-    /** Open the guide on sign-in: the current revision is neither finished nor closed. */
+    /** Offer the tour on sign-in: the current revision is neither finished nor closed. */
     show: z.boolean(),
     outcome: outcomeSchema.nullable(),
     github: z.object({
@@ -17,8 +18,10 @@ export const onboardingSchema = z
       /** Linking GitHub leads to an organization invitation (membership sync is on). */
       invites: z.boolean(),
     }),
-    /** Published app routes live at `<name>.<suffix>`; null while routing is not set up. */
+    /** Public (WAN) app routes live at `<name>.<suffix>`; null while routing is not set up. */
     appRouteSuffix: z.string().nullable(),
+    /** Internal (LAN/VPN) routes; the same as appRouteSuffix when no separate one is set. */
+    appRouteInternalSuffix: z.string().nullable(),
   })
   .openapi("Onboarding");
 export const saveOnboardingSchema = z
@@ -26,15 +29,17 @@ export const saveOnboardingSchema = z
   .strict()
   .openapi("SaveOnboarding");
 
-/** The signed-in person's first-sign-in guide: whether to show it, and the facts it states. */
+/** The signed-in person's guided tour: whether to offer it, and the facts it states. */
 export function registerOnboardingRoutes({ app, db, config, authenticate }: RouteContext): void {
+  const suffixes = routeSuffixes(config);
   const facts = {
     github: {
       organization: config.SYNC_GITHUB_ORG,
       // readConfig refuses membership sync without the GitHub App credentials.
       invites: config.SYNC_GITHUB_MEMBERSHIP_ENABLED,
     },
-    appRouteSuffix: config.APP_ROUTE_SUFFIX ?? null,
+    appRouteSuffix: suffixes?.wan ?? null,
+    appRouteInternalSuffix: suffixes?.internal ?? null,
   };
 
   app.openapi(

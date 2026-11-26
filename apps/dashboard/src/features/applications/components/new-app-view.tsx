@@ -149,20 +149,22 @@ export function NewAppView({
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
           {current.key === "type" && (
-            <ChoiceList
-              name="app-type"
-              value={type}
-              onChange={(next) => {
-                setType(next);
-                if (next === "OIDC" || next === "SAML") setSso(initialSettings(next));
-              }}
-              options={(Object.keys(typeMeta) as AppType[]).map((value) => ({
-                value,
-                label: typeMeta[value].label,
-                hint: typeMeta[value].hint,
-                icon: typeMeta[value].icon,
-              }))}
-            />
+            <div data-tour="app-new-type">
+              <ChoiceList
+                name="app-type"
+                value={type}
+                onChange={(next) => {
+                  setType(next);
+                  if (next === "OIDC" || next === "SAML") setSso(initialSettings(next));
+                }}
+                options={(Object.keys(typeMeta) as AppType[]).map((value) => ({
+                  value,
+                  label: typeMeta[value].label,
+                  hint: typeMeta[value].hint,
+                  icon: typeMeta[value].icon,
+                }))}
+              />
+            </div>
           )}
           {current.key === "basics" && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-5">

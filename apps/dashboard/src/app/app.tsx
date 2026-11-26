@@ -10,8 +10,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
-import { useGuideLauncher } from "@/features/onboarding/launcher";
-import { OnboardingGuide } from "@/features/onboarding/onboarding-guide";
+import { useTour } from "@/features/onboarding/launcher";
+import { TourCenter, TourOffer } from "@/features/onboarding/tour-center";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
@@ -22,6 +22,7 @@ import {
   canOpenRoute,
   currentRoute,
   depthOf,
+  isRoutePath,
   LOCATION_CHANGED,
   parentOf,
   routeLabel,
@@ -166,8 +167,15 @@ function Dashboard({
   const parent = parentOf[route];
   const [signingOut, setSigningOut] = useState(false);
   const returnTo = continuation();
-  // Not while an app's sign-in is waiting to continue.
-  const guide = useGuideLauncher(returnTo === null);
+  // The tour moves between pages and into a section's own sub-pages (e.g. a new-route form).
+  function navigate(path: string) {
+    if (isRoutePath(path)) return goTo(path);
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    scrollContentTo(0);
+  }
+  // Not offered while an app's sign-in is waiting to continue.
+  const tour = useTour({ me, navigate, autoOffer: returnTo === null });
 
   useEffect(() => {
     const onPopState = () => {
@@ -214,7 +222,7 @@ function Dashboard({
         goTo={goTo}
         onSignOut={() => void signOut()}
         signingOut={signingOut}
-        onOpenGuide={guide.open}
+        onOpenTour={tour.openCenter}
       >
         {returnTo && <SsoContinue href={returnTo} />}
         <ViewTransition
@@ -255,7 +263,20 @@ function Dashboard({
           </RouteBoundary>
         </ViewTransition>
       </AppShell>
-      <OnboardingGuide me={me} start={guide.start} goTo={goTo} onClose={guide.close} />
+      {tour.offer && (
+        <TourOffer
+          onStart={() => tour.start()}
+          onPick={tour.openCenter}
+          onDismiss={tour.dismissOffer}
+        />
+      )}
+      <TourCenter
+        me={me}
+        open={tour.centerOpen}
+        onClose={tour.closeCenter}
+        onStart={tour.start}
+        goTo={goTo}
+      />
     </ReauthProvider>
   );
 }

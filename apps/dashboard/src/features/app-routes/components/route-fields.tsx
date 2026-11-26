@@ -56,7 +56,10 @@ export function GeneralFields({ draft, set, suffixes }: Props) {
         label="網址"
         info={`小寫英數與連字號，只能一層；萬用憑證涵蓋 *.${suffix}。改網址後，舊網址在下次套用時停止運作。`}
       >
-        <div className="flex h-12 items-center rounded-xl border border-input bg-card pr-3 focus-within:ring-2 focus-within:ring-ring/40">
+        <div
+          data-tour="route-host"
+          className="flex h-12 items-center rounded-xl border border-input bg-card pr-3 focus-within:ring-2 focus-within:ring-ring/40"
+        >
           <span className="pl-3 font-mono text-sm text-muted-foreground">https://</span>
           <input
             id="route-host"
@@ -88,7 +91,7 @@ export function IngressFields({
   wanAddress = null,
 }: Pick<Props, "draft" | "set" | "wanConfigured" | "wanAddress">) {
   return (
-    <div className="grid gap-4">
+    <div data-tour="route-ingress" className="grid gap-4">
       <Field label="入口方式" info="與誰可以登入分開設定；變更在套用後生效。">
         <ChoiceList
           name="route-ingress"

@@ -53,6 +53,7 @@ export function AppCard({
         </a>
         <button
           type="button"
+          data-tour="app-favorite"
           aria-label={`${app.favorite ? "取消收藏" : "收藏"}${app.name}`}
           aria-pressed={app.favorite}
           disabled={saving}

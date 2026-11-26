@@ -34,6 +34,7 @@ export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void
         items={[
           {
             href: "/security/passkeys",
+            tour: "security-passkey",
             icon: KeyRound,
             title: "Passkey",
             summary: summarize(passkeys, (list) =>
@@ -43,6 +44,7 @@ export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void
           },
           {
             href: "/security/authenticator",
+            tour: "security-authenticator",
             icon: Smartphone,
             title: "驗證器與復原碼",
             summary: summarize(mfa, (status) =>
@@ -56,6 +58,7 @@ export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void
           },
           {
             href: "/security/linked",
+            tour: "security-linked",
             icon: Link2,
             title: "連結的帳號",
             summary: summarize(identities, (list) =>
@@ -73,6 +76,7 @@ export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void
         items={[
           {
             href: "/security/sessions",
+            tour: "security-sessions",
             icon: MonitorSmartphone,
             title: "登入裝置",
             summary: summarize(sessions, (list) => `${list.length} 個有效登入`),

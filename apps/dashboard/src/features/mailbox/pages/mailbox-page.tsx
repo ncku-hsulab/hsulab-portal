@@ -422,9 +422,20 @@ export function MailboxPage({
             {readingOnPhone ? (
               reader
             ) : (
-              <section ref={listRef} tabIndex={-1} aria-label="信件" className="outline-none">
+              <section
+                ref={listRef}
+                tabIndex={-1}
+                aria-label="信件"
+                data-tour="mailbox-list"
+                className="outline-none"
+              >
                 {/* Filters stay under the shell's top bar while the list scrolls. */}
-                <div className="sticky top-0 z-20 bg-background/95 backdrop-blur-md">{toolbar}</div>
+                <div
+                  data-tour="mailbox-toolbar"
+                  className="sticky top-0 z-20 bg-background/95 backdrop-blur-md"
+                >
+                  {toolbar}
+                </div>
                 {listBody}
               </section>
             )}
@@ -448,7 +459,7 @@ export function MailboxPage({
         )}
       >
         {roomy && (
-          <div className="flex min-h-0 flex-col border-r border-border">
+          <div data-tour="mailbox-folders" className="flex min-h-0 flex-col border-r border-border">
             <MailboxSidebar
               mailboxes={mailboxes}
               mailboxId={mailboxId}
@@ -463,9 +474,12 @@ export function MailboxPage({
           ref={listRef}
           tabIndex={-1}
           aria-label="信件"
+          data-tour="mailbox-list"
           className="flex min-h-0 flex-col border-r border-border outline-none"
         >
-          <div className="shrink-0">{toolbar}</div>
+          <div data-tour="mailbox-toolbar" className="shrink-0">
+            {toolbar}
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto">{listBody}</div>
         </section>
         <div className="min-h-0 overflow-y-auto bg-card">

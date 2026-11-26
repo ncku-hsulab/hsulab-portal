@@ -148,6 +148,7 @@ export function LinkRow({
   summary,
   mono,
   onOpen,
+  tour,
 }: {
   href: string;
   icon: LucideIcon;
@@ -155,10 +156,13 @@ export function LinkRow({
   summary?: string;
   mono?: boolean;
   onOpen: () => void;
+  /** A `data-tour` anchor for the guided tour. */
+  tour?: string;
 }) {
   return (
     <a
       href={href}
+      data-tour={tour}
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
