@@ -10,6 +10,7 @@
     0 28px 64px -20px rgb(25 28 24 / 0.42),
     0 2px 8px rgb(25 28 24 / 0.08);
   padding: 16px 18px 14px;
+  outline: none;
   width: min(344px, calc(100vw - 24px));
   min-width: 0;
   max-width: calc(100vw - 24px);
@@ -81,7 +82,8 @@
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: 0;
-  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .driver-popover.hsulab-tour .driver-popover-description {
@@ -89,9 +91,11 @@
   font-size: 14px;
   line-height: 1.7;
   color: var(--muted-foreground);
+  /* Break Chinese between phrases (at punctuation and spaces) rather than inside a word;
+     a phrase longer than the line still wraps. Lines use the note's full width. */
   line-break: strict;
-  /* Short notes: even lines read better than a full line and a two-character tail. */
-  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .driver-popover.hsulab-tour .driver-popover-description p + p {
@@ -170,9 +174,24 @@
   background: color-mix(in srgb, var(--primary) 86%, white);
 }
 
+.driver-popover.hsulab-tour button:focus {
+  outline: none;
+}
+
 .driver-popover.hsulab-tour button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* The entry the note means, inside a lit sheet or panel. */
+.driver-active .tour-target {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+/* Nothing that floats at the bottom competes with the note while a tour runs. */
+html[data-tour-running] [data-sonner-toaster] {
+  display: none;
 }
 
 @media (pointer: coarse) {

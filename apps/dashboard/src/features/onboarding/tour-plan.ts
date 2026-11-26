@@ -12,6 +12,11 @@ const clickKey = (reveal: Reveal | undefined) => (reveal ? [reveal.click].flat()
 export type TourStep<Need, Facts> = {
   /** `data-tour` names, first visible one wins; none shows a centered note. */
   anchor?: string | readonly string[];
+  /**
+   * A container to light up instead, e.g. the sheet holding the anchor: the sheet stays
+   * readable, the anchor gets a ring and the note goes beside the whole sheet.
+   */
+  frame?: string;
   /** Page to open first (path and query, as in the address bar). */
   path?: string;
   /** Clicked in turn when the anchor is not on screen (a tab, a panel); `dismiss` undoes it. */
@@ -51,6 +56,7 @@ export type PlannedStep = {
   position: number;
   count: number;
   anchors: string[];
+  frame?: string;
   path?: string;
   reveal?: Reveal;
   tap: boolean;
@@ -118,6 +124,7 @@ export function buildPlan<Id extends string, Need, Facts>(
         position: index + 1,
         count: steps.length,
         anchors: step.anchor === undefined ? [] : [step.anchor].flat(),
+        frame: step.frame,
         path: step.path,
         reveal: step.reveal,
         tap: step.tap ?? false,

@@ -231,7 +231,7 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-admin-apps",
         tap: true,
-        title: "應用目錄",
+        title: "打開應用目錄",
         body: ({ admin }) =>
           admin
             ? "實驗室的應用都在這裡登記和設定。你是管理員，看得到每個人建立的應用。"
@@ -243,9 +243,10 @@ export const tourTopics: Topic[] = [
       servicesTab,
       {
         anchor: "sheet-admin-apps",
+        frame: "sheet",
         reveal: servicesSheet,
         tap: true,
-        title: "應用目錄",
+        title: "打開應用目錄",
         body: ({ admin }) =>
           admin ? "實驗室的應用都在這裡登記。" : "你架的服務在這裡登記，只會列出你建立的。",
         action: "點「應用目錄」進去。",
@@ -262,7 +263,7 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-admin-routes",
         tap: true,
-        title: "應用路由",
+        title: "打開應用路由",
         body: "幫實驗室的服務取一個網址，決定誰能開。服務本身沒有登入功能的，也能在前面加上 HsuLab 登入。",
       },
       ...routeSteps,
@@ -271,9 +272,10 @@ export const tourTopics: Topic[] = [
       servicesTab,
       {
         anchor: "sheet-admin-routes",
+        frame: "sheet",
         reveal: servicesSheet,
         tap: true,
-        title: "應用路由",
+        title: "打開應用路由",
         body: "幫服務取網址，決定誰能開。",
         action: "點「應用路由」進去。",
       },
@@ -289,7 +291,7 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-mailbox",
         tap: true,
-        title: "收件匣",
+        title: "打開收件匣",
         body: "你有權限的實驗室信箱，信都集中在這裡。",
       },
       ...mailboxSteps,
@@ -298,7 +300,7 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-mailbox",
         tap: true,
-        title: "收件匣",
+        title: "打開收件匣",
         body: "實驗室信箱的信在「信箱」分頁。",
         action: "點它進去。",
       },
@@ -313,7 +315,7 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-security",
         tap: true,
-        title: "帳號安全",
+        title: "打開帳號安全",
         body: "登入方式和登入中的裝置，都在這裡管理。",
       },
       ...securitySteps,
@@ -322,7 +324,7 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-security",
         tap: true,
-        title: "帳號安全",
+        title: "打開帳號安全",
         body: "登入方式和登入中的裝置在「安全」分頁。",
         action: "點它進去。",
       },
@@ -381,13 +383,14 @@ export const tourTopics: Topic[] = [
     mobile: [
       {
         ...servicesTab,
-        title: "管理",
+        title: "打開管理選單",
         body: "管理頁面也收在「管理」分頁裡。",
       },
       {
         anchor: "sheet-admin",
+        frame: "sheet",
         reveal: servicesSheet,
-        title: "管理",
+        title: "管理頁面",
         body: "帳號與角色、信箱管理和系統都在這一區。",
         action: "出問題時，先看「系統」。",
       },

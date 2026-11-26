@@ -96,6 +96,12 @@ function decorate(popover: PopoverDOM, step: PlannedStep) {
     meta.append(count, bar);
   }
   popover.wrapper.prepend(meta);
+  // A modal panel hides everything outside it from assistive technology; the note explains
+  // that panel, so it stays readable. It takes focus itself (see below), so it is a dialog.
+  popover.wrapper.removeAttribute("aria-hidden");
+  popover.wrapper.setAttribute("role", "dialog");
+  popover.wrapper.setAttribute("aria-labelledby", "driver-popover-title");
+  popover.wrapper.tabIndex = -1;
   popover.closeButton.innerHTML = closeIcon;
 }
 
@@ -131,12 +137,16 @@ export function startTour(
     document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement
       : null;
+  /** What each step lights up (its anchor, or the frame around it) and the anchor itself. */
   const elements: (HTMLElement | undefined)[] = [];
+  const targets: (HTMLElement | undefined)[] = [];
   let active = -1;
   let busy = false;
   let ended = false;
   let completed = false;
   let untap: (() => void) | null = null;
+  let unmark: (() => void) | null = null;
+  let onButton = false;
   const timers: number[] = [];
   const inset = phone ? safeBottom() : 0;
   document.documentElement.setAttribute(RUNNING, "");
@@ -151,7 +161,14 @@ export function startTour(
       showButtons: index === 0 ? ["next", "close"] : ["next", "previous", "close"],
       nextBtnText: nextLabel(plan, index),
       doneBtnText: "完成",
-      onPopoverRender: (popover) => decorate(popover, step),
+      onPopoverRender: (popover) => {
+        decorate(popover, step);
+        // The note itself takes focus, so it is read out and Tab reaches its buttons, with no
+        // ring until a key moves focus onto a button.
+        requestAnimationFrame(() =>
+          (onButton ? popover.nextButton : popover.wrapper).focus({ preventScroll: true }),
+        );
+      },
     },
   }));
 
@@ -179,6 +196,8 @@ export function startTour(
     duration: 280,
     smoothScroll: !reducedMotion,
     allowKeyboardControl: true,
+    // The note itself takes focus (below), not its 下一步 button: no ring until a key moves it.
+    focus: "none",
     overlayClickBehavior: "none",
     overlayColor: "rgb(25 28 24)",
     overlayOpacity: 0.46,
@@ -189,17 +208,10 @@ export function startTour(
     showProgress: false,
     prevBtnText: "上一步",
     closeBtnLabel: "結束導覽",
-    onPopoverRender: (popover) => {
-      // A modal panel hides everything outside it from assistive technology; the note
-      // explains that panel, so it stays readable.
-      popover.wrapper.removeAttribute("aria-hidden");
-      popover.wrapper.setAttribute("role", "dialog");
-      popover.wrapper.setAttribute("aria-labelledby", "driver-popover-title");
-    },
     onPopoverPositioned: place,
     onNextClick: () => {
       const step = plan[active];
-      const element = elements[active];
+      const element = targets[active];
       // Tapping the control itself moves on through the listener below.
       if (step?.tap && element?.isConnected) element.click();
       else void go(active + 1, 1);
@@ -208,6 +220,7 @@ export function startTour(
     onDestroyed: () => {
       ended = true;
       untap?.();
+      unmark?.();
       timers.forEach((timer) => window.clearTimeout(timer));
       window.visualViewport?.removeEventListener("resize", refresh);
       window.removeEventListener("keydown", escape, true);
@@ -283,10 +296,12 @@ export function startTour(
           found = await waitForAnchor(step.anchors, 1500, () => ended);
         }
         if (found) await settled(found, reducedMotion ? 120 : 700);
-        elements[candidate] = found ?? undefined;
+        const lit = (found && step.frame && findAnchor([step.frame])) || found;
+        targets[candidate] = found ?? undefined;
+        elements[candidate] = lit ?? undefined;
         const popover = steps[candidate]?.popover;
-        if (found && popover) {
-          popover.side = sideFor(step, found);
+        if (lit && popover) {
+          popover.side = sideFor(step, lit);
           popover.align = step.align ?? (phone ? "center" : undefined);
         }
         return found !== null;
@@ -308,13 +323,22 @@ export function startTour(
       active = index;
       untap?.();
       untap = null;
-      const element = elements[index];
+      unmark?.();
+      unmark = null;
+      const element = targets[index];
+      if (element && elements[index] !== element) {
+        // Inside a lit frame, a ring says which entry the note means.
+        element.classList.add("tour-target");
+        unmark = () => element.classList.remove("tour-target");
+      }
       if (plan[index]?.tap && element) {
         // The person may tap the highlighted control themselves; move on once it has acted.
         const onTap = () => window.setTimeout(() => void go(index + 1, 1));
         element.addEventListener("click", onTap, { once: true });
         untap = () => element.removeEventListener("click", onTap);
       }
+      // Someone tabbing through the buttons stays on 下一步 when the next note renders.
+      onButton = Boolean(document.activeElement?.closest(".driver-popover-navigation-btns"));
       if (tour.isActive()) tour.moveTo(index);
       else tour.drive(index);
       onStep?.(index);

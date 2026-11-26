@@ -294,3 +294,19 @@ test("a step's page counts as open when its path and query match", () => {
     }),
   ).toBe(false);
 });
+
+test("a step's title never just repeats its unit's name", () => {
+  for (const viewport of ["desktop", "mobile"] as const)
+    for (const step of buildPlan(tourTopics, {
+      allows: () => true,
+      viewport,
+      facts: { ...facts, admin: true },
+    }))
+      expect(step.title).not.toBe(step.topicLabel);
+  // Inside the services sheet the whole sheet is lit, the entry ringed.
+  const sheet = buildPlan(tourTopics, { allows: () => true, viewport: "mobile", facts }).filter(
+    (step) => step.anchors[0]?.startsWith("sheet-"),
+  );
+  expect(sheet.length).toBeGreaterThan(0);
+  expect(sheet.every((step) => step.frame === "sheet")).toBe(true);
+});

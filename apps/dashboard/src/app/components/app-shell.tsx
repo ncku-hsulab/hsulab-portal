@@ -412,7 +412,10 @@ export function AppShell({
         <Sheet open={adminOpen} onOpenChange={setAdminOpen} modal={sheetModal}>
           <SheetContent
             side="bottom"
+            data-tour="sheet"
             onInteractOutside={keepOpenForTour}
+            // Opened by the tour: focus stays on its note rather than the sheet's close button.
+            onOpenAutoFocus={(event) => !sheetModal && event.preventDefault()}
             showCloseButton={false}
             className="gap-0 rounded-t-[28px] border-0 px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
           >
