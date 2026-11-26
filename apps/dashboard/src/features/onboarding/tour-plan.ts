@@ -1,8 +1,9 @@
 import type { Alignment, Side } from "driver.js";
 
 /**
- * Tours as plain data: topics of steps, each step pointing at a `data-tour` anchor. This
- * module stays free of the DOM so the filtering and the step order can be tested.
+ * Tours as plain data: topics with one path of steps for wide screens and one for phones,
+ * each step pointing at a `data-tour` anchor. This module stays free of the DOM so step
+ * building, skipping and resuming can be tested.
  */
 export type Viewport = "desktop" | "mobile";
 export type Reveal = { click: string | readonly string[]; dismiss?: string };
@@ -15,13 +16,19 @@ export type TourStep<Need, Facts> = {
   path?: string;
   /** Clicked in turn when the anchor is not on screen (a tab, a panel); `dismiss` undoes it. */
   reveal?: Reveal;
+  /**
+   * The highlighted control is the way on, as on a phone's tab bar: "下一步" taps it, and
+   * tapping it yourself moves the tour along too.
+   */
+  tap?: boolean;
   /** Where to go when the tour ends on this step's page, e.g. away from an empty form. */
   exitTo?: string;
-  only?: Viewport;
   needs?: Need;
   title: string;
-  /** Short paragraphs separated by a blank line; plain text, escaped when built. */
+  /** What it is for: short paragraphs separated by a blank line; plain text, escaped. */
   body: string | ((facts: Facts) => string);
+  /** What to do here, set apart below the explanation, e.g. "點「應用目錄」進去。" */
+  action?: string | ((facts: Facts) => string);
   side?: Side;
   align?: Alignment;
 };
@@ -31,7 +38,10 @@ export type TourTopic<Id extends string, Need, Facts> = {
   label: string;
   summary: string;
   needs?: Need;
-  steps: TourStep<Need, Facts>[];
+  /** Sidebar and toolbars. */
+  desktop: TourStep<Need, Facts>[];
+  /** Tab bar, its sheet and floating buttons: the way a phone really gets there. */
+  mobile: TourStep<Need, Facts>[];
 };
 
 export type PlannedStep = {
@@ -43,6 +53,7 @@ export type PlannedStep = {
   anchors: string[];
   path?: string;
   reveal?: Reveal;
+  tap: boolean;
   exitTo?: string;
   title: string;
   /** Escaped HTML for the popover. */
@@ -78,8 +89,8 @@ export function availableTopics<T extends { needs?: Need }, Need>(
 }
 
 /**
- * The steps to show for the chosen topics: topics and steps this person may not use are left
- * out, and so are steps meant for the other screen size. Topics left empty are dropped.
+ * The steps to show for the chosen topics on this screen size: the topic's own path for it,
+ * without topics and steps this person may not use. Topics left empty are dropped.
  */
 export function buildPlan<Id extends string, Need, Facts>(
   topics: readonly TourTopic<Id, Need, Facts>[],
@@ -94,13 +105,13 @@ export function buildPlan<Id extends string, Need, Facts>(
   const plan: PlannedStep[] = [];
   for (const topic of availableTopics(topics, options.allows)) {
     if (options.only && !options.only.includes(topic.id)) continue;
-    const steps = topic.steps.filter(
-      (step) =>
-        (step.only === undefined || step.only === options.viewport) &&
-        (step.needs === undefined || options.allows(step.needs)),
+    const steps = topic[options.viewport].filter(
+      (step) => step.needs === undefined || options.allows(step.needs),
     );
+    const text = (value: string | ((facts: Facts) => string)) =>
+      typeof value === "function" ? value(options.facts) : value;
     steps.forEach((step, index) => {
-      const body = typeof step.body === "function" ? step.body(options.facts) : step.body;
+      const action = step.action === undefined ? "" : text(step.action);
       plan.push({
         topic: topic.id,
         topicLabel: topic.label,
@@ -109,15 +120,26 @@ export function buildPlan<Id extends string, Need, Facts>(
         anchors: step.anchor === undefined ? [] : [step.anchor].flat(),
         path: step.path,
         reveal: step.reveal,
+        tap: step.tap ?? false,
         exitTo: step.exitTo,
         title: escapeHtml(step.title),
-        html: paragraphs(body),
+        html:
+          paragraphs(text(step.body)) +
+          (action ? `<p class="tour-action">${escapeHtml(action)}</p>` : ""),
         side: step.side,
         align: step.align,
       });
     });
   }
   return plan;
+}
+
+/** The forward button's words: the end of a topic says a new one follows. */
+export function nextLabel(plan: readonly PlannedStep[], index: number): string {
+  const step = plan[index];
+  const next = plan[index + 1];
+  if (!step || !next) return "完成";
+  return next.topic !== step.topic ? "下一單元" : "下一步";
 }
 
 /**
@@ -153,4 +175,90 @@ export function atPath(target: string, location: { pathname: string; search: str
   const want = new URLSearchParams(query);
   const have = new URLSearchParams(location.search);
   return [...want].every(([key, value]) => have.get(key) === value);
+}
+
+/** Where a full tour stopped, kept on this device so it can carry on later. */
+export type TourResume = { topic: string; position: number };
+
+/** Topics passed so far: every topic whose last step lies before `reached` (or all, when done). */
+export function passedTopics(
+  plan: readonly PlannedStep[],
+  reached: number,
+  completed: boolean,
+): string[] {
+  const passed = new Set<string>();
+  plan.forEach((step, index) => {
+    if (step.position === step.count && (completed || index < reached)) passed.add(step.topic);
+  });
+  return [...passed];
+}
+
+/**
+ * Where to carry on: the very step when this screen size still has it, else the start of its
+ * topic, else the beginning. The phone and desktop paths differ, so positions may not match.
+ */
+export function resumeIndex(plan: readonly PlannedStep[], resume: TourResume | null): number {
+  if (!resume) return 0;
+  const exact = plan.findIndex(
+    (step) => step.topic === resume.topic && step.position === resume.position,
+  );
+  if (exact >= 0) return exact;
+  const topic = plan.findIndex((step) => step.topic === resume.topic);
+  return topic >= 0 ? topic : 0;
+}
+
+/**
+ * What this device remembers between visits: the topics already seen and where a full tour
+ * stopped. Whether the tour is due at all stays on the server.
+ */
+export type TourMemory = { version: number; seen: string[]; resume: TourResume | null };
+
+export const emptyMemory = (version: number): TourMemory => ({ version, seen: [], resume: null });
+
+/** Stored data from an unknown source: anything malformed or from an older tour starts over. */
+export function parseMemory(raw: unknown, version: number): TourMemory {
+  if (typeof raw !== "object" || raw === null) return emptyMemory(version);
+  const value = raw as Record<string, unknown>;
+  if (value.version !== version) return emptyMemory(version);
+  const seen = Array.isArray(value.seen)
+    ? value.seen.filter((item): item is string => typeof item === "string").slice(0, 32)
+    : [];
+  const resume = value.resume as Record<string, unknown> | null | undefined;
+  const valid =
+    typeof resume === "object" &&
+    resume !== null &&
+    typeof resume.topic === "string" &&
+    Number.isInteger(resume.position) &&
+    (resume.position as number) > 0;
+  return {
+    version,
+    seen: [...new Set(seen)],
+    resume: valid ? { topic: resume.topic as string, position: resume.position as number } : null,
+  };
+}
+
+/**
+ * After a run: add what was seen; a full tour left midway remembers its step, a finished one
+ * (or a single topic) leaves nothing to carry on.
+ */
+export function afterRun(
+  memory: TourMemory,
+  run: {
+    plan: readonly PlannedStep[];
+    reached: number;
+    completed: boolean;
+    whole: boolean;
+  },
+): TourMemory {
+  const seen = [
+    ...new Set([...memory.seen, ...passedTopics(run.plan, run.reached, run.completed)]),
+  ];
+  const step = run.plan[run.reached];
+  const resume =
+    run.whole && !run.completed && step && run.reached > 0
+      ? { topic: step.topic, position: step.position }
+      : run.whole
+        ? null
+        : memory.resume;
+  return { version: memory.version, seen, resume };
 }

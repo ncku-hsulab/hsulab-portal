@@ -1,6 +1,7 @@
 import { scrollContentTo } from "@/lib/scroll-root";
 import { ChevronLeft, RefreshCw, ShieldAlert } from "lucide-react";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
 import type { Me } from "@/api/contract";
@@ -12,6 +13,7 @@ import { LoginPage } from "@/features/auth/pages/login-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
 import { useTour } from "@/features/onboarding/launcher";
 import { TourCenter, TourOffer } from "@/features/onboarding/tour-center";
+import { InstallPrompt } from "@/features/install/install-prompt";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
@@ -263,18 +265,26 @@ function Dashboard({
           </RouteBoundary>
         </ViewTransition>
       </AppShell>
-      {tour.offer && (
-        <TourOffer
-          onStart={() => tour.start()}
-          onPick={tour.openCenter}
-          onDismiss={tour.dismissOffer}
-        />
-      )}
+      <AnimatePresence>
+        {tour.offer && (
+          <TourOffer
+            key="tour-offer"
+            me={me}
+            onStart={() => tour.start()}
+            onPick={tour.openCenter}
+            onDismiss={tour.dismissOffer}
+          />
+        )}
+      </AnimatePresence>
+      {/* One suggestion per visit: the tour first; installing waits for a later visit. */}
+      <InstallPrompt hidden={tour.offeredThisVisit || tour.running || tour.centerOpen} />
       <TourCenter
         me={me}
         open={tour.centerOpen}
+        memory={tour.memory}
         onClose={tour.closeCenter}
         onStart={tour.start}
+        onResume={tour.resume}
         goTo={goTo}
       />
     </ReauthProvider>

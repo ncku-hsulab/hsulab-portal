@@ -129,35 +129,40 @@ export function OverviewView({
                 {emptyText[filter]}
               </p>
             ) : (
-              categories.map((category) => {
+              categories.map((category, index) => {
                 const items = shown.filter((app) => app.category === category);
                 return (
                   <Group key={category} title={`${category} · ${items.length}`}>
-                    <ResourceList
-                      label={category}
-                      onOpen={open}
-                      items={items.map((app) => ({
-                        href: viewPath({ name: "app", id: app.id }),
-                        icon: typeMeta[app.type].icon,
-                        title: app.name,
-                        address: hostOf(app.url),
-                        chips: [
-                          ...(app.managedBy === "nas"
-                            ? [{ label: "由 NAS 設定管理", tone: "info" as const }]
-                            : app.managedBy === "app-route"
-                              ? [{ label: "由應用路由管理", tone: "info" as const }]
+                    {/* The tour points at one group, not the whole (tall) directory. */}
+                    <div data-tour={index === 0 ? "apps-first" : undefined}>
+                      <ResourceList
+                        label={category}
+                        onOpen={open}
+                        items={items.map((app) => ({
+                          href: viewPath({ name: "app", id: app.id }),
+                          icon: typeMeta[app.type].icon,
+                          title: app.name,
+                          address: hostOf(app.url),
+                          chips: [
+                            ...(app.managedBy === "nas"
+                              ? [{ label: "由 NAS 設定管理", tone: "info" as const }]
+                              : app.managedBy === "app-route"
+                                ? [{ label: "由應用路由管理", tone: "info" as const }]
+                                : []),
+                            ...(app.enabled ? [] : [{ label: "未啟用" }]),
+                            ...(app.maintenance
+                              ? [{ label: "維護中", tone: "warn" as const }]
                               : []),
-                          ...(app.enabled ? [] : [{ label: "未啟用" }]),
-                          ...(app.maintenance ? [{ label: "維護中", tone: "warn" as const }] : []),
-                          { label: typeMeta[app.type].short },
-                          ...(app.listed ? [] : [{ label: "不顯示於列表" }]),
-                          ...(viewer.isAdmin && app.owner && app.owner.id !== viewer.id
-                            ? [{ label: app.owner.name }]
-                            : []),
-                        ],
-                        muted: !app.enabled,
-                      }))}
-                    />
+                            { label: typeMeta[app.type].short },
+                            ...(app.listed ? [] : [{ label: "不顯示於列表" }]),
+                            ...(viewer.isAdmin && app.owner && app.owner.id !== viewer.id
+                              ? [{ label: app.owner.name }]
+                              : []),
+                          ],
+                          muted: !app.enabled,
+                        }))}
+                      />
+                    </div>
                   </Group>
                 );
               })

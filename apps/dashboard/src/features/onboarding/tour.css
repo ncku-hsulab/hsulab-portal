@@ -1,29 +1,93 @@
-/* Driver.js popover in the portal's paper and moss. Scoped to the tour's own class. */
+/* Driver.js note in the portal's paper and moss. Scoped to the tour's own class. */
 .driver-popover.hsulab-tour {
-  font-family: inherit;
-  color: var(--foreground);
+  --tour-ink: var(--foreground);
+  --tour-fill: var(--primary);
+  font-family: var(--font-sans);
+  color: var(--tour-ink);
   background: var(--card);
   border-radius: 20px;
-  box-shadow: var(--shadow-float);
-  padding: 18px 18px 14px;
-  min-width: min(272px, calc(100vw - 24px));
-  max-width: min(352px, calc(100vw - 24px));
-  outline: 1px solid rgb(25 28 24 / 0.06);
+  box-shadow:
+    0 28px 64px -20px rgb(25 28 24 / 0.42),
+    0 2px 8px rgb(25 28 24 / 0.08);
+  padding: 16px 18px 14px;
+  width: min(344px, calc(100vw - 24px));
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+}
+
+.driver-fade .driver-popover.hsulab-tour {
+  animation: hsulab-tour-in 260ms var(--ease-out) both;
+}
+
+@keyframes hsulab-tour-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+/* No pointer triangle: the rounded cutout already says what the note is about. */
+.driver-popover.hsulab-tour .driver-popover-arrow {
+  display: none;
+}
+
+.hsulab-tour .tour-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  padding-right: 34px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+
+.hsulab-tour .tour-topic {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.hsulab-tour .tour-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hsulab-tour .tour-bar {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 3px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.hsulab-tour .tour-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tour-fill);
+  transform: scaleX(var(--tour-progress, 0));
+  transform-origin: left;
 }
 
 .driver-popover.hsulab-tour .driver-popover-title {
-  font-size: 16px;
+  margin-top: 12px;
+  font-size: 16.5px;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.4;
   letter-spacing: 0;
-  padding-right: 28px;
   text-wrap: balance;
 }
 
 .driver-popover.hsulab-tour .driver-popover-description {
   margin-top: 6px;
   font-size: 14px;
-  line-height: 1.75;
+  line-height: 1.7;
   color: var(--muted-foreground);
   line-break: strict;
   /* Short notes: even lines read better than a full line and a two-character tail. */
@@ -31,43 +95,41 @@
 }
 
 .driver-popover.hsulab-tour .driver-popover-description p + p {
-  margin-top: 6px;
+  margin-top: 8px;
+}
+
+/* What to do here: set apart from the explanation, in the ink colour. */
+.driver-popover.hsulab-tour .driver-popover-description .tour-action {
+  font-weight: 500;
+  color: var(--tour-ink);
 }
 
 .driver-popover.hsulab-tour .driver-popover-close-btn {
   top: 10px;
   right: 10px;
+  display: grid;
+  place-items: center;
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  font-size: 20px;
-  line-height: 32px;
   color: var(--muted-foreground);
+  transition:
+    color 150ms,
+    background-color 150ms;
 }
 
 .driver-popover.hsulab-tour .driver-popover-close-btn:hover,
 .driver-popover.hsulab-tour .driver-popover-close-btn:focus-visible {
-  color: var(--foreground);
+  color: var(--tour-ink);
   background: var(--muted);
 }
 
 .driver-popover.hsulab-tour .driver-popover-footer {
-  margin-top: 14px;
-  gap: 8px;
+  margin-top: 16px;
+  justify-content: flex-end;
 }
 
 .driver-popover.hsulab-tour .driver-popover-progress-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The first step has nowhere to go back to. */
-.driver-popover.hsulab-tour .driver-popover-prev-btn.driver-popover-btn-disabled {
   display: none;
 }
 
@@ -81,12 +143,14 @@
   padding: 0 14px;
   border: 0;
   border-radius: 999px;
+  font: inherit;
   font-size: 13.5px;
   font-weight: 500;
   line-height: 36px;
   text-shadow: none;
-  color: var(--foreground);
+  color: var(--tour-ink);
   background: transparent;
+  transition: background-color 150ms;
 }
 
 .driver-popover.hsulab-tour .driver-popover-footer-btn:hover {
@@ -95,13 +159,15 @@
 
 .driver-popover.hsulab-tour .driver-popover-next-btn,
 .driver-popover.hsulab-tour .driver-popover-done-btn {
+  padding: 0 18px;
+  font-weight: 600;
   color: var(--primary-foreground);
   background: var(--primary);
 }
 
 .driver-popover.hsulab-tour .driver-popover-next-btn:hover,
 .driver-popover.hsulab-tour .driver-popover-done-btn:hover {
-  background: color-mix(in srgb, var(--primary) 88%, white);
+  background: color-mix(in srgb, var(--primary) 86%, white);
 }
 
 .driver-popover.hsulab-tour button:focus-visible {
@@ -109,23 +175,16 @@
   outline-offset: 2px;
 }
 
-.driver-popover.hsulab-tour .driver-popover-arrow-side-left {
-  border-left-color: var(--card);
-}
-.driver-popover.hsulab-tour .driver-popover-arrow-side-right {
-  border-right-color: var(--card);
-}
-.driver-popover.hsulab-tour .driver-popover-arrow-side-top {
-  border-top-color: var(--card);
-}
-.driver-popover.hsulab-tour .driver-popover-arrow-side-bottom {
-  border-bottom-color: var(--card);
-}
-
 @media (pointer: coarse) {
   .driver-popover.hsulab-tour .driver-popover-footer-btn {
     height: 44px;
     line-height: 44px;
+  }
+  .driver-popover.hsulab-tour .driver-popover-close-btn {
+    top: 6px;
+    right: 6px;
+    width: 40px;
+    height: 40px;
   }
 }
 

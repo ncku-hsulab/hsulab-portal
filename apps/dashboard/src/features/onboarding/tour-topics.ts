@@ -1,4 +1,4 @@
-import type { TourStep, TourTopic } from "./tour-plan";
+import type { Reveal, TourStep, TourTopic } from "./tour-plan";
 
 /** What a topic or step needs beyond a signed-in account. */
 export type TourNeed = "services" | "admin" | "mailbox" | "nas";
@@ -14,215 +14,345 @@ export type TopicId = "apps" | "services" | "routes" | "mailbox" | "security" | 
 type Topic = TourTopic<TopicId, TourNeed, TourFacts>;
 type Step = TourStep<TourNeed, TourFacts>;
 
+/** On phones the lab services and admin pages live in a sheet behind one tab. */
+const servicesSheet: Reveal = { click: "nav-services", dismiss: "sheet-close" };
+/** The tab's own label: admins see 管理, members 服務. */
+const tabName = ({ admin }: TourFacts) => (admin ? "管理" : "服務");
+
+const servicesTab: Step = {
+  anchor: "nav-services",
+  tap: true,
+  title: "實驗室服務",
+  body: (facts) => `應用目錄和應用路由收在「${tabName(facts)}」分頁裡。`,
+  action: "點它，選單會從下方展開。",
+};
+
 function ingressCopy({ suffixes }: TourFacts) {
   if (!suffixes)
-    return "內網／VPN 的網址只在實驗室網路或 VPN 內打得開；外部可訪問的網址，校外也能直接連。\n\n誰可以開啟另外設定，兩種都能要求登入。";
+    return "內網／VPN 只有在實驗室網路裡，或連上 VPN 時打得開；外部可訪問的，在校外也能直接連。\n\n兩種都可以要求先登入。";
   if (suffixes.internal === suffixes.wan)
-    return `兩種入口的網址都是「名稱.${suffixes.wan}」。內網／VPN 只在實驗室網路或 VPN 內打得開；外部可訪問的，校外也能直接連。\n\n誰可以開啟另外設定，兩種都能要求登入。`;
-  return `內網／VPN 的網址是「名稱.${suffixes.internal}」，只在實驗室網路或連上 VPN 時打得開。\n\n外部可訪問的是「名稱.${suffixes.wan}」，校外也能直接連。誰可以開啟另外設定，兩種都能要求登入。`;
+    return `兩種的網址都是「名稱.${suffixes.wan}」。內網／VPN 只在實驗室網路或 VPN 裡打得開，外部可訪問的在校外也能連。\n\n兩種都可以要求先登入。`;
+  return `內網／VPN 的網址是「名稱.${suffixes.internal}」，只在實驗室網路或連上 VPN 時打得開。\n\n外部可訪問的是「名稱.${suffixes.wan}」，在校外也能連。兩種都可以要求先登入。`;
 }
+
+const appsSteps: Step[] = [
+  {
+    path: "/apps",
+    anchor: "apps-search",
+    title: "找應用",
+    body: "輸入名稱或用途的關鍵字，清單會跟著篩選。",
+  },
+  {
+    path: "/apps",
+    anchor: "app-favorite",
+    title: "收藏常用的",
+    body: "收藏的應用會固定排在最前面。",
+    action: "按星號收藏，再按一次取消。",
+  },
+  {
+    path: "/apps",
+    anchor: "apps-recent",
+    title: "最近使用",
+    body: "打開後，最近開過的應用會排在收藏後面。",
+    action: "用不到就關掉，只是把這一區藏起來。",
+  },
+];
+
+const directorySteps: Step[] = [
+  {
+    path: "/admin/apps",
+    anchor: "apps-new",
+    title: "登記新的服務",
+    body: "剛建立的應用是停用的草稿，設定確認好再啟用。",
+    action: "從這裡新增。",
+  },
+  {
+    path: "/admin/apps/new",
+    exitTo: "/admin/apps",
+    anchor: "app-new-type",
+    title: "選接入方式",
+    body: "服務支援 OIDC 或 SAML，選單一登入，大家就用 HsuLab 帳號登入它。\n\n服務自己沒有登入功能，選前置驗證，由入口先擋一層。只想放個連結，選書籤。",
+    action: "這裡只是看看，不會建立任何東西。",
+  },
+  {
+    path: "/admin/apps",
+    anchor: ["apps-first", "apps-directory"],
+    title: "接上單一登入",
+    body: "點開一個應用，「SSO 設定與憑證」裡有 Client ID、Secret 和回呼網址。",
+    action: "把它們貼進服務的設定，就接上了。",
+  },
+];
+
+const routeSteps: Step[] = [
+  {
+    path: "/admin/routes",
+    anchor: "routes-new",
+    title: "新增路由",
+    body: "依序填網址、要轉到哪個服務、誰可以開。",
+    action: "從這裡開始。",
+  },
+  {
+    path: "/admin/routes/new",
+    exitTo: "/admin/routes",
+    anchor: "route-host",
+    title: "網址",
+    body: "後面的網域會跟著入口方式切換。",
+    action: "取個短名稱，例如 notebook。",
+  },
+  {
+    path: "/admin/routes/new",
+    exitTo: "/admin/routes",
+    anchor: "route-ingress",
+    title: "內網，還是對外",
+    body: ingressCopy,
+  },
+  {
+    path: "/admin/routes",
+    anchor: "routes-apply",
+    title: "套用後才生效",
+    body: "新增或修改的路由會先存著，這一列會列出還沒生效的變更。",
+    action: "確認沒問題，再按「套用」。",
+  },
+];
+
+const mailboxSteps: Step[] = [
+  {
+    path: "/mailbox",
+    anchor: ["mailbox-folders", "mailbox-toolbar"],
+    title: "切換信箱",
+    body: "選一個信箱或資料夾，也可以只看未讀。",
+  },
+  {
+    path: "/mailbox",
+    anchor: "mailbox-list",
+    title: "讀信",
+    body: "標成已讀、封存這些動作在信件上方。",
+    action: "點開信件就能讀。",
+  },
+];
+
+const securitySteps: Step[] = [
+  {
+    path: "/security",
+    anchor: "security-passkey",
+    title: "Passkey",
+    body: "用指紋、臉部辨識或裝置密碼登入，不必等驗證碼信。",
+    action: "常用的每台裝置各加一把。",
+  },
+  {
+    path: "/security",
+    anchor: "security-authenticator",
+    title: "驗證器與復原碼",
+    body: "用 email、GitHub 或 Discord 登入時，會再要驗證器 App 上的 6 位數代碼；用 Passkey 登入就不用。",
+    action: "設定時會拿到一組復原碼，手機不見時靠它登入，記得存好。",
+  },
+  {
+    path: "/security",
+    anchor: "security-linked",
+    title: "連結的帳號",
+    body: "連結 GitHub 或 Discord 後，就能用它們登入。",
+    action: ({ github }) =>
+      github?.invites
+        ? `連結 GitHub 後會收到 ${github.organization} 組織的邀請，記得到 GitHub 按接受。`
+        : "",
+  },
+  {
+    path: "/security",
+    anchor: "security-sessions",
+    title: "登入中的裝置",
+    body: "每個登入著你帳號的瀏覽器都列在這裡。",
+    action: "看到不認得的，就把它登出。",
+  },
+];
+
+const nasSteps: Step[] = [
+  {
+    path: "/account",
+    anchor: "account-nas",
+    tap: true,
+    title: "NAS 帳號",
+    body: "實驗室的共享儲存空間。",
+    action: "點這一列進去。",
+  },
+  {
+    path: "/account/nas",
+    anchor: "nas-account",
+    title: "網頁版",
+    body: "網頁版直接用 HsuLab 帳號開，不用另一組密碼。",
+  },
+  {
+    path: "/account/nas",
+    anchor: "nas-connect",
+    title: "在電腦上掛載",
+    body: "想在檔案總管或 Finder 裡用，要在實驗室網路裡，或連上 VPN。",
+    action: "先選作業系統，再照著填位址和使用者名稱。",
+  },
+  {
+    path: "/account/nas",
+    anchor: "nas-password",
+    title: "SMB 密碼",
+    body: "掛載用的密碼和 HsuLab 登入分開。產生過的密碼，之後用 Passkey 驗證就能再看一次。",
+    action: "在這裡產生或更換。",
+  },
+];
 
 export const tourTopics: Topic[] = [
   {
     id: "apps",
     label: "我的應用",
-    summary: "開啟應用、收藏與搜尋",
-    steps: [
+    summary: "開啟、搜尋、收藏常用的應用",
+    desktop: [
       {
         anchor: "nav-apps",
+        tap: true,
         title: "應用列表",
-        body: "你能用的實驗室應用都在這裡，點一下就會開啟。",
+        body: "實驗室裡你能用的服務都列在這裡。",
+        action: "點卡片就會開啟。",
       },
+      ...appsSteps,
+    ],
+    mobile: [
       {
-        path: "/apps",
-        anchor: "apps-search",
-        title: "搜尋",
-        body: "輸入名稱或用途，清單會跟著篩選。應用多的時候，比一個個找快。",
+        anchor: "nav-apps",
+        tap: true,
+        title: "應用列表",
+        body: "下方的「應用」分頁就是應用列表，你能用的服務都在這裡。",
+        action: "點卡片就會開啟。",
       },
-      {
-        path: "/apps",
-        anchor: "app-favorite",
-        title: "收藏",
-        body: "按星號把常用的應用固定在最上方，再按一次就取消。",
-      },
-      {
-        path: "/apps",
-        anchor: "apps-recent",
-        title: "最近使用",
-        body: "開啟後，最近開過的應用會排在收藏下面。用不到可以關掉，只是隱藏這一區。",
-      },
+      ...appsSteps,
     ],
   },
   {
     id: "services",
     label: "應用目錄",
-    summary: "登記自己的服務，設定單一登入",
+    summary: "登記自己架的服務，接上 HsuLab 登入",
     needs: "services",
-    steps: [
+    desktop: [
       {
         anchor: "nav-admin-apps",
-        only: "desktop",
+        tap: true,
         title: "應用目錄",
         body: ({ admin }) =>
           admin
-            ? "實驗室的應用都在這裡登記和設定。你是管理員，可以看到每個人建立的應用。"
-            : "自己架設的服務在這裡登記和設定。這裡只會列出你建立的應用。",
+            ? "實驗室的應用都在這裡登記和設定。你是管理員，看得到每個人建立的應用。"
+            : "你架的服務在這裡登記，接上 HsuLab 帳號登入。這裡只列出你建立的應用。",
       },
+      ...directorySteps,
+    ],
+    mobile: [
+      servicesTab,
       {
-        anchor: "nav-services",
-        only: "mobile",
-        title: "應用目錄與路由",
-        body: "應用目錄和應用路由都收在這個分頁裡。",
+        anchor: "sheet-admin-apps",
+        reveal: servicesSheet,
+        tap: true,
+        title: "應用目錄",
+        body: ({ admin }) =>
+          admin ? "實驗室的應用都在這裡登記。" : "你架的服務在這裡登記，只會列出你建立的。",
+        action: "點「應用目錄」進去。",
       },
-      {
-        path: "/admin/apps",
-        anchor: "apps-new",
-        title: "新增應用",
-        body: "從這裡登記新的應用。建立後會先存成未啟用的草稿，確認設定沒問題再啟用。",
-      },
-      {
-        path: "/admin/apps/new",
-        exitTo: "/admin/apps",
-        anchor: "app-new-type",
-        title: "選擇接入方式",
-        body: "支援 OIDC 或 SAML 的服務選單一登入，成員就能用 HsuLab 帳號登入。\n\n只放連結選書籤；服務本身不會登入，選前置驗證。\n\n這裡只是展示，不會建立任何東西。",
-      },
-      {
-        path: "/admin/apps",
-        anchor: "apps-directory",
-        title: "單一登入設定",
-        body: "建立後點開應用，「SSO 設定與憑證」裡有 Client\u00a0ID、Secret 和回呼網址，照著填進服務的設定就能接上。",
-      },
+      ...directorySteps,
     ],
   },
   {
     id: "routes",
     label: "應用路由",
-    summary: "幫服務取網址，選內網或對外，再發布",
+    summary: "幫服務取網址、選內網或對外，再套用",
     needs: "services",
-    steps: [
+    desktop: [
       {
         anchor: "nav-admin-routes",
-        only: "desktop",
+        tap: true,
         title: "應用路由",
-        body: "幫實驗室裡的服務取一個網址，並決定誰能開啟。服務本身沒有登入功能，也能在前面加上 HsuLab 登入。",
+        body: "幫實驗室的服務取一個網址，決定誰能開。服務本身沒有登入功能的，也能在前面加上 HsuLab 登入。",
       },
+      ...routeSteps,
+    ],
+    mobile: [
+      servicesTab,
       {
-        path: "/admin/routes",
-        anchor: "routes-new",
-        title: "新增路由",
-        body: "按這裡開始，分幾步填完：網址、目的服務、誰可以開啟。",
+        anchor: "sheet-admin-routes",
+        reveal: servicesSheet,
+        tap: true,
+        title: "應用路由",
+        body: "幫服務取網址，決定誰能開。",
+        action: "點「應用路由」進去。",
       },
-      {
-        path: "/admin/routes/new",
-        exitTo: "/admin/routes",
-        anchor: "route-host",
-        title: "網址",
-        body: "取一個簡短的名稱，例如 notebook。後面的網域會依入口方式自動切換。",
-      },
-      {
-        path: "/admin/routes/new",
-        exitTo: "/admin/routes",
-        anchor: "route-ingress",
-        title: "內網或對外",
-        body: ingressCopy,
-      },
-      {
-        path: "/admin/routes",
-        anchor: "routes-apply",
-        title: "套用後才生效",
-        body: "新增或修改的路由會先存起來，這一列會顯示還沒生效的變更。確認無誤後按「套用」，才會正式發布。",
-      },
+      ...routeSteps,
     ],
   },
   {
     id: "mailbox",
     label: "收件匣",
-    summary: "閱讀實驗室信箱的信件",
+    summary: "讀實驗室信箱的信",
     needs: "mailbox",
-    steps: [
+    desktop: [
       {
         anchor: "nav-mailbox",
+        tap: true,
         title: "收件匣",
-        body: "你有權限的實驗室信箱，信件都集中在這裡。",
+        body: "你有權限的實驗室信箱，信都集中在這裡。",
       },
+      ...mailboxSteps,
+    ],
+    mobile: [
       {
-        path: "/mailbox",
-        anchor: ["mailbox-folders", "mailbox-toolbar"],
-        title: "切換信箱",
-        body: "可以只看某個信箱或資料夾，也可以只看未讀。",
+        anchor: "nav-mailbox",
+        tap: true,
+        title: "收件匣",
+        body: "實驗室信箱的信在「信箱」分頁。",
+        action: "點它進去。",
       },
-      {
-        path: "/mailbox",
-        anchor: "mailbox-list",
-        title: "閱讀與整理",
-        body: "點開信件就能閱讀，已讀、封存等操作在信件上方。",
-      },
+      ...mailboxSteps,
     ],
   },
   {
     id: "security",
     label: "帳號安全",
-    summary: "Passkey、驗證器與連結帳號",
-    steps: [
+    summary: "Passkey、驗證器、連結帳號與登入裝置",
+    desktop: [
       {
         anchor: "nav-security",
+        tap: true,
         title: "帳號安全",
-        body: "登入方式和已登入的裝置都在這裡管理。",
+        body: "登入方式和登入中的裝置，都在這裡管理。",
       },
+      ...securitySteps,
+    ],
+    mobile: [
       {
-        path: "/security",
-        anchor: "security-passkey",
-        title: "Passkey",
-        body: "用指紋、臉部辨識或裝置密碼登入，不用等驗證碼信。每台常用的裝置可以各加一把。",
+        anchor: "nav-security",
+        tap: true,
+        title: "帳號安全",
+        body: "登入方式和登入中的裝置在「安全」分頁。",
+        action: "點它進去。",
       },
-      {
-        path: "/security",
-        anchor: "security-authenticator",
-        title: "驗證器與復原碼",
-        body: "用電子郵件或 GitHub、Discord 登入時，會再要求驗證器 App 上的 6 位數代碼；用 Passkey 登入則不需要。\n\n設定時會拿到一組復原碼，手機遺失時靠它登入，請收好。",
-      },
-      {
-        path: "/security",
-        anchor: "security-linked",
-        title: "連結的帳號",
-        body: ({ github }) =>
-          github?.invites
-            ? `連結 GitHub 或 Discord 後，就能用它們登入。\n\n連結 GitHub 後會收到 ${github.organization} 組織的邀請，記得到 GitHub 接受。`
-            : "連結 GitHub 或 Discord 後，就能用它們登入。",
-      },
-      {
-        path: "/security",
-        anchor: "security-sessions",
-        title: "登入裝置",
-        body: "看到不認得的裝置，可以在這裡把它登出。",
-      },
+      ...securitySteps,
     ],
   },
   {
     id: "nas",
     label: "NAS",
-    summary: "開啟儲存空間，在電腦上掛載",
+    summary: "用網頁開，或在電腦上掛載",
     needs: "nas",
-    steps: [
+    desktop: [
       {
-        path: "/account/nas",
-        anchor: "nas-account",
-        title: "NAS 帳號",
-        body: "實驗室的共享儲存空間。網頁版直接用 HsuLab 帳號開啟，不需要另外的密碼。",
+        anchor: "nav-account",
+        tap: true,
+        title: "我的帳號",
+        body: "NAS 帳號收在「我的帳號」裡。",
+        action: "點它進去。",
       },
+      ...nasSteps,
+    ],
+    mobile: [
       {
-        path: "/account/nas",
-        anchor: "nas-connect",
-        title: "在電腦上掛載",
-        body: "要在檔案總管或 Finder 裡掛載資料夾，先選你的作業系統，再照著填入位址和使用者名稱。需要在實驗室網路內，或連上 VPN。",
+        anchor: "nav-account",
+        tap: true,
+        title: "我的帳號",
+        body: "NAS 帳號收在「帳號」分頁裡。",
+        action: "點它進去。",
       },
-      {
-        path: "/account/nas",
-        anchor: "nas-password",
-        title: "SMB 密碼",
-        body: "掛載用的密碼和 HsuLab 登入分開，在這裡設定或更換。設定過的密碼，之後要用 Passkey 驗證才看得到。",
-      },
+      ...nasSteps,
     ],
   },
   {
@@ -230,30 +360,36 @@ export const tourTopics: Topic[] = [
     label: "管理",
     summary: "帳號與角色、信箱、系統",
     needs: "admin",
-    steps: [
+    desktop: [
       {
         anchor: "nav-admin-users",
-        only: "desktop",
         title: "帳號與角色",
         body: "新增成員、調整角色或停用帳號。角色決定每個人在入口看得到、開得了哪些應用。",
       },
       {
         anchor: "nav-admin-mailboxes",
-        only: "desktop",
         title: "信箱管理",
-        body: "建立實驗室信箱，並指定誰可以讀取。",
+        body: "建立實驗室信箱，指定誰可以讀。",
       },
       {
         anchor: "nav-admin-system",
-        only: "desktop",
         title: "系統",
-        body: "同步、基礎設施、服務狀態和稽核紀錄都在這裡。出問題時，先從這裡看起。",
+        body: "同步、基礎設施、服務狀態和稽核紀錄都在這裡。",
+        action: "出問題時，先從這裡看。",
+      },
+    ],
+    mobile: [
+      {
+        ...servicesTab,
+        title: "管理",
+        body: "管理頁面也收在「管理」分頁裡。",
       },
       {
-        anchor: "nav-services",
-        only: "mobile",
+        anchor: "sheet-admin",
+        reveal: servicesSheet,
         title: "管理",
-        body: "帳號與角色、信箱管理和系統設定，跟應用目錄一起收在這個分頁裡。",
+        body: "帳號與角色、信箱管理和系統都在這一區。",
+        action: "出問題時，先看「系統」。",
       },
     ],
   },
@@ -262,12 +398,13 @@ export const tourTopics: Topic[] = [
 /** Shown last when the whole tour runs: where to find it again. */
 const againStep: Step = {
   anchor: "tour-entry",
-  title: "隨時可以再看",
-  body: "導覽和帳號設定清單都在帳號選單裡。想複習某一段，可以只選那個主題。",
+  title: "想再看一次",
+  body: "導覽收在帳號選單裡，可以從頭看，或只選一個單元。",
 };
 export const closingTopic: TourTopic<"again" | TopicId, TourNeed, TourFacts> = {
   id: "again",
-  label: "導覽",
+  label: "使用導覽",
   summary: "",
-  steps: [againStep],
+  desktop: [againStep],
+  mobile: [againStep],
 };

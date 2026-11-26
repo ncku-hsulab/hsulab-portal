@@ -94,6 +94,7 @@ export function AccountPage({
               icon: Server,
               title: "NAS 帳號",
               summary: "NAS 帳號與 SMB 密碼",
+              tour: "account-nas",
             },
             {
               href: "/security",

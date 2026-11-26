@@ -1,5 +1,5 @@
 import { useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
 import { canUseServices } from "@/app/routes";
@@ -9,10 +9,35 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useResource } from "@/hooks/use-resource";
 import { queryClient } from "@/lib/query-client";
 import { getOnboarding, onboardingKey, saveOnboarding, type Onboarding } from "./client";
-import { availableTopics, buildPlan } from "./tour-plan";
+import {
+  afterRun,
+  availableTopics,
+  buildPlan,
+  emptyMemory,
+  parseMemory,
+  resumeIndex,
+  type TourMemory,
+} from "./tour-plan";
 import { closingTopic, tourTopics, type TopicId, type TourNeed } from "./tour-topics";
 
 const minute = 60_000;
+const memoryKey = "hsulab.portal.tour";
+
+/** This device's tour memory; storage can be missing or blocked, which reads as empty. */
+function readMemory(version: number): TourMemory {
+  try {
+    return parseMemory(JSON.parse(window.localStorage.getItem(memoryKey) ?? "null"), version);
+  } catch {
+    return emptyMemory(version);
+  }
+}
+function writeMemory(memory: TourMemory) {
+  try {
+    window.localStorage.setItem(memoryKey, JSON.stringify(memory));
+  } catch {
+    // Resuming is a convenience; the tour still runs from the start.
+  }
+}
 
 /** Which optional areas this person can open, from the same reads their pages use. */
 async function readAccess(me: Me) {
@@ -53,9 +78,29 @@ export const topicsFor = (me: Me, extra: { mailbox?: boolean; nas?: boolean } = 
         : Boolean(extra[need]),
   );
 
+/** Whether a tour is on screen; panels it opens stay non-modal so its note keeps working. */
+export function useTourRunning() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const observer = new MutationObserver(onChange);
+      observer.observe(document.documentElement, { attributeFilter: ["data-tour-running"] });
+      return () => observer.disconnect();
+    },
+    () => document.documentElement.hasAttribute("data-tour-running"),
+    () => false,
+  );
+}
+
+/** Radix panels: using the tour's note is not a click outside them. */
+export function keepOpenForTour(event: { target: EventTarget | null; preventDefault: () => void }) {
+  if (event.target instanceof Element && event.target.closest(".driver-popover"))
+    event.preventDefault();
+}
+
 /**
  * The guided tour: offered once per revision on sign-in (never forced), reopened from the
- * account menu, the whole tour or one topic. Finishing or closing is saved on the server.
+ * account menu, the whole tour or one topic. Finishing or closing is saved on the server;
+ * where a full tour stopped and which topics were seen stay on this device.
  */
 export function useTour({
   me,
@@ -69,25 +114,40 @@ export function useTour({
 }) {
   const [onboarding] = useResource(getOnboarding, onboardingKey);
   const saved: Onboarding | null = onboarding.status === "ready" ? onboarding.value : null;
+  const version = saved?.version ?? 0;
   const [offerClosed, setOfferClosed] = useState(false);
   const [centerOpen, setCenterOpen] = useState(false);
   const [running, setRunning] = useState(false);
+  const [memory, setMemory] = useState<TourMemory>(() => emptyMemory(0));
   const reduced = Boolean(useReducedMotion());
   const desktop = useMediaQuery("(min-width: 1024px)");
   const current = useRef<{ stop: () => void } | null>(null);
   useEffect(() => () => current.current?.stop(), []);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the revision is known only after the read
+    if (version) setMemory(readMemory(version));
+  }, [version]);
+
+  const offer = autoOffer && Boolean(saved?.show) && !offerClosed && !running && !centerOpen;
+  // The install suggestion waits for another visit once the tour has been offered.
+  const [offeredThisVisit, setOfferedThisVisit] = useState(false);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- latch: once offered, stays offered
+    if (offer) setOfferedThisVisit(true);
+  }, [offer]);
 
   function record(outcome: "completed" | "dismissed") {
     if (!saved || (outcome === "dismissed" && saved.outcome !== null)) return;
     void saveOnboarding(saved.version, outcome).catch(() => undefined);
   }
 
-  async function start(only?: TopicId[]) {
+  async function start(only?: TopicId[], from: "start" | "resume" = "start") {
     setCenterOpen(false);
     setOfferClosed(true);
     current.current?.stop();
     const allows = await readAccess(me);
-    const plan = buildPlan(only ? tourTopics : [...tourTopics, closingTopic], {
+    const whole = !only;
+    const plan = buildPlan(whole ? [...tourTopics, closingTopic] : tourTopics, {
       allows,
       viewport: desktop ? "desktop" : "mobile",
       facts: {
@@ -111,20 +171,33 @@ export function useTour({
       toast.error("導覽暫時無法載入，請重新整理後再試。");
       return;
     }
+    const base = readMemory(version);
     current.current = runner.startTour(plan, {
       navigate,
       reducedMotion: reduced,
-      onEnd: (outcome) => {
+      phone: !desktop,
+      start: whole && from === "resume" ? resumeIndex(plan, base.resume) : 0,
+      onEnd: (outcome, reached) => {
         current.current = null;
         setRunning(false);
-        record(!only && outcome === "completed" ? "completed" : "dismissed");
+        const next = afterRun(readMemory(version), {
+          plan,
+          reached,
+          completed: outcome === "completed",
+          whole,
+        });
+        writeMemory(next);
+        setMemory(next);
+        record(whole && outcome === "completed" ? "completed" : "dismissed");
       },
     });
   }
 
   return {
     /** The small first-visit card: while the server says the tour is due. */
-    offer: autoOffer && Boolean(saved?.show) && !offerClosed && !running && !centerOpen,
+    offer,
+    /** The tour was offered on this visit: other suggestions wait for the next one. */
+    offeredThisVisit,
     dismissOffer: () => {
       setOfferClosed(true);
       record("dismissed");
@@ -139,6 +212,8 @@ export function useTour({
       if (saved?.show) record("dismissed");
     },
     start: (only?: TopicId[]) => void start(only),
+    resume: () => void start(undefined, "resume"),
+    memory,
     running,
   };
 }

@@ -2,11 +2,17 @@ import { expect, test } from "bun:test";
 import { parseOnboarding } from "../src/features/onboarding/client";
 import { setupStatus, visibleSetupItems } from "../src/features/onboarding/model";
 import {
+  afterRun,
   atPath,
   availableTopics,
   buildPlan,
   dismissBetween,
+  emptyMemory,
+  nextLabel,
   paragraphs,
+  parseMemory,
+  passedTopics,
+  resumeIndex,
   seek,
 } from "../src/features/onboarding/tour-plan";
 import {
@@ -56,7 +62,7 @@ test("setup status follows what the account really has", () => {
 
 test("the onboarding response is checked at the browser boundary", () => {
   const valid = {
-    version: 2,
+    version: 3,
     show: true,
     outcome: null,
     github: { organization: "ncku-hsulab", invites: true },
@@ -90,29 +96,50 @@ test("topics follow what the person may use", () => {
   ]);
 });
 
-test("the plan keeps only steps for this screen and the chosen topics", () => {
-  const desktop = buildPlan(tourTopics, {
-    allows: access(["services", "admin"]),
-    viewport: "desktop",
-    facts,
-  });
-  const mobile = buildPlan(tourTopics, {
-    allows: access(["services", "admin"]),
-    viewport: "mobile",
-    facts,
-  });
-  const adminDesktop = desktop.filter((step) => step.topic === "admin");
-  const adminMobile = mobile.filter((step) => step.topic === "admin");
-  expect(adminDesktop.map((step) => step.anchors[0])).toEqual([
+test("each screen size follows its own path: phones go through the tab bar and its sheet", () => {
+  const plan = (viewport: "desktop" | "mobile", granted: TourNeed[]) =>
+    buildPlan(tourTopics, { allows: access(granted), viewport, facts });
+  const anchors = (steps: ReturnType<typeof plan>, topic: string) =>
+    steps.filter((step) => step.topic === topic).map((step) => step.anchors[0]);
+  const desktop = plan("desktop", ["services", "admin"]);
+  const mobile = plan("mobile", ["services", "admin"]);
+  expect(anchors(desktop, "admin")).toEqual([
     "nav-admin-users",
     "nav-admin-mailboxes",
     "nav-admin-system",
   ]);
-  // Phones have no sidebar: the admin pages are one step on the 管理 tab.
-  expect(adminMobile.map((step) => step.anchors[0])).toEqual(["nav-services"]);
-  expect(adminMobile[0]).toMatchObject({ position: 1, count: 1 });
+  // Phones: the 管理 tab first, then the group inside the sheet it opens.
+  expect(anchors(mobile, "admin")).toEqual(["nav-services", "sheet-admin"]);
+  expect(anchors(desktop, "services")[0]).toBe("nav-admin-apps");
+  expect(anchors(mobile, "services").slice(0, 3)).toEqual([
+    "nav-services",
+    "sheet-admin-apps",
+    "apps-new",
+  ]);
+  const tabStep = mobile.find((step) => step.anchors[0] === "nav-services")!;
+  const sheetStep = mobile.find((step) => step.anchors[0] === "sheet-admin-apps")!;
+  // Tapping the tab and then the entry is the way on; the sheet closes when left.
+  expect(tabStep.tap && sheetStep.tap).toBe(true);
+  expect(sheetStep.reveal).toEqual({ click: "nav-services", dismiss: "sheet-close" });
+  // The tab's name follows the role: members see 服務, admins 管理.
+  expect(tabStep.html).toContain("「服務」");
+  const admin = buildPlan(tourTopics, {
+    allows: access(["services", "admin"]),
+    viewport: "mobile",
+    facts: { ...facts, admin: true },
+  });
+  expect(admin.find((step) => step.anchors[0] === "nav-services")!.html).toContain("「管理」");
+  // The page steps after the sheet are shared with desktop.
+  expect(anchors(mobile, "routes").slice(2)).toEqual(anchors(desktop, "routes").slice(1));
+  // NAS goes through 我的帳號 on both screens.
+  expect(anchors(plan("desktop", ["nas"]), "nas").slice(0, 2)).toEqual([
+    "nav-account",
+    "account-nas",
+  ]);
   expect(desktop.some((step) => step.topic === "mailbox" || step.topic === "nas")).toBe(false);
+});
 
+test("one topic numbers its own steps; the button says when a new unit follows", () => {
   const one = buildPlan([...tourTopics, closingTopic], {
     allows: access(["services"]),
     viewport: "desktop",
@@ -129,6 +156,86 @@ test("the plan keeps only steps for this screen and the chosen topics", () => {
   ]);
   // Leaving the tour inside the new-route form goes back to the list.
   expect(one.find((step) => step.anchors[0] === "route-host")?.exitTo).toBe("/admin/routes");
+  expect(nextLabel(one, 0)).toBe("下一步");
+  expect(nextLabel(one, 4)).toBe("完成");
+  const whole = buildPlan([...tourTopics, closingTopic], {
+    allows: access([]),
+    viewport: "desktop",
+    facts,
+  });
+  const lastOfApps = whole.findIndex((step, index) => whole[index + 1]?.topic === "security");
+  expect(nextLabel(whole, lastOfApps)).toBe("下一單元");
+  expect(whole.at(-1)?.anchors).toEqual(["tour-entry"]);
+});
+
+test("a stopped full tour resumes where it was, on either screen size", () => {
+  const desktop = buildPlan([...tourTopics, closingTopic], {
+    allows: access(["services"]),
+    viewport: "desktop",
+    facts,
+  });
+  const mobile = buildPlan([...tourTopics, closingTopic], {
+    allows: access(["services"]),
+    viewport: "mobile",
+    facts,
+  });
+  const at = desktop.findIndex((step) => step.anchors[0] === "route-host");
+  const memory = afterRun(emptyMemory(3), {
+    plan: desktop,
+    reached: at,
+    completed: false,
+    whole: true,
+  });
+  expect(memory.resume).toEqual({ topic: "routes", position: 3 });
+  // Topics before the stop count as seen; the one in progress does not.
+  expect(memory.seen).toEqual(["apps", "services"]);
+  expect(resumeIndex(desktop, memory.resume)).toBe(at);
+  // Phones reach the same step later in the topic (tab, sheet, …): same topic and place.
+  expect(mobile[resumeIndex(mobile, memory.resume)]).toMatchObject({
+    topic: "routes",
+    position: 3,
+  });
+  // A step a topic no longer has falls back to the topic's start, an unknown topic to 0.
+  expect(desktop[resumeIndex(desktop, { topic: "routes", position: 99 })]?.position).toBe(1);
+  expect(resumeIndex(desktop, { topic: "gone", position: 1 })).toBe(0);
+  // Finishing clears it; a single topic leaves an earlier full-tour stop alone.
+  expect(
+    afterRun(memory, { plan: desktop, reached: desktop.length - 1, completed: true, whole: true })
+      .resume,
+  ).toBeNull();
+  const single = buildPlan(tourTopics, {
+    allows: access([]),
+    viewport: "desktop",
+    facts,
+    only: ["security"],
+  });
+  const after = afterRun(memory, {
+    plan: single,
+    reached: single.length - 1,
+    completed: true,
+    whole: false,
+  });
+  expect(after.resume).toEqual(memory.resume);
+  expect(after.seen).toContain("security");
+  // Stopping on the very first step leaves nothing to resume.
+  expect(
+    afterRun(emptyMemory(3), { plan: desktop, reached: 0, completed: false, whole: true }).resume,
+  ).toBeNull();
+});
+
+test("stored tour memory is checked and belongs to one tour revision", () => {
+  expect(parseMemory(null, 3)).toEqual(emptyMemory(3));
+  expect(parseMemory({ version: 2, seen: ["apps"], resume: null }, 3)).toEqual(emptyMemory(3));
+  expect(
+    parseMemory(
+      { version: 3, seen: ["apps", 4, "apps"], resume: { topic: "nas", position: 0 } },
+      3,
+    ),
+  ).toEqual({ version: 3, seen: ["apps"], resume: null });
+  expect(
+    parseMemory({ version: 3, seen: [], resume: { topic: "nas", position: 2 } }, 3).resume,
+  ).toEqual({ topic: "nas", position: 2 });
+  expect(passedTopics([], 0, true)).toEqual([]);
 });
 
 test("copy states the server's facts, escaped", () => {

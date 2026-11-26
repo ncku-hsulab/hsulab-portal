@@ -1,4 +1,4 @@
-import { ChevronLeft, Compass, LogOut, Settings2, Shield, UserRound } from "lucide-react";
+import { ChevronLeft, Compass, LogOut, Settings2, Shield, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
@@ -11,7 +11,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import {
@@ -28,6 +34,7 @@ import {
   type RoutePath,
 } from "../routes";
 import { BrandLockup } from "./brand-mark";
+import { keepOpenForTour, useTourRunning } from "@/features/onboarding/launcher";
 import { prepareRouteData } from "../route-data";
 import { prepareRouteComponent } from "../route-components";
 
@@ -276,6 +283,8 @@ export function AppShell({
   const reduced = useReducedMotion();
   const parent = parentOf[route];
   const [adminOpen, setAdminOpen] = useState(false);
+  // While the tour points inside the sheet, its note must stay usable: no focus trap.
+  const touring = useTourRunning();
   const navigate = (path: RoutePath) => {
     setAdminOpen(false);
     goTo(path);
@@ -400,9 +409,21 @@ export function AppShell({
         onAdmin={() => setAdminOpen(true)}
       />
       {services && (
-        <Sheet open={adminOpen} onOpenChange={setAdminOpen}>
-          <SheetContent side="bottom" className="gap-0 rounded-t-[28px] border-0 px-3 pb-6">
+        <Sheet open={adminOpen} onOpenChange={setAdminOpen} modal={!touring}>
+          <SheetContent
+            side="bottom"
+            onInteractOutside={keepOpenForTour}
+            showCloseButton={false}
+            className="gap-0 rounded-t-[28px] border-0 px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+          >
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
+            <SheetClose
+              aria-label="關閉"
+              data-tour="sheet-close"
+              className="absolute top-3 right-3 grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-4" aria-hidden />
+            </SheetClose>
             <SheetTitle className="sr-only">
               {isAdmin ? "實驗室服務與管理" : "實驗室服務"}
             </SheetTitle>
@@ -413,7 +434,11 @@ export function AppShell({
               { title: "實驗室服務", items: serviceNav },
               ...(isAdmin ? [{ title: "管理", items: adminNav }] : []),
             ].map((group) => (
-              <section key={group.title} aria-label={group.title}>
+              <section
+                key={group.title}
+                aria-label={group.title}
+                data-tour={group.title === "管理" ? "sheet-admin" : undefined}
+              >
                 <h2 className="px-2 pt-4 text-base font-semibold">{group.title}</h2>
                 <ul className="mt-3 grid grid-cols-2 gap-2">
                   {group.items.map((item) => {
@@ -424,7 +449,8 @@ export function AppShell({
                           path={item.path}
                           goTo={navigate}
                           current={sectionOf(route) === item.path}
-                          className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-border bg-card px-3 text-sm font-medium aria-[current=page]:border-primary/30 aria-[current=page]:bg-accent"
+                          tour={`sheet-${item.path.slice(1).replaceAll("/", "-")}`}
+                          className="flex min-h-12 items-center gap-2.5 rounded-2xl bg-muted/70 px-3 text-sm font-medium aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
                         >
                           <Icon className="size-4 text-muted-foreground" aria-hidden />
                           <span className="truncate">{item.label}</span>

@@ -1,8 +1,9 @@
 /**
  * The tour's current revision. Raise it when a revised tour should be offered once more.
  * 2: the guided tour that replaced the first-sign-in wizard (2026-11-27).
+ * 3: the redesigned tour with phone paths through the tab bar and its sheet (2026-11-27).
  */
-export const ONBOARDING_VERSION = 2;
+export const ONBOARDING_VERSION = 3;
 
 export type OnboardingOutcome = "COMPLETED" | "DISMISSED";
 type Progress = { version: number; outcome: OnboardingOutcome } | null;
