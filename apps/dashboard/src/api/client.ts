@@ -188,7 +188,6 @@ export async function request(
       already_enabled: "驗證器已經啟用。",
       setup_not_started: "設定已逾時，請重新開始。",
       mfa_not_enabled: "尚未啟用驗證器。",
-      mfa_required: "請一併輸入驗證器代碼或復原碼。",
       invalid_mfa_code: "驗證器代碼或復原碼不正確，請再試一次。",
       invalid_credential: "這把 Passkey 無法驗證這個帳號，請改用其他方式。",
       delivery_failed: "驗證碼暫時無法寄出，請稍後再試或改用 Passkey。",
@@ -308,12 +307,15 @@ export async function startReauthEmail(): Promise<void> {
   parseOk(await post("/me/reauth/email/start"));
 }
 
-export async function verifyReauthEmail(input: {
-  code: string;
-  totpCode?: string;
-  recoveryCode?: string;
-}): Promise<ReauthResult> {
-  return parseReauthResult(await post("/me/reauth/email/verify", input));
+export async function verifyReauthEmail(code: string): Promise<ReauthResult> {
+  return parseReauthResult(await post("/me/reauth/email/verify", { code }));
+}
+
+/** The authenticator's current code or one unused recovery code, on its own. */
+export async function verifyReauthMfa(
+  input: { totpCode: string } | { recoveryCode: string },
+): Promise<ReauthResult> {
+  return parseReauthResult(await post("/me/reauth/mfa/verify", input));
 }
 
 export async function revokePasskey(

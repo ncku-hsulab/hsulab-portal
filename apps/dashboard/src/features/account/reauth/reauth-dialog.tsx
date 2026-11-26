@@ -1,7 +1,13 @@
-import { ArrowLeft, Fingerprint, Loader2, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Fingerprint, KeyRound, Loader2, Mail, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ApiError, getReauthStatus, startReauthEmail, verifyReauthEmail } from "@/api/client";
+import {
+  ApiError,
+  getReauthStatus,
+  startReauthEmail,
+  verifyReauthEmail,
+  verifyReauthMfa,
+} from "@/api/client";
 import type { ReauthResult, ReauthStatus } from "@/api/contract";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,11 +27,13 @@ type Step =
   | { name: "loading" }
   | { name: "choose"; status: ReauthStatus }
   | { name: "email"; status: ReauthStatus }
+  | { name: "mfa"; status: ReauthStatus }
   | { name: "unavailable"; message: string };
 
 /**
- * Proves it is still the signed-in account before a sensitive change: one of its Passkeys, or
- * an email code to its own address (plus the authenticator when one is enrolled). Nothing here
+ * Proves it is still the signed-in account before a sensitive change with any one of its
+ * methods: a Passkey, a code sent to its own address, or the authenticator (or a recovery
+ * code) when one is enrolled. Nothing here
  * signs anyone in or out; on success the caller retries its action once.
  */
 export function ReauthDialog({
@@ -78,6 +86,7 @@ export function ReauthDialog({
   // Keyboard and screen-reader users land in the code field once the code is on its way.
   useEffect(() => {
     if (step.name === "email") document.getElementById("reauth-email-code")?.focus();
+    if (step.name === "mfa") document.getElementById("reauth-totp")?.focus();
   }, [step.name]);
 
   /** Only the account that asked may continue; another one cancels the original action. */
@@ -101,34 +110,48 @@ export function ReauthDialog({
     } catch (failure) {
       // An ended session already returned the app to sign-in.
       if (failure instanceof ApiError && failure.status === 401) return onDone(false);
+      if (failure instanceof ApiError && failure.code === "too_many_attempts")
+        return setError("代碼錯誤次數過多，請 15 分鐘後再試，或改用其他方式。");
       setError(fallback === "passkey" ? passkeyError(failure) : errorMessage(failure, fallback));
     } finally {
       setBusy(false);
     }
   }
 
-  const status = step.name === "choose" || step.name === "email" ? step.status : null;
+  const status =
+    step.name === "choose" || step.name === "email" || step.name === "mfa" ? step.status : null;
 
   async function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!status) return;
-    await run(async () => {
-      finish(
-        await verifyReauthEmail({
-          code,
-          ...(status.mfa
-            ? second === "totp"
-              ? { totpCode }
-              : { recoveryCode: recoveryCode.trim() }
-            : {}),
-        }),
-      );
-    }, "驗證未完成，請再試一次。");
+    await run(async () => finish(await verifyReauthEmail(code)), "驗證未完成，請再試一次。");
   }
 
-  const ready =
-    code.length === 8 &&
-    (!status?.mfa || (second === "totp" ? totpCode.length === 6 : recoveryCode.trim().length >= 8));
+  async function submitMfa(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await run(
+      async () =>
+        finish(
+          await verifyReauthMfa(
+            second === "totp" ? { totpCode } : { recoveryCode: recoveryCode.trim() },
+          ),
+        ),
+      "驗證未完成，請再試一次。",
+    );
+  }
+
+  const back = (
+    <button
+      type="button"
+      onClick={() => {
+        setError("");
+        if (status) setStep({ name: "choose", status });
+      }}
+      className="-mb-1 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      其他方式
+    </button>
+  );
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onDone(false)}>
@@ -187,26 +210,25 @@ export function ReauthDialog({
               寄驗證碼到 {step.status.email}
             </Button>
             {step.status.mfa && (
-              <p className="px-1 text-[13px] text-muted-foreground">
-                使用驗證碼時，也需要驗證器代碼或復原碼。
-              </p>
+              <Button
+                variant="outline"
+                className="h-12 rounded-full text-[15px]"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setStep({ name: "mfa", status: step.status });
+                }}
+              >
+                <KeyRound />
+                使用驗證器 App 或復原碼
+              </Button>
             )}
           </div>
         )}
 
         {step.name === "email" && (
           <form onSubmit={(event) => void submitEmail(event)} className="grid gap-4">
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                setStep({ name: "choose", status: step.status });
-              }}
-              className="-mb-1 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-            >
-              <ArrowLeft className="size-4" aria-hidden />
-              其他方式
-            </button>
+            {back}
             <div className="grid gap-2">
               <Label htmlFor="reauth-email-code">寄到 {step.status.email} 的 8 位數驗證碼</Label>
               <OtpInput
@@ -217,44 +239,61 @@ export function ReauthDialog({
                 invalid={Boolean(error)}
               />
             </div>
-            {step.status.mfa &&
-              (second === "totp" ? (
-                <div className="grid gap-2">
-                  <Label htmlFor="reauth-totp">驗證器 App 的 6 位數代碼</Label>
-                  <OtpInput
-                    id="reauth-totp"
-                    length={6}
-                    value={totpCode}
-                    onChange={setTotpCode}
-                    disabled={busy}
-                  />
-                </div>
-              ) : (
-                <div className="grid gap-2">
-                  <Label htmlFor="reauth-recovery">復原碼</Label>
-                  <Input
-                    id="reauth-recovery"
-                    value={recoveryCode}
-                    onChange={(event) => setRecoveryCode(event.target.value)}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="xxxx-xxxx"
-                    className="h-12 rounded-full bg-card font-mono tracking-wider"
-                  />
-                </div>
-              ))}
-            {step.status.mfa && (
-              <button
-                type="button"
-                onClick={() => setSecond(second === "totp" ? "recovery" : "totp")}
-                className="w-fit text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-              >
-                {second === "totp" ? "手機不在身邊？改用復原碼" : "改用驗證器代碼"}
-              </button>
-            )}
             <Button
               type="submit"
-              disabled={busy || !ready}
+              disabled={busy || code.length !== 8}
+              className="h-12 rounded-full text-[15px]"
+            >
+              {busy && <Loader2 className="animate-spin" />}
+              驗證並繼續
+            </Button>
+          </form>
+        )}
+
+        {step.name === "mfa" && (
+          <form onSubmit={(event) => void submitMfa(event)} className="grid gap-4">
+            {back}
+            {second === "totp" ? (
+              <div className="grid gap-2">
+                <Label htmlFor="reauth-totp">驗證器 App 的 6 位數代碼</Label>
+                <OtpInput
+                  id="reauth-totp"
+                  length={6}
+                  value={totpCode}
+                  onChange={setTotpCode}
+                  disabled={busy}
+                  invalid={Boolean(error)}
+                />
+              </div>
+            ) : (
+              <div className="grid gap-2">
+                <Label htmlFor="reauth-recovery">復原碼</Label>
+                <Input
+                  id="reauth-recovery"
+                  value={recoveryCode}
+                  onChange={(event) => setRecoveryCode(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="xxxx-xxxx"
+                  className="h-12 rounded-full bg-card font-mono tracking-wider"
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setSecond(second === "totp" ? "recovery" : "totp");
+              }}
+              className="w-fit text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              {second === "totp" ? "手機不在身邊？改用復原碼" : "改用驗證器代碼"}
+            </button>
+            <Button
+              type="submit"
+              disabled={
+                busy || (second === "totp" ? totpCode.length !== 6 : recoveryCode.trim().length < 8)
+              }
               className="h-12 rounded-full text-[15px]"
             >
               {busy && <Loader2 className="animate-spin" />}

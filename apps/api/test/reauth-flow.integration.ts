@@ -211,11 +211,14 @@ try {
     1,
   );
 
-  // Email code plus the enrolled second factor (a recovery code here).
-  await db.session.update({
-    where: { id: session.id },
-    data: { verifiedAt: new Date(Date.now() - 3_600_000) },
-  });
+  // Any one method is enough (approved 2026-11-26): an email code alone, even with an
+  // authenticator enrolled, then a recovery code alone.
+  const expire = () =>
+    db.session.update({
+      where: { id: session.id },
+      data: { verifiedAt: new Date(Date.now() - 3_600_000) },
+    });
+  await expire();
   await db.totpCredential.create({
     data: { userId: user.id, secretCiphertext: "unused-in-this-check", confirmedAt: new Date() },
   });
@@ -228,29 +231,42 @@ try {
   assert.equal((await call("/me/reauth/email/start", {})).status, 429, "one-minute cooldown");
   const code = sent.at(-1)!.code;
   const wrongCode = code === "00000000" ? "11111111" : "00000000";
-  assert.deepEqual(
-    await (await call("/me/reauth/email/verify", { code })).json(),
-    { error: "mfa_required" },
-    "an email code alone is not enough with an authenticator",
+  assert.deepEqual(await (await call("/me/reauth/email/verify", { code: wrongCode })).json(), {
+    error: "invalid_code",
+  });
+  assert.ok((await verifiedAt()) < Date.now() - 3_000_000, "nothing renewed on failure");
+  assert.equal((await call("/me/reauth/email/verify", { code })).status, 200);
+  assert.ok((await verifiedAt()) > Date.now() - 10_000);
+  assert.equal(
+    (await call("/me/reauth/email/verify", { code })).status,
+    400,
+    "the email code is one-use",
+  );
+
+  await expire();
+  assert.equal(
+    (await call("/me/reauth/mfa/verify", { totpCode: "123456", recoveryCode: recovery })).status,
+    400,
+    "exactly one of the two codes",
   );
   assert.deepEqual(
-    await (
-      await call("/me/reauth/email/verify", { code: wrongCode, recoveryCode: recovery })
-    ).json(),
-    { error: "invalid_code" },
-  );
-  assert.deepEqual(
-    await (await call("/me/reauth/email/verify", { code, recoveryCode: "zzzz-zzzz" })).json(),
+    await (await call("/me/reauth/mfa/verify", { recoveryCode: "zzzz-zzzz" })).json(),
     { error: "invalid_mfa_code" },
   );
   assert.ok((await verifiedAt()) < Date.now() - 3_000_000, "nothing renewed on failure");
-  const emailVerified = await call("/me/reauth/email/verify", { code, recoveryCode: recovery });
-  assert.equal(emailVerified.status, 200);
+  assert.equal((await call("/me/reauth/mfa/verify", { recoveryCode: recovery })).status, 200);
   assert.ok((await verifiedAt()) > Date.now() - 10_000);
   assert.equal(
-    (await call("/me/reauth/email/verify", { code, recoveryCode: recovery })).status,
+    (await call("/me/reauth/mfa/verify", { recoveryCode: recovery })).status,
     400,
-    "the email code and recovery code are each one-use",
+    "the recovery code is one-use",
+  );
+  // Six-digit codes alone are limited: five failures in fifteen minutes close the door.
+  for (let i = 0; i < 3; i += 1)
+    assert.equal((await call("/me/reauth/mfa/verify", { recoveryCode: "zzzz-zzzz" })).status, 400);
+  assert.deepEqual(
+    await (await call("/me/reauth/mfa/verify", { recoveryCode: "zzzz-zzzz" })).json(),
+    { error: "too_many_attempts" },
   );
 
   // Case 3: an ended session cannot be re-verified back to life.
@@ -276,7 +292,7 @@ try {
   );
 
   process.stdout.write(
-    "Re-verification: own Passkey only, one-use challenge and codes, MFA kept, no new or revived session.\n",
+    "Re-verification: own Passkey only, one-use challenge and codes, any one method, limited code tries, no new or revived session.\n",
   );
 } finally {
   await db.auditEvent.deleteMany({ where: { actorId: { in: [user.id, other.id] } } });

@@ -11,6 +11,7 @@ import {
   errorSchema,
   okSchema,
   reauthEmailSchema,
+  reauthMfaSchema,
   reauthResultSchema,
   reauthStatusSchema,
 } from "../../http/contracts.ts";
@@ -24,15 +25,19 @@ import { consumeSecondFactor } from "../auth/second-factor.ts";
 
 const REAUTH_PURPOSE = "REAUTHENTICATE";
 const CHALLENGES_PER_MINUTE = 10;
+/** Failed authenticator / recovery codes allowed per account in the window below. */
+const MFA_FAILURES_ALLOWED = 5;
+const MFA_FAILURE_WINDOW_MS = 15 * 60_000;
 
 /** Thrown inside a transaction to roll back factor use when the session itself has ended. */
 class SessionEnded extends Error {}
 
 /**
  * Re-verification for actions that need a recent sign-in (adding or removing sign-in
- * methods). The person proves it is still the same account with a method that also signs
- * them in — a Passkey of this account, or an email code plus the authenticator when one is
- * enrolled — and only then is the current session's verification time renewed. It never
+ * methods). The signed-in person proves it is still them with any one method of this
+ * account — a Passkey, a code sent to its own address, the authenticator's code or a
+ * recovery code (approved 2026-11-26: one method is enough) — and only then is the
+ * current session's verification time renewed. It never
  * creates a session, switches account or extends the 30-day session lifetime.
  */
 export function registerReauthRoutes({
@@ -276,42 +281,86 @@ export function registerReauthRoutes({
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const input = c.req.valid("json");
-      const totp = await db.totpCredential.findUnique({ where: { userId: auth.user.id } });
-      const needsSecondFactor = Boolean(totp?.confirmedAt);
-      // Same rule as signing in with email: with an authenticator, the code alone is not enough.
-      if (needsSecondFactor && input.totpCode === undefined && input.recoveryCode === undefined)
-        return c.json({ error: "mfa_required" }, 400);
       const challengeId = await checkEmailCode(db, config, auth.user.id, input.code);
       if (!challengeId) return c.json({ error: "invalid_code" }, 400);
-      const wrongSecondFactor = new Error("invalid_mfa_code");
       const codeGone = new Error("invalid_code");
       try {
         const verifiedAt = await db.$transaction(async (tx) => {
           const now = new Date();
-          let second: string | null = null;
-          if (needsSecondFactor) {
-            second = await consumeSecondFactor(tx, {
-              userId: auth.user.id,
-              key,
-              otpSecret: config.OTP_SECRET,
-              code: input.totpCode,
-              recoveryCode: input.recoveryCode,
-              now,
-            });
-            if (!second) throw wrongSecondFactor;
-          }
           const consumed = await tx.emailChallenge.updateMany({
             where: { id: challengeId, consumedAt: null, expiresAt: { gt: now } },
             data: { consumedAt: now },
           });
           if (consumed.count !== 1) throw codeGone;
-          return renew(tx, auth, second ? { factor: "email", second } : { factor: "email" });
+          return renew(tx, auth, { factor: "email" });
         });
         return c.json(result(auth, verifiedAt), 200);
       } catch (error) {
-        // The email code stays usable (its attempts are counted) so only the second code is retried.
-        if (error === wrongSecondFactor) return c.json({ error: "invalid_mfa_code" }, 400);
         if (error === codeGone) return c.json({ error: "invalid_code" }, 400);
+        if (error instanceof SessionEnded) return c.json({ error: "unauthorized" }, 401);
+        throw error;
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/me/reauth/mfa/verify",
+      request: { body: json(reauthMfaSchema) },
+      responses: {
+        200: json(reauthResultSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        429: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await signedIn(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      const input = c.req.valid("json");
+      const totp = await db.totpCredential.findUnique({ where: { userId: auth.user.id } });
+      if (!totp?.confirmedAt) return c.json({ error: "mfa_not_enrolled" }, 400);
+      // Six digits on their own: failures are counted per account, like sign-in's five tries.
+      const failures = await db.auditEvent.count({
+        where: {
+          actorId: auth.user.id,
+          action: "auth.reauth",
+          outcome: "failure",
+          createdAt: { gt: new Date(Date.now() - MFA_FAILURE_WINDOW_MS) },
+        },
+      });
+      if (failures >= MFA_FAILURES_ALLOWED) return c.json({ error: "too_many_attempts" }, 429);
+      const wrong = new Error("invalid_mfa_code");
+      try {
+        const verifiedAt = await db.$transaction(async (tx) => {
+          const now = new Date();
+          const factor = await consumeSecondFactor(tx, {
+            userId: auth.user.id,
+            key,
+            otpSecret: config.OTP_SECRET,
+            code: input.totpCode,
+            recoveryCode: input.recoveryCode,
+            now,
+          });
+          if (!factor) throw wrong;
+          return renew(tx, auth, { factor });
+        });
+        return c.json(result(auth, verifiedAt), 200);
+      } catch (error) {
+        if (error === wrong) {
+          await db.auditEvent.create({
+            data: {
+              actorId: auth.user.id,
+              action: "auth.reauth",
+              targetType: "session",
+              targetId: auth.sessionId,
+              outcome: "failure",
+              detail: { factor: input.totpCode !== undefined ? "totp" : "recovery_code" },
+            },
+          });
+          return c.json({ error: "invalid_mfa_code" }, 400);
+        }
         if (error instanceof SessionEnded) return c.json({ error: "unauthorized" }, 401);
         throw error;
       }

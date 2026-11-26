@@ -279,7 +279,7 @@ export const reauthStatusSchema = z
     passkey: z.boolean(),
     /** The account's own address that receives the code. */
     email: z.string(),
-    /** An authenticator is enrolled, so an email code also needs its code or a recovery code. */
+    /** An authenticator is enrolled, so its code or a recovery code also re-verifies. */
     mfa: z.boolean(),
   })
   .openapi("ReauthStatus");
@@ -287,15 +287,18 @@ export const reauthResultSchema = z
   .object({ userId: z.uuid(), recentUntil: z.iso.datetime() })
   .openapi("ReauthResult");
 export const reauthEmailSchema = z
+  .object({ code: z.string().regex(/^\d{8}$/) })
+  .openapi("ReauthEmail");
+/** Exactly one of the authenticator's current code or an unused recovery code. */
+export const reauthMfaSchema = z
   .object({
-    code: z.string().regex(/^\d{8}$/),
     totpCode: z
       .string()
       .regex(/^\d{6}$/)
       .optional(),
     recoveryCode: z.string().min(8).max(20).optional(),
   })
-  .refine((value) => !(value.totpCode !== undefined && value.recoveryCode !== undefined), {
-    message: "Send at most one second factor",
+  .refine((value) => (value.totpCode === undefined) !== (value.recoveryCode === undefined), {
+    message: "Send exactly one of totpCode or recoveryCode",
   })
-  .openapi("ReauthEmail");
+  .openapi("ReauthMfa");
