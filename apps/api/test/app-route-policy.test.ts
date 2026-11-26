@@ -41,7 +41,7 @@ const input: RouteInput = {
   sourceAllowlist: [],
 };
 const options = {
-  suffix: "apps.hsulab.test",
+  suffixes: { wan: "apps.hsulab.test", internal: "apps.hsulab.test" },
   portalHost: "portal.hsulab.test",
   blocked: "10.70.50.2/32",
 };
@@ -101,8 +101,8 @@ test("server allows ordinary Pod/Service IPs in any-mode, preserving restricted 
 });
 
 test("publication carries the deployment policy in the exact validated body", async () => {
-  assert.equal((await desiredConfig(db, options.suffix)).allowAnyUpstream, false);
-  const desired = await desiredConfig(db, options.suffix, true);
+  assert.equal((await desiredConfig(db, options.suffixes)).allowAnyUpstream, false);
+  const desired = await desiredConfig(db, options.suffixes, true);
   const body = nextConfig(desired, 1, options.blocked);
   assert.equal(body.allowAnyUpstream, true);
   assert.deepEqual(body.networks, []);

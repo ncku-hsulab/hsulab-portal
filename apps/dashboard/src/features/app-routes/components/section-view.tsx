@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { routeSuffixes } from "../client";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -103,7 +104,7 @@ export function SectionSheet({
         <Fields
           draft={draft}
           set={set}
-          suffix={data.suffix ?? "apps.hsulab.net"}
+          suffixes={routeSuffixes(data)}
           roles={data.roles}
           networks={data.networks}
           allowAnyUpstream={data.allowAnyUpstream}

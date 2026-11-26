@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { routeHost, routeSuffixes } from "./suffixes.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
@@ -51,9 +52,9 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
  * listing, then publish a signed version that the gateway agent pulls and applies.
  */
 export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteContext): void {
-  const suffix = config.APP_ROUTE_SUFFIX ?? null;
+  const suffixes = routeSuffixes(config);
   const publishable = Boolean(
-    suffix && config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN,
+    suffixes && config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN,
   );
   const wanConfigured = Boolean(config.GATEWAY_WAN_ENABLED && config.GATEWAY_WAN_ADDRESS);
   const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
@@ -109,8 +110,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         latestPublished(db),
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
       ]);
-      const desired = suffix
-        ? await desiredConfig(db, suffix, config.GATEWAY_ALLOW_ANY_UPSTREAM)
+      const desired = suffixes
+        ? await desiredConfig(db, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM)
         : null;
       const now = Date.now();
       return c.json(
@@ -121,7 +122,8 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
           upstreamPolicyChanged:
             (published?.config.allowAnyUpstream ?? false) !== config.GATEWAY_ALLOW_ANY_UPSTREAM,
-          suffix,
+          suffix: suffixes?.wan ?? null,
+          internalSuffix: suffixes?.internal ?? null,
           roles,
           networks: networks.map((network) => ({
             id: network.id,
@@ -132,7 +134,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
               return parsed ? cidrHas(parsed, route.upstreamHost) : false;
             }).length,
           })),
-          routes: routes.map((route) => routeView(route, suffix)),
+          routes: routes.map((route) => routeView(route, suffixes)),
           published: published
             ? { version: published.version, publishedAt: published.createdAt.toISOString() }
             : null,
@@ -167,10 +169,10 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const result = await admin(c);
       if ("response" in result) return result.response;
-      if (!suffix) return c.json({ error: "gateway_not_configured" }, 400);
+      if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
       const input = c.req.valid("json");
       const checked = await checkRouteInput(db, input, {
-        suffix,
+        suffixes,
         portalHost,
         blocked: config.GATEWAY_BLOCKED_CIDRS,
         allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
@@ -180,7 +182,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         const created = await db.$transaction(async (tx) => {
           const application = await tx.application.create({
             data: {
-              ...applicationData(input, suffix),
+              ...applicationData(input, suffixes),
               slug: `route-${input.hostnameLabel}`,
               category: "應用路由",
               roles: newRoleLinks(input.accessRoles),
@@ -205,11 +207,11 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
             include: routeInclude,
           });
           await audit(tx, result.auth.user.id, "app_route.create", route.id, {
-            hostname: `${input.hostnameLabel}.${suffix}`,
+            hostname: routeHost(suffixes, input.hostnameLabel, input.ingress),
           });
           return route;
         });
-        return c.json(routeView(created, suffix), 200);
+        return c.json(routeView(created, suffixes), 200);
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
           return c.json({ error: "hostname_exists" }, 409);
@@ -235,14 +237,14 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const result = await admin(c);
       if ("response" in result) return result.response;
-      if (!suffix) return c.json({ error: "gateway_not_configured" }, 400);
+      if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
       const { id } = c.req.valid("param");
       const { expectedRevision, ...patch } = c.req.valid("json");
       const existing = await db.appRoute.findUnique({ where: { id }, include: routeInclude });
       if (!existing) return c.json({ error: "not_found" }, 404);
       if (existing.revision !== expectedRevision)
         return c.json({ error: "route_revision_conflict" }, 409);
-      const current = routeView(existing, suffix);
+      const current = routeView(existing, suffixes);
       // Toggles send one field; the whole result is validated as if it were new.
       const input: RouteInput = {
         name: patch.name ?? current.name,
@@ -259,7 +261,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         tokenHeader: patch.tokenHeader !== undefined ? patch.tokenHeader : current.tokenHeader,
       };
       const checked = await checkRouteInput(db, input, {
-        suffix,
+        suffixes,
         portalHost,
         blocked: config.GATEWAY_BLOCKED_CIDRS,
         allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
@@ -290,7 +292,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           await tx.application.update({
             where: { id: existing.applicationId },
             data: {
-              ...applicationData(input, suffix),
+              ...applicationData(input, suffixes),
               slug: `route-${input.hostnameLabel}`,
               roles: roleLinks(input.accessRoles),
               directoryRoles: roleLinks(input.directoryRoles),
@@ -302,7 +304,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           return tx.appRoute.findUniqueOrThrow({ where: { id }, include: routeInclude });
         });
         return updated
-          ? c.json(routeView(updated, suffix), 200)
+          ? c.json(routeView(updated, suffixes), 200)
           : c.json({ error: "route_revision_conflict" }, 409);
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
@@ -453,7 +455,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
     async (c) => {
       const result = await admin(c);
       if ("response" in result) return result.response;
-      if (!publishable || !suffix || !config.GATEWAY_CONFIG_SIGNING_KEY)
+      if (!publishable || !suffixes || !config.GATEWAY_CONFIG_SIGNING_KEY)
         return c.json({ error: "gateway_not_configured" }, 400);
       const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
       const { expectedVersion } = c.req.valid("json");
@@ -463,7 +465,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
             const latest = await latestPublished(tx);
             // Two admins publishing at once: the second must look again first.
             if ((latest?.version ?? null) !== expectedVersion) return null;
-            const desired = await desiredConfig(tx, suffix, config.GATEWAY_ALLOW_ANY_UPSTREAM);
+            const desired = await desiredConfig(tx, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM);
             if (!wanConfigured && desired.routes.some((route) => route.ingress === "WAN"))
               throw new Error("wan_ingress_not_configured");
             const version = (latest?.version ?? 0) + 1;

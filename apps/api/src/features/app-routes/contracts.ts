@@ -126,6 +126,8 @@ export const appRoutesOverviewSchema = z
     allowAnyUpstream: z.boolean(),
     upstreamPolicyChanged: z.boolean(),
     suffix: z.string().nullable(),
+    /** Suffix for INTERNAL routes; equals `suffix` when no separate one is configured. */
+    internalSuffix: z.string().nullable(),
     roles: z.array(z.object({ key: z.string(), label: z.string() })),
     networks: z.array(upstreamNetworkSchema),
     routes: z.array(appRouteSchema),

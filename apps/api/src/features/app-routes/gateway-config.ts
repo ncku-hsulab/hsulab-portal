@@ -221,6 +221,8 @@ export const gatewayConfigSchema = z
     version: z.number().int().positive(),
     issuedAt: z.iso.datetime(),
     suffix: z.string().max(200),
+    // Added later and only sent when set: INTERNAL routes live under it, WAN under `suffix`.
+    internalSuffix: z.string().max(200).optional(),
     networks: z.array(z.string().max(49)).max(256),
     allowAnyUpstream: z.boolean().default(false),
     routes: z.array(routeSchema).max(500),
@@ -228,6 +230,12 @@ export const gatewayConfigSchema = z
   .strict();
 
 export type GatewayConfig = z.infer<typeof gatewayConfigSchema>;
+
+/** The suffix a route of this ingress lives under in a signed configuration. */
+export const configSuffix = (
+  config: Pick<GatewayConfig, "suffix" | "internalSuffix">,
+  ingress: "INTERNAL" | "WAN",
+) => (ingress === "WAN" ? config.suffix : (config.internalSuffix ?? config.suffix));
 export type GatewayRoute = z.infer<typeof routeSchema>;
 
 /**
@@ -242,11 +250,10 @@ export function configProblems(config: GatewayConfig, blocked: readonly Cidr[] =
   const approved = networks.filter((network): network is Cidr => Boolean(network));
   const hosts = new Set<string>();
   for (const route of config.routes) {
-    const label = route.host.endsWith(`.${config.suffix}`)
-      ? route.host.slice(0, -config.suffix.length - 1)
-      : "";
+    const suffix = configSuffix(config, route.ingress);
+    const label = route.host.endsWith(`.${suffix}`) ? route.host.slice(0, -suffix.length - 1) : "";
     if (!HOSTNAME_LABEL.test(label) || RESERVED_LABELS.has(label))
-      problems.push(`${route.id}: host must be one label under ${config.suffix}`);
+      problems.push(`${route.id}: host must be one label under ${suffix}`);
     if (hosts.has(route.host)) problems.push(`${route.id}: duplicate host`);
     hosts.add(route.host);
     const target = targetProblem(route.upstream.host, approved, blocked, config.allowAnyUpstream);
@@ -344,7 +351,11 @@ const ruleMatcher = (rule: GatewayRule) => {
 export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
   if (!options.wanEnabled && config.routes.some((route) => route.ingress === "WAN"))
     throw new Error("wan_ingress_not_configured");
-  const tls = { certResolver: options.certResolver, domains: [{ main: `*.${config.suffix}` }] };
+  // Each route's router asks for the wildcard of its own suffix.
+  const tlsFor = (route: GatewayRoute) => ({
+    certResolver: options.certResolver,
+    domains: [{ main: `*.${configSuffix(config, route.ingress)}` }],
+  });
   const routers: Record<string, unknown> = {};
   const services: Record<string, unknown> = {
     "gateway-auth": { loadBalancer: { servers: [{ url: options.authUrl }], passHostHeader: true } },
@@ -371,7 +382,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
         entryPoints,
         service: "maintenance",
         middlewares: allow,
-        tls,
+        tls: tlsFor(route),
       };
       continue;
     }
@@ -414,7 +425,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
       entryPoints,
       service: name,
       middlewares: guard("default"),
-      tls,
+      tls: tlsFor(route),
       priority: 10,
     };
     for (const rule of route.rules)
@@ -423,7 +434,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
         entryPoints,
         service: name,
         middlewares: guard(rule.id),
-        tls,
+        tls: tlsFor(route),
         // Longer prefixes first; a rule with methods before the same prefix without.
         priority: 1000 + rule.prefix.length * 2 + (rule.methods.length ? 1 : 0),
       };
@@ -432,7 +443,7 @@ export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
       entryPoints,
       service: "gateway-auth",
       middlewares: allow,
-      tls,
+      tls: tlsFor(route),
       priority: 100000,
     };
   }

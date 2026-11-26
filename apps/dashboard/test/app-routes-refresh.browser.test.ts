@@ -27,6 +27,7 @@ test.skipIf(!chrome)(
       allowAnyUpstream: true,
       upstreamPolicyChanged: false,
       suffix: "apps.example.test",
+      internalSuffix: null,
       roles: [],
       networks: [],
       changes: [],

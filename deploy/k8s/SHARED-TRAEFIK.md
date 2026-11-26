@@ -2,7 +2,10 @@
 
 Prepared source only; no production apply, push, DNS, Tunnel or Cloudflare proxy
 change. The confirmed direct/VPN application host is `app.apps.hsulab.net` under
-`APP_ROUTE_SUFFIX=apps.hsulab.net`; preserve `*.apps.hsulab.net` ACME coverage.
+`APP_ROUTE_SUFFIX=apps.hsulab.net` (WAN routes) and `APP_ROUTE_INTERNAL_SUFFIX=int.hsulab.net`
+(INTERNAL routes); preserve ACME coverage for both wildcards. DNS: `*.apps.hsulab.net` → the public
+address, `*.int.hsulab.net` → the LAN/VPN ingress `10.70.50.100`, both DNS-only. The signed config
+carries `internalSuffix` only when it differs, so upgrade the agent before setting it.
 Existing NAS public traffic uses the existing Tunnel per main's latest inspection.
 Preserve the fixed NAS CRD routes and all existing ingress paths as well.
 

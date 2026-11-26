@@ -541,6 +541,12 @@
               "null"
             ]
           },
+          "internalSuffix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -610,6 +616,7 @@
           "allowAnyUpstream",
           "upstreamPolicyChanged",
           "suffix",
+          "internalSuffix",
           "roles",
           "networks",
           "routes",

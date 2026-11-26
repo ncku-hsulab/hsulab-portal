@@ -1,4 +1,5 @@
 import { scrollContentTo } from "@/lib/scroll-root";
+import { routeSuffixes, suffixOf } from "../client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -49,7 +50,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   const input = toInput(draft);
   const rows: [string, string][] = [
     ["名稱", input.name],
-    ["網址", `${input.hostnameLabel}.${data.suffix ?? "apps.hsulab.net"}`],
+    ["網址", `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`],
     ["入口方式", ingressLabel[input.ingress ?? "INTERNAL"]],
     ["目的服務", upstreamText(input)],
     ["誰可以開啟", accessText(input, data.roles)],
@@ -138,7 +139,7 @@ export function NewRouteView({
   const props = {
     draft,
     set,
-    suffix: data.suffix ?? "apps.hsulab.net",
+    suffixes: routeSuffixes(data),
     roles: data.roles,
     networks: data.networks,
     allowAnyUpstream: data.allowAnyUpstream,

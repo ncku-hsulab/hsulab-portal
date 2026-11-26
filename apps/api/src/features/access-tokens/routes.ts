@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
@@ -60,7 +61,14 @@ const tokenInclude = {
   owner: { select: { id: true, displayName: true, username: true } },
   routes: {
     select: {
-      route: { select: { id: true, hostnameLabel: true, application: { select: { name: true } } } },
+      route: {
+        select: {
+          id: true,
+          hostnameLabel: true,
+          ingress: true,
+          application: { select: { name: true } },
+        },
+      },
     },
   },
 } as const;
@@ -72,7 +80,7 @@ type TokenRecord = Prisma.AccessTokenGetPayload<{ include: typeof tokenInclude }
  * The gateway checks tokens from memory; nothing here is on the request path.
  */
 export function registerAccessTokenRoutes({ app, db, config, authenticate }: RouteContext): void {
-  const suffix = config.APP_ROUTE_SUFFIX ?? null;
+  const suffixes = routeSuffixes(config);
   const errors = {
     400: json(errorSchema),
     401: json(errorSchema),
@@ -80,7 +88,8 @@ export function registerAccessTokenRoutes({ app, db, config, authenticate }: Rou
     404: json(errorSchema),
   };
   const cookie = sessionCookieName(config.PUBLIC_ORIGIN);
-  const hostname = (label: string) => (suffix ? `${label}.${suffix}` : label);
+  const hostname = (route: { hostnameLabel: string; ingress: Ingress }) =>
+    suffixes ? routeHost(suffixes, route.hostnameLabel, route.ingress) : route.hostnameLabel;
   const view = (record: TokenRecord) => ({
     id: record.id,
     name: record.name,
@@ -90,7 +99,7 @@ export function registerAccessTokenRoutes({ app, db, config, authenticate }: Rou
     routes: record.routes.map(({ route }) => ({
       id: route.id,
       name: route.application.name,
-      hostname: hostname(route.hostnameLabel),
+      hostname: hostname(route),
     })),
     rateLimit: record.rateLimit,
     expiresAt: record.expiresAt?.toISOString() ?? null,
@@ -117,7 +126,7 @@ export function registerAccessTokenRoutes({ app, db, config, authenticate }: Rou
       .map((route) => ({
         id: route.id,
         name: route.application.name,
-        hostname: hostname(route.hostnameLabel),
+        hostname: hostname(route),
       }));
   }
 

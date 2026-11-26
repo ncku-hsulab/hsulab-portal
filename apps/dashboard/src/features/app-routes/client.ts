@@ -72,6 +72,7 @@ export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverv
     allowAnyUpstream: flag(data.allowAnyUpstream),
     upstreamPolicyChanged: flag(data.upstreamPolicyChanged),
     suffix: nullableText(data.suffix),
+    internalSuffix: nullableText(data.internalSuffix),
     roles: items(data.roles, (item) => {
       const role = record(item);
       return { key: text(role.key), label: text(role.label) };
@@ -182,3 +183,13 @@ export const routeErrors: Record<string, string> = {
   invalid_token_header:
     "自訂標頭需以 X- 開頭，例如 X-Api-Key（不能用 X-Forwarded-、X-Auth-Request-、X-HsuLab-）。",
 };
+
+/** WAN routes live under `suffix`; internal ones under `internalSuffix` (same when unset). */
+export function routeSuffixes(data: { suffix: string | null; internalSuffix: string | null }) {
+  const wan = data.suffix ?? "apps.hsulab.net";
+  return { wan, internal: data.internalSuffix ?? wan };
+}
+export const suffixOf = (
+  suffixes: { wan: string; internal: string },
+  ingress: "INTERNAL" | "WAN" | undefined,
+) => (ingress === "WAN" ? suffixes.wan : suffixes.internal);

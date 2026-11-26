@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
@@ -139,7 +140,7 @@ const usageSchema = z
  * decided by the agent from memory; Portal is involved only when someone signs in.
  */
 export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void {
-  const suffix = config.APP_ROUTE_SUFFIX ?? null;
+  const suffixes = routeSuffixes(config);
   const devHttp = new URL(config.PUBLIC_ORIGIN).protocol === "http:";
 
   function agentAllowed(c: Context): boolean {
@@ -153,9 +154,9 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
   }
 
   /** Where a route lives and whether `returnTo` is on it. */
-  function onRoute(label: string, returnTo: string) {
-    if (!suffix) return null;
-    const host = `${label}.${suffix}`;
+  function onRoute(route: { hostnameLabel: string; ingress: Ingress }, returnTo: string) {
+    if (!suffixes) return null;
+    const host = routeHost(suffixes, route.hostnameLabel, route.ingress);
     try {
       const target = new URL(returnTo);
       const scheme = target.protocol === "https:" || (devHttp && target.protocol === "http:");
@@ -178,7 +179,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       where: { id: routeId },
       include: { application: { include: { roles: { include: { role: true } } } } },
     });
-    const place = route && onRoute(route.hostnameLabel, returnTo);
+    const place = route && onRoute(route, returnTo);
     if (!route || !route.enabled || !place) return c.json({ error: "route_not_found" }, 403);
     const token = getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN));
     const session = token
@@ -267,7 +268,8 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       !route ||
       route.id !== input.routeId ||
       !route.enabled ||
-      `${route.hostnameLabel}.${suffix}` !== input.host ||
+      !suffixes ||
+      routeHost(suffixes, route.hostnameLabel, route.ingress) !== input.host ||
       record.consumedAt ||
       record.expiresAt <= now ||
       digest(input.state) !== record.stateHash ||
@@ -280,7 +282,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       record.session.expiresAt <= now ||
       (route.access === "SSO_ROLES" &&
         !record.app.roles.some((rule) => roles.includes(rule.role.key))) ||
-      !onRoute(route.hostnameLabel, record.returnUrl)
+      !onRoute(route, record.returnUrl)
     )
       return c.json({ error: "invalid_code" }, 400);
     const token = randomBytes(32).toString("base64url");

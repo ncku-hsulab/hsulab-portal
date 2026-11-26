@@ -1,4 +1,5 @@
 import { Globe, Network, Lock, LockOpen } from "lucide-react";
+import { suffixOf } from "../client";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,7 +25,7 @@ export const toInput = (draft: Draft): AppRouteInput => {
 type Props = {
   draft: Draft;
   set: (patch: Partial<Draft>) => void;
-  suffix: string;
+  suffixes: { wan: string; internal: string };
   roles: Role[];
   networks: UpstreamNetwork[];
   allowAnyUpstream: boolean;
@@ -34,7 +35,9 @@ type Props = {
 
 const inputClass = settingsInput;
 
-export function GeneralFields({ draft, set, suffix }: Props) {
+export function GeneralFields({ draft, set, suffixes }: Props) {
+  // The address follows the entrance: public under one wildcard, internal under another.
+  const suffix = suffixOf(suffixes, draft.ingress);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Field id="route-name" label="名稱" info="也是 Portal 入口上顯示的名稱。">

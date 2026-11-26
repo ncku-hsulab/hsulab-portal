@@ -6,6 +6,7 @@ import { appRouteInputSchema, updateAppRouteSchema } from "../src/features/app-r
 import { acceptConfig } from "../src/features/app-routes/gateway-agent.ts";
 import {
   canonicalJson,
+  configProblems,
   gatewayConfigSchema,
   renderTraefik,
   signConfig,
@@ -398,4 +399,53 @@ test("creation persists INTERNAL by default and changing ingress alone becomes a
   const rejected = await h.call("/publish", { expectedVersion: 1 });
   assert.equal(rejected.status, 400);
   assert.equal(h.published()!.version, 1);
+});
+
+test("internal and WAN routes live under their own suffix and certificate wildcard", () => {
+  const routes = [
+    { ...legacy.routes[0], id: randomUUID(), host: "lab.int.hsulab.test", ingress: "INTERNAL" },
+    { ...legacy.routes[0], id: randomUUID(), host: "site.apps.hsulab.test", ingress: "WAN" },
+  ];
+  const config = gatewayConfigSchema.parse({
+    ...legacy,
+    internalSuffix: "int.hsulab.test",
+    routes,
+  });
+  assert.deepEqual(configProblems(config), []);
+  const rendered = renderTraefik(config, { ...renderOptions, wanEnabled: true });
+  for (const [name, router] of Object.entries(rendered.http.routers)) {
+    const { entryPoints, tls } = router as {
+      entryPoints: string[];
+      tls: { domains: { main: string }[] };
+    };
+    const wan = name.includes(routes[1]!.id);
+    assert.deepEqual(entryPoints, [wan ? "apps-wan" : "websecure"]);
+    assert.deepEqual(tls.domains, [{ main: wan ? "*.apps.hsulab.test" : "*.int.hsulab.test" }]);
+  }
+  // A route under the other ingress's suffix is refused on both sides.
+  const crossed = gatewayConfigSchema.parse({
+    ...legacy,
+    internalSuffix: "int.hsulab.test",
+    routes: [{ ...routes[0], host: "lab.apps.hsulab.test" }],
+  });
+  assert.match(configProblems(crossed).join(), /host must be one label under int\.hsulab\.test/);
+  // Without an internal suffix, older configurations keep a single shared suffix.
+  const shared = gatewayConfigSchema.parse({
+    ...legacy,
+    routes: [{ ...routes[0], host: "lab.apps.hsulab.test" }],
+  });
+  assert.equal(shared.internalSuffix, undefined);
+  assert.deepEqual(configProblems(shared), []);
+});
+
+test("an internal suffix moves only INTERNAL routes; the overview names both", async () => {
+  const h = harness({
+    APP_ROUTE_INTERNAL_SUFFIX: "int.hsulab.test",
+    GATEWAY_WAN_ENABLED: "true",
+    GATEWAY_WAN_ADDRESS: "140.116.1.2",
+  });
+  const internal = await (await h.call("", { ...input, hostnameLabel: "lab" })).json();
+  assert.equal(internal.hostname, "lab.int.hsulab.test");
+  const wan = await (await h.call("", { ...input, hostnameLabel: "site", ingress: "WAN" })).json();
+  assert.equal(wan.hostname, "site.apps.hsulab.test");
 });

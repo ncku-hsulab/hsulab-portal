@@ -1,4 +1,5 @@
 import type { z } from "@hono/zod-openapi";
+import { routeHost, type RouteSuffixes } from "./suffixes.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import type { appRouteInputSchema } from "./contracts.ts";
@@ -30,7 +31,7 @@ export const routeInclude = {
 } as const;
 export type RouteRecord = Prisma.AppRouteGetPayload<{ include: typeof routeInclude }>;
 
-export function routeView(record: RouteRecord, suffix: string | null) {
+export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
   return {
     id: record.id,
     revision: record.revision,
@@ -38,7 +39,9 @@ export function routeView(record: RouteRecord, suffix: string | null) {
     name: record.application.name,
     hostnameLabel: record.hostnameLabel,
     ingress: record.ingress,
-    hostname: suffix ? `${record.hostnameLabel}.${suffix}` : record.hostnameLabel,
+    hostname: suffixes
+      ? routeHost(suffixes, record.hostnameLabel, record.ingress)
+      : record.hostnameLabel,
     upstream: {
       scheme: record.upstreamScheme as "http" | "https",
       host: record.upstreamHost,
@@ -83,13 +86,13 @@ export async function checkRouteInput(
   db: Client,
   input: RouteInput,
   options: {
-    suffix: string;
+    suffixes: RouteSuffixes;
     portalHost: string;
     blocked: string | undefined;
     allowAnyUpstream?: boolean;
   },
 ): Promise<{ sourceAllowlist: string[] } | { problem: InputProblem }> {
-  const host = `${input.hostnameLabel}.${options.suffix}`;
+  const host = routeHost(options.suffixes, input.hostnameLabel, input.ingress);
   if (!HOSTNAME_LABEL.test(input.hostnameLabel) || host.length > 253)
     return { problem: "invalid_hostname" };
   if (RESERVED_LABELS.has(input.hostnameLabel) || host === options.portalHost)
@@ -140,10 +143,10 @@ export async function checkRouteInput(
  * in every mode (so switching modes loses nothing) but only enforced for SSO_ROLES: SSO sets
  * anyAccount, and public routes are bookmarks that never reach forward-auth.
  */
-export function applicationData(input: RouteInput, suffix: string) {
+export function applicationData(input: RouteInput, suffixes: RouteSuffixes) {
   return {
     name: input.name,
-    url: `https://${input.hostnameLabel}.${suffix}/`,
+    url: `https://${routeHost(suffixes, input.hostnameLabel, input.ingress)}/`,
     type: input.access === "PUBLIC" ? ("BOOKMARK" as const) : ("FORWARD_AUTH" as const),
     enabled: input.enabled,
     listed: input.listed,
@@ -154,9 +157,11 @@ export function applicationData(input: RouteInput, suffix: string) {
 /** What the gateway should serve right now, without version or time. */
 export async function desiredConfig(
   db: Client,
-  suffix: string,
+  suffixes: RouteSuffixes,
   allowAnyUpstream = false,
-): Promise<Pick<GatewayConfig, "suffix" | "networks" | "routes" | "allowAnyUpstream">> {
+): Promise<
+  Pick<GatewayConfig, "suffix" | "internalSuffix" | "networks" | "routes" | "allowAnyUpstream">
+> {
   const [networks, routes] = await Promise.all([
     db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" }, select: { cidr: true } }),
     db.appRoute.findMany({
@@ -165,12 +170,14 @@ export async function desiredConfig(
     }),
   ]);
   return {
-    suffix,
+    suffix: suffixes.wan,
+    // Sent only when it differs, so agents without the field keep accepting the config.
+    ...(suffixes.internal !== suffixes.wan ? { internalSuffix: suffixes.internal } : {}),
     allowAnyUpstream,
     networks: networks.map((network) => network.cidr),
     routes: routes.map((route): GatewayRoute => ({
       id: route.id,
-      host: `${route.hostnameLabel}.${suffix}`,
+      host: routeHost(suffixes, route.hostnameLabel, route.ingress),
       enabled: route.enabled,
       ingress: route.ingress,
       upstream: {
@@ -288,7 +295,10 @@ export function gatewayChanges(
 
 /** A complete, validated configuration for the next version (throws if any invariant fails). */
 export function nextConfig(
-  desired: Pick<GatewayConfig, "suffix" | "networks" | "routes" | "allowAnyUpstream">,
+  desired: Pick<
+    GatewayConfig,
+    "suffix" | "internalSuffix" | "networks" | "routes" | "allowAnyUpstream"
+  >,
   version: number,
   blocked: string | undefined,
 ): GatewayConfig {

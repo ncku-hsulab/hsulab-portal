@@ -86,6 +86,11 @@ const envSchema = z.object({
     .string()
     .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
     .optional(),
+  // Internal (LAN/VPN) routes; WAN routes stay under APP_ROUTE_SUFFIX.
+  APP_ROUTE_INTERNAL_SUFFIX: z
+    .string()
+    .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
+    .optional(),
   GATEWAY_CONFIG_SIGNING_KEY: z.string().min(40).optional(),
   GATEWAY_AGENT_TOKEN: z.string().min(32).optional(),
   GATEWAY_WAN_ADDRESS: z

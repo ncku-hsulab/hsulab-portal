@@ -19,6 +19,7 @@ const data: AppRoutesOverview = {
   allowAnyUpstream: true,
   upstreamPolicyChanged: true,
   suffix: "apps.hsulab.test",
+  internalSuffix: null,
   roles: [],
   networks: [],
   routes: [],

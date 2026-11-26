@@ -7170,6 +7170,7 @@ export interface components {
             allowAnyUpstream: boolean;
             upstreamPolicyChanged: boolean;
             suffix: string | null;
+            internalSuffix: string | null;
             roles: {
                 key: string;
                 label: string;
