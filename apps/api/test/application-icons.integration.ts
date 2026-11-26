@@ -122,6 +122,11 @@ try {
     update: {},
     create: { key: "admin", label: "Administrator" },
   });
+  const member = await db.role.upsert({
+    where: { key: "member" },
+    update: {},
+    create: { key: "member", label: "Member" },
+  });
   await db.role.create({ data: { id: roleId, key: prefix, label: prefix } });
   for (let index = 0; index < users.length; index++) {
     await db.user.create({
@@ -132,7 +137,14 @@ try {
         displayName: prefix,
         status: "ACTIVE",
         emailVerifiedAt: new Date(),
-        roles: { create: index === 0 ? [{ roleId: admin.id }] : index === 1 ? [{ roleId }] : [] },
+        roles: {
+          create:
+            index === 0
+              ? [{ roleId: admin.id }]
+              : index === 1
+                ? [{ roleId }, { roleId: member.id }]
+                : [],
+        },
         sessions: {
           create: {
             tokenHash: sessionDigest(tokens[index]!),
