@@ -54,8 +54,10 @@ function settled(element: HTMLElement, limit: number) {
   });
 }
 
-/** Clicks a control; a menu that is already closed is not opened again by its toggle. */
-function click(name: string) {
+const click = (name: string) => findAnchor([name])?.click();
+
+/** Undoes what a step opened; a menu already folded is not opened again by its toggle. */
+function dismissControl(name: string) {
   const control = findAnchor([name]);
   if (control && control.getAttribute("aria-expanded") !== "false") control.click();
 }
@@ -208,10 +210,11 @@ export function startTour(
       untap?.();
       timers.forEach((timer) => window.clearTimeout(timer));
       window.visualViewport?.removeEventListener("resize", refresh);
+      window.removeEventListener("keydown", escape, true);
       document.documentElement.removeAttribute(RUNNING);
       const last = plan[active];
       const dismiss = dismissBetween(last, undefined);
-      if (dismiss) click(dismiss);
+      if (dismiss) dismissControl(dismiss);
       if (last?.exitTo && last.path && atPath(last.path, window.location)) navigate(last.exitTo);
       // Back where the person was, or to the tour's own entry when that control is gone;
       // after the page change above has placed its own focus.
@@ -229,6 +232,12 @@ export function startTour(
   }
   // The on-screen keyboard shrinks the visual viewport; keep the note above it.
   window.visualViewport?.addEventListener("resize", refresh);
+  // An open panel handles Escape first and marks it handled, which Driver.js then ignores;
+  // Escape always ends the tour (the panel closes with it).
+  function escape(event: KeyboardEvent) {
+    if (event.key === "Escape" && tour.isActive()) tour.destroy();
+  }
+  window.addEventListener("keydown", escape, true);
 
   /** Late layout shifts (images, lists) after a page change: place the highlight again. */
   function settle() {
@@ -256,7 +265,7 @@ export function startTour(
         if (ended) return false;
         const step = plan[candidate]!;
         const dismiss = dismissBetween(from, step);
-        if (dismiss) click(dismiss);
+        if (dismiss) dismissControl(dismiss);
         let moved = false;
         if (step.path && !atPath(step.path, window.location)) {
           navigate(step.path);

@@ -34,7 +34,7 @@ import {
   type RoutePath,
 } from "../routes";
 import { BrandLockup } from "./brand-mark";
-import { keepOpenForTour, useTourRunning } from "@/features/onboarding/launcher";
+import { keepOpenForTour, usePanelModal } from "@/features/onboarding/launcher";
 import { prepareRouteData } from "../route-data";
 import { prepareRouteComponent } from "../route-components";
 
@@ -284,7 +284,7 @@ export function AppShell({
   const parent = parentOf[route];
   const [adminOpen, setAdminOpen] = useState(false);
   // While the tour points inside the sheet, its note must stay usable: no focus trap.
-  const touring = useTourRunning();
+  const sheetModal = usePanelModal(adminOpen);
   const navigate = (path: RoutePath) => {
     setAdminOpen(false);
     goTo(path);
@@ -409,7 +409,7 @@ export function AppShell({
         onAdmin={() => setAdminOpen(true)}
       />
       {services && (
-        <Sheet open={adminOpen} onOpenChange={setAdminOpen} modal={!touring}>
+        <Sheet open={adminOpen} onOpenChange={setAdminOpen} modal={sheetModal}>
           <SheetContent
             side="bottom"
             onInteractOutside={keepOpenForTour}
