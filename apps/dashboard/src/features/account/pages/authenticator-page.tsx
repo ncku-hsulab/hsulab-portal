@@ -1,59 +1,23 @@
-import { CheckCircle2, Copy, ExternalLink, Loader2, ShieldCheck, Smartphone } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import QRCode from "qrcode";
-import { useEffect, useState, type ReactNode } from "react";
+import { CheckCircle2, Loader2, ShieldCheck, Smartphone } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import {
-  confirmTotp,
-  disableTotp,
-  getMfaStatus,
-  regenerateRecoveryCodes,
-  startTotpSetup,
-} from "@/api/client";
+import { disableTotp, getMfaStatus, regenerateRecoveryCodes, startTotpSetup } from "@/api/client";
 import type { TotpSetup } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { OtpInput } from "@/features/auth/components/otp-input";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { formatShortDate } from "@/lib/format-date";
-import { RecoveryCodes } from "../components/recovery-codes";
+import { RecoveryCodesStep, StepSlide, TotpSetupFlow } from "../components/totp-setup";
 
 type Step =
   | { name: "status" }
-  | { name: "scan"; setup: TotpSetup }
-  | { name: "verify"; setup: TotpSetup }
-  | { name: "codes"; codes: string[]; duringSetup: boolean };
+  | { name: "setup"; setup: TotpSetup }
+  | { name: "codes"; codes: string[] };
 
-const order = { status: 0, scan: 1, verify: 2, codes: 3 } as const;
-
-/** The key in groups of four, easier to type into an authenticator by hand. */
-const grouped = (secret: string) => secret.match(/.{1,4}/g)?.join(" ") ?? secret;
-
-function StepHeading({
-  index,
-  title,
-  children,
-}: {
-  index?: number;
-  title: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="mb-5">
-      {index !== undefined && (
-        <p className="mb-1 font-mono text-[11px] tracking-[0.12em] text-muted-foreground">
-          步驟 {index} / 3
-        </p>
-      )}
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {children && <p className="mt-1 text-sm text-muted-foreground">{children}</p>}
-    </div>
-  );
-}
+const order = { status: 0, setup: 1, codes: 1 } as const;
 
 /**
  * The authenticator (TOTP) as a second step after email or GitHub / Discord sign-in,
@@ -63,12 +27,9 @@ export function AuthenticatorPage({
   recovery = false,
   onRecovered,
 }: { recovery?: boolean; onRecovered?: () => Promise<void> } = {}) {
-  const reduced = useReducedMotion();
   const [status, reload] = useResource(getMfaStatus, ["account", "mfa"]);
   const [step, setStep] = useState<Step>({ name: "status" });
   const [direction, setDirection] = useState(1);
-  const [qr, setQr] = useState("");
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<"disable" | "regenerate" | null>(null);
@@ -80,48 +41,15 @@ export function AuthenticatorPage({
     setStep(next);
   }
 
-  const setupUri = step.name === "scan" || step.name === "verify" ? step.setup.uri : null;
-  useEffect(() => {
-    if (!setupUri) return;
-    let alive = true;
-    QRCode.toDataURL(setupUri, {
-      margin: 1,
-      width: 440,
-      color: { dark: "#191c18", light: "#ffffff" },
-    })
-      .then((url) => alive && setQr(url))
-      .catch(() => alive && setQr(""));
-    return () => {
-      alive = false;
-    };
-  }, [setupUri]);
-
   async function begin() {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      go({ name: "scan", setup: await reauth(startTotpSetup) });
+      go({ name: "setup", setup: await reauth(startTotpSetup) });
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled))
         setError(errorMessage(failure, "暫時無法開始設定。"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify() {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const codes = await reauth(() => confirmTotp(code));
-      setCode("");
-      go({ name: "codes", codes, duringSetup: true });
-      if (!recovery) reload();
-    } catch (failure) {
-      if (!(failure instanceof ReauthCancelled))
-        setError(errorMessage(failure, "代碼不正確，請確認驗證器上的最新代碼。"));
     } finally {
       setBusy(false);
     }
@@ -137,7 +65,7 @@ export function AuthenticatorPage({
         reload();
         toast.success("驗證器已停用，復原碼也已失效。");
       } else {
-        go({ name: "codes", codes: await reauth(regenerateRecoveryCodes), duringSetup: false });
+        go({ name: "codes", codes: await reauth(regenerateRecoveryCodes) });
         reload();
       }
     } catch (failure) {
@@ -146,15 +74,6 @@ export function AuthenticatorPage({
     } finally {
       setConfirming(null);
       setBusy(false);
-    }
-  }
-
-  async function copySecret(secret: string) {
-    try {
-      await navigator.clipboard.writeText(secret);
-      toast.success("已複製設定金鑰。");
-    } catch {
-      toast.error("無法複製，請手動輸入。");
     }
   }
 
@@ -168,118 +87,31 @@ export function AuthenticatorPage({
         rows={2}
       />
     );
-  else if (step.name === "scan")
+  else if (step.name === "setup")
     body = (
-      <>
-        <StepHeading index={1} title="加入驗證器 App">
-          用 Google Authenticator、1Password、Authy 等 App 掃描 QR code。
-        </StepHeading>
-        <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-start">
-          <div className="grid size-[180px] shrink-0 place-items-center rounded-xl border border-border bg-white p-2">
-            {qr ? (
-              <img src={qr} alt="驗證器設定 QR code" className="size-full" />
-            ) : (
-              <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
-            )}
-          </div>
-          <div className="w-full min-w-0 text-sm">
-            <p className="text-muted-foreground">在這支手機上設定？</p>
-            <Button asChild variant="outline" className="mt-2 w-full rounded-full sm:w-auto">
-              <a href={step.setup.uri}>
-                <ExternalLink />
-                用驗證器 App 開啟
-              </a>
-            </Button>
-            <p className="mt-4 text-muted-foreground">或手動輸入金鑰</p>
-            <button
-              type="button"
-              onClick={() => void copySecret(step.setup.secret)}
-              className="mt-1.5 flex w-full items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2.5 text-left font-mono text-[13px] tracking-wide hover:bg-muted/70"
-            >
-              {grouped(step.setup.secret)}
-              <Copy className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="sr-only">複製金鑰</span>
-            </button>
-          </div>
-        </div>
-        <div className="mt-5 flex gap-2">
-          <Button variant="ghost" className="rounded-full" onClick={() => go({ name: "status" })}>
-            取消
-          </Button>
-          <Button
-            className="ml-auto rounded-full"
-            onClick={() => go({ name: "verify", setup: step.setup })}
-          >
-            下一步
-          </Button>
-        </div>
-      </>
-    );
-  else if (step.name === "verify")
-    body = (
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void verify();
+      <TotpSetupFlow
+        setup={step.setup}
+        onCancel={() => go({ name: "status" })}
+        onConfirmed={() => {
+          if (!recovery) reload();
         }}
-      >
-        <StepHeading index={2} title="輸入驗證器上的代碼">
-          代碼每 30 秒更新一次，輸入目前顯示的 6 位數。
-        </StepHeading>
-        <Label htmlFor="totp-code" className="sr-only">
-          6 位數代碼
-        </Label>
-        <div className="max-w-sm">
-          <OtpInput
-            id="totp-code"
-            length={6}
-            value={code}
-            onChange={setCode}
-            disabled={busy}
-            invalid={Boolean(error)}
-          />
-        </div>
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <div className="mt-6 flex gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            className="rounded-full"
-            onClick={() => go({ name: "scan", setup: step.setup })}
-          >
-            上一步
-          </Button>
-          <Button type="submit" className="ml-auto rounded-full" disabled={busy || code.length < 6}>
-            {busy && <Loader2 className="animate-spin" />}
-            確認
-          </Button>
-        </div>
-      </form>
+        onFinished={() => {
+          if (recovery && onRecovered)
+            void onRecovered().catch((failure: unknown) =>
+              toast.error(errorMessage(failure, "暫時無法登出，請再試一次。")),
+            );
+          else go({ name: "status" });
+        }}
+        finishLabel={recovery ? "我已保存，重新登入" : "我已妥善保存"}
+      />
     );
   else if (step.name === "codes")
     body = (
-      <>
-        <StepHeading index={step.duringSetup ? 3 : undefined} title="保存復原碼">
-          手機遺失時，可以用一組復原碼代替驗證器登入；每組只能用一次，離開此頁後不會再顯示。
-        </StepHeading>
-        <RecoveryCodes codes={step.codes} />
-        <Button
-          className="mt-5 w-full rounded-full sm:w-auto"
-          onClick={() => {
-            if (recovery && onRecovered)
-              void onRecovered().catch((failure: unknown) =>
-                toast.error(errorMessage(failure, "暫時無法登出，請再試一次。")),
-              );
-            else go({ name: "status" });
-          }}
-        >
-          {recovery ? "我已保存，重新登入" : "我已妥善保存"}
-        </Button>
-      </>
+      <RecoveryCodesStep
+        codes={step.codes}
+        finishLabel="我已妥善保存"
+        onFinished={() => go({ name: "status" })}
+      />
     );
   else if (!status.value.available)
     body = <Notice tone="info">驗證器服務暫時無法使用，請聯絡管理員。</Notice>;
@@ -357,20 +189,9 @@ export function AuthenticatorPage({
   return (
     <>
       <PageHeader title="驗證器與復原碼" />
-      <AnimatePresence mode="wait" initial={false} custom={direction}>
-        <motion.div
-          key={step.name}
-          custom={direction}
-          initial={reduced ? false : { opacity: 0, x: 20 * direction }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={
-            reduced ? undefined : { opacity: 0, x: -20 * direction, transition: { duration: 0.12 } }
-          }
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {body}
-        </motion.div>
-      </AnimatePresence>
+      <StepSlide stepKey={step.name} direction={direction}>
+        {body}
+      </StepSlide>
       <ConfirmDialog
         open={confirming !== null}
         onOpenChange={(open) => !open && setConfirming(null)}

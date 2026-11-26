@@ -125,6 +125,22 @@ model User {
   gatewaySessions     GatewaySession[]
   accessTokens        AccessToken[]           @relation("AccessTokenOwner")
   createdAccessTokens AccessToken[]           @relation("AccessTokenCreator")
+  onboarding          OnboardingProgress?
+}
+
+enum OnboardingOutcome {
+  COMPLETED
+  DISMISSED
+}
+
+// The first-sign-in guide: which revision the person finished or closed. A newer guide
+// revision (a higher version) shows again once.
+model OnboardingProgress {
+  userId    String            @id @db.Uuid
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version   Int
+  outcome   OnboardingOutcome
+  updatedAt DateTime          @updatedAt
 }
 
 enum NasAccountStatus {

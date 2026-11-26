@@ -51,6 +51,8 @@ The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bu
 | `POST /api/v1/admin/apps`              | generated `CreateApplication` body; valid admin session        | `Application` (new draft, initially disabled) |
 | `POST /api/v1/admin/apps/{id}/enable`  | generated path `id`; valid admin session                       | `{ ok: true }`                                |
 | `GET /api/v1/admin/audit`              | valid admin session                                            | `AuditEvent[]`                                |
+| `GET /api/v1/me/onboarding`            | valid session                                                  | `Onboarding` (show, outcome, GitHub org)      |
+| `PUT /api/v1/me/onboarding`            | `{ version, outcome }`; valid session                          | `Onboarding`                                  |
 
 The audit API accepts `before=<event UUID>` to load older events. It returns up to 51 records: the dashboard displays 50 and uses the extra record to determine whether another page exists. Events are ordered by timestamp and event ID. Administrators can return to the previous page or refresh the latest events.
 

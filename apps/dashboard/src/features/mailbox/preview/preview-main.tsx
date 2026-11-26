@@ -27,6 +27,7 @@ createRoot(document.getElementById("root")!).render(
           window.location.assign("/");
         }}
         signingOut={false}
+        onOpenGuide={() => {}}
       >
         <MailboxPreviewPage />
       </AppShell>

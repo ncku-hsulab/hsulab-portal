@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
+
+// Run against a dedicated local/CI test database, never the application database.
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (
+  databaseUrl.host !== "127.0.0.1:55432" ||
+  !["/portal_onboarding_test", "/portal_role_flow_test"].includes(databaseUrl.pathname)
+)
+  throw new Error("Use the dedicated local container test database");
+const db = createDb(databaseUrl.href);
+const config = readConfig({
+  ...process.env,
+  APP_ROUTE_SUFFIX: "apps.hsulab.test",
+  SYNC_GITHUB_ORG: "lab-test-org",
+});
+const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
+const prefix = `onboarding-${randomUUID().slice(0, 8)}`;
+const users = [randomUUID(), randomUUID()];
+const tokens = [sessionToken(), sessionToken()];
+
+function call(user: number | null, body?: unknown, origin = config.PUBLIC_ORIGIN) {
+  return api.request("/api/v1/me/onboarding", {
+    method: body === undefined ? "GET" : "PUT",
+    headers: {
+      origin,
+      ...(user === null
+        ? {}
+        : { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[user]}` }),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+try {
+  for (let index = 0; index < users.length; index++)
+    await db.user.create({
+      data: {
+        id: users[index]!,
+        username: `${prefix}-${index}`,
+        email: `${prefix}-${index}@lab.example`,
+        displayName: prefix,
+        status: "ACTIVE",
+        emailVerifiedAt: new Date(),
+        sessions: {
+          create: {
+            tokenHash: sessionDigest(tokens[index]!),
+            authMethod: "EMAIL",
+            expiresAt: new Date(Date.now() + 600_000),
+          },
+        },
+      },
+    });
+
+  assert.equal((await call(null)).status, 401);
+  assert.equal((await call(null, { version: 1, outcome: "dismissed" })).status, 401);
+  const first = await call(0);
+  assert.equal(first.status, 200);
+  // Membership sync is off unless configured, so the guide promises no invitation.
+  assert.deepEqual(await first.json(), {
+    version: 1,
+    show: true,
+    outcome: null,
+    github: { organization: "lab-test-org", invites: false },
+    appRouteSuffix: "apps.hsulab.test",
+  });
+
+  // With membership sync on, the guide may say that linking GitHub leads to an invitation.
+  const syncing = createApp({
+    db,
+    config: readConfig({
+      ...process.env,
+      SYNC_GITHUB_ORG: "lab-test-org",
+      SYNC_GITHUB_MEMBERSHIP_ENABLED: "true",
+      SYNC_GITHUB_APP_ID: "1",
+      SYNC_GITHUB_INSTALLATION_ID: "2",
+      SYNC_GITHUB_PRIVATE_KEY_PEM: "placeholder-never-used",
+    }),
+    mailer: { async sendCode() {}, async sendNotice() {} },
+  });
+  const withInvites = await syncing.request("/api/v1/me/onboarding", {
+    headers: { cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${tokens[0]}` },
+  });
+  assert.deepEqual(((await withInvites.json()) as { github: object }).github, {
+    organization: "lab-test-org",
+    invites: true,
+  });
+
+  // Writes need the portal's origin and a valid body; nothing is stored otherwise.
+  assert.equal(
+    (await call(0, { version: 1, outcome: "dismissed" }, "https://evil.example")).status,
+    403,
+  );
+  for (const body of [
+    {},
+    { version: 1, outcome: "skipped" },
+    { version: 1, outcome: "completed", userId: users[1] },
+  ])
+    assert.equal((await call(0, body)).status, 400, JSON.stringify(body));
+  assert.equal((await call(0, { version: 2, outcome: "completed" })).status, 409);
+  assert.equal(await db.onboardingProgress.count({ where: { userId: { in: users } } }), 0);
+
+  const dismissed = await call(0, { version: 1, outcome: "dismissed" });
+  assert.equal(dismissed.status, 200);
+  assert.deepEqual(
+    { ...((await dismissed.json()) as object), github: undefined, appRouteSuffix: undefined },
+    { version: 1, show: false, outcome: "dismissed", github: undefined, appRouteSuffix: undefined },
+  );
+  assert.equal(((await (await call(0)).json()) as { show: boolean }).show, false);
+  // Another person's guide is untouched.
+  assert.equal(((await (await call(1)).json()) as { show: boolean }).show, true);
+
+  // Finishing later counts; closing it again afterwards does not undo that.
+  assert.equal(
+    ((await (await call(0, { version: 1, outcome: "completed" })).json()) as { outcome: string })
+      .outcome,
+    "completed",
+  );
+  assert.equal(
+    ((await (await call(0, { version: 1, outcome: "dismissed" })).json()) as { outcome: string })
+      .outcome,
+    "completed",
+  );
+  const row = await db.onboardingProgress.findUniqueOrThrow({ where: { userId: users[0]! } });
+  assert.equal(row.outcome, "COMPLETED");
+  assert.equal(row.version, 1);
+
+  // Deleting the account removes its guide progress.
+  await db.user.delete({ where: { id: users[0]! } });
+  assert.equal(await db.onboardingProgress.count({ where: { userId: users[0]! } }), 0);
+  console.log(
+    "Onboarding: per-user progress, origin and body checks, revisions and no downgrade passed.",
+  );
+} finally {
+  await db.user.deleteMany({ where: { id: { in: users } } });
+  await db.$disconnect();
+}

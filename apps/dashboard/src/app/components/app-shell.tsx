@@ -1,4 +1,4 @@
-import { ChevronLeft, LogOut, Settings2, Shield, UserRound } from "lucide-react";
+import { ChevronLeft, Compass, LogOut, Settings2, Shield, UserRound } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
@@ -122,12 +122,14 @@ function AccountMenu({
   goTo,
   onSignOut,
   signingOut,
+  onOpenGuide,
   compact,
 }: {
   me: Me;
   goTo: Navigate;
   onSignOut: () => void;
   signingOut: boolean;
+  onOpenGuide: () => void;
   compact?: boolean;
 }) {
   return (
@@ -165,6 +167,10 @@ function AccountMenu({
         <DropdownMenuItem onSelect={() => goTo("/security")}>
           <Shield />
           帳號安全
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onOpenGuide}>
+          <Compass />
+          新手導覽
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={signingOut} onSelect={onSignOut}>
@@ -238,6 +244,7 @@ export function AppShell({
   goTo,
   onSignOut,
   signingOut,
+  onOpenGuide,
   children,
 }: {
   me: Me;
@@ -245,6 +252,8 @@ export function AppShell({
   goTo: Navigate;
   onSignOut: () => void;
   signingOut: boolean;
+  /** Reopens the first-sign-in guide. */
+  onOpenGuide: () => void;
   children: ReactNode;
 }) {
   const isAdmin = me.roles.includes("admin");
@@ -296,7 +305,13 @@ export function AppShell({
           )}
         </nav>
         <div className="border-t border-sidebar-border p-3">
-          <AccountMenu me={me} goTo={navigate} onSignOut={onSignOut} signingOut={signingOut} />
+          <AccountMenu
+            me={me}
+            goTo={navigate}
+            onSignOut={onSignOut}
+            signingOut={signingOut}
+            onOpenGuide={onOpenGuide}
+          />
         </div>
       </aside>
 
@@ -344,6 +359,7 @@ export function AppShell({
             goTo={navigate}
             onSignOut={onSignOut}
             signingOut={signingOut}
+            onOpenGuide={onOpenGuide}
             compact
           />
         </header>

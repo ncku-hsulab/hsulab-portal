@@ -10,6 +10,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
+import { useGuideLauncher } from "@/features/onboarding/launcher";
+import { OnboardingGuide } from "@/features/onboarding/onboarding-guide";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
@@ -161,6 +163,8 @@ function Dashboard({
   const parent = parentOf[route];
   const [signingOut, setSigningOut] = useState(false);
   const returnTo = continuation();
+  // Not while an app's sign-in is waiting to continue.
+  const guide = useGuideLauncher(returnTo === null);
 
   useEffect(() => {
     const onPopState = () => {
@@ -207,6 +211,7 @@ function Dashboard({
         goTo={goTo}
         onSignOut={() => void signOut()}
         signingOut={signingOut}
+        onOpenGuide={guide.open}
       >
         {returnTo && <SsoContinue href={returnTo} />}
         <ViewTransition
@@ -247,6 +252,7 @@ function Dashboard({
           </RouteBoundary>
         </ViewTransition>
       </AppShell>
+      <OnboardingGuide me={me} start={guide.start} goTo={goTo} onClose={guide.close} />
     </ReauthProvider>
   );
 }

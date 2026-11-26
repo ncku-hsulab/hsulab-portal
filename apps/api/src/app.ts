@@ -11,6 +11,7 @@ import { registerUsernameRoutes } from "./features/account/username-routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
 import { registerSsoRoutes } from "./features/application-sso/routes.ts";
 import { registerNasRoutes } from "./features/nas/routes.ts";
+import { registerOnboardingRoutes } from "./features/onboarding/routes.ts";
 import { registerAccessTokenRoutes } from "./features/access-tokens/routes.ts";
 import { registerAdminStatusRoutes } from "./features/admin/status-routes.ts";
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
@@ -137,6 +138,7 @@ export function createApp({
   registerAdminAppRoutes(context);
   registerSsoRoutes(context);
   registerNasRoutes(context);
+  registerOnboardingRoutes(context);
   registerAccessTokenRoutes(context);
   registerIconRoutes(context, iconStorage);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);
