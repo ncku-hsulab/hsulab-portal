@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { createDb } from "../src/lib/db.ts";
 import { readConfig } from "../src/lib/config.ts";
@@ -39,6 +40,16 @@ try {
   const first = await db.inventorySource.findUniqueOrThrow({ where: { provider: "github" } });
   assert.deepEqual(first.snapshot, snapshot("first"));
   assert.equal((await enqueueInventory(db, config, "github")).status, "cooldown");
+  // A manual refresh is not held back by the next scheduled run, only by a one-minute gap.
+  const refreshActor = randomUUID();
+  assert.equal((await enqueueInventory(db, config, "github", refreshActor)).status, "cooldown");
+  await db.inventoryRun.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } });
+  assert.equal(
+    (await enqueueInventory(db, config, "github", refreshActor)).status,
+    "queued",
+    "manual refresh runs before the next scheduled time",
+  );
+  await processInventory(db, config, signal, async () => snapshot("first"));
   await db.inventorySource.update({
     where: { provider: "github" },
     data: { nextAttemptAt: new Date(0) },
