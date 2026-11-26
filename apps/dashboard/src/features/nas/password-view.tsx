@@ -1,0 +1,355 @@
+import { Check, Circle, Eye, EyeOff, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError } from "@/api/client";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Notice } from "@/components/page-layout";
+import { SaveBar, SubHeader } from "@/components/settings-page";
+import { Button } from "@/components/ui/button";
+import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
+import { errorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
+import { changeNasPassword, checkNasPassword, type NasAccount } from "./client";
+import { CopyLine } from "./copy-button";
+import { randomPassword } from "./password";
+import { storePassword, VaultError, vaultMessages } from "./vault";
+
+type Strength = Awaited<ReturnType<typeof checkNasPassword>>;
+type Check = "ok" | "bad" | "wait" | "idle";
+/** A password DSM has accepted, and whether its encrypted copy was stored. */
+type Applied = { password: string; username: string; vault: "saving" | "saved" | string };
+
+const failureMessage = (failure: unknown) =>
+  errorMessage(failure, "SMB 密碼暫時無法更新，NAS 上的密碼沒有變更。");
+
+export function PasswordView({
+  account,
+  back,
+  onDone,
+  onUnknown,
+}: {
+  account: NasAccount;
+  back: () => void;
+  onDone: () => void;
+  onUnknown: () => void;
+}) {
+  const reauth = useReauth();
+  const [confirming, setConfirming] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [applied, setApplied] = useState<Applied | null>(null);
+  const active = account.status === "ACTIVE";
+
+  /** Sets the password on the NAS; only a confirmed success is ever shown as usable. */
+  async function apply(password: string) {
+    const saved = await reauth(() => changeNasPassword(account, password));
+    setApplied({ password, username: saved.username, vault: "saving" });
+    try {
+      await storePassword({ userId: saved.userId, version: saved.version, password });
+      setApplied((current) => current && { ...current, vault: "saved" });
+    } catch (failure) {
+      const problem = failure instanceof VaultError ? failure.problem : "failed";
+      setApplied(
+        (current) =>
+          current && {
+            ...current,
+            vault:
+              problem === "cancelled"
+                ? "沒有加密保存，之後無法在這裡查看，請自行記下密碼。"
+                : vaultMessages[problem === "not_stored" ? "failed" : problem],
+          },
+      );
+    }
+  }
+  async function run(make: () => string, attempts: number) {
+    setBusy(true);
+    setError("");
+    try {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await apply(make());
+          return;
+        } catch (failure) {
+          // A generated password the NAS still refuses (it contained a name) is simply redrawn.
+          const weak = failure instanceof ApiError && failure.code === "nas_password_too_weak";
+          if (!weak || attempt >= attempts) throw failure;
+        }
+      }
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === "nas_password_result_unknown")
+        onUnknown();
+      if (!(failure instanceof ReauthCancelled)) setError(failureMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (applied) return <AppliedView applied={applied} onDone={onDone} />;
+
+  return (
+    <div>
+      <SubHeader
+        back="NAS 帳號"
+        onBack={back}
+        title="SMB 密碼"
+        info="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
+      />
+
+      <div className="mb-6 flex gap-3 rounded-2xl bg-warning-soft px-4 py-3.5 text-warning">
+        <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+        <div className="text-[14px] leading-relaxed">
+          <p className="font-semibold">這組密碼能直接登入 NAS，必須非常安全</p>
+          <p className="mt-0.5 opacity-90">建議直接產生隨機密碼，並存進密碼管理器。</p>
+        </div>
+      </div>
+
+      {account.errorCode === "nas_password_result_unknown" && (
+        <Notice tone="warning" className="mb-6">
+          上次更新沒有確認結果。若還記得當時的新密碼，先試著用它連線；否則重新設定。
+        </Notice>
+      )}
+
+      <Button
+        type="button"
+        className="h-12 w-full rounded-2xl text-[15px]"
+        disabled={busy || !active}
+        onClick={() => setConfirming(true)}
+      >
+        {busy && !manual ? <Loader2 className="animate-spin" /> : <Sparkles />}
+        產生並設定新密碼
+      </Button>
+      {error && !manual && (
+        <p role="alert" className="mt-2 px-1 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="產生並設定新密碼？"
+        description="舊密碼會立刻失效，已儲存舊密碼的電腦要改用新密碼重新連線。新密碼只在設定成功後顯示。"
+        confirmLabel="產生並設定"
+        onConfirm={() => {
+          // Close first: re-verification may need its own dialog.
+          setConfirming(false);
+          void run(randomPassword, 3);
+        }}
+      />
+
+      {manual ? (
+        <ManualPassword
+          account={account}
+          busy={busy}
+          error={error}
+          onSubmit={(password) => void run(() => password, 1)}
+          onTyping={() => setError("")}
+        />
+      ) : (
+        <button
+          type="button"
+          disabled={busy || !active}
+          onClick={() => setManual(true)}
+          className="mx-auto mt-4 block rounded-full px-3 py-2 text-[14px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+        >
+          自己輸入密碼
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AppliedView({ applied, onDone }: { applied: Applied; onDone: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div>
+      <div className="mb-5 flex items-start gap-3 px-1 pt-2">
+        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+          <Check className="size-4" aria-hidden />
+        </span>
+        <div>
+          <h1 ref={heading} tabIndex={-1} className="text-[20px] font-semibold outline-none">
+            已套用新密碼
+          </h1>
+          <p className="mt-1 text-[14px] text-muted-foreground">
+            現在可以用這組帳號密碼登入 NAS。電腦上儲存的舊密碼要更新。
+          </p>
+        </div>
+      </div>
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        <CopyLine label="使用者名稱" value={applied.username} />
+        <CopyLine label="SMB 密碼" value={applied.password} />
+      </ul>
+      <p
+        className="mt-3 flex items-center gap-2 px-1 text-[13px] text-muted-foreground"
+        aria-live="polite"
+      >
+        {applied.vault === "saving" ? (
+          <>
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+            用 Passkey 加密保存，之後可以再查看…
+          </>
+        ) : applied.vault === "saved" ? (
+          "已用 Passkey 加密保存，之後可在 NAS 帳號頁再次查看。"
+        ) : (
+          applied.vault
+        )}
+      </p>
+      <Button
+        type="button"
+        className="mt-6 h-11 w-full rounded-full sm:w-auto sm:px-8"
+        disabled={applied.vault === "saving"}
+        onClick={onDone}
+      >
+        完成
+      </Button>
+    </div>
+  );
+}
+
+function ManualPassword({
+  account,
+  busy,
+  error,
+  onSubmit,
+  onTyping,
+}: {
+  account: NasAccount;
+  busy: boolean;
+  error: string;
+  onSubmit: (password: string) => void;
+  onTyping: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
+  // The NAS's score for one exact password; stale once the password changes.
+  const [scoredFor, setScoredFor] = useState<{ password: string; result: Strength | null } | null>(
+    null,
+  );
+  const [checkError, setCheckError] = useState("");
+  const latest = useRef("");
+  const input = useRef<HTMLInputElement>(null);
+  const active = account.status === "ACTIVE";
+  const longEnough = password.length >= 16 && new TextEncoder().encode(password).length <= 127;
+  const strength = scoredFor?.password === password ? scoredFor.result : null;
+  const checking = longEnough && active && scoredFor?.password !== password;
+
+  useEffect(() => input.current?.focus(), []);
+  // Ask the NAS to score the password once typing pauses.
+  useEffect(() => {
+    latest.current = password;
+    if (!longEnough || !active) return;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await checkNasPassword(password);
+        if (latest.current === password) setScoredFor({ password, result });
+      } catch (failure) {
+        if (latest.current !== password) return;
+        setScoredFor({ password, result: null });
+        setCheckError(errorMessage(failure, "暫時無法檢查密碼強度。"));
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [password, longEnough, active]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!busy && strength?.acceptable) onSubmit(password);
+  }
+
+  const scored = strength !== null;
+  const strong = scored && strength.score === 4 && strength.entropy >= 60;
+  const state = (ok: boolean | null): Check =>
+    ok === null ? (checking ? "wait" : "idle") : ok ? "ok" : "bad";
+  const checks: { label: string; state: Check }[] = [
+    { label: "至少 16 個字元", state: password ? (longEnough ? "ok" : "bad") : "idle" },
+    { label: "NAS 評為最高強度", state: state(scored ? strong : null) },
+    {
+      label: "不含姓名、帳號或 Email",
+      // Only the server knows these; a strong password it still refuses contains one.
+      state: state(scored && strong ? strength.acceptable : null),
+    },
+  ];
+
+  return (
+    <form onSubmit={submit} className="mt-8">
+      <div className="overflow-hidden rounded-2xl border border-border bg-card focus-within:ring-2 focus-within:ring-ring/40">
+        <div className="flex items-center justify-between px-4 pt-3">
+          <label htmlFor="nas-password" className="text-[12px] text-muted-foreground">
+            自訂密碼
+          </label>
+          {password && (
+            <span id="nas-password-state" className="text-[12px] font-medium text-warning">
+              尚未儲存
+            </span>
+          )}
+        </div>
+        <div className="flex items-center pr-1.5 pb-1 pl-4">
+          <input
+            ref={input}
+            id="nas-password"
+            type={visible ? "text" : "password"}
+            value={password}
+            autoComplete="new-password"
+            spellCheck={false}
+            autoCapitalize="off"
+            maxLength={127}
+            disabled={busy || !active}
+            aria-describedby={password ? "nas-password-state" : undefined}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setCheckError("");
+              onTyping();
+            }}
+            className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[16px] tracking-tight outline-none"
+          />
+          <button
+            type="button"
+            aria-label={visible ? "隱藏密碼" : "顯示密碼"}
+            aria-pressed={visible}
+            onClick={() => setVisible(!visible)}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+          >
+            {visible ? (
+              <EyeOff className="size-4" aria-hidden />
+            ) : (
+              <Eye className="size-4" aria-hidden />
+            )}
+          </button>
+        </div>
+      </div>
+
+      <ul aria-label="密碼條件" className="mt-5 grid gap-2.5 px-1">
+        {checks.map((item) => (
+          <li key={item.label} className="flex items-center gap-2.5 text-[14px]">
+            <CheckIcon state={item.state} />
+            <span
+              className={cn(
+                item.state === "ok" && "text-foreground",
+                item.state === "bad" && "text-destructive",
+                (item.state === "idle" || item.state === "wait") && "text-muted-foreground",
+              )}
+            >
+              {item.label}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <SaveBar
+        label="儲存密碼"
+        busy={busy}
+        disabled={!active || !strength?.acceptable}
+        error={error || checkError}
+      />
+    </form>
+  );
+}
+
+function CheckIcon({ state }: { state: Check }) {
+  if (state === "wait")
+    return <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="檢查中" />;
+  if (state === "ok") return <Check className="size-4 text-success" aria-label="符合" />;
+  if (state === "bad") return <X className="size-4 text-destructive" aria-label="不符合" />;
+  return <Circle className="size-4 text-muted-foreground/50" aria-hidden />;
+}

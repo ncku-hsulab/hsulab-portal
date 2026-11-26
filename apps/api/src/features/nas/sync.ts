@@ -2,6 +2,7 @@ import type { Db } from "../../lib/db.ts";
 import type { Config } from "../../lib/config.ts";
 import { applyNasAccount, nasUsername, recoverNasAccount, renameNasAccount } from "./accounts.ts";
 import { nasConfigured, NasError, withDsm } from "./dsm.ts";
+import { clearNasVault } from "./vault.ts";
 
 /** Desired access is durable on User; failed or interrupted operations are retried by ownership. */
 export async function reconcileNasUser(db: Db, config: Config, userId: string) {
@@ -85,6 +86,7 @@ export async function reconcileNasUser(db: Db, config: Config, userId: string) {
           where: { userId },
           data: { nasUid, status: enabled ? "ACTIVE" : "DISABLED", errorCode: null },
         });
+        if (!enabled) await clearNasVault(tx, userId);
       } catch (error) {
         errorCode = error instanceof NasError ? error.message : "nas_invalid_response";
         if (!enabled && account.nasUid === null && errorCode === "nas_account_missing") {
@@ -93,6 +95,7 @@ export async function reconcileNasUser(db: Db, config: Config, userId: string) {
             data: { status: "DISABLED", errorCode: null },
           });
           errorCode = null;
+          await clearNasVault(tx, userId);
         } else {
           await tx.nasAccount.update({ where: { userId }, data: { status: "ERROR", errorCode } });
         }

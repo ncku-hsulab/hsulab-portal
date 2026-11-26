@@ -157,17 +157,47 @@ enum NasTier {
 
 // An explicit binding to a newly provisioned local NAS account. Existing users are never adopted.
 model NasAccount {
-  userId        String           @id @db.Uuid
-  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
-  username      String           @unique
+  userId        String            @id @db.Uuid
+  user          User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  username      String            @unique
   nasUid        Int?
-  tier          NasTier          @default(MEMBER)
-  status        NasAccountStatus @default(APPLYING)
-  version       Int              @default(1)
+  tier          NasTier           @default(MEMBER)
+  status        NasAccountStatus  @default(APPLYING)
+  version       Int               @default(1)
   passwordSetAt DateTime?
   errorCode     String?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  passwordVault NasPasswordVault?
+}
+
+/// The SMB password, encrypted in the owner's browser with a random data key (AES-256-GCM,
+/// AAD bound to the user). The server holds no key that can open it: the data key is only
+/// stored wrapped by keys derived from the owner's Passkey PRF output. Removed whenever the
+/// password changes or the NAS account is disabled.
+model NasPasswordVault {
+  userId     String            @id @db.Uuid
+  account    NasAccount        @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  ciphertext Bytes
+  iv         Bytes
+  createdAt  DateTime          @default(now())
+  wraps      NasPasswordWrap[]
+}
+
+/// The vault's data key wrapped for one Passkey; removing the Passkey removes its wrap.
+model NasPasswordWrap {
+  userId     String            @db.Uuid
+  vault      NasPasswordVault  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  passkeyId  String            @db.Uuid
+  passkey    PasskeyCredential @relation(fields: [passkeyId], references: [id], onDelete: Cascade)
+  /// PRF input sent to the authenticator; not secret.
+  prfSalt    Bytes
+  wrappedKey Bytes
+  iv         Bytes
+  createdAt  DateTime          @default(now())
+
+  @@id([userId, passkeyId])
+  @@index([passkeyId])
 }
 
 model Role {
@@ -223,23 +253,24 @@ model EmailChallenge {
 }
 
 model PasskeyCredential {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @db.Uuid
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  credentialId String    @unique
-  publicKey    Bytes
-  counter      Int
-  transports   String[]
-  deviceType   String
-  backedUp     Boolean
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId     String            @unique
+  publicKey        Bytes
+  counter          Int
+  transports       String[]
+  deviceType       String
+  backedUp         Boolean
   /// Owner-chosen label, e.g. "工作用 Windows"; display only.
-  nickname     String?   @db.VarChar(40)
+  nickname         String?           @db.VarChar(40)
   /// Authenticator model reported at registration (self-asserted with "none" attestation);
   /// display only, never an authorization input. Null for credentials registered before it
   /// was recorded.
-  aaguid       String?   @db.Uuid
-  createdAt    DateTime  @default(now())
-  lastUsedAt   DateTime?
+  aaguid           String?           @db.Uuid
+  createdAt        DateTime          @default(now())
+  lastUsedAt       DateTime?
+  nasPasswordWraps NasPasswordWrap[]
 
   @@index([userId])
 }

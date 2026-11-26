@@ -79,6 +79,9 @@ export async function registerPasskey(): Promise<Passkey> {
   const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(
     options as PublicKeyCredentialCreationOptionsJSON,
   );
+  // Security keys only get a PRF (hmac-secret) when asked at creation; it lets this Passkey
+  // keep the NAS password's encrypted copy. Authenticators without it ignore the request.
+  publicKey.extensions = { ...publicKey.extensions, prf: {} };
   const credential = credentialJSON(await navigator.credentials.create({ publicKey }));
   return verifyPasskeyRegistration(challengeId, credential);
 }

@@ -72,3 +72,37 @@ export const nasStrengthInput = nasPasswordSchema.omit({ version: true });
 export const nasStrengthSchema = z
   .object({ score: z.number().int(), entropy: z.number(), acceptable: z.boolean() })
   .openapi("NasPasswordStrength");
+
+/** Unpadded base64url bytes of an exact or bounded length. */
+const bytes = (min: number, max = min) =>
+  z
+    .string()
+    .regex(/^[A-Za-z0-9_-]*$/)
+    .refine(
+      (value) => {
+        const length = Buffer.from(value, "base64url").length;
+        return length >= min && length <= max;
+      },
+      `Use ${min === max ? min : `${min}–${max}`} base64url bytes`,
+    );
+/**
+ * One wrapped copy of the vault's data key: AES-256-GCM under a key the browser derives from
+ * the Passkey's PRF output for prfSalt. The server never sees the PRF output or the data key.
+ */
+const wrapFields = { prfSalt: bytes(32), wrappedKey: bytes(48), wrapIv: bytes(12) };
+export const nasVaultSealedSchema = z
+  .object({
+    /** The password under the data key (AES-256-GCM, AAD bound to the user). */
+    ciphertext: bytes(17, 143),
+    iv: bytes(12),
+    ...wrapFields,
+  })
+  .openapi("NasPasswordSealed");
+export const nasVaultOptionsSchema = z
+  .object({
+    challengeId: z.uuid(),
+    options: z.object({ challenge: z.string() }),
+    /** PRF inputs of the Passkeys that hold a wrapped key, by WebAuthn credential ID. */
+    salts: z.array(z.object({ credentialId: z.string(), prfSalt: z.string() })),
+  })
+  .openapi("NasVaultOptions");

@@ -64,6 +64,11 @@ test("self-service credential changes reject stale sessions before credential wr
         return { count: 1 };
       },
     },
+    nasPasswordVault: {
+      async deleteMany() {
+        return { count: 0 };
+      },
+    },
     auditEvent: {
       async create() {
         writes++;
