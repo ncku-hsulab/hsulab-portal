@@ -179,7 +179,7 @@ try {
     "mailbox_changed",
   );
 
-  // Disabling closes access; new mail for the address would go to quarantine.
+  // Disabling closes access; the mailbox keeps its address and mail (never quarantine).
   const disabled = (await (
     await call(
       `/admin/mailboxes/${shared.id}`,

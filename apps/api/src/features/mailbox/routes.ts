@@ -24,14 +24,15 @@ import {
 } from "./contracts.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { mailboxWhere, manageableWhere } from "./access.ts";
+import { mailPlacement } from "./placement.ts";
 import type { Context } from "hono";
 
-const messageWhere = (actorId: string): Prisma.MailMessageWhereInput => ({
+/** Live, not-yet-purged messages within a placement scope (see placement.ts). */
+const visible = (scope: Prisma.MailMessageWhereInput): Prisma.MailMessageWhereInput => ({
   ready: true,
   purgedAt: null,
   purgeLeaseUntil: null,
-  mailbox: mailboxWhere(actorId),
-  OR: [{ purgeAfter: null }, { purgeAfter: { gt: new Date() } }],
+  AND: [scope, { OR: [{ purgeAfter: null }, { purgeAfter: { gt: new Date() } }] }],
 });
 const params = z.object({ id: z.uuid() });
 const binary = {
@@ -243,6 +244,14 @@ export function registerMailRoutes(context: RouteContext) {
     });
     if (!session) return c.json({ error: "unauthorized" }, 401);
     const userId = actor.id;
+    // Which mailboxes this account reads and manages, and where each message lives now.
+    const [place, readable, manageable] = await Promise.all([
+      mailPlacement(db),
+      db.mailbox.findMany({ where: mailboxWhere(userId), orderBy: { label: "asc" } }),
+      db.mailbox.findMany({ where: manageableWhere(userId), select: { id: true } }),
+    ]);
+    const messageWhere = visible(place.within(readable));
+    const manages = new Set(manageable.map((box) => box.id));
     const fail = (error: string, status: 400 | 403 | 404 | 409) => c.json({ error }, status);
     const rowDto = (
       row: Prisma.MailMessageGetPayload<{ include: { states: true } }>,
@@ -251,7 +260,7 @@ export function registerMailRoutes(context: RouteContext) {
       const state = row.states.find((s) => s.userId === userId);
       return mailMessageSchema.parse({
         id: row.id,
-        mailboxId: row.mailboxId,
+        mailboxId: place.mailboxOf(row.recipient),
         recipient: row.recipient,
         from: { name: row.senderName, address: row.sender },
         subject: row.subject,
@@ -312,13 +321,8 @@ export function registerMailRoutes(context: RouteContext) {
         return c.json({ ok: true }, 201);
       }
       if (c.req.method !== "GET") return fail("not_found", 404);
-      const [boxes, manageable] = await Promise.all([
-        db.mailbox.findMany({ where: mailboxWhere(userId), orderBy: { label: "asc" } }),
-        db.mailbox.findMany({ where: manageableWhere(userId), select: { id: true } }),
-      ]);
-      const manages = new Set(manageable.map((box) => box.id));
       const output = await Promise.all(
-        boxes.map(async (box) => ({
+        readable.map(async (box) => ({
           id: box.id,
           label: box.label,
           address: box.address ?? "",
@@ -326,8 +330,7 @@ export function registerMailRoutes(context: RouteContext) {
           canManage: manages.has(box.id),
           unread: await db.mailMessage.count({
             where: {
-              ...messageWhere(userId),
-              mailboxId: box.id,
+              ...visible(place.of(box)),
               trashedAt: null,
               NOT: { states: { some: { userId, OR: [{ read: true }, { archived: true }] } } },
             },
@@ -344,10 +347,13 @@ export function registerMailRoutes(context: RouteContext) {
         states: { some: { userId, [field]: value } },
       });
       const and: Prisma.MailMessageWhereInput[] = [
-        messageWhere(userId),
-        q.mailboxId === "all"
-          ? { mailbox: { kind: { not: "quarantine" } } }
-          : { mailboxId: q.mailboxId },
+        messageWhere,
+        // "All" is every readable mailbox except quarantine; one mailbox must be readable.
+        place.within(
+          q.mailboxId === "all"
+            ? readable.filter((box) => box.id !== place.quarantineId)
+            : readable.filter((box) => box.id === q.mailboxId),
+        ),
         { trashedAt: q.folder === "trash" ? { not: null } : null },
       ];
       if (q.folder === "starred") and.push(stateMatch("starred", true));
@@ -364,7 +370,7 @@ export function registerMailRoutes(context: RouteContext) {
       }
       if (q.before) {
         const cursor = await db.mailMessage.findFirst({
-          where: { ...messageWhere(userId), id: q.before },
+          where: { ...messageWhere, id: q.before },
         });
         if (!cursor) return fail("not_found", 404);
         and.push({
@@ -394,7 +400,7 @@ export function registerMailRoutes(context: RouteContext) {
     const id = match[1]!;
     const action = match[2];
     const row = await db.mailMessage.findFirst({
-      where: { ...messageWhere(userId), id },
+      where: { ...messageWhere, id },
       include: { states: { where: { userId } } },
     });
     if (!row) return fail("not_found", 404);
@@ -428,7 +434,7 @@ export function registerMailRoutes(context: RouteContext) {
         skipDuplicates: true,
       });
       const changed = await db.mailUserState.updateMany({
-        where: { messageId: id, userId, version, message: messageWhere(userId) },
+        where: { messageId: id, userId, version, message: messageWhere },
         data: {
           ...(values.read !== undefined ? { read: values.read } : {}),
           ...(values.starred !== undefined ? { starred: values.starred } : {}),
@@ -438,8 +444,8 @@ export function registerMailRoutes(context: RouteContext) {
       });
       if (!changed.count) return fail("mail_version_conflict", 409);
     } else {
-      if (!(await db.mailbox.count({ where: { id: row.mailboxId, ...manageableWhere(userId) } })))
-        return fail("forbidden", 403);
+      const home = place.mailboxOf(row.recipient);
+      if (!home || !manages.has(home)) return fail("forbidden", 403);
       const parsed = mailVersionSchema.safeParse(JSON.parse(new TextDecoder().decode(body)));
       if (!parsed.success) return fail("invalid_version", 400);
       if (!action && c.req.method === "DELETE") {
@@ -459,11 +465,11 @@ export function registerMailRoutes(context: RouteContext) {
       const now = new Date();
       const changed = await db.$transaction(async (tx) => {
         const changed = await tx.mailMessage.updateMany({
+          // Still in the same, manageable mailbox: an address change meanwhile makes this a no-op.
           where: {
-            ...messageWhere(userId),
             id,
             version: parsed.data.version,
-            mailbox: manageableWhere(userId),
+            AND: [messageWhere, place.of(readable.find((box) => box.id === home)!)],
           },
           data: {
             trashedAt: trash ? now : null,
@@ -486,7 +492,7 @@ export function registerMailRoutes(context: RouteContext) {
       if (!changed) return fail("mail_version_conflict", 409);
     }
     const updated = await db.mailMessage.findFirstOrThrow({
-      where: { ...messageWhere(userId), id },
+      where: { ...messageWhere, id },
       include: { states: { where: { userId } } },
     });
     return c.json(rowDto(updated, true));

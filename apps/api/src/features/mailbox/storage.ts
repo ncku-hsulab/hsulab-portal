@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
+import { canonicalAddress } from "./placement.ts";
 
 export const maxMailBytes = 25 * 1024 * 1024;
 export const storedAttachmentSchema = z.object({
@@ -124,10 +125,8 @@ export async function ingestMail(
   const existing = await db.mailMessage.findUnique({ where: { id: input.id } });
   if (existing?.ready) return;
   if (existing) throw new Error("delivery_pending");
-  const mailbox =
-    (await db.mailbox.findFirst({
-      where: { address: input.recipient.toLowerCase(), enabled: true },
-    })) ?? (await db.mailbox.findFirstOrThrow({ where: { kind: "quarantine", enabled: true } }));
+  // No mailbox is chosen here: placement is derived from the recipient on every read.
+  const recipient = canonicalAddress(input.recipient);
   const rawKey = `deliveries/${input.id}/original.eml`;
   await db.$transaction(async (tx) => {
     // Serialize reservations; retain failed-write manifests rather than risk losing an object.
@@ -139,8 +138,7 @@ export async function ingestMail(
     await tx.mailMessage.create({
       data: {
         id: input.id,
-        mailboxId: mailbox.id,
-        recipient: input.recipient,
+        recipient,
         sender: input.sender,
         senderName: input.sender,
         subject: "（無主旨）",

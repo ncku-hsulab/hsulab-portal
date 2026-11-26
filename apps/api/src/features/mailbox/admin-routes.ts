@@ -6,6 +6,7 @@ import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { mailPlacement } from "./placement.ts";
 import {
   adminMailboxSchema,
   createAdminMailboxSchema,
@@ -66,7 +67,7 @@ function grantProblem(
 
 /**
  * Mailbox administration: create personal and shared addresses, grant shared mailboxes to
- * people or roles, and disable a mailbox (its new mail then lands in quarantine). Message
+ * people or roles, and disable a mailbox (it keeps its address and mail, hidden from members). Message
  * content stays behind the mail Worker; this only edits Portal's own mailbox records.
  */
 export function registerMailboxAdminRoutes({ app, db, config, authenticate }: RouteContext) {
@@ -116,13 +117,22 @@ export function registerMailboxAdminRoutes({ app, db, config, authenticate }: Ro
     } as const;
   }
 
+  /** Messages per mailbox, placed by recipient exactly as members see them. */
   async function messageCounts() {
-    const counts = await db.mailMessage.groupBy({
-      by: ["mailboxId"],
-      where: { purgedAt: null },
-      _count: { _all: true },
-    });
-    return new Map(counts.map((row) => [row.mailboxId, row._count._all]));
+    const [place, counts] = await Promise.all([
+      mailPlacement(db),
+      db.mailMessage.groupBy({
+        by: ["recipient"],
+        where: { purgedAt: null },
+        _count: { _all: true },
+      }),
+    ]);
+    const totals = new Map<string, number>();
+    for (const row of counts) {
+      const box = place.mailboxOf(row.recipient);
+      if (box) totals.set(box, (totals.get(box) ?? 0) + row._count._all);
+    }
+    return totals;
   }
 
   app.openapi(

@@ -56,8 +56,8 @@ const storage = createMailStorage(config)!;
 const users = [randomUUID(), randomUUID(), randomUUID()];
 const sessions = users.map(() => randomUUID());
 const cookie = sessionToken();
-const boxes = [randomUUID(), randomUUID()];
-const messages = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const boxes = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const messages = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });
 const raw = Buffer.from(
   'From: Sender <sender@example.org>\r\nTo: arbitrary@example.org\r\nSubject: Lab <script>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b"\r\n\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello &amp; &#20013;</p><script>alert(1)</script><img src="https://tracking.example/pixel">\r\n--b\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename="report.txt"\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\n--b--\r\n',
@@ -215,6 +215,52 @@ try {
     where: { mailboxId_userId: { mailboxId: boxes[1]!, userId: users[1]! } },
   });
   assert.equal((await request(1, `/mail/messages/${messages[1]}`)).status, 404);
+
+  // Placement follows the recipient on every read: mail for an unclaimed address sits in
+  // quarantine, appears in a mailbox the moment one owns that address (no move step), and
+  // stays with that mailbox (hidden, not back in quarantine) when it is disabled.
+  const quarantine =
+    (await db.mailbox.findFirst({
+      where: { kind: "quarantine", address: null },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    })) ??
+    (await db.mailbox.create({
+      data: { id: boxes[2]!, label: "Synthetic quarantine", kind: "quarantine" },
+    }));
+  await db.mailboxAccess.create({
+    data: { mailboxId: quarantine.id, userId: users[2]!, canManage: true },
+  });
+  const late = `${prefix}-late@hsulab.net`;
+  await ingestMail(
+    db,
+    storage,
+    { id: messages[4]!, recipient: ` ${late.toUpperCase()} `, sender: "sender@example.org" },
+    raw,
+  );
+  const listed = async (mailboxId: string) =>
+    ((await (await request(2, `/mail/messages?mailboxId=${mailboxId}`)).json()).items ?? []).map(
+      (item: { id: string; mailboxId: string }) => `${item.id}@${item.mailboxId}`,
+    );
+  assert.ok((await listed(quarantine.id)).includes(`${messages[4]}@${quarantine.id}`));
+  await db.mailbox.create({
+    data: {
+      id: boxes[3]!,
+      label: "Synthetic late",
+      kind: "personal",
+      ownerId: users[2]!,
+      address: late,
+      access: { create: { userId: users[2]!, canManage: true } },
+    },
+  });
+  assert.ok(!(await listed(quarantine.id)).some((item: string) => item.startsWith(messages[4]!)));
+  assert.deepEqual(await listed(boxes[3]!), [`${messages[4]}@${boxes[3]}`]);
+  await db.mailbox.update({ where: { id: boxes[3]! }, data: { enabled: false } });
+  assert.ok(!(await listed(quarantine.id)).some((item: string) => item.startsWith(messages[4]!)));
+  assert.equal((await request(2, `/mail/messages/${messages[4]}`)).status, 404);
+  await db.mailboxAccess.delete({
+    where: { mailboxId_userId: { mailboxId: quarantine.id, userId: users[2]! } },
+  });
+
   await db.session.update({ where: { id: sessions[0]! }, data: { revokedAt: new Date() } });
   assert.equal((await request(0, `/mail/mailboxes`)).status, 401);
   assert.equal((await api.request("/api/v1/mail/messages")).status, 401);
@@ -275,7 +321,7 @@ try {
   );
   assert.equal(await db.mailMessage.count({ where: { id: messages[3]! } }), 0);
   console.log(
-    "Mailbox DB/API/private S3: ACL, MIME, CAS, CSRF, trash and interrupted purge passed.",
+    "Mailbox DB/API/private S3: ACL, MIME, CAS, CSRF, trash, interrupted purge and recipient placement passed.",
   );
 } finally {
   await db.auditEvent.deleteMany({

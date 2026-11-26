@@ -486,7 +486,6 @@ model Mailbox {
   access     MailboxAccess[]
   /// Shared and quarantine mailboxes only: everyone holding the role may use it.
   roleAccess MailboxRoleAccess[]
-  messages   MailMessage[]
   /// Increments on every administrator change; edits must name the revision they started from.
   revision   Int                 @default(1)
   createdAt  DateTime            @default(now())
@@ -514,10 +513,10 @@ model MailboxAccess {
   @@index([userId])
 }
 
+/// A message's mailbox is not stored: it is the mailbox owning `recipient` (canonical
+/// lower-case), or quarantine when none does. See features/mailbox/placement.ts.
 model MailMessage {
   id                   String          @id @db.Uuid
-  mailboxId            String          @db.Uuid
-  mailbox              Mailbox         @relation(fields: [mailboxId], references: [id], onDelete: Restrict)
   recipient            String
   sender               String
   senderName           String
@@ -537,7 +536,8 @@ model MailMessage {
   version              Int             @default(1)
   states               MailUserState[]
 
-  @@index([mailboxId, receivedAt, id])
+  @@index([recipient, receivedAt, id])
+  @@index([receivedAt, id])
   @@index([purgeAfter, purgeLeaseUntil])
 }
 
