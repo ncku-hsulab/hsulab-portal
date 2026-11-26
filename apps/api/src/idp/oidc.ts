@@ -225,7 +225,10 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         }),
         db.application.findUnique({
           where: { oidcClientId: clientId },
-          include: { roles: { include: { role: true } } },
+          include: {
+            roles: { include: { role: true } },
+            owner: { select: { roles: { select: { role: { select: { key: true } } } } } },
+          },
         }),
       ]);
       if (
@@ -239,10 +242,16 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         return undefined;
       const roles = new Set(user.roles.map((row) => row.role.key));
       if (!app.roles.some((rule) => roles.has(rule.role.key))) return undefined;
+      // Apps owned by a non-administrator learn only the roles that admit someone to them,
+      // not the person's full role list (e.g. who is a Portal administrator).
+      const ownedByMember =
+        app.owner !== null && !app.owner.roles.some((row) => row.role.key === "admin");
+      const admitting = new Set(app.roles.map((rule) => rule.role.key));
       const appRoles = [...roles].filter(
         (role) =>
-          clientId !== config.WEBSITE_DIRECTORY_CLIENT_ID ||
-          ["website:member", "website:editor", "website:admin"].includes(role),
+          (clientId !== config.WEBSITE_DIRECTORY_CLIENT_ID ||
+            ["website:member", "website:editor", "website:admin"].includes(role)) &&
+          (!ownedByMember || admitting.has(role)),
       );
       if (appRoles.length === 0) return undefined;
       const nasAccount =

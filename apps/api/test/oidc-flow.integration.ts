@@ -412,6 +412,56 @@ try {
   const replay = await exchangeCode(raceCode);
   assert.equal(replay.status, 400);
   assert.equal((await replay.json()).error, "invalid_grant");
+
+  // Apps owned by a non-administrator see only the roles that admit someone to them.
+  // (Replaying a code revokes its grant, so this takes a fresh authorization.)
+  authorize.searchParams.set("state", "member-owned-claims");
+  const issued = (await (await exchangeCode(await authorizationCode(authorize.href))).json()) as {
+    access_token: string;
+  };
+  const memberRole = await db.role.upsert({
+    where: { key: "member" },
+    update: {},
+    create: { key: "member", label: "Member" },
+  });
+  const owner = await db.user.create({
+    data: {
+      username: "flow-owner",
+      email: "owner@hsulab.test",
+      displayName: "Owner",
+      status: "ACTIVE",
+      emailVerifiedAt: new Date(),
+      roles: { create: [{ roleId: memberRole.id }] },
+    },
+  });
+  await db.userRole.deleteMany({ where: { userId: user.id } });
+  await db.userRole.createMany({
+    data: [
+      { userId: user.id, roleId: role.id },
+      { userId: user.id, roleId: editor.id },
+    ],
+  });
+  const claimedRoles = async () =>
+    (
+      (await (await userInfo(issued.access_token)).json()) as { hsulab_roles: string[] }
+    ).hsulab_roles.sort();
+  assert.deepEqual(await claimedRoles(), ["website:admin", "website:editor"]);
+  const app = await db.application.findUniqueOrThrow({ where: { slug: "flow-app" } });
+  await db.applicationRole.deleteMany({ where: { applicationId: app.id, roleId: editor.id } });
+  await db.application.update({ where: { id: app.id }, data: { ownerId: owner.id } });
+  assert.deepEqual(
+    await claimedRoles(),
+    ["website:admin"],
+    "member-owned apps get admitting roles",
+  );
+  await db.userRole.create({ data: { userId: owner.id, roleId: platformAdmin.id } });
+  assert.deepEqual(
+    await claimedRoles(),
+    ["website:admin", "website:editor"],
+    "administrator-owned apps keep the full list",
+  );
+  await db.application.update({ where: { id: app.id }, data: { ownerId: null } });
+  await db.user.delete({ where: { id: owner.id } });
   process.stdout.write(
     "OIDC code + PKCE, ID token, UserInfo and refresh verified; central logout, account, role and app revocation deny UserInfo and refresh; concurrent code exchange and replay issue tokens only once.\n",
   );

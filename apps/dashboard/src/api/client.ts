@@ -181,6 +181,8 @@ export async function request(
       provider_not_configured: "伺服器尚未設定這個登入方式。",
       already_linked: "這個帳號已經連結過同一個服務。",
       rate_limited: "請求太頻繁，請稍後再試。",
+      refresh_cooldown: "剛更新過，一分鐘後可再更新。",
+      provider_rate_limited: "來源服務暫時限制請求，將在冷卻後自動重試。",
       invalid_code: "代碼不正確或已使用過，請再試一次。",
       mfa_expired: "這次登入已逾時，請重新登入。",
       too_many_attempts: "嘗試次數過多，請重新登入。",
