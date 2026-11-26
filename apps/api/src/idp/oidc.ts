@@ -145,9 +145,16 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         enabled: true,
         logoutSource: async (ctx, form) => {
           const nonce = randomBytes(16).toString("base64");
+          // Browsers apply form-action to the redirect after the POST too, so the registered
+          // return address (already validated by oidc-provider) must be allowed as well.
+          const returnTo = ctx.oidc.session?.state?.postLogoutRedirectUri;
+          const returnOrigin = typeof returnTo === "string" ? new URL(returnTo).origin : "";
           ctx.set(
             "Content-Security-Policy",
-            `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+            `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; form-action 'self' ${returnOrigin}; base-uri 'none'; frame-ancestors 'none'`.replace(
+              "'self' ;",
+              "'self';",
+            ),
           );
           ctx.body = logoutPage(form, nonce);
         },

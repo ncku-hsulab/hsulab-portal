@@ -364,6 +364,11 @@ try {
     logoutPage.headers.get("content-security-policy") ?? "",
   )?.[1];
   assert.ok(nonce && logoutHtml.includes(`nonce="${nonce}"`), "auto-submit runs under its nonce");
+  assert.match(
+    logoutPage.headers.get("content-security-policy") ?? "",
+    /form-action 'self' http:\/\/127\.0\.0\.1:5173;/,
+    "the redirect back to the app is allowed after the form POST",
+  );
   const action = /<form id="op.logoutForm" method="post" action="([^"]+)"/.exec(logoutHtml)?.[1];
   const xsrf = /name="xsrf" value="([^"]+)"/.exec(logoutHtml)?.[1];
   assert.ok(action && xsrf && logoutHtml.includes('name="logout" value="yes"'));
