@@ -91,6 +91,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_retention_test bun run db:deploy
           node apps/api/test/retention.integration.ts
+      - name: Check the Passkey-encrypted NAS password vault
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_nas_vault_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_nas_vault_test bun run db:deploy
+          node apps/api/test/nas-vault.integration.ts
       - name: Check managed application SSO credentials and protocol interoperability
         run: |
           node --input-type=module <<'NODE'
