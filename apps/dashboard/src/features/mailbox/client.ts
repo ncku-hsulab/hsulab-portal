@@ -29,6 +29,7 @@ export function parseMessage(value: unknown): MailMessage {
     subject: text(m.subject),
     receivedAt: text(m.receivedAt),
     body: text(m.body),
+    html: m.html === null || m.html === undefined ? null : text(m.html),
     remoteContentBlocked: flag(m.remoteContentBlocked),
     read: flag(m.read),
     starred: flag(m.starred),

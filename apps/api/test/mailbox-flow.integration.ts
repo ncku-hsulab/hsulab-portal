@@ -146,6 +146,10 @@ try {
   assert.equal(inbox.items.length, 2);
   const detail = await (await request(0, `/mail/messages/${messages[0]}`)).json();
   assert.equal(detail.body, "Hello & 中");
+  assert.ok(detail.html.includes("<p>Hello &amp; 中</p>"), "sanitized HTML is returned");
+  assert.ok(!/script|tracking\.example/.test(detail.html), "no script or remote pixel");
+  assert.equal(detail.remoteContentBlocked, true);
+  assert.equal(inbox.items[0].html, null, "lists never carry HTML");
   assert.equal(detail.attachments.length, 1);
   const file = await request(
     0,

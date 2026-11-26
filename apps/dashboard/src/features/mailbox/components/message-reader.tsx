@@ -12,7 +12,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import type { ReactNode, Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Notice } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { formatBytes, trashExpiresAt, type MailMessage } from "@/features/mailbox/model";
+import { MailHtmlFrame } from "./mail-html-frame";
 
 export type ReaderAction =
   | "toggle-read"
@@ -150,6 +151,10 @@ export function MessageReader({
   busy?: boolean;
 }) {
   const reduced = useReducedMotion();
+  // Plain-text view is a per-message choice; opening another message shows its layout again.
+  const [plainFor, setPlainFor] = useState<string | null>(null);
+  const plain = plainFor === message.id;
+  const setPlain = (on: boolean) => setPlainFor(on ? message.id : null);
   return (
     <motion.article
       key={message.id}
@@ -277,7 +282,7 @@ export function MessageReader({
           <Notice className="mt-5 text-[13px]">
             <span className="flex items-center gap-2">
               <ImageOff className="size-4 shrink-0" aria-hidden />
-              已阻擋遠端圖片與追蹤內容，只顯示清理後的文字。
+              已阻擋遠端圖片與追蹤內容。
             </span>
           </Notice>
         )}
@@ -292,10 +297,25 @@ export function MessageReader({
           </Notice>
         ) : null}
 
-        {/* Plain text only: never render unsanitized message HTML here. */}
-        <div className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
-          {message.body}
-        </div>
+        {/* Server-sanitized HTML, only ever inside the sandboxed frame; otherwise plain text. */}
+        {message.html && !plain ? (
+          <div className="mt-6">
+            <MailHtmlFrame html={message.html} title={`信件內容：${message.subject}`} />
+          </div>
+        ) : (
+          <div className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
+            {message.body}
+          </div>
+        )}
+        {message.html && (
+          <button
+            type="button"
+            onClick={() => setPlain(!plain)}
+            className="mt-3 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            {plain ? "顯示原本排版" : "改看純文字"}
+          </button>
+        )}
 
         {message.parseStatus === "raw_only" && (
           <Notice tone="warning" className="mt-5">

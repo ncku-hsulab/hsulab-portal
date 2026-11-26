@@ -7764,6 +7764,7 @@ export interface components {
             /** Format: date-time */
             receivedAt: string;
             body: string;
+            html: string | null;
             attachments: components["schemas"]["MailAttachment"][];
             remoteContentBlocked: boolean;
             read: boolean;

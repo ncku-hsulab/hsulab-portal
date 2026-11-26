@@ -8,6 +8,7 @@ import { sessionCookieName } from "../../lib/security.ts";
 import {
   cleanMail,
   createMailStorage,
+  currentMailHtml,
   ingestMail,
   purgeMail,
   storedAttachments,
@@ -266,6 +267,8 @@ export function registerMailRoutes(context: RouteContext) {
         subject: row.subject,
         receivedAt: row.receivedAt.toISOString(),
         body: full ? row.body : row.body.slice(0, 160),
+        // Sanitized HTML is only sent with the full message, never in list pages.
+        html: full ? row.html : null,
         attachments: storedAttachments.parse(row.attachments).map(({ key: _key, ...file }) => file),
         remoteContentBlocked: row.remoteContentBlocked,
         read: state?.read ?? false,
@@ -405,7 +408,10 @@ export function registerMailRoutes(context: RouteContext) {
     });
     if (!row) return fail("not_found", 404);
     if (c.req.method === "GET") {
-      if (!action) return c.json(rowDto(row, true));
+      if (!action) {
+        const fresh = storage ? await currentMailHtml(db, storage, row) : null;
+        return c.json(rowDto(fresh ? { ...row, ...fresh } : row, true));
+      }
       if (action !== "raw" && !action.startsWith("attachments/")) return fail("not_found", 404);
       const attachment = storedAttachments
         .parse(row.attachments)

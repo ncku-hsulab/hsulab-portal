@@ -42,6 +42,8 @@ export const mailMessageSchema = z
     subject: z.string(),
     receivedAt: z.iso.datetime(),
     body: z.string(),
+    /** Sanitized HTML (full message only); render only inside the sandboxed frame. */
+    html: z.string().nullable(),
     attachments: z.array(mailAttachmentSchema),
     remoteContentBlocked: z.boolean(),
     read: z.boolean(),

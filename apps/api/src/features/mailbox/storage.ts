@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { canonicalAddress } from "./placement.ts";
+import { MAIL_HTML_SANITIZER, sanitizeMailHtml } from "./mail-html.ts";
 
 export const maxMailBytes = 25 * 1024 * 1024;
 export const storedAttachmentSchema = z.object({
@@ -22,10 +23,15 @@ export const storedAttachmentSchema = z.object({
 });
 export const storedAttachments = z.array(storedAttachmentSchema).max(100);
 
-/** Only a text projection is returned; no message HTML is ever rendered or fetched. */
+/** Plain-text projection for previews, search and text-only reading. */
 export function htmlText(html: string) {
   // ponytail: text projection only; the MIME download retains original formatting.
-  const input = html.slice(0, 500_000);
+  // Comments (incl. Outlook conditionals), the doctype and the head never reach the text.
+  const input = html
+    .slice(0, 500_000)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!doctype[^>]*>/gi, "")
+    .replace(/<head\b[\s\S]*?<\/head>/gi, "");
   const pieces: string[] = [];
   let index = 0;
   let blocked: string | null = null;
@@ -113,6 +119,53 @@ export function createMailStorage(config: Config) {
 }
 export type MailStorage = NonNullable<ReturnType<typeof createMailStorage>>;
 
+const parseOptions = {
+  maxNestingDepth: 20,
+  maxHeadersSize: 65_536,
+  maxRfc822NestingDepth: 0,
+  forceRfc822Attachments: true,
+} as const;
+
+/** Text and sanitized HTML for reading, derived from the parsed original. */
+function readable(parsed: { text?: string | undefined; html?: string | undefined }) {
+  const clean = parsed.html ? sanitizeMailHtml(parsed.html) : null;
+  return {
+    body: (parsed.text?.trim() ? parsed.text : parsed.html ? htmlText(parsed.html) : "").slice(
+      0,
+      250_000,
+    ),
+    html: clean?.html ?? null,
+    htmlSanitizer: MAIL_HTML_SANITIZER,
+    remoteContentBlocked: clean?.remoteBlocked ?? false,
+  };
+}
+
+/**
+ * Messages stored before the current sanitizer are rebuilt from their original on first
+ * open, so a rule change reaches old mail without a bulk job. Returns the fields to show.
+ */
+export async function currentMailHtml(
+  db: Db,
+  storage: MailStorage,
+  row: { id: string; parseStatus: string; htmlSanitizer: number; objectKeys: string[] },
+) {
+  if (row.parseStatus !== "parsed" || row.htmlSanitizer >= MAIL_HTML_SANITIZER) return null;
+  const key = row.objectKeys[0];
+  if (!key) return null;
+  try {
+    const file = await storage.read(key);
+    const raw = new Uint8Array(await new Response(file.stream).arrayBuffer());
+    const fields = readable(await PostalMime.parse(raw, parseOptions));
+    await db.mailMessage.updateMany({
+      where: { id: row.id, htmlSanitizer: { lt: MAIL_HTML_SANITIZER } },
+      data: fields,
+    });
+    return fields;
+  } catch {
+    return null;
+  }
+}
+
 /** Raw bytes and a durable object manifest precede publication in the mailbox. */
 export async function ingestMail(
   db: Db,
@@ -149,12 +202,7 @@ export async function ingestMail(
   });
   await storage.put(rawKey, raw);
   try {
-    const parsed = await PostalMime.parse(raw, {
-      maxNestingDepth: 20,
-      maxHeadersSize: 65_536,
-      maxRfc822NestingDepth: 0,
-      forceRfc822Attachments: true,
-    });
+    const parsed = await PostalMime.parse(raw, parseOptions);
     if (parsed.attachments.length > 100) throw new Error("too_many_attachments");
     const attachments: z.infer<typeof storedAttachmentSchema>[] = [];
     let bytes = 0;
@@ -186,8 +234,7 @@ export async function ingestMail(
       data: {
         subject: (parsed.subject ?? "（無主旨）").slice(0, 1000),
         senderName: parsed.from?.name?.slice(0, 254) || input.sender,
-        body: (parsed.text || (parsed.html ? htmlText(parsed.html) : "")).slice(0, 250_000),
-        remoteContentBlocked: Boolean(parsed.html),
+        ...readable(parsed),
         attachments,
         parseStatus: "parsed",
         ready: true,
@@ -238,6 +285,7 @@ export async function purgeMail(
           objectKeys: [],
           attachments: [],
           body: "",
+          html: null,
           subject: "",
           sender: "",
           senderName: "",

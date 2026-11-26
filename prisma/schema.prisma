@@ -522,6 +522,10 @@ model MailMessage {
   senderName           String
   subject              String
   body                 String          @default("")
+  /// Sanitized message HTML (features/mailbox/mail-html.ts); null for text-only mail.
+  html                 String?
+  /// Sanitizer version that produced `html`; older versions are rebuilt on next open.
+  htmlSanitizer        Int             @default(0)
   remoteContentBlocked Boolean         @default(false)
   parseStatus          String          @default("raw_only")
   objectKeys           String[]

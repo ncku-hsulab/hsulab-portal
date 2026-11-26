@@ -3602,6 +3602,12 @@
           "body": {
             "type": "string"
           },
+          "html": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -3649,6 +3655,7 @@
           "subject",
           "receivedAt",
           "body",
+          "html",
           "attachments",
           "remoteContentBlocked",
           "read",
