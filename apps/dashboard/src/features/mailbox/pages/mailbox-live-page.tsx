@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
+import { useCursorList } from "@/hooks/use-cursor-list";
 import { useResource } from "@/hooks/use-resource";
 import { queryClient } from "@/lib/query-client";
-import { getMailboxes, getMessages, getMessage, changeMail } from "../client";
+import { getMailboxes, getMessage, changeMail } from "../client";
+import { messageList } from "../messages-query";
 import type { Mailbox, MailMessage, MailboxFilter } from "../model";
 import { MailboxPage } from "./mailbox-page";
 
@@ -15,31 +17,24 @@ export function MailboxLivePage() {
     query: "",
     unreadOnly: false,
   });
-  const [cursor, setCursor] = useState<string>();
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      return getMessages(filter, cursor, signal);
-    },
-    [filter, cursor],
-  );
-  const [resource, reload] = useResource(load, ["mailbox", "messages", filter, cursor ?? null]);
+  // Older messages are appended as the list is read; a new filter starts from the newest.
+  const list = useCursorList(messageList(filter));
   const [boxes, reloadBoxes] = useResource(getMailboxes, ["mailbox", "mailboxes"]);
-  const page = resource.status === "ready" ? resource.value : null;
+  const first = list.pages?.[0];
   const mailboxes = boxes.status === "ready" ? boxes.value : noMailboxes;
   function refresh() {
     reloadBoxes();
-    if (cursor) setCursor(undefined);
-    else reload();
+    list.reload();
   }
   return (
     <MailboxPage
       mailboxes={mailboxes}
-      initialMessages={page?.items ?? noMessages}
-      checkedAt={page?.checkedAt ?? new Date().toISOString()}
+      initialMessages={list.status === "ready" ? list.items : noMessages}
+      checkedAt={first?.checkedAt ?? new Date().toISOString()}
       scenario={
-        resource.status === "error" || boxes.status === "error"
+        list.status === "error" || boxes.status === "error"
           ? "error"
-          : !page || boxes.status !== "ready"
+          : list.status !== "ready" || boxes.status !== "ready"
             ? "loading"
             : "ready"
       }
@@ -51,17 +46,20 @@ export function MailboxLivePage() {
             queryFn: ({ signal }) => getMessage(id, signal),
           }),
         act: changeMail,
-        filter: (next) => {
-          setCursor(undefined);
+        filter: (next) =>
           setFilter((current) =>
             JSON.stringify(current) === JSON.stringify(next) ? current : next,
-          );
-        },
+          ),
         unread: (id) =>
           mailboxes
             .filter((box) => (id === "all" ? box.kind !== "quarantine" : box.id === id))
             .reduce((sum, box) => sum + box.unread, 0) ?? 0,
-        next: page?.nextCursor ? () => setCursor(page.nextCursor!) : undefined,
+        more: {
+          hasMore: list.hasMore,
+          status: list.more,
+          load: list.loadMore,
+          retry: list.retryMore,
+        },
         refresh,
       }}
     />

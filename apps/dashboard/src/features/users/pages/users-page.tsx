@@ -1,16 +1,15 @@
-import { ChevronRight, Loader2, Plus, Search, UserX, UsersRound } from "lucide-react";
-import { useCallback, useRef, useState, type FormEvent } from "react";
-import { getUsers } from "@/api/client";
-import type { AdminUser } from "@/api/contract";
-import { CardItem } from "@/components/filter-tabs";
+import { ChevronRight, Plus, Search, UserX, UsersRound } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { AutoLoadRow } from "@/components/auto-load-row";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { DataState, EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
+import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
-import { useResource } from "@/hooks/use-resource";
-import { errorMessage } from "@/lib/errors";
+import { VirtualList } from "@/components/virtual-list";
+import { useCursorList } from "@/hooks/use-cursor-list";
+import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { queryClient } from "@/lib/query-client";
 import {
   NewUserView,
@@ -19,6 +18,7 @@ import {
   UserView,
   useUser,
 } from "../components/user-views";
+import { userList } from "../lib/user-list";
 import { useUserPages, viewDepth, viewPath, type View } from "../lib/views";
 
 /** 帳號與角色: the account list, one page per account, one page per change, and new account. */
@@ -123,78 +123,19 @@ function AccountPages({
   );
 }
 
-/** Search and page through accounts; one line each, state first. */
+/** Search accounts; one line each, state first. More load as the end of the list nears. */
 function UserList({ go }: { go: (view: View) => void }) {
   const [appliedQuery, setAppliedQuery] = useState("");
-  const [resource, reloadFirst] = useResource(
-    useCallback(
-      async (signal: AbortSignal) => ({
-        query: appliedQuery,
-        page: await getUsers(appliedQuery, undefined, signal),
-      }),
-      [appliedQuery],
-    ),
-    ["admin", "users", appliedQuery],
-    true,
-  );
-  const [extra, setExtra] = useState<{
-    query: string;
-    items: AdminUser[];
-    nextCursor: string | null;
-  } | null>(null);
-  const [pageBusy, setPageBusy] = useState(false);
-  const [pageError, setPageError] = useState("");
-  const listRevision = useRef(0);
+  const list = useCursorList(userList(appliedQuery), { retainPrevious: true });
+  const memory = useScrollMemory(`users:${appliedQuery}`, list.status === "ready");
   const [query, setQuery] = useState("");
-
-  function reload() {
-    listRevision.current++;
-    setExtra(null);
-    setPageBusy(false);
-    setPageError("");
-    reloadFirst();
-  }
+  const users = list.items;
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    listRevision.current++;
-    setExtra(null);
-    setPageError("");
     const next = query.trim();
-    if (next === appliedQuery) reloadFirst();
+    if (next === appliedQuery) list.reload();
     else setAppliedQuery(next);
-  }
-
-  const firstPage = resource.status === "ready" ? resource.value.page : null;
-  const more = extra?.query === appliedQuery ? extra : null;
-  const users = firstPage ? [...firstPage.items, ...(more?.items ?? [])] : [];
-  const nextCursor =
-    resource.status === "ready" && resource.value.query === appliedQuery
-      ? more
-        ? more.nextCursor
-        : (firstPage?.nextCursor ?? null)
-      : null;
-
-  async function loadMore() {
-    if (!nextCursor || pageBusy) return;
-    const revision = listRevision.current;
-    const cursor = nextCursor;
-    setPageBusy(true);
-    setPageError("");
-    try {
-      const page = await getUsers(appliedQuery, cursor);
-      if (revision !== listRevision.current) return;
-      setExtra((current) => ({
-        query: appliedQuery,
-        items: [...(current?.query === appliedQuery ? current.items : []), ...page.items],
-        nextCursor: page.nextCursor,
-      }));
-    } catch (error) {
-      if (revision === listRevision.current)
-        setPageError(errorMessage(error, "無法載入更多帳號。"));
-    } finally {
-      if (revision === listRevision.current) setPageBusy(false);
-    }
   }
 
   return (
@@ -203,7 +144,7 @@ function UserList({ go }: { go: (view: View) => void }) {
         title="帳號與角色"
         actions={
           <>
-            <RefreshButton onClick={reload} />
+            <RefreshButton onClick={list.reload} />
             <Button className="rounded-full" onClick={() => go({ name: "new" })}>
               <Plus />
               新增帳號
@@ -230,12 +171,8 @@ function UserList({ go }: { go: (view: View) => void }) {
           className="h-12 rounded-full bg-card pl-11 text-[15px]"
         />
       </form>
-      {resource.status !== "ready" || !firstPage ? (
-        <DataState
-          status={resource.status === "ready" ? "loading" : resource.status}
-          message={resource.status === "error" ? resource.message : undefined}
-          onRetry={reload}
-        />
+      {list.status !== "ready" ? (
+        <DataState status={list.status} message={list.message} onRetry={list.reload} />
       ) : users.length === 0 ? (
         <EmptyState
           icon={<UsersRound />}
@@ -243,13 +180,18 @@ function UserList({ go }: { go: (view: View) => void }) {
           description={appliedQuery ? "換個關鍵字試試。" : "新增帳號後會出現在這裡。"}
         />
       ) : (
-        <ul
-          aria-busy={resource.refreshing}
-          aria-label={`帳號，已載入 ${users.length} 筆`}
-          className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card"
-        >
-          {users.map((user, index) => (
-            <CardItem key={user.id} index={index}>
+        <div aria-busy={list.refreshing}>
+          <VirtualList
+            items={users}
+            getKey={(user) => user.id}
+            estimateSize={65}
+            label={`帳號，已載入 ${users.length} 筆`}
+            complete={!list.hasMore}
+            handle={memory.handle}
+            initialSizes={memory.initialSizes}
+            className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card"
+            itemClassName="min-w-0"
+            renderItem={(user) => (
               <a
                 href={viewPath({ name: "user", id: user.id })}
                 onClick={(event) => {
@@ -275,27 +217,21 @@ function UserList({ go }: { go: (view: View) => void }) {
                   aria-hidden
                 />
               </a>
-            </CardItem>
-          ))}
-        </ul>
-      )}
-      {nextCursor && firstPage && (
-        <div className="mt-5 flex justify-center">
-          <Button
-            variant="outline"
-            className="rounded-full"
-            disabled={pageBusy}
-            onClick={() => void loadMore()}
-          >
-            {pageBusy && <Loader2 className="animate-spin" />}
-            {pageBusy ? "載入中…" : "載入更多"}
-          </Button>
+            )}
+          />
+          <AutoLoadRow
+            className="mt-3"
+            hasMore={list.hasMore}
+            status={list.more}
+            count={users.length}
+            onLoad={list.loadMore}
+            onRetry={list.retryMore}
+            errorText="無法載入更多帳號，請再試一次。"
+          />
+          <output aria-live="polite" className="sr-only">
+            {list.more === "loading" ? "正在載入更多帳號…" : `已載入 ${users.length} 筆`}
+          </output>
         </div>
-      )}
-      {pageError && (
-        <Notice tone="error" className="mt-3">
-          {pageError}
-        </Notice>
       )}
     </>
   );

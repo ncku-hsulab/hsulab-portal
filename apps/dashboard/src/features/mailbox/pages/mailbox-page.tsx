@@ -1,10 +1,12 @@
 import { contentScrollTop, scrollContentTo } from "@/lib/scroll-root";
 import { CircleAlert, Inbox, MailSearch, RefreshCw } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { AutoLoadRow } from "@/components/auto-load-row";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { MoreStatus } from "@/hooks/use-cursor-list";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
@@ -54,7 +56,8 @@ export function MailboxPage({
     act: (message: MailMessage, action: ReaderAction) => Promise<MailMessage | "pending" | null>;
     filter: (filter: MailboxFilter) => void;
     unread: (id: string) => number;
-    next?: () => void;
+    /** Older pages, loaded as the reader nears the end of the list. */
+    more?: { hasMore: boolean; status: MoreStatus; load: () => void; retry: () => void };
     refresh: () => void;
   };
 }) {
@@ -64,8 +67,19 @@ export function MailboxPage({
   const roomy = useMediaQuery("(min-width: 1280px)");
   const [snapshot, setSnapshot] = useState({ source: initialMessages, items: initialMessages });
   // Adopt a new response before committing the frame; preserve optimistic edits until it arrives.
+  // An older page appended to the same list keeps the edits made to the rows already shown.
   if (snapshot.source !== initialMessages) {
-    setSnapshot({ source: initialMessages, items: initialMessages });
+    const appended =
+      snapshot.source.length > 0 &&
+      initialMessages.length > snapshot.source.length &&
+      initialMessages[0]?.id === snapshot.source[0]?.id;
+    const edited = new Map(snapshot.items.map((message) => [message.id, message]));
+    setSnapshot({
+      source: initialMessages,
+      items: appended
+        ? initialMessages.map((message) => edited.get(message.id) ?? message)
+        : initialMessages,
+    });
   }
   const messages = snapshot.items;
   const [detail, setDetail] = useState<MailMessage | null>(null);
@@ -77,6 +91,9 @@ export function MailboxPage({
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const listRef = useRef<HTMLElement>(null);
+  // State, not a ref: the list's virtualizer must re-read it once the pane exists.
+  const [listPane, setListPane] = useState<HTMLDivElement | null>(null);
+  const paneScroller = useCallback(() => listPane, [listPane]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnFocusTo = useRef<string | null>(null);
   const listScroll = useRef(0);
@@ -343,7 +360,21 @@ export function MailboxPage({
           showRecipient={mailboxId === ALL_MAILBOXES}
           label={`${mailboxName(mailboxId)}・${folderLabel[folder]}，${visible.length} 封`}
           onOpen={open}
+          complete={!remote?.more?.hasMore}
+          getScrollElement={desktop ? paneScroller : undefined}
         />
+        {remote?.more && (
+          <AutoLoadRow
+            className="border-t border-border"
+            hasMore={remote.more.hasMore}
+            status={remote.more.status}
+            count={visible.length}
+            onLoad={remote.more.load}
+            onRetry={remote.more.retry}
+            errorText="無法載入較早的信件。"
+            rootMargin="0px 0px 600px 0px"
+          />
+        )}
         <p className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
           最後更新 {formatShortDate(checkedAt)}
         </p>
@@ -365,11 +396,6 @@ export function MailboxPage({
             <RefreshCw />
             重新整理
           </Button>
-          {remote.next && (
-            <Button variant="outline" size="sm" onClick={remote.next}>
-              較早的信件
-            </Button>
-          )}
         </div>
       )}
     </motion.div>
@@ -480,7 +506,9 @@ export function MailboxPage({
           <div data-tour="mailbox-toolbar" className="shrink-0">
             {toolbar}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">{listBody}</div>
+          <div ref={setListPane} className="min-h-0 flex-1 overflow-y-auto">
+            {listBody}
+          </div>
         </section>
         <div className="min-h-0 overflow-y-auto bg-card">
           <AnimatePresence mode="wait" initial={false}>

@@ -1,6 +1,7 @@
 import { Paperclip, Star } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useId, type KeyboardEvent } from "react";
+import { VirtualList } from "@/components/virtual-list";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import type { MailMessage } from "@/features/mailbox/model";
@@ -24,6 +25,8 @@ export function MessageList({
   showRecipient,
   label,
   onOpen,
+  complete = true,
+  getScrollElement,
 }: {
   messages: MailMessage[];
   selectedId: string | null;
@@ -31,89 +34,98 @@ export function MessageList({
   showRecipient: boolean;
   label: string;
   onOpen: (id: string) => void;
+  /** False while older pages may still load. */
+  complete?: boolean;
+  /** The pane that scrolls the list on wide screens; phones scroll the shell. */
+  getScrollElement?: () => HTMLElement | null;
 }) {
   const highlight = useId();
   const reduced = useReducedMotion();
   return (
-    <ul aria-label={label} className="divide-y divide-border">
-      {messages.map((message) => {
+    <VirtualList
+      items={messages}
+      getKey={(message) => message.id}
+      estimateSize={77}
+      label={label}
+      complete={complete}
+      getScrollElement={getScrollElement}
+      className="divide-y divide-border"
+      renderItem={(message) => {
         const current = message.id === selectedId;
         return (
-          <li key={message.id}>
-            <button
-              type="button"
-              data-mail-row
-              data-mail-id={message.id}
-              aria-current={current ? "true" : undefined}
-              onClick={() => onOpen(message.id)}
-              onKeyDown={moveFocus}
-              className={cn(
-                "relative isolate flex w-full gap-3 px-4 py-3 text-left transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
-                !current && "hover:bg-muted/70",
-              )}
-            >
-              {current && (
-                <motion.span
-                  layoutId={highlight}
-                  aria-hidden
-                  className="absolute inset-0 -z-10 bg-accent"
-                  transition={
-                    reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 44 }
-                  }
-                />
-              )}
-              <span className="mt-1.5 w-2 shrink-0" aria-hidden>
-                {!message.read && <span className="block size-2 rounded-full bg-primary" />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-2">
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate text-sm",
-                      message.read ? "text-foreground/80" : "font-semibold",
-                    )}
-                  >
-                    {!message.read && <span className="sr-only">未讀，</span>}
-                    {message.from.name}
-                  </span>
-                  <time
-                    dateTime={message.receivedAt}
-                    className="shrink-0 text-xs text-muted-foreground tabular-nums"
-                  >
-                    {formatShortDate(message.receivedAt)}
-                  </time>
-                </span>
+          <button
+            type="button"
+            data-mail-row
+            data-mail-id={message.id}
+            aria-current={current ? "true" : undefined}
+            onClick={() => onOpen(message.id)}
+            onKeyDown={moveFocus}
+            className={cn(
+              "relative isolate flex w-full gap-3 px-4 py-3 text-left transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+              !current && "hover:bg-muted/70",
+            )}
+          >
+            {current && (
+              <motion.span
+                layoutId={highlight}
+                aria-hidden
+                className="absolute inset-0 -z-10 bg-accent"
+                transition={
+                  reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 44 }
+                }
+              />
+            )}
+            <span className="mt-1.5 w-2 shrink-0" aria-hidden>
+              {!message.read && <span className="block size-2 rounded-full bg-primary" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2">
                 <span
                   className={cn(
-                    "mt-0.5 block truncate text-[13px]",
-                    message.read ? "text-muted-foreground" : "font-medium text-foreground",
+                    "min-w-0 flex-1 truncate text-sm",
+                    message.read ? "text-foreground/80" : "font-semibold",
                   )}
                 >
-                  {message.subject}
+                  {!message.read && <span className="sr-only">未讀，</span>}
+                  {message.from.name}
                 </span>
-                <span className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                  <span className="min-w-0 flex-1 truncate">
-                    {showRecipient ? `→ ${message.recipient}` : message.body.split("\n")[0]}
-                  </span>
-                  {message.attachments.length > 0 && (
-                    <span className="flex shrink-0 items-center gap-0.5">
-                      <Paperclip className="size-3.5" aria-hidden />
-                      <span className="sr-only">附件</span>
-                      {message.attachments.length}
-                    </span>
-                  )}
-                  {message.starred && (
-                    <Star
-                      className="size-3.5 shrink-0 fill-warning text-warning"
-                      aria-label="已加星號"
-                    />
-                  )}
-                </span>
+                <time
+                  dateTime={message.receivedAt}
+                  className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                >
+                  {formatShortDate(message.receivedAt)}
+                </time>
               </span>
-            </button>
-          </li>
+              <span
+                className={cn(
+                  "mt-0.5 block truncate text-[13px]",
+                  message.read ? "text-muted-foreground" : "font-medium text-foreground",
+                )}
+              >
+                {message.subject}
+              </span>
+              <span className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <span className="min-w-0 flex-1 truncate">
+                  {showRecipient ? `→ ${message.recipient}` : message.body.split("\n")[0]}
+                </span>
+                {message.attachments.length > 0 && (
+                  <span className="flex shrink-0 items-center gap-0.5">
+                    <Paperclip className="size-3.5" aria-hidden />
+                    <span className="sr-only">附件</span>
+                    {message.attachments.length}
+                  </span>
+                )}
+                {message.starred && (
+                  <Star
+                    className="size-3.5 shrink-0 fill-warning text-warning"
+                    aria-label="已加星號"
+                  />
+                )}
+              </span>
+            </span>
+          </button>
         );
-      })}
-    </ul>
+      }}
+    />
   );
 }

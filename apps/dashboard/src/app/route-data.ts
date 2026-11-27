@@ -3,8 +3,6 @@ import {
   getApps,
   getAdminApps,
   getAppCategories,
-  getUsers,
-  getAudit,
   getSyncOverview,
   getPasskeys,
   getMfaStatus,
@@ -13,7 +11,11 @@ import {
   getOAuthProviders,
 } from "@/api/client";
 import { queryClient } from "@/lib/query-client";
-import { getMailboxes, getMessages } from "@/features/mailbox/client";
+import { getMailboxes } from "@/features/mailbox/client";
+import { messageList } from "@/features/mailbox/messages-query";
+import { auditList } from "@/features/operations/audit-list";
+import { userList } from "@/features/users/lib/user-list";
+import { cursorListOptions, type CursorList } from "@/hooks/use-cursor-list";
 import { loadInfrastructure, loadServiceStatus } from "@/features/operations/client";
 import { loadAppRoutes } from "@/features/app-routes/client";
 import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
@@ -29,6 +31,22 @@ function prepare<T>(key: QueryKey, load: (signal: AbortSignal) => Promise<T>) {
   return queryClient.prefetchQuery({
     queryKey: key,
     queryFn: ({ signal }) => load(AbortSignal.any([signal, AbortSignal.timeout(15_000)])),
+    retry: false,
+  });
+}
+
+/** The first page of a cursor list, in the same cache entry the page grows. */
+function prepareList<TPage, TItem>(list: CursorList<TPage, TItem>) {
+  const state = queryClient.getQueryState(list.queryKey);
+  if (state?.status === "error" && state.fetchStatus === "idle") return Promise.resolve();
+  const options = cursorListOptions(list);
+  return queryClient.prefetchInfiniteQuery({
+    ...options,
+    queryFn: (context) =>
+      list.fetchPage(
+        context.pageParam,
+        AbortSignal.any([context.signal, AbortSignal.timeout(15_000)]),
+      ),
     retry: false,
   });
 }
@@ -50,11 +68,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
     case "/mailbox": {
       const filter = { mailboxId: "all", folder: "inbox", query: "", unreadOnly: false } as const;
       reads.push(prepare(["mailbox", "mailboxes"], getMailboxes));
-      reads.push(
-        prepare(["mailbox", "messages", filter, null], (signal) =>
-          getMessages(filter, undefined, signal),
-        ),
-      );
+      reads.push(prepareList(messageList(filter)));
       break;
     }
     case "/security":
@@ -81,12 +95,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       reads.push(prepare(["account", "sessions"], getSessions));
       break;
     case "/admin/users":
-      reads.push(
-        prepare(["admin", "users", ""], async (signal) => ({
-          query: "",
-          page: await getUsers("", undefined, signal),
-        })),
-      );
+      reads.push(prepareList(userList("")));
       break;
     // Both lists show the same entries: apps, the routes behind some of them, the categories.
     case "/admin/apps":
@@ -110,7 +119,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       reads.push(prepare(["admin", "status"], loadServiceStatus));
       break;
     case "/admin/audit":
-      reads.push(prepare(["admin", "audit", null], (signal) => getAudit(undefined, signal)));
+      reads.push(prepareList(auditList));
       break;
   }
   await Promise.all(reads);

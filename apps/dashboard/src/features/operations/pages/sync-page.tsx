@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { getSyncOverview, refreshInventory } from "@/api/client";
 import type { SyncJob } from "@/api/contract";
 import { CardItem, FilterTabs } from "@/components/filter-tabs";
+import { VirtualList } from "@/components/virtual-list";
 import {
   Card,
   DataState,
@@ -61,7 +62,6 @@ const states: Record<string, string> = {
 export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
   const [resource, reload] = useResource(getSyncOverview, ["admin", "sync"]);
   const [tab, setTab] = useState<"github" | "cloudflare" | "history">("github");
-  const [limit, setLimit] = useState(50);
   const [busy, setBusy] = useState<SyncJob["provider"] | null>(null);
   const active =
     resource.status === "ready" &&
@@ -165,10 +165,7 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
               { value: "cloudflare", label: "Cloudflare 資源" },
               { value: "history", label: "工作紀錄" },
             ]}
-            onChange={(value) => {
-              setTab(value);
-              setLimit(50);
-            }}
+            onChange={setTab}
           />
           {tab === "github" && (
             <Notice tone="info">
@@ -226,48 +223,44 @@ export function SyncPage({ goTo }: { goTo: (path: RoutePath) => void }) {
                       title={tab === "github" ? "組織目前沒有成員" : "帳號目前沒有這些資源"}
                     />
                   ) : (
-                    <>
-                      <ul className="grid gap-2">
-                        {rows?.slice(0, limit).map((row) => (
-                          <CardItem key={"kind" in row ? `${row.kind}:${row.id}` : row.id}>
-                            <article className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                              {"login" in row ? (
-                                <div className="min-w-0">
-                                  <a
-                                    href={row.profileUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="font-semibold underline-offset-4 hover:underline"
-                                  >
-                                    {row.login}
-                                  </a>
-                                  <p className="mt-1 break-words text-sm text-muted-foreground">
-                                    {row.teams.length ? row.teams.join(" · ") : "未加入 Team"}
-                                  </p>
-                                </div>
-                              ) : (
-                                <>
-                                  <div className="min-w-0">
-                                    <p className="text-xs text-muted-foreground">
-                                      {kinds[row.kind]}
-                                    </p>
-                                    <h2 className="mt-1 break-all font-semibold">{row.name}</h2>
-                                  </div>
-                                  <span className="text-sm text-muted-foreground">
-                                    {states[row.status] ?? row.status}
-                                  </span>
-                                </>
-                              )}
-                            </article>
-                          </CardItem>
-                        ))}
-                      </ul>
-                      {rows && rows.length > limit && (
-                        <Button variant="outline" onClick={() => setLimit((value) => value + 50)}>
-                          載入更多
-                        </Button>
+                    <VirtualList
+                      items={[...(rows ?? [])]}
+                      getKey={(row) => ("kind" in row ? `${row.kind}:${row.id}` : row.id)}
+                      estimateSize={74}
+                      gap={8}
+                      label={tab === "github" ? "GitHub 名單" : "Cloudflare 資源"}
+                      className="grid gap-2"
+                      itemClassName="min-w-0"
+                      renderItem={(row) => (
+                        <article className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                          {"login" in row ? (
+                            <div className="min-w-0">
+                              <a
+                                href={row.profileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold underline-offset-4 hover:underline"
+                              >
+                                {row.login}
+                              </a>
+                              <p className="mt-1 break-words text-sm text-muted-foreground">
+                                {row.teams.length ? row.teams.join(" · ") : "未加入 Team"}
+                              </p>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="min-w-0">
+                                <p className="text-xs text-muted-foreground">{kinds[row.kind]}</p>
+                                <h2 className="mt-1 break-all font-semibold">{row.name}</h2>
+                              </div>
+                              <span className="text-sm text-muted-foreground">
+                                {states[row.status] ?? row.status}
+                              </span>
+                            </>
+                          )}
+                        </article>
                       )}
-                    </>
+                    />
                   )}
                 </>
               );
