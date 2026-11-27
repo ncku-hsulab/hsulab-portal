@@ -37,7 +37,7 @@ export function UserEmailSection({ user, back }: { user: AdminUser; back: () => 
     try {
       const started = await reauth(() => startUserEmailChange(user.id, next));
       toast.success(`已寄出確認連結到 ${started.email}`, {
-        description: "對方確認後才會生效，連結 24 小時內有效。",
+        description: "對方確認後才會生效並登出此帳號的所有裝置，連結 24 小時內有效。",
       });
       setValue("");
       reloadPending();
@@ -59,7 +59,7 @@ export function UserEmailSection({ user, back }: { user: AdminUser; back: () => 
         back={user.displayName}
         onBack={back}
         title="Email"
-        info="系統會寄確認連結到新地址，收件人按下確認後才會變更；之後的登入驗證碼、通知與 NAS 帳號都改用新地址，並通知原本的地址。"
+        info="系統會寄確認連結到新地址，收件人按下確認後才會變更；之後的登入驗證碼、通知與 NAS 帳號都改用新地址；此帳號在所有裝置上會登出，並通知原本的地址。"
       />
       <div className="mb-6 grid gap-1 px-1 text-[15px]">
         <p className="text-[13px] text-muted-foreground">目前</p>

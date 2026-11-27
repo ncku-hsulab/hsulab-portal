@@ -100,7 +100,7 @@ export function EmailChangeConfirmPage() {
             <h1 className="mt-3 text-[22px] font-semibold tracking-tight">Email 已更新</h1>
             <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
               之後的登入驗證碼與通知會寄到 <span className="text-foreground">{state.email}</span>
-              。原本的地址已收到通知。
+              。所有裝置上的登入已結束，請用新地址重新登入；原本的地址已收到通知。
             </p>
             <Button asChild variant="ghost" className="mt-6 rounded-full">
               <a href="/">前往單一入口</a>

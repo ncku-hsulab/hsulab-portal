@@ -205,10 +205,24 @@ try {
     (await db.emailChallenge.findUniqueOrThrow({ where: { id: oldSignInCode.id } })).consumedAt,
   );
   assert.equal(await nasWork(), "refresh", "DSM is due the new email");
+  // Self-service: the confirming session stays; every other sign-in of the account ends.
+  assert.equal((await call("/me", undefined, owner.cookie)).status, 200, "this session stays");
+  assert.equal((await call("/me", undefined, secondCookie)).status, 401, "other devices end");
+  assert.equal(
+    await db.session.count({ where: { userId: owner.id, revokedAt: null } }),
+    1,
+    "only the confirming session is left",
+  );
+  assert.equal(
+    await db.session.count({ where: { userId: neighbour.id, revokedAt: null } }),
+    1,
+    "other accounts keep their sessions",
+  );
   const audit = await db.auditEvent.findFirstOrThrow({
     where: { action: "user.email.change", targetId: owner.id },
   });
   assert.equal(audit.actorId, owner.id);
+  assert.equal((audit.detail as { sessionsRevoked?: number }).sessionsRevoked, 1);
   assert.ok(!JSON.stringify(audit.detail).includes(newEmail), "audit keeps addresses masked");
   // The same code cannot be replayed.
   assert.equal((await call("/me/email/verify", { code: goodCode }, owner.cookie)).status, 400);
@@ -289,10 +303,27 @@ try {
     body: JSON.stringify({ token }),
   });
   assert.equal(crossSite.status, 403);
+  // A second device of the target, to see that an administrator's change ends every session.
+  await db.session.create({
+    data: {
+      userId: target.id,
+      tokenHash: sessionDigest(sessionToken()),
+      authMethod: "PASSKEY",
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
+  assert.equal((await call("/me", undefined, target.cookie)).status, 200);
   const confirmed = await call("/email-change/confirm", { token });
   assert.equal(confirmed.status, 200);
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: target.id } })).email, targetNew);
   assert.ok(lastTo(target.email), "the old address is told when it takes effect");
+  assert.equal((await call("/me", undefined, target.cookie)).status, 401, "signed out");
+  assert.equal(
+    await db.session.count({ where: { userId: target.id, revokedAt: null } }),
+    0,
+    "an administrator's change ends every session of the account",
+  );
+  assert.equal((await call("/me", undefined, admin.cookie)).status, 200, "not the admin's");
   assert.equal((await call("/email-change/confirm", { token })).status, 410, "one use only");
   const confirmAudit = await db.auditEvent.findFirstOrThrow({
     where: { action: "user.email.change", targetId: target.id },

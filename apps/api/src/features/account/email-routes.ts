@@ -163,7 +163,7 @@ export function registerEmailRoutes({ app, db, config, mailer, authenticate }: R
         c.req.valid("json").code,
       );
       if (!change) return c.json({ error: "invalid_code" }, 400);
-      const result = await applyEmailChange(db, mailer, change, auth.user.id);
+      const result = await applyEmailChange(db, mailer, change, auth.user.id, auth.sessionId);
       if (result === "in_use") return c.json({ error: "email_in_use" }, 409);
       if (result === "gone") return c.json({ error: "invalid_code" }, 400);
       return c.json({ email: change.newEmail }, 200);
@@ -269,7 +269,7 @@ export function registerEmailRoutes({ app, db, config, mailer, authenticate }: R
       if (linkLimited(c)) return c.json({ error: "rate_limited" }, 429);
       const change = await changeForLink(db, c.req.valid("json").token);
       if (!change) return c.json({ error: "gone" }, 410);
-      const result = await applyEmailChange(db, mailer, change, null);
+      const result = await applyEmailChange(db, mailer, change, null, null);
       if (result === "in_use") return c.json({ error: "email_in_use" }, 409);
       if (result === "gone") return c.json({ error: "gone" }, 410);
       return c.json({ email: change.newEmail }, 200);

@@ -93,7 +93,9 @@ export function EmailEditor({
     setError("");
     try {
       const changed = await verifyMyEmailChange(code);
-      toast.success(`Email 已改為 ${changed}`, { description: "已通知原本的地址。" });
+      toast.success(`Email 已改為 ${changed}`, {
+        description: "其他裝置已登出，並已通知原本的地址。",
+      });
       try {
         await onChanged();
       } catch {
@@ -119,7 +121,7 @@ export function EmailEditor({
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title="Email"
-      info="登入驗證碼與通知都會寄到這個地址。變更需要先確認是你本人，再輸入寄到新地址的驗證碼；完成後會通知原本的地址。"
+      info="登入驗證碼與通知都會寄到這個地址。變更需要先確認是你本人，再輸入寄到新地址的驗證碼；完成後其他裝置會登出，並通知原本的地址。"
       description={
         step.name === "address" ? (
           <>

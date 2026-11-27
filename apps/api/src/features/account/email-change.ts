@@ -258,7 +258,8 @@ export type ApplyResult = "changed" | "gone" | "in_use";
 
 /**
  * Swaps the address if the request is still open and the account still has the address the
- * request was made against. Voids every other open request and sign-in code, audits, then —
+ * request was made against. Ends the account's other sessions (all of them when an
+ * administrator asked), voids every other open request and sign-in code, audits, then —
  * after commit — requests a NAS pass and tells the previous address.
  */
 export async function applyEmailChange(
@@ -266,6 +267,8 @@ export async function applyEmailChange(
   mailer: Mailer,
   change: Pick<EmailChange, "id" | "userId" | "kind" | "newEmail" | "oldEmail" | "requestedById">,
   actorId: string | null,
+  /** Self-service keeps the session that confirmed; an administrator's change keeps none. */
+  keepSessionId: string | null,
 ): Promise<ApplyResult> {
   let told: { verified: boolean; username: string };
   try {
@@ -291,6 +294,16 @@ export async function applyEmailChange(
         where: { userId: change.userId, consumedAt: null },
         data: { consumedAt: now },
       });
+      // Every other sign-in ends (all of them for an administrator's change). Apps follow the
+      // central session: gateway access state, OIDC refresh and UserInfo stop with it.
+      const revoked = await tx.session.updateMany({
+        where: {
+          userId: change.userId,
+          revokedAt: null,
+          ...(keepSessionId ? { id: { not: keepSessionId } } : {}),
+        },
+        data: { revokedAt: now },
+      });
       // Sign-in codes already mailed to the previous address stop working.
       await tx.emailChallenge.updateMany({
         where: { userId: change.userId, consumedAt: null },
@@ -308,6 +321,7 @@ export async function applyEmailChange(
             ...(change.requestedById ? { requestedBy: change.requestedById } : {}),
             previousEmail: maskEmail(change.oldEmail),
             email: maskEmail(change.newEmail),
+            sessionsRevoked: revoked.count,
           },
         },
       });
@@ -328,7 +342,7 @@ export async function applyEmailChange(
       await mailer.sendNotice(
         change.oldEmail,
         "HsuLab 帳號 email 已變更",
-        `你的 HsuLab 帳號（@${told.username}）email 已改為 ${maskEmail(change.newEmail)}。之後的登入驗證碼與通知會寄到新地址。\n若不是你本人或管理員的操作，請立即聯絡 contact@hsulab.net。`,
+        `你的 HsuLab 帳號（@${told.username}）email 已改為 ${maskEmail(change.newEmail)}。之後的登入驗證碼與通知會寄到新地址，${keepSessionId ? "其他裝置" : "所有裝置"}上的登入已結束。\n若不是你本人或管理員的操作，請立即聯絡 contact@hsulab.net。`,
       );
     } catch {
       await db.auditEvent
