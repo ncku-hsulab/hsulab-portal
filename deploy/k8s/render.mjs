@@ -275,20 +275,35 @@ function routes(project) {
       },
     },
   };
+  // Sign-in, workspace and the whole portal stay out of search results, even when linked.
+  middlewares.noindex = {
+    headers: { customResponseHeaders: { "X-Robots-Tag": "noindex, nofollow, noarchive" } },
+  };
   const routers = {},
     services = {};
-  const route = (name, rule, port, priority = 1) => {
+  const route = (name, rule, port, priority = 1, hidden = project === "portal") => {
     routers[name] = {
       rule,
       priority,
       entryPoints: ["tunnel"],
-      middlewares: ["tunnel-only", "https-origin"],
+      middlewares: ["tunnel-only", "https-origin", ...(hidden ? ["noindex"] : [])],
       service: name,
     };
     services[name] = { loadBalancer: { servers: [{ url: `http://127.0.0.1:${port}` }] } };
   };
-  if (project === "web") route("web", "Host(`hsulab.net`)", 3000);
-  else {
+  if (project === "web") {
+    route("web", "Host(`hsulab.net`)", 3000);
+    route(
+      "web-private",
+      "Host(`hsulab.net`) && (Path(`/auth`) || PathPrefix(`/auth/`) || Path(`/workspace`) || PathPrefix(`/workspace/`))",
+      3000,
+      10,
+      true,
+    );
+    // Same upstream as "web": one service, two routers.
+    delete services["web-private"];
+    routers["web-private"].service = "web";
+  } else {
     route("dashboard", "Host(`portal.hsulab.net`)", 80);
     route("api", "Host(`portal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))", 3001, 10);
     route(
