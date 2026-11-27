@@ -2,6 +2,7 @@ import { Search, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
+import { Segmented } from "@/components/segmented";
 import { Group } from "@/components/settings-page";
 import { cn } from "@/lib/utils";
 import type { MailboxAdminOverview, MemberGrant, RoleGrant } from "../client";
@@ -24,31 +25,12 @@ function LevelPicker({
   onChange: (level: Level) => void;
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="flex shrink-0 rounded-full bg-muted p-0.5 text-[13px]"
-    >
-      {levels.map((level) => (
-        <button
-          key={level}
-          type="button"
-          // A segmented pill; native radios cannot carry this layout.
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-          role="radio"
-          aria-checked={value === level}
-          onClick={() => onChange(level)}
-          className={cn(
-            "min-h-9 rounded-full px-3 transition-colors",
-            value === level
-              ? "bg-card font-medium text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {levelLabel[level]}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label={label}
+      value={value}
+      options={levels.map((level) => ({ value: level, label: levelLabel[level] }))}
+      onChange={onChange}
+    />
   );
 }
 

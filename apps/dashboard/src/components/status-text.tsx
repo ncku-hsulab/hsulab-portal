@@ -1,14 +1,16 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { SyncTone } from "./model";
+/** good: fine · pending: in progress, nothing to do · warn: will retry · bad: needs someone. */
+export type StatusTone = "good" | "pending" | "warn" | "bad" | "quiet";
 
-const text: Record<SyncTone, string> = {
+const text: Record<StatusTone, string> = {
   good: "text-success",
   pending: "text-foreground",
   warn: "text-warning",
   bad: "text-destructive",
   quiet: "text-muted-foreground",
 };
-const dot: Record<SyncTone, string> = {
+export const statusDot: Record<StatusTone, string> = {
   good: "bg-success",
   pending: "bg-primary",
   warn: "bg-warning",
@@ -22,8 +24,8 @@ export function StatusText({
   tone,
   className,
 }: {
-  label: string;
-  tone: SyncTone;
+  label: ReactNode;
+  tone: StatusTone;
   className?: string;
 }) {
   return (
@@ -34,7 +36,7 @@ export function StatusText({
         className,
       )}
     >
-      <span className={cn("size-1.5 shrink-0 rounded-full", dot[tone])} aria-hidden />
+      <span className={cn("size-1.5 shrink-0 rounded-full", statusDot[tone])} aria-hidden />
       {label}
     </span>
   );

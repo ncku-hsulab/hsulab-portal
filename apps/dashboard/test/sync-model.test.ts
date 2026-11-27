@@ -4,6 +4,8 @@ import type { GithubPerson } from "../src/features/operations/client";
 import {
   describePerson,
   inGroup,
+  overallHealth,
+  parseSyncTab,
   relativeTime,
   sourceHealth,
 } from "../src/features/operations/sync/model";
@@ -81,4 +83,37 @@ test("each GitHub status says what happens next", () => {
   expect(inGroup(person("unmanaged"), "member")).toBe(true);
   expect(inGroup(person("outside"), "member")).toBe(true);
   expect(inGroup(person("removed"), "member")).toBe(false);
+});
+
+test("the page sums up in one line: all well, or the source that needs a look", () => {
+  const cloudflare = source({ provider: "cloudflare", target: "lab", mode: "inventory" });
+  const ok = overallHealth(
+    { intervalMinutes: 15, sources: [source(), cloudflare], jobs: [job("succeeded")] },
+    now,
+  );
+  expect([ok.label, ok.tone, ok.when?.replaceAll(" ", "")]).toEqual([
+    "全部正常",
+    "good",
+    "3分鐘前",
+  ]);
+  const failed = overallHealth(
+    {
+      intervalMinutes: 15,
+      sources: [source(), cloudflare],
+      jobs: [job("failed", "authentication_failed")],
+    },
+    now,
+  );
+  expect([failed.label, failed.tone]).toEqual(["GitHub 同步失敗", "bad"]);
+  expect(
+    overallHealth({ intervalMinutes: 15, sources: [source({ configured: false })], jobs: [] }, now)
+      .label,
+  ).toBe("尚未設定同步來源");
+});
+
+test("the tab comes from ?tab= and defaults to GitHub", () => {
+  expect(parseSyncTab("")).toBe("github");
+  expect(parseSyncTab("?tab=log")).toBe("log");
+  expect(parseSyncTab("?tab=cloudflare&x=1")).toBe("cloudflare");
+  expect(parseSyncTab("?tab=nope")).toBe("github");
 });

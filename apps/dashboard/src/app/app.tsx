@@ -117,7 +117,7 @@ function Screen({
     case "/account/notifications":
       return <NotificationSettingsPage />;
     case "/admin/nas":
-      return <NasAdminPage />;
+      return <NasAdminPage currentUserId={me.id} />;
     case "/security/tokens":
       return <MyTokensPage />;
     case "/admin/tokens":

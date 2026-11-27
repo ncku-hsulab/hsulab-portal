@@ -1,9 +1,9 @@
 import type { SyncJob, SyncOverview } from "@/api/contract";
 import { formatShortDate } from "@/lib/format-date";
+import type { StatusTone } from "@/components/status-text";
 import type { GithubPeople, GithubPerson } from "../client";
 
-/** good: fine · pending: in progress, nothing to do · warn: will retry · bad: needs someone. */
-export type SyncTone = "good" | "pending" | "warn" | "bad" | "quiet";
+export type SyncTone = StatusTone;
 
 export const failureText: Record<string, string> = {
   authentication_failed: "憑證已失效，請更新伺服器上的專用憑證。",
@@ -79,6 +79,37 @@ export function sourceHealth(
     };
   if (!source.observedAt) return { label: "尚未同步", tone: "quiet", problem: null, timing };
   return { label: "正常", tone: "good", problem: null, timing };
+}
+
+const sourceName = { github: "GitHub", cloudflare: "Cloudflare" } as const;
+const severity: Record<SyncTone, number> = { bad: 4, warn: 3, pending: 2, quiet: 1, good: 0 };
+
+/** The whole page in one line: "全部正常 · 3 分鐘前", or the source that needs a look. */
+export function overallHealth(
+  overview: SyncOverview,
+  now: number,
+): { label: string; tone: SyncTone; when: string | null } {
+  const configured = overview.sources.filter((source) => source.configured);
+  const latest = configured
+    .map((source) => source.observedAt)
+    .filter((value): value is string => value !== null)
+    .sort()
+    .at(-1);
+  const when = latest ? relativeTime(latest, now) : null;
+  if (!configured.length) return { label: "尚未設定同步來源", tone: "quiet", when: null };
+  const worst = configured
+    .map((source) => ({
+      source,
+      health: sourceHealth(source, overview.jobs, overview.intervalMinutes, now),
+    }))
+    .sort((a, b) => severity[b.health.tone] - severity[a.health.tone])[0]!;
+  if (worst.health.tone === "good") return { label: "全部正常", tone: "good", when };
+  if (worst.health.tone === "pending") return { label: worst.health.label, tone: "pending", when };
+  return {
+    label: `${sourceName[worst.source.provider]} ${worst.health.label}`,
+    tone: worst.health.tone,
+    when,
+  };
 }
 
 export type PeopleGroup = "all" | "attention" | "pending" | "member" | "other";
@@ -175,3 +206,16 @@ export function describePerson(
       };
   }
 }
+
+export type SyncTab = "github" | "cloudflare" | "log";
+const syncTabs: readonly SyncTab[] = ["github", "cloudflare", "log"];
+
+/** The tab named by ?tab=, GitHub when absent or unknown. */
+export function parseSyncTab(search: string): SyncTab {
+  const value = new URLSearchParams(search).get("tab");
+  return syncTabs.find((tab) => tab === value) ?? "github";
+}
+
+/** People someone has to look at; the GitHub tab carries their count. */
+export const needingAction = (people: readonly GithubPerson[]) =>
+  people.filter((person) => inGroup(person, "attention")).length;

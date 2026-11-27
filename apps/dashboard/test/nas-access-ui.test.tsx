@@ -78,48 +78,76 @@ test("NAS editor shows saved desired permission even before activation without r
   }
 });
 
-test("NAS overview and legacy manual URLs show sync status and user links while retaining global SSO setup", () => {
+function nasData(automaticSync: boolean): NasOverview {
+  return {
+    configured: true,
+    automaticSync,
+    dsmUrl: "https://nas.example.org",
+    smbPath: null,
+    clientId: "nas",
+    app: null,
+    connector: "portal-sync",
+    groups: [
+      { tier: "MEMBER", groups: ["hsulab-members"], accounts: 1 },
+      { tier: "ADMIN", groups: ["hsulab-members", "administrators"], accounts: 0 },
+    ],
+    items: [
+      {
+        userId: id,
+        username: "hsu_member1_1a2b3c4d",
+        portalUsername: "member1",
+        displayName: "Member One",
+        tier: "MEMBER",
+        status: "ERROR",
+        userStatus: "PENDING",
+        version: 1,
+        passwordSetAt: null,
+        errorCode: "nas_unavailable",
+      },
+    ],
+  };
+}
+function renderNas(pathname: string, data: NasOverview) {
+  Object.defineProperty(globalThis, "window", {
+    value: Object.assign(new EventTarget(), { location: { pathname } }),
+    configurable: true,
+  });
+  const client = new QueryClient();
+  client.setQueryData(["nas", "admin"], data);
+  return render(<NasAdminPage currentUserId="someone-else" />, client);
+}
+
+test("NAS list shows one status line, one notice and deep links; legacy URLs land on it", () => {
   for (const automaticSync of [true, false]) {
     for (const pathname of ["/admin/nas", "/admin/nas/new", `/admin/nas/u/${id}/group`]) {
-      Object.defineProperty(globalThis, "window", {
-        value: Object.assign(new EventTarget(), { location: { pathname } }),
-        configurable: true,
-      });
-      const client = new QueryClient();
-      const data: NasOverview = {
-        configured: true,
-        automaticSync,
-        dsmUrl: "https://nas.example.org",
-        smbPath: null,
-        clientId: "nas",
-        app: null,
-        connector: null,
-        groups: [],
-        items: [
-          {
-            userId: id,
-            username: "member1",
-            portalUsername: "member1",
-            displayName: "Member One",
-            tier: "MEMBER",
-            status: "ERROR",
-            userStatus: "PENDING",
-            version: 1,
-            passwordSetAt: null,
-            errorCode: "nas_unavailable",
-          },
-        ],
-      };
-      client.setQueryData(["nas", "admin"], data);
-      const html = render(<NasAdminPage />, client);
-      expect(html).toContain(automaticSync ? "自動同步已啟用" : "自動同步尚未啟用");
-      expect(html).toContain(`href="/admin/users/u/${id}/nas"`);
-      expect(html).toContain("同步失敗");
-      expect(html).toContain("設定 NAS 單一登入");
-      expect(html).not.toContain("開通帳號");
-      expect(html).not.toContain("允許 NAS 存取");
-      expect(html).not.toContain('name="nas-tier"');
+      const html = renderNas(pathname, nasData(automaticSync));
+      expect(html).toContain("已連線");
+      expect(html).toContain(automaticSync ? "自動同步" : "自動同步關閉");
+      expect(html).toContain("1 個帳號");
+      expect(html).toContain("1 個帳號同步失敗");
+      expect(html).toContain(`href="/admin/nas/${id}"`);
+      expect(html).toContain('aria-label="NAS 設定"');
+      // SSO setup and the group mapping live behind 設定.
+      expect(html).not.toContain("設定 NAS 單一登入");
+      expect(html).not.toContain("hsulab-members");
       expect(html).not.toContain("nas_unavailable");
     }
   }
+});
+
+test("a NAS account opens as its own page with tier, groups, password and the failure in words", () => {
+  const html = renderNas(`/admin/nas/${id}`, nasData(true));
+  expect(html).toContain("hsu_member1_1a2b3c4d");
+  expect(html).toContain('role="radiogroup" aria-label="NAS 身分"');
+  expect(html).toContain("hsulab-members");
+  expect(html).toContain("尚未設定");
+  expect(html).toContain("連不上 NAS。系統會自動重試。");
+  expect(html).toContain(`href="/admin/users/u/${id}"`);
+  expect(html).not.toContain("nas_unavailable");
+});
+
+test("NAS settings hold the connection, single sign-on setup and the group mapping", () => {
+  const html = renderNas("/admin/nas/settings", nasData(false));
+  for (const text of ["連線", "portal-sync", "未啟用", "設定 NAS 單一登入", "administrators"])
+    expect(html).toContain(text);
 });
