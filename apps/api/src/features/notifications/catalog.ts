@@ -295,19 +295,6 @@ export const deliveryFailing = defineTopic({
   }),
 });
 
-/** Defined for the service-status monitor; it has no producer yet. */
-export const serviceStatus = defineTopic({
-  key: "system.service_status",
-  category: "system",
-  data: z.object({ service: label, state: z.enum(["down", "up"]) }),
-  url: () => "/admin/status",
-  tag: (subject) => `service:${subject.id}`,
-  render: (data) =>
-    data.state === "down"
-      ? { title: `${data.service} 無法連線`, body: "服務狀態監控偵測到服務停止回應。" }
-      : { title: `${data.service} 已恢復`, body: "服務狀態監控偵測到服務恢復正常。" },
-});
-
 const all: readonly Topic<unknown>[] = [
   accountActivated,
   accountRolesChanged,
@@ -327,7 +314,6 @@ const all: readonly Topic<unknown>[] = [
   gatewayAgentUnhealthy,
   backgroundJobFailing,
   deliveryFailing,
-  serviceStatus,
 ];
 
 export type Catalog = ReadonlyMap<string, Topic<unknown>>;
