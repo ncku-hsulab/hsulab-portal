@@ -191,6 +191,17 @@ Ordered rollout:
 A saved address, published signed version or ready Pod is not proof that campus
 inbound connectivity works. Keep WAN disabled until that path is accepted.
 
+## Service status (Prometheus)
+
+系統 › 服務狀態 reads the cluster's kube-prometheus-stack Prometheus (`monitoring` namespace, 30-day retention). Portal never probes services itself; Prometheus does, through the blackbox exporter (`http_2xx`), using the targets Portal lists.
+
+- `PROMETHEUS_URL` (plain env on the `api` container, rendered by `render.mjs`): `http://kube-stack-prometheus-kube-prometheus.monitoring.svc:9090`. Unset, the page says monitoring is not configured.
+- `PROBE_SD_TOKEN` (key in the `portal-runtime` Secret, 32+ random characters, e.g. `openssl rand -hex 32`): the bearer token Prometheus presents to `GET /api/v1/internal/probe-targets` (Prometheus `http_sd` JSON). Unset, the endpoint answers 404. Store the same value in a Secret in `monitoring` that Prometheus mounts (`prometheusSpec.secrets`); never put it in Git or in the scrape config inline.
+- Targets: Portal, the website (`PROBE_WEBSITE_URL`, default `https://hsulab.net/`), NAS (`NAS_DSM_URL`), the mail Worker's `/health` when configured, and every enabled route of the last published gateway version. Labels are `id`, `name`, `kind` (`core`/`route`), optional `category` and `ingress` (`wan`/`internal`); no upstream addresses or tokens.
+- The scrape job must be named `hsulab-probes`; the status API queries `probe_success`, `probe_duration_seconds` and `probe_ssl_earliest_cert_expiry` with `job="hsulab-probes"` and groups by `id`. Cluster figures use node-exporter and kube-state-metrics (`hsulab-production` pods).
+- Network policies: `portal-app` allows egress to the Prometheus pods on 9090; `portal-api-prometheus` allows only those pods to reach API port 3001. Apply these two policies individually after review, together with the env and Secret key, then restart `deployment/portal`; do not apply the complete initial manifest.
+- The API caches Prometheus answers for 30 seconds (failures for 10) and uses a 4-second timeout per query; the dashboard re-reads every 60 seconds only while visible.
+
 ## Current limits
 
 All workloads currently share one control-plane VM; the second worker is not running. Two Tunnel connectors do not provide host-level HA. NAS remains in the same laboratory. Thin-pool physical capacity, filesystem space, backup age and external health require monitored alerts.

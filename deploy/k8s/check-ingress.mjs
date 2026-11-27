@@ -73,6 +73,33 @@ try {
       ].map((name) => `--accesslog.fields.names.${name}=keep`),
     );
   }
+  // Prometheus: only its own pods in `monitoring`, only the API port; Portal egress to 9090 only.
+  const policy = (name) =>
+    items.find((item) => item.kind === "NetworkPolicy" && item.metadata.name === name).spec;
+  const prometheus = {
+    namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": "monitoring" } },
+    podSelector: {
+      matchLabels: {
+        "app.kubernetes.io/name": "prometheus",
+        "operator.prometheus.io/name": "kube-stack-prometheus-kube-prometheus",
+      },
+    },
+  };
+  assert.deepEqual(policy("portal-api-prometheus"), {
+    podSelector: { matchLabels: { app: "portal" } },
+    policyTypes: ["Ingress"],
+    ingress: [{ from: [prometheus], ports: [{ protocol: "TCP", port: 3001 }] }],
+  });
+  const toMonitoring = (name) =>
+    policy(name).egress.filter(
+      (rule) =>
+        rule.to?.[0]?.namespaceSelector?.matchLabels["kubernetes.io/metadata.name"] ===
+        "monitoring",
+    );
+  assert.deepEqual(toMonitoring("portal-app"), [
+    { to: [prometheus], ports: [{ protocol: "TCP", port: 9090 }] },
+  ]);
+  assert.deepEqual(toMonitoring("web-app"), [], "the website does not reach Prometheus");
   console.log("HTML policies apply to both origins; all proxy logs omit URLs and headers.");
 } finally {
   rmSync(root, { recursive: true, force: true });

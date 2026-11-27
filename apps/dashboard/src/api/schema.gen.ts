@@ -3633,6 +3633,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/internal/probe-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Prometheus http_sd target list. Requires `Authorization: Bearer PROBE_SD_TOKEN`; 404 when no token is configured. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProbeTargets"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/status/monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServiceMonitoring"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/status/monitoring/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServiceDetail"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/sync-jobs": {
         parameters: {
             query?: never;
@@ -8479,6 +8650,114 @@ export interface components {
                 /** @enum {string} */
                 status: "operational" | "unavailable" | "disabled";
             }[];
+        };
+        ProbeTargets: {
+            targets: string[];
+            labels: {
+                [key: string]: string;
+            };
+        }[];
+        ServiceMonitoring: {
+            /** @enum {boolean} */
+            configured: false;
+        } | {
+            /** @enum {boolean} */
+            configured: true;
+            /** Format: date-time */
+            checkedAt: string;
+            /** Format: date-time */
+            historyEnd: string;
+            historyStepSeconds: number;
+            services: components["schemas"]["ServiceSummary"][];
+            cluster: components["schemas"]["ClusterStatus"];
+        };
+        ServiceSummary: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "core" | "route";
+            category: string | null;
+            /** Format: uri */
+            url: string;
+            /** @enum {string|null} */
+            ingress: "wan" | "internal" | null;
+            /** @enum {string} */
+            state: "up" | "down" | "unknown";
+            uptime: {
+                day: number | null;
+                week: number | null;
+                month: number | null;
+            };
+            latencyMs: number | null;
+            latencyP95Ms: number | null;
+            /** Format: date-time */
+            certExpiresAt: string | null;
+            /** @description Share of successful probes per slot, oldest first */
+            history: (number | null)[];
+        };
+        ClusterStatus: {
+            namespace: string;
+            nodes: {
+                name: string;
+                cpu: number | null;
+                memory: number | null;
+                disks: {
+                    mount: string;
+                    used: number;
+                }[];
+            }[];
+            restarts: {
+                total: number;
+                pods: {
+                    name: string;
+                    count: number;
+                }[];
+            };
+            notReady: string[];
+        };
+        ServiceDetail: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "core" | "route";
+            category: string | null;
+            /** Format: uri */
+            url: string;
+            /** @enum {string|null} */
+            ingress: "wan" | "internal" | null;
+            /** @enum {string} */
+            state: "up" | "down" | "unknown";
+            uptime: {
+                day: number | null;
+                week: number | null;
+                month: number | null;
+            };
+            latencyMs: number | null;
+            latencyP95Ms: number | null;
+            /** Format: date-time */
+            certExpiresAt: string | null;
+            /** @description Share of successful probes per slot, oldest first */
+            history: (number | null)[];
+            /** Format: date-time */
+            checkedAt: string;
+            /** Format: date-time */
+            historyEnd: string;
+            historyStepSeconds: number;
+            latencyStepSeconds: number;
+            latencySeries: {
+                /** Format: date-time */
+                time: string;
+                ms: number | null;
+            }[];
+            incidents: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string | null;
+                seconds: number;
+            }[];
+            /** Format: date-time */
+            lastChangeAt: string | null;
         };
         SyncJob: {
             /** Format: uuid */

@@ -13,12 +13,15 @@ export function useResource<T>(
   retainPrevious = false,
   /** Security lists: always re-read on open instead of showing data up to 30 s old. */
   alwaysFresh = false,
+  /** Re-read on this interval while the tab is visible (React Query pauses hidden tabs). */
+  refreshMs?: number,
 ): [Resource<T>, () => void] {
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => load(signal),
     retryOnMount: false,
     ...(alwaysFresh ? { staleTime: 0 } : {}),
+    ...(refreshMs ? { refetchInterval: refreshMs, refetchIntervalInBackground: false } : {}),
     placeholderData: retainPrevious ? keepPreviousData : undefined,
   });
   const httpStatus = query.error instanceof ApiError ? query.error.status : undefined;

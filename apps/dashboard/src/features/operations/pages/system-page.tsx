@@ -49,7 +49,7 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
             href: "/admin/status",
             icon: Gauge,
             title: "服務狀態",
-            summary: "資料庫、私有儲存與郵件服務的即時狀態",
+            summary: "各服務的可用率、回應時間與叢集資源",
           },
         ]}
       />

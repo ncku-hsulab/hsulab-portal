@@ -1724,6 +1724,519 @@
           "services"
         ]
       },
+      "ProbeTargets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "targets",
+            "labels"
+          ]
+        }
+      },
+      "ServiceMonitoring": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "configured": {
+                "type": "boolean",
+                "enum": [
+                  false
+                ]
+              }
+            },
+            "required": [
+              "configured"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "configured": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "checkedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "historyEnd": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "historyStepSeconds": {
+                "type": "integer"
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ServiceSummary"
+                }
+              },
+              "cluster": {
+                "$ref": "#/components/schemas/ClusterStatus"
+              }
+            },
+            "required": [
+              "configured",
+              "checkedAt",
+              "historyEnd",
+              "historyStepSeconds",
+              "services",
+              "cluster"
+            ]
+          }
+        ]
+      },
+      "ServiceSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "core",
+              "route"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "ingress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "wan",
+              "internal",
+              null
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "unknown"
+            ]
+          },
+          "uptime": {
+            "type": "object",
+            "properties": {
+              "day": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "week": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "month": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "latencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latencyP95Ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "certExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "Share of successful probes per slot, oldest first"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "category",
+          "url",
+          "ingress",
+          "state",
+          "uptime",
+          "latencyMs",
+          "latencyP95Ms",
+          "certExpiresAt",
+          "history"
+        ]
+      },
+      "ClusterStatus": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "cpu": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "memory": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "disks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mount": {
+                        "type": "string"
+                      },
+                      "used": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "mount",
+                      "used"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "cpu",
+                "memory",
+                "disks"
+              ]
+            }
+          },
+          "restarts": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "pods": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "count"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "total",
+              "pods"
+            ]
+          },
+          "notReady": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "namespace",
+          "nodes",
+          "restarts",
+          "notReady"
+        ]
+      },
+      "ServiceDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "core",
+              "route"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "ingress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "wan",
+              "internal",
+              null
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "unknown"
+            ]
+          },
+          "uptime": {
+            "type": "object",
+            "properties": {
+              "day": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "week": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "month": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "latencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latencyP95Ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "certExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "Share of successful probes per slot, oldest first"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "historyEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "historyStepSeconds": {
+            "type": "integer"
+          },
+          "latencyStepSeconds": {
+            "type": "integer"
+          },
+          "latencySeries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "time",
+                "ms"
+              ]
+            }
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "seconds": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "seconds"
+              ]
+            }
+          },
+          "lastChangeAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "category",
+          "url",
+          "ingress",
+          "state",
+          "uptime",
+          "latencyMs",
+          "latencyP95Ms",
+          "certExpiresAt",
+          "history",
+          "checkedAt",
+          "historyEnd",
+          "historyStepSeconds",
+          "latencyStepSeconds",
+          "latencySeries",
+          "incidents",
+          "lastChangeAt"
+        ]
+      },
       "SyncJob": {
         "type": "object",
         "properties": {
@@ -7516,6 +8029,136 @@
             }
           },
           "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/probe-targets": {
+      "get": {
+        "description": "Prometheus http_sd target list. Requires `Authorization: Bearer PROBE_SD_TOKEN`; 404 when no token is configured.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeTargets"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/status/monitoring": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceMonitoring"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/status/monitoring/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "OK",
             "content": {
               "application/json": {

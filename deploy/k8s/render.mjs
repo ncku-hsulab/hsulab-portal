@@ -335,6 +335,8 @@ const api = {
     env("HOST", "0.0.0.0"),
     env("TRUST_PROXY", "true"),
     env("TRUSTED_PROXY_IPS", "127.0.0.1,::1"),
+    // 服務狀態; PROBE_SD_TOKEN (Prometheus target list) comes from portal-runtime.
+    env("PROMETHEUS_URL", "http://kube-stack-prometheus-kube-prometheus.monitoring.svc:9090"),
   ],
   resources: limits("1Gi", "2000m", "256Mi"),
   ports: [{ containerPort: 3001 }],
@@ -559,6 +561,16 @@ const dns = {
     { protocol: "TCP", port: 53 },
   ],
 };
+// The cluster's kube-prometheus-stack Prometheus (namespace monitoring).
+const prometheusPods = {
+  namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": "monitoring" } },
+  podSelector: {
+    matchLabels: {
+      "app.kubernetes.io/name": "prometheus",
+      "operator.prometheus.io/name": "kube-stack-prometheus-kube-prometheus",
+    },
+  },
+};
 for (const project of ["web", "portal"]) {
   add(
     "NetworkPolicy",
@@ -589,6 +601,8 @@ for (const project of ["web", "portal"]) {
                   to: [{ ipBlock: { cidr: "10.70.0.46/32" } }],
                   ports: [{ protocol: "TCP", port: 5001 }],
                 },
+                // 服務狀態 reads probe and cluster metrics (PROMETHEUS_URL).
+                { to: [prometheusPods], ports: [{ protocol: "TCP", port: 9090 }] },
               ]
             : []),
           {
@@ -645,6 +659,19 @@ for (const project of ["web", "portal"]) {
       "networking.k8s.io/v1",
     );
 }
+// Prometheus reads the probe target list (bearer PROBE_SD_TOKEN) from the API port only.
+add(
+  "NetworkPolicy",
+  "portal-api-prometheus",
+  {
+    spec: {
+      podSelector: { matchLabels: { app: "portal" } },
+      policyTypes: ["Ingress"],
+      ingress: [{ from: [prometheusPods], ports: [{ protocol: "TCP", port: 3001 }] }],
+    },
+  },
+  "networking.k8s.io/v1",
+);
 // Visitors from anywhere on 80/443; out only to DNS, the Portal API, private lab networks
 // (Portal and the agent enforce the approved list per route) and HTTPS/DNS for ACME.
 add(

@@ -107,6 +107,12 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  // Service status: Portal reads probe and cluster metrics from this Prometheus (HTTP API).
+  PROMETHEUS_URL: z.url().optional(),
+  // Bearer token Prometheus presents to read probe targets (http_sd); unset disables the list.
+  PROBE_SD_TOKEN: z.string().min(32).optional(),
+  // The lab website, probed as a core service next to Portal itself.
+  PROBE_WEBSITE_URL: z.url().default("https://hsulab.net/"),
   // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
   GITHUB_CLIENT_ID: z.string().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
@@ -264,6 +270,17 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
         "MAIL_WORKER_URL must be the /send endpoint without credentials or query parameters",
       );
     if (config.SMTP_URL) throw new Error("Choose MAIL_WORKER_URL or SMTP_URL, not both");
+  }
+  if (config.PROMETHEUS_URL) {
+    const url = new URL(config.PROMETHEUS_URL);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      throw new Error("PROMETHEUS_URL must be an http(s) URL without credentials or query");
   }
   const publicUrl = new URL(config.PUBLIC_ORIGIN);
   if (config.PUBLIC_ORIGIN !== publicUrl.origin)

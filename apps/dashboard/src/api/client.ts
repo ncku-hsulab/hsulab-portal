@@ -173,6 +173,8 @@ export async function request(
       unsupported_icon: "只接受靜態 PNG、JPEG 或 WebP；不接受 SVG 或動畫。",
       icon_too_large: "圖片不可超過 2 MiB 或 1600 萬像素。",
       icon_storage_unavailable: "圖示儲存暫時無法連線，請稍後再試。",
+      monitoring_unavailable: "暫時無法讀取監控資料，請稍後再試。",
+      monitoring_not_configured: "伺服器尚未設定監控（Prometheus）。",
       icon_version_conflict: "圖示已被其他操作更新，請重新載入後再操作。",
       identity_exists: "帳號或電子郵件已存在。",
       last_admin: "最後一位啟用中的 admin 不可停用，也不可移除 admin 角色。",

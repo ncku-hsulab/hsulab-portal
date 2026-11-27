@@ -17,6 +17,7 @@ import { auditList } from "@/features/operations/audit-list";
 import { userList } from "@/features/users/lib/user-list";
 import { cursorListOptions, type CursorList } from "@/hooks/use-cursor-list";
 import { loadGithubPeople, loadServiceStatus } from "@/features/operations/client";
+import { loadMonitoring } from "@/features/operations/status/client";
 import { loadAppRoutes } from "@/features/app-routes/client";
 import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
 import { getMyNas, getNasOverview } from "@/features/nas/client";
@@ -116,7 +117,10 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       );
       break;
     case "/admin/status":
-      reads.push(prepare(["admin", "status"], loadServiceStatus));
+      reads.push(
+        prepare(["admin", "status", "monitoring"], loadMonitoring),
+        prepare(["admin", "status"], loadServiceStatus),
+      );
       break;
     case "/admin/audit":
       reads.push(prepareList(auditList));

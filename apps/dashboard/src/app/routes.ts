@@ -116,6 +116,7 @@ const nestedSections: RoutePath[] = [
   "/admin/nas",
   "/security/tokens",
   "/admin/tokens",
+  "/admin/status",
 ];
 
 export function currentRoute(): RoutePath {

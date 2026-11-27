@@ -17,6 +17,7 @@ import { registerNasVaultRoutes } from "./features/nas/vault.ts";
 import { registerOnboardingRoutes } from "./features/onboarding/routes.ts";
 import { registerAccessTokenRoutes } from "./features/access-tokens/routes.ts";
 import { registerAdminStatusRoutes } from "./features/admin/status-routes.ts";
+import { registerServiceStatusRoutes } from "./features/service-status/routes.ts";
 import { registerAdminAuditRoutes } from "./features/admin/audit-routes.ts";
 import { registerAdminSecurityRoutes } from "./features/admin/security-routes.ts";
 import { registerAdminUserRoutes } from "./features/admin/users-routes.ts";
@@ -138,6 +139,7 @@ export function createApp({
   registerAdminSecurityRoutes(context);
   registerAdminAuditRoutes(context);
   registerAdminStatusRoutes(context);
+  registerServiceStatusRoutes(context);
   registerInventoryRoutes(context);
   registerAdminAppRoutes(context);
   registerApplicationLinkRoutes(context);
