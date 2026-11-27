@@ -14,12 +14,13 @@ const chrome = [
 ].find((path): path is string => Boolean(path && existsSync(path)));
 
 test.skipIf(!chrome)(
-  "route polling updates applied/offline status without reloading or replacing an input draft",
+  "an old route link opens the entry page, and polling keeps an input draft while status updates",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "portal-app-routes-refresh-"));
     const dashboard = fileURLToPath(new URL("../", import.meta.url));
     const entry = join(directory, "fixture.tsx");
     const routeId = "00000000-0000-4000-8000-000000000001";
+    const appId = "00000000-0000-4000-8000-0000000000a1";
     const data: AppRoutesOverview = {
       configured: true,
       wanConfigured: false,
@@ -37,7 +38,7 @@ test.skipIf(!chrome)(
         {
           id: routeId,
           revision: 1,
-          applicationId: routeId,
+          applicationId: appId,
           name: "Example",
           hostnameLabel: "example",
           hostname: "example.apps.example.test",
@@ -49,6 +50,7 @@ test.skipIf(!chrome)(
           sourceAllowlist: [],
           listed: false,
           directoryRoles: [],
+          category: "實驗室服務",
           rules: [],
           tokenHeader: null,
           updatedAt: new Date().toISOString(),
@@ -65,6 +67,29 @@ test.skipIf(!chrome)(
         },
       ],
     };
+    const adminApps = [
+      {
+        id: appId,
+        slug: "example",
+        name: "Example",
+        description: "",
+        category: "實驗室服務",
+        type: "FORWARD_AUTH",
+        url: "https://example.apps.example.test/",
+        managedBy: "app-route",
+        enabled: true,
+        listed: false,
+        oidcClientId: null,
+        roles: [],
+        directoryRoles: [],
+        sortOrder: 0,
+        iconId: null,
+        owner: null,
+        maintenance: null,
+        links: [],
+        updatedAt: new Date().toISOString(),
+      },
+    ];
     let stage = "waiting";
     const gets = { waiting: 0, applied: 0, offline: 0, concurrent: 0 };
     const patches: unknown[] = [];
@@ -79,10 +104,13 @@ test.skipIf(!chrome)(
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from ${JSON.stringify(join(dashboard, "src/lib/query-client.ts"))};
-import { AppRoutesPage } from ${JSON.stringify(join(dashboard, "src/features/app-routes/pages/app-routes-page.tsx"))};
+import { CatalogPage } from ${JSON.stringify(join(dashboard, "src/features/catalog/catalog-page.tsx"))};
+import { ReauthProvider } from ${JSON.stringify(join(dashboard, "src/features/account/reauth/reauth-context.tsx"))};
 import { TooltipProvider } from ${JSON.stringify(join(dashboard, "src/components/ui/tooltip.tsx"))};
 const seed = ${JSON.stringify(data)};
 queryClient.setQueryData(["admin", "app-routes"], seed);
+queryClient.setQueryData(["admin", "apps"], ${JSON.stringify(adminApps)});
+queryClient.setQueryData(["admin", "app-categories"], ["實驗室服務"]);
 queryClient.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false } });
 const originalInterval = window.setInterval.bind(window);
 let pollingTimers = 0;
@@ -91,7 +119,7 @@ window.setInterval = (callback, delay, ...args) => {
   return originalInterval(callback, delay === 5000 ? 50 : delay, ...args);
 };
 const root = document.getElementById("root");
-createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><AppRoutesPage isAdmin /></TooltipProvider></QueryClientProvider>);
+createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><ReauthProvider userId="admin"><CatalogPage base="/admin/routes" goTo={() => {}} viewer={{ id: "admin", isAdmin: true }} /></ReauthProvider></TooltipProvider></QueryClientProvider>);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 const wait = async condition => {
   const deadline = Date.now() + 5000;
@@ -99,40 +127,42 @@ const wait = async condition => {
 };
 try {
   await wait(() => root.textContent.includes("等待服務載入"));
+  check(location.pathname === ${JSON.stringify(`/admin/routes/a/${appId}`)}, "old route link did not open the entry page: " + location.pathname);
+  check(root.textContent.includes("入口顯示") && root.textContent.includes("路由設定"), "entry page lacks its shared and route sections");
   const surface = document.querySelector("[data-view-key]");
-  const editorLink = [...document.querySelectorAll("a")].find(a => a.textContent.includes("名稱與網址"));
+  const editorLink = [...document.querySelectorAll("a")].find(a => a.textContent.startsWith("網址"));
   check(editorLink, "route settings link missing");
   editorLink.click();
-  await wait(() => document.getElementById("route-name"));
-  const input = document.getElementById("route-name");
+  await wait(() => document.getElementById("route-host"));
+  const input = document.getElementById("route-host");
   const form = input.closest("form");
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Unsaved draft");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "unsaved-draft");
   input.dispatchEvent(new Event("input", { bubbles: true }));
   await wait(() => !form.querySelector('button[type="submit"]').disabled);
   input.focus();
   await fetch("/fixture-stage/applied");
   await wait(() => root.textContent.includes("已啟用") && queryClient.getQueryData(["admin", "app-routes"]).gateways[0].appliedVersion === 3);
-  check(input.value === "Unsaved draft", "applied heartbeat overwrote draft");
+  check(input.value === "unsaved-draft", "applied heartbeat overwrote draft");
   await fetch("/fixture-stage/offline");
   await wait(() => root.textContent.includes("路由服務未連線") && !queryClient.getQueryData(["admin", "app-routes"]).gateways[0].online);
-  check(document.getElementById("route-name") === input, "polling replaced input");
+  check(document.getElementById("route-host") === input, "polling replaced input");
   check(input.closest("form") === form, "polling replaced form");
   check(document.querySelector("[data-view-key]") === surface, "polling replaced route surface");
   check(document.getElementById("root") === root, "polling replaced root");
-  check(input.value === "Unsaved draft", "offline heartbeat overwrote draft");
+  check(input.value === "unsaved-draft", "offline heartbeat overwrote draft");
   check(document.activeElement === input, "polling moved input focus");
   await fetch("/fixture-stage/concurrent");
   await wait(() => queryClient.getQueryData(["admin", "app-routes"]).routes[0].revision === 2);
-  check(document.getElementById("route-name") === input, "concurrent revision replaced input");
-  check(input.value === "Unsaved draft", "concurrent revision overwrote draft");
+  check(document.getElementById("route-host") === input, "concurrent revision replaced input");
+  check(input.value === "unsaved-draft", "concurrent revision overwrote draft");
   form.requestSubmit();
   await wait(() => form.querySelector('[role="alert"]') && !form.querySelector('button[type="submit"]').disabled);
-  check(document.getElementById("route-name") === input, "409 replaced input");
+  check(document.getElementById("route-host") === input, "409 replaced input");
   check(input.closest("form") === form, "409 replaced form");
-  check(input.value === "Unsaved draft", "409 discarded draft");
+  check(input.value === "unsaved-draft", "409 discarded draft");
   check(queryClient.getQueryData(["admin", "app-routes"]).routes[0].revision === 2, "409 overwrote cached server revision");
   check(pollingTimers === 1, "expected exactly one route polling timer");
-  check(location.pathname === ${JSON.stringify(`/admin/routes/r/${routeId}`)}, "polling navigated away");
+  check(location.pathname === ${JSON.stringify(`/admin/routes/a/${appId}`)}, "polling navigated away");
   document.body.dataset.result = "PASS";
 } catch (error) { document.body.dataset.result = String(error); }
 `,
@@ -204,6 +234,10 @@ await Bun.write(output, bundle.outputs[0]);
               ],
             });
           }
+          if (path === "/api/v1/admin/apps" && request.method === "GET")
+            return Response.json(adminApps);
+          if (path === "/api/v1/admin/app-categories" && request.method === "GET")
+            return Response.json({ categories: ["實驗室服務"] });
           if (path === `/api/v1/admin/app-routes/${routeId}` && request.method === "PATCH") {
             patches.push(await request.json());
             return Response.json({ error: "route_revision_conflict" }, { status: 409 });
@@ -240,9 +274,7 @@ await Bun.write(output, bundle.outputs[0]);
       expect(gets.applied).toBeGreaterThan(0);
       expect(gets.offline).toBeGreaterThan(0);
       expect(gets.concurrent).toBeGreaterThan(0);
-      expect(patches).toEqual([
-        { expectedRevision: 1, name: "Unsaved draft", hostnameLabel: "example" },
-      ]);
+      expect(patches).toEqual([{ expectedRevision: 1, hostnameLabel: "unsaved-draft" }]);
       expect(documentCount).toBe(1);
       expect(unexpectedRequests).toBe(0);
     } finally {

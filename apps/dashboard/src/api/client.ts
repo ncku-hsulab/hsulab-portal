@@ -24,6 +24,8 @@ import {
   parseUserPage,
   record,
   choice,
+  items,
+  text,
   type AdminUser,
   type UserPage,
   type AdminApp,
@@ -492,6 +494,11 @@ export async function getUser(id: string, signal?: AbortSignal): Promise<AdminUs
 
 export async function getAdminApps(signal?: AbortSignal): Promise<AdminApp[]> {
   return parseAdminApps(await request("/admin/apps", { signal }));
+}
+
+/** The one category list shared by bookmarks, SSO apps and routes. */
+export async function getAppCategories(signal?: AbortSignal): Promise<string[]> {
+  return items(record(await request("/admin/app-categories", { signal })).categories, text);
 }
 
 export async function createApplication(input: CreateApplicationInput): Promise<Application> {

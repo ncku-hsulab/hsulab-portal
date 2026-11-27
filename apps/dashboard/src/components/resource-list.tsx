@@ -16,6 +16,10 @@ export type ResourceItem = {
   chips?: ResourceChip[];
   /** Greyed when switched off. */
   muted?: boolean;
+  /** Colours of the icon tile (text and background classes) instead of the default. */
+  accent?: string;
+  /** What kind of thing this is, as quiet coloured text next to the title (e.g. 路由). */
+  tag?: { label: string; className: string };
 };
 
 const chipTone: Record<ChipTone, string> = {
@@ -96,7 +100,9 @@ export function ResourceList({
               <span
                 className={cn(
                   "mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl",
-                  item.muted ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
+                  item.muted
+                    ? "bg-muted text-muted-foreground"
+                    : (item.accent ?? "bg-primary/10 text-primary"),
                 )}
               >
                 <Icon className="size-5" aria-hidden />
@@ -109,6 +115,16 @@ export function ResourceList({
                   )}
                 >
                   {item.title}
+                  {item.tag && (
+                    <span
+                      className={cn(
+                        "ml-2 align-[1px] text-[12px] font-medium whitespace-nowrap",
+                        item.tag.className,
+                      )}
+                    >
+                      {item.tag.label}
+                    </span>
+                  )}
                 </span>
                 {item.address && (
                   <span className="mt-0.5 block font-mono text-[13px] [overflow-wrap:anywhere] text-foreground/80">

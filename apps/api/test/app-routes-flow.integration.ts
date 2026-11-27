@@ -215,8 +215,9 @@ try {
     ).status,
     400,
   );
+  // Routes pick from the same shared category list as every other entry.
   const overviewCategories = (
-    (await (await call("/admin/app-routes")).json()) as { categories: string[] }
+    (await (await call("/admin/app-categories")).json()) as { categories: string[] }
   ).categories;
   assert.ok(
     overviewCategories.includes("實驗室服務") && overviewCategories.includes("研究工具"),

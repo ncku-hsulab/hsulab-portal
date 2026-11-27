@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { AppRouteInput, UpstreamNetwork } from "../client";
 import type { RouteSection } from "../lib/sub-path";
+import { CategoryField } from "@/components/category-field";
 import { Field, settingsInput } from "@/components/settings-page";
 import { accessOptions, ChoiceList, RoleChips, type Role } from "./shared";
 
@@ -34,15 +35,15 @@ type Props = {
   allowAnyUpstream: boolean;
   wanConfigured?: boolean;
   wanAddress?: string | null;
-  /** Categories already used in 我的應用, offered while typing. */
+  /** The shared category list (see getAppCategories). */
   categories?: string[];
 };
 
 const inputClass = settingsInput;
 
-export function GeneralFields({ draft, set, suffixes }: Props) {
-  // The address follows the entrance: public under one wildcard, internal under another.
-  const suffix = suffixOf(suffixes, draft.ingress);
+/** Name and address: the first step of a new route. */
+export function GeneralFields(props: Props) {
+  const { draft, set } = props;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Field id="route-name" label="名稱" info="也是 Portal 入口上顯示的名稱。">
@@ -56,36 +57,44 @@ export function GeneralFields({ draft, set, suffixes }: Props) {
           className={inputClass}
         />
       </Field>
-      <Field
-        id="route-host"
-        label="網址"
-        info={`小寫英數與連字號，只能一層；萬用憑證涵蓋 *.${suffix}。改網址後，舊網址在下次套用時停止運作。`}
-      >
-        <div
-          data-tour="route-host"
-          className="flex h-12 items-center rounded-xl border border-input bg-card pr-3 focus-within:ring-2 focus-within:ring-ring/40"
-        >
-          <span className="pl-3 font-mono text-sm text-muted-foreground">https://</span>
-          <input
-            id="route-host"
-            value={draft.hostnameLabel}
-            onChange={(event) =>
-              set({ hostnameLabel: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })
-            }
-            required
-            maxLength={63}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="notebook"
-            className="h-full min-w-0 flex-1 bg-transparent font-mono text-[15px] outline-none"
-          />
-          <span className="max-w-[45%] truncate font-mono text-sm text-muted-foreground">
-            .{suffix}
-          </span>
-        </div>
-      </Field>
+      <HostFields {...props} />
     </div>
+  );
+}
+
+export function HostFields({ draft, set, suffixes }: Props) {
+  // The address follows the entrance: public under one wildcard, internal under another.
+  const suffix = suffixOf(suffixes, draft.ingress);
+  return (
+    <Field
+      id="route-host"
+      label="網址"
+      info={`小寫英數與連字號，只能一層；萬用憑證涵蓋 *.${suffix}。改網址後，舊網址在下次套用時停止運作。`}
+    >
+      <div
+        data-tour="route-host"
+        className="flex h-12 items-center rounded-xl border border-input bg-card pr-3 focus-within:ring-2 focus-within:ring-ring/40"
+      >
+        <span className="pl-3 font-mono text-sm text-muted-foreground">https://</span>
+        <input
+          id="route-host"
+          value={draft.hostnameLabel}
+          onChange={(event) =>
+            set({ hostnameLabel: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })
+          }
+          required
+          maxLength={63}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="notebook"
+          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[15px] outline-none"
+        />
+        <span className="max-w-[45%] truncate font-mono text-sm text-muted-foreground">
+          .{suffix}
+        </span>
+      </div>
+    </Field>
   );
 }
 
@@ -307,25 +316,12 @@ export function ListingFields({ draft, set, roles, categories = [] }: Props) {
         </Field>
       )}
       {draft.listed && (
-        <Field id="route-category" label="類別" info="在我的應用裡和同類別的應用排在一起。">
-          <Input
-            id="route-category"
-            value={draft.category ?? ""}
-            onChange={(event) => set({ category: event.target.value })}
-            onBlur={(event) => set({ category: event.target.value.trim() })}
-            required
-            maxLength={80}
-            list="route-categories"
-            className={inputClass}
-          />
-          <datalist id="route-categories">
-            {choices.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </datalist>
-        </Field>
+        <CategoryField
+          id="route-category"
+          value={draft.category ?? ""}
+          categories={choices}
+          onChange={(category) => set({ category })}
+        />
       )}
     </div>
   );
@@ -341,10 +337,10 @@ export const sectionMeta: Record<
   }
 > = {
   general: {
-    title: "名稱與網址",
+    title: "網址",
     info: "改網址後，舊網址在下次套用時停止運作。",
-    Fields: GeneralFields,
-    keys: ["name", "hostnameLabel"],
+    Fields: HostFields,
+    keys: ["hostnameLabel"],
   },
   ingress: {
     title: "入口方式",
@@ -369,11 +365,5 @@ export const sectionMeta: Record<
     info: "只允許特定網路連入，例如只限校內；套用後生效。",
     Fields: AllowlistFields,
     keys: ["sourceAllowlist"],
-  },
-  listing: {
-    title: "顯示在入口",
-    info: "決定是否出現在 Portal 應用列表、給誰看見、放在哪個類別；立即生效。",
-    Fields: ListingFields,
-    keys: ["listed", "directoryRoles", "category"],
   },
 };

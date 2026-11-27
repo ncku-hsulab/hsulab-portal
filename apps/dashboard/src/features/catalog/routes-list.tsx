@@ -12,10 +12,11 @@ import { InfoTip } from "@/components/info-tip";
 import { PageHeader, RefreshButton } from "@/components/page-layout";
 import { ResourceList, type ResourceChip } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
-import type { AppRoutesOverview } from "../client";
-import { gatewayStatus } from "../lib/gateway-status";
-import { viewPath, type View } from "../lib/sub-path";
-import { ingressLabel, accessMeta, Group, upstreamText } from "./shared";
+import { Group } from "@/components/settings-page";
+import type { AppRoutesOverview } from "@/features/app-routes/client";
+import { accessMeta, ingressLabel, upstreamText } from "@/features/app-routes/components/shared";
+import { gatewayStatus } from "@/features/app-routes/lib/gateway-status";
+import { kindMeta } from "./model";
 
 /** Whether saved changes are live yet: the one thing to act on, in plain words. */
 function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void }) {
@@ -81,10 +82,16 @@ function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void 
   );
 }
 
-export function OverviewView({
+/**
+ * 應用路由: the same entries as 應用目錄, only the routes, with what only routes have: the
+ * gateway's state and 套用, and the networks routes may point into. A row opens the entry page.
+ */
+export function RoutesList({
   data,
   isAdmin,
-  go,
+  hrefOf,
+  open,
+  create,
   reload,
   openNetworks,
   openPublish,
@@ -92,7 +99,10 @@ export function OverviewView({
   data: AppRoutesOverview;
   /** Members manage only their own routes; networks stay with admins. */
   isAdmin: boolean;
-  go: (view: View) => void;
+  /** The entry page of a route's app. */
+  hrefOf: (applicationId: string) => string;
+  open: (applicationId: string) => void;
+  create: () => void;
   reload: () => void;
   openNetworks: () => void;
   openPublish: () => void;
@@ -132,7 +142,7 @@ export function OverviewView({
               className="rounded-full"
               data-tour="routes-new"
               disabled={!canCreate}
-              onClick={() => go({ name: "new" })}
+              onClick={create}
             >
               <Plus />
               新增路由
@@ -162,7 +172,7 @@ export function OverviewView({
               className="rounded-full"
               variant={canCreate ? "default" : "outline"}
               disabled={!data.suffix}
-              onClick={() => (canCreate ? go({ name: "new" }) : openNetworks())}
+              onClick={() => (canCreate ? create() : openNetworks())}
             >
               {canCreate ? <Plus /> : <Network />}
               {canCreate ? "新增第一條路由" : data.suffix ? "設定網段" : "等待伺服器設定"}
@@ -173,10 +183,10 @@ export function OverviewView({
         <Group title={`路由 · ${data.routes.length}`}>
           <ResourceList
             label="路由"
-            onOpen={(href) => go({ name: "route", id: href.split("/").at(-1)! })}
+            onOpen={(href) => open(href.split("/").at(-1)!)}
             items={data.routes.map((route) => {
               const chips: ResourceChip[] = [{ label: ingressLabel[route.ingress] }];
-              if (pendingIds.has(route.id)) chips.push({ label: "未套用", tone: "warn" });
+              if (pendingIds.has(route.id)) chips.push({ label: "待套用", tone: "warn" });
               if (!route.enabled) chips.push({ label: "已停用" });
               chips.push({
                 label: accessMeta[route.access].label,
@@ -184,8 +194,9 @@ export function OverviewView({
               });
               if (route.sourceAllowlist.length) chips.push({ label: "限來源 IP" });
               return {
-                href: viewPath({ name: "route", id: route.id }),
+                href: hrefOf(route.applicationId),
                 icon: route.enabled ? accessMeta[route.access].icon : RouteOff,
+                accent: kindMeta.route.tile,
                 title: route.name,
                 address: route.hostname,
                 detail: `→ ${upstreamText(route)}`,

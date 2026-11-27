@@ -250,6 +250,9 @@ export const adminAppSchema = appSchema
     updatedAt: z.iso.datetime(),
   })
   .openapi("AdminApplication");
+export const appCategoriesSchema = z
+  .object({ categories: z.array(z.string()) })
+  .openapi("ApplicationCategories");
 /** Editable after creation; slug, type and OIDC client stay fixed (enabling checks them). */
 export const updateAppSchema = z
   .object({

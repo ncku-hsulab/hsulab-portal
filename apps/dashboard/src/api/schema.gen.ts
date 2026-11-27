@@ -3786,6 +3786,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/app-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The shared category list for bookmarks, SSO apps and routes. Members get the categories they see in the directory plus those of their own apps. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApplicationCategories"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/apps/{id}/enable": {
         parameters: {
             query?: never;
@@ -8010,7 +8064,6 @@ export interface components {
                 label: string;
             }[];
             networks: components["schemas"]["UpstreamNetwork"][];
-            categories: string[];
             routes: components["schemas"]["AppRoute"][];
             published: {
                 version: number;
@@ -8403,6 +8456,9 @@ export interface components {
             /** Format: uri */
             url: string;
             roles: string[];
+        };
+        ApplicationCategories: {
+            categories: string[];
         };
         UpdateApplication: {
             name?: string;

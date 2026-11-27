@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { getCookie } from "hono/cookie";
 import {
   adminAppSchema,
+  appCategoriesSchema,
   appSchema,
   createAppSchema,
   errorSchema,
@@ -16,6 +17,7 @@ import {
   manageableAppsWhere,
   requireAppAccess,
 } from "./app-access.ts";
+import { sharedCategories } from "./app-categories.ts";
 import { linkInclude, linkView } from "../application-links/routes.ts";
 import { prepareSettings, SsoError } from "../application-sso/settings.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
@@ -221,6 +223,26 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
           .map((record) => adminView(record, config.NAS_OIDC_CLIENT_ID)),
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/app-categories",
+      description:
+        "The shared category list for bookmarks, SSO apps and routes. Members get the categories they see in the directory plus those of their own apps.",
+      responses: {
+        200: json(appCategoriesSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      return c.json({ categories: await sharedCategories(db, config, auth) }, 200);
     },
   );
 

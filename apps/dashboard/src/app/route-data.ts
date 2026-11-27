@@ -2,6 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import {
   getApps,
   getAdminApps,
+  getAppCategories,
   getUsers,
   getAudit,
   getSyncOverview,
@@ -87,11 +88,14 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
         })),
       );
       break;
+    // Both lists show the same entries: apps, the routes behind some of them, the categories.
     case "/admin/apps":
-      reads.push(prepare(["admin", "apps"], getAdminApps));
-      break;
     case "/admin/routes":
-      reads.push(prepare(["admin", "app-routes"], loadAppRoutes));
+      reads.push(
+        prepare(["admin", "apps"], getAdminApps),
+        prepare(["admin", "app-routes"], loadAppRoutes),
+        prepare(["admin", "app-categories"], getAppCategories),
+      );
       break;
     case "/admin/mailboxes":
       reads.push(prepare(["admin", "mailboxes"], loadMailboxAdmin));

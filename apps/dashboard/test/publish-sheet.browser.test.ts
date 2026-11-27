@@ -44,7 +44,7 @@ const data = {
 };
 function Fixture() {
   const [open, setOpen] = useState(true);
-  return <TooltipProvider><button id="reopen" onClick={()=>setOpen(true)}>重新開啟</button><PublishSheet data={data} open={open} onOpenChange={setOpen} go={()=>{throw new Error("unexpected navigation")}} reload={()=>{}} /></TooltipProvider>;
+  return <TooltipProvider><button id="reopen" onClick={()=>setOpen(true)}>重新開啟</button><PublishSheet data={data} open={open} onOpenChange={setOpen} openRoute={()=>{throw new Error("unexpected navigation")}} reload={()=>{}} /></TooltipProvider>;
 }
 createRoot(document.getElementById("root")).render(<Fixture />);
 const check = (condition, message) => {if(!condition)throw new Error(message)};

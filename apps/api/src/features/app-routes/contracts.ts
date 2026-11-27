@@ -1,9 +1,9 @@
 import { z } from "@hono/zod-openapi";
+import { DEFAULT_CATEGORY } from "../admin/app-categories.ts";
 
 const roleKeys = z.array(z.string().min(1).max(64)).max(32);
 /** The 我的應用 category the route's app is listed under. */
 const category = z.string().trim().min(1).max(80);
-export const DEFAULT_ROUTE_CATEGORY = "實驗室服務";
 
 export const upstreamSchema = z
   .object({
@@ -42,7 +42,7 @@ export const appRouteInputSchema = z
     /** Shown in the Portal app list, to the directory roles below. */
     listed: z.boolean(),
     directoryRoles: roleKeys,
-    category: category.default(DEFAULT_ROUTE_CATEGORY),
+    category: category.default(DEFAULT_CATEGORY),
     /** Paths with their own access mode; the longest matching prefix wins. */
     rules: z.array(appRouteRuleSchema).max(50).optional(),
     /** Where access tokens are read: null for `Authorization: Bearer`. */
@@ -137,8 +137,6 @@ export const appRoutesOverviewSchema = z
     internalSuffix: z.string().nullable(),
     roles: z.array(z.object({ key: z.string(), label: z.string() })),
     networks: z.array(upstreamNetworkSchema),
-    /** Categories already in use in 我的應用 and the caller's own apps, for the category picker. */
-    categories: z.array(z.string()),
     routes: z.array(appRouteSchema),
     published: z.object({ version: z.number().int(), publishedAt: z.iso.datetime() }).nullable(),
     /** What publishing now would change at the gateway (members: only their own routes). */

@@ -2,12 +2,11 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
-  Eye,
+  Globe,
   Network,
   Route as RouteIcon,
   Server,
   Shield,
-  Tag,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +18,7 @@ import { SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { gatewayStatus } from "../lib/gateway-status";
-import { viewPath, type RouteSection, type View } from "../lib/sub-path";
+import type { RouteSection } from "../lib/sub-path";
 import { SectionSheet } from "./section-view";
 import {
   ingressLabel,
@@ -27,28 +26,29 @@ import {
   accessText,
   fieldLabel,
   Group,
-  roleNames,
   routeErrorMessage,
-  SubHeader,
   upstreamText,
 } from "./shared";
 
 /**
- * One route. A card shows what it does (this address → that internal service) with its state;
- * the switch to turn it on or off is at hand; every setting is one tap away.
+ * The route part of an entry's page: what it does (this address → that internal service)
+ * with its state and what still waits for 套用, the switch, and each route setting one tap
+ * away in a sheet. `settingsHref` gives each setting a real link (the sheet opens in place).
  */
-export function RouteView({
+export function RouteSummary({
   data,
   route,
-  go,
-  replace,
+  settingsHref,
+  rulesHref,
+  openRules,
   reload,
   openPublish,
 }: {
   data: AppRoutesOverview;
   route: AppRoute;
-  go: (view: View) => void;
-  replace: (view: View) => void;
+  settingsHref: string;
+  rulesHref: string;
+  openRules: () => void;
   reload: () => void;
   openPublish: () => void;
 }) {
@@ -57,7 +57,6 @@ export function RouteView({
   const [editing, setEditing] = useState<RouteSection | null>(null);
   const [shown, setShown] = useState<RouteSection>("general");
   const [editSession, setEditSession] = useState(0);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const pending = data.changes.find((change) => change.routeId === route.id);
   const status = gatewayStatus(data);
   const Access = accessMeta[route.access].icon;
@@ -77,31 +76,11 @@ export function RouteView({
     }
   }
 
-  async function remove() {
-    setBusy(true);
-    try {
-      await deleteAppRoute(route.id);
-      toast.success(`已刪除 ${route.hostname}，套用後生效`);
-      replace({ name: "overview" });
-      reload();
-    } catch (failure) {
-      toast.error(routeErrorMessage(failure, "暫時無法刪除。"));
-    } finally {
-      setBusy(false);
-      setConfirmDelete(false);
-    }
-  }
-
-  const section = (name: RouteSection) => `${viewPath({ name: "route", id: route.id })}/${name}`;
+  const section = (name: RouteSection) => `${settingsHref}#${name}`;
   return (
     <>
-      <SubHeader back="應用路由" onBack={() => go({ name: "overview" })} title={route.name} />
-
       {/* What this route does, at a glance. */}
-      <section
-        aria-label="路由內容"
-        className="mb-5 overflow-hidden rounded-3xl bg-card ring-1 ring-border/70"
-      >
+      <section aria-label="路由內容" className="mb-5 overflow-hidden rounded-3xl bg-card">
         <div className="flex flex-wrap gap-1.5 px-5 pt-5">
           <Chip label={ingressLabel[route.ingress]} />
           <Chip
@@ -159,10 +138,10 @@ export function RouteView({
           <button
             type="button"
             onClick={openPublish}
-            className="flex w-full items-center gap-3 border-t border-warning/20 bg-warning-soft px-5 py-3 text-left text-sm text-warning"
+            className="flex w-full items-center gap-3 bg-warning-soft px-5 py-3 text-left text-sm text-warning"
           >
             <span className="min-w-0 flex-1">
-              還沒生效：
+              待套用：
               {pending.kind === "added"
                 ? "新路由"
                 : pending.fields.map((field) => fieldLabel[field] ?? field).join("、")}
@@ -176,7 +155,7 @@ export function RouteView({
       </section>
 
       <Group title="狀態" info="停用時，開啟網址會看到「服務暫停中」。套用後生效。">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="overflow-hidden rounded-2xl bg-card">
           <SwitchRow
             id="route-enabled"
             title="啟用"
@@ -187,22 +166,22 @@ export function RouteView({
         </div>
       </Group>
 
-      <Group title="設定">
+      <Group title="路由設定" info="改動先存起來，按「套用」後才生效。">
         <DrillList
           label="路由設定"
           onOpen={(href) => {
-            const last = href.split("/").at(-1);
-            if (last === "rules") return go({ name: "rules", id: route.id });
+            if (href === rulesHref) return openRules();
+            const name = href.split("#").at(-1) as RouteSection;
             setEditSession((current) => current + 1);
-            setShown(last as RouteSection);
-            setEditing(last as RouteSection);
+            setShown(name);
+            setEditing(name);
           }}
           items={[
             {
               href: section("general"),
-              icon: Tag,
-              title: "名稱與網址",
-              summary: `${route.name} · ${route.hostnameLabel}`,
+              icon: Globe,
+              title: "網址",
+              summary: route.hostname,
             },
             {
               href: section("ingress"),
@@ -223,7 +202,7 @@ export function RouteView({
               summary: accessText(route, data.roles),
             },
             {
-              href: viewPath({ name: "rules", id: route.id }),
+              href: rulesHref,
               icon: RouteIcon,
               title: "路徑規則與權杖",
               summary: route.rules.length
@@ -237,27 +216,8 @@ export function RouteView({
               title: "來源 IP 限制",
               summary: route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制",
             },
-            {
-              href: section("listing"),
-              icon: Eye,
-              title: "顯示在入口",
-              summary: route.listed
-                ? `${route.category} · 給 ${roleNames(route.directoryRoles, data.roles)}`
-                : "不顯示",
-            },
           ]}
         />
-      </Group>
-
-      <Group>
-        <Button
-          variant="ghost"
-          className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => setConfirmDelete(true)}
-        >
-          <Trash2 />
-          刪除這條路由
-        </Button>
       </Group>
 
       <SectionSheet
@@ -269,9 +229,42 @@ export function RouteView({
         onOpenChange={(open) => !open && setEditing(null)}
         reload={reload}
       />
+    </>
+  );
+}
+
+/** Deleting a route removes its entry too; the address stops working after 套用. */
+export function DeleteRoute({ route, onDeleted }: { route: AppRoute; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await deleteAppRoute(route.id);
+      toast.success(`已刪除 ${route.hostname}，套用後生效`);
+      onDeleted();
+    } catch (failure) {
+      toast.error(routeErrorMessage(failure, "暫時無法刪除。"));
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  }
+
+  return (
+    <Group>
+      <Button
+        variant="ghost"
+        className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"
+        onClick={() => setConfirm(true)}
+      >
+        <Trash2 />
+        刪除這條路由
+      </Button>
       <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
+        open={confirm}
+        onOpenChange={setConfirm}
         destructive
         busy={busy}
         title={`刪除 ${route.hostname}？`}
@@ -279,6 +272,6 @@ export function RouteView({
         confirmLabel="刪除路由"
         onConfirm={() => void remove()}
       />
-    </>
+    </Group>
   );
 }

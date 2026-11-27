@@ -2,6 +2,7 @@ import { ImageUp, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ApplicationIcon } from "@/components/application-icon";
+import { CategoryField } from "@/components/category-field";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Field,
@@ -64,6 +65,9 @@ export function AppSectionView({
   const [reason, setReason] = useState(app.maintenance?.reason ?? "");
   const [alternativeUrl, setAlternativeUrl] = useState(app.maintenance?.alternativeUrl ?? "");
 
+  // A route's address and sign-in rules belong to the route; the NAS app's to its settings.
+  const ownUrl = app.managedBy !== "app-route";
+  const ownSignIn = app.type !== "BOOKMARK" && app.managedBy === null;
   let changes: AppChanges = {};
   let invalid = false;
   if (section === "basics") {
@@ -71,19 +75,19 @@ export function AppSectionView({
       ...(name.trim() !== app.name ? { name: name.trim() } : {}),
       ...(description.trim() !== app.description ? { description: description.trim() } : {}),
       ...(category.trim() !== app.category ? { category: category.trim() } : {}),
-      ...(url.trim() !== app.url ? { url: url.trim() } : {}),
+      ...(ownUrl && url.trim() !== app.url ? { url: url.trim() } : {}),
     };
-    invalid = !name.trim() || !category.trim() || !url.trim();
+    invalid = !name.trim() || !category.trim() || (ownUrl && !url.trim());
   } else if (section === "access") {
     changes = {
       ...(!otherDirectoryRoles && !sameRoles(directoryRoles, app.directoryRoles)
         ? { directoryRoles: directoryRoles.filter(isAssignedRole) }
         : {}),
-      ...(app.type !== "BOOKMARK" && !otherRoles && !sameRoles(roles, app.roles)
+      ...(ownSignIn && !otherRoles && !sameRoles(roles, app.roles)
         ? { roles: roles.filter(isAssignedRole) }
         : {}),
     };
-    invalid = directoryRoles.length === 0 || (app.type !== "BOOKMARK" && roles.length === 0);
+    invalid = directoryRoles.length === 0 || (ownSignIn && roles.length === 0);
   } else if (section === "listing") {
     changes = {
       ...(listed !== app.listed ? { listed } : {}),
@@ -123,7 +127,17 @@ export function AppSectionView({
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <SubHeader back={app.name} onBack={back} title={titles[section]} />
+      <SubHeader
+        back={app.name}
+        onBack={back}
+        title={
+          section === "basics" && !ownUrl
+            ? "名稱與類別"
+            : section === "access" && !ownSignIn
+              ? "誰看得到"
+              : titles[section]
+        }
+      />
       {section === "basics" && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <Field id="app-name" label="名稱">
@@ -136,35 +150,29 @@ export function AppSectionView({
               className={settingsInput}
             />
           </Field>
-          <Field id="app-category" label="類別" info="同類別的應用在列表中排在一起。">
-            <Input
-              id="app-category"
-              value={category}
-              maxLength={80}
-              required
-              list="app-categories"
-              onChange={(event) => setCategory(event.target.value)}
-              className={settingsInput}
-            />
-            <datalist id="app-categories">
-              {categories.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </datalist>
-          </Field>
-          <Field id="app-url" label="網址" info={urlInfo}>
-            <Input
-              id="app-url"
-              type="url"
-              inputMode="url"
-              value={url}
-              required
-              onChange={(event) => setUrl(event.target.value)}
-              className={`${settingsInput} font-mono`}
-            />
-          </Field>
+          <CategoryField
+            id="app-category"
+            value={category}
+            categories={categories}
+            onChange={setCategory}
+          />
+          {ownUrl ? (
+            <Field id="app-url" label="網址" info={urlInfo}>
+              <Input
+                id="app-url"
+                type="url"
+                inputMode="url"
+                value={url}
+                required
+                onChange={(event) => setUrl(event.target.value)}
+                className={`${settingsInput} font-mono`}
+              />
+            </Field>
+          ) : (
+            <p className="px-1 text-[13px] text-muted-foreground">
+              網址跟著路由走，在路由設定的「網址」修改。
+            </p>
+          )}
           <Field id="app-description" label="說明">
             <Textarea
               id="app-description"
@@ -188,7 +196,14 @@ export function AppSectionView({
             />
             {otherDirectoryRoles && <OtherRoles />}
           </Group>
-          {app.type !== "BOOKMARK" && (
+          {!ownSignIn && app.type !== "BOOKMARK" && (
+            <p className="px-1 text-[13px] text-muted-foreground">
+              {app.managedBy === "nas"
+                ? "誰能登入 NAS 在 NAS 帳號管理設定。"
+                : "誰能開啟在路由設定的「誰可以開啟」修改。"}
+            </p>
+          )}
+          {ownSignIn && (
             <Group
               title="誰能登入"
               info="身份服務或 gateway 獨立檢查；在入口隱藏不會取消登入資格。"

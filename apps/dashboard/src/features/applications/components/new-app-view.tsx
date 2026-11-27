@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
+import { CategoryField } from "@/components/category-field";
 import {
   ChoiceList,
   Field,
@@ -25,12 +26,19 @@ import {
 } from "./sso-settings-form";
 
 type AppType = AdminApp["type"];
+type SsoType = "OIDC" | "SAML";
+const ssoTypes: SsoType[] = ["OIDC", "SAML"];
 type Step = { key: "type" | "basics" | "sso" | "access" | "confirm"; title: string; info?: string };
 
 const urlInfo = "HTTPS；本機可用 HTTP。不可含帳密、查詢參數或片段。";
 
-/** A new app in short steps; it is created as a disabled draft and enabled later. */
+/**
+ * A new bookmark or SSO app in short steps (what to add was chosen just before); it is
+ * created as a disabled draft and enabled later.
+ */
 export function NewAppView({
+  kind,
+  backLabel,
   categories,
   customClientId,
   busy,
@@ -38,6 +46,9 @@ export function NewAppView({
   back,
   onSubmit,
 }: {
+  kind: "bookmark" | "sso";
+  /** Where the way back leads from the first step. */
+  backLabel: string;
   categories: string[];
   /** Admins may name the OIDC client; members always get a generated one. */
   customClientId: boolean;
@@ -47,7 +58,7 @@ export function NewAppView({
   onSubmit: (input: CreateApplicationInput) => Promise<boolean>;
 }) {
   const reduced = useReducedMotion();
-  const [type, setType] = useState<AppType>("OIDC");
+  const [type, setType] = useState<AppType>(kind === "sso" ? "OIDC" : "BOOKMARK");
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [category, setCategory] = useState(categories[0] ?? "");
@@ -62,7 +73,7 @@ export function NewAppView({
 
   const sso_ = type === "OIDC" || type === "SAML";
   const steps: Step[] = [
-    { key: "type", title: "接入方式" },
+    ...(sso_ ? [{ key: "type" as const, title: "OIDC 還是 SAML" }] : []),
     { key: "basics", title: "名稱與網址" },
     ...(sso_
       ? [
@@ -115,7 +126,7 @@ export function NewAppView({
   return (
     <form onSubmit={(event) => void submit(event)}>
       <SubHeader
-        back={step === 0 ? "應用目錄" : steps[step - 1]!.title}
+        back={step === 0 ? backLabel : steps[step - 1]!.title}
         onBack={() => (step === 0 ? back() : moveTo(step - 1))}
         title={current.title}
         info={current.info}
@@ -149,22 +160,20 @@ export function NewAppView({
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
           {current.key === "type" && (
-            <div data-tour="app-new-type">
-              <ChoiceList
-                name="app-type"
-                value={type}
-                onChange={(next) => {
-                  setType(next);
-                  if (next === "OIDC" || next === "SAML") setSso(initialSettings(next));
-                }}
-                options={(Object.keys(typeMeta) as AppType[]).map((value) => ({
-                  value,
-                  label: typeMeta[value].label,
-                  hint: typeMeta[value].hint,
-                  icon: typeMeta[value].icon,
-                }))}
-              />
-            </div>
+            <ChoiceList
+              name="app-type"
+              value={type as SsoType}
+              onChange={(next) => {
+                setType(next);
+                setSso(initialSettings(next));
+              }}
+              options={ssoTypes.map((value) => ({
+                value,
+                label: typeMeta[value].label,
+                hint: typeMeta[value].hint,
+                icon: typeMeta[value].icon,
+              }))}
+            />
           )}
           {current.key === "basics" && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -198,24 +207,12 @@ export function NewAppView({
                   className={`${settingsInput} font-mono`}
                 />
               </Field>
-              <Field id="new-category" label="類別">
-                <Input
-                  id="new-category"
-                  required
-                  maxLength={80}
-                  list="new-categories"
-                  value={category}
-                  onChange={(event) => setCategory(event.target.value)}
-                  className={settingsInput}
-                />
-                <datalist id="new-categories">
-                  {categories.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </datalist>
-              </Field>
+              <CategoryField
+                id="new-category"
+                value={category}
+                categories={categories}
+                onChange={setCategory}
+              />
               <Field id="new-url" label="網址" info={urlInfo}>
                 <Input
                   id="new-url"
@@ -288,7 +285,7 @@ export function NewAppView({
             <dl className={listClass}>
               {(
                 [
-                  ["接入方式", typeMeta[type].label],
+                  ["類型", typeMeta[type].label],
                   ["名稱", name.trim()],
                   ["識別碼", slug],
                   ["類別", category.trim()],

@@ -6,8 +6,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { cn } from "@/lib/utils";
-import { createAppRoute, type AppRoutesOverview } from "../client";
-import type { View } from "../lib/sub-path";
+import { createAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import {
   AccessFields,
   AllowlistFields,
@@ -69,16 +68,22 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   );
 }
 
-/** A route in four short steps, then its own page. */
+/** A route in four short steps, then its entry's page. */
 export function NewRouteView({
   data,
+  categories,
+  backLabel,
   back,
-  replace,
+  onCreated,
   reload,
 }: {
   data: AppRoutesOverview;
+  /** The shared category list. */
+  categories: string[];
+  /** Where the way back leads from the first step. */
+  backLabel: string;
   back: () => void;
-  replace: (view: View) => void;
+  onCreated: (route: AppRoute) => void;
   reload: () => void;
 }) {
   const reduced = useReducedMotion();
@@ -120,7 +125,7 @@ export function NewRouteView({
       const route = await createAppRoute(toInput(draft));
       toast.success("已建立，套用後生效");
       reload();
-      replace({ name: "route", id: route.id });
+      onCreated(route);
     } catch (failure) {
       const target = failure instanceof ApiError && failure.code ? stepOf[failure.code] : undefined;
       if (target !== undefined) moveTo(target);
@@ -148,12 +153,12 @@ export function NewRouteView({
     allowAnyUpstream: data.allowAnyUpstream,
     wanConfigured: data.wanConfigured,
     wanAddress: data.wanAddress,
-    categories: data.categories,
+    categories,
   };
   return (
     <form onSubmit={submit}>
       <SubHeader
-        back={step === 0 ? "應用路由" : steps[step - 1]!.title}
+        back={step === 0 ? backLabel : steps[step - 1]!.title}
         onBack={() => (step === 0 ? back() : moveTo(step - 1))}
         title={current.title}
         info={current.info}

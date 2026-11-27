@@ -6,7 +6,7 @@ import {
   TargetFields,
   type Draft,
 } from "../src/features/app-routes/components/route-fields";
-import { OverviewView } from "../src/features/app-routes/components/overview-view";
+import { RoutesList } from "../src/features/catalog/routes-list";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -58,10 +58,12 @@ test("enabled policy removes network-registration errors and creation prerequisi
   expect(target(false)).toContain("不在可轉送網段");
   const overview = (allowAnyUpstream: boolean) =>
     renderToStaticMarkup(
-      <OverviewView
+      <RoutesList
         isAdmin
         data={{ ...data, allowAnyUpstream }}
-        go={() => {}}
+        hrefOf={(id) => `/admin/routes/a/${id}`}
+        open={() => {}}
+        create={() => {}}
         reload={() => {}}
         openNetworks={() => {}}
         openPublish={() => {}}
@@ -73,10 +75,12 @@ test("enabled policy removes network-registration errors and creation prerequisi
   expect(overview(true)).toContain("1 項變更還沒生效");
   // Members: no network settings, and others' pending changes are explained, not offered.
   const memberView = renderToStaticMarkup(
-    <OverviewView
+    <RoutesList
       isAdmin={false}
       data={{ ...data, allowAnyUpstream: false, upstreamPolicyChanged: false, othersPending: true }}
-      go={() => {}}
+      hrefOf={(id) => `/admin/routes/a/${id}`}
+      open={() => {}}
+      create={() => {}}
       reload={() => {}}
       openNetworks={() => {}}
       openPublish={() => {}}
@@ -115,10 +119,12 @@ test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the netw
     expect(target).toContain('aria-invalid="false"');
     expect(target).not.toContain("不在可轉送網段");
     const overview = renderToStaticMarkup(
-      <OverviewView
+      <RoutesList
         isAdmin
         data={{ ...data, allowAnyUpstream: false, networks }}
-        go={() => {}}
+        hrefOf={(id) => `/admin/routes/a/${id}`}
+        open={() => {}}
+        create={() => {}}
         reload={() => {}}
         openNetworks={() => {}}
         openPublish={() => {}}

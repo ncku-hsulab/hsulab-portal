@@ -47,8 +47,7 @@ import {
   LinkedAccountsPage,
   SessionsPage,
   UsersPage,
-  ApplicationsPage,
-  AppRoutesPage,
+  CatalogPage,
   MailboxAdminPage,
   SystemPage,
   SyncPage,
@@ -127,11 +126,14 @@ function Screen({
     case "/admin/users":
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/apps":
-      return (
-        <ApplicationsPage goTo={goTo} viewer={{ id: me.id, isAdmin: me.roles.includes("admin") }} />
-      );
     case "/admin/routes":
-      return <AppRoutesPage isAdmin={me.roles.includes("admin")} />;
+      return (
+        <CatalogPage
+          base={route}
+          goTo={goTo}
+          viewer={{ id: me.id, isAdmin: me.roles.includes("admin") }}
+        />
+      );
     case "/admin/mailboxes":
       return <MailboxAdminPage />;
     case "/admin/system":

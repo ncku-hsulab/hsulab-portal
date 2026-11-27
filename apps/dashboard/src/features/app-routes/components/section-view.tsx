@@ -117,7 +117,6 @@ export function SectionSheet({
           allowAnyUpstream={data.allowAnyUpstream}
           wanConfigured={data.wanConfigured}
           wanAddress={data.wanAddress}
-          categories={data.categories}
         />
       </EditSheet>
       <ConfirmDialog

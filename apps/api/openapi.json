@@ -571,12 +571,6 @@
               "$ref": "#/components/schemas/UpstreamNetwork"
             }
           },
-          "categories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "routes": {
             "type": "array",
             "items": {
@@ -628,7 +622,6 @@
           "internalSuffix",
           "roles",
           "networks",
-          "categories",
           "routes",
           "published",
           "changes",
@@ -2309,6 +2302,20 @@
           "label",
           "url",
           "roles"
+        ]
+      },
+      "ApplicationCategories": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "categories"
         ]
       },
       "UpdateApplication": {
@@ -7462,6 +7469,43 @@
                   "items": {
                     "$ref": "#/components/schemas/AdminApplication"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-categories": {
+      "get": {
+        "description": "The shared category list for bookmarks, SSO apps and routes. Members get the categories they see in the directory plus those of their own apps.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationCategories"
                 }
               }
             }

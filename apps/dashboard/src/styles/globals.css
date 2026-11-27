@@ -44,6 +44,12 @@
   --ring: #4b7a5c;
   /* Links must read as links against near-black body text. */
   --link: #1d7a4c;
+  /* What kind of entry an app is (書籤, 單一登入, 路由, NAS, 前置驗證): quiet, distinct hues. */
+  --kind-bookmark: #8a6534;
+  --kind-sso: #2e7048;
+  --kind-route: #36678a;
+  --kind-nas: #6e5689;
+  --kind-gateway: #676c63;
   --marker: #cdf04f;
   --sidebar: #efeee7;
   --sidebar-foreground: #2c3129;
@@ -87,6 +93,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-marker: var(--marker);
+  --color-kind-bookmark: var(--kind-bookmark);
+  --color-kind-sso: var(--kind-sso);
+  --color-kind-route: var(--kind-route);
+  --color-kind-nas: var(--kind-nas);
+  --color-kind-gateway: var(--kind-gateway);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);

@@ -67,17 +67,12 @@ const loadUsersPage = () =>
   import("@/features/users/pages/users-page").then((module) => ({ default: module.UsersPage }));
 export const UsersPage = lazy(loadUsersPage);
 
-const loadApplicationsPage = () =>
-  import("@/features/applications/pages/applications-page").then((module) => ({
-    default: module.ApplicationsPage,
+// 應用目錄 and 應用路由 are two lists over the same entry pages.
+const loadCatalogPage = () =>
+  import("@/features/catalog/catalog-page").then((module) => ({
+    default: module.CatalogPage,
   }));
-export const ApplicationsPage = lazy(loadApplicationsPage);
-
-const loadAppRoutesPage = () =>
-  import("@/features/app-routes/pages/app-routes-page").then((module) => ({
-    default: module.AppRoutesPage,
-  }));
-export const AppRoutesPage = lazy(loadAppRoutesPage);
+export const CatalogPage = lazy(loadCatalogPage);
 
 const loadMailboxAdminPage = () =>
   import("@/features/mailbox-admin/pages/mailbox-admin-page").then((module) => ({
@@ -127,8 +122,8 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/security/linked": loadLinkedAccountsPage,
   "/security/sessions": loadSessionsPage,
   "/admin/users": loadUsersPage,
-  "/admin/apps": loadApplicationsPage,
-  "/admin/routes": loadAppRoutesPage,
+  "/admin/apps": loadCatalogPage,
+  "/admin/routes": loadCatalogPage,
   "/admin/mailboxes": loadMailboxAdminPage,
   "/admin/system": loadSystemPage,
   "/admin/sync": loadSyncPage,

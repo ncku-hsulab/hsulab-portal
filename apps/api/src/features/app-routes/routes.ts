@@ -10,14 +10,12 @@ import { json } from "../../http/context.ts";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
 import { canManageApp, canUseLabServices, manageableAppsWhere } from "../admin/app-access.ts";
-import { directoryWhere } from "../directory/access.ts";
 import {
   agentConfigSchema,
   agentReportSchema,
   appRouteInputSchema,
   appRouteSchema,
   appRoutesOverviewSchema,
-  DEFAULT_ROUTE_CATEGORY,
   networkInputSchema,
   publishedSchema,
   publishSchema,
@@ -132,7 +130,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       if ("response" in result) return result.response;
       const { auth } = result;
       const isAdmin = hasAdminRole(auth);
-      const [roles, networks, routes, published, reports, categoryRows] = await Promise.all([
+      const [roles, networks, routes, published, reports] = await Promise.all([
         db.role.findMany({ orderBy: { key: "asc" }, select: { key: true, label: true } }),
         db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" } }),
         db.appRoute.findMany({
@@ -142,20 +140,6 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
         }),
         latestPublished(db),
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
-        // What the person already sees in 我的應用, plus their own apps' categories.
-        db.application.findMany({
-          // An empty filter inside OR does not match everything, so administrators skip it.
-          where: isAdmin
-            ? {}
-            : {
-                OR: [
-                  await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles),
-                  manageableAppsWhere(auth),
-                ],
-              },
-          distinct: ["category"],
-          select: { category: true },
-        }),
       ]);
       const desired = suffixes
         ? await desiredConfig(db, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM)
@@ -188,9 +172,6 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
               return parsed ? cidrHas(parsed, route.upstreamHost) : false;
             }).length,
           })),
-          categories: [
-            ...new Set([DEFAULT_ROUTE_CATEGORY, ...categoryRows.map((row) => row.category)]),
-          ],
           routes: routes.map((route) => routeView(route, suffixes)),
           published: published
             ? { version: published.version, publishedAt: published.createdAt.toISOString() }

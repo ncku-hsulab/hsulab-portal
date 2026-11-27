@@ -117,6 +117,8 @@ jobs:
         run: node apps/api/test/directory-preferences.integration.ts
       - name: Check per-role application links and their owners
         run: node apps/api/test/application-links.integration.ts
+      - name: Check the shared app category list and its member scope
+        run: node apps/api/test/app-categories.integration.ts
       - name: Check the first-sign-in guide's per-user progress
         run: node apps/api/test/onboarding-flow.integration.ts
       - name: Check durable provider jobs and outbound GitHub grants

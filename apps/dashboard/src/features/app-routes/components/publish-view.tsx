@@ -9,7 +9,6 @@ import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { publishGateway, routeErrors, type AppRoutesOverview } from "../client";
 import { gatewayOnline, gatewayStatus } from "../lib/gateway-status";
-import type { View } from "../lib/sub-path";
 import { changeLabel, fieldLabel, fieldValue, Group, routeErrorMessage } from "./shared";
 
 /** Review the next action first; service diagnostics and field diffs live one level down. */
@@ -17,13 +16,14 @@ export function PublishSheet({
   data,
   open,
   onOpenChange,
-  go,
+  openRoute,
   reload,
 }: {
   data: AppRoutesOverview;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  go: (view: View) => void;
+  /** Opens the page of the route with this id. */
+  openRoute: (routeId: string) => void;
   reload: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -335,7 +335,7 @@ export function PublishSheet({
                   className="h-11 rounded-full"
                   onClick={() => {
                     onOpenChange(false);
-                    go({ name: "route", id: selectedRoute.id });
+                    openRoute(selectedRoute.id);
                   }}
                 >
                   編輯這個服務
