@@ -10,12 +10,11 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import { InfoTip } from "@/components/info-tip";
 import { PageHeader, RefreshButton } from "@/components/page-layout";
-import { ResourceList, type ResourceChip } from "@/components/resource-list";
 import { Button } from "@/components/ui/button";
-import { Group } from "@/components/settings-page";
 import type { AppRoutesOverview } from "@/features/app-routes/client";
-import { accessMeta, ingressLabel, upstreamText } from "@/features/app-routes/components/shared";
+import { accessMeta, upstreamText } from "@/features/app-routes/components/shared";
 import { gatewayStatus } from "@/features/app-routes/lib/gateway-status";
+import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
 import { kindMeta } from "./model";
 
 /** Whether saved changes are live yet: the one thing to act on, in plain words. */
@@ -153,59 +152,62 @@ export function RoutesList({
       <ApplyStrip data={data} open={openPublish} />
 
       {data.routes.length === 0 ? (
-        <div className="mb-6 flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-10 text-center">
-          <span className="mb-3 grid size-12 place-items-center rounded-full bg-muted">
-            <RouteOff className="size-6" aria-hidden />
-          </span>
-          <p className="font-medium">還沒有路由</p>
-          <p className="mt-1 mb-5 text-sm text-muted-foreground">
-            {!data.suffix
+        <PlainEmpty
+          title="還沒有路由"
+          hint={
+            !data.suffix
               ? "伺服器尚未設定應用路由網域"
               : canCreate
                 ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter`
                 : isAdmin
                   ? "先設定可轉送網段"
-                  : "管理員設定可轉送網段後即可新增"}
-          </p>
-          {(canCreate || isAdmin) && (
-            <Button
-              className="rounded-full"
-              variant={canCreate ? "default" : "outline"}
-              disabled={!data.suffix}
-              onClick={() => (canCreate ? create() : openNetworks())}
-            >
-              {canCreate ? <Plus /> : <Network />}
-              {canCreate ? "新增第一條路由" : data.suffix ? "設定網段" : "等待伺服器設定"}
-            </Button>
-          )}
-        </div>
+                  : "管理員設定可轉送網段後即可新增"
+          }
+          action={
+            (canCreate || (isAdmin && data.suffix)) && (
+              <Button
+                className="rounded-full"
+                variant={canCreate ? "default" : "ghost"}
+                onClick={() => (canCreate ? create() : openNetworks())}
+              >
+                {canCreate ? <Plus /> : <Network />}
+                {canCreate ? "新增第一條路由" : "設定網段"}
+              </Button>
+            )
+          }
+        />
       ) : (
-        <Group title={`路由 · ${data.routes.length}`}>
-          <ResourceList
+        <RowGroup title="路由" count={data.routes.length}>
+          <CatalogRows
             label="路由"
-            onOpen={(href) => open(href.split("/").at(-1)!)}
-            items={data.routes.map((route) => {
-              const chips: ResourceChip[] = [{ label: ingressLabel[route.ingress] }];
-              if (pendingIds.has(route.id)) chips.push({ label: "待套用", tone: "warn" });
-              if (!route.enabled) chips.push({ label: "已停用" });
-              chips.push({
-                label: accessMeta[route.access].label,
-                tone: route.access === "PUBLIC" ? "bad" : "info",
-              });
-              if (route.sourceAllowlist.length) chips.push({ label: "限來源 IP" });
+            columnWidths={["md:w-14", "md:w-32"]}
+            onOpen={(id) => open(data.routes.find((route) => route.id === id)!.applicationId)}
+            rows={data.routes.map((route): CatalogRow => {
+              const status: CatalogRow["status"] = [];
+              if (pendingIds.has(route.id)) status.push({ label: "待套用", tone: "warn" });
+              if (!route.enabled) status.push({ label: "已停用" });
               return {
+                id: route.id,
                 href: hrefOf(route.applicationId),
                 icon: route.enabled ? accessMeta[route.access].icon : RouteOff,
-                accent: kindMeta.route.tile,
+                iconClass: kindMeta.route.text,
                 title: route.name,
                 address: route.hostname,
-                detail: `→ ${upstreamText(route)}`,
-                chips,
+                detail: `→ ${upstreamText(route).replace(/^https?:\/\//, "")}`,
+                columns: [
+                  { label: route.ingress === "WAN" ? "外部" : "內網" },
+                  {
+                    label: accessMeta[route.access].label,
+                    sub: route.sourceAllowlist.length ? "· 限 IP" : undefined,
+                    tone: route.access === "PUBLIC" ? "bad" : undefined,
+                  },
+                ],
+                status,
                 muted: !route.enabled,
               };
             })}
           />
-        </Group>
+        </RowGroup>
       )}
     </>
   );

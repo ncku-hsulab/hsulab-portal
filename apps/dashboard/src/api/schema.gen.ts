@@ -8161,7 +8161,7 @@ export interface components {
             sourceAllowlist: string[];
             listed: boolean;
             directoryRoles: string[];
-            /** @default 實驗室服務 */
+            /** @default 未分類 */
             category: string;
             rules?: components["schemas"]["AppRouteRule"][];
             tokenHeader?: string | null;

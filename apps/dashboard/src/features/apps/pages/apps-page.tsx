@@ -1,4 +1,4 @@
-import { applicationCategory } from "@/lib/application-category";
+import { sortCategories } from "@/lib/application-category";
 import { LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -33,11 +33,8 @@ export function AppsPage() {
   const [recentOverride, setRecentOverride] = useState<boolean | null>(null);
   const showRecent =
     recentOverride ?? (settings.status === "ready" ? settings.value.showRecent : true);
-  const apps = (resource.status === "ready" ? resource.value : []).map((app) => ({
-    ...app,
-    category: applicationCategory(app.category),
-  }));
-  const categories = [all, ...new Set(apps.map((app) => app.category))];
+  const apps = resource.status === "ready" ? resource.value : [];
+  const categories = [all, ...sortCategories(apps.map((app) => app.category))];
   const term = query.trim().toLocaleLowerCase();
   const filtered = apps.filter(
     (app) =>

@@ -188,8 +188,8 @@ try {
   );
   assert.equal((await call("/admin/app-routes", base)).status, 409, "hostname is unique");
 
-  // New routes are listed under 實驗室服務 unless another category is chosen; editing follows.
-  assert.equal(application.category, "實驗室服務");
+  // New routes are listed under 未分類 unless another category is chosen; editing follows.
+  assert.equal(application.category, "未分類");
   const recategorized = await call(
     `/admin/app-routes/${route.id}`,
     { expectedRevision: route.revision, category: "研究工具" },
@@ -220,7 +220,7 @@ try {
     (await (await call("/admin/app-categories")).json()) as { categories: string[] }
   ).categories;
   assert.ok(
-    overviewCategories.includes("實驗室服務") && overviewCategories.includes("研究工具"),
+    overviewCategories.includes("未分類") && overviewCategories.includes("研究工具"),
     JSON.stringify(overviewCategories),
   );
 

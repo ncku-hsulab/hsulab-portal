@@ -96,7 +96,11 @@ try {
   // A member sees what the directory shows plus their own drafts, never others' drafts.
   const mine = await categories(owner.cookie);
   assert.equal(mine.status, 200);
-  assert.equal(mine.list[0], "實驗室服務");
+  assert.equal(mine.list.at(-1), "未分類");
+  assert.deepEqual(
+    mine.list.slice(0, -1),
+    [...mine.list.slice(0, -1)].sort((a, b) => a.localeCompare(b, "zh-Hant")),
+  );
   assert.ok(mine.list.includes(visible));
   assert.ok(mine.list.includes(ownDraft));
   assert.ok(!mine.list.includes(otherDraft));
@@ -104,7 +108,7 @@ try {
 
   // Administrators get every category in use.
   const all = await categories(admin.cookie);
-  assert.equal(all.list[0], "實驗室服務");
+  assert.equal(all.list.at(-1), "未分類");
   for (const category of [visible, ownDraft, otherDraft]) assert.ok(all.list.includes(category));
 
   // The route overview no longer carries its own copy of the list.
@@ -115,7 +119,7 @@ try {
   assert.ok(!("categories" in ((await overview.json()) as object)));
 
   console.log(
-    "App categories: one shared list, default first, members limited to visible and own apps passed.",
+    "App categories: one shared list, sorted with 未分類 last, members limited to visible and own apps passed.",
   );
 } finally {
   await db.application.deleteMany({ where: { id: { in: apps } } });

@@ -1,6 +1,6 @@
 import { Bookmark, HardDrive, KeyRound, Route, Waypoints, type LucideIcon } from "lucide-react";
 import type { AdminApp } from "@/api/contract";
-import { applicationCategory } from "@/lib/application-category";
+import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
 
 /**
  * 應用目錄 and 應用路由 list the same things: every entry is an app, and some of them are
@@ -64,8 +64,18 @@ export type KindFilter = "all" | Exclude<ItemKind, "nas">;
 /** The NAS app signs in with OIDC, so it is found under 單一登入. */
 const filterOf = (kind: ItemKind): Exclude<KindFilter, "all"> => (kind === "nas" ? "sso" : kind);
 
-export type CatalogFilter = { kind: KindFilter; category: string | null; mine: boolean };
-export const noFilter: CatalogFilter = { kind: "all", category: null, mine: false };
+export type CatalogFilter = {
+  /** Matches the name or the address, ignoring case. */
+  query: string;
+  kind: KindFilter;
+  category: string | null;
+  mine: boolean;
+};
+export const noFilter: CatalogFilter = { query: "", kind: "all", category: null, mine: false };
+
+/** Whether anything narrows the list (the search box included). */
+export const isFiltered = (filter: CatalogFilter) =>
+  filter.query.trim() !== "" || filter.kind !== "all" || filter.category !== null || filter.mine;
 
 /** 全部 plus each kind that has at least one entry, in a fixed order. */
 export function kindFilters(apps: KindSource[]): { value: KindFilter; label: string }[] {
@@ -79,30 +89,28 @@ export function kindFilters(apps: KindSource[]): { value: KindFilter; label: str
   ];
 }
 
-export function filterApps<T extends KindSource & Pick<AdminApp, "category" | "owner">>(
-  apps: T[],
-  filter: CatalogFilter,
-  viewerId: string,
-): T[] {
+export function filterApps<
+  T extends KindSource & Pick<AdminApp, "category" | "owner" | "name" | "url">,
+>(apps: T[], filter: CatalogFilter, viewerId: string): T[] {
+  const term = filter.query.trim().toLocaleLowerCase();
   return apps.filter(
     (app) =>
       (filter.kind === "all" || filterOf(kindOf(app)) === filter.kind) &&
-      (filter.category === null || applicationCategory(app.category) === filter.category) &&
-      (!filter.mine || app.owner?.id === viewerId),
+      (filter.category === null || app.category === filter.category) &&
+      (!filter.mine || app.owner?.id === viewerId) &&
+      (!term || `${app.name} ${hostOf(app.url)}`.toLocaleLowerCase().includes(term)),
   );
 }
 
 /**
- * One category list for every picker and filter: the server's shared list first, then any
- * category still in use that it did not name. Legacy spellings collapse into one label.
+ * One category list for every picker and filter: the server's shared list plus any category
+ * still in use, by name, with 未分類 (where new entries go) always offered and last.
  */
 export function mergeCategories(
   shared: readonly string[],
   apps: readonly Pick<AdminApp, "category">[],
 ): string[] {
-  return [
-    ...new Set([...shared, ...apps.map((app) => app.category)].map(applicationCategory)),
-  ].filter(Boolean);
+  return sortCategories([...shared, ...apps.map((app) => app.category), DEFAULT_CATEGORY]);
 }
 
 export const hostOf = (url: string) => {

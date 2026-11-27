@@ -1,3 +1,4 @@
+import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { scrollContentTo } from "@/lib/scroll-root";
 import { routeSuffixes, suffixOf } from "../client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -14,7 +15,6 @@ import {
   IngressFields,
   ListingFields,
   TargetFields,
-  DEFAULT_CATEGORY,
   toInput,
   type Draft,
 } from "./route-fields";

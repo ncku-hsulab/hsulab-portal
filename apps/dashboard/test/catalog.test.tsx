@@ -29,7 +29,7 @@ function app(overrides: Partial<AdminApp>): AdminApp {
     slug: "example",
     name: "Example",
     description: "",
-    category: "實驗室服務",
+    category: "未分類",
     type: "BOOKMARK",
     url: "https://example.org/",
     managedBy: null,
@@ -104,38 +104,54 @@ test("kind filters list only kinds in use; NAS is found under 單一登入", () 
     filterApps(all, { ...noFilter, ...filter }, me).map((item) => item.name);
   expect(names({ kind: "sso" })).toEqual(["GitLab", "Moodle", "NAS"]);
   expect(names({ kind: "route" })).toEqual(["Jupyter", "Status"]);
-  // Legacy English and Chinese spellings are one category.
-  expect(names({ category: "實驗室服務" })).toEqual(["Wiki", "Moodle", "Jupyter", "Status", "NAS"]);
+  // A category is its stored name; the old English spelling is not folded into another.
+  expect(names({ category: "未分類" })).toEqual(["Wiki", "Moodle", "Status", "NAS"]);
+  expect(names({ category: "Lab Services" })).toEqual(["Jupyter"]);
+  // Search matches the name or the address, ignoring case.
+  expect(names({ query: "NOTEBOOK" })).toEqual(["Jupyter"]);
+  expect(names({ query: "git" })).toEqual(["GitLab"]);
+  expect(names({ query: "wiki", kind: "sso" })).toEqual([]);
   expect(names({ mine: true })).toEqual(["GitLab"]);
   expect(names({ kind: "route", category: "研究工具" })).toEqual([]);
 });
 
-test("one category list: the shared list first, then categories still in use", () => {
-  expect(mergeCategories(["實驗室服務", "基礎設施"], all)).toEqual([
-    "實驗室服務",
-    "基礎設施",
-    "研究工具",
-  ]);
-  expect(mergeCategories([], [route])).toEqual(["實驗室服務"]);
+test("one category list: by name, with 未分類 always offered and last", () => {
+  const merged = mergeCategories(["基礎建設", "未分類", "服務"], all);
+  expect(merged.at(-1)).toBe("未分類");
+  expect(new Set(merged)).toEqual(
+    new Set(["基礎建設", "服務", "研究工具", "Lab Services", "未分類"]),
+  );
+  expect(merged.slice(0, -1)).toEqual(
+    merged.slice(0, -1).toSorted((a, b) => a.localeCompare(b, "zh-Hant")),
+  );
+  expect(mergeCategories([], [])).toEqual(["未分類"]);
 });
 
-test("a directory row shows the kind next to the name and the route's address", () => {
+test("a directory row: kind as a quiet column, the address, and its state", () => {
   const row = entryRow(route, {
     href: "/admin/apps/a/x",
     pending: true,
     viewerId: me,
     showOwner: true,
   });
-  expect(row.tag?.label).toBe("路由");
+  expect(row.columns?.[0]?.label).toBe("路由");
   expect(row.address).toBe("notebook.apps.hsulab.test");
-  expect(row.chips?.map((chip) => chip.label)).toEqual(["待套用"]);
+  expect(row.status?.map((state) => state.label)).toEqual(["待套用"]);
+  const draft = entryRow(app({ enabled: false, listed: false }), {
+    href: "/admin/apps/a/x",
+    pending: false,
+    viewerId: me,
+    showOwner: true,
+  });
+  expect(draft.muted).toBe(true);
+  expect(draft.status?.map((state) => state.label)).toEqual(["未啟用"]);
   const markup = renderToStaticMarkup(
     <DirectoryList
       apps={all.map((item) => ({
         ...item,
-        category: item.category.replace("Lab Services", "實驗室服務"),
+        category: item.category.replace("Lab Services", "未分類"),
       }))}
-      categories={["實驗室服務", "研究工具"]}
+      categories={["研究工具", "未分類"]}
       pendingAppIds={new Set()}
       viewer={{ id: me, isAdmin: true }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
@@ -144,7 +160,7 @@ test("a directory row shows the kind next to the name and the route's address", 
       reload={() => {}}
     />,
   );
-  for (const label of ["書籤", "單一登入 · OIDC", "單一登入 · SAML", "路由", "NAS"])
+  for (const label of ["書籤", "單一登入", "OIDC", "SAML", "路由", "NAS", "搜尋名稱或網址"])
     expect(markup).toContain(label);
   expect(markup.replaceAll("<wbr/>", "").replaceAll(/<\/?span>/g, "")).toContain(
     "notebook.apps.hsulab.test",
@@ -252,7 +268,7 @@ test("the category picker offers the shared list and a new name", () => {
     <CategoryField
       id="c"
       value="研究工具"
-      categories={["實驗室服務", "研究工具"]}
+      categories={["研究工具", "未分類"]}
       onChange={() => {}}
     />,
   );
@@ -260,7 +276,7 @@ test("the category picker offers the shared list and a new name", () => {
   expect(known).toContain("新類別");
   expect(known).not.toContain('id="c"');
   const custom = renderToStaticMarkup(
-    <CategoryField id="c" value="新的" categories={["實驗室服務"]} onChange={() => {}} />,
+    <CategoryField id="c" value="新的" categories={["未分類"]} onChange={() => {}} />,
   );
   expect(custom).toContain('id="c"');
   expect(custom).toContain('value="新的"');

@@ -1021,7 +1021,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "default": "實驗室服務"
+            "default": "未分類"
           },
           "rules": {
             "type": "array",

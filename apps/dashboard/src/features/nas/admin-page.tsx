@@ -1,3 +1,4 @@
+import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -218,7 +219,7 @@ function SsoCard({
           slug: "nas",
           name: "NAS",
           description: "實驗室儲存空間（DSM）",
-          category: "實驗室服務",
+          category: DEFAULT_CATEGORY,
           type: "OIDC",
           url: data.dsmUrl,
           oidcClientId: data.clientId,

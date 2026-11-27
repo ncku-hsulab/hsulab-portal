@@ -5,14 +5,14 @@ import { directoryWhere } from "../directory/access.ts";
 import { manageableAppsWhere, type AppActor } from "./app-access.ts";
 
 /** Where new apps and routes are listed unless another category is chosen. */
-export const DEFAULT_CATEGORY = "實驗室服務";
+export const DEFAULT_CATEGORY = "未分類";
 
 /**
  * The one category list behind every picker (bookmarks, SSO apps and routes alike).
  *
  * Administrators get every category in use. Members get what they already see in 我的應用
  * plus the categories of the apps they manage, so the list never reveals other people's
- * unlisted drafts. The default category always comes first.
+ * unlisted drafts. Categories are sorted by name; the default (未分類) is always offered, last.
  */
 export async function sharedCategories(
   db: Db,
@@ -32,9 +32,9 @@ export async function sharedCategories(
     distinct: ["category"],
     select: { category: true },
   });
-  const others = rows
+  const named = rows
     .map((row) => row.category)
     .filter((category) => category !== DEFAULT_CATEGORY)
     .sort((a, b) => a.localeCompare(b, "zh-Hant"));
-  return [DEFAULT_CATEGORY, ...others];
+  return [...named, DEFAULT_CATEGORY];
 }

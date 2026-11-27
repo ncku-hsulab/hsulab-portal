@@ -50,7 +50,7 @@ test.skipIf(!chrome)(
           sourceAllowlist: [],
           listed: false,
           directoryRoles: [],
-          category: "實驗室服務",
+          category: "未分類",
           rules: [],
           tokenHeader: null,
           updatedAt: new Date().toISOString(),
@@ -73,7 +73,7 @@ test.skipIf(!chrome)(
         slug: "example",
         name: "Example",
         description: "",
-        category: "實驗室服務",
+        category: "未分類",
         type: "FORWARD_AUTH",
         url: "https://example.apps.example.test/",
         managedBy: "app-route",
@@ -110,7 +110,7 @@ import { TooltipProvider } from ${JSON.stringify(join(dashboard, "src/components
 const seed = ${JSON.stringify(data)};
 queryClient.setQueryData(["admin", "app-routes"], seed);
 queryClient.setQueryData(["admin", "apps"], ${JSON.stringify(adminApps)});
-queryClient.setQueryData(["admin", "app-categories"], ["實驗室服務"]);
+queryClient.setQueryData(["admin", "app-categories"], ["未分類"]);
 queryClient.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false } });
 const originalInterval = window.setInterval.bind(window);
 let pollingTimers = 0;
@@ -238,7 +238,7 @@ await Bun.write(output, bundle.outputs[0]);
           if (path === "/api/v1/admin/apps" && request.method === "GET")
             return Response.json(adminApps);
           if (path === "/api/v1/admin/app-categories" && request.method === "GET")
-            return Response.json({ categories: ["實驗室服務"] });
+            return Response.json({ categories: ["未分類"] });
           if (path === `/api/v1/admin/app-routes/${routeId}` && request.method === "PATCH") {
             patches.push(await request.json());
             return Response.json({ error: "route_revision_conflict" }, { status: 409 });

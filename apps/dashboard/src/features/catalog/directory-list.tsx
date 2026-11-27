@@ -1,52 +1,57 @@
-import { AppWindow, ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import type { AdminApp } from "@/api/contract";
-import { FilterTabs } from "@/components/filter-tabs";
 import { InfoTip } from "@/components/info-tip";
-import { EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
-import { ResourceList, type ResourceChip, type ResourceItem } from "@/components/resource-list";
-import { Group } from "@/components/settings-page";
+import { PageHeader, RefreshButton } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { CatalogFilters } from "./catalog-filters";
+import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
 import {
   filterApps,
   hostOf,
+  isFiltered,
   kindFilters,
-  kindLabel,
   kindMeta,
   kindOf,
   noFilter,
   type CatalogFilter,
 } from "./model";
 
-/** One entry as a list row: kind beside the name, its address, then its state. */
+/** One entry as a list row: kind as a quiet column, its address, then what needs noticing. */
 export function entryRow(
   app: AdminApp,
   options: { href: string; pending: boolean; viewerId: string; showOwner: boolean },
-): ResourceItem {
+): CatalogRow {
   const kind = kindOf(app);
-  const chips: ResourceChip[] = [];
-  if (options.pending) chips.push({ label: "待套用", tone: "warn" });
-  if (!app.enabled) chips.push({ label: "未啟用" });
-  if (app.maintenance) chips.push({ label: "維護中", tone: "warn" });
-  if (!app.listed) chips.push({ label: "不顯示於列表" });
-  if (options.showOwner && app.owner && app.owner.id !== options.viewerId)
-    chips.push({ label: app.owner.name });
+  const status: CatalogRow["status"] = [];
+  if (options.pending) status.push({ label: "待套用", tone: "warn" });
+  if (app.maintenance) status.push({ label: "維護中", tone: "warn" });
+  if (!app.enabled) status.push({ label: "未啟用" });
+  else if (!app.listed) status.push({ label: "不顯示於列表" });
   return {
+    id: app.id,
     href: options.href,
     icon: kindMeta[kind].icon,
-    accent: kindMeta[kind].tile,
-    tag: { label: kindLabel(app), className: kindMeta[kind].text },
+    iconClass: kindMeta[kind].text,
     title: app.name,
     address: hostOf(app.url),
-    chips,
+    detail:
+      options.showOwner && app.owner && app.owner.id !== options.viewerId
+        ? app.owner.name
+        : undefined,
+    columns: [
+      kind === "sso"
+        ? { label: kindMeta.sso.label, sub: app.type }
+        : { label: kindMeta[kind].label },
+    ],
+    status,
     muted: !app.enabled,
   };
 }
 
 /**
  * 應用目錄: every entry (書籤, 單一登入, 路由, NAS) in one list, grouped by the shared
- * categories, filtered by kind and category. Every row opens the same entry page.
+ * categories, with one filter bar. Every row opens the same entry page.
  */
 export function DirectoryList({
   apps,
@@ -71,7 +76,7 @@ export function DirectoryList({
   const shown = filterApps(apps, filter, viewer.id);
   const used = categories.filter((category) => apps.some((app) => app.category === category));
   const groups = used.filter((category) => shown.some((app) => app.category === category));
-  const filtered = filter.kind !== "all" || filter.category !== null || filter.mine;
+  const query = filter.query.trim();
 
   return (
     <>
@@ -97,95 +102,66 @@ export function DirectoryList({
       />
       <div data-tour="apps-directory">
         {apps.length === 0 ? (
-          <EmptyState
-            icon={<AppWindow />}
+          <PlainEmpty
             title={viewer.isAdmin ? "還沒有項目" : "你還沒有建立項目"}
-            description="書籤、單一登入的應用和路由都從「新增」開始。"
+            hint="書籤、單一登入的應用和路由都從右上角的「新增」開始。"
           />
         ) : (
           <>
-            <FilterTabs
-              label="依類型篩選"
-              className="mb-2"
-              value={filter.kind}
-              options={kindFilters(apps)}
-              onChange={(kind) => setFilter((current) => ({ ...current, kind }))}
+            <CatalogFilters
+              filter={filter}
+              onChange={setFilter}
+              kinds={kindFilters(apps)}
+              categories={used}
+              canFilterMine={viewer.isAdmin}
             />
-            <div className="mb-5 flex flex-wrap items-center gap-1 px-1">
-              <label className="relative inline-flex h-9 items-center rounded-full text-sm text-muted-foreground hover:text-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring">
-                <span className="sr-only">依類別篩選</span>
-                <select
-                  value={filter.category ?? ""}
-                  onChange={(event) =>
-                    setFilter((current) => ({
-                      ...current,
-                      category: event.target.value || null,
-                    }))
-                  }
-                  className={cn(
-                    "h-9 cursor-pointer appearance-none rounded-full bg-transparent pr-7 pl-3 outline-none",
-                    filter.category !== null && "font-medium text-foreground",
-                  )}
-                >
-                  <option value="">所有類別</option>
-                  {used.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2 size-4" aria-hidden />
-              </label>
-              {viewer.isAdmin && (
-                <button
-                  type="button"
-                  aria-pressed={filter.mine}
-                  onClick={() => setFilter((current) => ({ ...current, mine: !current.mine }))}
-                  className={cn(
-                    "h-9 rounded-full px-3 text-sm transition-colors",
-                    filter.mine
-                      ? "bg-accent font-medium text-accent-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  只看我的
-                </button>
-              )}
-              {filtered && (
-                <button
-                  type="button"
-                  onClick={() => setFilter(noFilter)}
-                  className="ml-auto h-9 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground"
-                >
-                  清除篩選
-                </button>
-              )}
-            </div>
             {shown.length === 0 ? (
-              <p className="px-1 py-8 text-center text-sm text-muted-foreground">
-                {filter.mine ? "你還沒有建立符合條件的項目" : "沒有符合條件的項目"}
-              </p>
+              <PlainEmpty
+                title={query ? `找不到「${query}」` : "沒有符合的項目"}
+                hint={
+                  filter.mine
+                    ? "你建立的項目裡沒有符合的。"
+                    : query && filter.kind === "all" && filter.category === null
+                      ? "名稱和網址都沒有這幾個字。"
+                      : "換個關鍵字、類型或類別看看。"
+                }
+                action={
+                  isFiltered(filter) && (
+                    <Button
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={() => setFilter(noFilter)}
+                    >
+                      清除篩選
+                    </Button>
+                  )
+                }
+              />
             ) : (
               groups.map((category, index) => {
                 const items = shown.filter((app) => app.category === category);
                 return (
-                  <Group key={category} title={`${category} · ${items.length}`}>
-                    {/* The tour points at one group, not the whole (tall) directory. */}
-                    <div data-tour={index === 0 ? "apps-first" : undefined}>
-                      <ResourceList
-                        label={category}
-                        onOpen={(href) => open(href.split("/").at(-1)!)}
-                        items={items.map((app) =>
-                          entryRow(app, {
-                            href: hrefOf(app.id),
-                            pending: pendingAppIds.has(app.id),
-                            viewerId: viewer.id,
-                            showOwner: viewer.isAdmin,
-                          }),
-                        )}
-                      />
-                    </div>
-                  </Group>
+                  <RowGroup
+                    key={category}
+                    title={category}
+                    count={items.length}
+                    // The tour points at one group, not the whole (tall) directory.
+                    tour={index === 0 ? "apps-first" : undefined}
+                  >
+                    <CatalogRows
+                      label={category}
+                      columnWidths={["md:w-32"]}
+                      onOpen={open}
+                      rows={items.map((app) =>
+                        entryRow(app, {
+                          href: hrefOf(app.id),
+                          pending: pendingAppIds.has(app.id),
+                          viewerId: viewer.id,
+                          showOwner: viewer.isAdmin,
+                        }),
+                      )}
+                    />
+                  </RowGroup>
                 );
               })
             )}

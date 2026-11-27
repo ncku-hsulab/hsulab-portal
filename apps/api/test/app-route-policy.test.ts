@@ -38,7 +38,7 @@ const input: RouteInput = {
   accessRoles: [],
   directoryRoles: [],
   listed: false,
-  category: "實驗室服務",
+  category: "未分類",
   sourceAllowlist: [],
 };
 const options = {

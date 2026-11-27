@@ -27,7 +27,6 @@ import { AppSectionView } from "@/features/applications/components/app-section-v
 import { NewAppView } from "@/features/applications/components/new-app-view";
 import { SsoPage } from "@/features/applications/components/sso-settings-panel";
 import { useResource } from "@/hooks/use-resource";
-import { applicationCategory } from "@/lib/application-category";
 import { errorMessage } from "@/lib/errors";
 import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
@@ -101,10 +100,7 @@ export function CatalogPage({
   };
 
   const routes = routesResource.status === "ready" ? routesResource.value : null;
-  const apps =
-    appsResource.status === "ready"
-      ? appsResource.value.map((app) => ({ ...app, category: applicationCategory(app.category) }))
-      : [];
+  const apps = appsResource.status === "ready" ? appsResource.value : [];
   const app = "id" in view ? apps.find((item) => item.id === view.id) : undefined;
   const routeOf = (applicationId: string) =>
     routes?.routes.find((route) => route.applicationId === applicationId);
@@ -174,7 +170,7 @@ export function CatalogPage({
 
   if (appsResource.status !== "ready" || (base === "/admin/routes" && !routes))
     return (
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto w-full max-w-4xl">
         <PageHeader title={title} />
         <DataState
           status={
@@ -406,7 +402,7 @@ export function CatalogPage({
       <ViewTransition
         viewKey={catalogPath(base, view)}
         depth={catalogDepth(view)}
-        className="max-w-3xl"
+        className={view.name === "list" ? "max-w-4xl" : "max-w-3xl"}
       >
         {content}
       </ViewTransition>

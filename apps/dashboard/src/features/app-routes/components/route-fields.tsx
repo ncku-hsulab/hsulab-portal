@@ -1,3 +1,4 @@
+import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
 import { Globe, Network, Lock, LockOpen } from "lucide-react";
 import { suffixOf } from "../client";
 import { Input } from "@/components/ui/input";
@@ -22,9 +23,6 @@ export const toInput = (draft: Draft): AppRouteInput => {
       .filter(Boolean),
   };
 };
-
-/** Where new routes are listed in 我的應用, with the lab's other services. */
-export const DEFAULT_CATEGORY = "實驗室服務";
 
 type Props = {
   draft: Draft;
@@ -291,7 +289,7 @@ export function AllowlistFields({ draft, set }: Props) {
 }
 
 export function ListingFields({ draft, set, roles, categories = [] }: Props) {
-  const choices = [...new Set([DEFAULT_CATEGORY, ...categories])];
+  const choices = sortCategories([DEFAULT_CATEGORY, ...categories]);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <label

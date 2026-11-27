@@ -1,3 +1,4 @@
+import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
@@ -61,7 +62,7 @@ export function NewAppView({
   const [type, setType] = useState<AppType>(kind === "sso" ? "OIDC" : "BOOKMARK");
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
-  const [category, setCategory] = useState(categories[0] ?? "");
+  const [category, setCategory] = useState(DEFAULT_CATEGORY);
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
   const [clientId, setClientId] = useState("");
