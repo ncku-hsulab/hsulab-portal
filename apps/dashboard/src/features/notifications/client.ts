@@ -61,6 +61,32 @@ export async function markAllRead(category?: Category): Promise<void> {
   });
 }
 
+/** Deletes the signed-in person's own notifications; returns how many were removed. */
+export async function deleteNotifications(ids: string[]): Promise<number> {
+  return integer(
+    record(
+      await request("/notifications/delete", { ...jsonBody("POST", { ids }), invalidate: false }),
+    ).deleted,
+  );
+}
+
+/** How many read notifications 清除已讀 would delete (in a category, or all). */
+export async function getReadCount(category?: Category, signal?: AbortSignal): Promise<number> {
+  const query = category ? `?category=${encodeURIComponent(category)}` : "";
+  return integer(record(await request(`/notifications/read-count${query}`, { signal })).read);
+}
+
+export async function clearRead(category?: Category): Promise<number> {
+  return integer(
+    record(
+      await request("/notifications/clear-read", {
+        ...jsonBody("POST", category ? { category } : {}),
+        invalidate: false,
+      }),
+    ).deleted,
+  );
+}
+
 function parseQuiet(value: unknown): QuietHours | null {
   if (value === null) return null;
   const quiet = record(value);

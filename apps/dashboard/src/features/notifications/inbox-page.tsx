@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { BellOff, CheckCheck, Settings2 } from "lucide-react";
-import { useState, type MouseEvent } from "react";
+import { BellOff, CheckCheck, Settings2, Trash2 } from "lucide-react";
+import { useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { AutoLoadRow } from "@/components/auto-load-row";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FilterTabs } from "@/components/filter-tabs";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,10 @@ import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import {
+  clearRead,
+  deleteNotifications,
   getInbox,
+  getReadCount,
   markAllRead,
   markRead,
   type Category,
@@ -51,7 +55,13 @@ function when(iso: string, now: number): string {
   return formatShortDate(iso);
 }
 
-/** The signed-in person's notifications, newest first. Opening one marks it read. */
+const UNDO_MS = 5_000;
+
+/**
+ * The signed-in person's notifications, newest first. Opening one marks it read. Deleting one
+ * hides it at once and deletes it when the undo toast closes; 清除已讀 confirms first with
+ * the number that will go.
+ */
 export function InboxPage({
   me,
   navigate,
@@ -68,8 +78,75 @@ export function InboxPage({
   const [marking, setMarking] = useState(false);
   const list = useCursorList(inboxList(filter), { retainPrevious: true });
   const unread = list.pages?.[0]?.unread ?? 0;
+  // Rows deleted in this view, hidden while their undo toast is open (and until refreshed).
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [clearing, setClearing] = useState<{ count: number } | null>(null);
+  const [clearBusy, setClearBusy] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  const visible = list.status === "ready" ? list.items.filter((item) => !hidden.has(item.id)) : [];
+  const hasRead = visible.some((item) => item.readAt);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  const show = (id: string, shown: boolean) =>
+    setHidden((current) => {
+      const next = new Set(current);
+      if (shown) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  function remove(item: InboxItem, index: number) {
+    // Keep keyboard focus in the list: the next row's delete button, or the previous one.
+    const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>("[data-delete]");
+    const focusNext = buttons?.[index + 1] ?? buttons?.[index - 1];
+    show(item.id, false);
+    focusNext?.focus();
+    let settled = false;
+    const commit = () => {
+      if (settled) return;
+      settled = true;
+      deleteNotifications([item.id]).then(refresh, (failure: unknown) => {
+        show(item.id, true);
+        toast.error(errorMessage(failure, "通知沒有刪除，請稍後再試。"));
+      });
+    };
+    toast("已刪除通知", {
+      description: item.title,
+      duration: UNDO_MS,
+      action: {
+        label: "復原",
+        onClick: () => {
+          settled = true;
+          show(item.id, true);
+        },
+      },
+      onAutoClose: commit,
+      onDismiss: commit,
+    });
+  }
+
+  async function askClear() {
+    try {
+      const count = await getReadCount(filter === "all" ? undefined : filter);
+      setClearing({ count });
+    } catch (failure) {
+      toast.error(errorMessage(failure, "暫時無法清除已讀通知。"));
+    }
+  }
+
+  async function confirmClear() {
+    setClearBusy(true);
+    try {
+      const deleted = await clearRead(filter === "all" ? undefined : filter);
+      setClearing(null);
+      toast.success(deleted ? `已刪除 ${deleted} 則已讀通知` : "沒有已讀通知需要清除");
+      await refresh();
+    } catch (failure) {
+      toast.error(errorMessage(failure, "暫時無法清除已讀通知。"));
+    } finally {
+      setClearBusy(false);
+    }
+  }
 
   function open(event: MouseEvent<HTMLAnchorElement>, item: InboxItem) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -100,6 +177,17 @@ export function InboxPage({
         title="通知"
         actions={
           <>
+            {hasRead && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="rounded-full"
+                onClick={() => void askClear()}
+              >
+                <Trash2 />
+                清除已讀
+              </Button>
+            )}
             {unread > 0 && (
               <Button
                 variant="ghost"
@@ -133,21 +221,24 @@ export function InboxPage({
       />
       {list.status !== "ready" ? (
         <DataState status={list.status} message={list.message} onRetry={list.reload} rows={4} />
-      ) : list.items.length === 0 ? (
+      ) : visible.length === 0 ? (
         <EmptyState
           icon={<BellOff />}
           title="目前沒有通知"
           description="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
         />
       ) : (
-        <ul className="-mx-2 grid gap-0.5">
-          {list.items.map((item) => (
-            <li key={item.id}>
+        <ul ref={listRef} className="-mx-2 grid gap-0.5">
+          {visible.map((item, index) => (
+            <li
+              key={item.id}
+              className="group relative flex items-start rounded-2xl transition-colors hover:bg-accent/60"
+            >
               <a
                 href={item.url}
                 aria-label={`${item.readAt ? "" : "未讀："}${item.title}。${item.body}`}
                 onClick={(event) => open(event, item)}
-                className="flex gap-3 rounded-2xl px-2 py-3 transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex min-w-0 flex-1 gap-3 rounded-2xl py-3 pr-1 pl-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <span
                   aria-hidden
@@ -178,6 +269,16 @@ export function InboxPage({
                   </span>
                 </span>
               </a>
+              {/* Shown on hover or focus with a mouse; always there on touch screens. */}
+              <button
+                type="button"
+                data-delete
+                aria-label={`刪除通知：${item.title}`}
+                onClick={() => remove(item, index)}
+                className="my-2 mr-1 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-background hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100"
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
             </li>
           ))}
         </ul>
@@ -191,6 +292,20 @@ export function InboxPage({
           onRetry={list.retryMore}
         />
       )}
+      <ConfirmDialog
+        open={clearing !== null}
+        onOpenChange={(open) => !open && setClearing(null)}
+        title={clearing?.count ? `刪除 ${clearing.count} 則已讀通知？` : "沒有已讀通知需要清除"}
+        description={
+          filter === "all"
+            ? "所有類別的已讀通知都會刪除，未讀通知保留。刪除後無法復原。"
+            : `只刪除「${filters.find((option) => option.value === filter)?.label}」的已讀通知，未讀通知保留。刪除後無法復原。`
+        }
+        confirmLabel={clearing?.count ? "刪除" : "好"}
+        destructive={Boolean(clearing?.count)}
+        busy={clearBusy}
+        onConfirm={() => (clearing?.count ? void confirmClear() : setClearing(null))}
+      />
     </>
   );
 }

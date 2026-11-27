@@ -105,3 +105,27 @@ export async function markAllRead(db: Db, viewer: Viewer, category?: Category | 
     data: { readAt: new Date() },
   });
 }
+
+/**
+ * Deletes the given rows (only the viewer's own); their deliveries and push action tokens go
+ * with them (cascade), so a pending email or push for a deleted notification is not sent.
+ */
+export async function deleteNotifications(db: Db, viewer: Viewer, ids: readonly string[]) {
+  const { count } = await db.notification.deleteMany({
+    where: { id: { in: [...ids] }, recipientId: viewer.userId },
+  });
+  return count;
+}
+
+/** Deletes every read notification the viewer can see in the inbox (optionally one category). */
+export async function deleteRead(db: Db, viewer: Viewer, category?: Category | undefined) {
+  const { count } = await db.notification.deleteMany({
+    where: { ...scope(viewer, category), readAt: { not: null } },
+  });
+  return count;
+}
+
+/** How many read notifications "清除已讀" would delete, so the confirmation can say so. */
+export async function readCount(db: Db, viewer: Viewer, category?: Category | undefined) {
+  return db.notification.count({ where: { ...scope(viewer, category), readAt: { not: null } } });
+}

@@ -533,6 +533,95 @@ try {
     "cookie routes still require the portal origin",
   );
 
+  // ── API: deleting is limited to the caller's own notifications ──
+  const deletable = await db.notification.findMany({
+    where: { recipientId: member.id },
+    include: { deliveries: true },
+  });
+  const withDelivery = deletable.find((row) => row.deliveries.length > 0) ?? deletable[0]!;
+  assert.equal(
+    (
+      await call("/notifications/delete", {
+        method: "POST",
+        body: { ids: [withDelivery.id] },
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await call("/notifications/delete", {
+        method: "POST",
+        token: member.token,
+        body: { ids: ["not-a-uuid"] },
+      })
+    ).status,
+    400,
+    "IDs are validated",
+  );
+  const othersDelete = await call("/notifications/delete", {
+    method: "POST",
+    token: member.token,
+    body: { ids: [othersRow.id] },
+  });
+  assert.equal(othersDelete.status, 200);
+  assert.equal((await othersDelete.json()).deleted, 0);
+  assert.ok(await db.notification.findUnique({ where: { id: othersRow.id } }), "not theirs");
+  const ownDelete = await call("/notifications/delete", {
+    method: "POST",
+    token: member.token,
+    body: { ids: [withDelivery.id, othersRow.id] },
+  });
+  assert.equal((await ownDelete.json()).deleted, 1);
+  assert.equal(await db.notification.findUnique({ where: { id: withDelivery.id } }), null);
+  assert.equal(
+    await db.notificationDelivery.count({ where: { notificationId: withDelivery.id } }),
+    0,
+    "its deliveries go with it",
+  );
+  // 清除已讀: only read rows the caller sees; unread ones and other people's stay.
+  const unreadKept = await db.notification.create({
+    data: {
+      recipientId: member.id,
+      topic: nasEnabled.key,
+      category: "account",
+      subjectType: "user",
+      subjectId: member.id,
+      data: { username: "kept" },
+      url: "/account/nas",
+      dedupeKey: `test:unread-kept:${randomUUID()}`,
+    },
+  });
+  const readBefore = await (
+    await call("/notifications/read-count", { token: member.token })
+  ).json();
+  assert.ok(readBefore.read > 0);
+  const othersBefore = await db.notification.count({ where: { recipientId: other.id } });
+  const cleared = await call("/notifications/clear-read", {
+    method: "POST",
+    token: member.token,
+    body: {},
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).deleted, readBefore.read, "the count shown is what goes");
+  assert.equal(
+    (await (await call("/notifications/read-count", { token: member.token })).json()).read,
+    0,
+  );
+  assert.ok(await db.notification.findUnique({ where: { id: unreadKept.id } }), "unread stays");
+  assert.equal(await db.notification.count({ where: { recipientId: other.id } }), othersBefore);
+  assert.equal(
+    (
+      await call("/notifications/clear-read", {
+        method: "POST",
+        token: member.token,
+        body: {},
+        origin: "https://evil.test",
+      })
+    ).status,
+    403,
+  );
+
   const prefs = await (await call("/me/notification-preferences", { token: member.token })).json();
   assert.deepEqual(
     prefs.categories.map((row: { category: string }) => row.category),

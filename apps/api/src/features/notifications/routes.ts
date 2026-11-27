@@ -6,7 +6,16 @@ import { json, type RouteContext } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
 import { createRateLimiter, performAction } from "./act.ts";
-import { listInbox, markAllRead, markRead, unreadCount, type Viewer } from "./inbox.ts";
+import {
+  deleteNotifications,
+  deleteRead,
+  listInbox,
+  markAllRead,
+  markRead,
+  readCount,
+  unreadCount,
+  type Viewer,
+} from "./inbox.ts";
 import {
   notificationSettings,
   registerPushSubscription,
@@ -43,6 +52,8 @@ const inboxSchema = z
   })
   .openapi("NotificationInbox");
 const unreadSchema = z.object({ unread: z.number().int() }).openapi("NotificationUnread");
+const readCountSchema = z.object({ read: z.number().int() }).openapi("NotificationReadCount");
+const deletedSchema = z.object({ deleted: z.number().int() }).openapi("NotificationsDeleted");
 const quietHoursSchema = z
   .object({
     /** Minutes after local midnight, in 15-minute steps. */
@@ -128,6 +139,8 @@ export function registerNotificationRoutes({ app, db, config, authenticate }: Ro
   const actPerClient = createRateLimiter(30, 10 * 60_000);
   const actOverall = createRateLimiter(600, 10 * 60_000);
   const testedAt = createRateLimiter(1, 30_000);
+  // Deleting is the viewer's own data; this only bounds a runaway client.
+  const deletes = createRateLimiter(60, 60_000);
 
   app.openapi(
     createRoute({
@@ -196,6 +209,55 @@ export function registerNotificationRoutes({ app, db, config, authenticate }: Ro
       if (!me) return c.json({ error: "unauthorized" }, 401);
       await markAllRead(db, me, c.req.valid("json").category);
       return c.json({ ok: true as const }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/notifications/read-count",
+      request: { query: z.object({ category: category.optional() }) },
+      responses: { 200: json(readCountSchema), 401: json(errorSchema) },
+    }),
+    async (c) => {
+      const me = await viewer(c);
+      if (!me) return c.json({ error: "unauthorized" }, 401);
+      return c.json({ read: await readCount(db, me, c.req.valid("query").category) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/notifications/delete",
+      description:
+        "Deletes the caller's own notifications by ID (with their pending deliveries); IDs of other people's notifications are ignored.",
+      request: { body: json(z.object({ ids: z.array(z.uuid()).min(1).max(100) }).strict()) },
+      responses: { 200: json(deletedSchema), 401: json(errorSchema), 429: json(errorSchema) },
+    }),
+    async (c) => {
+      const me = await viewer(c);
+      if (!me) return c.json({ error: "unauthorized" }, 401);
+      if (deletes(me.userId)) return c.json({ error: "rate_limited" }, 429);
+      const deleted = await deleteNotifications(db, me, c.req.valid("json").ids);
+      return c.json({ deleted }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/notifications/clear-read",
+      description: "Deletes every read notification the caller sees in the inbox.",
+      request: { body: json(z.object({ category: category.optional() }).strict()) },
+      responses: { 200: json(deletedSchema), 401: json(errorSchema), 429: json(errorSchema) },
+    }),
+    async (c) => {
+      const me = await viewer(c);
+      if (!me) return c.json({ error: "unauthorized" }, 401);
+      if (deletes(me.userId)) return c.json({ error: "rate_limited" }, 429);
+      const deleted = await deleteRead(db, me, c.req.valid("json").category);
+      return c.json({ deleted }, 200);
     },
   );
 
