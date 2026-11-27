@@ -133,9 +133,10 @@ try {
   check(editorLink, "route settings link missing");
   editorLink.click();
   await wait(() => document.getElementById("route-host"));
-  // Captured once the editor is open, so a slow first render cannot be mistaken for polling.
-  const surface = document.querySelector("[data-view-key]");
   const input = document.getElementById("route-host");
+  // The surface holding the draft. Several surfaces exist (shell and catalog) and an exiting one
+  // may still be in the DOM right after navigation, so take the one around the input.
+  const surface = input.closest("[data-view-key]");
   const form = input.closest("form");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "unsaved-draft");
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -148,7 +149,7 @@ try {
   await wait(() => root.textContent.includes("路由服務未連線") && !queryClient.getQueryData(["admin", "app-routes"]).gateways[0].online);
   check(document.getElementById("route-host") === input, "polling replaced input");
   check(input.closest("form") === form, "polling replaced form");
-  check(document.querySelector("[data-view-key]") === surface, "polling replaced route surface");
+  check(document.getElementById("route-host").closest("[data-view-key]") === surface, "polling replaced route surface");
   check(document.getElementById("root") === root, "polling replaced root");
   check(input.value === "unsaved-draft", "offline heartbeat overwrote draft");
   check(document.activeElement === input, "polling moved input focus");
