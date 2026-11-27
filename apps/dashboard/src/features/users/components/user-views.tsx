@@ -6,6 +6,7 @@ import {
   Smartphone,
   ToggleRight,
   HardDrive,
+  Mail,
   UsersRound,
 } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
@@ -44,6 +45,7 @@ import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-con
 import { errorMessage } from "@/lib/errors";
 import { roleChoices, roleText } from "@/lib/roles";
 import { viewPath, type UserSection, type View } from "../lib/views";
+import { UserEmailSection } from "./user-email";
 
 export const statusLabel = { PENDING: "待啟用", ACTIVE: "啟用", DISABLED: "停用" } as const;
 const listClass = "divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card";
@@ -156,6 +158,12 @@ export function UserView({
               icon: UsersRound,
               title: "使用者名稱",
               summary: `@${user.username}`,
+            },
+            {
+              href: section("email"),
+              icon: Mail,
+              title: "Email",
+              summary: user.email,
             },
             {
               href: section("status"),
@@ -307,6 +315,8 @@ export function UserSectionView({
     event.preventDefault();
     setConfirming(true);
   }
+
+  if (section === "email") return <UserEmailSection user={user} back={back} />;
 
   if (section === "username")
     return (

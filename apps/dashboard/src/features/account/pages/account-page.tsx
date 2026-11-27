@@ -1,4 +1,4 @@
-import { Bell, Shield, Server, UserRound } from "lucide-react";
+import { Bell, Mail, Shield, Server, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
@@ -8,6 +8,7 @@ import { Card, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
+import { EmailEditor } from "../email/email-editor";
 
 const statusLabels: Record<Me["status"], string> = {
   ACTIVE: "啟用",
@@ -25,12 +26,13 @@ export function AccountPage({
   goTo: (path: RoutePath) => void;
   onMeChanged: () => Promise<void>;
 }) {
-  const [editingUsername, setEditingUsername] = useState(false);
+  const [editing, setEditing] = useState<"username" | "email" | null>(null);
   const settings = useRef<HTMLDivElement>(null);
-  function closeUsername() {
-    setEditingUsername(false);
+  function closeEditor() {
+    const href = `#${editing}`;
+    setEditing(null);
     setTimeout(
-      () => settings.current?.querySelector<HTMLAnchorElement>('a[href="#username"]')?.focus(),
+      () => settings.current?.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)?.focus(),
       0,
     );
   }
@@ -80,7 +82,9 @@ export function AccountPage({
         <DrillList
           label="相關設定"
           onOpen={(href) =>
-            href === "#username" ? setEditingUsername(true) : goTo(href as RoutePath)
+            href === "#username" || href === "#email"
+              ? setEditing(href === "#username" ? "username" : "email")
+              : goTo(href as RoutePath)
           }
           items={[
             {
@@ -88,6 +92,12 @@ export function AccountPage({
               icon: UserRound,
               title: "使用者名稱",
               summary: `@${me.username}`,
+            },
+            {
+              href: "#email",
+              icon: Mail,
+              title: "Email",
+              summary: me.email,
             },
             {
               href: "/account/nas",
@@ -112,13 +122,19 @@ export function AccountPage({
         />
       </div>
       <UsernameEditor
-        open={editingUsername}
+        open={editing === "username"}
         username={me.username}
-        onClose={closeUsername}
+        onClose={closeEditor}
         onChanged={async () => {
           await onMeChanged();
-          closeUsername();
+          closeEditor();
         }}
+      />
+      <EmailEditor
+        open={editing === "email"}
+        email={me.email}
+        onClose={closeEditor}
+        onChanged={onMeChanged}
       />
     </>
   );

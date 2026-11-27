@@ -2,7 +2,7 @@ import { useNestedPages } from "@/lib/nested-pages";
 
 export const USERS_BASE = "/admin/users";
 
-export const userSections = ["status", "roles", "mfa", "username", "nas"] as const;
+export const userSections = ["status", "roles", "mfa", "username", "email", "nas"] as const;
 export type UserSection = (typeof userSections)[number];
 
 /** The pages inside 帳號與角色, from the URL below /admin/users. */

@@ -8,6 +8,7 @@ import { registerAppRouteRoutes } from "./features/app-routes/routes.ts";
 import { registerRouteSsoRoutes } from "./features/app-routes/sso-link.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
+import { registerEmailRoutes } from "./features/account/email-routes.ts";
 import { registerUsernameRoutes } from "./features/account/username-routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
 import { registerApplicationLinkRoutes } from "./features/application-links/routes.ts";
@@ -130,6 +131,7 @@ export function createApp({
   registerOAuthRoutes(context, providers);
   registerAccountRoutes(context);
   registerUsernameRoutes(context);
+  registerEmailRoutes(context);
   registerClientDiagnostics(context);
   registerAccountPasskeyRoutes(context, enabledProviders);
   registerAccountIdentityRoutes(context, enabledProviders);

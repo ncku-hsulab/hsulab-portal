@@ -50,6 +50,10 @@ export async function pruneHistory(db: Db, now = new Date()): Promise<Record<str
     db.emailChallenge.deleteMany({ where: { expiresAt: { lt: expired } } }),
   );
   await record(
+    "emailChanges",
+    db.emailChange.deleteMany({ where: { expiresAt: { lt: expired } } }),
+  );
+  await record(
     "mfaChallenges",
     db.mfaChallenge.deleteMany({ where: { expiresAt: { lt: expired } } }),
   );

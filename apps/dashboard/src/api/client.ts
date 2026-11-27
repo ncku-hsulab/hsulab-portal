@@ -210,6 +210,9 @@ export async function request(
       too_many_devices: "最多 10 個裝置可接收推播，請先移除不用的裝置。",
       required_channel: "安全通知的 Email 不能關閉。",
       invalid_quiet_hours: "勿擾時段的開始與結束時間需不同，並以 15 分鐘為單位。",
+      email_in_use: "這個 email 已被其他帳號使用，請改用另一個地址。",
+      email_unchanged: "這已經是目前的 email。",
+      gone: "這個連結已失效、已使用過，或已被較新的變更取代。",
     };
     throw new ApiError(
       response.status,

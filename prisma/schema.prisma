@@ -133,6 +133,7 @@ model User {
   notificationPrefs    NotificationPreference[]
   notificationSettings NotificationSettings?
   pushSubscriptions    PushSubscription[]
+  emailChanges         EmailChange[]
 }
 
 enum OnboardingOutcome {
@@ -268,6 +269,37 @@ model EmailChallenge {
   expiresAt  DateTime
   consumedAt DateTime?
   createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+enum EmailChangeKind {
+  /// Started by the account owner after re-verification; confirmed with a code in that session.
+  SELF
+  /// Started by an administrator; the new address confirms through a one-time link.
+  ADMIN
+}
+
+/// A requested email change, waiting for proof that the new address receives mail. Only the
+/// newest open request of a kind counts; the change applies only while User.email still equals
+/// `oldEmail`. Secrets are stored as digests (HMAC for codes, SHA-256 for link tokens).
+model EmailChange {
+  id            String          @id @default(uuid()) @db.Uuid
+  userId        String          @db.Uuid
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          EmailChangeKind
+  newEmail      String
+  oldEmail      String
+  /// SELF: the re-verified session that asked; the code is only accepted from it.
+  sessionId     String?         @db.Uuid
+  /// ADMIN: who asked (display and audit only; no relation, the actor may be removed later).
+  requestedById String?         @db.Uuid
+  codeHash      String?
+  tokenHash     String?         @unique
+  attempts      Int             @default(0)
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime        @default(now())
 
   @@index([userId, createdAt])
 }

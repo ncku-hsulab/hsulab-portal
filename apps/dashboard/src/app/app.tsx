@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
+import { EmailChangeConfirmPage } from "@/features/account/email/email-confirm-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
 import { useTour } from "@/features/onboarding/launcher";
 import { TourCenter, TourOffer } from "@/features/onboarding/tour-center";
@@ -363,7 +364,9 @@ export function App() {
   }, [revision]);
 
   let screen: ReactNode;
-  if (session.status === "loading")
+  // A confirmation link from an email: the same page signed in or not.
+  if (window.location.pathname === "/email-change") screen = <EmailChangeConfirmPage />;
+  else if (session.status === "loading")
     screen = (
       <CenteredScreen>
         <output className="flex flex-col items-center gap-4 text-sm text-muted-foreground">
