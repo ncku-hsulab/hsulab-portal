@@ -265,9 +265,9 @@ function LinkSheet({
           onOpenChange={setConfirmDelete}
           destructive
           busy={busy}
-          title={`刪除「${link.label}」？`}
-          description="我的應用裡不再顯示這個連結。"
-          confirmLabel="刪除"
+          title={`刪除連結「${link.label}」？`}
+          description="我的應用不再顯示這個入口；目的網址本身不受影響。"
+          confirmLabel="刪除連結"
           onConfirm={() => {
             void run(
               () => deleteApplicationLink(app.id, link.id),
