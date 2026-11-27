@@ -19,12 +19,18 @@
     top: 50%;
     left: 50%;
     display: grid;
+    /* One column that may shrink below its content's min-content width, so a long address
+       or code row never widens the card past the viewport (no horizontal scrollbar). */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     width: calc(100% - 2rem);
     max-width: 27rem;
     max-height: calc(100dvh - 2rem);
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* Only very short viewports scroll; the gutter is not reserved otherwise. */
+    scrollbar-width: thin;
     translate: -50% -50%;
     border-radius: 1.25rem;
     background: var(--background);

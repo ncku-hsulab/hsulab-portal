@@ -205,7 +205,7 @@ export function ReauthDialog({
       <Reveal key={method} reduced={Boolean(reduced)}>
         <form
           onSubmit={(event) => submit(event, method)}
-          className="grid gap-3 px-1 pt-2 pb-1"
+          className="grid grid-cols-1 gap-3 px-1 pt-2 pb-1"
           aria-label={label(method)}
         >
           {method === "recovery" ? (
@@ -299,8 +299,8 @@ export function ReauthDialog({
         {step.name === "unavailable" && <ErrorLine text={step.message} />}
 
         {methods && (
-          <div className="grid gap-5">
-            <div className="grid gap-1">
+          <div className="grid grid-cols-1 gap-5">
+            <div className="grid grid-cols-1 gap-1">
               <Button
                 className="h-12 w-full rounded-full text-[15px]"
                 disabled={busy}
@@ -332,12 +332,12 @@ export function ReauthDialog({
             </div>
 
             {methods.others.length > 0 && (
-              <div className="grid gap-1">
+              <div className="grid grid-cols-1 gap-1">
                 <p className="px-1 pb-1 text-xs text-muted-foreground">或改用</p>
                 {methods.others.map((method) => {
                   const open = active === method;
                   return (
-                    <div key={method}>
+                    <div key={method} className="min-w-0">
                       <button
                         type="button"
                         disabled={busy}
