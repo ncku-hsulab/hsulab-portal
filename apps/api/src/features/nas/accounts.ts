@@ -220,31 +220,36 @@ export async function applyNasAccount(
     remote = await dsmUser(config, sid, account.username);
   }
   assertOwnership(config, account, remote);
-  // Disable before changing privilege. A partial promotion/demotion never leaves a usable account.
-  await dsmRequest(
-    config,
-    "SYNO.Core.User",
-    "set",
-    { name: account.username, expired: "now" },
-    sid,
-  );
+  const memberSchema = z.object({ users: z.array(z.object({ name: z.string() })) });
+  const isMember = async (group: string) =>
+    memberSchema
+      .parse(
+        await dsmRequest(
+          config,
+          "SYNO.Core.Group.Member",
+          "list",
+          { group, ingroup: true, offset: 0, limit: -1 },
+          sid,
+        ),
+      )
+      .users.some((user) => user.name === account.username);
+  const changes: { group: string; desired: boolean }[] = [];
   for (const group of Object.values(nasGroups)) {
     const desired = enabled && tierGroups[account.tier].includes(group);
-    const membership = () =>
-      dsmRequest(
-        config,
-        "SYNO.Core.Group.Member",
-        "list",
-        { group, ingroup: true, offset: 0, limit: -1 },
-        sid,
-      );
-    const memberSchema = z.object({ users: z.array(z.object({ name: z.string() })) });
-    if (
-      memberSchema
-        .parse(await membership())
-        .users.some((user) => user.name === account.username) === desired
-    )
-      continue;
+    if ((await isMember(group)) !== desired) changes.push({ group, desired });
+  }
+  // Disable before changing privilege, so a partial promotion/demotion never leaves a usable
+  // account. With nothing to change (a re-check after an unrelated profile update or sign-in)
+  // a signed-in DSM session is left alone.
+  if (changes.length > 0 || !enabled)
+    await dsmRequest(
+      config,
+      "SYNO.Core.User",
+      "set",
+      { name: account.username, expired: "now" },
+      sid,
+    );
+  for (const { group, desired } of changes) {
     const result = await dsmRequest(
       config,
       "SYNO.Core.Group.Member",
@@ -258,9 +263,7 @@ export async function applyNasAccount(
     );
     const checked = z.object({ errors: z.array(z.unknown()).optional() }).parse(result);
     if (checked.errors?.length) throw new NasError("nas_group_update_failed");
-    const members = memberSchema.parse(await membership());
-    if (members.users.some((user) => user.name === account.username) !== desired)
-      throw new NasError("nas_group_verification_failed");
+    if ((await isMember(group)) !== desired) throw new NasError("nas_group_verification_failed");
   }
   if (enabled)
     await dsmRequest(

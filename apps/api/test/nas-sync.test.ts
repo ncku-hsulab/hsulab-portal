@@ -14,7 +14,13 @@ import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 
 type RemoteUser = { name: string; uid: number; description: string; expired: string };
-type Call = { api: string; method: string; name: string | null; newName: string | null };
+type Call = {
+  api: string;
+  method: string;
+  name: string | null;
+  newName: string | null;
+  expired?: string | null;
+};
 let tls: { key: Buffer; cert: Buffer };
 
 before(() => {
@@ -76,7 +82,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
     const api = form.get("api")!;
     const method = form.get("method")!;
     const name = form.get("name");
-    calls.push({ api, method, name, newName: form.get("new_name") });
+    calls.push({ api, method, name, newName: form.get("new_name"), expired: form.get("expired") });
     const reply = (data: unknown = {}) => res.end(JSON.stringify({ success: true, data }));
     const error = (code: number) => res.end(JSON.stringify({ success: false, error: { code } }));
     res.setHeader("content-type", "application/json");
@@ -513,6 +519,24 @@ test("reconcile rejects an occupied unowned account without modifying it or crea
     f.calls.some((c) => c.method === "set" || c.method === "create"),
     false,
   );
+});
+
+test("a re-check after a sign-in or profile update never disables a signed-in account", async (t) => {
+  const f = await fixture(t);
+  f.user.nasTier = "ADMIN";
+  await f.reconcile();
+  const name = f.state.account!.username;
+  const before = f.calls.length;
+  // A sign-in touches User.updatedAt without changing NAS access.
+  f.user.updatedAt = new Date(Date.now() + 1000);
+  await f.reconcile();
+  const disabling = f.calls
+    .slice(before)
+    .filter((c) => c.api === "SYNO.Core.User" && c.method === "set" && c.expired === "now");
+  assert.deepEqual(disabling, []);
+  assert.equal(f.users.get(name)!.expired, "normal");
+  assert.equal(f.groups.get("hsulab_members")!.has(name), true);
+  assert.equal(f.groups.get("administrators")!.has(name), true);
 });
 
 test("a failed demotion disables the account before changing either managed group", async (t) => {
