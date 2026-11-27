@@ -357,8 +357,8 @@ function IconSection({
         open={confirming}
         onOpenChange={setConfirming}
         title="移除應用圖示？"
-        description="會改用名稱的第一個字。"
-        confirmLabel="移除"
+        description="應用列表會改顯示名稱的第一個字。"
+        confirmLabel="移除圖示"
         destructive
         busy={busy}
         onConfirm={() => {

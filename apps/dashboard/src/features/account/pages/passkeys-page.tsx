@@ -259,8 +259,8 @@ export function PasskeysPage() {
         busy={working}
         onConfirm={() => void revoke()}
         title={revoking ? `撤銷「${passkeyTitle(revoking)}」？` : "撤銷這把 Passkey？"}
-        description="撤銷後不能再用它登入；已建立的登入不受影響。"
-        confirmLabel="撤銷"
+        description="之後不能再用它登入，目前已登入的裝置不受影響。"
+        confirmLabel="撤銷 Passkey"
       />
     </>
   );

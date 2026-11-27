@@ -1,6 +1,7 @@
 /* Portal stylesheet: the sign-in portal makes no third-party font requests. */
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./dialog.css";
 
 @font-face {
   font-family: "Barlow Condensed";

@@ -27,6 +27,18 @@ src/
 
 Vite proxies `/api` to `http://127.0.0.1:3001` during development. Configure the API's `PUBLIC_ORIGIN` as `http://localhost:5174` when using this proxy so POST origin checks match the browser origin. Production needs an equivalent same-origin `/api/v1` reverse proxy and SPA route fallback.
 
+## Confirmations and re-verification
+
+Dialogs share one surface (`src/styles/dialog.css`): a borderless card on desktop, a bottom sheet with safe-area padding on phones. Motion is a short opacity/scale/blur settle (a slide on phones) and becomes a plain fade under reduced motion.
+
+How much friction an action gets:
+
+- **None** — undoable or not yet saved (moving mail to the 30-day trash, removing a rule row before applying). Act immediately.
+- **Confirm** — `ConfirmDialog`, for anything limited to the named item (revoke, sign out, disable, regenerate, purge one trashed message). The title states the consequence, one sentence adds detail, and the action is named by its verb (「撤銷權杖」, not 「確定」). Cancel is quiet; on phones the action sits last, under the thumb.
+- **Review and hold** — deletions that take other data with them use the website's pattern (cascade list, then press and hold). The dashboard has no such deletion today; add it here before introducing one. Deleting is never blocked.
+
+Re-verification (`features/account/reauth`) offers the strongest available method as the one primary action (Passkey, else an email code) and the rest as quiet rows that open their code field in place.
+
 ## Current API contract
 
 The API generates `src/api/schema.gen.ts` from its Zod/OpenAPI contract with `bun run openapi` at the portal root. Dashboard response parsers validate the JSON boundary against those generated TypeScript shapes; the dashboard does not import backend runtime code.

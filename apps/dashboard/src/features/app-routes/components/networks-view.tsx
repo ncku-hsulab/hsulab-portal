@@ -217,7 +217,7 @@ export function NetworksSheet({
         busy={busy}
         title={`移除 ${removing?.cidr ?? "網段"}？`}
         description="之後不能再新增指向它的路由。"
-        confirmLabel="移除"
+        confirmLabel="移除網段"
         onConfirm={() => void remove()}
       />
     </>

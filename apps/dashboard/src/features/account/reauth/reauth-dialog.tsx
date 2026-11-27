@@ -1,5 +1,14 @@
-import { ArrowLeft, Fingerprint, KeyRound, Loader2, Mail, ShieldCheck } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  AlertCircle,
+  ChevronDown,
+  Fingerprint,
+  KeyRound,
+  Loader2,
+  Mail,
+  Smartphone,
+} from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   ApiError,
@@ -18,23 +27,36 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { passkeyError, reverifyWithPasskey } from "@/features/auth/lib/passkeys";
 import { errorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
+import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
 
+type CodeMethod = Exclude<ReauthMethod, "passkey">;
 type Step =
   | { name: "loading" }
-  | { name: "choose"; status: ReauthStatus }
-  | { name: "email"; status: ReauthStatus }
-  | { name: "mfa"; status: ReauthStatus }
+  | { name: "ready"; status: ReauthStatus }
   | { name: "unavailable"; message: string };
 
+/** Server refusals worded for this dialog; anything else falls back to the shared messages. */
+const reauthErrors: Record<string, string> = {
+  invalid_code: "驗證碼不正確或已過期，請再試一次或重新寄送。",
+  invalid_mfa_code: "代碼不正確，請確認後再試一次。",
+  mfa_not_enrolled: "這個帳號還沒有設定驗證器，請改用其他方式。",
+  too_many_attempts: "錯誤次數過多，請 15 分鐘後再試，或改用其他方式。",
+  rate_limited: "寄得太頻繁了，請稍等一分鐘再試。",
+  delivery_failed: "驗證碼暫時寄不出去，請稍後再試或改用其他方式。",
+};
+
+const blankCodes: Record<CodeMethod, string> = { email: "", totp: "", recovery: "" };
+const fieldId = (method: CodeMethod) => `reauth-${method}-code`;
+
 /**
- * Proves it is still the signed-in account before a sensitive change with any one of its
- * methods: a Passkey, a code sent to its own address, or the authenticator (or a recovery
- * code) when one is enrolled. Nothing here
- * signs anyone in or out; on success the caller retries its action once.
+ * Proves it is still the signed-in account before a sensitive change, with any one of its
+ * methods: a Passkey, a code sent to its own address, the authenticator or a recovery code.
+ * The strongest method is the one primary action; the others open their code field in place.
+ * Nothing here signs anyone in or out; on success the caller retries its action once.
  */
 export function ReauthDialog({
   open,
@@ -46,29 +68,29 @@ export function ReauthDialog({
   onDone: (ok: boolean) => void;
 }) {
   const [step, setStep] = useState<Step>({ name: "loading" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [code, setCode] = useState("");
-  const [second, setSecond] = useState<"totp" | "recovery">("totp");
-  const [totpCode, setTotpCode] = useState("");
-  const [recoveryCode, setRecoveryCode] = useState("");
+  const [active, setActive] = useState<CodeMethod | null>(null);
+  const [emailSent, setEmailSent] = useState(false);
+  const [codes, setCodes] = useState(blankCodes);
+  const [pending, setPending] = useState<ReauthMethod | null>(null);
+  const [error, setError] = useState<{ method: ReauthMethod; text: string } | null>(null);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     setStep({ name: "loading" });
-    setError("");
-    setCode("");
-    setTotpCode("");
-    setRecoveryCode("");
-    setSecond("totp");
+    setActive(null);
+    setEmailSent(false);
+    setCodes(blankCodes);
+    setPending(null);
+    setError(null);
     getReauthStatus(controller.signal)
       .then((status) => {
         if (controller.signal.aborted) return;
         // Verified meanwhile (e.g. in another tab): nothing to ask.
         if (status.recentUntil && Date.parse(status.recentUntil) > Date.now() + 5_000)
           return onDone(true);
-        setStep({ name: "choose", status });
+        setStep({ name: "ready", status });
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -83,11 +105,12 @@ export function ReauthDialog({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Keyboard and screen-reader users land in the code field once the code is on its way.
+  // Keyboard and screen-reader users land in the code field as soon as it opens.
   useEffect(() => {
-    if (step.name === "email") document.getElementById("reauth-email-code")?.focus();
-    if (step.name === "mfa") document.getElementById("reauth-totp")?.focus();
-  }, [step.name]);
+    if (!active || (active === "email" && !emailSent)) return;
+    const frame = requestAnimationFrame(() => document.getElementById(fieldId(active))?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [active, emailSent]);
 
   /** Only the account that asked may continue; another one cancels the original action. */
   function finish(result: ReauthResult) {
@@ -101,221 +124,308 @@ export function ReauthDialog({
     onDone(true);
   }
 
-  async function run(task: () => Promise<void>, fallback: string) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
+  async function run(method: ReauthMethod, task: () => Promise<void>, fallback: string) {
+    if (pending) return;
+    setPending(method);
+    setError(null);
     try {
       await task();
     } catch (failure) {
       // An ended session already returned the app to sign-in.
       if (failure instanceof ApiError && failure.status === 401) return onDone(false);
-      if (failure instanceof ApiError && failure.code === "too_many_attempts")
-        return setError("代碼錯誤次數過多，請 15 分鐘後再試，或改用其他方式。");
-      setError(fallback === "passkey" ? passkeyError(failure) : errorMessage(failure, fallback));
+      const known = failure instanceof ApiError ? failure.code && reauthErrors[failure.code] : null;
+      const text =
+        known ?? (method === "passkey" ? passkeyError(failure) : errorMessage(failure, fallback));
+      setError({ method, text });
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
 
-  const status =
-    step.name === "choose" || step.name === "email" || step.name === "mfa" ? step.status : null;
-
-  async function submitEmail(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await run(async () => finish(await verifyReauthEmail(code)), "驗證未完成，請再試一次。");
+  function choose(method: ReauthMethod) {
+    if (method === "passkey")
+      return void run("passkey", async () => finish(await reverifyWithPasskey()), "");
+    setError(null);
+    if (method === "email" && !emailSent)
+      return void run(
+        "email",
+        async () => {
+          await startReauthEmail();
+          setEmailSent(true);
+          setActive("email");
+        },
+        "驗證碼暫時無法寄出，請稍後再試。",
+      );
+    setActive((current) => (current === method ? null : method));
   }
 
-  async function submitMfa(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>, method: CodeMethod) {
     event.preventDefault();
-    await run(
+    if (!codeReady(method, codes[method])) return;
+    void run(
+      method,
       async () =>
         finish(
-          await verifyReauthMfa(
-            second === "totp" ? { totpCode } : { recoveryCode: recoveryCode.trim() },
-          ),
+          method === "email"
+            ? await verifyReauthEmail(codes.email)
+            : await verifyReauthMfa(
+                method === "totp"
+                  ? { totpCode: codes.totp }
+                  : { recoveryCode: codes.recovery.trim() },
+              ),
         ),
-      "驗證未完成，請再試一次。",
+      "驗證沒有完成，請再試一次。",
     );
   }
 
-  const back = (
-    <button
-      type="button"
-      onClick={() => {
-        setError("");
-        if (status) setStep({ name: "choose", status });
-      }}
-      className="-mb-1 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      其他方式
-    </button>
-  );
+  const status = step.name === "ready" ? step.status : null;
+  const methods = status ? reauthMethods(status) : null;
+  const busy = pending !== null;
+
+  const label = (method: ReauthMethod): string =>
+    method === "passkey"
+      ? "使用 Passkey 驗證"
+      : method === "email"
+        ? emailSent
+          ? `驗證碼已寄到 ${status?.email}`
+          : `寄驗證碼到 ${status?.email}`
+        : method === "totp"
+          ? "驗證器 App 的代碼"
+          : "復原碼";
+
+  const panel = (method: ReauthMethod) => {
+    if (method === "passkey" || active !== method) return null;
+    const value = codes[method];
+    const set = (next: string) => {
+      setCodes((current) => ({ ...current, [method]: next }));
+      if (error?.method === method) setError(null);
+    };
+    const invalid = error?.method === method;
+    return (
+      <Reveal key={method} reduced={Boolean(reduced)}>
+        <form
+          onSubmit={(event) => submit(event, method)}
+          className="grid gap-3 px-1 pt-2 pb-1"
+          aria-label={label(method)}
+        >
+          {method === "recovery" ? (
+            <Input
+              id={fieldId(method)}
+              value={value}
+              onChange={(event) => set(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="xxxx-xxxx"
+              aria-label="復原碼"
+              aria-invalid={invalid || undefined}
+              disabled={busy}
+              className="h-12 rounded-xl border-0 bg-card font-mono tracking-wider shadow-none"
+            />
+          ) : (
+            <OtpInput
+              id={fieldId(method)}
+              length={method === "email" ? 8 : 6}
+              value={value}
+              onChange={set}
+              disabled={busy}
+              invalid={invalid}
+            />
+          )}
+          {invalid && <ErrorLine text={error.text} />}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button
+              type="submit"
+              disabled={busy || !codeReady(method, value)}
+              className="h-11 flex-1 rounded-full sm:flex-none sm:px-6"
+            >
+              {pending === method && <Loader2 className="animate-spin" aria-hidden />}
+              驗證並繼續
+            </Button>
+            {method === "email" && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    "email",
+                    async () => {
+                      await startReauthEmail();
+                      set("");
+                      toast.success("已重新寄出驗證碼。");
+                    },
+                    "驗證碼暫時無法寄出，請稍後再試。",
+                  )
+                }
+                className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+              >
+                重新寄送
+              </button>
+            )}
+          </div>
+        </form>
+      </Reveal>
+    );
+  };
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onDone(false)}>
       <DialogContent
-        // A code being typed is not lost to a stray tap; close with the buttons or Esc.
+        surface="adaptive"
+        showCloseButton={false}
+        // A code being typed is not lost to a stray tap; close with Cancel or Esc.
         onInteractOutside={(event) => event.preventDefault()}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
+        // While the methods load, Cancel is the only control; start on the sheet itself so
+        // Tab reaches the primary method first once it appears.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
+        className="gap-6 sm:max-w-[25rem]"
       >
-        <DialogHeader className="text-left">
-          <span className="mb-1 grid size-10 place-items-center rounded-full bg-muted">
-            <ShieldCheck className="size-5" aria-hidden />
-          </span>
-          <DialogTitle>此操作需要重新驗證</DialogTitle>
-          <DialogDescription>
-            變更登入方式前，請確認是你本人。你仍保持登入，驗證後會直接繼續剛才的操作。
+        <DialogHeader className="gap-1.5 text-left">
+          <DialogTitle className="text-[17px] leading-snug">確認是你本人</DialogTitle>
+          <DialogDescription className="text-[15px] leading-relaxed text-pretty">
+            這項變更會影響帳號安全，請再驗證一次。你不會被登出，驗證後直接繼續剛才的操作。
           </DialogDescription>
         </DialogHeader>
 
         {step.name === "loading" && (
-          <output className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+          <output className="flex h-12 items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden />
             正在準備驗證方式…
           </output>
         )}
 
-        {step.name === "unavailable" && (
-          <p role="alert" className="text-sm text-destructive">
-            {step.message}
-          </p>
-        )}
+        {step.name === "unavailable" && <ErrorLine text={step.message} />}
 
-        {step.name === "choose" && (
-          <div className="grid gap-2.5">
-            {step.status.passkey && (
+        {methods && (
+          <div className="grid gap-5">
+            <div className="grid gap-1">
               <Button
-                className="h-12 rounded-full text-[15px]"
+                className="h-12 w-full rounded-full text-[15px]"
                 disabled={busy}
-                onClick={() => void run(async () => finish(await reverifyWithPasskey()), "passkey")}
+                aria-expanded={
+                  methods.primary === "passkey" ? undefined : active === methods.primary
+                }
+                onClick={() => choose(methods.primary)}
               >
-                {busy ? <Loader2 className="animate-spin" /> : <Fingerprint />}
-                使用 Passkey 驗證
+                {pending === methods.primary ? (
+                  <Loader2 className="animate-spin" aria-hidden />
+                ) : (
+                  <MethodIcon method={methods.primary} />
+                )}
+                <span className="truncate">{label(methods.primary)}</span>
               </Button>
-            )}
-            <Button
-              variant={step.status.passkey ? "outline" : "default"}
-              className="h-12 rounded-full text-[15px]"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await startReauthEmail();
-                  setStep({ name: "email", status: step.status });
-                }, "驗證碼暫時無法寄出，請稍後再試。")
-              }
-            >
-              {busy && !step.status.passkey ? <Loader2 className="animate-spin" /> : <Mail />}
-              寄驗證碼到 {step.status.email}
-            </Button>
-            {step.status.mfa && (
-              <Button
-                variant="outline"
-                className="h-12 rounded-full text-[15px]"
-                disabled={busy}
-                onClick={() => {
-                  setError("");
-                  setStep({ name: "mfa", status: step.status });
-                }}
-              >
-                <KeyRound />
-                使用驗證器 App 或復原碼
-              </Button>
+              {methods.primary === "passkey" && error?.method === "passkey" && (
+                <div className="px-1 pt-2">
+                  <ErrorLine text={error.text} />
+                </div>
+              )}
+              {methods.primary !== "passkey" &&
+                error?.method === methods.primary &&
+                active !== methods.primary && (
+                  <div className="px-1 pt-2">
+                    <ErrorLine text={error.text} />
+                  </div>
+                )}
+              <AnimatePresence initial={false}>{panel(methods.primary)}</AnimatePresence>
+            </div>
+
+            {methods.others.length > 0 && (
+              <div className="grid gap-1">
+                <p className="px-1 pb-1 text-xs text-muted-foreground">或改用</p>
+                {methods.others.map((method) => {
+                  const open = active === method;
+                  return (
+                    <div key={method}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-expanded={method === "passkey" ? undefined : open}
+                        aria-controls={open ? fieldId(method) : undefined}
+                        onClick={() => choose(method)}
+                        className={cn(
+                          "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] transition-colors hover:bg-muted focus-visible:bg-muted disabled:opacity-60",
+                          open && "bg-muted",
+                        )}
+                      >
+                        <span className="grid size-5 place-items-center text-muted-foreground">
+                          {pending === method ? (
+                            <Loader2 className="size-4 animate-spin" aria-hidden />
+                          ) : (
+                            <MethodIcon method={method} />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{label(method)}</span>
+                        {method !== "passkey" && (
+                          <ChevronDown
+                            aria-hidden
+                            className={cn(
+                              "size-4 text-muted-foreground transition-transform duration-200",
+                              open && "rotate-180",
+                            )}
+                          />
+                        )}
+                      </button>
+                      {!open && error?.method === method && (
+                        <div className="px-3 pt-1 pb-2">
+                          <ErrorLine text={error.text} />
+                        </div>
+                      )}
+                      <AnimatePresence initial={false}>{panel(method)}</AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
 
-        {step.name === "email" && (
-          <form onSubmit={(event) => void submitEmail(event)} className="grid gap-4">
-            {back}
-            <div className="grid gap-2">
-              <Label htmlFor="reauth-email-code">寄到 {step.status.email} 的 8 位數驗證碼</Label>
-              <OtpInput
-                id="reauth-email-code"
-                value={code}
-                onChange={setCode}
-                disabled={busy}
-                invalid={Boolean(error)}
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={busy || code.length !== 8}
-              className="h-12 rounded-full text-[15px]"
-            >
-              {busy && <Loader2 className="animate-spin" />}
-              驗證並繼續
-            </Button>
-          </form>
-        )}
-
-        {step.name === "mfa" && (
-          <form onSubmit={(event) => void submitMfa(event)} className="grid gap-4">
-            {back}
-            {second === "totp" ? (
-              <div className="grid gap-2">
-                <Label htmlFor="reauth-totp">驗證器 App 的 6 位數代碼</Label>
-                <OtpInput
-                  id="reauth-totp"
-                  length={6}
-                  value={totpCode}
-                  onChange={setTotpCode}
-                  disabled={busy}
-                  invalid={Boolean(error)}
-                />
-              </div>
-            ) : (
-              <div className="grid gap-2">
-                <Label htmlFor="reauth-recovery">復原碼</Label>
-                <Input
-                  id="reauth-recovery"
-                  value={recoveryCode}
-                  onChange={(event) => setRecoveryCode(event.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="xxxx-xxxx"
-                  className="h-12 rounded-full bg-card font-mono tracking-wider"
-                />
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                setSecond(second === "totp" ? "recovery" : "totp");
-              }}
-              className="w-fit text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-            >
-              {second === "totp" ? "手機不在身邊？改用復原碼" : "改用驗證器代碼"}
-            </button>
-            <Button
-              type="submit"
-              disabled={
-                busy || (second === "totp" ? totpCode.length !== 6 : recoveryCode.trim().length < 8)
-              }
-              className="h-12 rounded-full text-[15px]"
-            >
-              {busy && <Loader2 className="animate-spin" />}
-              驗證並繼續
-            </Button>
-          </form>
-        )}
-
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
         <Button
           variant="ghost"
-          className="rounded-full text-muted-foreground"
+          className="h-11 rounded-full text-muted-foreground hover:text-foreground"
           disabled={busy}
           onClick={() => onDone(false)}
         >
-          取消，不執行這項操作
+          取消
         </Button>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function MethodIcon({ method }: { method: ReauthMethod }) {
+  const Icon =
+    method === "passkey"
+      ? Fingerprint
+      : method === "email"
+        ? Mail
+        : method === "totp"
+          ? Smartphone
+          : KeyRound;
+  return <Icon className="size-4" aria-hidden />;
+}
+
+function ErrorLine({ text }: { text: string }) {
+  return (
+    <p role="alert" className="flex items-start gap-1.5 text-sm leading-relaxed text-destructive">
+      <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {text}
+    </p>
+  );
+}
+
+/** Opens a method's code field in place; height only animates when motion is allowed. */
+function Reveal({ reduced, children }: { reduced: boolean; children: ReactNode }) {
+  return (
+    <motion.div
+      initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+      animate={reduced ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+      exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+      transition={{ duration: reduced ? 0.12 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className="overflow-hidden"
+    >
+      {children}
+    </motion.div>
   );
 }

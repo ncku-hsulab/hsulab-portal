@@ -225,15 +225,15 @@ export function MessageReader({
                   <AlertDialogHeader>
                     <AlertDialogTitle>永久刪除這封信？</AlertDialogTitle>
                     <AlertDialogDescription>
-                      「{message.subject}」將從{mailboxLabel}永久刪除，無法還原。
-                      {shared && "這會影響此共用信箱的所有成員。"}
-                      原始信、正文與附件一起刪除；Gmail 副本與既有備份依各自保存設定。
+                      「{message.subject}」連同附件從{mailboxLabel}刪除，無法還原
+                      {shared ? "，共用信箱的所有成員都會看不到。" : "。"}
+                      Gmail 副本與既有備份依各自的保存設定。
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>取消</AlertDialogCancel>
                     <AlertDialogAction variant="destructive" onClick={() => onAction("purge")}>
-                      確認永久刪除
+                      永久刪除
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

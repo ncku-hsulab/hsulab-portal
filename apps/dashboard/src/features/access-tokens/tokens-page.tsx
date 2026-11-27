@@ -602,8 +602,8 @@ function TokenView({
         destructive
         busy={busy}
         title={`撤銷「${token.name}」？`}
-        description="使用這個權杖的工具會立刻無法呼叫應用，無法復原。"
-        confirmLabel="撤銷"
+        description="用它的工具會立刻無法呼叫應用，無法復原。"
+        confirmLabel="撤銷權杖"
         onConfirm={() => void revoke()}
       />
     </>

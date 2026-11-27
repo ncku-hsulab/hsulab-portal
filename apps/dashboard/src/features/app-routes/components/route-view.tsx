@@ -275,8 +275,8 @@ export function RouteView({
         destructive
         busy={busy}
         title={`刪除 ${route.hostname}？`}
-        description="入口項目一併移除；套用後網址停止運作。"
-        confirmLabel="刪除"
+        description="入口項目一併移除，套用後這個網址停止運作。"
+        confirmLabel="刪除路由"
         onConfirm={() => void remove()}
       />
     </>

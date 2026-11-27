@@ -420,7 +420,11 @@ export function UserSectionView({
         title={
           section === "mfa"
             ? `重設「${user.displayName}」的驗證器？`
-            : `更新「${user.displayName}」？`
+            : section === "nas"
+              ? `變更「${user.displayName}」的 NAS 權限？`
+              : section === "status"
+                ? `變更「${user.displayName}」的帳號狀態？`
+                : `變更「${user.displayName}」的角色？`
         }
         description={
           section === "mfa"
@@ -431,7 +435,7 @@ export function UserSectionView({
                 ? `狀態：${statusLabel[user.status]} → ${statusLabel[status]}。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`
                 : `角色：${roleText(user.roles)} → ${roleText(roles)}。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`
         }
-        confirmLabel={section === "mfa" ? "重設" : "確認更新"}
+        confirmLabel={section === "mfa" ? "重設驗證器" : "套用變更"}
         onConfirm={() => void apply()}
       />
     </form>

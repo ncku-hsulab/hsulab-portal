@@ -140,7 +140,7 @@ export function LinkedAccountsPage() {
         onConfirm={() => void unlink()}
         title={pending ? `解除 ${providerLabel[pending]} 連結？` : ""}
         description="解除後不能再用這個帳號登入；已建立的登入不受影響，之後可以重新連結。"
-        confirmLabel="確認解除"
+        confirmLabel="解除連結"
       />
     </>
   );

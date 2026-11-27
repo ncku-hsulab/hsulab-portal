@@ -10,11 +10,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
 
 /**
- * Confirmation for consequential actions. Focus starts on Cancel; the dialog stays open
- * while the action runs so its result can be read.
+ * The one confirmation used across the dashboard (friction level "confirm"; see README
+ * "Confirmations"). The title states the consequence, the description adds one sentence, and
+ * the action is named by its verb. Focus starts on Cancel; the dialog stays open while the
+ * action runs so its result can be read.
  */
 export function ConfirmDialog({
   open,
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   description,
   children,
   confirmLabel,
+  cancelLabel = "取消",
   destructive,
   busy,
   onConfirm,
@@ -33,34 +35,31 @@ export function ConfirmDialog({
   description?: ReactNode;
   children?: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
   onConfirm: () => void;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <AlertDialogContent className="rounded-2xl">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
         </AlertDialogHeader>
         {children}
         <AlertDialogFooter>
-          <AlertDialogCancel className="rounded-full" disabled={busy}>
-            取消
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
-            className={cn(
-              "rounded-full",
-              destructive && "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-            )}
+            variant={destructive ? "destructive" : "default"}
             disabled={busy}
+            aria-busy={busy || undefined}
             onClick={(event) => {
               event.preventDefault();
               onConfirm();
             }}
           >
-            {busy && <Loader2 className="animate-spin" />}
+            {busy && <Loader2 className="animate-spin" aria-hidden />}
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
