@@ -31,11 +31,13 @@ const job = (status: SyncJob["status"], errorCode: string | null = null): SyncJo
 });
 
 test("a source says whether it is healthy and when it syncs", () => {
-  expect(sourceHealth(source(), [job("succeeded")], 15, now)).toEqual({
+  // ICU versions differ on the space before 分鐘; compare without spaces.
+  const healthy = sourceHealth(source(), [job("succeeded")], 15, now);
+  expect({ ...healthy, timing: healthy.timing.map((part) => part.replaceAll(" ", "")) }).toEqual({
     label: "正常",
     tone: "good",
     problem: null,
-    timing: ["3分鐘前更新", "下次 12分鐘後"],
+    timing: ["3分鐘前更新", "下次12分鐘後"],
   });
   const failed = sourceHealth(source(), [job("failed", "authentication_failed")], 15, now);
   expect([failed.label, failed.tone]).toEqual(["同步失敗", "bad"]);
@@ -48,7 +50,7 @@ test("a source says whether it is healthy and when it syncs", () => {
 
 test("relative times read naturally and fall back to a date", () => {
   expect(relativeTime(minutes(0), now)).toBe("剛剛");
-  expect(relativeTime(minutes(-120), now)).toBe("2小時前");
+  expect(relativeTime(minutes(-120), now).replaceAll(" ", "")).toBe("2小時前");
   expect(relativeTime(minutes(-3 * 24 * 60), now)).not.toContain("前");
 });
 
