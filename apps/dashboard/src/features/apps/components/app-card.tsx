@@ -57,7 +57,7 @@ export function AppCard({
           onAuxClick={(event) => {
             if (event.button === 1) onOpen();
           }}
-          className={`group flex h-full min-h-20 items-center gap-3.5 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 ${hasLinks ? "pr-24" : "pr-14"} ${app.maintenance ? "rounded-b-none" : ""}`}
+          className={`group flex h-full min-h-20 items-center gap-3.5 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 ${hasLinks ? "pr-[5.5rem]" : "pr-14"} ${app.maintenance ? "rounded-b-none" : ""}`}
         >
           <ApplicationIcon app={app} />
           <span className="min-w-0 flex-1">
@@ -66,10 +66,12 @@ export function AppCard({
               {app.description || kindNames[app.type]}
             </span>
           </span>
-          <ArrowUpRight
-            className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
-            aria-hidden
-          />
+          {!hasLinks && (
+            <ArrowUpRight
+              className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+              aria-hidden
+            />
+          )}
         </a>
         {hasLinks && (
           <DropdownMenu>
@@ -81,7 +83,7 @@ export function AppCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-64 max-w-[calc(100vw-2rem)] rounded-xl p-1.5"
+              className="w-64 max-w-[calc(100vw-2rem)] rounded-xl border-0 p-1.5 shadow-lg"
             >
               <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
                 {app.name}
