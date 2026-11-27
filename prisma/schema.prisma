@@ -390,7 +390,9 @@ model Application {
   /// Forward-auth only: any active, signed-in account may pass (no role rule needed).
   anyAccount                Boolean                    @default(false)
   /// Set when an app route owns this entry (its URL, access and listing follow the route).
-  appRoute                  AppRoute?
+  appRoute                  AppRoute?                  @relation("RouteApplication")
+  /// Set when this OIDC/SAML app is the sign-in client of an app route; the pair is one entry.
+  ssoRoute                  AppRoute?                  @relation("RouteSso")
   sso                       ApplicationSso?
   /// Who manages the app besides administrators. Null means administrators only.
   ownerId                   String?                    @db.Uuid
@@ -680,7 +682,10 @@ model AppRoute {
   /// Client CIDRs allowed to connect; empty means anywhere.
   sourceAllowlist  String[]
   applicationId    String             @unique @db.Uuid
-  application      Application        @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  application      Application        @relation("RouteApplication", fields: [applicationId], references: [id], onDelete: Restrict)
+  /// The OIDC/SAML app the service behind the route signs people in with; shown as one entry.
+  ssoApplicationId String?            @unique @db.Uuid
+  ssoApplication   Application?       @relation("RouteSso", fields: [ssoApplicationId], references: [id], onDelete: SetNull)
   /// Where access tokens are read: null for `Authorization: Bearer`, otherwise this header.
   tokenHeader      String?            @db.VarChar(64)
   rules            AppRouteRule[]

@@ -133,8 +133,27 @@ export async function updateAppRoute(
   );
 }
 
-export async function deleteAppRoute(id: string): Promise<void> {
-  await request(`/admin/app-routes/${encodeURIComponent(id)}/delete`, jsonBody("POST", {}));
+/** Deletes the route and its entry; a linked sign-in app stays unless `deleteSso`. */
+export async function deleteAppRoute(id: string, deleteSso = false): Promise<void> {
+  await request(
+    `/admin/app-routes/${encodeURIComponent(id)}/delete`,
+    jsonBody("POST", { deleteSso }),
+  );
+}
+
+/** Makes an OIDC/SAML app the route's sign-in; the two become one entry. */
+export async function linkRouteSso(routeId: string, applicationId: string): Promise<void> {
+  await request(
+    `/admin/app-routes/${encodeURIComponent(routeId)}/sso`,
+    jsonBody("POST", { applicationId }),
+  );
+}
+
+export async function unlinkRouteSso(routeId: string): Promise<void> {
+  await request(
+    `/admin/app-routes/${encodeURIComponent(routeId)}/sso/unlink`,
+    jsonBody("POST", {}),
+  );
 }
 
 export async function addUpstreamNetwork(cidr: string, label: string): Promise<UpstreamNetwork> {
@@ -183,6 +202,12 @@ export const routeErrors: Record<string, string> = {
   invalid_rule:
     "路徑要以 / 開頭，只能用英數與 . _ ~ @ : + -，不能含 . 或 .. 片段，也不能是 /_hsulab。",
   duplicate_rule: "有兩條規則的路徑與方法相同。",
+  sso_type_mismatch: "只能附加 OIDC 或 SAML 的單一登入應用。",
+  sso_owned_by_route: "這是另一條路由自己的項目，不能當成單一登入附加。",
+  reserved_application: "網站、NAS 和 Portal 的登入不能附加到路由。",
+  sso_already_linked: "這個單一登入已經附加在另一條路由上。",
+  route_has_sso: "這條路由已經有單一登入，先解除再換。",
+  sso_not_manageable: "附加的單一登入不是你管理的，只能刪除路由並保留它。",
   invalid_token_header:
     "自訂標頭需以 X- 開頭，例如 X-Api-Key（不能用 X-Forwarded-、X-Auth-Request-、X-HsuLab-）。",
 };

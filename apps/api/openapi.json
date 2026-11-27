@@ -1143,6 +1143,16 @@
         ],
         "additionalProperties": false
       },
+      "DeleteAppRoute": {
+        "type": "object",
+        "properties": {
+          "deleteSso": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
       "UpstreamNetworkInput": {
         "type": "object",
         "properties": {
@@ -1247,6 +1257,19 @@
           "appliedVersion",
           "error",
           "certificateNotAfter"
+        ],
+        "additionalProperties": false
+      },
+      "RouteSsoLink": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "applicationId"
         ],
         "additionalProperties": false
       },
@@ -2254,6 +2277,26 @@
                   "$ref": "#/components/schemas/ApplicationLink"
                 }
               },
+              "ssoApplicationId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "A route's app: the OIDC/SAML app linked to the route (one catalog entry)."
+              },
+              "routeApplicationId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "A linked OIDC/SAML app: the route's app it belongs to; never listed on its own."
+              },
+              "linkable": {
+                "type": "boolean",
+                "description": "An OIDC/SAML app that may be attached to a route (not reserved or linked)."
+              },
               "updatedAt": {
                 "type": "string",
                 "format": "date-time"
@@ -2271,6 +2314,9 @@
               "owner",
               "maintenance",
               "links",
+              "ssoApplicationId",
+              "routeApplicationId",
+              "linkable",
               "updatedAt"
             ]
           }
@@ -6126,6 +6172,7 @@
     },
     "/api/v1/admin/app-routes/{id}/delete": {
       "post": {
+        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too.",
         "parameters": [
           {
             "schema": {
@@ -6137,6 +6184,16 @@
             "in": "path"
           }
         ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAppRoute"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -6434,6 +6491,152 @@
             }
           },
           "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/sso": {
+      "post": {
+        "description": "Links an OIDC/SAML app to the route so both are one catalog entry. The app keeps its client and sign-in roles; it is no longer listed on its own.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteSsoLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/sso/unlink": {
+      "post": {
+        "description": "Separates the route and its sign-in app again; the app keeps its client and appears on its own.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "OK",
             "content": {
               "application/json": {

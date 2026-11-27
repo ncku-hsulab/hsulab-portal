@@ -172,3 +172,17 @@ export const agentReportSchema = z
   })
   .strict()
   .openapi("GatewayAgentReport");
+
+/** Attach an existing OIDC/SAML app to a route; the pair is listed as one entry. */
+export const routeSsoLinkSchema = z
+  .object({ applicationId: z.uuid() })
+  .strict()
+  .openapi("RouteSsoLink");
+
+export const deleteAppRouteSchema = z
+  .object({
+    /** Also delete the linked sign-in app and its credentials. By default it stays, unlinked. */
+    deleteSso: z.boolean().default(false),
+  })
+  .strict()
+  .openapi("DeleteAppRoute");

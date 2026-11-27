@@ -149,6 +149,17 @@ jobs:
       - run: node apps/api/test/passkey-flow.integration.ts
       - run: node apps/api/test/reauth-flow.integration.ts
       - run: node apps/api/test/app-routes-flow.integration.ts
+      - name: Check a route and its sign-in app as one entry, and the migration's data step
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_route_sso_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_route_sso_test bun run db:deploy
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_route_sso_test node apps/api/test/route-sso-link.integration.ts
       - name: Check the gateway agent with shared Traefik 3.6.10 and isolated data
         env:
           GATEWAY_E2E_TRAEFIK_IMAGE: traefik:v3.6.10

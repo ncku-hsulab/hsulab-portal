@@ -11,6 +11,8 @@ import {
   updateAppSchema,
 } from "../../http/contracts.ts";
 import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import type { Config } from "../../lib/config.ts";
+import { linkable } from "../app-routes/sso-link.ts";
 import {
   canUseLabServices,
   isReservedApp,
@@ -41,7 +43,8 @@ type AppRecord = Prisma.ApplicationGetPayload<{
   include: {
     roles: { include: { role: true } };
     directoryRoles: { include: { role: true } };
-    appRoute: { select: { id: true } };
+    appRoute: { select: { id: true; ssoApplicationId: true } };
+    ssoRoute: { select: { applicationId: true } };
     owner: { select: { id: true; displayName: true } };
     links: typeof linkInclude;
   };
@@ -49,7 +52,8 @@ type AppRecord = Prisma.ApplicationGetPayload<{
 const appRelations = {
   roles: { include: { role: true } },
   directoryRoles: { include: { role: true } },
-  appRoute: { select: { id: true } },
+  appRoute: { select: { id: true, ssoApplicationId: true } },
+  ssoRoute: { select: { applicationId: true } },
   owner: { select: { id: true, displayName: true } },
   links: linkInclude,
 } as const;
@@ -60,8 +64,8 @@ const managedBy = (record: Pick<AppRecord, "oidcClientId" | "appRoute">, nasClie
     : record.appRoute
       ? ("app-route" as const)
       : null;
-const adminView = (record: AppRecord, nasClientId: string) => ({
-  managedBy: managedBy(record, nasClientId),
+const adminView = (record: AppRecord, config: Config) => ({
+  managedBy: managedBy(record, config.NAS_OIDC_CLIENT_ID),
   id: record.id,
   slug: record.slug,
   name: record.name,
@@ -85,6 +89,9 @@ const adminView = (record: AppRecord, nasClientId: string) => ({
           alternativeUrl: record.maintenanceAlternativeUrl,
         },
   links: record.links.map(linkView),
+  ssoApplicationId: record.appRoute?.ssoApplicationId ?? null,
+  routeApplicationId: record.ssoRoute?.applicationId ?? null,
+  linkable: linkable(config, record),
   updatedAt: record.updatedAt.toISOString(),
 });
 
@@ -220,7 +227,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       return c.json(
         apps
           .filter((record) => hasAdminRole(auth) || !isReservedApp(config, record))
-          .map((record) => adminView(record, config.NAS_OIDC_CLIENT_ID)),
+          .map((record) => adminView(record, config)),
         200,
       );
     },
@@ -417,7 +424,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
         return record;
       });
       return updated
-        ? c.json(adminView(updated, config.NAS_OIDC_CLIENT_ID), 200)
+        ? c.json(adminView(updated, config), 200)
         : c.json({ error: "not_found" }, 404);
     },
   );

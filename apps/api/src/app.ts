@@ -5,6 +5,7 @@ import { registerAccountIdentityRoutes } from "./features/account/identity-route
 import { registerAccountMfaRoutes } from "./features/account/mfa-routes.ts";
 import { registerReauthRoutes } from "./features/account/reauth-routes.ts";
 import { registerAppRouteRoutes } from "./features/app-routes/routes.ts";
+import { registerRouteSsoRoutes } from "./features/app-routes/sso-link.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerUsernameRoutes } from "./features/account/username-routes.ts";
@@ -131,6 +132,7 @@ export function createApp({
   registerAccountMfaRoutes(context);
   registerReauthRoutes(context);
   registerAppRouteRoutes(context);
+  registerRouteSsoRoutes(context);
   registerDirectoryRoutes(context);
   registerAdminUserRoutes(context);
   registerAdminSecurityRoutes(context);

@@ -315,9 +315,17 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       owner: data.owner === null ? null : parseOwner(data.owner),
       maintenance: parseMaintenance(data.maintenance),
       links: parseAdminLinks(data.links),
+      ssoApplicationId: optionalId(data.ssoApplicationId),
+      routeApplicationId: optionalId(data.routeApplicationId),
+      linkable: data.linkable === true,
       updatedAt: text(data.updatedAt),
     };
   });
+}
+
+/** A linked app's ID; an older API without the field means none. */
+function optionalId(value: unknown): string | null {
+  return value === undefined ? null : iconId(value);
 }
 
 function parseOwner(value: unknown): { id: string; name: string } {

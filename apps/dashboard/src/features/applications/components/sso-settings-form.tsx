@@ -47,10 +47,13 @@ export function SsoSettingsForm({
   value,
   onChange,
   disabled = false,
+  redirectPlaceholder = "https://nas.hsulab.net/",
 }: {
   value: SsoSettings;
   onChange: (value: SsoSettings) => void;
   disabled?: boolean;
+  /** An example callback, e.g. from the route the app is for. */
+  redirectPlaceholder?: string;
 }) {
   return (
     <fieldset disabled={disabled} className="m-0 grid min-w-0 gap-6 border-0 p-0">
@@ -66,7 +69,7 @@ export function SsoSettingsForm({
               id="sso-redirect"
               required
               rows={3}
-              placeholder="https://nas.hsulab.net/"
+              placeholder={redirectPlaceholder}
               value={value.redirectUris.join("\n")}
               onChange={(event) => onChange({ ...value, redirectUris: lines(event.target.value) })}
               className={textareaClass}

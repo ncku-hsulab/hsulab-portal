@@ -2244,6 +2244,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. */
         post: {
             parameters: {
                 query?: never;
@@ -2253,7 +2254,12 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["DeleteAppRoute"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -2610,6 +2616,159 @@ export interface paths {
                 };
                 /** @description OK */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Links an OIDC/SAML app to the route so both are one catalog entry. The app keeps its client and sign-in roles; it is no longer listed on its own. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RouteSsoLink"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/sso/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Separates the route and its sign-in app again; the app keeps its client and appears on its own. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8184,6 +8343,10 @@ export interface components {
             tokenHeader?: string | null;
             expectedRevision: number;
         };
+        DeleteAppRoute: {
+            /** @default false */
+            deleteSso: boolean;
+        };
         UpstreamNetworkInput: {
             cidr: string;
             label: string;
@@ -8206,6 +8369,10 @@ export interface components {
             error: string | null;
             /** Format: date-time */
             certificateNotAfter: string | null;
+        };
+        RouteSsoLink: {
+            /** Format: uuid */
+            applicationId: string;
         };
         DirectorySettings: {
             showRecent: boolean;
@@ -8446,6 +8613,18 @@ export interface components {
             } | null;
             maintenance: components["schemas"]["ApplicationMaintenance"];
             links: components["schemas"]["ApplicationLink"][];
+            /**
+             * Format: uuid
+             * @description A route's app: the OIDC/SAML app linked to the route (one catalog entry).
+             */
+            ssoApplicationId: string | null;
+            /**
+             * Format: uuid
+             * @description A linked OIDC/SAML app: the route's app it belongs to; never listed on its own.
+             */
+            routeApplicationId: string | null;
+            /** @description An OIDC/SAML app that may be attached to a route (not reserved or linked). */
+            linkable: boolean;
             /** Format: date-time */
             updatedAt: string;
         };

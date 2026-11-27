@@ -9,13 +9,20 @@ import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
-import { canManageApp, canUseLabServices, manageableAppsWhere } from "../admin/app-access.ts";
+import {
+  canManageApp,
+  canUseLabServices,
+  manageableAppsWhere,
+  requireAppAccess,
+} from "../admin/app-access.ts";
+import { deleteApplicationRecord } from "./sso-link.ts";
 import {
   agentConfigSchema,
   agentReportSchema,
   appRouteInputSchema,
   appRouteSchema,
   appRoutesOverviewSchema,
+  deleteAppRouteSchema,
   networkInputSchema,
   publishedSchema,
   publishSchema,
@@ -361,7 +368,9 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
     createRoute({
       method: "post",
       path: "/api/v1/admin/app-routes/{id}/delete",
-      request: { params: idParam },
+      description:
+        "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too.",
+      request: { params: idParam, body: json(deleteAppRouteSchema) },
       responses: {
         200: json(okSchema),
         401: json(errorSchema),
@@ -373,20 +382,45 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       const result = await manager(c);
       if ("response" in result) return result.response;
       const { id } = c.req.valid("param");
-      const removed = await db.$transaction(async (tx) => {
+      const { deleteSso } = c.req.valid("json");
+      const outcome = await db.$transaction(async (tx) => {
         const route = await manageableRoute(tx, result.auth, id);
-        if (!route) return false;
+        if (!route) return "not_found" as const;
+        const sso =
+          deleteSso && route.ssoApplicationId
+            ? await requireAppAccess(tx, config, result.auth, route.ssoApplicationId)
+            : null;
+        if (deleteSso && route.ssoApplicationId && !sso) return "sso_not_manageable" as const;
         await tx.appRoute.delete({ where: { id } });
         // Its sign-in codes, roles and preferences go with the application.
-        await tx.application.delete({ where: { id: route.applicationId } });
+        await deleteApplicationRecord(tx, route.application);
+        if (sso) {
+          await deleteApplicationRecord(tx, sso);
+          await tx.auditEvent.create({
+            data: {
+              actorId: result.auth.user.id,
+              action: "application.delete",
+              targetType: "application",
+              targetId: sso.id,
+              outcome: "success",
+              detail: { slug: sso.slug, withRoute: id },
+            },
+          });
+        }
         // The owner is kept so the owner can still publish the removal.
         await audit(tx, result.auth.user.id, "app_route.delete", id, {
           hostname: route.hostnameLabel,
           ownerId: route.application.ownerId,
+          ...(route.ssoApplicationId
+            ? { ssoApplicationId: route.ssoApplicationId, ssoDeleted: Boolean(sso) }
+            : {}),
         });
-        return true;
+        return "removed" as const;
       });
-      return removed ? c.json({ ok: true as const }, 200) : c.json({ error: "not_found" }, 404);
+      if (outcome === "removed") return c.json({ ok: true as const }, 200);
+      return outcome === "not_found"
+        ? c.json({ error: "not_found" }, 404)
+        : c.json({ error: "sso_not_manageable" }, 403);
     },
   );
 

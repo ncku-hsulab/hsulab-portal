@@ -4,6 +4,8 @@ import type { AdminApp } from "../src/api/contract";
 import { CategoryField } from "../src/components/category-field";
 import { DirectoryList, entryRow } from "../src/features/catalog/directory-list";
 import {
+  catalogEntries,
+  entryIdOf,
   filterApps,
   kindFilters,
   kindLabel,
@@ -17,6 +19,7 @@ import {
   catalogPath,
   parentCatalogView,
   parseCatalogView,
+  viewUnderRoute,
 } from "../src/features/catalog/views";
 
 const id = "1d9e6d63-8a03-4d63-806b-97cb745a8b3c";
@@ -43,6 +46,9 @@ function app(overrides: Partial<AdminApp>): AdminApp {
     owner: null,
     maintenance: null,
     links: [],
+    ssoApplicationId: null,
+    routeApplicationId: null,
+    linkable: false,
     updatedAt: new Date(0).toISOString(),
     ...overrides,
   };
@@ -280,4 +286,71 @@ test("the category picker offers the shared list and a new name", () => {
   );
   expect(custom).toContain('id="c"');
   expect(custom).toContain('value="新的"');
+});
+
+// Grafana as production has it: a route (forward-auth entry) and the OIDC app it signs in with.
+const grafanaRoute = app({
+  id: "00000000-0000-4000-8000-000000000007",
+  name: "Grafana",
+  type: "FORWARD_AUTH",
+  managedBy: "app-route",
+  url: "https://grafana.apps.hsulab.test/",
+  category: "監控",
+  ssoApplicationId: "00000000-0000-4000-8000-000000000008",
+});
+const grafanaSso = app({
+  id: "00000000-0000-4000-8000-000000000008",
+  name: "Grafana SSO",
+  type: "OIDC",
+  category: "監控",
+  routeApplicationId: grafanaRoute.id,
+});
+
+test("a route and its sign-in app are one row, found under both 路由 and 單一登入", () => {
+  const apps = [...all, grafanaRoute, grafanaSso];
+  const entries = catalogEntries(apps);
+  expect(entries.map((item) => item.name)).not.toContain("Grafana SSO");
+  expect(entries.filter((item) => item.name === "Grafana")).toHaveLength(1);
+  expect(kindLabel(grafanaRoute)).toBe("路由 · 單一登入");
+  expect(
+    entryRow(grafanaRoute, { href: "#", pending: false, viewerId: me, showOwner: false }).columns,
+  ).toEqual([{ label: "路由 · 單一登入" }]);
+  const names = (kind: (typeof noFilter)["kind"]) =>
+    filterApps(entries, { ...noFilter, kind }, me).map((item) => item.name);
+  expect(names("route")).toEqual(["Jupyter", "Status", "Grafana"]);
+  expect(names("sso")).toEqual(["GitLab", "Moodle", "NAS", "Grafana"]);
+  // The hidden app does not add a filter of its own.
+  expect(
+    kindFilters(catalogEntries([bookmark, grafanaRoute, grafanaSso])).map((o) => o.value),
+  ).toEqual(["all", "bookmark", "sso", "route"]);
+  // Someone who sees only the sign-in app (not the route) still gets it as a row.
+  expect(catalogEntries([grafanaSso]).map((item) => item.name)).toEqual(["Grafana SSO"]);
+  expect(entryIdOf(apps, grafanaSso.id)).toBe(grafanaRoute.id);
+  expect(entryIdOf([grafanaSso], grafanaSso.id)).toBe(grafanaSso.id);
+});
+
+test("the sign-in app's old pages open under the route's entry", () => {
+  const entry = grafanaRoute.id;
+  const other = grafanaSso.id;
+  for (const path of [`/admin/apps/a/${entry}/sso/access`, `/admin/apps/a/${entry}/sso/new`])
+    expect(catalogPath("/admin/apps", parseCatalogView("/admin/apps", path))).toBe(path);
+  expect(viewUnderRoute({ name: "item", id: other }, entry)).toEqual({ name: "item", id: entry });
+  expect(viewUnderRoute({ name: "sso", id: other }, entry)).toEqual({ name: "sso", id: entry });
+  expect(viewUnderRoute({ name: "sso-edit", id: other }, entry)).toEqual({
+    name: "sso-edit",
+    id: entry,
+  });
+  expect(viewUnderRoute({ name: "section", id: other, section: "access" }, entry)).toEqual({
+    name: "sso-access",
+    id: entry,
+  });
+  expect(viewUnderRoute({ name: "section", id: other, section: "icon" }, entry)).toEqual({
+    name: "item",
+    id: entry,
+  });
+  expect(catalogDepth({ name: "sso-access", id: entry })).toBe(2);
+  expect(parentCatalogView("/admin/apps", { name: "sso-new", id: entry })).toEqual({
+    name: "item",
+    id: entry,
+  });
 });

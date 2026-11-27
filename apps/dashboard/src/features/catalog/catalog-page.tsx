@@ -17,21 +17,21 @@ import { DataState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
+import { linkRouteSso, loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
 import { NetworksSheet } from "@/features/app-routes/components/networks-view";
 import { NewRouteView } from "@/features/app-routes/components/new-route-view";
 import { PublishSheet } from "@/features/app-routes/components/publish-view";
 import { RulesView } from "@/features/app-routes/components/rules-view";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { AppSectionView } from "@/features/applications/components/app-section-view";
-import { NewAppView } from "@/features/applications/components/new-app-view";
+import { NewAppView, type RouteSsoDraft } from "@/features/applications/components/new-app-view";
 import { SsoPage } from "@/features/applications/components/sso-settings-panel";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
 import { ItemDetail, type RouteState } from "./item-detail";
-import { kindOf, mergeCategories } from "./model";
+import { hostOf, kindOf, mergeCategories } from "./model";
 import { NewItemChooser } from "./new-item";
 import { RoutesList } from "./routes-list";
 import {
@@ -39,6 +39,7 @@ import {
   catalogPath,
   parentCatalogView,
   useCatalogPages,
+  viewUnderRoute,
   type CatalogBase,
   type CatalogView,
 } from "./views";
@@ -104,6 +105,17 @@ export function CatalogPage({
   const app = "id" in view ? apps.find((item) => item.id === view.id) : undefined;
   const routeOf = (applicationId: string) =>
     routes?.routes.find((route) => route.applicationId === applicationId);
+  // A route and its sign-in app are one entry: the route's.
+  const linkedSso = app?.ssoApplicationId
+    ? apps.find((item) => item.id === app.ssoApplicationId)
+    : undefined;
+  const ownerEntry =
+    app?.routeApplicationId && apps.some((item) => item.id === app.routeApplicationId)
+      ? app.routeApplicationId
+      : null;
+  useEffect(() => {
+    if (ownerEntry && "id" in view) replace(viewUnderRoute(view, ownerEntry));
+  }, [ownerEntry, view, replace]);
 
   // 應用路由 and every route page follow the gateway, so 套用 and its result show up by themselves.
   const polling = base === "/admin/routes" || (app !== undefined && kindOf(app) === "route");
@@ -148,11 +160,30 @@ export function CatalogPage({
     }
   }
 
-  async function create(input: CreateApplicationInput) {
+  /** Creates the app; for a route, also links it and lands on the route's SSO page. */
+  async function create(
+    input: CreateApplicationInput,
+    forRoute?: { entryId: string; routeId: string },
+  ) {
     setBusy(true);
     setCreateError("");
     try {
       const created = await reauth(() => createApplication(input));
+      if (forRoute) {
+        try {
+          await linkRouteSso(forRoute.routeId, created.id);
+        } catch (error) {
+          // The app exists; it simply stays its own entry until attached.
+          toast.error(errorMessage(error, `已建立「${created.name}」，但沒能附加到路由。`));
+          reload();
+          replace({ name: "sso", id: created.id });
+          return true;
+        }
+        toast.success(`已建立並附加「${created.name}」`);
+        reload();
+        replace({ name: "sso", id: forRoute.entryId });
+        return true;
+      }
       toast.success(`已建立「${created.name}」草稿`);
       reload();
       replace(
@@ -196,6 +227,8 @@ export function CatalogPage({
     apps,
   );
   const route = app ? routeOf(app.id) : undefined;
+  // SSO pages of a route's entry are those of its linked app; other apps have their own.
+  const ssoTarget = app?.managedBy === "app-route" ? linkedSso : app;
   const routeState: RouteState | null =
     !app || kindOf(app) !== "route"
       ? null
@@ -250,6 +283,8 @@ export function CatalogPage({
       <ItemDetail
         app={app}
         route={routeState}
+        linkedSso={linkedSso}
+        ssoCandidates={apps.filter((item) => item.linkable)}
         backLabel={title}
         onBack={up}
         showOwner={viewer.isAdmin}
@@ -302,10 +337,11 @@ export function CatalogPage({
         }
       />
     );
-  else if ((view.name === "sso" || view.name === "sso-edit") && app)
+  else if ((view.name === "sso" || view.name === "sso-edit") && app && ssoTarget)
     content = (
       <SsoPage
-        app={app}
+        key={ssoTarget.id}
+        app={ssoTarget}
         editing={view.name === "sso-edit"}
         back={up}
         goEdit={() => go({ name: "sso-edit", id: app.id })}
@@ -313,6 +349,59 @@ export function CatalogPage({
         onBusyChange={setSsoBusy}
       />
     );
+  else if (view.name === "sso-access" && app && linkedSso)
+    content = (
+      <AppSectionView
+        key={`${linkedSso.id}:sign-in`}
+        app={linkedSso}
+        section="access"
+        signInOnly
+        backLabel={app.name}
+        categories={categories}
+        busy={pending}
+        back={up}
+        onSave={(changes: AppChanges) =>
+          run(() => updateApplication(linkedSso.id, changes), "已儲存", "暫時無法儲存。")
+        }
+        onIconUpload={() => Promise.resolve(false)}
+        onIconRemove={() => Promise.resolve(false)}
+      />
+    );
+  else if (view.name === "sso-new" && app && route && !app.ssoApplicationId)
+    content = (
+      <NewAppView
+        key={`${app.id}:sso`}
+        kind="sso"
+        backLabel={app.name}
+        categories={categories}
+        customClientId={viewer.isAdmin}
+        busy={busy}
+        error={createError}
+        back={up}
+        forRoute={routeDraft(app, route.hostnameLabel)}
+        onSubmit={(input) => create(input, { entryId: app.id, routeId: route.id })}
+      />
+    );
+  else if (
+    (view.name === "sso" ||
+      view.name === "sso-edit" ||
+      view.name === "sso-access" ||
+      view.name === "sso-new") &&
+    app
+  )
+    // The linked app is someone else's, the link is gone, or the route is still loading.
+    content =
+      view.name === "sso-new" && !route && routes === null ? (
+        <DataState status="loading" onRetry={reloadRoutes} />
+      ) : (
+        <Missing
+          icon={<AppWindow className="mb-3 size-8 text-muted-foreground" aria-hidden />}
+          text="這裡沒有可以管理的單一登入"
+          hint="可能已解除連結，或由其他人管理"
+          backLabel={app.name}
+          onBack={() => replace({ name: "item", id: app.id })}
+        />
+      );
   else if (view.name === "rules" && app)
     content =
       routeState?.status === "ready" ? (
@@ -453,4 +542,19 @@ function Missing({
       </Button>
     </div>
   );
+}
+
+/** A new sign-in app for a route: its name, category and address, and an example callback. */
+function routeDraft(
+  app: { name: string; category: string; url: string },
+  label: string,
+): RouteSsoDraft {
+  const host = hostOf(app.url);
+  return {
+    name: app.name,
+    slug: /^[a-z]/.test(label) ? `${label}-sso` : "",
+    category: app.category,
+    url: app.url,
+    redirectPlaceholder: `https://${host}/…`,
+  };
 }

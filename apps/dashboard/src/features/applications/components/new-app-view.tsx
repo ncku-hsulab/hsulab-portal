@@ -33,9 +33,20 @@ type Step = { key: "type" | "basics" | "sso" | "access" | "confirm"; title: stri
 
 const urlInfo = "HTTPS；本機可用 HTTP。不可含帳密、查詢參數或片段。";
 
+/** A sign-in app for a route: prefilled from the route, never listed on its own. */
+export type RouteSsoDraft = {
+  name: string;
+  slug: string;
+  category: string;
+  url: string;
+  /** An example callback on the route's host; the exact path depends on the service. */
+  redirectPlaceholder: string;
+};
+
 /**
  * A new bookmark or SSO app in short steps (what to add was chosen just before); it is
- * created as a disabled draft and enabled later.
+ * created as a disabled draft and enabled later. For a route, it starts from the route and
+ * asks only who may sign in (the route's entry decides who sees it).
  */
 export function NewAppView({
   kind,
@@ -46,6 +57,7 @@ export function NewAppView({
   error,
   back,
   onSubmit,
+  forRoute,
 }: {
   kind: "bookmark" | "sso";
   /** Where the way back leads from the first step. */
@@ -57,13 +69,14 @@ export function NewAppView({
   error: string;
   back: () => void;
   onSubmit: (input: CreateApplicationInput) => Promise<boolean>;
+  forRoute?: RouteSsoDraft;
 }) {
   const reduced = useReducedMotion();
   const [type, setType] = useState<AppType>(kind === "sso" ? "OIDC" : "BOOKMARK");
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [category, setCategory] = useState(DEFAULT_CATEGORY);
-  const [url, setUrl] = useState("");
+  const [name, setName] = useState(forRoute?.name ?? "");
+  const [slug, setSlug] = useState(forRoute?.slug ?? "");
+  const [category, setCategory] = useState(forRoute?.category ?? DEFAULT_CATEGORY);
+  const [url, setUrl] = useState(forRoute?.url ?? "");
   const [description, setDescription] = useState("");
   const [clientId, setClientId] = useState("");
   const [sso, setSso] = useState<SsoSettings>(initialSettings("OIDC"));
@@ -87,8 +100,10 @@ export function NewAppView({
       : []),
     {
       key: "access",
-      title: type === "BOOKMARK" ? "誰看得到" : "誰看得到、誰能登入",
-      info: "入口顯示與登入資格分開檢查；隱藏入口不會取消登入資格。",
+      title: forRoute ? "誰能登入" : type === "BOOKMARK" ? "誰看得到" : "誰看得到、誰能登入",
+      info: forRoute
+        ? "入口只顯示路由；誰看得到在路由的「誰看得到」設定。"
+        : "入口顯示與登入資格分開檢查；隱藏入口不會取消登入資格。",
     },
     { key: "confirm", title: "確認", info: "建立後是未啟用的草稿；確認設定後再啟用。" },
   ];
@@ -103,7 +118,7 @@ export function NewAppView({
       (!name.trim() || !/^[a-z][a-z0-9-]{2,63}$/.test(slug) || !category.trim() || !url.trim())) ||
     (current.key === "sso" && !settingsComplete(sso)) ||
     (current.key === "access" &&
-      (directoryRoles.length === 0 || (type !== "BOOKMARK" && roles.length === 0)));
+      ((!forRoute && directoryRoles.length === 0) || (type !== "BOOKMARK" && roles.length === 0)));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -116,7 +131,7 @@ export function NewAppView({
       type,
       url: url.trim(),
       roles: (type === "BOOKMARK" ? directoryRoles : roles).filter(isAssignedRole),
-      directoryRoles: directoryRoles.filter(isAssignedRole),
+      directoryRoles: (forRoute ? roles : directoryRoles).filter(isAssignedRole),
       ...(type === "OIDC" && customClientId && clientId.trim()
         ? { oidcClientId: clientId.trim() }
         : {}),
@@ -257,19 +272,26 @@ export function NewAppView({
                   />
                 </Field>
               )}
-              <SsoSettingsForm value={sso} onChange={setSso} disabled={busy} />
+              <SsoSettingsForm
+                value={sso}
+                onChange={setSso}
+                disabled={busy}
+                redirectPlaceholder={forRoute?.redirectPlaceholder}
+              />
             </div>
           )}
           {current.key === "access" && (
             <>
-              <Group title="誰在入口看得到">
-                <RoleChips
-                  label="誰在入口看得到"
-                  roles={roleChoices}
-                  value={directoryRoles}
-                  onChange={setDirectoryRoles}
-                />
-              </Group>
+              {!forRoute && (
+                <Group title="誰在入口看得到">
+                  <RoleChips
+                    label="誰在入口看得到"
+                    roles={roleChoices}
+                    value={directoryRoles}
+                    onChange={setDirectoryRoles}
+                  />
+                </Group>
+              )}
               {type !== "BOOKMARK" && (
                 <Group title="誰能登入">
                   <RoleChips
@@ -291,7 +313,7 @@ export function NewAppView({
                   ["識別碼", slug],
                   ["類別", category.trim()],
                   ["網址", url.trim()],
-                  ["看得到", roleText(directoryRoles)],
+                  ...(forRoute ? [] : [["看得到", roleText(directoryRoles)]]),
                   ...(type === "BOOKMARK" ? [] : [["能登入", roleText(roles)]]),
                 ] as [string, string][]
               ).map(([label, value]) => (
@@ -308,7 +330,7 @@ export function NewAppView({
         </motion.div>
       </AnimatePresence>
       <SaveBar
-        label={current.key === "confirm" ? "建立草稿" : "下一步"}
+        label={current.key === "confirm" ? (forRoute ? "建立並附加" : "建立草稿") : "下一步"}
         busy={busy}
         disabled={blocked}
         error={error}

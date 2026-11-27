@@ -19,6 +19,10 @@ export type CatalogView =
   | { name: "section"; id: string; section: AppSection }
   | { name: "sso"; id: string }
   | { name: "sso-edit"; id: string }
+  /** A route's linked sign-in app: who may sign in with it. */
+  | { name: "sso-access"; id: string }
+  /** A new sign-in app for a route, prefilled from the route and linked once created. */
+  | { name: "sso-new"; id: string }
   | { name: "rules"; id: string }
   /** An old /admin/routes/r/<route id> link, until the route's app is known. */
   | { name: "legacy-route"; routeId: string; rules: boolean };
@@ -34,8 +38,12 @@ export function parseCatalogView(base: CatalogBase, pathname: string): CatalogVi
   }
   if (parts[0] === "a" && parts[1] && UUID.test(parts[1])) {
     const id = parts[1];
-    if (parts[2] === "sso")
-      return parts[3] === "edit" ? { name: "sso-edit", id } : { name: "sso", id };
+    if (parts[2] === "sso") {
+      if (parts[3] === "edit") return { name: "sso-edit", id };
+      if (parts[3] === "access") return { name: "sso-access", id };
+      if (parts[3] === "new") return { name: "sso-new", id };
+      return { name: "sso", id };
+    }
     if (parts[2] === "rules") return { name: "rules", id };
     const section = appSections.find((value) => value === parts[2]);
     return section ? { name: "section", id, section } : { name: "item", id };
@@ -62,6 +70,10 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
       return `${base}/a/${view.id}/sso`;
     case "sso-edit":
       return `${base}/a/${view.id}/sso/edit`;
+    case "sso-access":
+      return `${base}/a/${view.id}/sso/access`;
+    case "sso-new":
+      return `${base}/a/${view.id}/sso/new`;
     case "rules":
       return `${base}/a/${view.id}/rules`;
     case "legacy-route":
@@ -81,6 +93,8 @@ export function catalogDepth(view: CatalogView): number {
     case "new-kind":
     case "section":
     case "sso":
+    case "sso-access":
+    case "sso-new":
     case "rules":
       return 2;
     case "sso-edit":
@@ -96,12 +110,32 @@ export function parentCatalogView(base: CatalogBase, view: CatalogView): Catalog
       return base === "/admin/routes" ? { name: "list" } : { name: "new" };
     case "section":
     case "sso":
+    case "sso-access":
+    case "sso-new":
     case "rules":
       return { name: "item", id: view.id };
     case "sso-edit":
       return { name: "sso", id: view.id };
     default:
       return { name: "list" };
+  }
+}
+
+/**
+ * A route's sign-in app has no pages of its own: an old link to them opens the same page under
+ * the route's entry (its SSO settings, who may sign in), or the entry itself.
+ */
+export function viewUnderRoute(view: CatalogView, entryId: string): CatalogView {
+  switch (view.name) {
+    case "sso":
+    case "sso-edit":
+      return { name: view.name, id: entryId };
+    case "section":
+      return view.section === "access"
+        ? { name: "sso-access", id: entryId }
+        : { name: "item", id: entryId };
+    default:
+      return { name: "item", id: entryId };
   }
 }
 

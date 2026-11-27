@@ -41,6 +41,8 @@ export function AppSectionView({
   onSave,
   onIconUpload,
   onIconRemove,
+  signInOnly = false,
+  backLabel,
 }: {
   app: AdminApp;
   section: AppSection;
@@ -50,6 +52,9 @@ export function AppSectionView({
   onSave: (changes: AppChanges) => Promise<boolean>;
   onIconUpload: (file: File) => Promise<boolean>;
   onIconRemove: () => Promise<boolean>;
+  /** A route's sign-in app: only who may sign in (the route decides who sees the entry). */
+  signInOnly?: boolean;
+  backLabel?: string;
 }) {
   const [name, setName] = useState(app.name);
   const [description, setDescription] = useState(app.description);
@@ -80,14 +85,14 @@ export function AppSectionView({
     invalid = !name.trim() || !category.trim() || (ownUrl && !url.trim());
   } else if (section === "access") {
     changes = {
-      ...(!otherDirectoryRoles && !sameRoles(directoryRoles, app.directoryRoles)
+      ...(!signInOnly && !otherDirectoryRoles && !sameRoles(directoryRoles, app.directoryRoles)
         ? { directoryRoles: directoryRoles.filter(isAssignedRole) }
         : {}),
       ...(ownSignIn && !otherRoles && !sameRoles(roles, app.roles)
         ? { roles: roles.filter(isAssignedRole) }
         : {}),
     };
-    invalid = directoryRoles.length === 0 || (ownSignIn && roles.length === 0);
+    invalid = (!signInOnly && directoryRoles.length === 0) || (ownSignIn && roles.length === 0);
   } else if (section === "listing") {
     changes = {
       ...(listed !== app.listed ? { listed } : {}),
@@ -128,14 +133,16 @@ export function AppSectionView({
   return (
     <form onSubmit={(event) => void submit(event)}>
       <SubHeader
-        back={app.name}
+        back={backLabel ?? app.name}
         onBack={back}
         title={
           section === "basics" && !ownUrl
             ? "名稱與類別"
-            : section === "access" && !ownSignIn
-              ? "誰看得到"
-              : titles[section]
+            : section === "access" && signInOnly
+              ? "誰能登入"
+              : section === "access" && !ownSignIn
+                ? "誰看得到"
+                : titles[section]
         }
       />
       {section === "basics" && (
@@ -187,15 +194,17 @@ export function AppSectionView({
       )}
       {section === "access" && (
         <>
-          <Group title="誰在入口看得到" info="只決定入口顯示，不授予登入或應用內權限。">
-            <RoleChips
-              label="誰在入口看得到"
-              roles={roleChoices}
-              value={directoryRoles}
-              onChange={setDirectoryRoles}
-            />
-            {otherDirectoryRoles && <OtherRoles />}
-          </Group>
+          {!signInOnly && (
+            <Group title="誰在入口看得到" info="只決定入口顯示，不授予登入或應用內權限。">
+              <RoleChips
+                label="誰在入口看得到"
+                roles={roleChoices}
+                value={directoryRoles}
+                onChange={setDirectoryRoles}
+              />
+              {otherDirectoryRoles && <OtherRoles />}
+            </Group>
+          )}
           {!ownSignIn && app.type !== "BOOKMARK" && (
             <p className="px-1 text-[13px] text-muted-foreground">
               {app.managedBy === "nas"

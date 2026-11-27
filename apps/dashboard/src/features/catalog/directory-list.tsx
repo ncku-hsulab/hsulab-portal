@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { CatalogFilters } from "./catalog-filters";
 import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
 import {
+  catalogEntries,
   filterApps,
   hostOf,
   isFiltered,
   kindFilters,
+  kindLabel,
   kindMeta,
   kindOf,
   noFilter,
@@ -40,9 +42,7 @@ export function entryRow(
         ? app.owner.name
         : undefined,
     columns: [
-      kind === "sso"
-        ? { label: kindMeta.sso.label, sub: app.type }
-        : { label: kindMeta[kind].label },
+      kind === "sso" ? { label: kindMeta.sso.label, sub: app.type } : { label: kindLabel(app) },
     ],
     status,
     muted: !app.enabled,
@@ -73,8 +73,10 @@ export function DirectoryList({
   reload: () => void;
 }) {
   const [filter, setFilter] = useState<CatalogFilter>(noFilter);
-  const shown = filterApps(apps, filter, viewer.id);
-  const used = categories.filter((category) => apps.some((app) => app.category === category));
+  // A route and its sign-in app are one row.
+  const entries = catalogEntries(apps);
+  const shown = filterApps(entries, filter, viewer.id);
+  const used = categories.filter((category) => entries.some((app) => app.category === category));
   const groups = used.filter((category) => shown.some((app) => app.category === category));
   const query = filter.query.trim();
 
@@ -111,7 +113,7 @@ export function DirectoryList({
             <CatalogFilters
               filter={filter}
               onChange={setFilter}
-              kinds={kindFilters(apps)}
+              kinds={kindFilters(entries)}
               categories={used}
               canFilterMine={viewer.isAdmin}
             />

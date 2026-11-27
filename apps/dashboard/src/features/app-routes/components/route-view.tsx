@@ -12,10 +12,12 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DeletionReview } from "@/components/deletion-review";
 import { DrillList } from "@/components/drill-list";
 import { Breakable, Chip } from "@/components/resource-list";
 import { SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { gatewayStatus } from "../lib/gateway-status";
 import type { RouteSection } from "../lib/sub-path";
@@ -233,45 +235,95 @@ export function RouteSummary({
   );
 }
 
-/** Deleting a route removes its entry too; the address stops working after 套用. */
-export function DeleteRoute({ route, onDeleted }: { route: AppRoute; onDeleted: () => void }) {
+/**
+ * Deleting a route removes its entry too; the address stops working after 套用. A linked sign-in
+ * app stays by default (it becomes its own entry again); deleting it as well is a cascade, so it
+ * is reviewed and then held.
+ */
+export function DeleteRoute({
+  route,
+  linkedSso,
+  onDeleted,
+}: {
+  route: AppRoute;
+  /** The route's sign-in app; `name` is null when someone else manages it. */
+  linkedSso: { name: string | null; manageable: boolean } | null;
+  onDeleted: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [withSso, setWithSso] = useState(false);
 
-  async function remove() {
+  async function remove(deleteSso: boolean) {
     setBusy(true);
     try {
-      await deleteAppRoute(route.id);
+      await deleteAppRoute(route.id, deleteSso);
       toast.success(`已刪除 ${route.hostname}，套用後生效`);
       onDeleted();
+      return true;
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法刪除。"));
+      return false;
     } finally {
       setBusy(false);
-      setConfirm(false);
     }
   }
 
+  const ssoName = `單一登入「${linkedSso?.name ?? route.name}」`;
   return (
     <Group>
       <Button
         variant="ghost"
         className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"
-        onClick={() => setConfirm(true)}
+        onClick={() => {
+          setWithSso(false);
+          setConfirm(true);
+        }}
       >
         <Trash2 />
         刪除這條路由
       </Button>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        destructive
-        busy={busy}
-        title={`刪除 ${route.hostname}？`}
-        description="入口項目一併移除，套用後這個網址停止運作。"
-        confirmLabel="刪除路由"
-        onConfirm={() => void remove()}
-      />
+      {linkedSso ? (
+        <DeletionReview
+          open={confirm}
+          onOpenChange={setConfirm}
+          title={`刪除 ${route.hostname}？`}
+          removed={[
+            `路由 ${route.hostname}，套用後停止運作`,
+            `入口項目「${route.name}」`,
+            ...(withSso ? [`${ssoName}和它的憑證，服務無法再用 HsuLab 登入`] : []),
+          ]}
+          kept={withSso ? [] : [`${ssoName}：變回應用目錄裡的獨立項目，設定與憑證不變`]}
+          hold={withSso}
+          summary={`${route.hostname}、入口項目和${ssoName}會一起刪除。`}
+          confirmLabel="刪除路由"
+          onDelete={() => remove(withSso)}
+        >
+          {linkedSso.manageable && (
+            <label
+              htmlFor="delete-route-sso"
+              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-muted/60 px-4 py-2.5"
+            >
+              <span className="min-w-0 flex-1 text-[15px]">也刪除{ssoName}</span>
+              <Switch id="delete-route-sso" checked={withSso} onCheckedChange={setWithSso} />
+            </label>
+          )}
+        </DeletionReview>
+      ) : (
+        <ConfirmDialog
+          open={confirm}
+          onOpenChange={setConfirm}
+          destructive
+          busy={busy}
+          title={`刪除 ${route.hostname}？`}
+          description="入口項目一併移除，套用後這個網址停止運作。"
+          confirmLabel="刪除路由"
+          onConfirm={async () => {
+            await remove(false);
+            setConfirm(false);
+          }}
+        />
+      )}
     </Group>
   );
 }

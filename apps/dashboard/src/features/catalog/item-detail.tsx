@@ -29,6 +29,7 @@ import {
 import type { AppSection } from "@/features/applications/lib/views";
 import { cn } from "@/lib/utils";
 import { hostOf, kindLabel, kindMeta, kindOf } from "./model";
+import { RouteSso } from "./route-sso";
 import type { CatalogView } from "./views";
 
 type Run = (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
@@ -45,6 +46,8 @@ export type RouteState =
 export function ItemDetail({
   app,
   route,
+  linkedSso,
+  ssoCandidates,
   backLabel,
   onBack,
   showOwner,
@@ -62,6 +65,10 @@ export function ItemDetail({
   app: AdminApp;
   /** Only for route entries. */
   route: RouteState | null;
+  /** A route's linked sign-in app, when the viewer manages it. */
+  linkedSso: AdminApp | undefined;
+  /** OIDC/SAML apps a route without one may attach. */
+  ssoCandidates: AdminApp[];
   backLabel: string;
   onBack: () => void;
   /** Admins see who besides them manages the entry. */
@@ -137,6 +144,20 @@ export function ItemDetail({
           openRules={() => go({ name: "rules", id: app.id })}
           reload={reload}
           openPublish={openPublish}
+        />
+      )}
+      {route?.status === "ready" && (
+        <RouteSso
+          entryId={app.id}
+          routeId={route.route.id}
+          linkedId={app.ssoApplicationId}
+          linked={linkedSso}
+          candidates={ssoCandidates}
+          busy={busy}
+          hrefOf={hrefOf}
+          go={go}
+          run={run}
+          reload={reload}
         />
       )}
       {route && route.status !== "ready" && (
@@ -252,7 +273,17 @@ export function ItemDetail({
         </ul>
       </Group>
 
-      {route?.status === "ready" && <DeleteRoute route={route.route} onDeleted={onRouteDeleted} />}
+      {route?.status === "ready" && (
+        <DeleteRoute
+          route={route.route}
+          linkedSso={
+            app.ssoApplicationId
+              ? { name: linkedSso?.name ?? null, manageable: Boolean(linkedSso) }
+              : null
+          }
+          onDeleted={onRouteDeleted}
+        />
+      )}
 
       <ConfirmDialog
         open={confirm !== null}

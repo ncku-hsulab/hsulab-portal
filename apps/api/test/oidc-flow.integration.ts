@@ -465,6 +465,44 @@ try {
     ["website:admin", "website:editor"],
     "administrator-owned apps keep the full list",
   );
+  // Linked to an app route (one catalog entry), the client signs people in exactly as before,
+  // and a member owner still limits the claims to the admitting roles.
+  const routeApp = await db.application.create({
+    data: {
+      slug: "route-flow",
+      name: "Flow route",
+      category: "未分類",
+      type: "FORWARD_AUTH",
+      url: "https://flow.apps.hsulab.test/",
+      enabled: true,
+      anyAccount: true,
+    },
+  });
+  await db.appRoute.create({
+    data: {
+      hostnameLabel: "flow",
+      upstreamScheme: "http",
+      upstreamHost: "10.70.50.20",
+      upstreamPort: 3000,
+      access: "SSO",
+      sourceAllowlist: [],
+      applicationId: routeApp.id,
+      ssoApplicationId: app.id,
+    },
+  });
+  assert.deepEqual(
+    await claimedRoles(),
+    ["website:admin", "website:editor"],
+    "a route-linked client keeps its claims",
+  );
+  await db.userRole.deleteMany({ where: { userId: owner.id, roleId: platformAdmin.id } });
+  assert.deepEqual(
+    await claimedRoles(),
+    ["website:admin"],
+    "a route-linked, member-owned client still gets admitting roles",
+  );
+  await db.appRoute.deleteMany({ where: { applicationId: routeApp.id } });
+  await db.application.delete({ where: { id: routeApp.id } });
   await db.application.update({ where: { id: app.id }, data: { ownerId: null } });
   await db.user.delete({ where: { id: owner.id } });
   process.stdout.write(

@@ -10,7 +10,8 @@ export const visibleTo = (roles: string[]) => ({
 
 /**
  * What one person's app list shows. The NAS app (set up in the NAS settings) appears for
- * exactly the people with an active NAS account, whatever their roles.
+ * exactly the people with an active NAS account, whatever their roles. An OIDC/SAML app linked
+ * to a route never appears on its own: the route's entry stands for both.
  */
 export async function directoryWhere(
   db: Db,
@@ -32,7 +33,7 @@ export async function directoryWhere(
   const notNas: Prisma.ApplicationWhereInput = {
     OR: [{ oidcClientId: null }, { oidcClientId: { not: nasClientId } }],
   };
-  return hasNas
+  const visible: Prisma.ApplicationWhereInput = hasNas
     ? {
         OR: [
           { ...visibleTo(roles), ...notNas },
@@ -40,4 +41,6 @@ export async function directoryWhere(
         ],
       }
     : { ...visibleTo(roles), ...notNas };
+  // A route's sign-in app is part of the route's entry, whatever its own listing says.
+  return { ...visible, ssoRoute: { is: null } };
 }

@@ -247,6 +247,17 @@ export const adminAppSchema = appSchema
       .describe("Who manages the app besides administrators; null means administrators only."),
     maintenance: maintenanceSchema.nullable(),
     links: z.array(applicationLinkSchema),
+    ssoApplicationId: z
+      .uuid()
+      .nullable()
+      .describe("A route's app: the OIDC/SAML app linked to the route (one catalog entry)."),
+    routeApplicationId: z
+      .uuid()
+      .nullable()
+      .describe("A linked OIDC/SAML app: the route's app it belongs to; never listed on its own."),
+    linkable: z
+      .boolean()
+      .describe("An OIDC/SAML app that may be attached to a route (not reserved or linked)."),
     updatedAt: z.iso.datetime(),
   })
   .openapi("AdminApplication");

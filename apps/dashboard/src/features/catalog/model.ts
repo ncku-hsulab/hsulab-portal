@@ -44,7 +44,8 @@ export const kindMeta: Record<
   },
 };
 
-type KindSource = Pick<AdminApp, "type" | "managedBy">;
+type KindSource = Pick<AdminApp, "type" | "managedBy"> &
+  Partial<Pick<AdminApp, "ssoApplicationId">>;
 
 export function kindOf(app: KindSource): ItemKind {
   if (app.managedBy === "nas") return "nas";
@@ -54,15 +55,46 @@ export function kindOf(app: KindSource): ItemKind {
   return app.type === "FORWARD_AUTH" ? "gateway" : "bookmark";
 }
 
-/** The label shown next to the name: 單一登入 says which protocol. */
+/** A route whose service signs people in with a linked OIDC/SAML app: one entry for both. */
+export const hasLinkedSso = (app: KindSource) =>
+  app.managedBy === "app-route" && Boolean(app.ssoApplicationId);
+
+/** The label shown next to the name: 單一登入 says which protocol, a linked route says both. */
 export function kindLabel(app: KindSource): string {
   const kind = kindOf(app);
+  if (hasLinkedSso(app)) return `${kindMeta.route.label} · ${kindMeta.sso.label}`;
   return kind === "sso" ? `單一登入 · ${app.type}` : kindMeta[kind].label;
 }
 
+/**
+ * The entries the catalog lists: a route's sign-in app is part of the route's entry, so it has
+ * no row of its own while that route is in the list (someone who sees only the sign-in app still
+ * gets it as a row).
+ */
+export function catalogEntries<T extends Pick<AdminApp, "id" | "routeApplicationId">>(
+  apps: readonly T[],
+): T[] {
+  const ids = new Set(apps.map((app) => app.id));
+  return apps.filter((app) => !app.routeApplicationId || !ids.has(app.routeApplicationId));
+}
+
+/** The entry an app is shown under: its route's, when it is a route's sign-in app. */
+export function entryIdOf(
+  apps: readonly Pick<AdminApp, "id" | "routeApplicationId">[],
+  id: string,
+): string {
+  const app = apps.find((item) => item.id === id);
+  const route = app?.routeApplicationId;
+  return route && apps.some((item) => item.id === route) ? route : id;
+}
+
 export type KindFilter = "all" | Exclude<ItemKind, "nas">;
-/** The NAS app signs in with OIDC, so it is found under 單一登入. */
-const filterOf = (kind: ItemKind): Exclude<KindFilter, "all"> => (kind === "nas" ? "sso" : kind);
+/** The NAS app signs in with OIDC, so it is found under 單一登入; so is a route with one. */
+const filtersOf = (app: KindSource): Exclude<KindFilter, "all">[] => {
+  const kind = kindOf(app);
+  if (kind === "nas") return ["sso"];
+  return hasLinkedSso(app) ? ["route", "sso"] : [kind];
+};
 
 export type CatalogFilter = {
   /** Matches the name or the address, ignoring case. */
@@ -79,7 +111,7 @@ export const isFiltered = (filter: CatalogFilter) =>
 
 /** 全部 plus each kind that has at least one entry, in a fixed order. */
 export function kindFilters(apps: KindSource[]): { value: KindFilter; label: string }[] {
-  const present = new Set(apps.map((app) => filterOf(kindOf(app))));
+  const present = new Set(apps.flatMap(filtersOf));
   const order: Exclude<KindFilter, "all">[] = ["bookmark", "sso", "route", "gateway"];
   return [
     { value: "all", label: "全部" },
@@ -95,7 +127,7 @@ export function filterApps<
   const term = filter.query.trim().toLocaleLowerCase();
   return apps.filter(
     (app) =>
-      (filter.kind === "all" || filterOf(kindOf(app)) === filter.kind) &&
+      (filter.kind === "all" || filtersOf(app).includes(filter.kind)) &&
       (filter.category === null || app.category === filter.category) &&
       (!filter.mine || app.owner?.id === viewerId) &&
       (!term || `${app.name} ${hostOf(app.url)}`.toLocaleLowerCase().includes(term)),
