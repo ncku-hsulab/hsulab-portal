@@ -8,6 +8,7 @@ import {
   SESSION_SECONDS,
   RECOVERY_SESSION_SECONDS,
 } from "../../lib/security.ts";
+import { noticeNewDevice } from "./new-device.ts";
 
 export const MFA_SECONDS = 300;
 export const mfaCookiePath = "/api/v1/auth/mfa";
@@ -27,7 +28,7 @@ export async function createSession(
   // Login and reset serialize on the same user; a stale read cannot create full access after reset.
   await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId}::uuid FOR UPDATE`;
   const user = await tx.user.findUniqueOrThrow({ where: { id: input.userId } });
-  await tx.session.create({
+  const session = await tx.session.create({
     data: {
       userId: input.userId,
       tokenHash: sessionDigest(token),
@@ -39,6 +40,13 @@ export async function createSession(
         Date.now() + (user.mfaRecoveryRequired ? RECOVERY_SESSION_SECONDS : SESSION_SECONDS) * 1000,
       ),
     },
+    select: { id: true },
+  });
+  await noticeNewDevice(tx, {
+    userId: input.userId,
+    sessionId: session.id,
+    method: input.method,
+    ...input.meta,
   });
   return token;
 }

@@ -2,6 +2,8 @@ import type { User } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { providerEnum, type ProviderKey } from "../auth/oauth.ts";
 import { dropUnopenableNasVault } from "../nas/vault.ts";
+import { linkedAccountChanged, passkeyRemoved } from "../notifications/catalog.ts";
+import { notify } from "../notifications/notify.ts";
 
 type Method = { kind: "passkey"; id: string } | { kind: "identity"; provider: ProviderKey };
 
@@ -59,6 +61,20 @@ export async function removeSignInMethod(
         outcome: "success",
       },
     });
+    if (method.kind === "passkey")
+      await notify(tx, passkeyRemoved, {
+        recipients: [userId],
+        subject: { type: "passkey", id: credential.id },
+        data: { name: "nickname" in credential ? credential.nickname : null },
+        dedupeKey: `security.passkey_removed:${credential.id}`,
+      });
+    else
+      await notify(tx, linkedAccountChanged, {
+        recipients: [userId],
+        subject: { type: "identity", id: credential.id },
+        data: { provider: method.provider, change: "unlinked" },
+        dedupeKey: `security.linked_account_changed:unlinked:${credential.id}`,
+      });
     return "removed";
   });
 }

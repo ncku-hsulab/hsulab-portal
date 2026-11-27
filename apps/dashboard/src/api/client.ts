@@ -203,6 +203,13 @@ export async function request(
       delivery_failed: "驗證碼暫時無法寄出，請稍後再試或改用 Passkey。",
       inventory_not_configured: "尚未設定同步來源的唯讀憑證。",
       inventory_account_mismatch: "同步來源與既有資料不符，請先確認伺服器的組織或帳號設定。",
+      push_not_configured: "伺服器尚未設定推播。",
+      push_unavailable: "推播服務暫時沒有回應，請稍後再試。",
+      invalid_subscription: "這個瀏覽器的推播訂閱無法使用，請重新開啟推播。",
+      subscription_taken: "這個瀏覽器的推播已綁定其他帳號，請先在該帳號移除。",
+      too_many_devices: "最多 10 個裝置可接收推播，請先移除不用的裝置。",
+      required_channel: "安全通知的 Email 不能關閉。",
+      invalid_quiet_hours: "勿擾時段的開始與結束時間需不同，並以 15 分鐘為單位。",
     };
     throw new ApiError(
       response.status,

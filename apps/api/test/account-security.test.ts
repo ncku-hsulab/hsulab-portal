@@ -6,6 +6,7 @@ import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { isRecentSignIn, sessionCookieName } from "../src/lib/security.ts";
 import type { OAuthProvider } from "../src/features/auth/oauth.ts";
+import { notificationFakes } from "./notification-fakes.ts";
 
 test("self-service credential changes reject stale sessions before credential writes", async () => {
   const now = Date.now();
@@ -24,6 +25,7 @@ test("self-service credential changes reject stale sessions before credential wr
   let verifiedAt = new Date(now - 600_000);
   let writes = 0;
   const models = {
+    ...notificationFakes().models,
     async $queryRaw() {
       return [{ status: "ACTIVE", emailVerifiedAt: new Date() }];
     },

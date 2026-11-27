@@ -16,6 +16,8 @@ export type RoutePath =
   | "/mailbox"
   | "/account"
   | "/account/nas"
+  | "/account/notifications"
+  | "/notifications"
   | "/security"
   | "/security/passkeys"
   | "/security/authenticator"
@@ -66,6 +68,7 @@ export const adminNav: NavItem[] = [
 /** Second-level pages: reached from a list on their parent, with a way back to it. */
 export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
   "/account/nas": "/account",
+  "/account/notifications": "/account",
   "/admin/nas": "/admin/system",
   "/admin/tokens": "/admin/system",
   "/security/tokens": "/security",
@@ -83,6 +86,8 @@ const labels: Record<RoutePath, string> = {
   "/mailbox": "收件匣",
   "/account": "我的帳號",
   "/account/nas": "NAS 帳號",
+  "/account/notifications": "通知設定",
+  "/notifications": "通知",
   "/security": "帳號安全",
   "/security/passkeys": "Passkey",
   "/security/authenticator": "驗證器與復原碼",

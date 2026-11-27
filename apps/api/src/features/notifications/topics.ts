@@ -1,0 +1,115 @@
+import type { z } from "zod";
+
+/**
+ * The notification topic registry's types (NOTIFICATIONS-DESIGN.md §2). Each topic is
+ * defined once in code (catalog.ts); `notify()` writes it, and the delivery job, the inbox
+ * and the push action endpoint read it back by key.
+ */
+
+export const channels = ["inbox", "email", "push"] as const;
+export type Channel = (typeof channels)[number];
+
+/** Preference groups, in the settings matrix's order. */
+export const categoryKeys = ["account", "security", "membership", "system"] as const;
+export type Category = (typeof categoryKeys)[number];
+
+export type CategoryInfo = {
+  label: string;
+  hint: string;
+  defaults: Record<Channel, boolean>;
+  /** Channels nobody can turn off in this category. */
+  required?: readonly Channel[];
+  /** Only administrators receive (and see the switches of) this category. */
+  adminOnly?: boolean;
+};
+
+export const categories: Record<Category, CategoryInfo> = {
+  account: {
+    label: "帳號與權限",
+    hint: "帳號開通、角色變更、NAS 開通或停用",
+    defaults: { inbox: true, email: true, push: true },
+  },
+  security: {
+    label: "安全",
+    hint: "新裝置登入、Passkey 與驗證方式變更、存取權杖快到期",
+    defaults: { inbox: true, email: true, push: true },
+    required: ["email"],
+  },
+  membership: {
+    label: "成員與應用",
+    hint: "新帳號建立或啟用、應用負責人轉移",
+    defaults: { inbox: true, email: false, push: true },
+  },
+  system: {
+    label: "系統告警",
+    hint: "同步失敗、NAS 錯誤、閘道異常、背景工作持續失敗",
+    defaults: { inbox: true, email: true, push: false },
+    adminOnly: true,
+  },
+};
+export const isCategory = (value: string): value is Category =>
+  Object.prototype.hasOwnProperty.call(categories, value);
+
+/** Categories a person may receive: administrator topics only for administrators. */
+export const visibleCategories = (isAdmin: boolean): Category[] =>
+  categoryKeys.filter((key) => isAdmin || !categories[key].adminOnly);
+
+export type Subject = { type: string; id: string };
+
+export type RenderContext = {
+  /** The actor's current display name, or null (no actor, or removed). */
+  actorName: string | null;
+  /** The recipient's time zone for dates in the text. */
+  timeZone: string;
+};
+
+export type Rendered = { title: string; body: string };
+
+export type ActionContext = { recipientId: string; subject: Subject };
+
+export type TopicAction = {
+  /** The button label. */
+  title: string;
+  /** The follow-up notification's title after it worked, e.g. "已核准". */
+  done: string;
+  /** Re-checks on the server that the recipient may still do it now. */
+  authorize: (context: ActionContext) => Promise<boolean>;
+  /** Performs it, checking again atomically; throws when it cannot be done. */
+  run: (context: ActionContext) => Promise<void>;
+};
+
+export type TopicDefinition<Data> = {
+  key: string;
+  /** Preferences are per category, so the settings matrix always tells the truth. */
+  category: Category;
+  /** Only administrators receive it, even in a category members see. */
+  adminOnly?: boolean;
+  /** Validates the data before it is stored, and again before it is rendered. */
+  data: z.ZodType<Data>;
+  /** Dashboard-relative deep link, e.g. /security/sessions. */
+  // Method signatures, so any topic fits a Topic<unknown> catalog entry.
+  url(subject: Subject, data: Data): string;
+  render(data: Data, context: RenderContext): Rendered;
+  /** One visible push per tag; newer news replaces older. Defaults to the subject. */
+  tag?(subject: Subject, data: Data): string;
+  /** Buttons a push may show; each completes the action directly with a one-time token. */
+  actions?: Record<string, TopicAction>;
+};
+
+export type Topic<Data = unknown> = TopicDefinition<Data>;
+
+export function defineTopic<Data>(definition: TopicDefinition<Data>): Topic<Data> {
+  if (!/^[a-z]+(\.[a-z_]+)+$/.test(definition.key)) throw new Error("Invalid topic key");
+  return definition;
+}
+
+/** Whether a channel is on for a category: required, the saved switch, or the default. */
+export function channelEnabled(
+  category: Category,
+  channel: Channel,
+  saved: Partial<Record<Channel, boolean>> | undefined,
+): boolean {
+  const info = categories[category];
+  if (info.required?.includes(channel)) return true;
+  return saved?.[channel] ?? info.defaults[channel];
+}

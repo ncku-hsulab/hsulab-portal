@@ -24,6 +24,8 @@ import { linkInclude, linkView } from "../application-links/routes.ts";
 import { prepareSettings, SsoError } from "../application-sso/settings.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
+import { appOwnerTransferred } from "../notifications/catalog.ts";
+import { notify } from "../notifications/notify.ts";
 import { json } from "../../http/context.ts";
 
 /** HTTPS (HTTP only on this machine), without credentials, query or fragment. */
@@ -421,6 +423,14 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
             },
           },
         });
+        if (ownerId && ownerId !== existing.ownerId)
+          await notify(tx, appOwnerTransferred, {
+            recipients: [ownerId],
+            subject: { type: "application", id },
+            actorId: auth.user.id,
+            data: { name: record.name },
+            dedupeKey: `membership.app_owner_transferred:${id}:${record.updatedAt.getTime()}`,
+          });
         return record;
       });
       return updated

@@ -43,6 +43,38 @@ try {
       { kind: "Grant", id: "open", ciphertext: new Uint8Array(1), expiresAt: null },
     ],
   });
+  const notification = (createdAt: Date) =>
+    db.notification.create({
+      data: {
+        recipientId: user.id,
+        topic: "security.mfa_changed",
+        category: "security",
+        subjectType: "user",
+        subjectId: user.id,
+        data: { change: "enabled" },
+        url: "/security/authenticator",
+        dedupeKey: `retention:${createdAt.toISOString()}`,
+        createdAt,
+      },
+    });
+  const oldNotice = await notification(daysAgo(31));
+  const recentNotice = await notification(daysAgo(29));
+  await db.notificationActionToken.createMany({
+    data: [
+      {
+        notificationId: recentNotice.id,
+        tokenHash: "a".repeat(64),
+        actions: ["x"],
+        expiresAt: daysAgo(2),
+      },
+      {
+        notificationId: recentNotice.id,
+        tokenHash: "b".repeat(64),
+        actions: ["x"],
+        expiresAt: daysAgo(-1),
+      },
+    ],
+  });
   for (let index = 0; index < 25; index++)
     await db.gatewayConfigVersion.create({ data: { body: "{}", signature: "test" } });
 
@@ -63,6 +95,17 @@ try {
     (await db.oidcArtifact.findMany({ orderBy: { id: "asc" } })).map((row) => row.id),
     ["live", "open"],
     "only artifacts expired over a day ago go",
+  );
+  assert.deepEqual(
+    (await db.notification.findMany({ select: { id: true } })).map((row) => row.id),
+    [recentNotice.id],
+    "the inbox keeps 30 days",
+  );
+  assert.ok(oldNotice.id);
+  assert.deepEqual(
+    (await db.notificationActionToken.findMany()).map((row) => row.tokenHash),
+    ["b".repeat(64)],
+    "expired action tokens go a day after expiry",
   );
   const versions = await db.gatewayConfigVersion.findMany({ orderBy: { version: "asc" } });
   assert.equal(versions.length, 20, "the newest 20 gateway configurations stay");

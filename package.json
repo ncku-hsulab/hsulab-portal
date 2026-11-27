@@ -54,6 +54,7 @@
     "resend": "6.39.0",
     "samlify": "2.13.1",
     "sharp": "0.35.5",
+    "web-push": "3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -61,6 +62,7 @@
     "@types/node": "24.10.1",
     "@types/oidc-provider": "9.12.1",
     "@types/pg": "8.15.5",
+    "@types/web-push": "3.6.4",
     "openapi-typescript": "7.13.0",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",

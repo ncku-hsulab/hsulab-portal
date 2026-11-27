@@ -6,6 +6,7 @@ import { updateUserSchema } from "../src/http/contracts.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
+import { notificationFakes } from "./notification-fakes.ts";
 
 function fixture(initialRoles = ["member", "website:admin"]) {
   const config = readConfig({
@@ -26,6 +27,7 @@ function fixture(initialRoles = ["member", "website:admin"]) {
   };
   const effects: string[] = [];
   const models = {
+    ...notificationFakes().models,
     session: {
       async findUnique() {
         return {

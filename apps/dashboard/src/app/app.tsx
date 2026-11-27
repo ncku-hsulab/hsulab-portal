@@ -14,6 +14,7 @@ import { ReauthProvider } from "@/features/account/reauth/reauth-context";
 import { useTour } from "@/features/onboarding/launcher";
 import { TourCenter, TourOffer } from "@/features/onboarding/tour-center";
 import { InstallPrompt } from "@/features/install/install-prompt";
+import { useNotificationWorker } from "@/features/notifications/notification-bell";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
@@ -39,6 +40,8 @@ import {
   AccountPage,
   NasAccountPage,
   NasAdminPage,
+  InboxPage,
+  NotificationSettingsPage,
   MyTokensPage,
   AdminTokensPage,
   SecurityOverviewPage,
@@ -82,12 +85,15 @@ function Screen({
   onLogout,
   onMeChanged,
   goTo,
+  navigate,
 }: {
   route: RoutePath;
   me: Me;
   onLogout: () => void;
   onMeChanged: () => Promise<void>;
   goTo: (path: RoutePath) => void;
+  /** Any dashboard path, including a section's own sub-pages. */
+  navigate: (path: string) => void;
 }) {
   if (!canOpenRoute(route, me.roles))
     return (
@@ -106,6 +112,10 @@ function Screen({
       return <AccountPage me={me} goTo={goTo} onMeChanged={onMeChanged} />;
     case "/account/nas":
       return <NasAccountPage />;
+    case "/notifications":
+      return <InboxPage me={me} navigate={navigate} goTo={goTo} />;
+    case "/account/notifications":
+      return <NotificationSettingsPage />;
     case "/admin/nas":
       return <NasAdminPage />;
     case "/security/tokens":
@@ -177,6 +187,7 @@ function Dashboard({
   }
   // Not offered while an app's sign-in is waiting to continue.
   const tour = useTour({ me, navigate, autoOffer: returnTo === null });
+  useNotificationWorker(navigate);
 
   useEffect(() => {
     const onPopState = () => {
@@ -258,6 +269,7 @@ function Dashboard({
                 me={me}
                 onLogout={onLogout}
                 goTo={goTo}
+                navigate={navigate}
                 onMeChanged={onMeChanged}
               />
             </Suspense>

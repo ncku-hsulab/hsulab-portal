@@ -96,39 +96,43 @@ enum AppType {
 }
 
 model User {
-  id                  String                  @id @default(uuid()) @db.Uuid
-  username            String                  @unique
-  email               String                  @unique
-  displayName         String
-  status              UserStatus              @default(PENDING)
-  emailVerifiedAt     DateTime?
-  mfaRecoveryRequired Boolean                 @default(false)
-  nasTier             NasTier?
-  nasAccessUpdatedAt  DateTime?
+  id                   String                   @id @default(uuid()) @db.Uuid
+  username             String                   @unique
+  email                String                   @unique
+  displayName          String
+  status               UserStatus               @default(PENDING)
+  emailVerifiedAt      DateTime?
+  mfaRecoveryRequired  Boolean                  @default(false)
+  nasTier              NasTier?
+  nasAccessUpdatedAt   DateTime?
   /// Whether 我的應用 lists 最近使用 (people with few apps may turn it off).
-  showRecentApps      Boolean                 @default(true)
-  createdAt           DateTime                @default(now())
-  updatedAt           DateTime                @updatedAt
-  roles               UserRole[]
-  sessions            Session[]
-  emailChallenges     EmailChallenge[]
-  passkeys            PasskeyCredential[]
-  passkeyChallenges   PasskeyChallenge[]
-  gatewayCodes        GatewayCode[]
-  identities          ExternalIdentity[]
-  totp                TotpCredential?
-  recoveryCodes       RecoveryCode[]
-  mfaChallenges       MfaChallenge[]
-  appPreferences      ApplicationPreference[]
-  mailboxAccess       MailboxAccess[]
-  mailStates          MailUserState[]
-  ownedMailboxes      Mailbox[]               @relation("MailOwner")
-  nasAccount          NasAccount?
-  gatewaySessions     GatewaySession[]
-  accessTokens        AccessToken[]           @relation("AccessTokenOwner")
-  createdAccessTokens AccessToken[]           @relation("AccessTokenCreator")
-  onboarding          OnboardingProgress?
-  ownedApplications   Application[]           @relation("ApplicationOwner")
+  showRecentApps       Boolean                  @default(true)
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  roles                UserRole[]
+  sessions             Session[]
+  emailChallenges      EmailChallenge[]
+  passkeys             PasskeyCredential[]
+  passkeyChallenges    PasskeyChallenge[]
+  gatewayCodes         GatewayCode[]
+  identities           ExternalIdentity[]
+  totp                 TotpCredential?
+  recoveryCodes        RecoveryCode[]
+  mfaChallenges        MfaChallenge[]
+  appPreferences       ApplicationPreference[]
+  mailboxAccess        MailboxAccess[]
+  mailStates           MailUserState[]
+  ownedMailboxes       Mailbox[]                @relation("MailOwner")
+  nasAccount           NasAccount?
+  gatewaySessions      GatewaySession[]
+  accessTokens         AccessToken[]            @relation("AccessTokenOwner")
+  createdAccessTokens  AccessToken[]            @relation("AccessTokenCreator")
+  onboarding           OnboardingProgress?
+  ownedApplications    Application[]            @relation("ApplicationOwner")
+  notifications        Notification[]
+  notificationPrefs    NotificationPreference[]
+  notificationSettings NotificationSettings?
+  pushSubscriptions    PushSubscription[]
 }
 
 enum OnboardingOutcome {
@@ -810,4 +814,122 @@ model AccessTokenRoute {
 model GatewayAuthState {
   id         Int    @id @default(1)
   generation BigInt @default(0)
+}
+
+enum NotificationChannel {
+  INBOX
+  EMAIL
+  PUSH
+}
+
+enum DeliveryChannel {
+  EMAIL
+  PUSH
+}
+
+enum DeliveryState {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
+/// One recipient's notification (NOTIFICATIONS-DESIGN.md). The inbox reads this table; title
+/// and body are rendered from `data` by the topic registry, so no copy of the text is stored.
+model Notification {
+  id           String                    @id @default(uuid()) @db.Uuid
+  recipientId  String                    @db.Uuid
+  recipient    User                      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  topic        String                    @db.VarChar(80)
+  category     String                    @db.VarChar(40)
+  subjectType  String                    @db.VarChar(40)
+  subjectId    String                    @db.VarChar(128)
+  /// Who caused it; display only, no relation (the actor may be removed later).
+  actorId      String?                   @db.Uuid
+  data         Json                      @default("{}")
+  /// Dashboard-relative deep link.
+  url          String                    @db.VarChar(2000)
+  /// `${key}:${recipientId}`; a retried producer adds nothing.
+  dedupeKey    String                    @unique @db.VarChar(300)
+  createdAt    DateTime                  @default(now())
+  readAt       DateTime?
+  /// Hidden from the inbox (inbox switched off, or retired).
+  archivedAt   DateTime?
+  deliveries   NotificationDelivery[]
+  actionTokens NotificationActionToken[]
+
+  @@index([recipientId, createdAt, id])
+  @@index([recipientId, readAt])
+  @@index([createdAt])
+}
+
+/// One outside channel of a notification, claimed by the delivery job (lease + SKIP LOCKED).
+model NotificationDelivery {
+  id             String          @id @default(uuid()) @db.Uuid
+  notificationId String          @db.Uuid
+  notification   Notification    @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel        DeliveryChannel
+  state          DeliveryState   @default(PENDING)
+  attempts       Int             @default(0)
+  /// Next attempt, or the end of a lease while a job holds it.
+  nextAt         DateTime        @default(now())
+  sentAt         DateTime?
+  /// A stable code (e.g. gave_up, turned_off), never provider text or addresses.
+  errorCode      String?         @db.VarChar(40)
+
+  @@unique([notificationId, channel])
+  @@index([state, nextAt])
+}
+
+/// A saved switch of the category × channel matrix; no row means the category default.
+model NotificationPreference {
+  userId    String              @db.Uuid
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String              @db.VarChar(40)
+  channel   NotificationChannel
+  enabled   Boolean
+  updatedAt DateTime            @updatedAt
+
+  @@id([userId, category, channel])
+}
+
+/// Quiet hours (minutes after local midnight) delay push only.
+model NotificationSettings {
+  userId     String   @id @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quietStart Int?
+  quietEnd   Int?
+  timeZone   String   @default("Asia/Taipei") @db.VarChar(100)
+  updatedAt  DateTime @updatedAt
+}
+
+/// One browser or installed app that receives Web Push for its owner.
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint      String    @unique @db.VarChar(2000)
+  p256dh        String    @db.VarChar(200)
+  auth          String    @db.VarChar(100)
+  label         String    @db.VarChar(100)
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+  failures      Int       @default(0)
+
+  @@index([userId])
+}
+
+/// A one-time credential for a push action button; only the SHA-256 of the token is kept.
+model NotificationActionToken {
+  id             String       @id @default(uuid()) @db.Uuid
+  notificationId String       @db.Uuid
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  tokenHash      String       @unique @db.VarChar(64)
+  actions        String[]
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([notificationId])
+  @@index([expiresAt])
 }

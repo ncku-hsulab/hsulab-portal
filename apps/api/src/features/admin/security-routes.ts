@@ -3,6 +3,8 @@ import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema, resetMfaSchema, userSecuritySchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
+import { mfaChanged } from "../notifications/catalog.ts";
+import { notify } from "../notifications/notify.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
 
 const idParam = z.object({ id: z.uuid() });
@@ -11,13 +13,7 @@ const idParam = z.object({ id: z.uuid() });
  * An administrator's view of someone's sign-in methods, and resetting their authenticator.
  * Administrators can reset but never read the factors themselves.
  */
-export function registerAdminSecurityRoutes({
-  app,
-  db,
-  config,
-  mailer,
-  authenticate,
-}: RouteContext): void {
+export function registerAdminSecurityRoutes({ app, db, config, authenticate }: RouteContext): void {
   app.openapi(
     createRoute({
       method: "get",
@@ -106,20 +102,17 @@ export function registerAdminSecurityRoutes({
             detail: { reason },
           },
         });
+        // Mailed only to a verified address (the email channel's rule); email cannot be off.
+        await notify(tx, mfaChanged, {
+          recipients: [id],
+          subject: { type: "user", id },
+          actorId: auth.user.id,
+          data: { change: "admin_reset", reason },
+          dedupeKey: `security.mfa_changed:admin_reset:${id}:${Date.now()}`,
+        });
         return user;
       });
       if (!target) return c.json({ error: "not_found" }, 404);
-      if (target.emailVerifiedAt) {
-        try {
-          await mailer.sendNotice(
-            target.email,
-            "HsuLab 驗證器已被重設",
-            `管理員已重設您 HsuLab 帳號的驗證器與復原碼，並登出所有裝置。\n原因：${reason}\n請重新登入，並在「帳號安全」重新設定驗證器。若您不知情，請立即聯絡實驗室管理員。`,
-          );
-        } catch {
-          process.stderr.write("Portal MFA reset notice could not be sent.\n");
-        }
-      }
       return c.json({ ok: true as const }, 200);
     },
   );

@@ -1,4 +1,8 @@
 import type { Db } from "../../lib/db.ts";
+import { passkeyProvider } from "../account/passkey-providers.ts";
+import { passkeyAdded } from "../notifications/catalog.ts";
+import { notify } from "../notifications/notify.ts";
+import { noticeNewDevice } from "./new-device.ts";
 import { RECENT_SIGN_IN_MS, RECOVERY_SESSION_SECONDS } from "../../lib/security.ts";
 
 type RegisteredCredential = {
@@ -86,6 +90,13 @@ export async function finalizePasskeyRegistration(
         outcome: "success",
       },
     });
+    // No actor: a security notice also goes to the person who made the change.
+    await notify(tx, passkeyAdded, {
+      recipients: [input.userId],
+      subject: { type: "passkey", id: saved.id },
+      data: { provider: passkeyProvider(saved.aaguid)?.name ?? null },
+      dedupeKey: `security.passkey_added:${saved.id}`,
+    });
     return saved;
   });
 }
@@ -126,7 +137,7 @@ export async function finalizePasskeyLogin(
         data: { counter: input.newCounter, lastUsedAt: now },
       });
       if (credential.count !== 1) throw stale;
-      await tx.session.create({
+      const session = await tx.session.create({
         data: {
           userId: input.userId,
           tokenHash: input.tokenHash,
@@ -138,6 +149,14 @@ export async function finalizePasskeyLogin(
             ? new Date(now.getTime() + RECOVERY_SESSION_SECONDS * 1000)
             : input.expiresAt,
         },
+        select: { id: true },
+      });
+      await noticeNewDevice(tx, {
+        userId: input.userId,
+        sessionId: session.id,
+        method: "PASSKEY",
+        userAgent: input.userAgent,
+        ipAddress: input.ipAddress,
       });
       await tx.auditEvent.create({
         data: {

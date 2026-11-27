@@ -37,6 +37,7 @@ import { BrandLockup } from "./brand-mark";
 import { keepOpenForTour, usePanelModal } from "@/features/onboarding/launcher";
 import { prepareRouteData } from "../route-data";
 import { prepareRouteComponent } from "../route-components";
+import { NotificationBell } from "@/features/notifications/notification-bell";
 
 type Navigate = (path: RoutePath) => void;
 
@@ -315,10 +316,14 @@ export function AppShell({
         aria-label="入口導覽"
         className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
       >
-        <div className="flex h-16 items-center px-4">
+        <div className="flex h-16 items-center justify-between gap-2 pr-2.5 pl-4">
           <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
             <BrandLockup />
           </NavAnchor>
+          <NotificationBell
+            onOpen={() => navigate("/notifications")}
+            current={route === "/notifications"}
+          />
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
           <SidebarGroup title="個人" items={memberNav} route={route} goTo={navigate} />
@@ -377,6 +382,10 @@ export function AppShell({
               )}
             </AnimatePresence>
           </div>
+          <NotificationBell
+            onOpen={() => navigate("/notifications")}
+            current={route === "/notifications"}
+          />
           <AccountMenu
             me={me}
             goTo={navigate}

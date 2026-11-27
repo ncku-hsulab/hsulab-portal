@@ -1,0 +1,119 @@
+import type { NotificationChannel, Prisma } from "../../generated/prisma/client.ts";
+import { channelEnabled, type Category, type Channel, type Subject, type Topic } from "./topics.ts";
+
+/**
+ * The one way features send a notification (transactional outbox). Call it inside the same
+ * database transaction that changes the business state: it only writes Notification rows
+ * and their pending email/push deliveries and never calls an outside service, so a rolled
+ * back change sends nothing and a committed one is delivered by the delivery job.
+ */
+
+export type NotifyInput<Data> = {
+  recipients: readonly string[];
+  subject: Subject;
+  /** Who caused it; they are not notified of their own action. */
+  actorId?: string | null;
+  data: Data;
+  /** Idempotency: the stored key is `${dedupeKey}:${recipientId}`, so retries add nothing. */
+  dedupeKey: string;
+};
+
+export type NotifyClient = Pick<
+  Prisma.TransactionClient,
+  "notification" | "notificationDelivery" | "notificationPreference"
+>;
+
+const toChannel: Record<NotificationChannel, Channel> = {
+  INBOX: "inbox",
+  EMAIL: "email",
+  PUSH: "push",
+};
+export const toChannelEnum: Record<Channel, NotificationChannel> = {
+  inbox: "INBOX",
+  email: "EMAIL",
+  push: "PUSH",
+};
+
+/** Saved switches for one category, per recipient. */
+export async function savedPreferences(
+  tx: Pick<Prisma.TransactionClient, "notificationPreference">,
+  recipients: readonly string[],
+  category: Category,
+): Promise<Map<string, Partial<Record<Channel, boolean>>>> {
+  const rows = recipients.length
+    ? await tx.notificationPreference.findMany({
+        where: { userId: { in: [...recipients] }, category },
+        select: { userId: true, channel: true, enabled: true },
+      })
+    : [];
+  const saved = new Map<string, Partial<Record<Channel, boolean>>>();
+  for (const row of rows)
+    saved.set(row.userId, { ...saved.get(row.userId), [toChannel[row.channel]]: row.enabled });
+  return saved;
+}
+
+/** Writes the notifications; returns how many were new (duplicates are skipped). */
+export async function notify<Data>(
+  tx: NotifyClient,
+  topic: Topic<Data>,
+  input: NotifyInput<NoInfer<Data>>,
+): Promise<number> {
+  const actorId = input.actorId || null;
+  const recipients = [...new Set(input.recipients)].filter((id) => id && id !== actorId);
+  if (!recipients.length) return 0;
+  const data = topic.data.parse(input.data);
+  const url = topic.url(input.subject, data);
+  const saved = await savedPreferences(tx, recipients, topic.category);
+  const now = new Date();
+  const planned = recipients.flatMap((recipientId) => {
+    const on = (channel: Channel) =>
+      channelEnabled(topic.category, channel, saved.get(recipientId));
+    const outside = (["email", "push"] as const).filter(on);
+    if (!on("inbox") && !outside.length) return [];
+    return [{ recipientId, inbox: on("inbox"), outside }];
+  });
+  if (!planned.length) return 0;
+  const created = await tx.notification.createManyAndReturn({
+    data: planned.map((plan) => ({
+      recipientId: plan.recipientId,
+      topic: topic.key,
+      category: topic.category,
+      subjectType: input.subject.type,
+      subjectId: input.subject.id,
+      actorId,
+      // Validated by the topic's schema: plain JSON.
+      data: data as Prisma.InputJsonValue,
+      url,
+      dedupeKey: `${input.dedupeKey}:${plan.recipientId}`,
+      // Inbox switched off: kept only so the outside channels have something to deliver.
+      archivedAt: plan.inbox ? null : now,
+    })),
+    skipDuplicates: true,
+    select: { id: true, recipientId: true },
+  });
+  const deliveries = created.flatMap((row) =>
+    planned
+      .find((plan) => plan.recipientId === row.recipientId)!
+      .outside.map((channel) => ({
+        notificationId: row.id,
+        channel: channel === "email" ? ("EMAIL" as const) : ("PUSH" as const),
+      })),
+  );
+  if (deliveries.length) await tx.notificationDelivery.createMany({ data: deliveries });
+  return created.length;
+}
+
+/** Active administrators, the recipients of system and membership alerts. */
+export async function adminRecipients(
+  tx: Pick<Prisma.TransactionClient, "user">,
+): Promise<string[]> {
+  const admins = await tx.user.findMany({
+    where: {
+      status: "ACTIVE",
+      mfaRecoveryRequired: false,
+      roles: { some: { role: { key: "admin" } } },
+    },
+    select: { id: true },
+  });
+  return admins.map((admin) => admin.id);
+}

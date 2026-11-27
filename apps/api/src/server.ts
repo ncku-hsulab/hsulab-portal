@@ -8,11 +8,20 @@ import { createSamlServer } from "./idp/saml.ts";
 import { startIconCleanup } from "./features/application-icons/storage.ts";
 import { startNasSync } from "./features/nas/sync.ts";
 import { startRetention } from "./features/retention/retention.ts";
+import { startNotificationDelivery } from "./features/notifications/delivery.ts";
+import { startAccessTokenExpiryNotices } from "./features/access-tokens/expiry-notices.ts";
 
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);
-const app = createApp({ db, config, mailer: createMailer(config) });
-const jobs = [startIconCleanup(db, config), startNasSync(db, config), startRetention(db)];
+const mailer = createMailer(config);
+const app = createApp({ db, config, mailer });
+const jobs = [
+  startIconCleanup(db, config),
+  startNasSync(db, config),
+  startRetention(db),
+  startNotificationDelivery(db, config, mailer),
+  startAccessTokenExpiryNotices(db),
+];
 const api = serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   process.stdout.write(`Portal API listening on http://${config.HOST}:${info.port}\n`);
 });

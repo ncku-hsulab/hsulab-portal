@@ -4,6 +4,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { registerAppRouteRoutes } from "../src/features/app-routes/routes.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
+import { notificationFakes } from "./notification-fakes.ts";
 
 type Row = {
   agentId: string;
@@ -24,7 +25,11 @@ const row = (agentId: string, lastSeenAt: Date): Row => ({
 
 function harness(rows: Map<string, Row>, beforeDelete?: (cutoff: Date) => Promise<void>) {
   const calls: string[] = [];
+  const alerts = notificationFakes();
   const reports = {
+    async findUnique({ where }: { where: { agentId: string } }) {
+      return rows.get(where.agentId) ?? null;
+    },
     async upsert({
       where,
       create,
@@ -69,7 +74,15 @@ function harness(rows: Map<string, Row>, beforeDelete?: (cutoff: Date) => Promis
   registerAppRouteRoutes({
     app,
     config,
-    db: { gatewayAgentReport: reports } as unknown as Db,
+    db: {
+      gatewayAgentReport: reports,
+      user: {
+        async findMany() {
+          return [{ id: "11111111-1111-4111-8111-111111111111" }];
+        },
+      },
+      ...alerts.models,
+    } as unknown as Db,
     origin: config.PUBLIC_ORIGIN,
     authenticate: async () => null,
     clearSessionCookie() {},
@@ -81,7 +94,7 @@ function harness(rows: Map<string, Row>, beforeDelete?: (cutoff: Date) => Promis
       headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  return { report, reports, calls };
+  return { report, reports, calls, alerts: alerts.notifications };
 }
 
 test("authenticated heartbeat removes only reports strictly older than the 24-hour retention cutoff", async () => {
@@ -168,4 +181,16 @@ test("unhealthy or not-yet-applied heartbeats retain old diagnostics and never s
     assert.ok(rows.has("last-offline"));
     assert.ok(rows.has("current"));
   }
+});
+
+test("an agent failing two heartbeats in a row alerts administrators once a day", async () => {
+  const rows = new Map<string, Row>();
+  const h = harness(rows);
+  const failing = { ...payload, error: "traefik: configuration refused" };
+  assert.equal((await h.report(failing)).status, 200);
+  assert.equal(h.alerts.length, 0, "a single failing heartbeat is not an alert");
+  assert.equal((await h.report(failing)).status, 200);
+  assert.equal((await h.report(failing)).status, 200);
+  assert.equal(h.alerts.length, 1);
+  assert.equal(h.alerts[0]!.topic, "system.gateway_agent_unhealthy");
 });

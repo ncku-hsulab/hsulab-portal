@@ -14,6 +14,8 @@ import { clientInfo } from "../../lib/device.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import { checkEmailCode, issueEmailCode } from "./email-code.ts";
 import type { RouteContext } from "../../http/context.ts";
+import { accountActivated, userActivated } from "../notifications/catalog.ts";
+import { adminRecipients, notify } from "../notifications/notify.ts";
 import { json } from "../../http/context.ts";
 
 /** Email code sign-in and sign-out. */
@@ -79,6 +81,22 @@ export function registerAuthRoutes({
             data: { status: "ACTIVE", emailVerifiedAt: new Date() },
             include: { roles: { include: { role: true } } },
           });
+          if (user.status === "PENDING") {
+            // The first verified sign-in activates the account.
+            await notify(tx, accountActivated, {
+              recipients: [user.id],
+              subject: { type: "user", id: user.id },
+              data: { by: "self" },
+              dedupeKey: `account.activated:${challengeId}`,
+            });
+            await notify(tx, userActivated, {
+              recipients: await adminRecipients(tx),
+              subject: { type: "user", id: user.id },
+              actorId: user.id,
+              data: { username: user.username, displayName: user.displayName },
+              dedupeKey: `membership.user_activated:${challengeId}`,
+            });
+          }
           const signIn = await prepareSignIn(tx, { userId: user.id, method: "EMAIL", meta });
           await tx.auditEvent.create({
             data: {

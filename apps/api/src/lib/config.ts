@@ -54,6 +54,20 @@ const envSchema = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
+  // Web Push (VAPID, base64url). Push stays off until both keys are set.
+  WEB_PUSH_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{87}$/)
+    .optional(),
+  WEB_PUSH_PRIVATE_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
+  /** The VAPID contact push services may use about this sender. */
+  WEB_PUSH_SUBJECT: z
+    .string()
+    .regex(/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/)
+    .default("mailto:contact@hsulab.net"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.ipv4().default("127.0.0.1"),
   OIDC_ISSUER: z.string().url().optional(),
@@ -250,6 +264,8 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
     )
       throw new Error("Invalid S3 endpoint");
   }
+  if (Boolean(config.WEB_PUSH_PUBLIC_KEY) !== Boolean(config.WEB_PUSH_PRIVATE_KEY))
+    throw new Error("WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY must be configured together");
   if (Boolean(config.MAIL_WORKER_URL) !== Boolean(config.MAIL_WORKER_TOKEN))
     throw new Error("MAIL_WORKER_URL and MAIL_WORKER_TOKEN must be configured together");
   if (config.MAIL_WORKER_URL) {

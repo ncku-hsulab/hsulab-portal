@@ -14,6 +14,7 @@ import {
 import { nasPasswordSchema } from "../src/features/nas/contracts.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { NasAccount } from "../src/generated/prisma/client.ts";
+import { notificationFakes } from "./notification-fakes.ts";
 
 test("NAS ownership, environment isolation and password policy fail closed", () => {
   const config = readConfig({
@@ -197,6 +198,7 @@ function permissionFixture() {
   let verifiedAt = new Date();
   const writes: unknown[] = [];
   const models = {
+    ...notificationFakes().models,
     session: {
       async findUnique() {
         return {

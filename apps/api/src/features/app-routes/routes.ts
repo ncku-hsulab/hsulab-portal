@@ -36,6 +36,8 @@ import {
   parseCidr,
   signConfig,
 } from "./gateway-config.ts";
+import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
+import { adminRecipients, notify } from "../notifications/notify.ts";
 import {
   applicationData,
   checkRouteInput,
@@ -657,11 +659,26 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
           ? new Date(report.certificateNotAfter)
           : null,
       };
+      const previous =
+        report.error === null
+          ? null
+          : await db.gatewayAgentReport.findUnique({
+              where: { agentId: report.agentId },
+              select: { lastError: true },
+            });
       await db.gatewayAgentReport.upsert({
         where: { agentId: report.agentId },
         create: { agentId: report.agentId, ...data },
         update: data,
       });
+      // Two failing heartbeats in a row; administrators hear about an agent once a day.
+      if (report.error !== null && previous?.lastError)
+        await notify(db, gatewayAgentUnhealthy, {
+          recipients: await adminRecipients(db),
+          subject: { type: "gateway_agent", id: report.agentId },
+          data: { agentId: report.agentId, error: report.error },
+          dedupeKey: `system.gateway_agent_unhealthy:${report.agentId}:${data.lastSeenAt.toISOString().slice(0, 10)}`,
+        });
       // Unhealthy heartbeats retain diagnostics; age alone never identifies a retired replica.
       if (report.error === null && report.appliedVersion !== null) {
         // Check age in DELETE itself so a concurrently refreshed heartbeat survives cleanup.

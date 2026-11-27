@@ -33,6 +33,15 @@ const loadAdminTokensPage = () =>
   }));
 export const AdminTokensPage = lazy(loadAdminTokensPage);
 
+const loadInboxPage = () =>
+  import("@/features/notifications/inbox-page").then((module) => ({ default: module.InboxPage }));
+export const InboxPage = lazy(loadInboxPage);
+const loadNotificationSettingsPage = () =>
+  import("@/features/notifications/settings-page").then((module) => ({
+    default: module.NotificationSettingsPage,
+  }));
+export const NotificationSettingsPage = lazy(loadNotificationSettingsPage);
+
 const loadSecurityOverviewPage = () =>
   import("@/features/account/pages/security-overview-page").then((module) => ({
     default: module.SecurityOverviewPage,
@@ -107,6 +116,8 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/mailbox": loadMailboxLivePage,
   "/account": loadAccountPage,
   "/account/nas": loadNasAccountPage,
+  "/account/notifications": loadNotificationSettingsPage,
+  "/notifications": loadInboxPage,
   "/admin/nas": loadNasAdminPage,
   "/security/tokens": loadMyTokensPage,
   "/admin/tokens": loadAdminTokensPage,

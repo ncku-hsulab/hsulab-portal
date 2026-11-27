@@ -6,6 +6,11 @@ import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { applyNasAccount, nasUsername, recoverNasAccount, renameNasAccount } from "./accounts.ts";
 import { nasConfigured, NasError, withDsm, type DsmSession } from "./dsm.ts";
 import { clearNasVault } from "./vault.ts";
+import { nasDisabled, nasEnabled, nasSyncError } from "../notifications/catalog.ts";
+import { adminRecipients, notify } from "../notifications/notify.ts";
+
+/** Administrators hear about an account only once it has failed this many times in a row. */
+const ALERT_AFTER_ATTEMPTS = 3;
 
 /*
  * NAS reconciliation keeps one DSM account per opted-in Portal user in the state an admin
@@ -73,6 +78,8 @@ export function planNasWork(account: NasAccount, desired: NasDesired, now: Date)
 type Progress = { username: string; nasUid: number | null; disrupted: boolean };
 type Claim = {
   account: NasAccount;
+  /** The status before this claim, to tell a first enable or a revocation from a re-check. */
+  previousStatus: NasAccount["status"];
   desired: NasDesired;
   work: Exclude<NasWork, "none">;
   token: string;
@@ -100,6 +107,7 @@ async function claim(db: Db, config: Config, userId: string): Promise<Claim | nu
     const work = planNasWork(account, desired, now);
     if (work === "none") return null;
     const token = randomUUID();
+    const previousStatus = account.status;
     account = await tx.nasAccount.update({
       where: { userId },
       data: {
@@ -110,7 +118,7 @@ async function claim(db: Db, config: Config, userId: string): Promise<Claim | nu
           : {}),
       },
     });
-    return { account, desired, work, token };
+    return { account, previousStatus, desired, work, token };
   });
 }
 
@@ -144,7 +152,7 @@ async function applyToDsm(
 /** Record the outcome if the lease is still ours; a lost lease means another pass took over. */
 async function commit(
   db: Db,
-  { account, desired, work, token }: Claim,
+  { account, previousStatus, desired, work, token }: Claim,
   progress: Progress,
   errorCode: string | null,
 ) {
@@ -186,6 +194,29 @@ async function commit(
     });
     if (written.count !== 1) return;
     if (settled && !desired.enabled) await clearNasVault(tx, account.userId);
+    const subject = { type: "nas_account", id: account.userId };
+    if (settled && desired.enabled && work === "apply" && previousStatus !== "ACTIVE")
+      await notify(tx, nasEnabled, {
+        recipients: [account.userId],
+        subject,
+        data: { username: progress.username },
+        dedupeKey: `account.nas_enabled:${account.userId}:${account.version}`,
+      });
+    if (settled && !desired.enabled && account.nasUid !== null && previousStatus !== "DISABLED")
+      await notify(tx, nasDisabled, {
+        recipients: [account.userId],
+        subject,
+        data: { username: progress.username },
+        dedupeKey: `account.nas_disabled:${account.userId}:${account.version}`,
+      });
+    if (!settled && attempts >= ALERT_AFTER_ATTEMPTS && errorCode)
+      await notify(tx, nasSyncError, {
+        recipients: await adminRecipients(tx),
+        subject,
+        data: { username: progress.username, errorCode },
+        // Once per account and desired state; a new assignment that fails is reported again.
+        dedupeKey: `system.nas_sync_error:${account.userId}:${nasDesiredKey(desired)}`,
+      });
     if (work === "apply" || !settled)
       await tx.auditEvent.create({
         data: {

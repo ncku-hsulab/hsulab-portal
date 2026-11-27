@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Secret, TOTP } from "otpauth";
 import { createApp } from "../src/app.ts";
+import { createEmailChannel } from "../src/features/notifications/channels.ts";
+import { deliverNotifications } from "../src/features/notifications/delivery.ts";
 import type { OAuthProvider, ProviderKey } from "../src/features/auth/oauth.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -35,17 +37,32 @@ const fakeGitHub: OAuthProvider = {
     return { id: githubId, username: "mfa-gh" };
   },
 };
+const mailer = {
+  async sendCode(_to: string, code: string) {
+    sent.push(code);
+  },
+  async sendNotice(to: string) {
+    notices.push(to);
+  },
+};
+// Security notices go through the notification outbox; a pass delivers them to this mailer.
+const mailConfig = {
+  ...config,
+  SMTP_URL: "smtp://mail.hsulab.test",
+  MAIL_FROM: "portal@hsulab.test",
+};
+const deliverMail = () =>
+  deliverNotifications(db, {
+    origin,
+    channels: {
+      EMAIL: createEmailChannel(mailConfig, mailer),
+      PUSH: { respectsQuietHours: true, send: async () => ({ status: "gone", code: "no_device" }) },
+    },
+  });
 const app = createApp({
   db,
   config,
-  mailer: {
-    async sendCode(_to, code) {
-      sent.push(code);
-    },
-    async sendNotice(to) {
-      notices.push(to);
-    },
-  },
+  mailer,
   oauthProviders: new Map<ProviderKey, OAuthProvider>([["github", fakeGitHub]]),
 });
 
@@ -252,7 +269,18 @@ try {
   assert.equal(reset.status, 200);
   assert.equal(await db.totpCredential.count({ where: { userId: alice.user.id } }), 0);
   assert.equal(await db.session.count({ where: { userId: alice.user.id, revokedAt: null } }), 0);
-  assert.deepEqual(notices, [alice.user.email]);
+  assert.equal(notices.length, 0, "nothing is mailed inside the reset transaction");
+  await deliverMail();
+  assert.ok(notices.includes(alice.user.email));
+  assert.ok(
+    await db.notification.count({
+      where: {
+        recipientId: alice.user.id,
+        topic: "security.mfa_changed",
+        data: { path: ["change"], equals: "admin_reset" },
+      },
+    }),
+  );
   const forbidden = await post(`/api/v1/admin/users/${admin.user.id}/mfa/reset`, alice.cookie, {
     reason: "no",
   });
@@ -267,7 +295,16 @@ try {
     { reason: "未驗證通知地址" },
   );
   assert.equal(withoutNotice.status, 200);
-  assert.deepEqual(notices, [alice.user.email]);
+  await deliverMail();
+  assert.ok(!notices.includes(unverified.user.email));
+  assert.equal(
+    (
+      await db.notificationDelivery.findFirstOrThrow({
+        where: { channel: "EMAIL", notification: { recipientId: unverified.user.id } },
+      })
+    ).errorCode,
+    "no_address",
+  );
   assert.equal(
     await db.session.count({ where: { userId: unverified.user.id, revokedAt: null } }),
     0,

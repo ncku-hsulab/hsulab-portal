@@ -12,6 +12,7 @@ import { reconcileNasUser, startNasSync } from "../src/features/nas/sync.ts";
 import type { NasAccount, User } from "../src/generated/prisma/client.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
+import { notificationFakes } from "./notification-fakes.ts";
 
 type RemoteUser = { name: string; uid: number; description: string; expired: string };
 type Call = {
@@ -203,7 +204,9 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
   };
   const audits: unknown[] = [];
   const sql: string[] = [];
+  const notices = notificationFakes();
   const models = {
+    ...notices.models,
     async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
       const query = strings.join("?");
       sql.push(query);
@@ -325,6 +328,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
     calls,
     audits,
     sql,
+    notifications: notices.notifications,
     reconcile,
     dropNextRename: () => {
       dropRename = true;
@@ -382,6 +386,17 @@ test("NAS create, promote, demote, revoke and reactivate retain UID and unrelate
   assert.equal(f.calls.filter((c) => c.method === "create").length, 1);
   assert.equal(f.users.size, 1);
   assert.equal(f.audits.length, 7);
+  // The owner hears when NAS access starts and stops, never about a tier change or re-check.
+  assert.deepEqual(
+    f.notifications.map((row) => [row.topic, row.recipientId]),
+    [
+      "account.nas_enabled",
+      "account.nas_disabled",
+      "account.nas_enabled",
+      "account.nas_disabled",
+      "account.nas_enabled",
+    ].map((topic) => [topic, f.user.id]),
+  );
 });
 
 test("unchanged successful assignment stays idle even when its timestamp is old", async (t) => {

@@ -1,5 +1,7 @@
 import type { Db } from "../../lib/db.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
+import { backgroundJobFailing } from "../notifications/catalog.ts";
+import { adminRecipients, notify } from "../notifications/notify.ts";
 
 /** Logs and history (audit events, ended sessions, finished background runs) are kept 30 days. */
 export const HISTORY_RETENTION_DAYS = 30;
@@ -60,6 +62,15 @@ export async function pruneHistory(db: Db, now = new Date()): Promise<Record<str
     "gatewaySessions",
     db.gatewaySession.deleteMany({ where: { expiresAt: { lt: expired } } }),
   );
+  // The inbox keeps 30 days; deliveries and action tokens go with their notification.
+  await record(
+    "notifications",
+    db.notification.deleteMany({ where: { createdAt: { lt: history } } }),
+  );
+  await record(
+    "notificationActionTokens",
+    db.notificationActionToken.deleteMany({ where: { expiresAt: { lt: expired } } }),
+  );
   const keepFrom = await db.gatewayConfigVersion.findFirst({
     orderBy: { version: "desc" },
     skip: KEPT_GATEWAY_VERSIONS - 1,
@@ -74,13 +85,31 @@ export async function pruneHistory(db: Db, now = new Date()): Promise<Record<str
   return counts;
 }
 
+/** Consecutive failed passes after which administrators are told (once a day). */
+const ALERT_AFTER_FAILURES = 3;
+
 /** Runs the pruning shortly after start, then hourly. */
 export function startRetention(db: Db): ScheduledJob {
+  let failures = 0;
   return every(
     "Portal retention",
     60 * 60 * 1000,
     async () => {
-      const counts = await pruneHistory(db);
+      let counts: Record<string, number>;
+      try {
+        counts = await pruneHistory(db);
+        failures = 0;
+      } catch (error) {
+        failures++;
+        if (failures >= ALERT_AFTER_FAILURES)
+          await notify(db, backgroundJobFailing, {
+            recipients: await adminRecipients(db),
+            subject: { type: "job", id: "retention" },
+            data: { job: "retention" },
+            dedupeKey: `system.background_job_failing:retention:${new Date().toISOString().slice(0, 10)}`,
+          }).catch(() => undefined);
+        throw error;
+      }
       const removed = Object.entries(counts).filter(([, count]) => count > 0);
       if (removed.length)
         process.stdout.write(

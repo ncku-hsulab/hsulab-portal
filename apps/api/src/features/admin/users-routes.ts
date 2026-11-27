@@ -20,6 +20,8 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { requestNasSync } from "../nas/sync.ts";
+import { accountActivated, accountRolesChanged, userCreated } from "../notifications/catalog.ts";
+import { adminRecipients, notify } from "../notifications/notify.ts";
 
 /** Central accounts: list, create and change status or roles. */
 export function registerAdminUserRoutes({
@@ -257,6 +259,13 @@ export function registerAdminUserRoutes({
               detail: { roles: input.roles },
             },
           });
+          await notify(tx, userCreated, {
+            recipients: await adminRecipients(tx),
+            subject: { type: "user", id: user.id },
+            actorId: auth.user.id,
+            data: { username: user.username, displayName: user.displayName },
+            dedupeKey: `membership.user_created:${user.id}`,
+          });
           return user;
         });
       } catch (error) {
@@ -370,6 +379,32 @@ export function registerAdminUserRoutes({
                 },
               },
             });
+            const labels = new Map(
+              [...current.roles, ...updated.roles].map((row) => [row.role.key, row.role.label]),
+            );
+            const newRoles = updated.roles.map((row) => row.role.key);
+            const added = newRoles.filter((key) => !oldRoles.includes(key));
+            const removed = oldRoles.filter((key) => !newRoles.includes(key));
+            const changedAt = Date.now();
+            if (added.length || removed.length)
+              await notify(tx, accountRolesChanged, {
+                recipients: [id],
+                subject: { type: "user", id },
+                actorId: auth.user.id,
+                data: {
+                  added: added.map((key) => labels.get(key) ?? key),
+                  removed: removed.map((key) => labels.get(key) ?? key),
+                },
+                dedupeKey: `account.roles_changed:${id}:${changedAt}`,
+              });
+            if (current.status === "DISABLED" && updated.status === "ACTIVE")
+              await notify(tx, accountActivated, {
+                recipients: [id],
+                subject: { type: "user", id },
+                actorId: auth.user.id,
+                data: { by: "admin" },
+                dedupeKey: `account.activated:${id}:${changedAt}`,
+              });
             return { kind: "updated" as const, user: updated };
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

@@ -14,6 +14,8 @@ import { equalHex, isRecentSignIn, sessionCookieName, sessionDigest } from "../.
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
+import { linkedAccountChanged } from "../notifications/catalog.ts";
+import { notify } from "../notifications/notify.ts";
 import {
   providerEnum,
   providerKeys,
@@ -187,16 +189,17 @@ export function registerOAuthRoutes(
       )
         return back(c, failPath, failParams("session"));
       try {
-        await db.$transaction([
-          db.externalIdentity.create({
+        await db.$transaction(async (tx) => {
+          const identity = await tx.externalIdentity.create({
             data: {
               userId: auth.user.id,
               provider: providerEnum[key],
               providerUserId: profile.id,
               username: profile.username,
             },
-          }),
-          db.auditEvent.create({
+            select: { id: true },
+          });
+          await tx.auditEvent.create({
             data: {
               actorId: auth.user.id,
               action: "identity.link",
@@ -204,8 +207,14 @@ export function registerOAuthRoutes(
               targetId: `${key}:${profile.id}`,
               outcome: "success",
             },
-          }),
-        ]);
+          });
+          await notify(tx, linkedAccountChanged, {
+            recipients: [auth.user.id],
+            subject: { type: "identity", id: identity.id },
+            data: { provider: key, change: "linked" },
+            dedupeKey: `security.linked_account_changed:linked:${identity.id}`,
+          });
+        });
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
           const taken = await db.externalIdentity.findUnique({

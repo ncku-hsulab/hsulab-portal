@@ -22,6 +22,8 @@ import {
   totpStep,
   totpUri,
 } from "../../lib/mfa.ts";
+import { mfaChanged } from "../notifications/catalog.ts";
+import { notify } from "../notifications/notify.ts";
 import { isActiveSession, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 
 /** The signed-in person's authenticator (TOTP) and recovery codes. */
@@ -195,6 +197,12 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
           await audit(tx, auth, "mfa.recovery.complete");
         }
         await audit(tx, auth, "mfa.totp.enable");
+        await notify(tx, mfaChanged, {
+          recipients: [auth.user.id],
+          subject: { type: "user", id: auth.user.id },
+          data: { change: "enabled" },
+          dedupeKey: `security.mfa_changed:enabled:${auth.sessionId}:${Date.now()}`,
+        });
         return issueRecoveryCodes(tx, auth.user.id);
       });
       return codes ? c.json({ codes }, 200) : c.json({ error: "setup_not_started" }, 400);
@@ -220,6 +228,12 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
         await tx.recoveryCode.deleteMany({ where: { userId: auth.user.id } });
         await tx.mfaChallenge.deleteMany({ where: { userId: auth.user.id } });
         await audit(tx, auth, "mfa.totp.disable");
+        await notify(tx, mfaChanged, {
+          recipients: [auth.user.id],
+          subject: { type: "user", id: auth.user.id },
+          data: { change: "disabled" },
+          dedupeKey: `security.mfa_changed:disabled:${auth.sessionId}:${Date.now()}`,
+        });
         return true;
       });
       return disabled ? c.json({ ok: true as const }, 200) : c.json({ error: "unauthorized" }, 401);
@@ -249,6 +263,12 @@ export function registerAccountMfaRoutes({ app, db, config, authenticate }: Rout
         const totp = await tx.totpCredential.findUnique({ where: { userId: auth.user.id } });
         if (!totp?.confirmedAt) return "mfa_not_enabled";
         await audit(tx, auth, "mfa.recovery_codes.regenerate");
+        await notify(tx, mfaChanged, {
+          recipients: [auth.user.id],
+          subject: { type: "user", id: auth.user.id },
+          data: { change: "recovery_codes" },
+          dedupeKey: `security.mfa_changed:recovery_codes:${auth.sessionId}:${Date.now()}`,
+        });
         return issueRecoveryCodes(tx, auth.user.id);
       });
       if (codes === "unauthorized") return c.json({ error: codes }, 401);

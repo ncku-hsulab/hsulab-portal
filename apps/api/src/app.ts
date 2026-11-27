@@ -40,6 +40,7 @@ import { registerRoutePlanner } from "./features/route-planner/routes.ts";
 import { registerMailboxAdminRoutes } from "./features/mailbox/admin-routes.ts";
 import { registerMailRoutes } from "./features/mailbox/routes.ts";
 import { maxMailBytes } from "./features/mailbox/storage.ts";
+import { registerNotificationRoutes } from "./features/notifications/routes.ts";
 import { okSchema } from "./http/contracts.ts";
 import { json, sessionHelpers, type RouteContext } from "./http/context.ts";
 import type { Config } from "./lib/config.ts";
@@ -96,6 +97,8 @@ export function createApp({
         !c.req.path.startsWith("/api/v1/internal/mail/") &&
         // Bearer-token only and never reads cookies, so a browser cannot be made to call them.
         !c.req.path.startsWith("/api/v1/gateway-agent/") &&
+        // Authorized by a one-time token only; cookies are never read.
+        c.req.path !== "/api/v1/notifications/act" &&
         requestOrigin !== origin
       )
         return c.json({ error: "invalid_origin" }, 403);
@@ -152,6 +155,7 @@ export function createApp({
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);
   registerMailboxAdminRoutes(context);
   registerMailRoutes(context);
+  registerNotificationRoutes(context);
   app.doc31("/api/openapi.json", {
     openapi: "3.1.0",
     info: { title: "HsuLab Portal API", version: "1.0.0" },

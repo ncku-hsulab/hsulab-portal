@@ -1,4 +1,4 @@
-import { Shield, Server, UserRound } from "lucide-react";
+import { Bell, Shield, Server, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
@@ -95,6 +95,12 @@ export function AccountPage({
               title: "NAS 帳號",
               summary: "NAS 帳號與 SMB 密碼",
               tour: "account-nas",
+            },
+            {
+              href: "/account/notifications",
+              icon: Bell,
+              title: "通知",
+              summary: "通知方式、勿擾時段與推播裝置",
             },
             {
               href: "/security",
