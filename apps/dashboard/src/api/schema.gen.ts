@@ -868,7 +868,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        route: "/apps" | "/mailbox" | "/account" | "/account/nas" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/tokens" | "/admin/users" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/infra" | "/admin/status" | "/admin/audit";
+                        route: "/apps" | "/mailbox" | "/account" | "/account/nas" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/tokens" | "/admin/users" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/status" | "/admin/audit";
                         /** @enum {string} */
                         code: "chunk_fetch_failed" | "syntax_error" | "uninitialized_binding" | "undefined_reference" | "render_failed";
                         /** @enum {string} */
@@ -3633,50 +3633,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/infra": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Infrastructure"];
-                    };
-                };
-                /** @description OK */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/sync-jobs": {
         parameters: {
             query?: never;
@@ -3744,6 +3700,50 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["SyncOverview"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sync/github/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GithubPeople"];
                     };
                 };
                 /** @description OK */
@@ -8480,16 +8480,6 @@ export interface components {
                 status: "operational" | "unavailable" | "disabled";
             }[];
         };
-        Infrastructure: {
-            /** Format: uri */
-            portalOrigin: string;
-            /** Format: uri */
-            websiteOrigin: string;
-            tunnelName: string;
-            /** @enum {string} */
-            ingress: "Cloudflare Tunnel → Traefik";
-            proxyRestricted: boolean;
-        };
         SyncJob: {
             /** Format: uuid */
             id: string;
@@ -8542,6 +8532,32 @@ export interface components {
                 reviews: number;
             };
         } | null;
+        GithubPeople: {
+            organization: string;
+            /** @enum {string} */
+            mode: "inventory" | "membership";
+            /** Format: date-time */
+            observedAt: string | null;
+            people: {
+                githubId: string;
+                login: string;
+                /** Format: uri */
+                profileUrl: string;
+                account: {
+                    /** Format: uuid */
+                    id: string;
+                    displayName: string;
+                    email: string;
+                } | null;
+                /** @enum {string} */
+                status: "review" | "unfinished" | "expired" | "invited" | "waiting" | "leaving" | "member" | "unmanaged" | "inactive" | "outside" | "removed";
+                teams: string[];
+                /** Format: date-time */
+                since: string | null;
+                /** Format: date-time */
+                expiresAt: string | null;
+            }[];
+        };
         CreateApplication: {
             slug: string;
             name: string;

@@ -3,7 +3,7 @@ import type { RoutePath } from "@/app/routes";
 import { DrillList } from "@/components/drill-list";
 import { PageHeader } from "@/components/page-layout";
 
-/** Less frequent administration, one level down: sync, infrastructure, health and audit. */
+/** Less frequent administration, one level down: sync, health and audit. */
 export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
   const open = (href: string) => goTo(href as RoutePath);
   return (
@@ -50,12 +50,6 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
             icon: Gauge,
             title: "服務狀態",
             summary: "資料庫、私有儲存與郵件服務的即時狀態",
-          },
-          {
-            href: "/admin/infra",
-            icon: Server,
-            title: "基礎設施",
-            summary: "網域、Tunnel 與本地代理",
           },
         ]}
       />

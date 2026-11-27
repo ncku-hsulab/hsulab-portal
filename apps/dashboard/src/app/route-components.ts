@@ -90,12 +90,6 @@ const loadSyncPage = () =>
   import("@/features/operations/pages/sync-page").then((module) => ({ default: module.SyncPage }));
 export const SyncPage = lazy(loadSyncPage);
 
-const loadInfraPage = () =>
-  import("@/features/operations/pages/infra-page").then((module) => ({
-    default: module.InfraPage,
-  }));
-export const InfraPage = lazy(loadInfraPage);
-
 const loadStatusPage = () =>
   import("@/features/operations/pages/status-page").then((module) => ({
     default: module.StatusPage,
@@ -127,7 +121,6 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/mailboxes": loadMailboxAdminPage,
   "/admin/system": loadSystemPage,
   "/admin/sync": loadSyncPage,
-  "/admin/infra": loadInfraPage,
   "/admin/status": loadStatusPage,
   "/admin/audit": loadAuditPage,
 };

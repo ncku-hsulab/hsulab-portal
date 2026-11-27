@@ -133,6 +133,7 @@ jobs:
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test bun run db:deploy
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node apps/api/test/inventory-flow.integration.ts
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node apps/api/test/github-membership.integration.ts
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_inventory_test node apps/api/test/github-people.integration.ts
       - name: Check application icons against private container S3
         env:
           S3_ENDPOINT: http://127.0.0.1:59000

@@ -376,7 +376,7 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-admin-system",
         title: "系統",
-        body: "同步、基礎設施、服務狀態和稽核紀錄都在這裡。",
+        body: "同步、服務狀態和稽核紀錄都在這裡。",
         action: "出問題時，先從這裡看。",
       },
     ],

@@ -16,7 +16,7 @@ import { messageList } from "@/features/mailbox/messages-query";
 import { auditList } from "@/features/operations/audit-list";
 import { userList } from "@/features/users/lib/user-list";
 import { cursorListOptions, type CursorList } from "@/hooks/use-cursor-list";
-import { loadInfrastructure, loadServiceStatus } from "@/features/operations/client";
+import { loadGithubPeople, loadServiceStatus } from "@/features/operations/client";
 import { loadAppRoutes } from "@/features/app-routes/client";
 import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
 import { getMyNas, getNasOverview } from "@/features/nas/client";
@@ -110,10 +110,10 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       reads.push(prepare(["admin", "mailboxes"], loadMailboxAdmin));
       break;
     case "/admin/sync":
-      reads.push(prepare(["admin", "sync"], getSyncOverview));
-      break;
-    case "/admin/infra":
-      reads.push(prepare(["admin", "infra"], loadInfrastructure));
+      reads.push(
+        prepare(["admin", "sync"], getSyncOverview),
+        prepare(["admin", "sync", "github-people"], loadGithubPeople),
+      );
       break;
     case "/admin/status":
       reads.push(prepare(["admin", "status"], loadServiceStatus));

@@ -1724,38 +1724,6 @@
           "services"
         ]
       },
-      "Infrastructure": {
-        "type": "object",
-        "properties": {
-          "portalOrigin": {
-            "type": "string",
-            "format": "uri"
-          },
-          "websiteOrigin": {
-            "type": "string",
-            "format": "uri"
-          },
-          "tunnelName": {
-            "type": "string"
-          },
-          "ingress": {
-            "type": "string",
-            "enum": [
-              "Cloudflare Tunnel → Traefik"
-            ]
-          },
-          "proxyRestricted": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "portalOrigin",
-          "websiteOrigin",
-          "tunnelName",
-          "ingress",
-          "proxyRestricted"
-        ]
-      },
       "SyncJob": {
         "type": "object",
         "properties": {
@@ -1979,6 +1947,121 @@
         "required": [
           "members",
           "resources"
+        ]
+      },
+      "GithubPeople": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "inventory",
+              "membership"
+            ]
+          },
+          "observedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "githubId": {
+                  "type": "string"
+                },
+                "login": {
+                  "type": "string"
+                },
+                "profileUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "account": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "displayName",
+                    "email"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "review",
+                    "unfinished",
+                    "expired",
+                    "invited",
+                    "waiting",
+                    "leaving",
+                    "member",
+                    "unmanaged",
+                    "inactive",
+                    "outside",
+                    "removed"
+                  ]
+                },
+                "teams": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "since": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "githubId",
+                "login",
+                "profileUrl",
+                "account",
+                "status",
+                "teams",
+                "since",
+                "expiresAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "organization",
+          "mode",
+          "observedAt",
+          "people"
         ]
       },
       "CreateApplication": {
@@ -4884,7 +4967,6 @@
                       "/admin/nas",
                       "/admin/tokens",
                       "/admin/sync",
-                      "/admin/infra",
                       "/admin/status",
                       "/admin/audit"
                     ]
@@ -7446,32 +7528,6 @@
         }
       }
     },
-    "/api/v1/admin/infra": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Infrastructure"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/admin/sync-jobs": {
       "get": {
         "responses": {
@@ -7510,6 +7566,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SyncOverview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sync/github/people": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubPeople"
                 }
               }
             }

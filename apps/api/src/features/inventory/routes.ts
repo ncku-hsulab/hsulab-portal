@@ -3,7 +3,14 @@ import { getCookie } from "hono/cookie";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema } from "../../http/contracts.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
-import { jobSchema, overviewSchema, providerSchema, snapshotSchema } from "./contracts.ts";
+import {
+  githubPeopleSchema,
+  jobSchema,
+  overviewSchema,
+  providerSchema,
+  snapshotSchema,
+} from "./contracts.ts";
+import { loadGithubPeople } from "./github-people.ts";
 import { enqueueInventory } from "./jobs.ts";
 import { inventoryConfigured, inventoryTarget } from "./providers.ts";
 
@@ -72,6 +79,18 @@ export function registerInventoryRoutes({ app, db, config, authenticate }: Route
         },
         200,
       );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/sync/github/people",
+      responses: { 200: json(githubPeopleSchema), 403: json(errorSchema) },
+    }),
+    async (c) => {
+      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
+        return c.json({ error: "forbidden" }, 403);
+      return c.json(await loadGithubPeople(db, config), 200);
     },
   );
   app.openapi(

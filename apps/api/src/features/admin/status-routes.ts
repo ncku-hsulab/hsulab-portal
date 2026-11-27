@@ -17,15 +17,6 @@ const statusSchema = z
     ),
   })
   .openapi("ServiceStatus");
-const infraSchema = z
-  .object({
-    portalOrigin: z.url(),
-    websiteOrigin: z.url(),
-    tunnelName: z.string(),
-    ingress: z.literal("Cloudflare Tunnel → Traefik"),
-    proxyRestricted: z.boolean(),
-  })
-  .openapi("Infrastructure");
 
 export function registerAdminStatusRoutes({ app, db, config, authenticate }: RouteContext) {
   async function authorized(cookie: string | undefined) {
@@ -99,27 +90,6 @@ export function registerAdminStatusRoutes({ app, db, config, authenticate }: Rou
         },
       );
       return c.json({ checkedAt: new Date().toISOString(), services }, 200);
-    },
-  );
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/api/v1/admin/infra",
-      responses: { 200: json(infraSchema), 403: json(errorSchema) },
-    }),
-    async (c) => {
-      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
-        return c.json({ error: "forbidden" }, 403);
-      return c.json(
-        {
-          portalOrigin: config.PUBLIC_ORIGIN,
-          websiteOrigin: "https://hsulab.net",
-          tunnelName: "hsulab-nas-tunnel",
-          ingress: "Cloudflare Tunnel → Traefik" as const,
-          proxyRestricted: config.TRUST_PROXY && config.TRUSTED_PROXY_IPS.length > 0,
-        },
-        200,
-      );
     },
   );
 }

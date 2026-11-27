@@ -30,7 +30,6 @@ export type RoutePath =
   | "/admin/nas"
   | "/admin/tokens"
   | "/admin/sync"
-  | "/admin/infra"
   | "/admin/status"
   | "/admin/audit";
 
@@ -75,7 +74,6 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
   "/security/linked": "/security",
   "/security/sessions": "/security",
   "/admin/sync": "/admin/system",
-  "/admin/infra": "/admin/system",
   "/admin/status": "/admin/system",
   "/admin/audit": "/admin/system",
 };
@@ -99,7 +97,6 @@ const labels: Record<RoutePath, string> = {
   "/admin/nas": "NAS 帳號管理",
   "/admin/tokens": "存取權杖",
   "/admin/sync": "同步中心",
-  "/admin/infra": "基礎設施",
   "/admin/status": "服務狀態",
   "/admin/audit": "稽核紀錄",
 };
