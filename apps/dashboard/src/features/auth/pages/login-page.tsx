@@ -17,6 +17,7 @@ import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/app/components/brand-mark";
 import { OtpInput } from "../components/otp-input";
+import { SignInCeremony } from "../components/sign-in-ceremony";
 import { SecondStep } from "../components/second-step";
 import { conditionalPasskeyLogin, loginWithPasskey, passkeyError } from "../lib/passkeys";
 
@@ -29,37 +30,12 @@ const slide = {
   exit: (direction: number) => ({ opacity: 0, x: -16 * direction }),
 };
 
-/** The lab's identity only: mark, wordmark and affiliation; no slogans. Static by design. */
-function BrandPanel() {
-  return (
-    <aside
-      aria-hidden
-      className="relative isolate flex min-h-52 flex-col justify-between gap-8 overflow-hidden bg-primary p-6 text-primary-foreground sm:p-10 lg:min-h-0 xl:p-14"
-    >
-      {/* Quiet texture behind the approved mark and wordmark. */}
-      <span className="absolute -inset-6 -z-10 bg-[radial-gradient(circle,rgb(255_255_255/0.14)_1px,transparent_1.4px)] bg-size-[24px_24px] mask-[radial-gradient(120%_90%_at_85%_10%,#000_20%,transparent_75%)]" />
-      <BrandMark tone="dark" className="size-14" />
-
-      <div>
-        <p className="mb-4 flex items-center gap-3 font-mono text-[11px] tracking-[0.12em] text-primary-foreground/60">
-          <span className="h-[1.5px] w-7 bg-marker" />
-          國立成功大學 / 敏求智慧運算學院
-        </p>
-        <p className="font-brand text-[72px] leading-[0.8] font-extrabold tracking-[0.035em] sm:text-[96px] xl:text-[128px]">
-          HSULAB
-        </p>
-        <p className="mt-4 text-sm text-primary-foreground/70">單一入口</p>
-      </div>
-    </aside>
-  );
-}
-
 /**
  * Sign in with a Passkey, GitHub / Discord, or an 8-digit code sent by email; accounts with
  * an authenticator then enter its code (except after a Passkey).
  */
 export function LoginPage({
-  onAuthenticated,
+  onAuthenticated: complete,
   continuing,
   initialError,
   needsSecondStep = false,
@@ -82,6 +58,9 @@ export function LoginPage({
     initialError ? { text: initialError, error: true } : null,
   );
   const [providers, setProviders] = useState<ProviderKey[]>([]);
+  // Signed in: the ceremony greets the person, then the app continues.
+  const [welcome, setWelcome] = useState<Me | null>(null);
+  const onAuthenticated = (me: Me) => setWelcome(me);
   const [leaving, setLeaving] = useState<ProviderKey | null>(null);
 
   useEffect(() => {
@@ -199,11 +178,16 @@ export function LoginPage({
 
   const reduced = useReducedMotion() ?? false;
   const direction = step === "identity" ? -1 : 1;
+  const verifying = busy === "passkey" || (busy === "submit" && step === "code");
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <BrandPanel />
-
+    <div className="grid min-h-dvh">
+      <SignInCeremony
+        phase={welcome ? "welcome" : verifying ? "verifying" : null}
+        name={welcome?.displayName}
+        continuing={continuing}
+        onDone={() => welcome && complete(welcome)}
+      />
       {/* One gentle fade on arrival; after that only state changes move. */}
       <motion.main
         initial={reduced ? false : { opacity: 0, y: 8 }}
@@ -211,7 +195,7 @@ export function LoginPage({
         transition={{ duration: 0.35, ease }}
         className="flex overflow-hidden px-5 py-10 sm:px-10"
       >
-        <div className="relative m-auto w-full max-w-[360px] max-lg:mt-0">
+        <div className="relative m-auto w-full max-w-[360px]">
           <AnimatePresence mode="popLayout" initial={false} custom={direction}>
             <motion.div
               key={step}
@@ -235,29 +219,22 @@ export function LoginPage({
                 <>
                   {step === "identity" ? (
                     <>
-                      <h1 className="text-[32px] leading-tight font-bold tracking-tight">登入</h1>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        {continuing ? "登入後會返回原本的應用。" : "登入你的 HsuLab 帳號。"}
+                      <BrandMark className="size-12" />
+                      <h1 className="mt-6 text-[28px] leading-tight font-bold tracking-tight">
+                        登入 HsuLab
+                      </h1>
+                      <p className="mt-1.5 text-sm text-muted-foreground">
+                        {continuing ? "登入後會返回原本的應用。" : "實驗室的單一入口。"}
                       </p>
                       <div>
                         <Button
                           type="button"
                           onClick={() => void passkeyLogin()}
                           disabled={busy !== null}
-                          // Lime sweeps in as a background layer (no dark hairline at the rounded edge).
-                          className="group mt-8 h-12 w-full justify-between rounded-full bg-[linear-gradient(var(--marker),var(--marker))] bg-size-[0%_100%] bg-left bg-no-repeat px-5 text-[15px] transition-[background-size,color,scale] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-primary hover:bg-size-[100%_100%] hover:text-primary active:scale-[0.985]"
+                          className="mt-8 h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
                         >
-                          <span className="flex items-center gap-2.5">
-                            {busy === "passkey" ? (
-                              <Loader2 className="size-[18px] animate-spin" />
-                            ) : (
-                              <Fingerprint className="size-[18px]" />
-                            )}
-                            使用 Passkey
-                          </span>
-                          <span className="-mr-2.5 grid size-8 place-items-center rounded-full bg-primary-foreground/12 transition-[background-color,color,rotate] duration-300 group-hover:-rotate-45 group-hover:bg-primary group-hover:text-marker">
-                            <ArrowRight className="size-4" />
-                          </span>
+                          <Fingerprint className="size-[18px]" />
+                          使用 Passkey 登入
                         </Button>
                       </div>
                       {providers.length > 0 && (
@@ -269,7 +246,7 @@ export function LoginPage({
                               variant="outline"
                               disabled={busy !== null || leaving !== null}
                               onClick={() => void providerLogin(provider)}
-                              className="h-11 rounded-full bg-card transition-[background-color,border-color,scale] active:scale-[0.985]"
+                              className="h-11 rounded-2xl transition-[background-color,border-color,scale] active:scale-[0.985]"
                             >
                               {leaving === provider ? (
                                 <Loader2 className="animate-spin" />
@@ -281,10 +258,9 @@ export function LoginPage({
                           ))}
                         </div>
                       )}
-                      <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-                        <span className="h-px flex-1 bg-border" />或
-                        <span className="h-px flex-1 bg-border" />
-                      </div>
+                      <p className="mt-8 mb-3 text-xs text-muted-foreground">
+                        或用電子郵件收驗證碼
+                      </p>
                     </>
                   ) : (
                     <>
@@ -316,13 +292,16 @@ export function LoginPage({
                   <form onSubmit={submit} className={cn("grid gap-4", step === "code" && "mt-7")}>
                     {step === "identity" ? (
                       <div className="grid gap-2">
-                        <Label htmlFor="login-identity">帳號或電子郵件</Label>
+                        <Label htmlFor="login-identity" className="sr-only">
+                          帳號或電子郵件
+                        </Label>
                         <div className="relative">
                           <Mail
                             aria-hidden
                             className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
                           />
                           <Input
+                            placeholder="帳號或電子郵件"
                             id="login-identity"
                             required
                             minLength={2}
@@ -330,7 +309,7 @@ export function LoginPage({
                             value={identity}
                             onChange={(event) => setIdentity(event.target.value)}
                             autoComplete="username webauthn"
-                            className="h-12 rounded-full bg-card pl-11 transition-[border-color,box-shadow]"
+                            className="h-12 rounded-2xl bg-card pl-11 transition-[border-color,box-shadow]"
                           />
                         </div>
                       </div>
@@ -372,7 +351,7 @@ export function LoginPage({
                       type="submit"
                       variant={step === "identity" ? "outline" : "default"}
                       disabled={busy !== null || (step === "code" && code.length < 8)}
-                      className="group h-12 w-full rounded-full text-[15px] transition-[background-color,border-color,scale] active:scale-[0.985]"
+                      className="group h-12 w-full rounded-2xl text-[15px] transition-[background-color,border-color,scale] active:scale-[0.985]"
                     >
                       {busy === "submit" && <Loader2 className="animate-spin" />}
                       {step === "identity" ? "寄送驗證碼" : "登入"}
