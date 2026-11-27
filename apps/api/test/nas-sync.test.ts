@@ -355,7 +355,8 @@ test("NAS create, promote, demote, revoke and reactivate retain UID and unrelate
     assert.equal(f.state.account!.nasUid, uid);
     assert.equal(f.users.get(name)!.uid, uid);
     assert.equal(f.users.get(name)!.expired, step.enabled ? "normal" : "now");
-    assert.equal(f.groups.get("hsulab_members")!.has(name), step.enabled && step.tier === "MEMBER");
+    // Admins are lab members too: in both managed groups.
+    assert.equal(f.groups.get("hsulab_members")!.has(name), step.enabled);
     assert.equal(f.groups.get("administrators")!.has(name), step.enabled && step.tier === "ADMIN");
     assert.equal(f.groups.get("unrelated")!.has(name), true);
   }

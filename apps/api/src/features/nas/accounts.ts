@@ -12,8 +12,13 @@ import {
 } from "./dsm.ts";
 import { nasPasswordValue } from "./contracts.ts";
 
-/** The only DSM groups Portal changes; each NAS tier is exactly one of them. */
+/** The only DSM groups Portal changes. */
 export const nasGroups = { MEMBER: "hsulab_members", ADMIN: "administrators" } as const;
+/** Every NAS user is a lab member; admins are also DSM administrators. */
+const tierGroups: Record<keyof typeof nasGroups, readonly string[]> = {
+  MEMBER: [nasGroups.MEMBER],
+  ADMIN: [nasGroups.MEMBER, nasGroups.ADMIN],
+};
 
 export const nasMarker = (config: Config, userId: string) =>
   `HsuLab Portal ${new URL(config.PUBLIC_ORIGIN).host}:${userId}`;
@@ -224,7 +229,7 @@ export async function applyNasAccount(
     sid,
   );
   for (const group of Object.values(nasGroups)) {
-    const desired = enabled && group === nasGroups[account.tier];
+    const desired = enabled && tierGroups[account.tier].includes(group);
     const membership = () =>
       dsmRequest(
         config,
