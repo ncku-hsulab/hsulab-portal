@@ -46,6 +46,9 @@ const limits = (memory, cpu = "1000m", request = "64Mi") => ({
   limits: { cpu, memory },
 });
 const security = { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } };
+// A stopping pod keeps serving until the Service and the tunnel stop sending it requests;
+// without the pause, a rolling update returns 502 for a few seconds.
+const drain = { preStop: { sleep: { seconds: 10 } } };
 const pod = (app, containers, volumes = []) => ({
   metadata: { labels: { app } },
   spec: {
@@ -255,6 +258,7 @@ const proxy = () => ({
   resources: limits("128Mi"),
   securityContext: { ...security, readOnlyRootFilesystem: true },
   volumeMounts: [{ name: "proxy-routes", mountPath: "/etc/traefik", readOnly: true }],
+  lifecycle: drain,
 });
 function routes(project) {
   const middlewares = {
@@ -337,6 +341,7 @@ const web = {
   ports: [{ containerPort: 3000 }],
   securityContext: security,
   readinessProbe: { httpGet: { path: "/healthz", port: 3000 }, periodSeconds: 10 },
+  lifecycle: drain,
   startupProbe: {
     httpGet: { path: "/zh", port: 3000, httpHeaders: [{ name: "Host", value: "hsulab.net" }] },
     timeoutSeconds: 10,
@@ -389,6 +394,7 @@ const api = {
   ports: [{ containerPort: 3001 }],
   securityContext: security,
   readinessProbe: { httpGet: { path: "/health", port: 3001 }, periodSeconds: 10 },
+  lifecycle: drain,
   livenessProbe: {
     httpGet: { path: "/health", port: 3001 },
     periodSeconds: 20,
@@ -403,6 +409,7 @@ const dash = {
   ports: [{ containerPort: 80 }],
   securityContext: { allowPrivilegeEscalation: false },
   readinessProbe: { httpGet: { path: "/healthz", port: 80 }, periodSeconds: 10 },
+  lifecycle: drain,
 };
 const inventory = {
   name: "inventory",
