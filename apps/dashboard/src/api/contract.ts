@@ -235,6 +235,26 @@ function iconId(value: unknown): string | null {
   return id;
 }
 
+/** Extra addresses of an app; an older API without them means none. */
+function parseLinks(value: unknown): DirectoryApp["links"] {
+  if (value === undefined) return [];
+  return items(value, (item) => {
+    const data = record(item);
+    const label = text(data.label);
+    if (!label.trim() || label.length > 40) throw bad();
+    return { id: text(data.id), label, url: appUrl(data.url) };
+  });
+}
+
+function parseAdminLinks(value: unknown): AdminApp["links"] {
+  if (value === undefined) return [];
+  const links = parseLinks(value);
+  return links.map((link, index) => ({
+    ...link,
+    roles: strings(record((value as unknown[])[index]).roles),
+  }));
+}
+
 export function parseApps(value: unknown): Application[] {
   return items(value, (item) => {
     const data = record(item);
@@ -261,6 +281,7 @@ export function parseDirectoryApps(value: unknown): DirectoryApp[] {
       lastOpenedAt,
       maintenance: parseMaintenance(data.maintenance),
       iconId: iconId(data.iconId),
+      links: parseLinks(data.links),
     };
   });
 }
@@ -293,6 +314,7 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       iconId: iconId(data.iconId),
       owner: data.owner === null ? null : parseOwner(data.owner),
       maintenance: parseMaintenance(data.maintenance),
+      links: parseAdminLinks(data.links),
       updatedAt: text(data.updatedAt),
     };
   });

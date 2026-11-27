@@ -10,6 +10,8 @@ import { sessionCookieName } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { directoryWhere } from "./access.ts";
+import { linkVisible } from "../application-links/links.ts";
+import { linkInclude, linkView } from "../application-links/routes.ts";
 
 const directorySettingsSchema = z
   .object({ showRecent: z.boolean() })
@@ -61,7 +63,10 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       const apps = await db.application.findMany({
         where: await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles),
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
-        include: { preferences: { where: { userId: auth.user.id } } },
+        include: {
+          preferences: { where: { userId: auth.user.id } },
+          links: linkInclude,
+        },
       });
       return c.json(
         apps.map(
@@ -77,6 +82,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
             maintenanceReason,
             maintenanceAlternativeUrl,
             iconId,
+            links,
           }) => ({
             id,
             slug,
@@ -88,6 +94,10 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
             favorite: preferences[0]?.favorite ?? false,
             lastOpenedAt: preferences[0]?.lastOpenedAt?.toISOString() ?? null,
             iconId,
+            links: links
+              .map(linkView)
+              .filter((link) => linkVisible(link.roles, auth.roles))
+              .map((link) => ({ id: link.id, label: link.label, url: link.url })),
             maintenance:
               maintenanceReason === null
                 ? null

@@ -1,5 +1,9 @@
 import { z } from "@hono/zod-openapi";
 import { ssoSettingsSchema } from "../features/application-sso/contracts.ts";
+import {
+  applicationLinkSchema,
+  directoryLinkSchema,
+} from "../features/application-links/contracts.ts";
 
 const roleKeys = ["member", "admin", "website:member", "website:editor", "website:admin"] as const;
 const assignedRolesSchema = z
@@ -158,6 +162,8 @@ export const directoryAppSchema = appSchema
     lastOpenedAt: z.iso.datetime().nullable(),
     maintenance: maintenanceSchema.nullable(),
     iconId: z.uuid().nullable(),
+    /** Extra addresses this person may see, in order; the main URL stays `url`. */
+    links: z.array(directoryLinkSchema),
   })
   .openapi("DirectoryApplication");
 export const favoriteAppSchema = z
@@ -240,6 +246,7 @@ export const adminAppSchema = appSchema
       .nullable()
       .describe("Who manages the app besides administrators; null means administrators only."),
     maintenance: maintenanceSchema.nullable(),
+    links: z.array(applicationLinkSchema),
     updatedAt: z.iso.datetime(),
   })
   .openapi("AdminApplication");

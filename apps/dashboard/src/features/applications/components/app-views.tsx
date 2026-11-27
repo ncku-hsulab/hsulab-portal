@@ -22,6 +22,7 @@ import { Group, SubHeader, SwitchRow } from "@/components/settings-page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { viewPath, type AppSection, type View } from "../lib/views";
+import { AppLinks } from "./app-links";
 import { CopyRow, isSso, listClass, roleText, typeMeta, typeNote } from "./app-shared";
 
 type Filter = "all" | "enabled" | "disabled" | "mine";
@@ -182,6 +183,7 @@ export function AppView({
   go,
   onEnable,
   onDisable,
+  run,
 }: {
   app: AdminApp;
   /** Admins see who besides them manages the app. */
@@ -190,6 +192,7 @@ export function AppView({
   go: (view: View) => void;
   onEnable: () => Promise<boolean>;
   onDisable: () => Promise<boolean>;
+  run: (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
 }) {
   const [confirm, setConfirm] = useState<"enable" | "disable" | null>(null);
   const section = (name: AppSection) => viewPath({ name: "section", id: app.id, section: name });
@@ -307,6 +310,8 @@ export function AppView({
           ]}
         />
       </Group>
+
+      <AppLinks app={app} busy={busy} run={run} />
 
       <Group title="識別資訊" info="建立後不能更改；需要時請建立新的應用。">
         <ul className={listClass}>

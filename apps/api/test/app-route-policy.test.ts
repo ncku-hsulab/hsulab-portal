@@ -38,6 +38,7 @@ const input: RouteInput = {
   accessRoles: [],
   directoryRoles: [],
   listed: false,
+  category: "實驗室服務",
   sourceAllowlist: [],
 };
 const options = {
@@ -146,6 +147,16 @@ test("restricted-mode route validation permits only explicitly registered public
 test("overview exposes the deployment policy and policy-only pending change without claiming activation", async () => {
   const overviewDb = {
     ...db,
+    application: {
+      async findMany() {
+        return [];
+      },
+    },
+    nasAccount: {
+      async count() {
+        return 0;
+      },
+    },
     role: {
       async findMany() {
         return [];

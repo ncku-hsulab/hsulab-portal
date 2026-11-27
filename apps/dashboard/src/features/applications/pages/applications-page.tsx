@@ -122,6 +122,7 @@ export function ApplicationsPage({
         showOwner={viewer.isAdmin}
         busy={pending}
         go={go}
+        run={run}
         onEnable={() =>
           run(
             () => enableApplication(app.id),

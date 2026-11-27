@@ -123,6 +123,9 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
   const tx = {
     appRoute,
     application: {
+      async findMany() {
+        return [];
+      },
       async create({ data }: { data: { ownerId?: string } }) {
         ownerId = data.ownerId ?? null;
         return { id: randomUUID() };
@@ -130,6 +133,11 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
       async update({ data }: { data: { name: string } }) {
         assert.ok(record);
         record.application.name = data.name;
+      },
+    },
+    nasAccount: {
+      async count() {
+        return 0;
       },
     },
     upstreamNetwork: {

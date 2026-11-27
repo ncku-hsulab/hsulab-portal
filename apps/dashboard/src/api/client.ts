@@ -157,6 +157,10 @@ export async function request(
       secret_unavailable: "此應用目前沒有可查看的 OIDC secret。",
       protocol_type_mismatch: "SSO 設定與應用的接入類型不符。",
       invalid_application_url: "網址需使用 HTTPS（本機可用 HTTP），且不可含帳密、查詢參數或片段。",
+      invalid_link_url: "請填 http(s) 網址或 IP:連接埠；HTTP 只限區網位址，不可含帳密。",
+      too_many_links: "每個應用最多 10 個連結。",
+      link_order_mismatch: "連結已被其他人更新，請重新載入後再排序。",
+      unknown_role: "有角色不存在，請重新載入後再選。",
       oidc_client_required_or_unexpected: "OIDC 應用必須填寫 client ID；其他類型不可使用。",
       oidc_client_not_configured: "伺服器尚未配置對應的 OIDC client，無法啟用。",
       saml_sp_not_configured: "伺服器尚未配置對應的 SAML SP 與 issuer，無法啟用。",
@@ -526,6 +530,32 @@ export async function removeApplicationIcon(
       headers: { "If-Match": iconId },
     }),
   );
+}
+
+export type ApplicationLinkInput = components["schemas"]["ApplicationLinkInput"];
+const linksPath = (id: EnableApplicationId) => `/admin/apps/${encodeURIComponent(id)}/links`;
+
+export async function createApplicationLink(
+  id: EnableApplicationId,
+  input: ApplicationLinkInput,
+): Promise<void> {
+  await post(linksPath(id), input);
+}
+
+export async function updateApplicationLink(
+  id: EnableApplicationId,
+  linkId: string,
+  input: Partial<ApplicationLinkInput>,
+): Promise<void> {
+  await request(`${linksPath(id)}/${encodeURIComponent(linkId)}`, jsonBody("PATCH", input));
+}
+
+export async function deleteApplicationLink(id: EnableApplicationId, linkId: string) {
+  parseOk(await post(`${linksPath(id)}/${encodeURIComponent(linkId)}/delete`));
+}
+
+export async function reorderApplicationLinks(id: EnableApplicationId, ids: string[]) {
+  await request(`${linksPath(id)}/order`, jsonBody("PUT", { ids }));
 }
 
 export async function updateApplication(

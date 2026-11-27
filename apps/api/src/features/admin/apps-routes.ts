@@ -16,6 +16,7 @@ import {
   manageableAppsWhere,
   requireAppAccess,
 } from "./app-access.ts";
+import { linkInclude, linkView } from "../application-links/routes.ts";
 import { prepareSettings, SsoError } from "../application-sso/settings.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -40,6 +41,7 @@ type AppRecord = Prisma.ApplicationGetPayload<{
     directoryRoles: { include: { role: true } };
     appRoute: { select: { id: true } };
     owner: { select: { id: true; displayName: true } };
+    links: typeof linkInclude;
   };
 }>;
 const appRelations = {
@@ -47,6 +49,7 @@ const appRelations = {
   directoryRoles: { include: { role: true } },
   appRoute: { select: { id: true } },
   owner: { select: { id: true, displayName: true } },
+  links: linkInclude,
 } as const;
 /** Apps owned elsewhere: the NAS settings (by its OIDC client) or an app route. */
 const managedBy = (record: Pick<AppRecord, "oidcClientId" | "appRoute">, nasClientId: string) =>
@@ -79,6 +82,7 @@ const adminView = (record: AppRecord, nasClientId: string) => ({
           reason: record.maintenanceReason,
           alternativeUrl: record.maintenanceAlternativeUrl,
         },
+  links: record.links.map(linkView),
   updatedAt: record.updatedAt.toISOString(),
 });
 

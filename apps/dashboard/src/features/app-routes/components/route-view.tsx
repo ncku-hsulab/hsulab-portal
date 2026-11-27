@@ -242,7 +242,7 @@ export function RouteView({
               icon: Eye,
               title: "顯示在入口",
               summary: route.listed
-                ? `給 ${roleNames(route.directoryRoles, data.roles)}`
+                ? `${route.category} · 給 ${roleNames(route.directoryRoles, data.roles)}`
                 : "不顯示",
             },
           ]}

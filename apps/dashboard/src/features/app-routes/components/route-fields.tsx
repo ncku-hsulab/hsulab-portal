@@ -22,6 +22,9 @@ export const toInput = (draft: Draft): AppRouteInput => {
   };
 };
 
+/** Where new routes are listed in 我的應用, with the lab's other services. */
+export const DEFAULT_CATEGORY = "實驗室服務";
+
 type Props = {
   draft: Draft;
   set: (patch: Partial<Draft>) => void;
@@ -31,6 +34,8 @@ type Props = {
   allowAnyUpstream: boolean;
   wanConfigured?: boolean;
   wanAddress?: string | null;
+  /** Categories already used in 我的應用, offered while typing. */
+  categories?: string[];
 };
 
 const inputClass = settingsInput;
@@ -276,7 +281,8 @@ export function AllowlistFields({ draft, set }: Props) {
   );
 }
 
-export function ListingFields({ draft, set, roles }: Props) {
+export function ListingFields({ draft, set, roles, categories = [] }: Props) {
+  const choices = [...new Set([DEFAULT_CATEGORY, ...categories])];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <label
@@ -298,6 +304,27 @@ export function ListingFields({ draft, set, roles }: Props) {
             value={draft.directoryRoles}
             onChange={(directoryRoles) => set({ directoryRoles })}
           />
+        </Field>
+      )}
+      {draft.listed && (
+        <Field id="route-category" label="類別" info="在我的應用裡和同類別的應用排在一起。">
+          <Input
+            id="route-category"
+            value={draft.category ?? ""}
+            onChange={(event) => set({ category: event.target.value })}
+            onBlur={(event) => set({ category: event.target.value.trim() })}
+            required
+            maxLength={80}
+            list="route-categories"
+            className={inputClass}
+          />
+          <datalist id="route-categories">
+            {choices.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </datalist>
         </Field>
       )}
     </div>
@@ -345,8 +372,8 @@ export const sectionMeta: Record<
   },
   listing: {
     title: "顯示在入口",
-    info: "決定是否出現在 Portal 應用列表、給誰看見；立即生效。",
+    info: "決定是否出現在 Portal 應用列表、給誰看見、放在哪個類別；立即生效。",
     Fields: ListingFields,
-    keys: ["listed", "directoryRoles"],
+    keys: ["listed", "directoryRoles", "category"],
   },
 };

@@ -14,7 +14,13 @@ import { EditSheet } from "@/components/edit-sheet";
 import { routeErrorMessage } from "./shared";
 
 /** Changes Portal applies at once; everything else waits for the next publish. */
-const immediate = new Set<keyof AppRouteInput>(["name", "accessRoles", "listed", "directoryRoles"]);
+const immediate = new Set<keyof AppRouteInput>([
+  "name",
+  "accessRoles",
+  "listed",
+  "directoryRoles",
+  "category",
+]);
 
 export const draftOf = (route: AppRoute): Draft => ({
   name: route.name,
@@ -27,6 +33,7 @@ export const draftOf = (route: AppRoute): Draft => ({
   allowlistText: route.sourceAllowlist.join("\n"),
   listed: route.listed,
   directoryRoles: route.directoryRoles,
+  category: route.category,
 });
 
 /** One setting of one route, edited in a sheet over the route page. */
@@ -110,6 +117,7 @@ export function SectionSheet({
           allowAnyUpstream={data.allowAnyUpstream}
           wanConfigured={data.wanConfigured}
           wanAddress={data.wanAddress}
+          categories={data.categories}
         />
       </EditSheet>
       <ConfirmDialog

@@ -15,6 +15,7 @@ import {
   IngressFields,
   ListingFields,
   TargetFields,
+  DEFAULT_CATEGORY,
   toInput,
   type Draft,
 } from "./route-fields";
@@ -54,6 +55,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
     ["入口方式", ingressLabel[input.ingress ?? "INTERNAL"]],
     ["目的服務", upstreamText(input)],
     ["誰可以開啟", accessText(input, data.roles)],
+    ...(input.listed ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]] : []),
   ];
   return (
     <dl className="mb-6 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
@@ -92,6 +94,7 @@ export function NewRouteView({
     allowlistText: "",
     listed: true,
     directoryRoles: member,
+    category: DEFAULT_CATEGORY,
   });
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -145,6 +148,7 @@ export function NewRouteView({
     allowAnyUpstream: data.allowAnyUpstream,
     wanConfigured: data.wanConfigured,
     wanAddress: data.wanAddress,
+    categories: data.categories,
   };
   return (
     <form onSubmit={submit}>

@@ -188,6 +188,41 @@ try {
   );
   assert.equal((await call("/admin/app-routes", base)).status, 409, "hostname is unique");
 
+  // New routes are listed under 實驗室服務 unless another category is chosen; editing follows.
+  assert.equal(application.category, "實驗室服務");
+  const recategorized = await call(
+    `/admin/app-routes/${route.id}`,
+    { expectedRevision: route.revision, category: "研究工具" },
+    adminCookie,
+    "PATCH",
+  );
+  assert.equal(recategorized.status, 200);
+  const recategorizedRoute = (await recategorized.json()) as { revision: number; category: string };
+  assert.equal(recategorizedRoute.category, "研究工具");
+  route.revision = recategorizedRoute.revision;
+  assert.equal(
+    (await db.application.findUniqueOrThrow({ where: { id: route.applicationId } })).category,
+    "研究工具",
+  );
+  assert.equal(
+    (
+      await call(
+        `/admin/app-routes/${route.id}`,
+        { expectedRevision: route.revision, category: " " },
+        adminCookie,
+        "PATCH",
+      )
+    ).status,
+    400,
+  );
+  const overviewCategories = (
+    (await (await call("/admin/app-routes")).json()) as { categories: string[] }
+  ).categories;
+  assert.ok(
+    overviewCategories.includes("實驗室服務") && overviewCategories.includes("研究工具"),
+    JSON.stringify(overviewCategories),
+  );
+
   // The generic app editor cannot take over a route's address, access or switch.
   assert.equal(
     await error(

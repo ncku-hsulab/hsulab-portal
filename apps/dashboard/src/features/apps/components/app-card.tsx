@@ -1,8 +1,15 @@
-import { ArrowUpRight, Star } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Star } from "lucide-react";
 import { useId } from "react";
 import type { DirectoryApp } from "@/api/contract";
 import { StatusBadge } from "@/components/status-badge";
 import { ApplicationIcon } from "@/components/application-icon";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export const kindNames: Record<DirectoryApp["type"], string> = {
   OIDC: "OIDC",
@@ -11,7 +18,19 @@ export const kindNames: Record<DirectoryApp["type"], string> = {
   BOOKMARK: "外部連結",
 };
 
-/** A normal new-tab link, with a separate keyboard-accessible favorite button. */
+const hostOf = (url: string) => {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
+  } catch {
+    return url;
+  }
+};
+
+/**
+ * A normal new-tab link, with a separate keyboard-accessible favorite button. Apps with more
+ * addresses (區網, 外部網址, …) get a small menu next to the star.
+ */
 export function AppCard({
   app,
   saving,
@@ -24,6 +43,7 @@ export function AppCard({
   onOpen: () => void;
 }) {
   const noteId = useId();
+  const hasLinks = app.links.length > 0;
   return (
     <div className="flex flex-col">
       <div className="relative flex-1">
@@ -37,7 +57,7 @@ export function AppCard({
           onAuxClick={(event) => {
             if (event.button === 1) onOpen();
           }}
-          className={`group flex h-full min-h-20 items-center gap-3.5 rounded-xl border border-border bg-card p-4 pr-14 transition-colors hover:border-foreground/20 ${app.maintenance ? "rounded-b-none" : ""}`}
+          className={`group flex h-full min-h-20 items-center gap-3.5 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 ${hasLinks ? "pr-24" : "pr-14"} ${app.maintenance ? "rounded-b-none" : ""}`}
         >
           <ApplicationIcon app={app} />
           <span className="min-w-0 flex-1">
@@ -51,6 +71,46 @@ export function AppCard({
             aria-hidden
           />
         </a>
+        {hasLinks && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`${app.name}的其他連結`}
+              className="absolute top-1/2 right-11 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-foreground"
+            >
+              <ChevronDown className="size-4" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="w-64 max-w-[calc(100vw-2rem)] rounded-xl p-1.5"
+            >
+              <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
+                {app.name}
+              </DropdownMenuLabel>
+              {app.links.map((link) => (
+                <DropdownMenuItem key={link.id} asChild className="min-h-11 rounded-lg px-2.5">
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={onOpen}
+                    onAuxClick={(event) => {
+                      if (event.button === 1) onOpen();
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{link.label}</span>
+                      <span className="block truncate font-mono text-xs text-muted-foreground">
+                        {hostOf(link.url)}
+                      </span>
+                    </span>
+                    <ArrowUpRight className="size-3.5" aria-hidden />
+                    <span className="sr-only">（新分頁）</span>
+                  </a>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <button
           type="button"
           data-tour="app-favorite"

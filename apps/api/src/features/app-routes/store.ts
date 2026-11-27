@@ -54,6 +54,7 @@ export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
     sourceAllowlist: record.sourceAllowlist,
     listed: record.application.listed,
     directoryRoles: record.application.directoryRoles.map((row) => row.role.key),
+    category: record.application.category,
     rules: record.rules.map((rule) => ({
       id: rule.id,
       prefix: rule.prefix,
@@ -146,6 +147,7 @@ export async function checkRouteInput(
 export function applicationData(input: RouteInput, suffixes: RouteSuffixes) {
   return {
     name: input.name,
+    category: input.category,
     url: `https://${routeHost(suffixes, input.hostnameLabel, input.ingress)}/`,
     type: input.access === "PUBLIC" ? ("BOOKMARK" as const) : ("FORWARD_AUTH" as const),
     enabled: input.enabled,

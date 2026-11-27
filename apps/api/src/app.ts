@@ -9,6 +9,7 @@ import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.
 import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerUsernameRoutes } from "./features/account/username-routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
+import { registerApplicationLinkRoutes } from "./features/application-links/routes.ts";
 import { registerSsoRoutes } from "./features/application-sso/routes.ts";
 import { registerNasRoutes } from "./features/nas/routes.ts";
 import { registerNasVaultRoutes } from "./features/nas/vault.ts";
@@ -137,6 +138,7 @@ export function createApp({
   registerAdminStatusRoutes(context);
   registerInventoryRoutes(context);
   registerAdminAppRoutes(context);
+  registerApplicationLinkRoutes(context);
   registerSsoRoutes(context);
   registerNasRoutes(context);
   registerNasVaultRoutes(context);

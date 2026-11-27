@@ -211,6 +211,7 @@ model Role {
   appRules       ApplicationRole[]
   directoryRules ApplicationDirectoryRole[]
   mailboxRules   MailboxRoleAccess[]
+  linkRules      ApplicationLinkRole[]
 }
 
 model UserRole {
@@ -384,6 +385,8 @@ model Application {
   directoryRoles            ApplicationDirectoryRole[]
   gatewayCodes              GatewayCode[]
   preferences               ApplicationPreference[]
+  /// Extra addresses shown beside the main URL (LAN address, external mirror, …).
+  links                     ApplicationLink[]
   /// Forward-auth only: any active, signed-in account may pass (no role rule needed).
   anyAccount                Boolean                    @default(false)
   /// Set when an app route owns this entry (its URL, access and listing follow the route).
@@ -442,6 +445,32 @@ model ApplicationDirectoryRole {
 }
 
 /// Personal directory choices, retaining only the latest open time rather than a click history.
+/// One more address of an app in 我的應用. Visibility only: it never grants access to the target.
+model ApplicationLink {
+  id            String                @id @default(uuid()) @db.Uuid
+  applicationId String                @db.Uuid
+  application   Application           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  label         String                @db.VarChar(40)
+  /// Normalized http(s) URL; plain HTTP only for LAN addresses.
+  url           String                @db.VarChar(2048)
+  /// Who sees the link; none means the same people who see the app.
+  roles         ApplicationLinkRole[]
+  position      Int
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([applicationId, position])
+}
+
+model ApplicationLinkRole {
+  linkId String          @db.Uuid
+  roleId String          @db.Uuid
+  link   ApplicationLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  role   Role            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, roleId])
+}
+
 model ApplicationPreference {
   userId        String      @db.Uuid
   applicationId String      @db.Uuid

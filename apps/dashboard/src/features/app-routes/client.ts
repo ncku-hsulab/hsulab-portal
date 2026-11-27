@@ -38,6 +38,8 @@ function parseRoute(value: unknown): AppRoute {
     sourceAllowlist: strings(data.sourceAllowlist),
     listed: flag(data.listed),
     directoryRoles: strings(data.directoryRoles),
+    // Older API responses predate route categories; those routes are listed as 應用路由.
+    category: data.category === undefined ? "應用路由" : text(data.category),
     rules: items(data.rules, (value) => {
       const rule = record(value);
       return {
@@ -78,6 +80,7 @@ export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverv
       return { key: text(role.key), label: text(role.label) };
     }),
     networks: items(data.networks, parseNetwork),
+    categories: data.categories === undefined ? [] : strings(data.categories),
     routes: items(data.routes, parseRoute),
     published: published && {
       version: integer(published.version),
