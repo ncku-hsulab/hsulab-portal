@@ -88,13 +88,13 @@ for (const [mode, schedule] of [
       suspend: true,
       concurrencyPolicy: "Forbid",
       startingDeadlineSeconds: 600,
-      successfulJobsHistoryLimit: 3,
-      failedJobsHistoryLimit: 3,
+      successfulJobsHistoryLimit: 1,
+      failedJobsHistoryLimit: 1,
       jobTemplate: {
         spec: {
           backoffLimit: 0,
           activeDeadlineSeconds: 3600,
-          ttlSecondsAfterFinished: 604800,
+          ttlSecondsAfterFinished: 3600,
           template: {
             metadata: { labels: { app: "backup-export", "hsulab.net/task": "backup" } },
             spec: {
