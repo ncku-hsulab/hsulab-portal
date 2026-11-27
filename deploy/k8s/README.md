@@ -60,6 +60,12 @@ kubectl apply --dry-run=server -f deploy/k8s/generated/workloads.json
 
 The generated initial manifest deliberately starts connectors at zero replicas until restoration and ingress verification complete. **Do not apply the complete initial manifest to an existing production deployment:** it can stop ingress and overwrite newer release images. Use the [release procedure](../../docs/CI-CD.md).
 
+### Two replicas and online releases
+
+`web` and `portal` run two replicas with `RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`), a `PodDisruptionBudget` of one, and `ClientIP` session affinity on their Services so per-process caches and in-flight refresh-token rotations stay on one pod. Everything still runs on the single control-plane node (the second worker stays off by decision), so this covers releases and pod failures, not a node failure.
+
+Before any change the receiver runs `migration-plan.mjs` (installed next to it in `/opt/hsulab/bin`) inside the new image. If every pending migration only adds (new tables, nullable or defaulted columns, indexes), the release is online: backup while the old release serves, migrate, then roll pods one at a time. Anything that drops, renames, tightens or deletes uses the stopped-writer flow (maintenance route, replicas 0, backup, migrate, start). Write schema changes expand-then-contract across two releases to stay online; a reviewed migration can carry `-- hsulab:online-safe` or `-- hsulab:requires-downtime` to override the heuristics.
+
 `prepare-disk.sh` accepts only the specified blank disk serial and rejects existing signatures. `restore-migration.sh` accepts only empty target schemas, validates checksums, restores both databases and compares public-table counts. Do not rerun restoration against active production data.
 
 Traefik reads stored `.yaml` configuration at startup with file watching disabled; restart the affected deployment after a reviewed ConfigMap change. Website's startup probe warms `/zh` before readiness.

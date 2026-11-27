@@ -34,6 +34,30 @@ jq -n --arg warm "$warm" --arg project "$project" --arg image "$image" --arg das
 "${k[@]}" delete job "$warm" --ignore-not-found --wait=true
 "${k[@]}" create -f "$root/state/$warm.json"
 "${k[@]}" wait --for=condition=complete "job/$warm" --timeout=1830s || { echo 'Image preparation failed; the running release was not changed.' >&2; exit 1; }
+# Two replicas serve each application; releases roll them one at a time.
+replicas=2
+# Read-only: are the new image's pending migrations expand-only? Then the previous
+# release keeps serving through backup, migration and a rolling update.
+plan_job="plan-$project-${image##*:}"
+plan_job=${plan_job:0:50}
+jq -n --rawfile script "$root/bin/migration-plan.mjs" --arg job "$plan_job" --arg project "$project" --arg image "$image" --arg secret "$secret" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$job,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:120,ttlSecondsAfterFinished:21600,template:{metadata:{labels:{app:($project+"-migration")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:[{name:"plan",image:$image,imagePullPolicy:"IfNotPresent",command:["bun","-e",$script],env:[{name:"HSULAB_PLAN",value:"run"},{name:"DATABASE_URL",valueFrom:{secretKeyRef:{name:$secret,key:"DATABASE_URL"}}}],resources:{requests:{cpu:"50m",memory:"64Mi"},limits:{cpu:"500m",memory:"256Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}]}}}}' > "$root/state/$plan_job.json"
+"${k[@]}" delete job "$plan_job" --ignore-not-found --wait=true
+"${k[@]}" create -f "$root/state/$plan_job.json"
+plan="PLAN downtime plan unavailable"
+if "${k[@]}" wait --for=condition=complete "job/$plan_job" --timeout=150s; then
+ plan=$("${k[@]}" logs "job/$plan_job" | grep -m1 '^PLAN ' || echo "PLAN downtime plan unreadable")
+fi
+echo "$plan" > "$root/state/$plan_job.log"
+echo "Migration plan: $plan"
+online=false
+[[ $plan == "PLAN online" ]] && online=true
+if $online; then
+ # Writers keep running: the database dump is still a consistent snapshot.
+ if ! "$root/bin/run-backup-job.sh" daily; then
+  echo 'Backup was not acknowledged; the running release was not changed.' >&2
+  exit 1
+ fi
+else
 "$root/bin/tunnel-route.sh" "$project" maintenance
 "${k[@]}" scale deployment "$project" --replicas=0
 if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=0; fi
@@ -43,15 +67,16 @@ fi
 if [[ $project == web && -n $("${k[@]}" get pods -l app=booking-expiry -o name) ]]; then
  "${k[@]}" wait --for=delete pod -l app=booking-expiry --timeout=90s
 fi
-# Freeze this project's writers before its recovery point and schema migration.
+# Not expand-only: freeze this project's writers before its recovery point and migration.
 if ! "$root/bin/run-backup-job.sh" daily; then
  # No migration or image change has begun: safely resume the unchanged release.
- "${k[@]}" scale deployment "$project" --replicas=1
+ "${k[@]}" scale deployment "$project" --replicas="$replicas"
  if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=1; fi
  "${k[@]}" rollout status "deployment/$project" --timeout=180s
  "$root/bin/tunnel-route.sh" "$project" k8s
  echo 'Backup was not acknowledged; previous release resumed without migration.' >&2
  exit 1
+fi
 fi
 job="migrate-$project-${image##*:}"
 job=${job:0:50}
@@ -64,12 +89,17 @@ if "${k[@]}" get job "$job" >/dev/null 2>&1; then
 else
  "${k[@]}" create -f "$root/state/$job.json"
 fi
-"${k[@]}" wait --for=condition=complete "job/$job" --timeout=330s || { echo "Migration failed; maintenance stays enabled. Backups are on NAS." >&2; exit 1; }
+if ! "${k[@]}" wait --for=condition=complete "job/$job" --timeout=330s; then
+ if $online; then echo "Migration failed; the previous release is still serving. Backups are on NAS." >&2
+ else echo "Migration failed; maintenance stays enabled. Backups are on NAS." >&2; fi
+ exit 1
+fi
 "${k[@]}" logs "job/$job" > "$root/state/$job.log"
 if [[ $project == web ]]; then
  "${k[@]}" set image deployment/web app="$image"
  "${k[@]}" set image deployment/booking-expiry worker="$image"
- "${k[@]}" scale deployment web booking-expiry --replicas=1
+ "${k[@]}" scale deployment web --replicas="$replicas"
+ "${k[@]}" scale deployment booking-expiry --replicas=1
  "${k[@]}" rollout status deployment/booking-expiry --timeout=180s
 else
  # Inventory first ships in v0.1.9. Older compatible image rollbacks remove the
@@ -80,10 +110,10 @@ else
  # Apply only release containers after the stopped-writer backup and migration.
  jq -n --arg image "$image" --arg dashboard "$dashboard" --argjson enabled "$inventory_enabled" '{spec:{template:{spec:{containers:[{name:"api",image:$image},{name:"dashboard",image:$dashboard},(if $enabled then {name:"inventory",image:$image,imagePullPolicy:"IfNotPresent",command:["node","apps/api/src/features/inventory/worker.ts"],env:(["DATABASE_URL","SYNC_GITHUB_ORG","SYNC_GITHUB_APP_ID","SYNC_GITHUB_INSTALLATION_ID","SYNC_GITHUB_PRIVATE_KEY_PEM","SYNC_GITHUB_MEMBERSHIP_ENABLED","SYNC_GITHUB_ADMIN_TEAM","SYNC_CLOUDFLARE_ACCOUNT_ID","SYNC_CLOUDFLARE_TOKEN","SYNC_INTERVAL_MINUTES"]|map(. as $key|{name:$key,valueFrom:{secretKeyRef:{name:"portal-runtime",key:$key,optional:($key!="DATABASE_URL")}}})),resources:{requests:{cpu:"25m",memory:"64Mi"},limits:{cpu:"500m",memory:"256Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}},livenessProbe:{exec:{command:["node","apps/api/src/features/inventory/worker.ts","--healthcheck"]},initialDelaySeconds:180,periodSeconds:30,failureThreshold:3}} else {name:"inventory","$patch":"delete"} end)]}}}}' > "$root/state/portal-release-patch.json"
  "${k[@]}" patch deployment/portal --type=strategic --patch-file "$root/state/portal-release-patch.json"
- "${k[@]}" scale deployment portal --replicas=1
+ "${k[@]}" scale deployment portal --replicas="$replicas"
 fi
-"${k[@]}" rollout status "deployment/$project" --timeout=180s
-"$root/bin/tunnel-route.sh" "$project" k8s
+"${k[@]}" rollout status "deployment/$project" --timeout=300s
+$online || "$root/bin/tunnel-route.sh" "$project" k8s
 if [[ $project == web ]]; then health=https://hsulab.net/healthz; else health=https://portal.hsulab.net/health; fi
 # The provider, tunnel route and public endpoint must work before success is recorded.
 curl -fsS --connect-timeout 5 --max-time 10 --retry 8 --retry-delay 2 --retry-all-errors -o /dev/null "$health"
@@ -105,5 +135,5 @@ else
 fi
 mv "$root/config/workloads.json.next" "$root/config/workloads.json"
 # Per-release Job specs and migration logs are history: keep 30 days of them.
-find "$root/state" -maxdepth 1 -type f \( -name 'warm-*' -o -name 'migrate-*' \) -mtime +30 -delete
+find "$root/state" -maxdepth 1 -type f \( -name 'warm-*' -o -name 'migrate-*' -o -name 'plan-*' \) -mtime +30 -delete
 echo "K8s release deployed: $repo $version $image"

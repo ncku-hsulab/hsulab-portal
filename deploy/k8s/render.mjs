@@ -68,9 +68,40 @@ function deployment(name, containers, volumes = [], replicas = 1) {
     },
   });
 }
-function service(name, selector, ports) {
-  add("Service", name, { spec: { type: "ClusterIP", selector: { app: selector }, ports } }, "v1");
+function service(name, selector, ports, extra = {}) {
+  add(
+    "Service",
+    name,
+    { spec: { type: "ClusterIP", selector: { app: selector }, ports, ...extra } },
+    "v1",
+  );
 }
+/**
+ * The website and Portal run two replicas: a release replaces them one at a time (never
+ * below one ready pod) and a voluntary disruption keeps one up. Requests from the tunnel
+ * stay on one replica (ClientIP affinity) so per-process caches and a refresh-token
+ * rotation in flight are never split between pods.
+ */
+function highlyAvailable(name) {
+  const deployment = items.findLast(
+    (item) => item.kind === "Deployment" && item.metadata.name === name,
+  );
+  deployment.spec.replicas = 2;
+  deployment.spec.strategy = {
+    type: "RollingUpdate",
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 },
+  };
+  add(
+    "PodDisruptionBudget",
+    name,
+    { spec: { minAvailable: 1, selector: { matchLabels: { app: name } } } },
+    "policy/v1",
+  );
+}
+const sticky = {
+  sessionAffinity: "ClientIP",
+  sessionAffinityConfig: { clientIP: { timeoutSeconds: 10800 } },
+};
 function persistent(name, path, size) {
   const pv = `hsulab-${name}-do-not-delete`;
   items.push({
@@ -304,7 +335,8 @@ const web = {
   },
 };
 deployment("web", [web, proxy("web")], routes("web"));
-service("web", "web", [{ port: 8080, targetPort: 8080 }]);
+highlyAvailable("web");
+service("web", "web", [{ port: 8080, targetPort: 8080 }], sticky);
 deployment("booking-expiry", [
   {
     name: "worker",
@@ -387,7 +419,8 @@ const inventory = {
   },
 };
 deployment("portal", [api, inventory, dash, proxy("portal")], routes("portal"));
-service("portal", "portal", [{ port: 8080, targetPort: 8080 }]);
+highlyAvailable("portal");
+service("portal", "portal", [{ port: 8080, targetPort: 8080 }], sticky);
 // Only the apps gateway agent reaches the API directly (signed config, access state, sign-in codes).
 service("portal-api", "portal", [{ port: 3001, targetPort: 3001 }]);
 
