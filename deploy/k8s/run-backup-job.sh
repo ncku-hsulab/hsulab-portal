@@ -4,7 +4,11 @@ mode=${1:-daily}
 [[ $mode == hourly || $mode == daily ]] || exit 2
 k=(kubectl -n hsulab-production)
 job="backup-$mode-manual-$(date -u +%Y%m%d%H%M%S)"
-"${k[@]}" create job "$job" --from="cronjob/hsulab-backup-$mode"
+# Same template as the CronJob, but not owned by it: the controller warns
+# (UnexpectedJob) about owned Jobs it did not schedule itself.
+"${k[@]}" get cronjob "hsulab-backup-$mode" -o json \
+ | jq --arg job "$job" --arg mode "$mode" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$job,namespace:"hsulab-production",labels:{app:("hsulab-backup-"+$mode)},annotations:{"cronjob.kubernetes.io/instantiate":"manual"}},spec:.spec.jobTemplate.spec}' \
+ | "${k[@]}" create -f -
 # Detect failure without waiting an hour for a completion condition that will
 # never appear. Jobs never retry a failed transfer or schema operation.
 for ((attempt=0; attempt<750; attempt++)); do

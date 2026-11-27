@@ -368,11 +368,14 @@ deployment("booking-expiry", [
     securityContext: security,
     readinessProbe: {
       exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
+      // A cold Bun start takes longer than the 1s default.
+      timeoutSeconds: 10,
       periodSeconds: 30,
     },
     livenessProbe: {
       exec: { command: ["bun", "dist/workers/booking-expiry.mjs", "--healthcheck"] },
       initialDelaySeconds: 120,
+      timeoutSeconds: 10,
       periodSeconds: 30,
       failureThreshold: 3,
     },
