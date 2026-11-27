@@ -122,6 +122,15 @@
   html {
     -webkit-text-size-adjust: 100%;
   }
+  /* An app, not a document: the page never rubber-bands past its edges, and installed it
+     never pinch-zooms (app-zoom-lock.ts sets data-installed). */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  html[data-installed] {
+    touch-action: pan-x pan-y;
+  }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-synthesis: none;
