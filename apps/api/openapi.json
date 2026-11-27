@@ -6443,6 +6443,18 @@
     },
     "/api/v1/gateway-agent/config": {
       "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The version the agent has applied. When it is exactly the latest, the reply is 204."
+            },
+            "required": false,
+            "description": "The version the agent has applied. When it is exactly the latest, the reply is 204.",
+            "name": "after",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -6455,7 +6467,7 @@
             }
           },
           "204": {
-            "description": "Nothing published yet"
+            "description": "Nothing published yet, or the latest version equals `after`"
           },
           "401": {
             "description": "OK",

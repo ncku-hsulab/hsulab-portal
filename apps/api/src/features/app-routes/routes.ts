@@ -609,16 +609,29 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
     createRoute({
       method: "get",
       path: "/api/v1/gateway-agent/config",
+      request: {
+        // Checked after authentication; anything but a version number is ignored.
+        query: z.object({
+          after: z.string().optional().openapi({
+            description:
+              "The version the agent has applied. When it is exactly the latest, the reply is 204.",
+          }),
+        }),
+      },
       responses: {
         200: json(agentConfigSchema),
-        204: { description: "Nothing published yet" },
+        204: { description: "Nothing published yet, or the latest version equals `after`" },
         401: json(errorSchema),
       },
     }),
     async (c) => {
       if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
+      const raw = c.req.valid("query").after;
+      const after = raw && /^\d{1,10}$/.test(raw) ? Number(raw) : null;
       const latest = await db.gatewayConfigVersion.findFirst({ orderBy: { version: "desc" } });
-      if (!latest) return c.body(null, 204);
+      // Only an exact match is "unchanged". An older latest (a restored database) is sent in
+      // full, so the agent refuses it as a rollback and reports that.
+      if (!latest || latest.version === after) return c.body(null, 204);
       return c.json(
         { version: latest.version, body: latest.body, signature: latest.signature },
         200,

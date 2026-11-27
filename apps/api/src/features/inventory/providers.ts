@@ -29,8 +29,16 @@ export function inventoryConfigured(config: Config, provider: Provider): boolean
     : Boolean(config.SYNC_CLOUDFLARE_ACCOUNT_ID && config.SYNC_CLOUDFLARE_TOKEN);
 }
 
-/** Fixed provider origins, bounded bodies/deadlines, no redirects or provider error payloads. */
-export function transport(origin: string, signal: AbortSignal, send: typeof fetch) {
+/**
+ * Fixed provider origins, bounded bodies/deadlines, no redirects or provider error payloads.
+ * `maxRequests` bounds one caller; a caller with its own shared budget may lift it.
+ */
+export function transport(
+  origin: string,
+  signal: AbortSignal,
+  send: typeof fetch,
+  maxRequests = 100,
+) {
   let requests = 0;
   return async (
     path: string,
@@ -39,7 +47,7 @@ export function transport(origin: string, signal: AbortSignal, send: typeof fetc
     method = body ? "POST" : "GET",
     missing = false,
   ): Promise<unknown> => {
-    if (++requests > 100) throw new InventoryError("limit_exceeded", 900);
+    if (++requests > maxRequests) throw new InventoryError("limit_exceeded", 900);
     const url = new URL(path, origin);
     if (url.origin !== origin) throw new InventoryError("invalid_provider_response");
     let response: Response;
@@ -57,7 +65,9 @@ export function transport(origin: string, signal: AbortSignal, send: typeof fetc
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    } catch {
+    } catch (error) {
+      // A caller's budget or rate-limit stop is kept as is; network failures are retryable.
+      if (error instanceof InventoryError) throw error;
       throw new InventoryError("provider_unavailable");
     }
     const remaining = response.headers.get("x-ratelimit-remaining");
@@ -137,8 +147,9 @@ export async function collectGithub(
   token: string,
   signal: AbortSignal,
   send = fetch,
+  maxRequests = 100,
 ): Promise<InventorySnapshot> {
-  const get = transport("https://api.github.com", signal, send);
+  const get = transport("https://api.github.com", signal, send, maxRequests);
   async function pages<T>(path: string, schema: z.ZodType<T>): Promise<T[]> {
     const result: T[] = [];
     for (let page = 1; page <= 50; page++) {

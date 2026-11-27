@@ -21,6 +21,7 @@ const users: string[] = [],
   writes: string[] = [];
 const orgMembers = new Set([501]);
 const teamMembers = new Set<number>();
+const adminMembers = new Set<number>();
 const invitations = new Map<number, number>();
 let failWrite = false,
   wrongId = false;
@@ -71,7 +72,10 @@ const send = (async (input, init) => {
     const id = Number(path.split("-").at(-1));
     const found = path.includes("/teams/") ? teamMembers.has(id) : orgMembers.has(id);
     return found
-      ? Response.json({ role: "member", state: "active" })
+      ? Response.json({
+          role: !path.includes("/teams/") && adminMembers.has(id) ? "admin" : "member",
+          state: "active",
+        })
       : new Response(null, { status: 404 });
   }
   if (path.endsWith("/teams")) return Response.json([{ slug: "administrator" }]);
@@ -143,11 +147,70 @@ try {
   failWrite = true;
   await assert.rejects(sync(), /provider_unavailable/);
   failWrite = false;
-  const unknown = writes.length;
-  await assert.rejects(sync(), /membership_review_required/);
-  assert.equal(writes.length, unknown, "ambiguous additions are not silently adopted or retried");
+  const grant502 = () =>
+    db.githubGrant.findUniqueOrThrow({
+      where: {
+        organization_providerUserId_scope: {
+          organization: "ncku-hsulab",
+          providerUserId: "502",
+          scope: "",
+        },
+      },
+    });
+  assert.equal((await grant502()).state, "applying", "the failed write leaves its intent");
+  // The write never landed: the next run clears the intent and invites normally.
+  const failed = writes.length;
+  const recovered = await sync();
+  assert.equal(recovered.membership.invited, 1);
+  assert.deepEqual(writes.slice(failed), ["POST /orgs/ncku-hsulab/invitations"]);
+  assert.equal((await grant502()).state, "owned");
+  assert.equal((await grant502()).invitationId, 1202);
+  // The write landed but the worker died before recording it: settled as owned, no new write.
+  await db.githubGrant.update({
+    where: {
+      organization_providerUserId_scope: {
+        organization: "ncku-hsulab",
+        providerUserId: "502",
+        scope: "",
+      },
+    },
+    data: { state: "applying", invitationId: null },
+  });
+  const landed = writes.length;
+  const settled = await sync();
+  assert.equal(writes.length, landed, "a landed write is not repeated");
+  assert.equal(settled.membership.reviews, 0);
+  assert.equal((await grant502()).state, "owned");
+  assert.equal((await grant502()).invitationId, 1202, "the observed invitation is recorded");
+  // Only GitHub state matching Portal's own write is adopted; the rest waits for review.
+  await db.githubGrant.update({
+    where: {
+      organization_providerUserId_scope: {
+        organization: "ncku-hsulab",
+        providerUserId: "502",
+        scope: "",
+      },
+    },
+    data: { state: "applying" },
+  });
+  invitations.clear();
+  orgMembers.add(502);
+  adminMembers.add(502);
+  const ambiguous = writes.length;
+  const held = await sync();
+  assert.equal(held.membership.reviews, 1);
+  assert.equal(writes.length, ambiguous, "an org admin is never adopted or changed");
+  assert.equal((await grant502()).state, "review");
+  await sync();
+  assert.equal((await grant502()).state, "review", "review persists while GitHub shows access");
+  // An organization owner removes the member; the review clears and Portal re-invites.
+  orgMembers.delete(502);
+  adminMembers.delete(502);
+  const resumed = await sync();
+  assert.equal(resumed.membership.invited, 1);
+  assert.equal((await grant502()).state, "owned");
   console.log(
-    "GitHub outbound sync: verified IDs, invitations, admin Team, original-member preservation, owned-only revocation, lease checks and ambiguous-response isolation passed.",
+    "GitHub outbound sync: verified IDs, invitations, admin Team, original-member preservation, owned-only revocation, lease checks, interrupted-write recovery and review isolation passed.",
   );
 } finally {
   await db.githubGrant.deleteMany();

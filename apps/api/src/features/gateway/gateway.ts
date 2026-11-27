@@ -111,6 +111,81 @@ async function currentGeneration(db: Db): Promise<number> {
   return Number(row?.generation ?? 0);
 }
 
+type Waiter = { resolve: (generation: number) => void; reject: (error: unknown) => void };
+
+/**
+ * One reader of the access generation for every waiting agent request in this process. It
+ * reads every `pollMs` only while at least one request waits, and stops when none do.
+ */
+export class GenerationWatcher {
+  private readonly waiters = new Set<Waiter>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private reading = false;
+  private readonly read: () => Promise<number>;
+  private readonly pollMs: number;
+  constructor(read: () => Promise<number>, pollMs = POLL_MS) {
+    this.read = read;
+    this.pollMs = pollMs;
+  }
+  get waiting(): number {
+    return this.waiters.size;
+  }
+  /** The first generation above `after`, or the latest one seen when time runs out. */
+  wait(after: number, timeoutMs: number, signal?: AbortSignal): Promise<number> {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) return resolve(after);
+      let latest = after;
+      const finish = (settle: () => void) => {
+        clearTimeout(timeout);
+        signal?.removeEventListener("abort", abort);
+        this.waiters.delete(waiter);
+        if (!this.waiters.size && this.timer) {
+          clearTimeout(this.timer);
+          this.timer = null;
+        }
+        settle();
+      };
+      const waiter: Waiter = {
+        resolve: (generation) => {
+          latest = generation;
+          if (generation > after) finish(() => resolve(generation));
+        },
+        reject: (error) => finish(() => reject(error)),
+      };
+      const timeout = setTimeout(() => finish(() => resolve(latest)), timeoutMs);
+      const abort = () => finish(() => resolve(latest));
+      signal?.addEventListener("abort", abort, { once: true });
+      this.waiters.add(waiter);
+      this.schedule();
+    });
+  }
+  /** At most one pending read: a timer, or a read in flight that reschedules itself. */
+  private schedule() {
+    if (this.timer || this.reading || !this.waiters.size) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.poll();
+    }, this.pollMs);
+  }
+  private async poll() {
+    this.reading = true;
+    let generation: number | null = null;
+    let failure: unknown = null;
+    try {
+      generation = await this.read();
+    } catch (error) {
+      failure = error;
+    } finally {
+      this.reading = false;
+    }
+    // A settled waiter removes itself; deleting the current entry is safe while iterating.
+    for (const waiter of this.waiters)
+      if (generation === null) waiter.reject(failure);
+      else waiter.resolve(generation);
+    this.schedule();
+  }
+}
+
 const redeemSchema = z
   .object({
     code: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/),
@@ -142,6 +217,7 @@ const usageSchema = z
 export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void {
   const suffixes = routeSuffixes(config);
   const devHttp = new URL(config.PUBLIC_ORIGIN).protocol === "http:";
+  const watcher = new GenerationWatcher(() => currentGeneration(db));
 
   function agentAllowed(c: Context): boolean {
     const token = config.GATEWAY_AGENT_TOKEN;
@@ -229,18 +305,18 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
 
   // ── Gateway agent (bearer token only) ──
 
-  /** The signed access state, as soon as it is newer than `after` (waits up to 25 s). */
+  /**
+   * The signed access state, as soon as it is newer than `after` (waits up to 25 s). 204 means
+   * unchanged: the agent keeps its state and waits again. It never proves freshness, so the
+   * agent still asks for a newly signed state (`after=-1`) before its copy grows old.
+   */
   app.get("/api/v1/gateway-agent/state", async (c) => {
     if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
     const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
     if (!signingKey) return c.json({ error: "gateway_not_configured" }, 503);
     const after = Number(c.req.query("after") ?? -1);
-    const deadline = Date.now() + WAIT_MS;
     let generation = await currentGeneration(db);
-    while (generation <= after && Date.now() < deadline && !c.req.raw.signal.aborted) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      generation = await currentGeneration(db);
-    }
+    if (generation <= after) generation = await watcher.wait(after, WAIT_MS, c.req.raw.signal);
     if (generation <= after) return c.body(null, 204);
     const body = canonicalJson(await buildAccessState(db, generation));
     return c.json({ generation, body, signature: signConfig(body, signingKey) }, 200);

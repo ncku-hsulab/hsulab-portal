@@ -303,6 +303,16 @@ try {
     signature: string;
   };
   assert.equal(signed.version, version);
+  const conditional = (after: number) =>
+    app.request(`/api/v1/gateway-agent/config?after=${after}`, {
+      headers: { authorization: `Bearer ${agentToken}` },
+    });
+  assert.equal((await conditional(version)).status, 204, "the applied version is unchanged");
+  assert.equal(
+    (await conditional(version + 1)).status,
+    200,
+    "an agent ahead of Portal gets the full copy and refuses it as a rollback",
+  );
   const decision = acceptConfig(signed, null, publicKey, config.GATEWAY_BLOCKED_CIDRS);
   assert.ok("config" in decision && decision.config.routes[0]?.access === "SSO");
   assert.equal(decision.config.routes[0]?.ingress, "INTERNAL");

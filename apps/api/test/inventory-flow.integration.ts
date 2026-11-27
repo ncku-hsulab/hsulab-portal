@@ -94,6 +94,62 @@ try {
     snapshot("current"),
     "expired leases cannot overwrite a newer completed run",
   );
+  // A short outage retries after a minute, not a whole interval; a manual refresh may run the
+  // waiting retry now, but not within a minute of the failure or against a provider limit.
+  await db.inventorySource.update({
+    where: { provider: "github" },
+    data: { nextAttemptAt: new Date(0) },
+  });
+  assert.equal((await enqueueInventory(db, config, "github")).status, "queued");
+  await processInventory(db, config, signal, async () => {
+    throw new InventoryError("provider_unavailable");
+  });
+  const outage = await db.inventoryRun.findFirstOrThrow({ where: { status: "queued" } });
+  const delay = outage.availableAt.getTime() - Date.now();
+  assert.ok(delay > 50_000 && delay <= 60_000, `first retry after one minute, got ${delay}`);
+  const backoffActor = randomUUID();
+  assert.deepEqual(await enqueueInventory(db, config, "github"), {
+    status: "queued",
+    id: outage.id,
+  });
+  assert.equal(
+    (await enqueueInventory(db, config, "github", backoffActor)).status,
+    "cooldown",
+    "the retry failed under a minute ago",
+  );
+  // Age every run past the manual-refresh gap, keeping the waiting retry the newest one.
+  const ageRuns = async () => {
+    const earlier = new Date(Date.now() - 120_000);
+    const older = new Date(earlier.getTime() - 1000);
+    await db.inventoryRun.updateMany({ data: { createdAt: older, updatedAt: older } });
+    await db.inventoryRun.update({
+      where: { id: outage.id },
+      data: { createdAt: earlier, updatedAt: earlier },
+    });
+  };
+  await ageRuns();
+  assert.deepEqual(
+    await enqueueInventory(db, config, "github", backoffActor),
+    { status: "queued", id: outage.id },
+    "manual refresh runs a waiting retry now instead of after its backoff",
+  );
+  assert.equal(await db.inventoryRun.count({ where: { status: "queued" } }), 1);
+  assert.ok(
+    (await db.inventoryRun.findUniqueOrThrow({ where: { id: outage.id } })).availableAt <=
+      new Date(),
+  );
+  await processInventory(db, config, signal, async () => {
+    throw new InventoryError("rate_limited", 600);
+  });
+  const limited = await db.inventoryRun.findUniqueOrThrow({ where: { id: outage.id } });
+  assert.equal(limited.status, "queued");
+  assert.ok(limited.availableAt.getTime() > Date.now() + 590_000, "rate-limit reset honoured");
+  await ageRuns();
+  assert.equal(
+    (await enqueueInventory(db, config, "github", backoffActor)).status,
+    "provider_cooldown",
+  );
+  await db.inventoryRun.update({ where: { id: outage.id }, data: { status: "failed" } });
   assert.equal(await db.user.count(), usersBefore);
   assert.equal(await db.externalIdentity.count(), identitiesBefore);
   const api = createApp({ db, config, mailer: { async sendCode() {}, async sendNotice() {} } });

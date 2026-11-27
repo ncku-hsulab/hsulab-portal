@@ -25,24 +25,49 @@ export async function enqueueInventory(
       create: { provider, target },
       update: {},
     });
+    const now = new Date();
     const active = await tx.inventoryRun.findFirst({
       where: { provider, status: { in: ["queued", "running"] } },
     });
-    if (active) return { status: "queued" as const, id: active.id };
+    // A failed run waiting out its backoff does not hold back an administrator's refresh.
+    const backoff =
+      actorId && active?.status === "queued" && active.attempts > 0 && active.availableAt > now
+        ? active
+        : null;
+    if (active && !backoff) return { status: "queued" as const, id: active.id };
     if (source.target !== target) return { status: "account_mismatch" as const };
     if (actorId) {
       // A manual refresh ignores the schedule (nextAttemptAt is the next automatic run), but
-      // waits a minute after the previous run and honours a provider's own rate limit.
+      // waits a minute after the previous run or attempt and honours a provider's rate limit.
       const last = await tx.inventoryRun.findFirst({
         where: { provider },
         orderBy: { createdAt: "desc" },
         select: { createdAt: true, errorCode: true },
       });
-      if (last && last.createdAt > new Date(Date.now() - 60_000))
+      const minuteAgo = new Date(now.getTime() - 60_000);
+      if ((last && last.createdAt > minuteAgo) || (backoff && backoff.updatedAt > minuteAgo))
         return { status: "cooldown" as const };
-      if (last?.errorCode === "rate_limited" && source.nextAttemptAt > new Date())
-        return { status: "provider_cooldown" as const };
-    } else if (source.nextAttemptAt > new Date()) return { status: "cooldown" as const };
+      const limited = [last?.errorCode, backoff?.errorCode].includes("rate_limited");
+      if (limited && source.nextAttemptAt > now) return { status: "provider_cooldown" as const };
+    } else if (source.nextAttemptAt > now) return { status: "cooldown" as const };
+    if (backoff && actorId) {
+      // The same run becomes available now; its attempt limit still bounds the retries.
+      await tx.inventoryRun.updateMany({
+        where: { id: backoff.id, status: "queued" },
+        data: { availableAt: new Date(0) },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId,
+          action: "inventory.refresh",
+          targetType: "inventory-source",
+          targetId: provider,
+          outcome: "queued",
+          detail: { runId: backoff.id, retry: true },
+        },
+      });
+      return { status: "queued" as const, id: backoff.id };
+    }
     // Initial work is immediately eligible; retries alone use a future availability.
     // Avoid precision/clock differences between a DB default timestamp and claim NOW().
     const run = await tx.inventoryRun.create({
@@ -66,6 +91,24 @@ export async function enqueueInventory(
       });
     return { status: "queued" as const, id: run.id };
   });
+}
+
+const RETRY_BACKOFF_SECONDS = [60, 300, 900] as const;
+
+/**
+ * Wait before retrying after failed attempt `attempt` (1-based): 1, 5, then 15 minutes, never
+ * longer than one sync interval. A provider's rate-limit reset is always honoured; other
+ * failures carry only a default retryAfter, which is not a provider signal.
+ */
+export function retryDelaySeconds(
+  attempt: number,
+  intervalMinutes: number,
+  failure: InventoryError,
+): number {
+  const index = Math.min(Math.max(attempt, 1), RETRY_BACKOFF_SECONDS.length) - 1;
+  const step = RETRY_BACKOFF_SECONDS[index] ?? 900;
+  const backoff = intervalMinutes > 0 ? Math.min(step, intervalMinutes * 60) : step;
+  return failure.code === "rate_limited" ? Math.max(backoff, failure.retryAfter) : backoff;
 }
 
 /** Leases survive worker restarts; only the current lease can publish a complete snapshot. */
@@ -135,7 +178,11 @@ export async function processInventory(
     const retry =
       run.attempts < 3 && ["rate_limited", "provider_unavailable"].includes(failure.code);
     const next = new Date(
-      Date.now() + Math.max(failure.retryAfter, config.SYNC_INTERVAL_MINUTES * 60, 60) * 1000,
+      Date.now() +
+        (retry
+          ? retryDelaySeconds(run.attempts, config.SYNC_INTERVAL_MINUTES, failure)
+          : Math.max(failure.retryAfter, config.SYNC_INTERVAL_MINUTES * 60, 60)) *
+          1000,
     );
     await db.$transaction(async (tx) => {
       const owned = await tx.inventoryRun.updateMany({

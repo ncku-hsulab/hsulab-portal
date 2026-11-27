@@ -9,6 +9,7 @@ import { connect } from "node:tls";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
+  ACCESS_STATE_MAX_AGE_MS,
   AccessIndex,
   accessStateSchema,
   checkAccess,
@@ -73,6 +74,11 @@ const settingsSchema = z.object({
 type Settings = z.infer<typeof settingsSchema>;
 
 export type Signed = { version: number; body: string; signature: string };
+
+/** Age at which the agent asks Portal for a newly signed access state. */
+const ACCESS_RENEW_AGE_MS = ACCESS_STATE_MAX_AGE_MS / 2;
+/** Least time between two such requests once one has succeeded. */
+const ACCESS_RENEW_GAP_MS = 30_000;
 
 /** Exact interface hosts protect this agent independently of Portal's signed policy. */
 export function runtimeBlockedCidrs(
@@ -233,6 +239,8 @@ export async function runAgent(settings: Settings) {
     wanEnabled: settings.GATEWAY_WAN_ENABLED,
   };
   let applied: GatewayConfig | null = null;
+  /** The signed copy behind `applied`, re-verified when Portal reports it unchanged. */
+  let appliedSigned: Signed | null = null;
   let lastError: string | null = null;
   let access: AccessIndex | null = null;
   let accessError: string | null = null;
@@ -293,6 +301,7 @@ export async function runAgent(settings: Settings) {
     );
     if (source === "portal") await writeAtomically(lastGood, JSON.stringify(signed));
     applied = decision.config;
+    appliedSigned = signed;
     lastError = null;
     process.stdout.write(`Applied gateway configuration v${applied.version} (${source}).\n`);
   }
@@ -499,21 +508,29 @@ export async function runAgent(settings: Settings) {
 
   /** Waits for each newer access state; Portal answers as soon as anything changes. */
   async function follow() {
-    let snapshot = false;
+    // When a signed state was last accepted from Portal (local clock); never for a disk copy.
+    let renewedAt = 0;
     while (!stopped) {
       try {
-        const after = snapshot ? -1 : (access?.generation ?? -1);
+        // An empty reply means "unchanged" and never resets the state's age. Only a newly
+        // signed state does, so one is requested (after=-1, even at the same generation) once
+        // the held copy is halfway to stale. The gap bounds requests if Portal's clock lags.
+        const now = Date.now();
+        const renew =
+          !access ||
+          (now - access.issuedAt >= ACCESS_RENEW_AGE_MS && now - renewedAt >= ACCESS_RENEW_GAP_MS);
+        const after = !access || renew ? -1 : access.generation;
         const reply = await fetch(`${portal}/api/v1/gateway-agent/state?after=${after}`, {
           headers,
           signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]),
         });
         if (reply.status === 200) {
-          if (await applyAccess((await reply.json()) as SignedAccess, "portal")) snapshot = false;
+          if (await applyAccess((await reply.json()) as SignedAccess, "portal"))
+            renewedAt = Date.now();
           else await wait(2000);
         } else if (reply.status === 204 || reply.status === 304) {
-          // Empty replies alone cannot prove freshness. Obtain a newly signed timestamp,
-          // even at the same generation; disk restore keeps that timestamp unchanged.
-          snapshot = true;
+          // Unchanged: keep the current state and wait again. Portal answers a full request
+          // at once, so an empty reply to one is unexpected and waits before retrying.
           if (after === -1) await wait(2000);
         } else {
           accessError = `portal: access state HTTP ${reply.status}`;
@@ -548,11 +565,19 @@ export async function runAgent(settings: Settings) {
   async function tick() {
     await refreshIngress();
     try {
-      const response = await fetch(`${portal}/api/v1/gateway-agent/config`, {
-        headers,
-        signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
-      });
+      // With `after`, Portal answers 204 while its latest version is exactly the applied one;
+      // any other version (newer, or an older one after a restore) comes back in full.
+      const held = appliedSigned;
+      const response = await fetch(
+        `${portal}/api/v1/gateway-agent/config${held ? `?after=${held.version}` : ""}`,
+        {
+          headers,
+          signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
+        },
+      );
       if (response.status === 200) await apply((await response.json()) as Signed, "portal");
+      // Unchanged: verify the held signed copy again against the current invariants.
+      else if (response.status === 204 && held) await apply(held, "portal");
       else if (response.status !== 204) lastError = `portal: HTTP ${response.status}`;
     } catch {
       lastError = "portal: unreachable (keeping the applied configuration)";

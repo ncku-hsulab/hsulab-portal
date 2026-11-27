@@ -63,6 +63,7 @@ test(
     };
     const pending: ServerResponse[] = [];
     const after: string[] = [];
+    const configAfter: (string | null)[] = [];
     const reports: { error: string | null; appliedVersion: number | null }[] = [];
     let configOffline = false;
     const token = "test-only-agent-token".padEnd(40, "x");
@@ -78,6 +79,11 @@ test(
       } else if (url.pathname.endsWith("/config")) {
         if (configOffline) {
           request.destroy();
+          return;
+        }
+        configAfter.push(url.searchParams.get("after"));
+        if (url.searchParams.get("after") === "1") {
+          response.writeHead(204).end();
           return;
         }
         response.setHeader("content-type", "application/json");
@@ -188,6 +194,14 @@ test(
       }
     });
     await until(() => reports.at(-1)?.error === null);
+    assert.equal(configAfter[0], null, "the first pull has nothing applied yet");
+    await until(() => configAfter.includes("1"));
+    assert.equal(reports.at(-1)?.appliedVersion, 1, "an unchanged 204 keeps the applied version");
+    // A fresh state answered "unchanged" is kept, and the agent simply waits again.
+    await sendState(204);
+    await until(() => pending.length > 0);
+    assert.equal(after.at(-1), "5", "unchanged replies do not trigger a full fetch while fresh");
+    assert.equal(await health(), 200);
     const configFiles = [join(root, "dynamic/apps.yaml"), join(root, "state/last-good.json")];
     const snapshot = () =>
       Promise.all(

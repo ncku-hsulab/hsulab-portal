@@ -2540,7 +2540,10 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description The version the agent has applied. When it is exactly the latest, the reply is 204. */
+                    after?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2556,7 +2559,7 @@ export interface paths {
                         "application/json": components["schemas"]["GatewayAgentConfig"];
                     };
                 };
-                /** @description Nothing published yet */
+                /** @description Nothing published yet, or the latest version equals `after` */
                 204: {
                     headers: {
                         [name: string]: unknown;
