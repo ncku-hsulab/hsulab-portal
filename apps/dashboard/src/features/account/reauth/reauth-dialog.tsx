@@ -284,7 +284,7 @@ export function ReauthDialog({
       >
         <DialogHeader className="gap-1.5 text-left">
           <DialogTitle className="text-[17px] leading-snug">確認是你本人</DialogTitle>
-          <DialogDescription className="text-[15px] leading-relaxed text-pretty">
+          <DialogDescription className="text-[15px] leading-relaxed">
             這項變更會影響帳號安全，請再驗證一次。你不會被登出，驗證後直接繼續剛才的操作。
           </DialogDescription>
         </DialogHeader>

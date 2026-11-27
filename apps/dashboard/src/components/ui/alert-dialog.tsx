@@ -85,7 +85,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn("text-[17px] leading-snug font-semibold text-balance", className)}
+      className={cn("text-[17px] leading-snug font-semibold", className)}
       {...props}
     />
   );
@@ -98,7 +98,7 @@ function AlertDialogDescription({
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      className={cn("text-[15px] leading-relaxed text-pretty text-muted-foreground", className)}
+      className={cn("text-[15px] leading-relaxed text-muted-foreground", className)}
       {...props}
     />
   );
