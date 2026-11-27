@@ -1,5 +1,12 @@
+import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { chartCeiling, latencyText, slotLabel, slotTone, type Tone } from "./model";
+import { percent, slotTone, slotWindow, windowText, type Tone } from "./model";
+
+/**
+ * The status page's charts: plain inline SVG, no chart library. Every chart can be scrubbed
+ * with a pointer, a finger or the arrow keys, and says what it shows in words for screen
+ * readers. Nothing here animates, so reduced motion needs no special case.
+ */
 
 export const toneFill: Record<Tone, string> = {
   good: "bg-success",
@@ -29,86 +36,228 @@ export function StateDot({ tone, className }: { tone: Tone; className?: string }
   );
 }
 
+/** Which slot the reader points at; shared when two charts show the same slots. */
+export type Scrub = ReturnType<typeof useScrub>;
+
+export function useScrub(count: number) {
+  const [index, setIndex] = useState<number | null>(null);
+  const clamp = (value: number) => Math.min(count - 1, Math.max(0, value));
+  const pick = (event: PointerEvent<HTMLElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    if (box.width > 0)
+      setIndex(clamp(Math.floor(((event.clientX - box.left) / box.width) * count)));
+  };
+  return {
+    index: index === null || count === 0 ? null : clamp(index),
+    count,
+    /** Spread on the element that spans the slots. */
+    surface: {
+      tabIndex: 0,
+      onPointerMove: pick,
+      onPointerDown: pick,
+      // A finger lifted keeps its reading; a mouse that leaves clears it.
+      onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerType === "mouse") setIndex(null);
+      },
+      onBlur: () => setIndex(null),
+      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        const moves: Record<string, (current: number) => number> = {
+          ArrowLeft: (current) => current - 1,
+          ArrowRight: (current) => current + 1,
+          Home: () => 0,
+          End: () => count - 1,
+        };
+        const move = moves[event.key];
+        if (!move || count === 0) return;
+        event.preventDefault();
+        setIndex((current) => clamp(move(current ?? count - 1)));
+      },
+    },
+  };
+}
+
 /**
- * 30 days in slim slots, oldest on the left. In a list row it is decoration (the row says
- * the uptime in words); on the detail page each slot names its window.
+ * A scrubbable chart is a slider over its slots: arrow keys move, and the value text is
+ * the slot's time and readings. With nothing chosen it reads the newest slot.
+ */
+function sliderProps(scrub: Scrub, label: string, valueText: (index: number) => string) {
+  const index = scrub.index ?? Math.max(0, scrub.count - 1);
+  return {
+    role: "slider" as const,
+    "aria-label": label,
+    "aria-valuemin": 0,
+    "aria-valuemax": Math.max(0, scrub.count - 1),
+    "aria-valuenow": index,
+    "aria-valuetext": scrub.count ? valueText(index) : "沒有資料",
+  };
+}
+
+const scrubSurface =
+  "relative touch-pan-y outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-[3px]";
+
+/**
+ * Availability slots, oldest on the left. In a list row it is decoration (the row says the
+ * uptime in words); with `scrub` each slot can be read, and the active one is marked.
  */
 export function HistoryStrip({
   history,
   end,
   stepSeconds,
-  labelled = false,
+  scrub,
+  label,
   className,
 }: {
   history: readonly (number | null)[];
   end: string;
   stepSeconds: number;
-  labelled?: boolean;
+  scrub?: Scrub;
+  /** The accessible name when interactive, e.g. "30 天可用率". */
+  label?: string;
   className?: string;
 }) {
-  const last = Date.parse(end);
+  const active = scrub?.index ?? null;
   return (
     <div
-      className={cn("flex items-stretch gap-[2px]", className)}
-      {...(labelled ? { role: "list", "aria-label": "30 天可用率" } : { "aria-hidden": true })}
+      className={cn("flex items-stretch gap-[2px]", scrub && scrubSurface, className)}
+      {...(scrub
+        ? {
+            ...scrub.surface,
+            ...sliderProps(scrub, label ?? "可用率", (index) => {
+              const slot = slotWindow(Date.parse(end), stepSeconds, history.length, index);
+              const value = history[index] ?? null;
+              return `${windowText(slot.start, slot.end)}：${value === null ? "沒有資料" : percent(value)}`;
+            }),
+          }
+        : { "aria-hidden": true })}
     >
-      {history.map((value, index) => {
-        const slotEnd = new Date(last - (history.length - 1 - index) * stepSeconds * 1000);
-        return (
-          <span
-            key={index}
-            role={labelled ? "listitem" : undefined}
-            title={labelled ? slotLabel(value, slotEnd, stepSeconds) : undefined}
-            aria-label={labelled ? slotLabel(value, slotEnd, stepSeconds) : undefined}
-            className={cn("min-w-0 flex-1 rounded-[2px]", toneFill[slotTone(value)])}
-          />
-        );
-      })}
+      {history.map((value, index) => (
+        <span
+          key={index}
+          className={cn(
+            "min-w-0 flex-1 rounded-[2px] transition-opacity duration-100 motion-reduce:transition-none",
+            toneFill[slotTone(value)],
+            active !== null && active !== index && "opacity-45",
+          )}
+        />
+      ))}
     </div>
   );
 }
 
-/** Average response time per 15 minutes over 24 hours, as a plain line; gaps stay gaps. */
-export function LatencyChart({
-  points,
-}: {
-  points: readonly { time: string; ms: number | null }[];
-}) {
-  const width = 600;
-  const height = 160;
-  const values = points.map((point) => point.ms);
-  const known = values.filter((value): value is number => value !== null);
-  const ceiling = chartCeiling(values);
-  const x = (index: number) => (points.length < 2 ? 0 : (index / (points.length - 1)) * width);
-  const y = (ms: number) => height - (ms / ceiling) * height;
+export type LineSeries = {
+  label: string;
+  values: readonly (number | null)[];
+  /** The first series is ink, the second the chart blue. */
+  tone: "ink" | "blue";
+};
+const strokeClass = { ink: "text-foreground", blue: "text-chart-2" } as const;
+const keyClass = { ink: "bg-foreground", blue: "bg-chart-2" } as const;
+
+/** An SVG path through the slot centres; nulls lift the pen, lone points draw a dot. */
+export function linePath(
+  values: readonly (number | null)[],
+  width: number,
+  height: number,
+  ceiling: number,
+): string {
+  const x = (index: number) => ((index + 0.5) / values.length) * width;
+  const y = (value: number) => height - (Math.min(value, ceiling) / ceiling) * height;
   let path = "";
-  let pen = false;
   values.forEach((value, index) => {
-    if (value === null) {
-      pen = false;
-      return;
-    }
-    path += `${pen ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`;
-    pen = true;
+    if (value === null) return;
+    const joined = index > 0 && values[index - 1] != null;
+    const lone = !joined && values[index + 1] == null;
+    path += `${joined ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`;
+    if (lone) path += `h0.1`;
   });
-  const average = known.length
-    ? Math.round(known.reduce((sum, value) => sum + value, 0) / known.length)
-    : null;
-  const highest = known.length ? Math.max(...known) : null;
+  return path;
+}
+
+const WIDTH = 600;
+
+/**
+ * A line chart over evenly spaced slots ending at `end`: a crosshair and readout follow
+ * the pointer (or the arrow keys); without one the readout shows the newest values.
+ */
+export function LineChart({
+  series,
+  ceiling,
+  format,
+  end,
+  stepSeconds,
+  startLabel,
+  summary,
+  scrub: shared,
+  height = 140,
+  readout = "values",
+  className,
+}: {
+  series: readonly LineSeries[];
+  ceiling: number;
+  format: (value: number | null) => string;
+  end: string;
+  stepSeconds: number;
+  startLabel: string;
+  /** What the chart says, in a sentence, for screen readers. */
+  summary: string;
+  scrub?: Scrub;
+  height?: number;
+  /** "values": time and readings above the plot; "legend": series keys only; "none". */
+  readout?: "values" | "legend" | "none";
+  className?: string;
+}) {
+  const count = series[0]?.values.length ?? 0;
+  const own = useScrub(count);
+  const scrub = shared ?? own;
+  const active = scrub.index;
+  const window = active === null ? null : slotWindow(Date.parse(end), stepSeconds, count, active);
+  const shown = (values: readonly (number | null)[]) =>
+    active === null ? lastValue(values) : (values[active] ?? null);
   return (
-    <figure className="m-0">
-      <div className="relative">
+    <figure className={cn("m-0", className)}>
+      {readout !== "none" && (
+        <p className="mb-2 flex min-h-5 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground tabular-nums">
+          {readout === "values" && (
+            <span>{window ? windowText(window.start, window.end) : "最新"}</span>
+          )}
+          {series.map((line) => (
+            <span key={line.label} className="inline-flex items-baseline gap-1.5">
+              {series.length > 1 && (
+                <span
+                  aria-hidden
+                  className={cn("h-0.5 w-3 -translate-y-[3px] rounded-full", keyClass[line.tone])}
+                />
+              )}
+              {(series.length > 1 || readout === "legend") && <span>{line.label}</span>}
+              {readout === "values" && (
+                <span className="font-medium text-foreground">{format(shown(line.values))}</span>
+              )}
+            </span>
+          ))}
+        </p>
+      )}
+      <div
+        {...scrub.surface}
+        {...sliderProps(scrub, summary, (index) => {
+          const slot = slotWindow(Date.parse(end), stepSeconds, count, index);
+          return `${windowText(slot.start, slot.end)}：${series
+            .map((line) => `${line.label} ${format(line.values[index] ?? null)}`)
+            .join("，")}`;
+        })}
+        className={scrubSurface}
+        style={{ height }}
+      >
         <svg
-          viewBox={`0 0 ${width} ${height}`}
+          viewBox={`0 0 ${WIDTH} ${height}`}
           preserveAspectRatio="none"
-          className="h-36 w-full overflow-visible text-foreground sm:h-40"
+          className="absolute inset-0 size-full overflow-visible"
           aria-hidden
         >
           {[0.5, 1].map((share) => (
             <line
               key={share}
               x1={0}
-              x2={width}
+              x2={WIDTH}
               y1={height - share * height}
               y2={height - share * height}
               className="stroke-border"
@@ -118,37 +267,148 @@ export function LatencyChart({
           ))}
           <line
             x1={0}
-            x2={width}
+            x2={WIDTH}
             y1={height}
             y2={height}
             className="stroke-border"
             vectorEffect="non-scaling-stroke"
           />
-          {path && (
+          {series.map((line) => (
             <path
-              d={path}
+              key={line.label}
+              d={linePath(line.values, WIDTH, height, ceiling)}
+              className={strokeClass[line.tone]}
               fill="none"
               stroke="currentColor"
-              strokeWidth={1.75}
+              strokeWidth={line.tone === "ink" ? 1.75 : 1.5}
               strokeLinejoin="round"
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
             />
-          )}
+          ))}
         </svg>
+        {active !== null && (
+          <>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 w-px bg-foreground/25"
+              style={{ left: `${((active + 0.5) / count) * 100}%` }}
+            />
+            {series.map((line) => {
+              const value = line.values[active];
+              if (value == null) return null;
+              return (
+                <span
+                  key={line.label}
+                  aria-hidden
+                  className={cn(
+                    "pointer-events-none absolute size-2 -translate-1/2 rounded-full ring-2 ring-background",
+                    keyClass[line.tone],
+                  )}
+                  style={{
+                    left: `${((active + 0.5) / count) * 100}%`,
+                    top: `${(1 - Math.min(value, ceiling) / ceiling) * 100}%`,
+                  }}
+                />
+              );
+            })}
+          </>
+        )}
         <span className="pointer-events-none absolute top-0 right-0 -translate-y-1/2 bg-background pl-1.5 text-[11px] text-muted-foreground tabular-nums">
-          {latencyText(ceiling)}
+          {format(ceiling)}
         </span>
       </div>
       <figcaption className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
-        <span className="sr-only">
-          {known.length
-            ? `過去 24 小時平均 ${latencyText(average)}，最高 ${latencyText(highest)}`
-            : "過去 24 小時沒有回應時間資料"}
-        </span>
-        <span>24 小時前</span>
+        <span>{startLabel}</span>
         <span>現在</span>
       </figcaption>
     </figure>
+  );
+}
+
+function lastValue(values: readonly (number | null)[]): number | null {
+  for (let index = values.length - 1; index >= 0; index--)
+    if (values[index] !== null) return values[index]!;
+  return null;
+}
+
+/** A small decorative trend line; the text next to it carries the value. */
+export function Sparkline({
+  values,
+  ceiling,
+  className,
+}: {
+  values: readonly (number | null)[];
+  /** Defaults to the highest value, so the shape fills the height. */
+  ceiling?: number;
+  className?: string;
+}) {
+  const highest = Math.max(0, ...values.filter((value): value is number => value !== null));
+  const top = ceiling ?? (highest || 1);
+  const path = linePath(values, 100, 24, top * 1.08);
+  return (
+    <svg
+      viewBox="0 0 100 24"
+      preserveAspectRatio="none"
+      aria-hidden
+      className={cn("h-6 overflow-visible text-foreground/70", className)}
+    >
+      {path && (
+        <path
+          d={path}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.25}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
+    </svg>
+  );
+}
+
+/** A thin usage bar; colour only when it needs attention. */
+export function UsageBar({ value, tone }: { value: number | null; tone: Tone }) {
+  return (
+    <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-muted">
+      <div
+        className={cn(
+          "h-full rounded-full",
+          tone === "bad" ? "bg-destructive" : tone === "warn" ? "bg-warning" : "bg-foreground/70",
+        )}
+        style={{ width: `${Math.round((value ?? 0) * 100)}%` }}
+      />
+    </div>
+  );
+}
+
+/** A label above a large current value, with an optional detail beside it. */
+export function Figure({
+  label,
+  value,
+  detail,
+  tone = "none",
+}: {
+  label: ReactNode;
+  value: string;
+  detail?: ReactNode;
+  tone?: Tone;
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="truncate text-[13px] text-muted-foreground">{label}</p>
+      <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+        <span
+          className={cn(
+            "text-xl font-semibold tabular-nums",
+            (tone === "warn" || tone === "bad") && toneText[tone],
+          )}
+        >
+          {value}
+        </span>
+        {detail && <span className="text-[13px] text-muted-foreground tabular-nums">{detail}</span>}
+      </p>
+    </div>
   );
 }

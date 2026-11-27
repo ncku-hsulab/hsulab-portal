@@ -22,7 +22,8 @@ export function useNestedPages<V>(parse: (pathname: string) => V, toPath: (view:
   const move = (next: V, replace: boolean) => {
     const path = toPath(next);
     // Entries pushed here know the previous entry is a page of this section.
-    if (window.location.pathname !== path)
+    // Paths may carry a query (e.g. a chosen period), which is part of the page.
+    if (window.location.pathname + window.location.search !== path)
       window.history[replace ? "replaceState" : "pushState"](
         { inSection: !replace || Boolean(window.history.state?.inSection) },
         "",

@@ -17,6 +17,9 @@ export type ProbeTarget = {
   ingress: "wan" | "internal" | null;
 };
 
+/** The Prometheus scrape job that runs the blackbox probes. */
+export const PROBE_JOB = "hsulab-probes";
+
 export const PROBE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** Prometheus http_sd: one target group per URL, string labels only. */

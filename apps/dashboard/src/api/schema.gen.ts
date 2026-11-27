@@ -3740,6 +3740,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/status/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Outages of every probed service in the last 30 days, newest first. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentLog"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/status/cluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Node, workload and volume figures over the last 24 hours. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClusterDetail"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/status/monitoring/{id}": {
         parameters: {
             query?: never;
@@ -3749,7 +3875,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    range?: "24h" | "7d" | "30d";
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -9276,8 +9404,8 @@ export interface components {
             /** Format: date-time */
             historyEnd: string;
             historyStepSeconds: number;
+            trendStepSeconds: number;
             services: components["schemas"]["ServiceSummary"][];
-            cluster: components["schemas"]["ClusterStatus"];
         };
         ServiceSummary: {
             id: string;
@@ -9300,28 +9428,107 @@ export interface components {
             latencyP95Ms: number | null;
             /** Format: date-time */
             certExpiresAt: string | null;
-            /** @description Share of successful probes per slot, oldest first */
+            /** @description Share of successful probes per history slot, oldest first; null where no data */
             history: (number | null)[];
+            /** @description Average response time (ms) per trend slot, oldest first; null where no data */
+            latencyTrend: (number | null)[];
         };
-        ClusterStatus: {
-            namespace: string;
+        IncidentLog: {
+            /** Format: date-time */
+            checkedAt: string;
+            /** Format: date-time */
+            since: string;
+            stepSeconds: number;
+            incidents: {
+                /** Format: date-time */
+                start: string;
+                /**
+                 * Format: date-time
+                 * @description null while ongoing
+                 */
+                end: string | null;
+                seconds: number;
+                serviceId: string;
+                serviceName: string;
+            }[];
+            truncated: boolean;
+        };
+        ClusterDetail: {
+            /** Format: date-time */
+            checkedAt: string;
+            nodeStepSeconds: number;
+            workloadStepSeconds: number;
             nodes: {
                 name: string;
-                cpu: number | null;
-                memory: number | null;
+                cpu: {
+                    now: number | null;
+                    /** @description Value per slot, oldest first; null where no data */
+                    series: (number | null)[];
+                };
+                memory: {
+                    now: number | null;
+                    /** @description Value per slot, oldest first; null where no data */
+                    series: (number | null)[];
+                    totalBytes: number | null;
+                };
                 disks: {
+                    now: number | null;
+                    /** @description Value per slot, oldest first; null where no data */
+                    series: (number | null)[];
                     mount: string;
-                    used: number;
+                    sizeBytes: number | null;
                 }[];
+                /** @description Bytes per second on physical interfaces */
+                network: {
+                    receive: {
+                        now: number | null;
+                        /** @description Value per slot, oldest first; null where no data */
+                        series: (number | null)[];
+                    };
+                    transmit: {
+                        now: number | null;
+                        /** @description Value per slot, oldest first; null where no data */
+                        series: (number | null)[];
+                    };
+                };
             }[];
-            restarts: {
-                total: number;
-                pods: {
+            workloads: {
+                namespace: string;
+                name: string;
+                /** @enum {string} */
+                kind: "deployment" | "statefulset";
+                /** @description CPU cores */
+                cpu: {
+                    now: number | null;
+                    /** @description Value per slot, oldest first; null where no data */
+                    series: (number | null)[];
+                };
+                /** @description Working-set bytes */
+                memory: {
+                    now: number | null;
+                    /** @description Value per slot, oldest first; null where no data */
+                    series: (number | null)[];
+                };
+            }[];
+            volumes: {
+                claims: {
+                    namespace: string;
                     name: string;
-                    count: number;
                 }[];
+                capacityBytes: number;
+                availableBytes: number;
+            }[];
+            pods: {
+                namespace: string;
+                notReady: string[];
+                restarts: {
+                    total: number;
+                    pods: {
+                        name: string;
+                        count: number;
+                    }[];
+                };
             };
-            notReady: string[];
         };
         ServiceDetail: {
             id: string;
@@ -9344,26 +9551,34 @@ export interface components {
             latencyP95Ms: number | null;
             /** Format: date-time */
             certExpiresAt: string | null;
-            /** @description Share of successful probes per slot, oldest first */
+            /** @description Share of successful probes per history slot, oldest first; null where no data */
             history: (number | null)[];
+            /** @description Average response time (ms) per trend slot, oldest first; null where no data */
+            latencyTrend: (number | null)[];
             /** Format: date-time */
             checkedAt: string;
-            /** Format: date-time */
-            historyEnd: string;
-            historyStepSeconds: number;
-            latencyStepSeconds: number;
-            latencySeries: {
-                /** Format: date-time */
-                time: string;
-                ms: number | null;
-            }[];
+            /** @enum {string} */
+            range: "24h" | "7d" | "30d";
+            stepSeconds: number;
+            latency: {
+                /** @description Median response time (ms) per slot, oldest first; null where no data */
+                p50: (number | null)[];
+                /** @description 95th percentile response time (ms) per slot, oldest first; null where no data */
+                p95: (number | null)[];
+            };
+            /** @description Share of successful probes per slot, oldest first; null where no data */
+            availability: (number | null)[];
             incidents: {
                 /** Format: date-time */
                 start: string;
-                /** Format: date-time */
+                /**
+                 * Format: date-time
+                 * @description null while ongoing
+                 */
                 end: string | null;
                 seconds: number;
             }[];
+            incidentStepSeconds: number;
             /** Format: date-time */
             lastChangeAt: string | null;
         };

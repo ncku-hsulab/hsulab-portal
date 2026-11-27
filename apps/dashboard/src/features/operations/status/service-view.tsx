@@ -1,22 +1,51 @@
 import { useState } from "react";
+import { FilterTabs } from "@/components/filter-tabs";
 import { DataState } from "@/components/page-layout";
 import { Breakable } from "@/components/resource-list";
 import { SubHeader } from "@/components/settings-page";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
-import { HistoryStrip, LatencyChart, StateDot, toneText } from "./charts";
-import { loadServiceDetail, type ServiceDetail } from "./client";
-import { certificate, durationText, latencyText, percent, stateLabel, stateTone } from "./model";
+import { HistoryStrip, LineChart, StateDot, toneText, useScrub } from "./charts";
+import { loadServiceDetail, ranges, type Range, type ServiceDetail } from "./client";
+import { IncidentList, IncidentNote, IncidentSummary } from "./incidents-view";
+import {
+  certificate,
+  chartCeiling,
+  latencyText,
+  percent,
+  rangeLabel,
+  rangeStart,
+  seriesStats,
+  slotWindow,
+  stateLabel,
+  stateTone,
+  windowText,
+} from "./model";
 
 const REFRESH_MS = 60_000;
+const rangeOptions = ranges.map((value) => ({ value, label: rangeLabel[value] }));
 
-/** One service: response time over a day, uptime per period, certificate, recent incidents. */
-export function ServiceView({ id, onBack }: { id: string; onBack: () => void }) {
+/**
+ * One service over 24 hours, 7 or 30 days: availability and response time (median and
+ * p95) per slot, the certificate, and its own incidents of the last 30 days.
+ */
+export function ServiceView({
+  id,
+  range,
+  onRange,
+  onBack,
+}: {
+  id: string;
+  range: Range;
+  onRange: (range: Range) => void;
+  onBack: () => void;
+}) {
   const [resource, reload] = useResource(
-    (signal) => loadServiceDetail(id, signal),
-    ["admin", "status", "monitoring", id],
-    false,
+    (signal) => loadServiceDetail(id, range, signal),
+    ["admin", "status", "monitoring", id, range],
+    // Switching period keeps the previous charts until the new ones arrive.
+    true,
     false,
     REFRESH_MS,
   );
@@ -31,13 +60,52 @@ export function ServiceView({ id, onBack }: { id: string; onBack: () => void }) 
         />
       </>
     );
-  return <Detail service={resource.value} onBack={onBack} />;
+  return (
+    <Detail
+      service={resource.value}
+      range={range}
+      onRange={onRange}
+      onBack={onBack}
+      // The previous period's data is shown until this one loads.
+      stale={resource.value.range !== range}
+    />
+  );
 }
 
-function Detail({ service, onBack }: { service: ServiceDetail; onBack: () => void }) {
+function Detail({
+  service,
+  range,
+  onRange,
+  onBack,
+  stale,
+}: {
+  service: ServiceDetail;
+  range: Range;
+  onRange: (range: Range) => void;
+  onBack: () => void;
+  stale: boolean;
+}) {
   const [now] = useState(() => Date.now());
   const tone = stateTone[service.state];
   const cert = certificate(service.certExpiresAt, now);
+  const scrub = useScrub(service.availability.length);
+  const median = seriesStats(service.latency.p50);
+  const p95 = seriesStats(service.latency.p95);
+  const shown = rangeLabel[service.range];
+  const periodUptime = {
+    "24h": service.uptime.day,
+    "7d": service.uptime.week,
+    "30d": service.uptime.month,
+  }[service.range];
+  const slot =
+    scrub.index === null
+      ? null
+      : slotWindow(
+          Date.parse(service.checkedAt),
+          service.stepSeconds,
+          service.availability.length,
+          scrub.index,
+        );
   return (
     <>
       <SubHeader
@@ -55,7 +123,7 @@ function Detail({ service, onBack }: { service: ServiceDetail; onBack: () => voi
           </a>
         }
       />
-      <p className="mb-8 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px]">
+      <p className="mb-6 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px]">
         <StateDot tone={tone} className="size-2.5" />
         <span className={cn("font-medium", tone === "bad" && "text-destructive")}>
           {stateLabel[service.state]}
@@ -76,37 +144,78 @@ function Detail({ service, onBack }: { service: ServiceDetail; onBack: () => voi
           ] as const
         ).map(([label, value]) => (
           <div key={label}>
-            <dt className="text-[13px] text-muted-foreground">{label}</dt>
+            <dt className="text-[13px] text-muted-foreground">{label}可用率</dt>
             <dd className="mt-0.5 text-xl font-semibold tabular-nums">{percent(value)}</dd>
           </div>
         ))}
       </dl>
 
-      <HistoryStrip
-        history={service.history}
-        end={service.historyEnd}
-        stepSeconds={service.historyStepSeconds}
-        labelled
-        className="h-8"
+      <FilterTabs
+        label="期間"
+        value={range}
+        options={rangeOptions}
+        onChange={onRange}
+        className="mb-6"
       />
-      <p className="mt-1.5 mb-10 flex justify-between text-[11px] text-muted-foreground">
-        <span>30 天前</span>
-        <span>現在</span>
-      </p>
 
-      <section aria-labelledby="latency-title" className="mb-10">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="latency-title" className="text-[13px] font-medium text-muted-foreground">
-            回應時間
-          </h2>
-          <p className="text-[13px] text-muted-foreground tabular-nums">
-            目前 <span className="text-foreground">{latencyText(service.latencyMs)}</span>
-            <span className="mx-2">·</span>
-            P95 <span className="text-foreground">{latencyText(service.latencyP95Ms)}</span>
+      <div
+        className={cn("transition-opacity duration-150", stale && "opacity-50")}
+        aria-busy={stale || undefined}
+      >
+        <section aria-labelledby="availability-title" className="mb-10">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 id="availability-title" className="text-[13px] font-medium text-muted-foreground">
+              {shown}可用率
+            </h2>
+            <p className="text-[13px] text-muted-foreground tabular-nums">
+              {slot ? windowText(slot.start, slot.end) : "整段"}{" "}
+              <span className="font-medium text-foreground">
+                {percent(slot ? (service.availability[scrub.index!] ?? null) : periodUptime)}
+              </span>
+            </p>
+          </div>
+          <HistoryStrip
+            history={service.availability}
+            end={service.checkedAt}
+            stepSeconds={service.stepSeconds}
+            scrub={scrub}
+            label={`${shown}可用率`}
+            className="h-8"
+          />
+          <p className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+            <span>{rangeStart[service.range]}</span>
+            <span>現在</span>
           </p>
-        </div>
-        <LatencyChart points={service.latencySeries} />
-      </section>
+        </section>
+
+        <section aria-labelledby="latency-title" className="mb-10">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 id="latency-title" className="text-[13px] font-medium text-muted-foreground">
+              回應時間
+            </h2>
+            <p className="text-[13px] text-muted-foreground tabular-nums">
+              目前 <span className="text-foreground">{latencyText(service.latencyMs)}</span>
+            </p>
+          </div>
+          <LineChart
+            series={[
+              { label: "中位數", values: service.latency.p50, tone: "ink" },
+              { label: "P95", values: service.latency.p95, tone: "blue" },
+            ]}
+            ceiling={chartCeiling([...service.latency.p50, ...service.latency.p95])}
+            format={latencyText}
+            end={service.checkedAt}
+            stepSeconds={service.stepSeconds}
+            startLabel={rangeStart[service.range]}
+            summary={
+              median && p95
+                ? `${shown}回應時間：中位數平均 ${latencyText(Math.round(median.mean))}，P95 最高 ${latencyText(p95.max)}`
+                : `${shown}沒有回應時間資料`
+            }
+            scrub={scrub}
+          />
+        </section>
+      </div>
 
       <dl className="mb-10 grid gap-2 text-[14px]">
         <div className="flex items-baseline justify-between gap-3">
@@ -117,38 +226,11 @@ function Detail({ service, onBack }: { service: ServiceDetail; onBack: () => voi
 
       <section aria-labelledby="incidents-title">
         <h2 id="incidents-title" className="mb-3 text-[13px] font-medium text-muted-foreground">
-          最近 7 天的中斷
+          中斷紀錄
         </h2>
-        {service.incidents.length === 0 ? (
-          <p className="text-[14px]">沒有中斷紀錄。</p>
-        ) : (
-          <ul className="grid gap-3">
-            {service.incidents.map((incident) => (
-              <li
-                key={incident.start}
-                className="flex items-baseline justify-between gap-3 text-[14px]"
-              >
-                <span>
-                  {formatShortDate(incident.start)}
-                  {incident.end ? (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      – {formatShortDate(incident.end)}
-                    </span>
-                  ) : (
-                    <span className="text-destructive"> 起，仍在中斷</span>
-                  )}
-                </span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  約 {durationText(incident.seconds)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-4 text-[12px] text-pretty text-muted-foreground">
-          依每 5 分鐘的檢查結果推算，時間誤差約 5 分鐘。
-        </p>
+        <IncidentSummary incidents={service.incidents} />
+        <IncidentList incidents={service.incidents} />
+        <IncidentNote stepSeconds={service.incidentStepSeconds} />
       </section>
     </>
   );

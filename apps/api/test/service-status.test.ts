@@ -6,16 +6,37 @@ import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
 import {
+  buildCluster,
+  clusterQueries,
+  clusterWorkloads,
+  NODE_SLOTS,
+  readCluster,
+  NODE_STEP_SECONDS,
+  volumeGroups,
+  WORKLOAD_SLOTS,
+  WORKLOAD_STEP_SECONDS,
+} from "../src/features/service-status/cluster.ts";
+import {
+  buildIncidentLog,
+  failureRuns,
+  INCIDENT_LIMIT,
+  incidentQuery,
+} from "../src/features/service-status/incidents.ts";
+import {
+  buildDetail,
   buildOverview,
-  clusterStatus,
   HISTORY_SLOTS,
   HISTORY_STEP_SECONDS,
-  incidents,
   lastChange,
   queries,
+  RANGES,
+  rangeSlots,
+  serviceQuery,
   slots,
+  TREND_SLOTS,
 } from "../src/features/service-status/monitoring.ts";
 import {
+  type Series,
   parseMatrix,
   parseVector,
   prometheusClient,
@@ -93,13 +114,10 @@ const emptyAnswers = () => ({
   latency: [],
   latencyP95: [],
   certExpiry: [],
-  cpu: [],
-  memory: [],
-  disk: [],
-  restarts: [],
-  notReady: [],
   history: [],
+  trend: [],
 });
+const at = (minute: number) => new Date(minute * 60_000).toISOString();
 
 // ── Prometheus responses ────────────────────────────────────────────────────
 
@@ -196,81 +214,285 @@ test("history slots line up with the range end and leave unprobed slots empty", 
   assert.deepEqual(slots(undefined, end, 100, 2), [null, null]);
 });
 
-test("incidents are consecutive failures, newest first, with ongoing ones open-ended", () => {
-  const point = (minute: number, value: number | null) => ({ time: minute * 60, value });
-  const series = {
-    labels: { id: "portal" },
-    points: [
-      point(0, 1),
-      point(5, 0),
-      point(10, 0),
-      point(15, 1),
-      point(20, 1),
-      point(45, 0),
-      point(50, 1),
-      point(55, 0),
+test("each period has a bounded step and slots that cover it exactly", () => {
+  assert.deepEqual(
+    Object.entries(RANGES).map(([range, { step }]) => [range, step, rangeSlots(range as "24h")]),
+    [
+      ["24h", 900, 96],
+      ["7d", 7200, 84],
+      ["30d", HISTORY_STEP_SECONDS, HISTORY_SLOTS],
     ],
-  };
-  const found = incidents(series, 300);
-  assert.deepEqual(found, [
-    { start: new Date(55 * 60_000).toISOString(), end: null, seconds: 300 },
-    {
-      start: new Date(45 * 60_000).toISOString(),
-      end: new Date(50 * 60_000).toISOString(),
-      seconds: 300,
-    },
-    {
-      start: new Date(5 * 60_000).toISOString(),
-      end: new Date(15 * 60_000).toISOString(),
-      seconds: 600,
-    },
-  ]);
-  assert.equal(lastChange(series), new Date(55 * 60_000).toISOString());
-  assert.equal(lastChange({ labels: {}, points: [point(0, 1), point(5, 1)] }), null);
-
-  const gap = incidents({ labels: {}, points: [point(0, 0), point(5, 0), point(30, 1)] }, 300);
-  assert.equal(gap.length, 1);
-  assert.equal(gap[0]!.end, new Date(5 * 60_000).toISOString(), "a data gap closes the incident");
+  );
+  for (const range of Object.keys(RANGES) as (keyof typeof RANGES)[])
+    assert.ok(rangeSlots(range) <= 100, `${range} stays under 100 points`);
+  const query = serviceQuery("portal", 7200);
+  assert.match(
+    query.p50,
+    /quantile_over_time\(0\.5, probe_duration_seconds\{job="hsulab-probes",id="portal"\}\[7200s\]\)/,
+  );
+  assert.match(query.p95, /quantile_over_time\(0\.95,/);
+  assert.match(query.availability, /avg_over_time\(probe_success\{[^}]*\}\[7200s\]\)/);
 });
 
-test("cluster status groups node metrics by name and lists restarting and unready pods", () => {
-  const node = { instance: "10.70.50.1:9100", nodename: "k8s-control-plane" };
-  const status = clusterStatus({
-    cpu: [sample(node, 0.123456)],
-    memory: [sample(node, 0.5)],
-    disk: [
-      sample({ ...node, mountpoint: "/srv/hsulab-data" }, 0.42),
-      sample({ ...node, mountpoint: "/" }, 0.61),
-    ],
-    restarts: [
-      sample({ pod: "portal-abc" }, 2.0004),
-      sample({ pod: "web-def" }, 0.2),
-      sample({ pod: "web-ghi" }, 5),
-    ],
-    notReady: [sample({ pod: "web-xyz" }, 0)],
+test("failing 5-minute points become incidents, newest first, ongoing ones open-ended", () => {
+  // The query keeps failing points only; a run of adjacent points is one incident.
+  const failing = (minutes: number[]): Series => ({
+    labels: { id: "portal" },
+    points: minutes.map((minute) => ({ time: minute * 60, value: 0 })),
   });
-  assert.deepEqual(status, {
-    namespace: "hsulab-production",
-    nodes: [
+  const end = 60 * 60;
+  assert.deepEqual(failureRuns(failing([5, 10, 30, 55, 60]), 300, end), [
+    { start: at(50), end: null, seconds: 600 },
+    { start: at(25), end: at(30), seconds: 300 },
+    { start: at(0), end: at(10), seconds: 600 },
+  ]);
+  assert.deepEqual(failureRuns(failing([]), 300, end), []);
+  assert.deepEqual(failureRuns(undefined, 300, end), []);
+  // Successful or unknown points (if a query ever returns them) never start an incident.
+  assert.deepEqual(
+    failureRuns(
       {
-        name: "k8s-control-plane",
-        cpu: 0.1235,
-        memory: 0.5,
-        disks: [
-          { mount: "/", used: 0.61 },
-          { mount: "/srv/hsulab-data", used: 0.42 },
+        labels: {},
+        points: [
+          { time: 300, value: 1 },
+          { time: 600, value: null },
         ],
       },
+      300,
+      end,
+    ),
+    [],
+  );
+  assert.match(
+    incidentQuery,
+    /^min by \(id\) \(min_over_time\(probe_success\{job="hsulab-probes"\}\[300s\]\)\) < 1$/,
+  );
+});
+
+test("the incident log names current services only, newest first, and is capped", () => {
+  const end = 100 * 60;
+  const targets = [
+    { id: "portal", name: "Portal" },
+    { id: "nas", name: "NAS" },
+  ];
+  const log = buildIncidentLog(
+    targets,
+    [
+      { labels: { id: "portal" }, points: [{ time: 20 * 60, value: 0 }] },
+      {
+        labels: { id: "nas" },
+        points: [
+          { time: 50 * 60, value: 0 },
+          { time: 100 * 60, value: 0 },
+        ],
+      },
+      { labels: { id: "route-removed" }, points: [{ time: 70 * 60, value: 0 }] },
     ],
-    restarts: {
-      total: 7,
-      pods: [
-        { name: "web-ghi", count: 5 },
-        { name: "portal-abc", count: 2 },
+    end,
+  );
+  assert.deepEqual(log.incidents, [
+    { start: at(95), end: null, seconds: 300, serviceId: "nas", serviceName: "NAS" },
+    { start: at(45), end: at(50), seconds: 300, serviceId: "nas", serviceName: "NAS" },
+    { start: at(15), end: at(20), seconds: 300, serviceId: "portal", serviceName: "Portal" },
+  ]);
+  assert.equal(log.truncated, false);
+  assert.equal(log.stepSeconds, 300);
+  assert.equal(log.since, new Date((end - 30 * 86_400) * 1000).toISOString());
+
+  const flapping: Series = {
+    labels: { id: "portal" },
+    points: Array.from({ length: INCIDENT_LIMIT + 5 }, (_, index) => ({
+      time: (index * 3 + 1) * 300,
+      value: 0,
+    })),
+  };
+  const capped = buildIncidentLog(targets, [flapping], 10_000 * 300);
+  assert.equal(capped.incidents.length, INCIDENT_LIMIT);
+  assert.equal(capped.truncated, true);
+});
+
+test("the current state began at the ongoing incident or the last recovery", () => {
+  const ongoing = { start: at(50), end: null, seconds: 600 };
+  const past = { start: at(10), end: at(20), seconds: 900 };
+  assert.equal(lastChange("down", [ongoing, past]), at(50));
+  assert.equal(lastChange("up", [past]), at(20));
+  assert.equal(lastChange("up", []), null);
+  assert.equal(lastChange("down", [past]), null, "down without a recorded start");
+  assert.equal(lastChange("unknown", [ongoing]), null);
+});
+
+test("cluster nodes carry 24-hour curves with the newest value, joined by node name", () => {
+  const end = 1_800_000_000;
+  const node = { instance: "10.70.50.1:9100", nodename: "k8s-control-plane" };
+  const curve = (labels: Record<string, string>, values: (number | null)[], step: number) => ({
+    labels,
+    points: values.map((value, index) => ({
+      time: end - (values.length - 1 - index) * step,
+      value,
+    })),
+  });
+  const nodeCurve = (labels: Record<string, string>, values: (number | null)[]) =>
+    curve(labels, values, NODE_STEP_SECONDS);
+  const cluster = buildCluster(
+    {
+      cpu: [nodeCurve(node, [0.2, 0.123456])],
+      memory: [nodeCurve(node, [0.5, 0.6, null])],
+      disk: [
+        nodeCurve({ ...node, mountpoint: "/srv/hsulab-data" }, [0.04]),
+        nodeCurve({ ...node, mountpoint: "/" }, [0.65]),
       ],
+      receive: [nodeCurve(node, [5649.87])],
+      transmit: [],
+      workloadCpu: [],
+      workloadMemory: [],
     },
+    {
+      memoryTotal: [sample(node, 8e9)],
+      diskSize: [sample({ ...node, mountpoint: "/" }, 1e11)],
+      volumeCapacity: [],
+      volumeAvailable: [],
+      restarts: [sample({ pod: "portal-abc" }, 2.0004), sample({ pod: "web-def" }, 0.2)],
+      notReady: [sample({ pod: "web-xyz" }, 0)],
+    },
+    end,
+  );
+  const [only] = cluster.nodes;
+  assert.equal(cluster.nodes.length, 1);
+  assert.equal(only!.name, "k8s-control-plane");
+  assert.equal(only!.cpu.series.length, NODE_SLOTS);
+  assert.equal(only!.cpu.now, 0.1235);
+  assert.equal(only!.memory.now, 0.6, "the newest known value, not a trailing gap");
+  assert.equal(only!.memory.totalBytes, 8e9);
+  assert.deepEqual(
+    only!.disks.map((disk) => [disk.mount, disk.now, disk.sizeBytes]),
+    [
+      ["/", 0.65, 1e11],
+      ["/srv/hsulab-data", 0.04, null],
+    ],
+  );
+  assert.equal(only!.network.receive.now, 5650);
+  assert.equal(only!.network.transmit.now, null);
+  assert.deepEqual(cluster.pods, {
+    namespace: "hsulab-production",
+    restarts: { total: 2, pods: [{ name: "portal-abc", count: 2 }] },
     notReady: ["web-xyz"],
   });
+  assert.equal(cluster.nodeStepSeconds, NODE_STEP_SECONDS);
+  assert.match(clusterQueries.range.receive, /device=~"\(en\|eth\|wl\)\.\+"/);
+});
+
+test("workloads are Deployments and StatefulSets, lab namespace first, heaviest first", () => {
+  const end = 1_800_000_000;
+  const series = (labels: Record<string, string>, value: number) => ({
+    labels,
+    points: [{ time: end, value }],
+  });
+  const labels = (namespace: string, workload: string, type: string) => ({
+    namespace,
+    workload,
+    workload_type: type,
+  });
+  const workloads = clusterWorkloads(
+    {
+      workloadCpu: [
+        series(labels("hsulab-production", "portal", "deployment"), 0.0192702),
+        series(labels("monitoring", "prometheus", "statefulset"), 0.0246),
+      ],
+      workloadMemory: [
+        series(labels("hsulab-production", "portal", "deployment"), 412_835_840.4),
+        series(labels("hsulab-production", "web-postgres", "statefulset"), 48_918_528),
+        series(labels("monitoring", "prometheus", "statefulset"), 912_203_776),
+        series(labels("monitoring", "node-exporter", "daemonset"), 1),
+      ],
+    },
+    end,
+  );
+  assert.deepEqual(
+    workloads.map((workload) => [
+      workload.namespace,
+      workload.name,
+      workload.kind,
+      workload.cpu.now,
+      workload.memory.now,
+    ]),
+    [
+      ["hsulab-production", "portal", "deployment", 0.0193, 412_835_840],
+      ["hsulab-production", "web-postgres", "statefulset", null, 48_918_528],
+      ["monitoring", "prometheus", "statefulset", 0.0246, 912_203_776],
+    ],
+  );
+  assert.equal(workloads[0]!.memory.series.length, WORKLOAD_SLOTS);
+  assert.match(clusterQueries.range.workloadCpu, /\[1800s\]/);
+  assert.equal(WORKLOAD_STEP_SECONDS, 1800);
+  assert.match(clusterQueries.range.workloadMemory, /container!=""/, "pod-level cgroups excluded");
+  assert.match(clusterQueries.instant.volumeAvailable, /job="kubelet"/, "no apiserver duplicates");
+});
+
+test("the cluster read asks each query once, four at a time, over 24 hours", async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const ranges: { promql: string; start: number; end: number; step: number }[] = [];
+  const instants: string[] = [];
+  const track = async <T>(value: T) => {
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    inFlight--;
+    return value;
+  };
+  const now = 1_800_000_030;
+  const cluster = await readCluster(
+    {
+      query: (promql) => (instants.push(promql), track([])),
+      queryRange: (promql, start, end, step) => (
+        ranges.push({ promql, start, end, step }),
+        track([])
+      ),
+    },
+    now,
+  );
+  assert.equal(peak, 4);
+  assert.equal(ranges.length, Object.keys(clusterQueries.range).length);
+  assert.equal(instants.length, Object.keys(clusterQueries.instant).length);
+  for (const { start, end, step } of ranges) {
+    assert.equal(end, 1_800_000_000, "aligned to the minute");
+    assert.equal(end - start + step, 86_400, "the slots cover exactly 24 hours");
+  }
+  assert.equal(cluster.checkedAt, new Date(1_800_000_000_000).toISOString());
+  assert.deepEqual(cluster.volumes, []);
+});
+
+test("volumes on one filesystem are grouped, fullest first", () => {
+  const claim = (namespace: string, name: string, value: number) =>
+    sample({ namespace, persistentvolumeclaim: name }, value);
+  const groups = volumeGroups(
+    [
+      claim("hsulab-production", "web-postgres", 269e9),
+      claim("hsulab-production", "portal-postgres", 269e9),
+      claim("monitoring", "prometheus-db", 103e9),
+      claim("monitoring", "orphan", 5e9),
+    ],
+    [
+      claim("hsulab-production", "web-postgres", 257e9),
+      claim("hsulab-production", "portal-postgres", 257e9),
+      claim("monitoring", "prometheus-db", 35e9),
+    ],
+  );
+  assert.deepEqual(groups, [
+    {
+      claims: [{ namespace: "monitoring", name: "prometheus-db" }],
+      capacityBytes: 103e9,
+      availableBytes: 35e9,
+    },
+    {
+      claims: [
+        { namespace: "hsulab-production", name: "portal-postgres" },
+        { namespace: "hsulab-production", name: "web-postgres" },
+      ],
+      capacityBytes: 269e9,
+      availableBytes: 257e9,
+    },
+  ]);
 });
 
 test("the overview joins every target with its metrics and marks missing data unknown", () => {
@@ -303,8 +525,16 @@ test("the overview joins every target with its metrics and marks missing data un
       latencyP95: [sample({ id: "portal" }, 0.2)],
       certExpiry: [sample({ id: "portal" }, now + 40 * 86_400)],
       history: [{ labels: { id: "portal" }, points: [{ time: now, value: 1 }] }],
+      trend: [
+        {
+          labels: { id: "portal" },
+          points: [
+            { time: now - 1800, value: 0.0904 },
+            { time: now, value: 0.0816 },
+          ],
+        },
+      ],
     },
-    now,
     now,
   );
   assert.equal(overview.services.length, 2, "targets decide the list, not leftover series");
@@ -316,10 +546,41 @@ test("the overview joins every target with its metrics and marks missing data un
   assert.equal(portal!.certExpiresAt, new Date((now + 40 * 86_400) * 1000).toISOString());
   assert.equal(portal!.history.length, HISTORY_SLOTS);
   assert.equal(portal!.history.at(-1), 1);
+  assert.equal(portal!.latencyTrend.length, TREND_SLOTS);
+  assert.deepEqual(portal!.latencyTrend.slice(-3), [null, 90, 82]);
+  assert.deepEqual(
+    nas!.latencyTrend,
+    Array.from({ length: TREND_SLOTS }, () => null),
+  );
   assert.equal(nas!.state, "unknown");
   assert.equal(nas!.certExpiresAt, null);
   assert.equal(overview.historyStepSeconds, HISTORY_STEP_SECONDS);
   assert.match(queries.up, /job="hsulab-probes"/);
+
+  const detail = buildDetail(
+    portal!,
+    "7d",
+    {
+      p50: [{ labels: { id: "portal" }, points: [{ time: now, value: 0.05 }] }],
+      p95: [{ labels: { id: "portal" }, points: [{ time: now - 7200, value: 0.3 }] }],
+      availability: [{ labels: { id: "portal" }, points: [{ time: now, value: 1.2 }] }],
+    },
+    {
+      stepSeconds: 300,
+      incidents: [
+        { serviceId: "nas", serviceName: "NAS", start: at(40), end: null, seconds: 60 },
+        { serviceId: "portal", serviceName: "Portal", start: at(10), end: at(20), seconds: 900 },
+      ],
+    },
+    now,
+  );
+  assert.equal(detail.stepSeconds, 7200);
+  assert.equal(detail.latency.p50.length, 84);
+  assert.equal(detail.latency.p50.at(-1), 50);
+  assert.equal(detail.latency.p95.at(-2), 300);
+  assert.equal(detail.availability.at(-1), 1, "clamped");
+  assert.deepEqual(detail.incidents, [{ start: at(10), end: at(20), seconds: 900 }]);
+  assert.equal(detail.lastChangeAt, at(20));
 });
 
 // ── Targets ─────────────────────────────────────────────────────────────────
@@ -420,6 +681,8 @@ function harness({
       }),
     status: (path = "", signedIn = true) =>
       app.request(`/api/v1/admin/status/monitoring${path}`, { headers: signedIn ? cookie : {} }),
+    get: (path: string, signedIn = true) =>
+      app.request(`/api/v1/admin/status${path}`, { headers: signedIn ? cookie : {} }),
   };
 }
 
@@ -431,10 +694,21 @@ const fakePrometheus = (fail = false): Prometheus & { calls: number } => {
       if (fail) throw new PrometheusUnavailable();
       return promql === queries.up ? [sample({ id: "portal" }, 0)] : [];
     },
-    async queryRange() {
+    async queryRange(promql: string, _start: number, end: number) {
       client.calls++;
       if (fail) throw new PrometheusUnavailable();
-      return [];
+      // Portal has been failing for the last two evaluations.
+      return promql === incidentQuery
+        ? [
+            {
+              labels: { id: "portal" },
+              points: [
+                { time: end - 300, value: 0 },
+                { time: end, value: 0 },
+              ],
+            },
+          ]
+        : [];
     },
   };
   return client;
@@ -457,6 +731,10 @@ test("monitoring status is for administrators only", async () => {
   assert.equal((await harness({ prometheus }).status("", false)).status, 403);
   assert.equal((await harness({ prometheus, who: member }).status()).status, 403);
   assert.equal((await harness({ prometheus, who: member }).status("/portal")).status, 403);
+  for (const path of ["/cluster", "/incidents"]) {
+    assert.equal((await harness({ prometheus }).get(path, false)).status, 403);
+    assert.equal((await harness({ prometheus, who: member }).get(path)).status, 403);
+  }
   assert.equal(prometheus.calls, 0, "nothing is queried before authorization");
 });
 
@@ -464,11 +742,18 @@ test("monitoring says when Prometheus is not configured or unavailable", async (
   const off = harness();
   assert.deepEqual(await (await off.status()).json(), { configured: false });
   assert.equal((await off.status("/portal")).status, 404);
+  assert.equal((await off.get("/cluster")).status, 404);
+  assert.equal((await off.get("/incidents")).status, 404);
 
   const down = harness({ prometheus: fakePrometheus(true) });
   const response = await down.status();
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "monitoring_unavailable" });
+  for (const path of ["/cluster", "/incidents"]) {
+    const failed = await down.get(path);
+    assert.equal(failed.status, 503);
+    assert.deepEqual(await failed.json(), { error: "monitoring_unavailable" });
+  }
 });
 
 test("monitoring answers come from one cached read per 30 seconds", async () => {
@@ -497,9 +782,36 @@ test("monitoring answers come from one cached read per 30 seconds", async () => 
 
   const detail = await status("/portal");
   assert.equal(detail.status, 200);
-  const service = (await detail.json()) as { latencySeries: unknown[]; incidents: unknown[] };
-  assert.equal(service.latencySeries.length, 97);
-  assert.deepEqual(service.incidents, []);
+  const service = (await detail.json()) as {
+    range: string;
+    latency: { p50: unknown[] };
+    availability: unknown[];
+    incidents: { start: string; end: string | null }[];
+    lastChangeAt: string | null;
+  };
+  assert.equal(service.range, "24h");
+  assert.equal(service.latency.p50.length, 96);
+  assert.equal(service.incidents.length, 1);
+  assert.equal(service.incidents[0]!.end, null, "still failing at the last evaluation");
+  assert.equal(service.lastChangeAt, service.incidents[0]!.start, "down since the outage began");
+  const month = (await (await status("/portal?range=30d")).json()) as { availability: unknown[] };
+  assert.equal(month.availability.length, 90);
+  assert.equal((await status("/portal?range=1y")).status, 400);
+
+  const before = prometheus.calls;
+  const log = (await (await harness({ prometheus }).get("/incidents")).json()) as {
+    incidents: { serviceId: string; serviceName: string }[];
+  };
+  assert.deepEqual(
+    log.incidents.map((incident) => [incident.serviceId, incident.serviceName]),
+    [["portal", "Portal"]],
+  );
+  assert.ok(prometheus.calls > before);
+
+  const cluster = await harness({ prometheus }).get("/cluster");
+  assert.equal(cluster.status, 200);
+  const nodes = (await cluster.json()) as { nodes: unknown[]; workloads: unknown[] };
+  assert.deepEqual([nodes.nodes, nodes.workloads], [[], []]);
   assert.equal((await status("/not-a-target")).status, 404);
   assert.equal((await status("/Bad%20Id")).status, 404);
 });

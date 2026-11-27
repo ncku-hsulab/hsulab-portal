@@ -50,6 +50,8 @@
   --kind-route: #36678a;
   --kind-nas: #6e5689;
   --kind-gateway: #676c63;
+  /* Second line in a two-series chart; the first is the ink colour. */
+  --chart-2: #2a6fb0;
   --marker: #cdf04f;
   --sidebar: #efeee7;
   --sidebar-foreground: #2c3129;
@@ -98,6 +100,7 @@
   --color-kind-route: var(--kind-route);
   --color-kind-nas: var(--kind-nas);
   --color-kind-gateway: var(--kind-gateway);
+  --color-chart-2: var(--chart-2);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);

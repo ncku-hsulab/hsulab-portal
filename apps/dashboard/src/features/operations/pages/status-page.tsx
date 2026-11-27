@@ -1,29 +1,28 @@
+import { useIsFetching } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
 import { useNestedPages } from "@/lib/nested-pages";
+import { queryClient } from "@/lib/query-client";
 import { loadServiceStatus } from "../client";
 import { StateDot } from "../status/charts";
 import { loadMonitoring, type Monitoring } from "../status/client";
-import { ClusterSection, ServiceRows, SummaryLine } from "../status/overview";
+import { ClusterView } from "../status/cluster-view";
+import { IncidentsView } from "../status/incidents-view";
+import { ServiceRows, SummaryLine } from "../status/overview";
 import { ServiceView } from "../status/service-view";
+import { StatusTabs } from "../status/tabs";
+import { parseView, viewPath } from "../status/view-path";
 
-const BASE = "/admin/status";
 const REFRESH_MS = 60_000;
-type View = { name: "list" } | { name: "service"; id: string };
-
-function parseView(pathname: string): View {
-  const id = pathname.slice(BASE.length).split("/").filter(Boolean)[0];
-  return id ? { name: "service", id: decodeURIComponent(id) } : { name: "list" };
-}
-const viewPath = (view: View) =>
-  view.name === "list" ? BASE : `${BASE}/${encodeURIComponent(view.id)}`;
+const readView = (pathname: string) => parseView(pathname);
 
 /**
- * 服務狀態: uptime and response time of every probed service (Prometheus), then cluster
- * resources and Portal's own dependencies. Re-reads every minute while the tab is visible.
+ * 服務狀態: a calm summary line, then 服務 (uptime and response time per probed service),
+ * 叢集 (nodes, workloads, volumes) and 事件 (outages in the last 30 days). Re-reads every
+ * minute while the tab is visible.
  */
 export function StatusPage() {
   const [resource, reload] = useResource(
@@ -33,74 +32,92 @@ export function StatusPage() {
     false,
     REFRESH_MS,
   );
-  const { view, go, back } = useNestedPages(parseView, viewPath);
+  const { view, go, replace, back } = useNestedPages(readView, viewPath);
+  const open = (id: string) => go({ name: "service", id, range: "24h" });
+  const fetching = useIsFetching({ queryKey: ["admin", "status"] }) > 0;
+  // Every tab's reading, not only the summary: the open tab is the one being looked at.
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin", "status"] });
 
-  let content;
+  let body;
   if (view.name === "service")
-    content = <ServiceView id={view.id} onBack={() => back({ name: "list" })} />;
-  else
-    content = (
+    body = (
+      <ServiceView
+        id={view.id}
+        range={view.range}
+        onRange={(range) => replace({ ...view, range })}
+        onBack={() => back({ name: "tab", tab: "services" })}
+      />
+    );
+  else {
+    const monitoring = resource.status === "ready" ? resource.value : null;
+    let content;
+    if (resource.status !== "ready")
+      content = (
+        <DataState
+          status={resource.status}
+          message={resource.status === "error" ? resource.message : undefined}
+          onRetry={reload}
+        />
+      );
+    else if (!resource.value.configured)
+      content = (
+        <EmptyState
+          icon={<Activity />}
+          title="尚未設定監控"
+          description="Portal 需要 PROMETHEUS_URL 才能顯示可用率與回應時間；設定後會在這裡列出各服務。"
+        />
+      );
+    else if (view.tab === "services")
+      content = <Services monitoring={resource.value} onOpen={open} />;
+    else if (view.tab === "cluster") content = <ClusterView />;
+    else content = <IncidentsView onOpen={open} />;
+    body = (
       <>
         <PageHeader
           title="服務狀態"
-          actions={
-            <RefreshButton
-              onClick={reload}
-              refreshing={resource.status === "ready" && resource.refreshing}
-            />
-          }
+          actions={<RefreshButton onClick={refresh} refreshing={fetching && monitoring !== null} />}
         />
-        {resource.status !== "ready" ? (
-          <DataState
-            status={resource.status}
-            message={resource.status === "error" ? resource.message : undefined}
-            onRetry={reload}
-          />
-        ) : (
-          <Overview monitoring={resource.value} onOpen={(id) => go({ name: "service", id })} />
+        {monitoring?.configured && <SummaryLine services={monitoring.services} />}
+        {monitoring?.configured && (
+          <StatusTabs value={view.tab} onChange={(tab) => replace({ name: "tab", tab })} />
         )}
-        <Dependencies />
+        <ViewTransition viewKey={view.tab} depth={0} sequential>
+          {content}
+        </ViewTransition>
       </>
     );
+  }
   return (
     <ViewTransition
-      viewKey={viewPath(view)}
-      depth={view.name === "list" ? 0 : 1}
+      viewKey={view.name === "service" ? `service:${view.id}` : "tabs"}
+      depth={view.name === "service" ? 1 : 0}
       className="max-w-3xl"
     >
-      {content}
+      {body}
     </ViewTransition>
   );
 }
 
-function Overview({
+function Services({
   monitoring,
   onOpen,
 }: {
-  monitoring: Monitoring;
+  monitoring: Extract<Monitoring, { configured: true }>;
   onOpen: (id: string) => void;
 }) {
-  if (!monitoring.configured)
-    return (
-      <EmptyState
-        icon={<Activity />}
-        title="尚未設定監控"
-        description="Portal 需要 PROMETHEUS_URL 才能顯示可用率與回應時間；設定後會在這裡列出各服務。"
-      />
-    );
   return (
     <>
-      <SummaryLine services={monitoring.services} />
       <ServiceRows
         services={monitoring.services}
         historyEnd={monitoring.historyEnd}
         stepSeconds={monitoring.historyStepSeconds}
         onOpen={onOpen}
       />
-      <p className="mt-3 text-[12px] text-muted-foreground">
-        右側為 30 天可用率；色條每格 8 小時。更新於 {formatShortDate(monitoring.checkedAt)}
+      <p className="mt-3 text-[12px] text-pretty text-muted-foreground">
+        曲線為 24 小時回應時間；右側為 30 天可用率，色條每格 8 小時。更新於{" "}
+        {formatShortDate(monitoring.checkedAt)}
       </p>
-      <ClusterSection cluster={monitoring.cluster} />
+      <Dependencies />
     </>
   );
 }

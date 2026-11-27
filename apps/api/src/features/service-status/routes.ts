@@ -5,7 +5,15 @@ import { getCookie } from "hono/cookie";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema } from "../../http/contracts.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
-import { readDetail, readOverview, type Overview, type ServiceDetail } from "./monitoring.ts";
+import { readCluster, type ClusterDetail } from "./cluster.ts";
+import { readIncidents, type IncidentLog } from "./incidents.ts";
+import {
+  RANGE_KEYS,
+  readDetail,
+  readOverview,
+  type Overview,
+  type ServiceDetail,
+} from "./monitoring.ts";
 import { prometheusClient, type Prometheus } from "./prometheus.ts";
 import { PROBE_ID, probeTargets, toHttpSd } from "./targets.ts";
 
@@ -40,6 +48,8 @@ const targetSchema = {
   ingress: z.enum(["wan", "internal"]).nullable(),
 };
 const ratio = z.number().min(0).max(1).nullable();
+const slotsOf = (item: z.ZodType, description: string) =>
+  z.array(item).openapi({ description: `${description}, oldest first; null where no data` });
 const summaryFields = {
   ...targetSchema,
   state: z.enum(["up", "down", "unknown"]),
@@ -47,29 +57,10 @@ const summaryFields = {
   latencyMs: z.number().int().nullable(),
   latencyP95Ms: z.number().int().nullable(),
   certExpiresAt: z.iso.datetime().nullable(),
-  history: z
-    .array(ratio)
-    .openapi({ description: "Share of successful probes per slot, oldest first" }),
+  history: slotsOf(ratio, "Share of successful probes per history slot"),
+  latencyTrend: slotsOf(z.number().int().nullable(), "Average response time (ms) per trend slot"),
 };
 const serviceSummarySchema = z.object(summaryFields).openapi("ServiceSummary");
-const clusterSchema = z
-  .object({
-    namespace: z.string(),
-    nodes: z.array(
-      z.object({
-        name: z.string(),
-        cpu: ratio,
-        memory: ratio,
-        disks: z.array(z.object({ mount: z.string(), used: z.number().min(0).max(1) })),
-      }),
-    ),
-    restarts: z.object({
-      total: z.number().int(),
-      pods: z.array(z.object({ name: z.string(), count: z.number().int() })),
-    }),
-    notReady: z.array(z.string()),
-  })
-  .openapi("ClusterStatus");
 const monitoringSchema = z
   .discriminatedUnion("configured", [
     z.object({ configured: z.literal(false) }),
@@ -78,29 +69,89 @@ const monitoringSchema = z
       checkedAt: z.iso.datetime(),
       historyEnd: z.iso.datetime(),
       historyStepSeconds: z.number().int(),
+      trendStepSeconds: z.number().int(),
       services: z.array(serviceSummarySchema),
-      cluster: clusterSchema,
     }),
   ])
   .openapi("ServiceMonitoring");
+const incidentFields = {
+  start: z.iso.datetime(),
+  end: z.iso.datetime().nullable().openapi({ description: "null while ongoing" }),
+  seconds: z.number().int(),
+};
+const rangeSchema = z.enum(RANGE_KEYS);
 const serviceDetailSchema = z
   .object({
     ...summaryFields,
     checkedAt: z.iso.datetime(),
-    historyEnd: z.iso.datetime(),
-    historyStepSeconds: z.number().int(),
-    latencyStepSeconds: z.number().int(),
-    latencySeries: z.array(z.object({ time: z.iso.datetime(), ms: z.number().int().nullable() })),
-    incidents: z.array(
-      z.object({
-        start: z.iso.datetime(),
-        end: z.iso.datetime().nullable(),
-        seconds: z.number().int(),
-      }),
-    ),
+    range: rangeSchema,
+    stepSeconds: z.number().int(),
+    latency: z.object({
+      p50: slotsOf(z.number().int().nullable(), "Median response time (ms) per slot"),
+      p95: slotsOf(z.number().int().nullable(), "95th percentile response time (ms) per slot"),
+    }),
+    availability: slotsOf(ratio, "Share of successful probes per slot"),
+    incidents: z.array(z.object(incidentFields)),
+    incidentStepSeconds: z.number().int(),
     lastChangeAt: z.iso.datetime().nullable(),
   })
   .openapi("ServiceDetail");
+const incidentLogSchema = z
+  .object({
+    checkedAt: z.iso.datetime(),
+    since: z.iso.datetime(),
+    stepSeconds: z.number().int(),
+    incidents: z.array(
+      z.object({ ...incidentFields, serviceId: z.string(), serviceName: z.string() }),
+    ),
+    truncated: z.boolean(),
+  })
+  .openapi("IncidentLog");
+const trend = (item: z.ZodType) => z.object({ now: item, series: slotsOf(item, "Value per slot") });
+const usageTrend = trend(ratio);
+const countTrend = trend(z.number().nullable());
+const clusterSchema = z
+  .object({
+    checkedAt: z.iso.datetime(),
+    nodeStepSeconds: z.number().int(),
+    workloadStepSeconds: z.number().int(),
+    nodes: z.array(
+      z.object({
+        name: z.string(),
+        cpu: usageTrend,
+        memory: usageTrend.extend({ totalBytes: z.number().nullable() }),
+        disks: z.array(usageTrend.extend({ mount: z.string(), sizeBytes: z.number().nullable() })),
+        network: z
+          .object({ receive: countTrend, transmit: countTrend })
+          .openapi({ description: "Bytes per second on physical interfaces" }),
+      }),
+    ),
+    workloads: z.array(
+      z.object({
+        namespace: z.string(),
+        name: z.string(),
+        kind: z.enum(["deployment", "statefulset"]),
+        cpu: countTrend.openapi({ description: "CPU cores" }),
+        memory: countTrend.openapi({ description: "Working-set bytes" }),
+      }),
+    ),
+    volumes: z.array(
+      z.object({
+        claims: z.array(z.object({ namespace: z.string(), name: z.string() })),
+        capacityBytes: z.number(),
+        availableBytes: z.number(),
+      }),
+    ),
+    pods: z.object({
+      namespace: z.string(),
+      notReady: z.array(z.string()),
+      restarts: z.object({
+        total: z.number().int(),
+        pods: z.array(z.object({ name: z.string(), count: z.number().int() })),
+      }),
+    }),
+  })
+  .openapi("ClusterDetail");
 const httpSdSchema = z
   .array(
     z.object({
@@ -124,8 +175,12 @@ export function registerServiceStatusRoutes(
 ) {
   const cache = shortCache<Overview>();
   const detailCache = shortCache<ServiceDetail>();
+  const clusterCache = shortCache<ClusterDetail>();
+  const incidentCache = shortCache<IncidentLog>();
   const overview = (client: Prometheus) =>
     cache("overview", async () => readOverview(client, await probeTargets(db, config)));
+  const incidents = (client: Prometheus) =>
+    incidentCache("incidents", async () => readIncidents(client, await probeTargets(db, config)));
 
   async function isAdmin(c: Context) {
     const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
@@ -178,8 +233,57 @@ export function registerServiceStatusRoutes(
   app.openapi(
     createRoute({
       method: "get",
+      path: "/api/v1/admin/status/incidents",
+      description: "Outages of every probed service in the last 30 days, newest first.",
+      responses: {
+        200: json(incidentLogSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        503: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      if (!(await isAdmin(c))) return c.json({ error: "forbidden" }, 403);
+      if (!prometheus) return c.json({ error: "monitoring_not_configured" }, 404);
+      try {
+        return c.json(await incidents(prometheus), 200);
+      } catch {
+        return c.json({ error: "monitoring_unavailable" }, 503);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/status/cluster",
+      description: "Node, workload and volume figures over the last 24 hours.",
+      responses: {
+        200: json(clusterSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        503: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      if (!(await isAdmin(c))) return c.json({ error: "forbidden" }, 403);
+      if (!prometheus) return c.json({ error: "monitoring_not_configured" }, 404);
+      try {
+        return c.json(await clusterCache("cluster", () => readCluster(prometheus)), 200);
+      } catch {
+        return c.json({ error: "monitoring_unavailable" }, 503);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
       path: "/api/v1/admin/status/monitoring/{id}",
-      request: { params: z.object({ id: z.string().max(64) }) },
+      request: {
+        params: z.object({ id: z.string().max(64) }),
+        query: z.object({ range: rangeSchema.default("24h") }),
+      },
       responses: {
         200: json(serviceDetailSchema),
         403: json(errorSchema),
@@ -190,6 +294,7 @@ export function registerServiceStatusRoutes(
     async (c) => {
       if (!(await isAdmin(c))) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
+      const { range } = c.req.valid("query");
       if (!prometheus) return c.json({ error: "monitoring_not_configured" }, 404);
       if (!PROBE_ID.test(id)) return c.json({ error: "not_found" }, 404);
       let current;
@@ -202,7 +307,9 @@ export function registerServiceStatusRoutes(
       if (!summary) return c.json({ error: "not_found" }, 404);
       try {
         return c.json(
-          await detailCache(id, () => readDetail(prometheus, summary, current.historyEnd)),
+          await detailCache(`${id}:${range}`, () =>
+            readDetail(prometheus, summary, range, () => incidents(prometheus)),
+          ),
           200,
         );
       } catch {

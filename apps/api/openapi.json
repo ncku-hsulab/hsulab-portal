@@ -1784,14 +1784,14 @@
               "historyStepSeconds": {
                 "type": "integer"
               },
+              "trendStepSeconds": {
+                "type": "integer"
+              },
               "services": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ServiceSummary"
                 }
-              },
-              "cluster": {
-                "$ref": "#/components/schemas/ClusterStatus"
               }
             },
             "required": [
@@ -1799,8 +1799,8 @@
               "checkedAt",
               "historyEnd",
               "historyStepSeconds",
-              "services",
-              "cluster"
+              "trendStepSeconds",
+              "services"
             ]
           }
         ]
@@ -1913,7 +1913,17 @@
               "minimum": 0,
               "maximum": 1
             },
-            "description": "Share of successful probes per slot, oldest first"
+            "description": "Share of successful probes per history slot, oldest first; null where no data"
+          },
+          "latencyTrend": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "description": "Average response time (ms) per trend slot, oldest first; null where no data"
           }
         },
         "required": [
@@ -1928,14 +1938,84 @@
           "latencyMs",
           "latencyP95Ms",
           "certExpiresAt",
-          "history"
+          "history",
+          "latencyTrend"
         ]
       },
-      "ClusterStatus": {
+      "IncidentLog": {
         "type": "object",
         "properties": {
-          "namespace": {
-            "type": "string"
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stepSeconds": {
+            "type": "integer"
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "null while ongoing"
+                },
+                "seconds": {
+                  "type": "integer"
+                },
+                "serviceId": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "seconds",
+                "serviceId",
+                "serviceName"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "since",
+          "stepSeconds",
+          "incidents",
+          "truncated"
+        ]
+      },
+      "ClusterDetail": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nodeStepSeconds": {
+            "type": "integer"
+          },
+          "workloadStepSeconds": {
+            "type": "integer"
           },
           "nodes": {
             "type": "array",
@@ -1946,92 +2026,358 @@
                   "type": "string"
                 },
                 "cpu": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "minimum": 0,
-                  "maximum": 1
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "series": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "description": "Value per slot, oldest first; null where no data"
+                    }
+                  },
+                  "required": [
+                    "now",
+                    "series"
+                  ]
                 },
                 "memory": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
-                  "minimum": 0,
-                  "maximum": 1
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "series": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "description": "Value per slot, oldest first; null where no data"
+                    },
+                    "totalBytes": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "now",
+                    "series",
+                    "totalBytes"
+                  ]
                 },
                 "disks": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
+                      "now": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "series": {
+                        "type": "array",
+                        "items": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "description": "Value per slot, oldest first; null where no data"
+                      },
                       "mount": {
                         "type": "string"
                       },
-                      "used": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 1
+                      "sizeBytes": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
+                      "now",
+                      "series",
                       "mount",
-                      "used"
+                      "sizeBytes"
                     ]
                   }
+                },
+                "network": {
+                  "type": "object",
+                  "properties": {
+                    "receive": {
+                      "type": "object",
+                      "properties": {
+                        "now": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "description": "Value per slot, oldest first; null where no data"
+                        }
+                      },
+                      "required": [
+                        "now",
+                        "series"
+                      ]
+                    },
+                    "transmit": {
+                      "type": "object",
+                      "properties": {
+                        "now": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "description": "Value per slot, oldest first; null where no data"
+                        }
+                      },
+                      "required": [
+                        "now",
+                        "series"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "receive",
+                    "transmit"
+                  ],
+                  "description": "Bytes per second on physical interfaces"
                 }
               },
               "required": [
                 "name",
                 "cpu",
                 "memory",
-                "disks"
+                "disks",
+                "network"
               ]
             }
           },
-          "restarts": {
-            "type": "object",
-            "properties": {
-              "total": {
-                "type": "integer"
-              },
-              "pods": {
-                "type": "array",
-                "items": {
+          "workloads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "namespace": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "deployment",
+                    "statefulset"
+                  ]
+                },
+                "cpu": {
                   "type": "object",
                   "properties": {
-                    "name": {
-                      "type": "string"
+                    "now": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
-                    "count": {
-                      "type": "integer"
+                    "series": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "description": "Value per slot, oldest first; null where no data"
                     }
                   },
                   "required": [
-                    "name",
-                    "count"
-                  ]
+                    "now",
+                    "series"
+                  ],
+                  "description": "CPU cores"
+                },
+                "memory": {
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "series": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "description": "Value per slot, oldest first; null where no data"
+                    }
+                  },
+                  "required": [
+                    "now",
+                    "series"
+                  ],
+                  "description": "Working-set bytes"
                 }
+              },
+              "required": [
+                "namespace",
+                "name",
+                "kind",
+                "cpu",
+                "memory"
+              ]
+            }
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "claims": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "namespace": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "namespace",
+                      "name"
+                    ]
+                  }
+                },
+                "capacityBytes": {
+                  "type": "number"
+                },
+                "availableBytes": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "claims",
+                "capacityBytes",
+                "availableBytes"
+              ]
+            }
+          },
+          "pods": {
+            "type": "object",
+            "properties": {
+              "namespace": {
+                "type": "string"
+              },
+              "notReady": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "restarts": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer"
+                  },
+                  "pods": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "count"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "total",
+                  "pods"
+                ]
               }
             },
             "required": [
-              "total",
-              "pods"
+              "namespace",
+              "notReady",
+              "restarts"
             ]
-          },
-          "notReady": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         },
         "required": [
-          "namespace",
+          "checkedAt",
+          "nodeStepSeconds",
+          "workloadStepSeconds",
           "nodes",
-          "restarts",
-          "notReady"
+          "workloads",
+          "volumes",
+          "pods"
         ]
       },
       "ServiceDetail": {
@@ -2142,43 +2488,73 @@
               "minimum": 0,
               "maximum": 1
             },
-            "description": "Share of successful probes per slot, oldest first"
+            "description": "Share of successful probes per history slot, oldest first; null where no data"
+          },
+          "latencyTrend": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "description": "Average response time (ms) per trend slot, oldest first; null where no data"
           },
           "checkedAt": {
             "type": "string",
             "format": "date-time"
           },
-          "historyEnd": {
+          "range": {
             "type": "string",
-            "format": "date-time"
+            "enum": [
+              "24h",
+              "7d",
+              "30d"
+            ]
           },
-          "historyStepSeconds": {
+          "stepSeconds": {
             "type": "integer"
           },
-          "latencyStepSeconds": {
-            "type": "integer"
-          },
-          "latencySeries": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "time": {
-                  "type": "string",
-                  "format": "date-time"
-                },
-                "ms": {
+          "latency": {
+            "type": "object",
+            "properties": {
+              "p50": {
+                "type": "array",
+                "items": {
                   "type": [
                     "integer",
                     "null"
                   ]
-                }
+                },
+                "description": "Median response time (ms) per slot, oldest first; null where no data"
               },
-              "required": [
-                "time",
-                "ms"
-              ]
-            }
+              "p95": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "description": "95th percentile response time (ms) per slot, oldest first; null where no data"
+              }
+            },
+            "required": [
+              "p50",
+              "p95"
+            ]
+          },
+          "availability": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "description": "Share of successful probes per slot, oldest first; null where no data"
           },
           "incidents": {
             "type": "array",
@@ -2194,7 +2570,8 @@
                     "string",
                     "null"
                   ],
-                  "format": "date-time"
+                  "format": "date-time",
+                  "description": "null while ongoing"
                 },
                 "seconds": {
                   "type": "integer"
@@ -2206,6 +2583,9 @@
                 "seconds"
               ]
             }
+          },
+          "incidentStepSeconds": {
+            "type": "integer"
           },
           "lastChangeAt": {
             "type": [
@@ -2228,12 +2608,14 @@
           "latencyP95Ms",
           "certExpiresAt",
           "history",
+          "latencyTrend",
           "checkedAt",
-          "historyEnd",
-          "historyStepSeconds",
-          "latencyStepSeconds",
-          "latencySeries",
+          "range",
+          "stepSeconds",
+          "latency",
+          "availability",
           "incidents",
+          "incidentStepSeconds",
           "lastChangeAt"
         ]
       },
@@ -8511,6 +8893,100 @@
         }
       }
     },
+    "/api/v1/admin/status/incidents": {
+      "get": {
+        "description": "Outages of every probed service in the last 30 days, newest first.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentLog"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/status/cluster": {
+      "get": {
+        "description": "Node, workload and volume figures over the last 24 hours.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/status/monitoring/{id}": {
       "get": {
         "parameters": [
@@ -8522,6 +8998,20 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "default": "24h"
+            },
+            "required": false,
+            "name": "range",
+            "in": "query"
           }
         ],
         "responses": {

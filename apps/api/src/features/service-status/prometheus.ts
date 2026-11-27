@@ -71,7 +71,11 @@ export type Prometheus = {
 
 export function prometheusClient(
   baseUrl: string,
-  { timeoutMs = 4000, fetcher = fetch }: { timeoutMs?: number; fetcher?: typeof fetch } = {},
+  {
+    timeoutMs = 4000,
+    maxBytes = 8_000_000,
+    fetcher = fetch,
+  }: { timeoutMs?: number; maxBytes?: number; fetcher?: typeof fetch } = {},
 ): Prometheus {
   const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
   async function call(path: string, params: Record<string, string>): Promise<unknown> {
@@ -97,8 +101,9 @@ export function prometheusClient(
     const text = await response.text().catch(() => {
       throw new PrometheusUnavailable();
     });
-    // Bounded: our largest answer (7 days at 5 minutes for one service) is far below this.
-    if (text.length > 4_000_000) throw new PrometheusUnavailable();
+    // Bounded: the largest answer is the 30-day incident read, which returns failing
+    // 5-minute points only (every service down all month would be about 5 MB).
+    if (text.length > maxBytes) throw new PrometheusUnavailable();
     try {
       return JSON.parse(text);
     } catch {
