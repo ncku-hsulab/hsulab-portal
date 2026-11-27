@@ -1,20 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect } from "react";
-import markSource from "../../../../public/hsulab-mark-light.svg?raw";
+import { markAccent as accent, markFaces, markViewBox as viewBox } from "@/components/brand-faces";
 
-/** The approved mark's faces, in paint order, so each can move on its own. */
-const viewBox = /viewBox="([^"]+)"/.exec(markSource)?.[1] ?? "0 0 1 1";
-const faces = [...markSource.matchAll(/<polygon fill="([^"]+)"[^>]*points="([^"]+)"/g)].map(
-  ([, fill, points], index) => {
-    const ys = points!.split(" ").map((pair) => Number(pair.split(",")[1]));
-    return { fill: fill!, points: points!, index, bottom: Math.max(...ys) };
-  },
-);
-// The wave runs from the lowest faces up, as the columns rise in the site's intro.
-const order = new Map(
-  [...faces].sort((a, b) => b.bottom - a.bottom).map((face, rank) => [face.index, rank]),
-);
-const accent = "#d1fa55";
+const faces = markFaces();
 
 export type CeremonyPhase = "verifying" | "welcome";
 
@@ -57,7 +45,7 @@ export function SignInCeremony({
           <div className="flex flex-col items-center gap-6 text-center">
             <svg viewBox={viewBox} className="size-24 overflow-visible" aria-hidden>
               {faces.map((face) => {
-                const rank = order.get(face.index) ?? 0;
+                const rank = face.rank;
                 const lit = phase === "welcome" && face.fill === accent;
                 return (
                   <motion.polygon

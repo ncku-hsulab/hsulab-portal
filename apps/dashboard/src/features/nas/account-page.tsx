@@ -1,12 +1,11 @@
-import { ArrowUpRight, KeyRound } from "lucide-react";
-import { InfoTip } from "@/components/info-tip";
+import { KeyRound } from "lucide-react";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { Chip, LinkRow } from "@/components/resource-list";
+import { LinkRow } from "@/components/resource-list";
 import { Group } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
+import { NasHero, NasHeroEmpty } from "./account-hero";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { ConnectGuide } from "./connect-guide";
 import { PasswordView } from "./password-view";
@@ -21,8 +20,9 @@ const parseView = (pathname: string): View =>
 const viewPath = (view: View) => (view.name === "password" ? `${BASE}/password` : BASE);
 
 /**
- * My NAS account. Single sign-on is the normal way in; the NAS password is only for SMB
- * (mounting folders), and it lives on its own page because it signs in on its own.
+ * My NAS account. A hero shows the account and the normal way in (single sign-on); mounting
+ * folders (SMB) and its separate password follow, and the password has its own page because
+ * it signs in on its own.
  */
 export function NasAccountPage() {
   const [resource, reload] = useResource(getMyNas, ["nas", "me"], false, true);
@@ -58,20 +58,12 @@ export function NasAccountPage() {
         />
       ) : (
         <>
-          <PageHeader
-            title={
-              <>
-                NAS 帳號
-                <InfoTip label="NAS 帳號" className="ml-1.5 -translate-y-0.5">
-                  實驗室的儲存空間。共享資料夾的權限依 NAS 群組，由管理員設定。
-                </InfoTip>
-              </>
-            }
-          />
+          {/* The hero names the page; the heading stays for screen readers and the outline. */}
+          <h1 className="sr-only">NAS 帳號</h1>
           {!data.configured ? (
-            <Notice tone="warning">NAS 帳號服務尚未啟用。</Notice>
+            <NasHeroEmpty title="NAS 帳號服務尚未啟用" text="啟用後，這裡會顯示你的 NAS 帳號。" />
           ) : !account ? (
-            <Notice>還沒有 NAS 帳號，請管理員開通。</Notice>
+            <NasHeroEmpty title="還沒有 NAS 帳號" text="請管理員為你開通，開通後會收到通知。" />
           ) : (
             <Overview
               account={account}
@@ -100,47 +92,30 @@ function Overview({
   const active = account.status === "ACTIVE";
   return (
     <>
-      <section
-        aria-label="NAS 帳號"
-        data-tour="nas-account"
-        className="mb-6 rounded-3xl bg-card p-5 ring-1 ring-border/70"
-      >
-        <div className="flex flex-wrap gap-1.5">
-          <Chip label={nasStatus[account.status]} tone={active ? "good" : "warn"} />
-          <Chip label={account.tier === "ADMIN" ? "NAS 管理員" : "NAS 成員"} tone="info" />
-        </div>
-        <p className="mt-4 text-[12px] text-muted-foreground">NAS 帳號</p>
-        <p className="mt-1 font-mono text-[18px] font-semibold [overflow-wrap:anywhere] select-all">
-          {account.username}
-        </p>
-        <Button asChild className="mt-5 h-11 w-full rounded-full sm:w-auto sm:px-6">
-          <a href={dsmUrl} target="_blank" rel="noopener noreferrer">
-            用 HsuLab 帳號開啟 NAS
-            <ArrowUpRight />
-          </a>
-        </Button>
-        <p className="mt-2.5 text-[13px] text-muted-foreground">通常這樣就夠了，不需要另設密碼。</p>
-      </section>
+      <NasHero account={account} dsmUrl={dsmUrl} />
 
       {!active && (
-        <Notice tone="warning" className="mb-6">
-          帳號{nasStatus[account.status]}，請聯絡管理員。
+        <Notice tone="warning" className="mb-8">
+          帳號{nasStatus[account.status]}，暫時無法登入 NAS。需要協助請聯絡管理員。
         </Notice>
       )}
 
+      {smbPath && (
+        <Group
+          title="在電腦上掛載"
+          info="在 Finder 或檔案總管裡使用 NAS 的資料夾（SMB）。需要連上實驗室網路或 VPN，並使用 NAS 帳號與 SMB 密碼。"
+        >
+          <ConnectGuide smbPath={smbPath} username={account.username} />
+        </Group>
+      )}
+
       <Group
-        title="SMB 連線（選用）"
-        info="要在電腦上掛載資料夾時才需要。SMB 不支援單一登入，需連上實驗室網路或 VPN，並使用下方的使用者名稱與 SMB 密碼。"
+        title="SMB 密碼"
+        info="只用於掛載資料夾，和 HsuLab 登入分開。設定後可用 Passkey 加密保存，之後在這裡再次查看。"
       >
-        {smbPath ? (
-          <ConnectGuide smbPath={smbPath} username={account.username}>
-            <PasswordRows account={account} openPassword={openPassword} />
-          </ConnectGuide>
-        ) : (
-          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-            <PasswordRows account={account} openPassword={openPassword} />
-          </div>
-        )}
+        <div className="overflow-hidden rounded-2xl bg-card">
+          <PasswordRows account={account} openPassword={openPassword} />
+        </div>
       </Group>
     </>
   );

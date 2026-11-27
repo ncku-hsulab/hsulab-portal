@@ -8,10 +8,12 @@ export function CopyButton({
   value,
   label,
   disabled,
+  className,
 }: {
   value: string;
   label: string;
   disabled?: boolean;
+  className?: string;
 }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -35,6 +37,7 @@ export function CopyButton({
       className={cn(
         "grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40",
         copied ? "text-success" : "text-muted-foreground",
+        className,
       )}
     >
       {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}

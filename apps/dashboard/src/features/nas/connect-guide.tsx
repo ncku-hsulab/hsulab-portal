@@ -88,8 +88,8 @@ export function ConnectGuide({
         <p className="mb-3 px-1 text-[13px] leading-relaxed text-muted-foreground">
           {connectHint[os]}
         </p>
-        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-          <ul className="divide-y divide-border">
+        <div className="overflow-hidden rounded-2xl bg-card py-1">
+          <ul>
             {steps.map((step) => (
               <CopyLine key={step.label} label={step.label} value={step.value} />
             ))}

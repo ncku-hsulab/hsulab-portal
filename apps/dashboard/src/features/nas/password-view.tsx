@@ -1,4 +1,5 @@
 import { Check, Circle, Eye, EyeOff, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { changeNasPassword, checkNasPassword, type NasAccount } from "./client";
 import { CopyLine } from "./copy-button";
 import { randomPassword } from "./password";
+import { RisingMark } from "./rising-mark";
 import { storePassword, VaultError, vaultMessages } from "./vault";
 
 type Strength = Awaited<ReturnType<typeof checkNasPassword>>;
@@ -158,51 +160,71 @@ export function PasswordView({
   );
 }
 
+/**
+ * The moment a new password is in place: the mark assembles and its lime faces light once,
+ * then the credentials appear. With reduced motion everything is simply shown.
+ */
 function AppliedView({ applied, onDone }: { applied: Applied; onDone: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const reduced = useReducedMotion() ?? false;
   useEffect(() => heading.current?.focus(), []);
+  const reveal = (delay: number) =>
+    reduced
+      ? {}
+      : {
+          initial: { opacity: 0, y: 8 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] as const },
+        };
   return (
-    <div>
-      <div className="mb-5 flex items-start gap-3 px-1 pt-2">
-        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-success/15 text-success">
-          <Check className="size-4" aria-hidden />
-        </span>
-        <div>
-          <h1 ref={heading} tabIndex={-1} className="text-[20px] font-semibold outline-none">
-            已套用新密碼
+    <div className="pt-4">
+      <div className="mb-8 flex flex-col items-center text-center">
+        <RisingMark className="size-16" />
+        <motion.div {...reveal(0.45)}>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="mt-6 text-[22px] font-semibold tracking-tight outline-none"
+          >
+            新密碼已就緒
           </h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">
-            現在可以用這組帳號密碼登入 NAS。電腦上儲存的舊密碼要更新。
+          <p className="mt-1.5 text-[14px] text-muted-foreground">
+            現在可以用這組帳號密碼掛載 NAS；電腦上儲存的舊密碼要更新。
           </p>
-        </div>
+        </motion.div>
       </div>
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-        <CopyLine label="使用者名稱" value={applied.username} />
-        <CopyLine label="SMB 密碼" value={applied.password} />
-      </ul>
-      <p
-        className="mt-3 flex items-center gap-2 px-1 text-[13px] text-muted-foreground"
-        aria-live="polite"
-      >
-        {applied.vault === "saving" ? (
-          <>
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-            用 Passkey 加密保存，之後可以再查看…
-          </>
-        ) : applied.vault === "saved" ? (
-          "已用 Passkey 加密保存，之後可在 NAS 帳號頁再次查看。"
-        ) : (
-          applied.vault
-        )}
-      </p>
-      <Button
-        type="button"
-        className="mt-6 h-11 w-full rounded-full sm:w-auto sm:px-8"
-        disabled={applied.vault === "saving"}
-        onClick={onDone}
-      >
-        完成
-      </Button>
+      <motion.div {...reveal(0.6)}>
+        <ul className="overflow-hidden rounded-2xl bg-card py-1">
+          <CopyLine label="使用者名稱" value={applied.username} />
+          <CopyLine label="SMB 密碼" value={applied.password} />
+        </ul>
+        <p
+          className="mt-3 flex items-center gap-2 px-1 text-[13px] text-muted-foreground"
+          aria-live="polite"
+        >
+          {applied.vault === "saving" ? (
+            <>
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              用 Passkey 加密保存，之後可以再查看…
+            </>
+          ) : applied.vault === "saved" ? (
+            <>
+              <Check className="size-3.5 text-success" aria-hidden />
+              已用 Passkey 加密保存，之後可在 NAS 帳號頁再次查看。
+            </>
+          ) : (
+            applied.vault
+          )}
+        </p>
+        <Button
+          type="button"
+          className="mt-8 h-12 w-full rounded-full sm:w-auto sm:px-10"
+          disabled={applied.vault === "saving"}
+          onClick={onDone}
+        >
+          完成
+        </Button>
+      </motion.div>
     </div>
   );
 }
