@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -12,6 +12,7 @@ try {
     .replace("root=/opt/hsulab", `root='${root}'`)
     .replaceAll("sed -i ", process.platform === "darwin" ? "sed -i '' " : "sed -i ");
   writeFileSync(join(root, "receiver.sh"), source);
+  copyFileSync("deploy/k8s/migration-plan.mjs", join(root, "bin/migration-plan.mjs"));
   writeFileSync(
     join(root, "bin/run-backup-job.sh"),
     '#!/bin/sh\necho backup >> "$FIXTURE_ROOT/events"\nexit "${BACKUP_RESULT:-0}"\n',
@@ -24,7 +25,7 @@ try {
   );
   writeFileSync(
     join(root, "fake-bin/kubectl"),
-    '#!/bin/sh\necho "kubectl $*" >> "$FIXTURE_ROOT/events"\ncase "$*" in *" get job "*) exit 1;; esac\n',
+    '#!/bin/sh\necho "kubectl $*" >> "$FIXTURE_ROOT/events"\ncase "$*" in *" get job "*) exit 1;; *" logs "*) echo "$PLAN_OUTPUT";; esac\n',
     { mode: 0o700 },
   );
   for (const command of ["flock", "curl"])
@@ -58,7 +59,7 @@ try {
       },
     ],
   };
-  const run = (repo, version, backup = "0") => {
+  const run = (repo, version, backup = "0", planOutput = "") => {
     writeFileSync(join(root, "events"), "");
     writeFileSync(join(root, "config/workloads.json"), JSON.stringify(base));
     writeFileSync(
@@ -77,6 +78,7 @@ try {
         ...process.env,
         FIXTURE_ROOT: root,
         BACKUP_RESULT: backup,
+        PLAN_OUTPUT: planOutput,
         PATH: `${root}/fake-bin:${process.env.PATH}`,
       },
     });
@@ -105,6 +107,13 @@ try {
       );
     }
   }
+  // Expand-only migrations: writers keep serving through backup, migration and the roll.
+  const online = run("hsulab-portal", "v0.1.9", "0", "PLAN online");
+  assert.equal(online.status, 0, online.stderr);
+  const onlineEvents = readFileSync(join(root, "events"), "utf8");
+  assert.equal(onlineEvents.includes("--replicas=0"), false);
+  assert.equal(onlineEvents.includes("maintenance"), false);
+  assert.ok(onlineEvents.indexOf("backup\n") < onlineEvents.indexOf("patch deployment/portal"));
   const rejected = run("hsulab-portal", "v0.1.9", "1");
   assert.notEqual(rejected.status, 0);
   assert.equal(
