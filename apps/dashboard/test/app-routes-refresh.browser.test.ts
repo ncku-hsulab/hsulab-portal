@@ -129,11 +129,12 @@ try {
   await wait(() => root.textContent.includes("等待服務載入"));
   check(location.pathname === ${JSON.stringify(`/admin/routes/a/${appId}`)}, "old route link did not open the entry page: " + location.pathname);
   check(root.textContent.includes("入口顯示") && root.textContent.includes("路由設定"), "entry page lacks its shared and route sections");
-  const surface = document.querySelector("[data-view-key]");
   const editorLink = [...document.querySelectorAll("a")].find(a => a.textContent.startsWith("網址"));
   check(editorLink, "route settings link missing");
   editorLink.click();
   await wait(() => document.getElementById("route-host"));
+  // Captured once the editor is open, so a slow first render cannot be mistaken for polling.
+  const surface = document.querySelector("[data-view-key]");
   const input = document.getElementById("route-host");
   const form = input.closest("form");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "unsaved-draft");
