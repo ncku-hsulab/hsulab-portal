@@ -1,150 +1,320 @@
-import type { Db } from "../../lib/db.ts";
+import { createHash, randomUUID } from "node:crypto";
+import type { NasAccount, NasTier, User } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
+import type { Db } from "../../lib/db.ts";
+import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { applyNasAccount, nasUsername, recoverNasAccount, renameNasAccount } from "./accounts.ts";
-import { nasConfigured, NasError, withDsm } from "./dsm.ts";
+import { nasConfigured, NasError, withDsm, type DsmSession } from "./dsm.ts";
 import { clearNasVault } from "./vault.ts";
 
-/** Desired access is durable on User; failed or interrupted operations are retried by ownership. */
-export async function reconcileNasUser(db: Db, config: Config, userId: string) {
-  if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return;
-  // Commit the ownership reservation before any DSM create can survive a later rollback.
-  const reserved = await db.$transaction(async (tx) => {
+/*
+ * NAS reconciliation keeps one DSM account per opted-in Portal user in the state an admin
+ * assigned. Each pass decides from durable state alone (planNasWork), claims the account with
+ * a short lease, talks to DSM outside any database transaction, then commits the outcome only
+ * if it still holds the lease. Nothing here is driven by User.updatedAt: signing in or editing
+ * a profile changes nothing in DSM.
+ */
+
+const POLL_MS = 15_000;
+/** Longer than the worst DSM sequence (each request times out after 10s). */
+const LEASE_MS = 3 * 60_000;
+/** Drift (an account edited by hand in DSM) is corrected within this period. */
+const VERIFY_MS = 6 * 60 * 60_000;
+/** Back-off after consecutive failures of the same desired state. */
+const RETRY_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
+
+type NasUser = Pick<
+  User,
+  "id" | "username" | "email" | "status" | "nasTier" | "nasAccessUpdatedAt"
+>;
+export type NasDesired = { enabled: boolean; tier: NasTier; username: string; email: string };
+/** apply: DSM must change (shown as APPLYING); refresh: re-check or update the email only. */
+export type NasWork = "none" | "apply" | "refresh";
+
+export function nasDesired(config: Config, user: NasUser, account: NasAccount): NasDesired {
+  const enabled = user.status === "ACTIVE" && user.nasTier !== null;
+  return {
+    enabled,
+    tier: user.nasTier ?? account.tier,
+    username: enabled
+      ? nasUsername(config, user.id, user.username, account.username)
+      : account.username,
+    email: user.email,
+  };
+}
+
+export const nasDesiredKey = (desired: NasDesired) =>
+  createHash("sha256").update(JSON.stringify(desired)).digest("base64url").slice(0, 22);
+
+/** What a pass must do for this account now; pure, so every rule is unit-testable. */
+export function planNasWork(account: NasAccount, desired: NasDesired, now: Date): NasWork {
+  if (account.leaseUntil && account.leaseUntil > now) return "none";
+  const changed = account.attemptedKey !== nasDesiredKey(desired);
+  if (!changed && account.nextAttemptAt && account.nextAttemptAt > now) return "none";
+  if (!desired.enabled)
+    return account.status === "DISABLED" && account.errorCode === null ? "none" : "apply";
+  if (
+    account.status !== "ACTIVE" ||
+    account.nasUid === null ||
+    account.tier !== desired.tier ||
+    account.username !== desired.username
+  )
+    return "apply";
+  if (
+    account.appliedEmail !== desired.email ||
+    !account.verifiedAt ||
+    now.getTime() - account.verifiedAt.getTime() >= VERIFY_MS
+  )
+    return "refresh";
+  return "none";
+}
+
+/** The last verified DSM identity, and whether DSM was changed, kept even when a step fails. */
+type Progress = { username: string; nasUid: number | null; disrupted: boolean };
+type Claim = {
+  account: NasAccount;
+  desired: NasDesired;
+  work: Exclude<NasWork, "none">;
+  token: string;
+};
+
+/** Reserve the account row (first time only) and take the lease; short and DSM-free. */
+async function claim(db: Db, config: Config, userId: string): Promise<Claim | null> {
+  return db.$transaction(async (tx) => {
     const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
       SELECT pg_try_advisory_xact_lock(hashtextextended(${`nas-account:${userId}`}, 0)) AS locked`;
-    if (!lock?.locked) return false;
+    if (!lock?.locked) return null;
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
     const user = await tx.user.findUnique({ where: { id: userId } });
-    if (!user?.nasAccessUpdatedAt) return false;
-    if (await tx.nasAccount.findUnique({ where: { userId } })) return true;
-    if (user.status !== "ACTIVE" || user.nasTier === null) return false;
-    await tx.nasAccount.create({
-      data: { userId, username: nasUsername(config, userId, user.username), tier: user.nasTier },
+    if (!user?.nasAccessUpdatedAt) return null;
+    let account = await tx.nasAccount.findUnique({ where: { userId } });
+    if (!account) {
+      // Committed before any DSM create, so a create that outlives a crash stays owned.
+      if (user.status !== "ACTIVE" || user.nasTier === null) return null;
+      account = await tx.nasAccount.create({
+        data: { userId, username: nasUsername(config, userId, user.username), tier: user.nasTier },
+      });
+    }
+    const now = new Date();
+    const desired = nasDesired(config, user, account);
+    const work = planNasWork(account, desired, now);
+    if (work === "none") return null;
+    const token = randomUUID();
+    account = await tx.nasAccount.update({
+      where: { userId },
+      data: {
+        leaseToken: token,
+        leaseUntil: new Date(now.getTime() + LEASE_MS),
+        ...(work === "apply"
+          ? { status: "APPLYING", version: { increment: 1 }, tier: desired.tier }
+          : {}),
+      },
     });
-    return true;
+    return { account, desired, work, token };
   });
-  if (!reserved) return;
-  await db.$transaction(
-    async (tx) => {
-      const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
-      SELECT pg_try_advisory_xact_lock(hashtextextended(${`nas-account:${userId}`}, 0)) AS locked`;
-      if (!lock?.locked) return;
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
-      const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user?.nasAccessUpdatedAt) return;
-      let account = await tx.nasAccount.findUnique({ where: { userId } });
-      if (!account) return;
-      const enabled = user.status === "ACTIVE" && user.nasTier !== null;
-      const username = enabled
-        ? nasUsername(config, userId, user.username, account.username)
-        : account.username;
-      const changed = user.updatedAt > account.updatedAt;
-      if (
-        account.status === "ERROR" &&
-        !changed &&
-        Date.now() - account.updatedAt.getTime() < 60_000
-      )
-        return;
-      if (
-        !changed &&
-        account.username === username &&
-        (!enabled || (account.tier === user.nasTier && account.nasUid !== null)) &&
-        account.status === (enabled ? "ACTIVE" : "DISABLED")
-      )
-        return;
-      account = await tx.nasAccount.update({
-        where: { userId },
-        data: {
-          status: "APPLYING",
-          version: { increment: 1 },
-          ...(user.nasTier ? { tier: user.nasTier } : {}),
-        },
-      });
-      let errorCode: string | null = null;
-      try {
-        let target = account;
-        const nasUid = await withDsm(config, async (sid) => {
-          const recovered = await recoverNasAccount(config, sid, target);
-          if (recovered.username !== target.username || recovered.nasUid !== target.nasUid)
-            account = await tx.nasAccount.update({
-              where: { userId },
-              data: { username: recovered.username, nasUid: recovered.nasUid },
-            });
-          target = await renameNasAccount(
-            config,
-            sid,
-            recovered,
-            enabled ? username : recovered.username,
-          );
-          // Preserve the verified rename even if a subsequent group update needs a retry.
-          account = await tx.nasAccount.update({
-            where: { userId },
-            data: { username: target.username },
-          });
-          return applyNasAccount(config, sid, target, user.email, enabled);
-        });
-        await tx.nasAccount.update({
-          where: { userId },
-          data: { nasUid, status: enabled ? "ACTIVE" : "DISABLED", errorCode: null },
-        });
-        if (!enabled) await clearNasVault(tx, userId);
-      } catch (error) {
-        errorCode = error instanceof NasError ? error.message : "nas_invalid_response";
-        if (!enabled && account.nasUid === null && errorCode === "nas_account_missing") {
-          await tx.nasAccount.update({
-            where: { userId },
-            data: { status: "DISABLED", errorCode: null },
-          });
-          errorCode = null;
-          await clearNasVault(tx, userId);
-        } else {
-          await tx.nasAccount.update({ where: { userId }, data: { status: "ERROR", errorCode } });
-        }
-      }
-      await tx.auditEvent.create({
-        data: {
-          actorId: userId,
-          action: "nas.sync",
-          targetType: "user",
-          targetId: userId,
-          outcome: errorCode ? "failed" : "success",
-          detail: { tier: user.nasTier, enabled, errorCode },
-        },
-      });
-    },
-    { timeout: 120_000 },
+}
+
+/** Every DSM step for one account; `progress` keeps the last verified identity on failure. */
+async function applyToDsm(
+  config: Config,
+  session: DsmSession,
+  { account, desired }: Claim,
+  progress: Progress,
+) {
+  const recovered = await recoverNasAccount(config, session, account);
+  Object.assign(progress, { username: recovered.username, nasUid: recovered.nasUid });
+  const target = await renameNasAccount(
+    config,
+    session,
+    recovered,
+    desired.enabled ? desired.username : recovered.username,
+  );
+  if (target.username !== recovered.username) progress.disrupted = true;
+  progress.username = target.username;
+  progress.nasUid = await applyNasAccount(
+    config,
+    session,
+    target,
+    desired.email,
+    desired.enabled,
+    () => (progress.disrupted = true),
   );
 }
 
-/** Paginate all opted-in accounts; one slow NAS never creates overlapping loops or loses desired state. */
-export function startNasSync(db: Db, config: Config) {
+/** Record the outcome if the lease is still ours; a lost lease means another pass took over. */
+async function commit(
+  db: Db,
+  { account, desired, work, token }: Claim,
+  progress: Progress,
+  errorCode: string | null,
+) {
+  await db.$transaction(async (tx) => {
+    const now = new Date();
+    const identity = { username: progress.username, nasUid: progress.nasUid };
+    const lease = { leaseToken: null, leaseUntil: null, attemptedKey: nasDesiredKey(desired) };
+    // Revoking a NAS account that was never created is already done.
+    const settled =
+      errorCode === null ||
+      (!desired.enabled && account.nasUid === null && errorCode === "nas_account_missing");
+    const attempts = account.attempts + 1;
+    const data = settled
+      ? {
+          ...identity,
+          ...lease,
+          status: desired.enabled ? ("ACTIVE" as const) : ("DISABLED" as const),
+          errorCode: null,
+          appliedEmail: desired.enabled ? desired.email : account.appliedEmail,
+          verifiedAt: now,
+          attempts: 0,
+          nextAttemptAt: null,
+        }
+      : {
+          ...identity,
+          ...lease,
+          // A routine re-check that failed before changing DSM leaves a usable account usable.
+          ...(work === "apply" || progress.disrupted
+            ? { status: "ERROR" as const, errorCode }
+            : {}),
+          attempts,
+          nextAttemptAt: new Date(
+            now.getTime() + RETRY_MS[Math.min(attempts, RETRY_MS.length) - 1]!,
+          ),
+        };
+    const written = await tx.nasAccount.updateMany({
+      where: { userId: account.userId, leaseToken: token },
+      data,
+    });
+    if (written.count !== 1) return;
+    if (settled && !desired.enabled) await clearNasVault(tx, account.userId);
+    if (work === "apply" || !settled)
+      await tx.auditEvent.create({
+        data: {
+          actorId: account.userId,
+          action: "nas.sync",
+          targetType: "user",
+          targetId: account.userId,
+          outcome: settled ? "success" : "failed",
+          detail: { tier: desired.tier, enabled: desired.enabled, work, errorCode },
+        },
+      });
+  });
+}
+
+/** One DSM sign-in shared by every account a pass touches, and none when nothing is due. */
+function lazyDsm(config: Config) {
+  let release = () => {};
+  let closed: Promise<void> | undefined;
+  let session: Promise<DsmSession> | undefined;
+  return {
+    open() {
+      session ??= new Promise<DsmSession>((resolve, reject) => {
+        const held = new Promise<void>((done) => (release = done));
+        closed = withDsm(config, async (sid) => {
+          resolve(sid);
+          await held;
+        }).catch(reject);
+      });
+      return session;
+    },
+    async close() {
+      release();
+      await closed;
+    },
+  };
+}
+
+/** Read the user's current desired state; null once they no longer opt in at all. */
+async function currentDesired(db: Db, config: Config, account: NasAccount) {
+  const user = await db.user.findUnique({ where: { id: account.userId } });
+  return user?.nasAccessUpdatedAt ? nasDesired(config, user, account) : null;
+}
+
+/** Reconcile one account; `dsm` lets a pass share its DSM sign-in. */
+export async function reconcileNasUser(
+  db: Db,
+  config: Config,
+  userId: string,
+  dsm?: () => Promise<DsmSession>,
+) {
   if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return;
-  let running = false;
-  let cursor: string | undefined;
-  const run = async () => {
-    if (running) return;
-    running = true;
-    try {
+  const own = dsm ? undefined : lazyDsm(config);
+  try {
+    // An admin change that lands while DSM is being updated is applied in the next round,
+    // so a revocation never waits for the next poll.
+    for (let round = 0; round < 3; round++) {
+      const claimed = await claim(db, config, userId);
+      if (!claimed) return;
+      // The claim may have waited on a busy DSM session: act on the latest assignment.
+      const fresh = await currentDesired(db, config, claimed.account);
+      if (fresh && nasDesiredKey(fresh) !== nasDesiredKey(claimed.desired))
+        Object.assign(claimed, { desired: fresh, work: "apply" });
+      await settle(db, config, claimed, dsm ?? own!.open);
+      const latest = await currentDesired(db, config, claimed.account);
+      if (!latest || nasDesiredKey(latest) === nasDesiredKey(claimed.desired)) return;
+    }
+  } finally {
+    await own?.close();
+  }
+}
+
+async function settle(db: Db, config: Config, claimed: Claim, dsm: () => Promise<DsmSession>) {
+  const progress: Progress = {
+    username: claimed.account.username,
+    nasUid: claimed.account.nasUid,
+    disrupted: false,
+  };
+  let errorCode: string | null = null;
+  try {
+    await applyToDsm(config, await dsm(), claimed, progress);
+  } catch (error) {
+    errorCode = error instanceof NasError ? error.message : "nas_invalid_response";
+  }
+  try {
+    await commit(db, claimed, progress, errorCode);
+  } catch (error) {
+    // Free the account for the next pass now rather than when the lease expires; the DSM
+    // work is idempotent and found again by ownership.
+    await db.nasAccount
+      .updateMany({
+        where: { userId: claimed.account.userId, leaseToken: claimed.token },
+        data: { leaseToken: null, leaseUntil: null },
+      })
+      .catch(() => {});
+    throw error;
+  }
+}
+
+/** Reconcile every opted-in account; returns after one full pass. */
+export async function reconcileAllNasUsers(db: Db, config: Config) {
+  if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return;
+  const dsm = lazyDsm(config);
+  try {
+    let cursor: string | undefined;
+    do {
       const users = await db.user.findMany({
         where: { nasAccessUpdatedAt: { not: null } },
         orderBy: { id: "asc" },
-        take: 20,
+        take: 50,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         select: { id: true },
       });
-      for (const user of users) {
-        try {
-          await reconcileNasUser(db, config, user.id);
-        } catch {
-          process.stderr.write("NAS reconciliation unavailable.\n");
-        }
-      }
-      cursor = users.length === 20 ? users.at(-1)!.id : undefined;
-    } catch {
-      process.stderr.write("NAS reconciliation unavailable.\n");
-    } finally {
-      running = false;
-    }
-  };
-  setInterval(() => void run(), 15_000).unref();
-  void run();
+      for (const { id } of users) await reconcileNasUser(db, config, id, dsm.open);
+      cursor = users.length === 50 ? users.at(-1)!.id : undefined;
+    } while (cursor);
+  } finally {
+    await dsm.close();
+  }
+}
+
+let job: ScheduledJob | undefined;
+
+/** Run a pass soon, e.g. right after an admin changes someone's NAS access. */
+export function requestNasSync() {
+  job?.wake();
+}
+
+export function startNasSync(db: Db, config: Config): ScheduledJob | undefined {
+  if (!config.NAS_SYNC_ENABLED || !nasConfigured(config)) return undefined;
+  job = every("NAS reconciliation", POLL_MS, () => reconcileAllNasUsers(db, config));
+  return job;
 }

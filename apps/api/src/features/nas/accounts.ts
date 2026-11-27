@@ -15,7 +15,7 @@ import { nasPasswordValue } from "./contracts.ts";
 /** The only DSM groups Portal changes. */
 export const nasGroups = { MEMBER: "hsulab_members", ADMIN: "administrators" } as const;
 /** Every NAS user is a lab member; admins are also DSM administrators. */
-const tierGroups: Record<keyof typeof nasGroups, readonly string[]> = {
+export const nasTierGroups: Record<keyof typeof nasGroups, readonly string[]> = {
   MEMBER: [nasGroups.MEMBER],
   ADMIN: [nasGroups.MEMBER, nasGroups.ADMIN],
 };
@@ -195,6 +195,8 @@ export async function applyNasAccount(
   account: NasAccount,
   email: string,
   enabled: boolean,
+  /** Called before the first write that can leave the account unusable if a later step fails. */
+  onDisrupt: () => void = () => {},
 ) {
   let remote;
   try {
@@ -235,12 +237,13 @@ export async function applyNasAccount(
       .users.some((user) => user.name === account.username);
   const changes: { group: string; desired: boolean }[] = [];
   for (const group of Object.values(nasGroups)) {
-    const desired = enabled && tierGroups[account.tier].includes(group);
+    const desired = enabled && nasTierGroups[account.tier].includes(group);
     if ((await isMember(group)) !== desired) changes.push({ group, desired });
   }
   // Disable before changing privilege, so a partial promotion/demotion never leaves a usable
   // account. With nothing to change (a re-check after an unrelated profile update or sign-in)
   // a signed-in DSM session is left alone.
+  if (changes.length > 0 || !enabled) onDisrupt();
   if (changes.length > 0 || !enabled)
     await dsmRequest(
       config,
@@ -265,7 +268,9 @@ export async function applyNasAccount(
     if (checked.errors?.length) throw new NasError("nas_group_update_failed");
     if ((await isMember(group)) !== desired) throw new NasError("nas_group_verification_failed");
   }
-  if (enabled)
+  // Re-enable after a group change; otherwise write only what differs (DSM reports the email
+  // when asked, so a routine re-check makes no writes).
+  if (enabled && (changes.length > 0 || remote.expired !== "normal" || remote.email !== email))
     await dsmRequest(
       config,
       "SYNO.Core.User",

@@ -1,4 +1,5 @@
 import type { Db } from "../../lib/db.ts";
+import { every, type ScheduledJob } from "../../lib/schedule.ts";
 
 /** Logs and history (audit events, ended sessions, finished background runs) are kept 30 days. */
 export const HISTORY_RETENTION_DAYS = 30;
@@ -74,24 +75,18 @@ export async function pruneHistory(db: Db, now = new Date()): Promise<Record<str
 }
 
 /** Runs the pruning shortly after start, then hourly. */
-export function startRetention(db: Db) {
-  let running = false;
-  const run = async () => {
-    if (running) return;
-    running = true;
-    try {
+export function startRetention(db: Db): ScheduledJob {
+  return every(
+    "Portal retention",
+    60 * 60 * 1000,
+    async () => {
       const counts = await pruneHistory(db);
       const removed = Object.entries(counts).filter(([, count]) => count > 0);
       if (removed.length)
         process.stdout.write(
           `Portal retention removed ${removed.map(([name, count]) => `${count} ${name}`).join(", ")}.\n`,
         );
-    } catch {
-      process.stderr.write("Portal retention run failed; retrying next hour.\n");
-    } finally {
-      running = false;
-    }
-  };
-  setInterval(() => void run(), 60 * 60 * 1000).unref();
-  setTimeout(() => void run(), 30_000).unref();
+    },
+    { initialDelayMs: 30_000 },
+  );
 }

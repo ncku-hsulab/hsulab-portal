@@ -19,6 +19,7 @@ import {
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
+import { requestNasSync } from "../nas/sync.ts";
 
 /** Central accounts: list, create and change status or roles. */
 export function registerAdminUserRoutes({
@@ -379,6 +380,7 @@ export function registerAdminUserRoutes({
         if (result.kind === "already_verified") return c.json({ error: "already_verified" }, 400);
         if (result.kind === "last_admin") return c.json({ error: "last_admin" }, 409);
         const user = result.user;
+        requestNasSync();
         return c.json(
           {
             id: user.id,

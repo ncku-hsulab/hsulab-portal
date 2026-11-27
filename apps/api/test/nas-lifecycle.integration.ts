@@ -630,9 +630,14 @@ try {
       reconcileNasUser(failingDb as typeof contender, fakeConfig, durableUser.id),
       /injected lifecycle audit failure/,
     );
+    // The claim commits before DSM, so only the identity (name, UID) must be unchanged; the
+    // lease is released for the next pass.
+    const afterRollback = await db.nasAccount.findUniqueOrThrow({
+      where: { userId: durableUser.id },
+    });
     assert.deepEqual(
-      await db.nasAccount.findUniqueOrThrow({ where: { userId: durableUser.id } }),
-      reservation,
+      [afterRollback.username, afterRollback.nasUid, afterRollback.leaseToken],
+      [reservation.username, reservation.nasUid, null],
     );
     assert.equal(remoteUsers.has(reservation.username), false);
     await db.user.update({

@@ -12,12 +12,26 @@ import { startRetention } from "./features/retention/retention.ts";
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);
 const app = createApp({ db, config, mailer: createMailer(config) });
-startIconCleanup(db, config);
-startNasSync(db, config);
-startRetention(db);
-serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
+const jobs = [startIconCleanup(db, config), startNasSync(db, config), startRetention(db)];
+const api = serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   process.stdout.write(`Portal API listening on http://${config.HOST}:${info.port}\n`);
 });
+
+// Kubernetes sends SIGTERM before a rollout replaces the pod: stop taking requests and let a
+// background pass (a NAS change mid-flight) finish, within the termination grace period.
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  api.close();
+  // Within the 30s grace period; an interrupted NAS pass is resumed after its lease expires.
+  const grace = new Promise((resolve) => setTimeout(resolve, 20_000).unref());
+  await Promise.race([Promise.allSettled(jobs.map((job) => job?.stop())), grace]);
+  await db.$disconnect();
+  process.exit(0);
+}
+process.once("SIGTERM", () => void shutdown());
+process.once("SIGINT", () => void shutdown());
 if (config.OIDC_ISSUER) {
   createOidcServer(config, db).listen(config.OIDC_PORT, config.HOST, () => {
     process.stdout.write(`OIDC provider listening on ${config.HOST}:${config.OIDC_PORT}\n`);

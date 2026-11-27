@@ -2758,8 +2758,11 @@
                     "ADMIN"
                   ]
                 },
-                "group": {
-                  "type": "string"
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 "accounts": {
                   "type": "integer"
@@ -2767,7 +2770,7 @@
               },
               "required": [
                 "tier",
-                "group",
+                "groups",
                 "accounts"
               ]
             }

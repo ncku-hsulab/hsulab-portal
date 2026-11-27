@@ -359,7 +359,7 @@ function GroupMap({ data }: { data: NasOverview }) {
               </span>
               <ArrowRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
               <code className="min-w-0 shrink text-right font-mono text-[13px] [overflow-wrap:anywhere]">
-                {row.group}
+                {row.groups.join(" + ")}
               </code>
             </li>
           );

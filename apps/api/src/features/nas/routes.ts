@@ -3,7 +3,7 @@ import { getCookie } from "hono/cookie";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
-import { accountView, acceptablePassword, nasGroups, setNasPassword } from "./accounts.ts";
+import { accountView, acceptablePassword, nasTierGroups, setNasPassword } from "./accounts.ts";
 import {
   nasAccountSchema,
   nasLinksSchema,
@@ -90,7 +90,7 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
             : null,
           groups: (["MEMBER", "ADMIN"] as const).map((tier) => ({
             tier,
-            group: nasGroups[tier],
+            groups: [...nasTierGroups[tier]],
             accounts: active.filter((account) => account.tier === tier).length,
           })),
           connector: nasConfigured(config) ? (config.NAS_API_USERNAME ?? null) : null,

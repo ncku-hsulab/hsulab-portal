@@ -203,7 +203,6 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
   };
   const audits: unknown[] = [];
   const sql: string[] = [];
-  let rowLocked = false;
   const models = {
     async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
       const query = strings.join("?");
@@ -217,12 +216,10 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
       assert.match(query, /SELECT id FROM "User" WHERE id = .*::uuid FOR UPDATE/);
       assert.equal(state.locked, true);
       assert.deepEqual(values, [user.id]);
-      rowLocked = true;
       return [{ id: user.id }];
     },
     user: {
       async findUnique() {
-        assert.equal(rowLocked, true);
         return { ...user };
       },
       async findMany() {
@@ -243,10 +240,28 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
           version: 1,
           passwordSetAt: null,
           errorCode: null,
+          appliedEmail: null,
+          attemptedKey: null,
+          attempts: 0,
+          nextAttemptAt: null,
+          verifiedAt: null,
+          leaseToken: null,
+          leaseUntil: null,
           createdAt: new Date(),
           updatedAt: new Date(),
         };
         return { ...state.account };
+      },
+      async updateMany({
+        where,
+        data,
+      }: {
+        where: { leaseToken: string };
+        data: Partial<NasAccount>;
+      }) {
+        if (!state.account || state.account.leaseToken !== where.leaseToken) return { count: 0 };
+        Object.assign(state.account, data, { updatedAt: new Date() });
+        return { count: 1 };
       },
       async update({
         data,
@@ -284,7 +299,6 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
       if (state.locked) return callback(models);
       const before = structuredClone(state.account);
       const auditCount = audits.length;
-      rowLocked = false;
       try {
         const result = await callback(models);
         const after = afterCommit;
@@ -297,7 +311,6 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
         throw error;
       } finally {
         state.locked = false;
-        rowLocked = false;
       }
     },
   } as unknown as Db;
@@ -461,7 +474,7 @@ test("partial group failure stays disabled, records ERROR, cools down then retri
   const count = f.calls.length;
   await f.reconcile();
   assert.equal(f.calls.length, count);
-  f.state.account!.updatedAt = new Date(Date.now() - 61_000);
+  f.state.account!.nextAttemptAt = new Date(Date.now() - 1);
   await f.reconcile();
   assert.equal(f.state.account!.status, "ACTIVE");
   assert.equal(f.state.account!.errorCode, null);
@@ -484,7 +497,7 @@ test("rename uses DSM User.set new_name and recovers a dropped response with the
   assert.equal(f.users.get(target)!.uid, original.nasUid);
   assert.equal(f.users.get(target)!.expired, "now");
   f.user.updatedAt = new Date(0);
-  f.state.account!.updatedAt = new Date(Date.now() - 61_000);
+  f.state.account!.nextAttemptAt = new Date(Date.now() - 1);
   await f.reconcile();
   assert.equal(f.state.account!.status, "ACTIVE");
   assert.equal(f.state.account!.username, target);
@@ -552,7 +565,7 @@ test("a failed demotion disables the account before changing either managed grou
   assert.equal(f.state.account!.status, "ERROR");
   assert.equal(f.users.get(name)!.expired, "now");
   assert.equal(f.groups.get("administrators")!.has(name), true);
-  f.state.account!.updatedAt = new Date(Date.now() - 61_000);
+  f.state.account!.nextAttemptAt = new Date(Date.now() - 1);
   await f.reconcile();
   assert.equal(f.state.account!.status, "ACTIVE");
   assert.equal(f.users.get(name)!.uid, uid);
@@ -662,7 +675,14 @@ test("rollback after remote rename recovers the recorded UID for enable, revoke 
     const remoteName = nasUsername(f.config, f.user.id, f.user.username, original.username);
     f.failNextAudit();
     await assert.rejects(f.reconcile(), /injected audit failure/);
-    assert.deepEqual(f.state.account, original, "transaction rolls back its name and UID writes");
+    // The claim (APPLYING) is committed before DSM; the failed commit leaves the identity as it
+    // was and releases the lease so the next pass retries at once.
+    const { username, nasUid, leaseToken } = f.state.account!;
+    assert.deepEqual(
+      { username, nasUid, leaseToken },
+      { username: original.username, nasUid: original.nasUid, leaseToken: null },
+      "transaction rolls back its name and UID writes",
+    );
     assert.equal(f.users.get(remoteName)!.expired, "normal");
     assert.equal(f.groups.get("administrators")!.has(remoteName), true);
     f.user.username = "second-rename";
@@ -826,7 +846,10 @@ test("two remote successes followed by rollbacks retain enough ownership to revo
   f.user.username = "renamed";
   f.failNextAudit();
   await assert.rejects(f.reconcile(), /injected audit failure/);
-  assert.deepEqual(f.state.account, reservation);
+  assert.deepEqual(
+    { username: f.state.account!.username, nasUid: f.state.account!.nasUid },
+    { username: reservation.username, nasUid: reservation.nasUid },
+  );
   const renamed = nasUsername(f.config, f.user.id, f.user.username, reservation.username);
   assert.equal(f.users.has(reservation.username), false);
   assert.equal(f.users.get(renamed)!.expired, "normal");

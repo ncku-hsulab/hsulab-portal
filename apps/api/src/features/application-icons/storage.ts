@@ -7,6 +7,7 @@ import {
 import sharp from "sharp";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
+import { every, type ScheduledJob } from "../../lib/schedule.ts";
 
 export const maxIconBytes = 2 * 1024 * 1024;
 const maxStoredBytes = 128 * 1024;
@@ -143,21 +144,8 @@ export async function cleanIconObjects(db: Db, storage: IconStorage, limit = 20)
   }
 }
 
-export function startIconCleanup(db: Db, config: Config) {
+export function startIconCleanup(db: Db, config: Config): ScheduledJob | undefined {
   const storage = createIconStorage(config);
-  if (!storage) return;
-  let running = false;
-  const run = async () => {
-    if (running) return;
-    running = true;
-    try {
-      await cleanIconObjects(db, storage);
-    } catch {
-      process.stderr.write("Portal icon cleanup unavailable.\n");
-    } finally {
-      running = false;
-    }
-  };
-  setInterval(() => void run(), 60_000).unref();
-  void run();
+  if (!storage) return undefined;
+  return every("Portal icon cleanup", 60_000, () => cleanIconObjects(db, storage));
 }

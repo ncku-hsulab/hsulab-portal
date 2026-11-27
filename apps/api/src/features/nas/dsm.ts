@@ -107,13 +107,14 @@ export const dsmUserSchema = z.object({
   uid: z.number().int(),
   description: z.string(),
   expired: z.string(),
+  email: z.string().optional(),
 });
 export async function dsmUser(config: Config, sid: DsmSession, username: string) {
   const result = await dsmRequest(
     config,
     "SYNO.Core.User",
     "get",
-    { name: username, additional: ["description", "expired"] },
+    { name: username, additional: ["description", "expired", "email"] },
     sid,
   );
   return z.object({ users: z.array(dsmUserSchema).length(1) }).parse(result).users[0]!;

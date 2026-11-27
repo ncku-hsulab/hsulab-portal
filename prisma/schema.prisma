@@ -169,6 +169,18 @@ model NasAccount {
   version       Int               @default(1)
   passwordSetAt DateTime?
   errorCode     String?
+  /// Email last written to DSM; a different User.email is the only email change that needs DSM.
+  appliedEmail  String?
+  /// Fingerprint of the desired state (enabled, tier, username, email) of the last attempt.
+  /// A failed attempt backs off only while the desired state is unchanged.
+  attemptedKey  String?
+  attempts      Int               @default(0)
+  nextAttemptAt DateTime?
+  /// When DSM last matched the desired state; drift is re-checked after a few hours.
+  verifiedAt    DateTime?
+  /// One worker at a time talks to DSM for an account; an expired lease can be taken over.
+  leaseToken    String?           @db.Uuid
+  leaseUntil    DateTime?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   passwordVault NasPasswordVault?

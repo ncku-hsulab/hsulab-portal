@@ -58,7 +58,7 @@ export async function getNasOverview(signal?: AbortSignal): Promise<NasOverview>
       const group = record(value);
       return {
         tier: choice(group.tier, ["MEMBER", "ADMIN"]),
-        group: text(group.group),
+        groups: items(group.groups, text),
         accounts: integer(group.accounts),
       };
     }),

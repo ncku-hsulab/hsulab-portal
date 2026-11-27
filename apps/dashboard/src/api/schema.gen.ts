@@ -8723,7 +8723,7 @@ export interface components {
             groups: {
                 /** @enum {string} */
                 tier: "MEMBER" | "ADMIN";
-                group: string;
+                groups: string[];
                 accounts: number;
             }[];
             connector: string | null;

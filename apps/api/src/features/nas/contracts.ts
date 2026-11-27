@@ -33,11 +33,11 @@ export const nasOverviewSchema = z
         roles: z.array(z.object({ key: z.string(), label: z.string() })),
       })
       .nullable(),
-    /** Which DSM group each NAS tier is placed in; Portal changes no other group. */
+    /** The DSM groups each NAS tier is placed in; Portal changes no other group. */
     groups: z.array(
       z.object({
         tier: z.enum(["MEMBER", "ADMIN"]),
-        group: z.string(),
+        groups: z.array(z.string()),
         accounts: z.number().int(),
       }),
     ),

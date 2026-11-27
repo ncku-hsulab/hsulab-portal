@@ -4,6 +4,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import { createUserSchema, errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { samlSettingsSchema } from "../application-sso/contracts.ts";
+import { requestNasSync } from "../nas/sync.ts";
 import {
   hasAdminRole,
   isRecentSignIn,
@@ -97,6 +98,7 @@ export function registerUsernameRoutes({ app, db, config, authenticate }: RouteC
             });
             return "changed" as const;
           });
+          if (result === "changed") requestNasSync();
           if (result === "not_found") return c.json({ error: result }, 404);
           if (result === "username_conflict") return c.json({ error: result }, 409);
           if (
