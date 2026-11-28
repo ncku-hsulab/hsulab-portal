@@ -14,13 +14,13 @@ export type CeremonyPhase = "verifying" | "welcome";
 export function SignInCeremony({
   phase,
   name,
-  continuing,
+  leaving,
   onDone,
 }: {
   phase: CeremonyPhase | null;
   name?: string;
-  /** Returning to an app that asked for this sign-in. */
-  continuing: boolean;
+  /** Where the browser goes next, e.g. 「正在前往 Coder…」. */
+  leaving: string;
   onDone: () => void;
 }) {
   const reduced = useReducedMotion() ?? false;
@@ -97,9 +97,7 @@ export function SignInCeremony({
                     <p className="text-[22px] font-semibold tracking-tight">
                       歡迎回來{name ? `，${name}` : ""}
                     </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {continuing ? "正在返回應用…" : "正在進入單一入口…"}
-                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">{leaving}</p>
                   </>
                 )}
               </motion.div>

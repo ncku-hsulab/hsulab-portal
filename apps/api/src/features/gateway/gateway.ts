@@ -210,13 +210,33 @@ const usageSchema = z
   })
   .strict();
 
+/** Where a route lives and whether `returnTo` is on it; null when it is not. */
+export function routeReturnTarget(
+  config: Pick<Config, "APP_ROUTE_SUFFIX" | "APP_ROUTE_INTERNAL_SUFFIX" | "PUBLIC_ORIGIN">,
+  route: { hostnameLabel: string; ingress: Ingress },
+  returnTo: string,
+): { host: string; target: URL } | null {
+  const suffixes = routeSuffixes(config);
+  if (!suffixes) return null;
+  const devHttp = new URL(config.PUBLIC_ORIGIN).protocol === "http:";
+  const host = routeHost(suffixes, route.hostnameLabel, route.ingress);
+  try {
+    const target = new URL(returnTo);
+    const scheme = target.protocol === "https:" || (devHttp && target.protocol === "http:");
+    if (!scheme || target.host !== host || target.username || target.password || target.hash)
+      return null;
+    return { host, target };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Sign-in for routed apps and the gateway agent's access state. Requests to the apps are
  * decided by the agent from memory; Portal is involved only when someone signs in.
  */
 export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void {
   const suffixes = routeSuffixes(config);
-  const devHttp = new URL(config.PUBLIC_ORIGIN).protocol === "http:";
   const watcher = new GenerationWatcher(() => currentGeneration(db));
 
   function agentAllowed(c: Context): boolean {
@@ -229,20 +249,8 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
     );
   }
 
-  /** Where a route lives and whether `returnTo` is on it. */
-  function onRoute(route: { hostnameLabel: string; ingress: Ingress }, returnTo: string) {
-    if (!suffixes) return null;
-    const host = routeHost(suffixes, route.hostnameLabel, route.ingress);
-    try {
-      const target = new URL(returnTo);
-      const scheme = target.protocol === "https:" || (devHttp && target.protocol === "http:");
-      if (!scheme || target.host !== host || target.username || target.password || target.hash)
-        return null;
-      return { host, target };
-    } catch {
-      return null;
-    }
-  }
+  const onRoute = (route: { hostnameLabel: string; ingress: Ingress }, returnTo: string) =>
+    routeReturnTarget(config, route, returnTo);
 
   app.get("/api/v1/gateway/authorize", async (c) => {
     c.header("Cache-Control", "no-store");

@@ -400,7 +400,7 @@ export function App() {
   else if (session.status === "guest")
     screen = (
       <LoginPage
-        continuing={continuation() !== null}
+        returnTo={continuation()}
         initialError={oauthResult?.kind === "error" ? oauthResult.message : undefined}
         needsSecondStep={oauthResult?.kind === "second-step"}
         onAuthenticated={(me) => {

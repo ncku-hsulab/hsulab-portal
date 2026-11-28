@@ -33,6 +33,7 @@ import { registerMfaRoutes } from "./features/auth/mfa-routes.ts";
 import { registerOAuthRoutes } from "./features/auth/oauth-routes.ts";
 import { registerPasskeyLoginRoutes } from "./features/auth/passkey-routes.ts";
 import { registerAuthRoutes } from "./features/auth/routes.ts";
+import { registerDestinationRoutes } from "./features/auth/destination.ts";
 import { registerDirectoryRoutes } from "./features/directory/routes.ts";
 import { registerClientDiagnostics } from "./features/client-diagnostics/routes.ts";
 import { registerInventoryRoutes } from "./features/inventory/routes.ts";
@@ -154,6 +155,7 @@ export function createApp({
   registerOnboardingRoutes(context);
   registerAccessTokenRoutes(context);
   registerIconRoutes(context, iconStorage);
+  registerDestinationRoutes(context, iconStorage);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);
   registerMailboxAdminRoutes(context);
   registerMailRoutes(context);

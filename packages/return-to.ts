@@ -1,4 +1,5 @@
-// Only known protocol continuation routes may leave the dashboard after login.
+// Only known protocol continuation routes may leave the dashboard after login. The API applies
+// the same rules before it names the destination on the sign-in page.
 export function safeReturnTo(
   raw: string | null,
   oidcOrigin: string,

@@ -20,6 +20,11 @@ import { BrandMark } from "@/app/components/brand-mark";
 import { OtpInput } from "../components/otp-input";
 import { SignInCeremony } from "../components/sign-in-ceremony";
 import { SecondStep } from "../components/second-step";
+import {
+  DestinationLine,
+  leavingFor,
+  useSignInDestination,
+} from "../components/sign-in-destination";
 import { useChallengeCache } from "../lib/passkey-challenge";
 import {
   conditionalPasskeyLogin,
@@ -44,13 +49,13 @@ const slide = {
  */
 export function LoginPage({
   onAuthenticated: complete,
-  continuing,
+  returnTo,
   initialError,
   needsSecondStep = false,
 }: {
   onAuthenticated: (me: Me) => void;
-  /** An app is waiting for this sign-in (a validated returnTo is present). */
-  continuing: boolean;
+  /** The validated continuation of the app waiting for this sign-in, if any. */
+  returnTo: string | null;
   /** Why the last GitHub / Discord round trip did not sign in. */
   initialError?: string | undefined;
   /** Back from GitHub / Discord with an authenticator to enter next. */
@@ -70,6 +75,7 @@ export function LoginPage({
   const [welcome, setWelcome] = useState<Me | null>(null);
   const onAuthenticated = (me: Me) => setWelcome(me);
   const [leaving, setLeaving] = useState<ProviderKey | null>(null);
+  const destination = useSignInDestination(returnTo);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -85,8 +91,8 @@ export function LoginPage({
     setLeaving(provider);
     setMessage(null);
     try {
-      const returnTo = new URLSearchParams(window.location.search).get("returnTo") ?? undefined;
-      window.location.assign(await startOAuth(provider, "login", returnTo));
+      const requested = new URLSearchParams(window.location.search).get("returnTo") ?? undefined;
+      window.location.assign(await startOAuth(provider, "login", requested));
     } catch (error) {
       setLeaving(null);
       setMessage({
@@ -228,7 +234,7 @@ export function LoginPage({
       <SignInCeremony
         phase={welcome ? "welcome" : verifying ? "verifying" : null}
         name={welcome?.displayName}
-        continuing={continuing}
+        leaving={leavingFor(destination)}
         onDone={() => welcome && complete(welcome)}
       />
       {/* One gentle fade on arrival; after that only state changes move. */}
@@ -266,9 +272,7 @@ export function LoginPage({
                       <h1 className="mt-6 text-[28px] leading-tight font-bold tracking-tight">
                         登入 HsuLab
                       </h1>
-                      <p className="mt-1.5 text-sm text-muted-foreground">
-                        {continuing ? "登入後會返回原本的應用。" : "實驗室的單一入口。"}
-                      </p>
+                      <DestinationLine destination={destination} />
                       <div>
                         <Button
                           type="button"

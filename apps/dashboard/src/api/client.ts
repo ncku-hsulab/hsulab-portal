@@ -12,6 +12,7 @@ import {
   parseTotpSetup,
   parseUserSecurity,
   parseOAuthProviders,
+  parseSignInDestination,
   parseOAuthRedirect,
   parsePasskey,
   parsePasskeys,
@@ -45,6 +46,7 @@ import {
   type AccountSession,
   type SyncJob,
   type SyncOverview,
+  type SignInDestination,
 } from "./contract";
 import type { components, paths } from "./schema.gen";
 
@@ -346,6 +348,24 @@ export async function revokePasskey(
 ): Promise<void> {
   parseOk(await post(`/me/passkeys/${encodeURIComponent(id)}/revoke`));
 }
+
+/** Continuation URLs this long are not looked up (the request line would be too large). */
+const DESTINATION_LOOKUP_LIMIT = 12_000;
+
+/** Names the app a validated `returnTo` continues to; null without asking for a long one. */
+export async function getSignInDestination(
+  returnTo: string,
+  signal?: AbortSignal,
+): Promise<SignInDestination | null> {
+  if (returnTo.length > DESTINATION_LOOKUP_LIMIT) return null;
+  return parseSignInDestination(
+    await request(`/auth/destination?${new URLSearchParams({ returnTo })}`, { signal }),
+  );
+}
+
+/** Where the destination's icon is served; it is checked against `returnTo` again. */
+export const signInDestinationIcon = (returnTo: string) =>
+  `/api/v1/auth/destination/icon?${new URLSearchParams({ returnTo })}`;
 
 export async function getOAuthProviders(signal?: AbortSignal): Promise<OAuthProvider[]> {
   return parseOAuthProviders(await request("/auth/oauth/providers", { signal }));

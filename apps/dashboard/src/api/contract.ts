@@ -118,6 +118,16 @@ export function parseReauthResult(value: unknown): ReauthResult {
   return { userId: text(data.userId), recentUntil: text(data.recentUntil) };
 }
 
+/** The app a sign-in continues to, as the API names it; `name` is null when it cannot. */
+export type SignInDestination = { name: string | null; icon: boolean };
+
+export function parseSignInDestination(value: unknown): SignInDestination {
+  const data = record(value);
+  if (typeof data.icon !== "boolean")
+    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
+  return { name: data.name === null ? null : text(data.name), icon: data.icon };
+}
+
 export function parseOAuthProviders(value: unknown): OAuthProvider[] {
   return items(value, (item) => {
     const data = record(item);
