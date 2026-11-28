@@ -1,8 +1,8 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
+import type { Context } from "hono";
 import type { Db } from "../../lib/db.ts";
 import { errorSchema } from "../../http/contracts.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 
 const labelPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const suffixPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -240,14 +240,14 @@ export function registerRoutePlanner(
   app: OpenAPIHono,
   db: Db,
   publicOrigin: string,
-  authenticate: (token: string | undefined) => Promise<Auth>,
+  authenticateRequest: (c: Context) => Promise<Auth>,
   source: NodeJS.ProcessEnv = process.env,
 ): void {
   const config = parsePlannerConfig(source);
   async function authorized(
-    token: string | undefined,
+    c: Context,
   ): Promise<{ actorId: string } | "unauthorized" | "forbidden"> {
-    const auth = await authenticate(token);
+    const auth = await authenticateRequest(c);
     if (!auth) return "unauthorized";
     if (!hasAdminRole(auth)) return "forbidden";
     return { actorId: auth.user.id };
@@ -278,7 +278,7 @@ export function registerRoutePlanner(
       responses: { 200: json(optionsSchema), 401: json(errorSchema), 403: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authorized(getCookie(c, sessionCookieName(publicOrigin)));
+      const auth = await authorized(c);
       if (typeof auth === "string") return c.json({ error: auth }, authError(auth));
       return c.json(
         { ...config, configured: config.suffixes.length > 0 && config.upstreams.length > 0 },
@@ -297,7 +297,7 @@ export function registerRoutePlanner(
       },
     }),
     async (c) => {
-      const auth = await authorized(getCookie(c, sessionCookieName(publicOrigin)));
+      const auth = await authorized(c);
       if (typeof auth === "string") return c.json({ error: auth }, authError(auth));
       const rows = await db.$queryRaw<
         RawDraft[]
@@ -320,7 +320,7 @@ export function registerRoutePlanner(
       },
     }),
     async (c) => {
-      const auth = await authorized(getCookie(c, sessionCookieName(publicOrigin)));
+      const auth = await authorized(c);
       if (typeof auth === "string") return c.json({ error: auth }, authError(auth));
       const { id, ...input } = c.req.valid("json");
       const issue = validate(input);
@@ -345,7 +345,7 @@ export function registerRoutePlanner(
       },
     }),
     async (c) => {
-      const auth = await authorized(getCookie(c, sessionCookieName(publicOrigin)));
+      const auth = await authorized(c);
       if (typeof auth === "string") return c.json({ error: auth }, authError(auth));
       const input = c.req.valid("json");
       const issue = validate(input);
@@ -396,7 +396,7 @@ export function registerRoutePlanner(
       },
     }),
     async (c) => {
-      const auth = await authorized(getCookie(c, sessionCookieName(publicOrigin)));
+      const auth = await authorized(c);
       if (typeof auth === "string") return c.json({ error: auth }, authError(auth));
       const id = c.req.valid("param").id;
       const { expectedRevision, ...input } = c.req.valid("json");

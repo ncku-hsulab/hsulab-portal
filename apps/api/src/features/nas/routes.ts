@@ -1,8 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { errorSchema } from "../../http/contracts.ts";
-import { json, type RouteContext } from "../../http/context.ts";
-import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import { accountView, acceptablePassword, nasTierGroups, setNasPassword } from "./accounts.ts";
 import {
   nasAccountSchema,
@@ -15,7 +14,7 @@ import {
 import { nasConfigured, NasError, passwordStrength, withDsm } from "./dsm.ts";
 import { clearNasVault } from "./vault.ts";
 
-export function registerNasRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerNasRoutes({ app, db, config, authenticateRequest }: RouteContext): void {
   const errors = {
     400: json(errorSchema),
     401: json(errorSchema),
@@ -25,7 +24,6 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
     429: json(errorSchema),
     503: json(errorSchema),
   };
-  const cookie = sessionCookieName(config.PUBLIC_ORIGIN);
   const links = {
     dsmUrl: config.NAS_DSM_URL,
     smbPath: config.NAS_API_ORIGIN ? `\\\\${new URL(config.NAS_API_ORIGIN).hostname}\\home` : null,
@@ -57,7 +55,7 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
       responses: { 200: json(nasOverviewSchema), ...errors },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const accounts = await db.nasAccount.findMany({
@@ -121,7 +119,7 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const account = await db.nasAccount.findUnique({ where: { userId: auth.user.id } });
       return c.json(
@@ -142,7 +140,7 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
       responses: { 200: json(nasStrengthSchema), ...errors },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       // Only people with a NAS account can have passwords scored by the NAS.
       if (
@@ -181,9 +179,9 @@ export function registerNasRoutes({ app, db, config, authenticate }: RouteContex
       responses: { 200: json(nasAccountSchema), ...errors },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
       if (!(await budget(auth.user.id))) return c.json({ error: "rate_limited" }, 429);
       const userId = auth.user.id;
       const { password, version } = c.req.valid("json");

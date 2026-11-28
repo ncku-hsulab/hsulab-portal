@@ -1,10 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
+import type { Context } from "hono";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 import { canUseLabServices, requireAppAccess } from "../admin/app-access.ts";
 import {
   applicationLinkInputSchema,
@@ -54,10 +53,10 @@ export function registerApplicationLinkRoutes({
   app,
   db,
   config,
-  authenticate,
+  authenticateRequest,
 }: RouteContext): void {
-  async function manager(cookie: string | undefined, id: string) {
-    const auth = await authenticate(cookie);
+  async function manager(c: Context, id: string) {
+    const auth = await authenticateRequest(c);
     if (!auth) return { status: 401 as const, error: "unauthorized" };
     if (!canUseLabServices(auth)) return { status: 403 as const, error: "forbidden" };
     if (!(await requireAppAccess(db, config, auth, id)))
@@ -79,7 +78,7 @@ export function registerApplicationLinkRoutes({
     }),
     async (c) => {
       const { id } = c.req.valid("param");
-      const access = await manager(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), id);
+      const access = await manager(c, id);
       if (!("auth" in access)) return c.json({ error: access.error }, access.status);
       const links = await db.applicationLink.findMany({
         where: { applicationId: id },
@@ -105,7 +104,7 @@ export function registerApplicationLinkRoutes({
     }),
     async (c) => {
       const { id } = c.req.valid("param");
-      const access = await manager(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), id);
+      const access = await manager(c, id);
       if (!("auth" in access)) return c.json({ error: access.error }, access.status);
       const actorId = access.auth.user.id;
       const input = c.req.valid("json");
@@ -152,7 +151,7 @@ export function registerApplicationLinkRoutes({
     }),
     async (c) => {
       const { id, linkId } = c.req.valid("param");
-      const access = await manager(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), id);
+      const access = await manager(c, id);
       if (!("auth" in access)) return c.json({ error: access.error }, access.status);
       const actorId = access.auth.user.id;
       const input = c.req.valid("json");
@@ -196,7 +195,7 @@ export function registerApplicationLinkRoutes({
     }),
     async (c) => {
       const { id, linkId } = c.req.valid("param");
-      const access = await manager(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), id);
+      const access = await manager(c, id);
       if (!("auth" in access)) return c.json({ error: access.error }, access.status);
       const actorId = access.auth.user.id;
       const removed = await db.$transaction(async (tx) => {
@@ -226,7 +225,7 @@ export function registerApplicationLinkRoutes({
     }),
     async (c) => {
       const { id } = c.req.valid("param");
-      const access = await manager(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), id);
+      const access = await manager(c, id);
       if (!("auth" in access)) return c.json({ error: access.error }, access.status);
       const actorId = access.auth.user.id;
       const { ids } = c.req.valid("json");

@@ -2,11 +2,10 @@ import { randomBytes } from "node:crypto";
 import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
-import { json, type RouteContext } from "../../http/context.ts";
-import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import { digestHex, TOKEN_PREFIX } from "../app-routes/gateway-access.ts";
 
 const tokenRouteSchema = z
@@ -79,7 +78,12 @@ type TokenRecord = Prisma.AccessTokenGetPayload<{ include: typeof tokenInclude }
  * tokens for routes they may open; admins also create service tokens and set rate limits.
  * The gateway checks tokens from memory; nothing here is on the request path.
  */
-export function registerAccessTokenRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerAccessTokenRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   const suffixes = routeSuffixes(config);
   const errors = {
     400: json(errorSchema),
@@ -87,7 +91,6 @@ export function registerAccessTokenRoutes({ app, db, config, authenticate }: Rou
     403: json(errorSchema),
     404: json(errorSchema),
   };
-  const cookie = sessionCookieName(config.PUBLIC_ORIGIN);
   const hostname = (route: { hostnameLabel: string; ingress: Ingress }) =>
     suffixes ? routeHost(suffixes, route.hostnameLabel, route.ingress) : route.hostnameLabel;
   const view = (record: TokenRecord) => ({
@@ -131,7 +134,7 @@ export function registerAccessTokenRoutes({ app, db, config, authenticate }: Rou
   }
 
   async function signedIn(c: Context, admin: boolean) {
-    const auth = await authenticate(getCookie(c, cookie));
+    const auth = await authenticateRequest(c);
     if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
     if (admin && !hasAdminRole(auth))
       return { response: c.json({ error: "forbidden" }, 403) } as const;
@@ -229,8 +232,7 @@ export function registerAccessTokenRoutes({ app, db, config, authenticate }: Rou
     async (c) => {
       const result = await signedIn(c, false);
       if ("response" in result) return result.response;
-      if (!isRecentSignIn(result.auth.verifiedAt))
-        return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
       const created = await create(
         result.auth.user.id,
         c.req.valid("json"),
@@ -290,8 +292,7 @@ export function registerAccessTokenRoutes({ app, db, config, authenticate }: Rou
     async (c) => {
       const result = await signedIn(c, true);
       if ("response" in result) return result.response;
-      if (!isRecentSignIn(result.auth.verifiedAt))
-        return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
       const { rateLimit, ...input } = c.req.valid("json");
       const created = await create(
         result.auth.user.id,

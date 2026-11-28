@@ -1,10 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { signMailRequest, verifyMailRequest } from "../../../../../packages/mail-auth.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 import {
   cleanMail,
   createMailStorage,
@@ -42,7 +40,7 @@ const binary = {
 };
 
 export function registerMailRoutes(context: RouteContext) {
-  const { app, db, config, authenticate } = context;
+  const { app, db, config, authenticateRequest } = context;
   const storage = createMailStorage(config);
   const specifications = [
     createRoute({
@@ -155,7 +153,7 @@ export function registerMailRoutes(context: RouteContext) {
     }),
   ];
   async function relay(c: Context): Promise<Response> {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    const auth = await authenticateRequest(c);
     if (!auth) return c.json({ error: "unauthorized" }, 401);
     if (!config.MAILBOX_WORKER_ORIGIN || !config.MAILBOX_SIGNING_JWK)
       return c.json({ error: "mail_unavailable" }, 503);

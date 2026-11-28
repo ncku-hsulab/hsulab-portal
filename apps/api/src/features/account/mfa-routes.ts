@@ -1,6 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import {
   errorSchema,
   mfaStatusSchema,
@@ -10,7 +9,7 @@ import {
   totpSetupSchema,
 } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
-import { json } from "../../http/context.ts";
+import { json, isRecentlyVerified } from "../../http/context.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import {
   decryptSecret,
@@ -24,19 +23,21 @@ import {
 } from "../../lib/mfa.ts";
 import { mfaChanged } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
-import { isActiveSession, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { isActiveSession, isRecentSignIn } from "../../lib/security.ts";
 
 /** The signed-in person's authenticator (TOTP) and recovery codes. */
-export function registerAccountMfaRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerAccountMfaRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   const key = mfaKey(config.MFA_ENCRYPTION_KEY);
 
   async function signedIn(c: Context, recent: boolean, allowRecovery = false) {
-    const auth = await authenticate(
-      getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)),
-      allowRecovery,
-    );
+    const auth = await authenticateRequest(c, allowRecovery);
     if (!auth) return { error: "unauthorized", status: 401 } as const;
-    if (recent && !isRecentSignIn(auth.verifiedAt))
+    if (recent && !isRecentlyVerified(auth))
       return { error: "recent_login_required", status: 403 } as const;
     return { auth };
   }

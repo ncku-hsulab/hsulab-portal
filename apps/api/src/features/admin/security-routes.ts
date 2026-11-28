@@ -1,11 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema, resetMfaSchema, userSecuritySchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { mfaChanged } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 
 const idParam = z.object({ id: z.uuid() });
 
@@ -13,7 +12,7 @@ const idParam = z.object({ id: z.uuid() });
  * An administrator's view of someone's sign-in methods, and resetting their authenticator.
  * Administrators can reset but never read the factors themselves.
  */
-export function registerAdminSecurityRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerAdminSecurityRoutes({ app, db, authenticateRequest }: RouteContext): void {
   app.openapi(
     createRoute({
       method: "get",
@@ -27,7 +26,7 @@ export function registerAdminSecurityRoutes({ app, db, config, authenticate }: R
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
@@ -75,7 +74,7 @@ export function registerAdminSecurityRoutes({ app, db, config, authenticate }: R
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");

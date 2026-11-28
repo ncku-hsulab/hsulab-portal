@@ -9,6 +9,7 @@ import type { Db } from "../../lib/db.ts";
 import { isActiveSession, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { accessStateSchema, digestHex, type AccessState } from "../app-routes/gateway-access.ts";
 import { canonicalJson, signConfig } from "../app-routes/gateway-config.ts";
+import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
 
 const WAIT_MS = 25_000;
 const POLL_MS = 500;
@@ -238,6 +239,8 @@ export function routeReturnTarget(
 export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void {
   const suffixes = routeSuffixes(config);
   const watcher = new GenerationWatcher(() => currentGeneration(db));
+  // Probe sequence numbers are watched the same way, only while a probe-aware agent waits.
+  const probeWatcher = new GenerationWatcher(() => latestProbeSeq(db));
 
   function agentAllowed(c: Context): boolean {
     const token = config.GATEWAY_AGENT_TOKEN;
@@ -317,14 +320,38 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
    * The signed access state, as soon as it is newer than `after` (waits up to 25 s). 204 means
    * unchanged: the agent keeps its state and waits again. It never proves freshness, so the
    * agent still asks for a newly signed state (`after=-1`) before its copy grows old.
+   *
+   * An agent that sends `probe=<cursor>` also wakes for reachability probes queued after that
+   * cursor: 202 `{probes, cursor}` while the state is unchanged (a newer state always wins).
    */
   app.get("/api/v1/gateway-agent/state", async (c) => {
     if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
     const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
     if (!signingKey) return c.json({ error: "gateway_not_configured" }, 503);
     const after = Number(c.req.query("after") ?? -1);
+    const rawCursor = c.req.query("probe");
+    const cursor = rawCursor && /^\d{1,15}$/.test(rawCursor) ? Number(rawCursor) : null;
     let generation = await currentGeneration(db);
-    if (generation <= after) generation = await watcher.wait(after, WAIT_MS, c.req.raw.signal);
+    let probes: Awaited<ReturnType<typeof dispatchableProbes>> = [];
+    if (generation <= after && cursor !== null) {
+      // Read the newest sequence first: a probe queued after this read wakes the wait below.
+      const newest = await latestProbeSeq(db);
+      probes = await dispatchableProbes(db, cursor);
+      if (!probes.length) {
+        const done = new AbortController();
+        const signal = AbortSignal.any([c.req.raw.signal, done.signal]);
+        const woke = await Promise.race([
+          watcher.wait(after, WAIT_MS, signal).then((value) => ({ generation: value })),
+          probeWatcher.wait(newest, WAIT_MS, signal).then(() => ({ generation })),
+        ]);
+        done.abort();
+        generation = Math.max(woke.generation, await currentGeneration(db));
+        if (generation <= after) probes = await dispatchableProbes(db, cursor);
+      }
+    } else if (generation <= after)
+      generation = await watcher.wait(after, WAIT_MS, c.req.raw.signal);
+    if (generation <= after && probes.length)
+      return c.json({ probes, cursor: probes.at(-1)!.seq }, 202);
     if (generation <= after) return c.body(null, 204);
     const body = canonicalJson(await buildAccessState(db, generation));
     return c.json({ generation, body, signature: signConfig(body, signingKey) }, 200);

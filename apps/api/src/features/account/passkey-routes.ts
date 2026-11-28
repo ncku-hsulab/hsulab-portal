@@ -1,12 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { generateRegistrationOptions, verifyRegistrationResponse } from "@simplewebauthn/server";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
-import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema, passkeySchema, renamePasskeySchema } from "../../http/contracts.ts";
-import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 import { finalizePasskeyRegistration } from "../auth/passkey-flow.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json } from "../../http/context.ts";
+import { json, isRecentlyVerified } from "../../http/context.ts";
 import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
 import type { ProviderKey } from "../auth/oauth.ts";
 import { removeSignInMethod } from "./remove-sign-in-method.ts";
@@ -45,7 +43,7 @@ function passkeyView(credential: {
 
 /** The signed-in person's Passkeys: list, name, revoke and register. */
 export function registerAccountPasskeyRoutes(
-  { app, db, config, origin, authenticate }: RouteContext,
+  { app, db, config, origin, authenticateRequest }: RouteContext,
   enabledProviders: ProviderKey[],
 ): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
@@ -57,7 +55,7 @@ export function registerAccountPasskeyRoutes(
       responses: { 200: json(z.array(passkeySchema)), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const credentials = await db.passkeyCredential.findMany({
         where: { userId: auth.user.id },
@@ -82,7 +80,7 @@ export function registerAccountPasskeyRoutes(
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const { id } = c.req.valid("param");
       const { nickname } = c.req.valid("json");
@@ -121,9 +119,9 @@ export function registerAccountPasskeyRoutes(
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
       const { id } = c.req.valid("param");
       const result = await removeSignInMethod(
         db,
@@ -145,9 +143,9 @@ export function registerAccountPasskeyRoutes(
       responses: { 200: json(optionsSchema), 401: json(errorSchema), 403: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
       const credentials = await db.passkeyCredential.findMany({ where: { userId: auth.user.id } });
       const options = await generateRegistrationOptions({
         rpName: "HsuLab",
@@ -188,9 +186,9 @@ export function registerAccountPasskeyRoutes(
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
       const input = c.req.valid("json");
       const challenge = await db.passkeyChallenge.findFirst({
         where: {

@@ -1,10 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema } from "../../http/contracts.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import { readCluster, type ClusterDetail } from "./cluster.ts";
 import { readIncidents, type IncidentLog } from "./incidents.ts";
 import {
@@ -198,7 +197,7 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
  * multiplies the queries.
  */
 export function registerServiceStatusRoutes(
-  { app, db, config, authenticate }: RouteContext,
+  { app, db, config, authenticateRequest }: RouteContext,
   prometheus: Prometheus | null = config.PROMETHEUS_URL
     ? prometheusClient(config.PROMETHEUS_URL)
     : null,
@@ -214,7 +213,7 @@ export function registerServiceStatusRoutes(
 
   /** Who is reading: null when not an active member or administrator. */
   async function viewer(c: Context): Promise<{ admin: boolean } | null> {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    const auth = await authenticateRequest(c);
     if (!canUseLabServices(auth)) return null;
     return { admin: hasAdminRole(auth) };
   }

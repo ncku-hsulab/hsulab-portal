@@ -1,8 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 import { routeSuffixes } from "../app-routes/suffixes.ts";
 import { nextOutcome, ONBOARDING_VERSION, onboardingView } from "./progress.ts";
 
@@ -30,7 +28,12 @@ export const saveOnboardingSchema = z
   .openapi("SaveOnboarding");
 
 /** The signed-in person's guided tour: whether to offer it, and the facts it states. */
-export function registerOnboardingRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerOnboardingRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   const suffixes = routeSuffixes(config);
   const facts = {
     github: {
@@ -49,7 +52,7 @@ export function registerOnboardingRoutes({ app, db, config, authenticate }: Rout
       responses: { 200: json(onboardingSchema), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const progress = await db.onboardingProgress.findUnique({ where: { userId: auth.user.id } });
       return c.json({ ...onboardingView(progress), ...facts }, 200);
@@ -69,7 +72,7 @@ export function registerOnboardingRoutes({ app, db, config, authenticate }: Rout
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const { version, outcome } = c.req.valid("json");
       // An older or newer tab cannot record a revision this server does not show.

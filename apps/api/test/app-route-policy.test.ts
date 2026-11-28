@@ -199,7 +199,7 @@ test("overview exposes the deployment policy and policy-only pending change with
       origin: config.PUBLIC_ORIGIN,
       mailer: { async sendCode() {}, async sendNotice() {} },
       clearSessionCookie() {},
-      authenticate: async () => ({
+      authenticateRequest: async () => ({
         user: {
           id: crypto.randomUUID(),
           username: "admin",
@@ -219,6 +219,7 @@ test("overview exposes the deployment policy and policy-only pending change with
         method: "PASSKEY",
         verifiedAt: new Date(),
         recoveryRequired: false,
+        via: "cookie",
       }),
     });
     const response = await app.request("/api/v1/admin/app-routes");

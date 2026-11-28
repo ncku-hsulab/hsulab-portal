@@ -183,6 +183,7 @@ jobs:
       - run: node apps/api/test/passkey-flow.integration.ts
       - run: node apps/api/test/reauth-flow.integration.ts
       - run: node apps/api/test/app-routes-flow.integration.ts
+      - run: node apps/api/test/gateway-probe.integration.ts
       - name: Check a route and its sign-in app as one entry, and the migration's data step
         run: |
           node --input-type=module <<'NODE'

@@ -312,7 +312,7 @@ function routes(project) {
     route("api", "Host(`portal.hsulab.net`) && (PathPrefix(`/api/`) || Path(`/health`))", 3001, 10);
     route(
       "oidc",
-      "Host(`portal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/api/v1/member-directory`))",
+      "Host(`portal.hsulab.net`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) || PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`) || Path(`/device`) || PathPrefix(`/device/`) || Path(`/api/v1/member-directory`))",
       3002,
       20,
     );

@@ -20,6 +20,49 @@
           "ok"
         ]
       },
+      "CliConfig": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "clientId": {
+            "type": "string",
+            "enum": [
+              "hsulab-cli"
+            ]
+          },
+          "portalResource": {
+            "type": "string",
+            "format": "uri"
+          },
+          "websiteResource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "websiteApiBase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        },
+        "required": [
+          "issuer",
+          "clientId",
+          "portalResource",
+          "websiteResource",
+          "websiteApiBase"
+        ]
+      },
       "ApiError": {
         "type": "object",
         "properties": {
@@ -1360,6 +1403,211 @@
           "certificateNotAfter"
         ],
         "additionalProperties": false
+      },
+      "GatewayProbeAccepted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "GatewayProbeRateLimited": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "rate_limited"
+            ]
+          },
+          "retryAfter": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "error",
+          "retryAfter"
+        ]
+      },
+      "GatewayProbeInput": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 45
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "scheme": {
+            "type": "string",
+            "enum": [
+              "http",
+              "https"
+            ]
+          },
+          "insecure": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^\\/[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*$",
+            "default": "/"
+          },
+          "websocket": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "scheme"
+        ],
+        "additionalProperties": false
+      },
+      "GatewayProbe": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "done",
+              "expired"
+            ]
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "scheme": {
+                "type": "string",
+                "enum": [
+                  "http",
+                  "https"
+                ]
+              },
+              "host": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer"
+              },
+              "insecure": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": "string"
+              },
+              "websocket": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "scheme",
+              "host",
+              "port",
+              "insecure",
+              "path",
+              "websocket"
+            ]
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "gatewayId": {
+                  "type": "string"
+                },
+                "gatewayName": {
+                  "type": "string"
+                },
+                "tcp": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "refused",
+                    "timeout",
+                    "unreachable",
+                    "error"
+                  ]
+                },
+                "http": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "tls": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "ok",
+                    "invalid",
+                    null
+                  ]
+                },
+                "websocket": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "ok",
+                    "rejected",
+                    "not_tested",
+                    null
+                  ]
+                },
+                "latencyMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "gatewayId",
+                "gatewayName",
+                "tcp",
+                "http",
+                "tls",
+                "websocket",
+                "latencyMs"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "target",
+          "results"
+        ]
       },
       "RouteSsoLink": {
         "type": "object",
@@ -5767,6 +6015,23 @@
         }
       }
     },
+    "/api/v1/cli/config": {
+      "get": {
+        "description": "Public CLI bootstrap: OIDC issuer, the built-in client ID and the resource indicators to request.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/email/start": {
       "post": {
         "requestBody": {
@@ -6333,17 +6598,6 @@
     },
     "/api/v1/me/username": {
       "post": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "id",
-            "in": "path"
-          }
-        ],
         "requestBody": {
           "description": "OK",
           "content": {
@@ -8622,6 +8876,131 @@
             }
           },
           "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/probe": {
+      "post": {
+        "description": "Queues a reachability check of an upstream (validated like a route upstream) for every online gateway. Limited to 10 per minute per person and 60 per minute in all.",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayProbeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayProbeAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayProbeRateLimited"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/probe/{id}": {
+      "get": {
+        "description": "A probe's results; only the person who queued it, or an administrator.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayProbe"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "OK",
             "content": {
               "application/json": {

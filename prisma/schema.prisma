@@ -134,6 +134,7 @@ model User {
   notificationSettings NotificationSettings?
   pushSubscriptions    PushSubscription[]
   emailChanges         EmailChange[]
+  gatewayProbes        GatewayProbe[]
 }
 
 enum OnboardingOutcome {
@@ -850,6 +851,43 @@ model AccessTokenRoute {
   route   AppRoute    @relation(fields: [routeId], references: [id], onDelete: Cascade)
 
   @@id([tokenId, routeId])
+}
+
+/// A reachability check of one upstream that a lab-services manager asked the gateways to run.
+/// Kept for 10 minutes; agents pick it up over their access-state long poll.
+model GatewayProbe {
+  id        String               @id @default(uuid()) @db.Uuid
+  /// Increases with every probe, so a waiting agent sees a new one without reading them all.
+  seq       BigInt               @unique @default(autoincrement())
+  userId    String               @db.Uuid
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheme    String               @db.VarChar(5)
+  /// An IP literal checked like a route upstream.
+  host      String               @db.VarChar(45)
+  port      Int
+  insecure  Boolean
+  path      String               @db.VarChar(256)
+  websocket Boolean
+  results   GatewayProbeResult[]
+  createdAt DateTime             @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/// One gateway agent's answer to a probe: fixed codes only, never upstream bodies or errors.
+model GatewayProbeResult {
+  probeId    String       @db.Uuid
+  probe      GatewayProbe @relation(fields: [probeId], references: [id], onDelete: Cascade)
+  agentId    String       @db.VarChar(64)
+  tcp        String       @db.VarChar(12)
+  httpStatus Int?
+  tls        String?      @db.VarChar(8)
+  websocket  String?      @db.VarChar(12)
+  latencyMs  Int?
+  createdAt  DateTime     @default(now())
+
+  @@id([probeId, agentId])
 }
 
 /// Bumped by database triggers whenever anything the gateway's access state depends on changes.

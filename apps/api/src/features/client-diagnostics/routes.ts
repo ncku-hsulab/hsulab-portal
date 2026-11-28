@@ -1,8 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 
 const reportSchema = z.strictObject({
   route: z.enum([
@@ -49,7 +47,7 @@ const reportSchema = z.strictObject({
 });
 
 /** Bounded diagnostics only: raw error text, stack, page data and credentials are rejected. */
-export function registerClientDiagnostics({ app, db, config, authenticate }: RouteContext): void {
+export function registerClientDiagnostics({ app, db, authenticateRequest }: RouteContext): void {
   app.openapi(
     createRoute({
       method: "post",
@@ -60,7 +58,7 @@ export function registerClientDiagnostics({ app, db, config, authenticate }: Rou
       responses: { 200: json(okSchema), 401: json(errorSchema), 429: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const detail = c.req.valid("json");
       const stored = await db.$transaction(async (tx) => {

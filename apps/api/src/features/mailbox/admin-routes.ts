@@ -1,11 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import { mailPlacement } from "./placement.ts";
 import {
   adminMailboxSchema,
@@ -70,9 +69,9 @@ function grantProblem(
  * people or roles, and disable a mailbox (it keeps its address and mail, hidden from members). Message
  * content stays behind the mail Worker; this only edits Portal's own mailbox records.
  */
-export function registerMailboxAdminRoutes({ app, db, config, authenticate }: RouteContext) {
+export function registerMailboxAdminRoutes({ app, db, authenticateRequest }: RouteContext) {
   async function admin(c: Context) {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    const auth = await authenticateRequest(c);
     if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
     if (!hasAdminRole(auth)) return { response: c.json({ error: "forbidden" }, 403) } as const;
     return { auth } as const;

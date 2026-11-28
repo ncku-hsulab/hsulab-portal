@@ -1,5 +1,4 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
 import {
   createUserSchema,
@@ -9,16 +8,10 @@ import {
   userSchema,
   okSchema,
 } from "../../http/contracts.ts";
-import {
-  hasAdminRole,
-  isRecentSignIn,
-  normalizedIdentity,
-  removesActiveAdmin,
-  sessionCookieName,
-} from "../../lib/security.ts";
+import { hasAdminRole, normalizedIdentity, removesActiveAdmin } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json } from "../../http/context.ts";
+import { json, isRecentlyVerified } from "../../http/context.ts";
 import { requestNasSync } from "../nas/sync.ts";
 import { accountActivated, accountRolesChanged, userCreated } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -29,7 +22,7 @@ export function registerAdminUserRoutes({
   db,
   config,
   mailer,
-  authenticate,
+  authenticateRequest,
 }: RouteContext): void {
   async function invite(actorId: string, user: { id: string; email: string; username: string }) {
     const allowed = await db.$transaction(async (tx) => {
@@ -103,7 +96,7 @@ export function registerAdminUserRoutes({
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const user = await db.user.findUnique({ where: { id: c.req.valid("param").id } });
@@ -133,7 +126,7 @@ export function registerAdminUserRoutes({
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { query, before } = c.req.valid("query");
@@ -187,7 +180,7 @@ export function registerAdminUserRoutes({
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const user = await db.user.findUnique({
@@ -227,12 +220,12 @@ export function registerAdminUserRoutes({
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const input = c.req.valid("json");
       const username = normalizedIdentity(input.username);
-      if (input.nasTier !== null && !isRecentSignIn(auth.verifiedAt))
+      if (input.nasTier !== null && !isRecentlyVerified(auth))
         return c.json({ error: "recent_login_required" }, 403);
       const email = normalizedIdentity(input.email);
       let created;
@@ -305,12 +298,12 @@ export function registerAdminUserRoutes({
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const id = c.req.valid("param").id;
       const input = c.req.valid("json");
-      if (input.nasTier !== undefined && !isRecentSignIn(auth.verifiedAt))
+      if (input.nasTier !== undefined && !isRecentlyVerified(auth))
         return c.json({ error: "recent_login_required" }, 403);
       try {
         const result = await db.$transaction(

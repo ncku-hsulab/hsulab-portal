@@ -20,7 +20,7 @@ function harness(latest: { version: number; body: string; signature: string } | 
     config,
     db: { gatewayConfigVersion: { findFirst: async () => latest } } as unknown as Db,
     origin: config.PUBLIC_ORIGIN,
-    authenticate: async () => null,
+    authenticateRequest: async () => null,
     clearSessionCookie() {},
     mailer: { async sendCode() {}, async sendNotice() {} },
   });

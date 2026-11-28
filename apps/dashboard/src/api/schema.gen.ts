@@ -34,6 +34,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cli/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Public CLI bootstrap: OIDC issuer, the built-in client ID and the resource indicators to request. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CliConfig"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email/start": {
         parameters: {
             query?: never;
@@ -705,9 +741,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: never;
-                path: {
-                    id: string;
-                };
+                path?: never;
                 cookie?: never;
             };
             /** @description OK */
@@ -3137,6 +3171,148 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Queues a reachability check of an upstream (validated like a route upstream) for every online gateway. Limited to 10 per minute per person and 60 per minute in all. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["GatewayProbeInput"];
+                };
+            };
+            responses: {
+                /** @description Queued */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GatewayProbeAccepted"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GatewayProbeRateLimited"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/probe/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A probe's results; only the person who queued it, or an administrator. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GatewayProbe"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9780,6 +9956,18 @@ export interface components {
             /** @enum {boolean} */
             ok: true;
         };
+        CliConfig: {
+            /** Format: uri */
+            issuer: string | null;
+            /** @enum {string} */
+            clientId: "hsulab-cli";
+            /** Format: uri */
+            portalResource: string;
+            /** Format: uri */
+            websiteResource: string | null;
+            /** Format: uri */
+            websiteApiBase: string | null;
+        };
         ApiError: {
             error: string;
         };
@@ -10097,6 +10285,54 @@ export interface components {
             error: string | null;
             /** Format: date-time */
             certificateNotAfter: string | null;
+        };
+        GatewayProbeAccepted: {
+            /** Format: uuid */
+            id: string;
+        };
+        GatewayProbeRateLimited: {
+            /** @enum {string} */
+            error: "rate_limited";
+            retryAfter: number;
+        };
+        GatewayProbeInput: {
+            host: string;
+            port: number;
+            /** @enum {string} */
+            scheme: "http" | "https";
+            insecure?: boolean;
+            /** @default / */
+            path: string;
+            websocket?: boolean;
+        };
+        GatewayProbe: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "done" | "expired";
+            target: {
+                /** @enum {string} */
+                scheme: "http" | "https";
+                host: string;
+                port: number;
+                insecure: boolean;
+                path: string;
+                websocket: boolean;
+            };
+            results: {
+                gatewayId: string;
+                gatewayName: string;
+                /** @enum {string} */
+                tcp: "ok" | "refused" | "timeout" | "unreachable" | "error";
+                http: {
+                    status: number;
+                } | null;
+                /** @enum {string|null} */
+                tls: "ok" | "invalid" | null;
+                /** @enum {string|null} */
+                websocket: "ok" | "rejected" | "not_tested" | null;
+                latencyMs: number | null;
+            }[];
         };
         RouteSsoLink: {
             /** Format: uuid */

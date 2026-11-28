@@ -4,11 +4,9 @@ import {
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
-import { getCookie } from "hono/cookie";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type Authenticated, type RouteContext } from "../../http/context.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 import { passkeyResponseSchema } from "../auth/passkey.ts";
 import { nasVaultOptionsSchema, nasVaultSealedSchema } from "./contracts.ts";
 
@@ -37,9 +35,14 @@ class Stale extends Error {}
  * both need a fresh, server-verified Passkey assertion of the account owner; the key that
  * opens the copy comes from that Passkey's PRF output, which never reaches the server.
  */
-export function registerNasVaultRoutes({ app, db, config, origin, authenticate }: RouteContext) {
+export function registerNasVaultRoutes({
+  app,
+  db,
+  config,
+  origin,
+  authenticateRequest,
+}: RouteContext) {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
-  const cookie = sessionCookieName(config.PUBLIC_ORIGIN);
   const errors = {
     400: json(errorSchema),
     401: json(errorSchema),
@@ -149,7 +152,7 @@ export function registerNasVaultRoutes({ app, db, config, origin, authenticate }
       responses: { 200: json(nasVaultOptionsSchema), ...errors },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!(await activeAccount(auth))) return c.json({ error: "not_found" }, 404);
       const credentials = await db.passkeyCredential.findMany({
@@ -185,7 +188,7 @@ export function registerNasVaultRoutes({ app, db, config, origin, authenticate }
       responses: { 200: json(okSchema), ...errors },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const input = c.req.valid("json");
       const verified = await verifyOwner(auth, VAULT_PURPOSE, input);
@@ -248,7 +251,7 @@ export function registerNasVaultRoutes({ app, db, config, origin, authenticate }
       responses: { 200: json(nasVaultOptionsSchema), ...errors },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!(await activeAccount(auth))) return c.json({ error: "not_found" }, 404);
       const wraps = await db.nasPasswordWrap.findMany({
@@ -296,7 +299,7 @@ export function registerNasVaultRoutes({ app, db, config, origin, authenticate }
     }),
     async (c) => {
       c.header("Cache-Control", "no-store");
-      const auth = await authenticate(getCookie(c, cookie));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const verified = await verifyOwner(auth, REVEAL_PURPOSE, c.req.valid("json"));
       if (verified === "prf_output_sent") return c.json({ error: "prf_output_sent" }, 400);
