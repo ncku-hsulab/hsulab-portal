@@ -1,0 +1,148 @@
+diff -ruN a/clusters/lab/apps/hsulab-public/README.md b/clusters/lab/apps/hsulab-public/README.md
+--- a/clusters/lab/apps/hsulab-public/README.md	2026-11-28 11:00:47
++++ b/clusters/lab/apps/hsulab-public/README.md	2026-11-28 11:01:05
+@@ -11,3 +11,14 @@
+ 
+ `hsulab.net/_hl/s.js` and `hsulab.net/_hl/e` are routed separately to Umami;
+ see [Umami](../umami/README.md).
++
++## Client address (2026-11-28)
++
++The apps trust `CF-Connecting-IP` from their sidecar proxy. So that no caller can forge it:
++
++- `hsulab-public-wan` (entrypoint `apps-wan`, the WAN forward) allows only Cloudflare's
++  published ranges (`hsulab-public-cloudflare-only`). Direct requests to
++  `140.116.167.101` get 403; Cloudflare overwrites the header with the real visitor.
++- `hsulab-public` (entrypoints `web`, `websecure`, LAN/VPN) removes any incoming
++  `CF-Connecting-IP` (`hsulab-lan-strip-cf-ip`); the apps then use the last
++  `X-Forwarded-For` hop, which Traefik sets from the real peer for untrusted sources.
+diff -ruN a/clusters/lab/apps/hsulab-public/ingress.yaml b/clusters/lab/apps/hsulab-public/ingress.yaml
+--- a/clusters/lab/apps/hsulab-public/ingress.yaml	2026-11-28 11:00:47
++++ b/clusters/lab/apps/hsulab-public/ingress.yaml	2026-11-28 11:01:05
+@@ -1,10 +1,45 @@
++# LAN/VPN listeners. The public listener is hsulab-public-wan below.
+ apiVersion: networking.k8s.io/v1
+ kind: Ingress
+ metadata:
+   name: hsulab-public
+   namespace: hsulab-production
+   annotations:
+-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure,apps-wan
++    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
++    traefik.ingress.kubernetes.io/router.middlewares: hsulab-production-hsulab-lan-strip-cf-ip@kubernetescrd
++spec:
++  ingressClassName: traefik
++  rules:
++    - host: hsulab.net
++      http:
++        paths:
++          - path: /
++            pathType: Prefix
++            backend:
++              service:
++                name: web
++                port:
++                  number: 8080
++    - host: portal.hsulab.net
++      http:
++        paths:
++          - path: /
++            pathType: Prefix
++            backend:
++              service:
++                name: portal
++                port:
++                  number: 8080
++---
++# Public listener (WAN 140.116.167.101 -> apps-wan): Cloudflare edge only.
++apiVersion: networking.k8s.io/v1
++kind: Ingress
++metadata:
++  name: hsulab-public-wan
++  namespace: hsulab-production
++  annotations:
++    traefik.ingress.kubernetes.io/router.entrypoints: apps-wan
++    traefik.ingress.kubernetes.io/router.middlewares: hsulab-production-hsulab-public-cloudflare-only@kubernetescrd
+ spec:
+   ingressClassName: traefik
+   rules:
+diff -ruN a/clusters/lab/apps/hsulab-public/kustomization.yaml b/clusters/lab/apps/hsulab-public/kustomization.yaml
+--- a/clusters/lab/apps/hsulab-public/kustomization.yaml	2026-11-28 11:00:47
++++ b/clusters/lab/apps/hsulab-public/kustomization.yaml	2026-11-28 11:01:05
+@@ -1,5 +1,6 @@
+ apiVersion: kustomize.config.k8s.io/v1beta1
+ kind: Kustomization
+ resources:
++  - middlewares.yaml
+   - ingress.yaml
+   - network-policy.yaml
+diff -ruN a/clusters/lab/apps/hsulab-public/middlewares.yaml b/clusters/lab/apps/hsulab-public/middlewares.yaml
+--- a/clusters/lab/apps/hsulab-public/middlewares.yaml	1970-01-01 08:00:00
++++ b/clusters/lab/apps/hsulab-public/middlewares.yaml	2026-11-28 11:01:05
+@@ -0,0 +1,47 @@
++# hsulab.net and portal.hsulab.net are Cloudflare-proxied. On the public listener only
++# Cloudflare's edge may connect, so a caller that reaches 140.116.167.101 directly cannot
++# hand the apps a forged CF-Connecting-IP. Keep this list aligned with Traefik's
++# Cloudflare trusted proxy ranges (see umami-cloudflare-only).
++apiVersion: traefik.io/v1alpha1
++kind: Middleware
++metadata:
++  name: hsulab-public-cloudflare-only
++  namespace: hsulab-production
++spec:
++  ipAllowList:
++    sourceRange:
++      - 173.245.48.0/20
++      - 103.21.244.0/22
++      - 103.22.200.0/22
++      - 103.31.4.0/22
++      - 141.101.64.0/18
++      - 108.162.192.0/18
++      - 190.93.240.0/20
++      - 188.114.96.0/20
++      - 197.234.240.0/22
++      - 198.41.128.0/17
++      - 162.158.0.0/15
++      - 104.16.0.0/13
++      - 104.24.0.0/14
++      - 172.64.0.0/13
++      - 131.0.72.0/22
++      - 2400:cb00::/32
++      - 2606:4700::/32
++      - 2803:f800::/32
++      - 2405:b500::/32
++      - 2405:8100::/32
++      - 2a06:98c0::/29
++      - 2c0f:f248::/32
++---
++# LAN/VPN callers (web, websecure on 10.70.50.100) never pass through Cloudflare: drop any
++# CF-Connecting-IP they send so the apps fall back to the X-Forwarded-For hop Traefik writes
++# from the real peer address. An empty value removes the header.
++apiVersion: traefik.io/v1alpha1
++kind: Middleware
++metadata:
++  name: hsulab-lan-strip-cf-ip
++  namespace: hsulab-production
++spec:
++  headers:
++    customRequestHeaders:
++      CF-Connecting-IP: ""
+diff -ruN a/manifests/monitoring/helm/kube-stack-prometheus/values.yaml b/manifests/monitoring/helm/kube-stack-prometheus/values.yaml
+--- a/manifests/monitoring/helm/kube-stack-prometheus/values.yaml	2026-11-28 11:00:47
++++ b/manifests/monitoring/helm/kube-stack-prometheus/values.yaml	2026-11-28 11:01:05
+@@ -39,11 +39,11 @@
+     users:
+       viewers_can_edit: true
+ 
++    # Anonymous viewing is off (2026-11-28 security review): Grafana is published on the
++    # public grafana.apps.hsulab.net route, so anonymous Viewer exposed every dashboard and,
++    # with viewers_can_edit, Explore/PromQL to the Internet. Sign in with HsuLab instead.
+     auth.anonymous:
+-      enabled: true
+-      # The main org was renamed; anonymous viewers must name it exactly.
+-      org_name: HSULab Org.
+-      org_role: Viewer
++      enabled: false
+ 
+     auth.github:
+       enabled: true
