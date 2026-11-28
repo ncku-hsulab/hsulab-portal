@@ -1,3 +1,4 @@
+import { isSameOriginPost } from "./same-origin.ts";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -289,7 +290,7 @@ export function createSamlServer(config: Config, db: Db) {
             },
           });
       } else if (req.method === "POST") {
-        if (req.headers.origin !== issuer.origin)
+        if (!isSameOriginPost(req.headers, issuer.origin))
           return fail(res, 403, "請求來源不符，請返回原應用重新開始。");
         requestId = url.searchParams.get("requestId") ?? "";
         const row = await db.samlRequest.findUnique({ where: { requestId } });

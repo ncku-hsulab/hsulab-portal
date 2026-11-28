@@ -1,3 +1,4 @@
+import { isSameOriginPost } from "./same-origin.ts";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -497,7 +498,7 @@ export function createOidcServer(
         if (clientId === CLI_CLIENT_ID) {
           const session = await centralSession(req);
           if (!isActiveSession(session)) return toLogin(res, path);
-          if (req.method === "POST" && req.headers.origin !== issuer.origin)
+          if (req.method === "POST" && !isSameOriginPost(req.headers, issuer.origin))
             return respond(
               res,
               403,
@@ -600,7 +601,7 @@ export function createOidcServer(
         // Registered first-party apps: a valid central session with an app role completes the
         // login and consent prompts in one server-side step (no confirmation page). POST stays
         // accepted for older pages, with the same-origin check.
-        if (req.method === "POST" && req.headers.origin !== issuer.origin)
+        if (req.method === "POST" && !isSameOriginPost(req.headers, issuer.origin))
           return respond(
             res,
             403,

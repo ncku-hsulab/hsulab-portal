@@ -1,3 +1,4 @@
+import { isSameOriginPost } from "../../idp/same-origin.ts";
 import type { IncomingMessage } from "node:http";
 import type Provider from "oidc-provider";
 import type { Configuration, KoaContextWithOIDC } from "oidc-provider";
@@ -161,7 +162,7 @@ export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, iss
       return next();
     }
     if (ctx.method === "POST") {
-      if (ctx.get("origin") !== new URL(issuer).origin)
+      if (!isSameOriginPost(ctx.req.headers, new URL(issuer).origin))
         return render(ctx, deviceResultPage("failed"), 403);
       // Codes are looked up only for a signed-in person, so nobody can probe them anonymously.
       const session = await approver(db, config, ctx.req);
