@@ -601,3 +601,12 @@ sudo $D ps -a --format '{{.Names}}' | grep -i runner || echo "no runner containe
 3. **偽造 cf-connecting-ip**：hsulab-infra `adce0ff`，`hsulab-public-wan`（apps-wan，只允許 Cloudflare 網段）與 `hsulab-public`（web/websecure，移除 CF-Connecting-IP）。`traefik-apps-wan` 的 externalTrafficPolicy 為 Local，Umami 以同樣 allowlist 經 Cloudflare 回 200，已先確認不會擋正常流量。驗證：經 Cloudflare `hsulab.net/healthz`、`portal.hsulab.net/health`、`/zh` 皆 200；直連 origin（`--resolve …:140.116.167.101`，未帶偽造標頭）回 403。
 4. **PVE 路由**：使用者表示為刻意設定，未變更。
 5. **DB 角色**：依 DB-ROLES.md，將隨下次發布切換。
+
+### DB 角色切換（2026-11-28 03:21–03:22 UTC+8，已執行）
+
+- 在 web v0.1.41、portal v0.1.49 上線後依 DB-ROLES.md 執行。
+- web：建立 `hsulab_web_app`（非 superuser）並轉移 DB 與 `public` 擁有權；`web-runtime.DATABASE_URL` 改用新角色，`web`、`booking-expiry` 輪流重啟。切換前以新角色驗證可讀 `_prisma_migrations`（`rolsuper=f`）。切換後 app 連線全部是 `hsulab_web_app`；`umami` 不受影響。
+- portal：建立 `hsulab_portal_app`，從 `hsulab_bootstrap`、`hsulab_portal` 轉移擁有權；`portal-runtime.DATABASE_URL` 改用新角色，`portal` 輪流重啟。舊 Pod 結束後 app 連線全部是 `hsulab_portal_app`。
+- 切換期間每秒檢查 `hsulab.net/healthz`、`/zh`、`portal.hsulab.net/health`，無任何失敗；web 與 portal api 日誌無 permission 錯誤。
+- Secret 備份：節點 `/opt/hsulab/state/web-runtime.pre-dbrole-202611280321.json`、`portal-runtime.pre-dbrole-202611280322.json`（root 600），回退方式見 DB-ROLES.md §5.4。
+- 待辦：`restore-migration.sh`／README 補「還原到新叢集前先建立 `hsulab_*_app` 角色」；下次發布時確認 migration Job 以新角色成功。
