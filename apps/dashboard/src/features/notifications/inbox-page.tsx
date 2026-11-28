@@ -33,6 +33,7 @@ const filters: { value: Filter; label: string; admin?: boolean }[] = [
   { value: "account", label: "帳號與權限" },
   { value: "security", label: "安全" },
   { value: "membership", label: "成員與應用" },
+  { value: "mailbox", label: "信箱" },
   { value: "system", label: "系統告警", admin: true },
 ];
 

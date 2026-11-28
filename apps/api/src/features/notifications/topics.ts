@@ -10,7 +10,7 @@ export const channels = ["inbox", "email", "push"] as const;
 export type Channel = (typeof channels)[number];
 
 /** Preference groups, in the settings matrix's order. */
-export const categoryKeys = ["account", "security", "membership", "system"] as const;
+export const categoryKeys = ["account", "security", "membership", "mailbox", "system"] as const;
 export type Category = (typeof categoryKeys)[number];
 
 export type CategoryInfo = {
@@ -19,6 +19,8 @@ export type CategoryInfo = {
   defaults: Record<Channel, boolean>;
   /** Channels nobody can turn off in this category. */
   required?: readonly Channel[];
+  /** Channels this category never uses, whatever is saved (e.g. no email copies of mail). */
+  unavailable?: readonly Channel[];
   /** Only administrators receive (and see the switches of) this category. */
   adminOnly?: boolean;
 };
@@ -39,6 +41,14 @@ export const categories: Record<Category, CategoryInfo> = {
     label: "成員與應用",
     hint: "新帳號建立或啟用、應用負責人轉移",
     defaults: { inbox: true, email: false, push: true },
+  },
+  mailbox: {
+    label: "信箱",
+    hint: "你可讀取的信箱收到新信（寄件人與主旨，不含內文）",
+    // The mailbox already lists new mail, so the bell stays quiet unless asked; mail content
+    // is never copied into another email.
+    defaults: { inbox: false, email: false, push: true },
+    unavailable: ["email"],
   },
   system: {
     label: "系統告警",
@@ -110,6 +120,7 @@ export function channelEnabled(
   saved: Partial<Record<Channel, boolean>> | undefined,
 ): boolean {
   const info = categories[category];
+  if (info.unavailable?.includes(channel)) return false;
   if (info.required?.includes(channel)) return true;
   return saved?.[channel] ?? info.defaults[channel];
 }

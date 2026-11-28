@@ -7,8 +7,10 @@ import {
 import PostalMime from "postal-mime";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
+import { noticeNewMail } from "./new-mail.ts";
 import { canonicalAddress } from "./placement.ts";
 import { MAIL_HTML_SANITIZER, sanitizeMailHtml } from "./mail-html.ts";
 
@@ -188,6 +190,21 @@ export async function currentMailHtml(
   }
 }
 
+/**
+ * Makes a message visible and, in the same transaction, notifies everyone who can read its
+ * mailbox; a rolled-back publication notifies no one.
+ */
+async function publish(db: Db, id: string, fields: Prisma.MailMessageUpdateInput) {
+  await db.$transaction(async (tx) => {
+    const message = await tx.mailMessage.update({
+      where: { id },
+      data: { ...fields, ready: true },
+      select: { id: true, recipient: true, sender: true, senderName: true, subject: true },
+    });
+    await noticeNewMail(tx, message);
+  });
+}
+
 /** Raw bytes and a durable object manifest precede publication in the mailbox. */
 export async function ingestMail(
   db: Db,
@@ -223,6 +240,7 @@ export async function ingestMail(
     });
   });
   await storage.put(rawKey, raw);
+  let parsedFields: Prisma.MailMessageUpdateInput = {};
   try {
     const parsed = await PostalMime.parse(raw, parseOptions);
     if (parsed.attachments.length > 100) throw new Error("too_many_attachments");
@@ -251,22 +269,18 @@ export async function ingestMail(
       await storage.put(key, body);
       attachments.push(metadata);
     }
-    await db.mailMessage.update({
-      where: { id: input.id },
-      data: {
-        subject: (parsed.subject ?? "（無主旨）").slice(0, 1000),
-        senderName: parsed.from?.name?.slice(0, 254) || input.sender,
-        ...readable(parsed),
-        attachments,
-        parseStatus: "parsed",
-        ready: true,
-      },
-    });
+    parsedFields = {
+      subject: (parsed.subject ?? "（無主旨）").slice(0, 1000),
+      senderName: parsed.from?.name?.slice(0, 254) || input.sender,
+      ...readable(parsed),
+      attachments,
+      parseStatus: "parsed",
+    };
   } catch {
     // The original is durable even if parsing or an attachment write fails.
     // Keep every attempted object key for eventual purge; expose only the raw download.
-    await db.mailMessage.update({ where: { id: input.id }, data: { ready: true } });
   }
+  await publish(db, input.id, parsedFields);
 }
 
 /** The lease blocks restore immediately and lets the next run finish interrupted deletions. */

@@ -11,7 +11,7 @@ export type QuietHours = components["schemas"]["QuietHours"];
 export type Category = InboxItem["category"];
 export type Channel = keyof CategoryRow["channels"];
 
-export const categoryValues = ["account", "security", "membership", "system"] as const;
+export const categoryValues = ["account", "security", "membership", "mailbox", "system"] as const;
 export const channelValues = ["inbox", "email", "push"] as const;
 const nullableText = (value: unknown) => (value === null ? null : text(value));
 
@@ -105,6 +105,7 @@ function parseSettings(value: unknown): NotificationSettings {
         label: text(row.label),
         hint: text(row.hint),
         required: items(row.required, (channel) => choice(channel, channelValues)),
+        unavailable: items(row.unavailable ?? [], (channel) => choice(channel, channelValues)),
         channels: { inbox: flag(flags.inbox), email: flag(flags.email), push: flag(flags.push) },
       };
     }),

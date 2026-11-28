@@ -625,8 +625,13 @@ try {
   const prefs = await (await call("/me/notification-preferences", { token: member.token })).json();
   assert.deepEqual(
     prefs.categories.map((row: { category: string }) => row.category),
-    ["account", "security", "membership"],
+    ["account", "security", "membership", "mailbox"],
   );
+  const mailboxRow = prefs.categories.find(
+    (row: { category: string }) => row.category === "mailbox",
+  );
+  assert.deepEqual(mailboxRow.unavailable, ["email"]);
+  assert.deepEqual(mailboxRow.channels, { inbox: false, email: false, push: true });
   const securityRow = prefs.categories.find(
     (row: { category: string }) => row.category === "security",
   );
@@ -644,6 +649,11 @@ try {
     (await put({ preferences: [{ category: "system", channel: "push", enabled: true }] })).status,
     400,
   );
+  const mailEmail = await put({
+    preferences: [{ category: "mailbox", channel: "email", enabled: true }],
+  });
+  assert.equal(mailEmail.status, 400, "new mail is never sent by email");
+  assert.equal((await mailEmail.json()).error, "unavailable_channel");
   assert.equal(
     (await put({ quietHours: { start: 60, end: 60, timeZone: "Asia/Taipei" } })).status,
     400,

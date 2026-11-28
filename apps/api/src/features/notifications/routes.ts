@@ -83,6 +83,8 @@ const settingsSchema = z
         hint: z.string(),
         /** Channels that cannot be turned off (security email). */
         required: z.array(channel),
+        /** Channels this category never uses (no email copies of mail). */
+        unavailable: z.array(channel),
         channels: channelFlags,
       }),
     ),

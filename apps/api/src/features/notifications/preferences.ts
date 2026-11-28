@@ -5,7 +5,14 @@ import { mailConfigured } from "./channels.ts";
 import type { Viewer } from "./inbox.ts";
 import { savedPreferences, toChannelEnum } from "./notify.ts";
 import { isTimeZone, type QuietHours } from "./schedule.ts";
-import { categories, channels, isCategory, visibleCategories, type Channel } from "./topics.ts";
+import {
+  categories,
+  channelEnabled,
+  channels,
+  isCategory,
+  visibleCategories,
+  type Channel,
+} from "./topics.ts";
 import { isPushEndpoint, pushPublicKey, type PushSender } from "./web-push.ts";
 
 /** 我的帳號 › 通知: the category × channel matrix, quiet hours and push devices. */
@@ -36,16 +43,15 @@ export async function notificationSettings(db: Db, config: Config, viewer: Viewe
       const mine = saved[index]!.get(viewer.userId) ?? {};
       const info = categories[category];
       const required = [...(info.required ?? [])];
+      const unavailable = [...(info.unavailable ?? [])];
       return {
         category,
         label: info.label,
         hint: info.hint,
         required,
+        unavailable,
         channels: Object.fromEntries(
-          channels.map((channel) => [
-            channel,
-            required.includes(channel) || (mine[channel] ?? info.defaults[channel]),
-          ]),
+          channels.map((channel) => [channel, channelEnabled(category, channel, mine)]),
         ) as Record<Channel, boolean>,
       };
     }),
@@ -70,7 +76,8 @@ export type PreferenceChange = { category: string; channel: Channel; enabled: bo
 
 /**
  * Saves switches and, when given, quiet hours (null turns them off). Nothing is saved when
- * any part is invalid: a category the viewer cannot receive, or turning off a required channel.
+ * any part is invalid: a category the viewer cannot receive, turning off a required channel,
+ * or turning on one the category never uses.
  */
 export async function saveNotificationSettings(
   db: Db,
@@ -79,13 +86,17 @@ export async function saveNotificationSettings(
     preferences?: readonly PreferenceChange[] | undefined;
     quietHours?: QuietHours | null | undefined;
   },
-): Promise<"saved" | "invalid_category" | "required_channel" | "invalid_quiet_hours"> {
+): Promise<
+  "saved" | "invalid_category" | "required_channel" | "unavailable_channel" | "invalid_quiet_hours"
+> {
   const visible = visibleCategories(viewer.isAdmin);
   for (const change of input.preferences ?? []) {
     if (!isCategory(change.category) || !visible.includes(change.category))
       return "invalid_category";
     if (!change.enabled && categories[change.category].required?.includes(change.channel))
       return "required_channel";
+    if (change.enabled && categories[change.category].unavailable?.includes(change.channel))
+      return "unavailable_channel";
   }
   const quiet = input.quietHours;
   if (

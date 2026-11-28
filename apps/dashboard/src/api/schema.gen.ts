@@ -9003,7 +9003,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    category?: "account" | "security" | "membership" | "system";
+                    category?: "account" | "security" | "membership" | "mailbox" | "system";
                     before?: string;
                     unread?: "true";
                 };
@@ -9166,7 +9166,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        category?: "account" | "security" | "membership" | "system";
+                        category?: "account" | "security" | "membership" | "mailbox" | "system";
                     };
                 };
             };
@@ -9207,7 +9207,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    category?: "account" | "security" | "membership" | "system";
+                    category?: "account" | "security" | "membership" | "mailbox" | "system";
                 };
                 header?: never;
                 path?: never;
@@ -9326,7 +9326,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        category?: "account" | "security" | "membership" | "system";
+                        category?: "account" | "security" | "membership" | "mailbox" | "system";
                     };
                 };
             };
@@ -10989,7 +10989,7 @@ export interface components {
             id: string;
             topic: string;
             /** @enum {string} */
-            category: "account" | "security" | "membership" | "system";
+            category: "account" | "security" | "membership" | "mailbox" | "system";
             title: string;
             body: string;
             url: string;
@@ -11010,10 +11010,11 @@ export interface components {
         NotificationSettings: {
             categories: {
                 /** @enum {string} */
-                category: "account" | "security" | "membership" | "system";
+                category: "account" | "security" | "membership" | "mailbox" | "system";
                 label: string;
                 hint: string;
                 required: ("inbox" | "email" | "push")[];
+                unavailable: ("inbox" | "email" | "push")[];
                 channels: {
                     inbox: boolean;
                     email: boolean;
@@ -11049,7 +11050,7 @@ export interface components {
         SaveNotificationSettings: {
             preferences?: {
                 /** @enum {string} */
-                category: "account" | "security" | "membership" | "system";
+                category: "account" | "security" | "membership" | "mailbox" | "system";
                 /** @enum {string} */
                 channel: "inbox" | "email" | "push";
                 enabled: boolean;

@@ -5255,6 +5255,7 @@
               "account",
               "security",
               "membership",
+              "mailbox",
               "system"
             ]
           },
@@ -5337,6 +5338,7 @@
                     "account",
                     "security",
                     "membership",
+                    "mailbox",
                     "system"
                   ]
                 },
@@ -5347,6 +5349,17 @@
                   "type": "string"
                 },
                 "required": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "inbox",
+                      "email",
+                      "push"
+                    ]
+                  }
+                },
+                "unavailable": {
                   "type": "array",
                   "items": {
                     "type": "string",
@@ -5382,6 +5395,7 @@
                 "label",
                 "hint",
                 "required",
+                "unavailable",
                 "channels"
               ]
             }
@@ -5512,6 +5526,7 @@
                     "account",
                     "security",
                     "membership",
+                    "mailbox",
                     "system"
                   ]
                 },
@@ -5534,7 +5549,7 @@
               ],
               "additionalProperties": false
             },
-            "maxItems": 12
+            "maxItems": 15
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
@@ -14328,6 +14343,7 @@
                 "account",
                 "security",
                 "membership",
+                "mailbox",
                 "system"
               ]
             },
@@ -14482,6 +14498,7 @@
                       "account",
                       "security",
                       "membership",
+                      "mailbox",
                       "system"
                     ]
                   }
@@ -14525,6 +14542,7 @@
                 "account",
                 "security",
                 "membership",
+                "mailbox",
                 "system"
               ]
             },
@@ -14635,6 +14653,7 @@
                       "account",
                       "security",
                       "membership",
+                      "mailbox",
                       "system"
                     ]
                   }

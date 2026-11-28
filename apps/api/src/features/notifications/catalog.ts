@@ -295,6 +295,40 @@ export const deliveryFailing = defineTopic({
   }),
 });
 
+// 信箱
+
+/**
+ * A message arrived in a mailbox the recipient can read. Only where it arrived, who sent it
+ * and its subject; never the body. The link opens that message in the Portal mailbox.
+ */
+export const mailboxNewMessage = defineTopic({
+  key: "mailbox.new_message",
+  category: "mailbox",
+  data: z.object({
+    /** The mailbox's address; null for quarantine, which shows `label` and the recipient. */
+    address: z
+      .string()
+      .nullable()
+      .transform((value) => value?.slice(0, 254) ?? null),
+    label: shortText,
+    recipient: z.string().transform((value) => value.slice(0, 254)),
+    senderName: z.string().transform((value) => value.slice(0, 120)),
+    sender: z.string().transform((value) => value.slice(0, 254)),
+    subject: shortText,
+  }),
+  url: (subject) => `/mailbox/m/${subject.id}`,
+  render: (data) => {
+    const from =
+      data.senderName && data.senderName !== data.sender
+        ? `${data.senderName} <${data.sender}>`
+        : data.sender;
+    return {
+      title: `新信件 · ${data.address ?? `${data.label}（${data.recipient}）`}`,
+      body: `${from}\n${data.subject || "（無主旨）"}`,
+    };
+  },
+});
+
 const all: readonly Topic<unknown>[] = [
   accountActivated,
   accountRolesChanged,
@@ -309,6 +343,7 @@ const all: readonly Topic<unknown>[] = [
   userCreated,
   userActivated,
   appOwnerTransferred,
+  mailboxNewMessage,
   nasSyncError,
   inventoryFailed,
   gatewayAgentUnhealthy,

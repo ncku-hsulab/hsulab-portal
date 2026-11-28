@@ -112,6 +112,7 @@ export const isRoutePath = (path: string): path is RoutePath =>
 
 /** Sections whose own sub-pages live under their path (e.g. /admin/routes/r/<id>). */
 const nestedSections: RoutePath[] = [
+  "/mailbox",
   "/account/nas",
   "/security/passkeys",
   "/admin/users",

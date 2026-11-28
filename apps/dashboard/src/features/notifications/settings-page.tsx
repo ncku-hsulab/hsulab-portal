@@ -144,6 +144,17 @@ function Matrix({
               </th>
               {columns.map((column) => {
                 const required = row.required.includes(column.channel);
+                // Not offered at all (e.g. mail is never copied into an email).
+                if (row.unavailable.includes(column.channel))
+                  return (
+                    <td
+                      key={column.channel}
+                      className="py-3 text-center align-middle text-muted-foreground last:pr-2"
+                    >
+                      <span aria-hidden>–</span>
+                      <span className="sr-only">{`${row.label}不提供${column.label}`}</span>
+                    </td>
+                  );
                 return (
                   <td key={column.channel} className="py-3 text-center align-middle last:pr-2">
                     <Switch

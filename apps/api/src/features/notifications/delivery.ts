@@ -24,6 +24,8 @@ import { createPushSender, pushPublicKey } from "./web-push.ts";
 
 const LEASE_MS = 5 * 60_000;
 const POLL_MS = 15_000;
+/** Deliveries sent at once in one pass (each may reach several devices). */
+export const DELIVERY_CONCURRENCY = 8;
 
 /** Claims due deliveries by moving their next attempt past the lease. */
 async function claim(db: Db, now: Date, limit: number): Promise<string[]> {
@@ -192,25 +194,35 @@ async function alertAdmins(db: Db, delivery: Delivery, now: Date) {
   });
 }
 
-/** One pass over up to `limit` due deliveries; returns how many were handled per channel. */
+/**
+ * One pass over up to `limit` due deliveries, `concurrency` at a time; returns how many were
+ * handled per channel.
+ */
 export async function deliverNotifications(
   db: Db,
   options: DeliveryOptions,
   now = new Date(),
   limit = 50,
+  concurrency = DELIVERY_CONCURRENCY,
 ): Promise<{ email: number; push: number }> {
   const counts = { email: 0, push: 0 };
   const claimed = await claim(db, now, limit);
   if (!claimed.length) return counts;
-  for (const delivery of await load(db, claimed)) {
-    try {
-      await record(db, delivery, await attempt(db, delivery, now, options), now);
-      counts[delivery.channel === "EMAIL" ? "email" : "push"]++;
-    } catch {
-      // The lease runs out and the delivery is tried again; no addresses or content in logs.
-      process.stderr.write(`Notification ${delivery.channel.toLowerCase()} delivery failed.\n`);
-    }
-  }
+  const pending = await load(db, claimed);
+  // A few at a time: one new message in a shared mailbox can mean a push for everyone who
+  // reads it, and each push waits on a push service. Every delivery settles on its own.
+  for (let start = 0; start < pending.length; start += concurrency)
+    await Promise.all(
+      pending.slice(start, start + concurrency).map(async (delivery) => {
+        try {
+          await record(db, delivery, await attempt(db, delivery, now, options), now);
+          counts[delivery.channel === "EMAIL" ? "email" : "push"]++;
+        } catch {
+          // The lease runs out and the delivery is tried again; no addresses or content in logs.
+          process.stderr.write(`Notification ${delivery.channel.toLowerCase()} delivery failed.\n`);
+        }
+      }),
+    );
   return counts;
 }
 

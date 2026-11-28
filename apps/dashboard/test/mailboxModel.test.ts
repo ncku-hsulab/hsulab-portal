@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   ALL_MAILBOXES,
   filterMessages,
+  linkedMessageId,
   trashExpiresAt,
   unreadCount,
 } from "../src/features/mailbox/model";
@@ -30,4 +31,13 @@ test("trash leaves normal folders and unread counts, restores original state, ex
   expect(Date.parse(trashExpiresAt(trashedAt)) - Date.parse(trashedAt)).toBe(
     30 * 24 * 60 * 60 * 1000,
   );
+});
+
+test("a notification's message link names one message id", () => {
+  const id = "0b6a4f0e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+  expect(linkedMessageId(`/mailbox/m/${id}`)).toBe(id);
+  expect(linkedMessageId(`/mailbox/m/${id.toUpperCase()}/`)).toBe(id);
+  expect(linkedMessageId("/mailbox")).toBeNull();
+  expect(linkedMessageId("/mailbox/m/not-an-id")).toBeNull();
+  expect(linkedMessageId(`/mailbox/m/${id}/raw`)).toBeNull();
 });

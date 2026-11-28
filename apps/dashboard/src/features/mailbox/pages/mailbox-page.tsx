@@ -15,10 +15,12 @@ import { MailboxSidebar } from "@/features/mailbox/components/mailbox-filters";
 import { MessageList } from "@/features/mailbox/components/message-list";
 import { MessageReader, type ReaderAction } from "@/features/mailbox/components/message-reader";
 import { PaneMessage } from "@/features/mailbox/components/pane-message";
+import { LOCATION_CHANGED } from "@/app/routes";
 import {
   ALL_MAILBOXES,
   filterMessages,
   folderLabel,
+  linkedMessageId,
   unreadCount,
   type Folder,
   type Mailbox,
@@ -197,6 +199,30 @@ export function MailboxPage({
         if (requestGeneration.current === generation) setBusy(false);
       });
   }
+
+  // A notification's link (/mailbox/m/<id>) opens that message, wherever it is filed, and the
+  // address goes back to /mailbox; it also works when the page is already open.
+  const openLinked = useRef(open);
+  useEffect(() => {
+    openLinked.current = open;
+  });
+  const live = remote !== undefined;
+  useEffect(() => {
+    if (!live) return;
+    const follow = () => {
+      const id = linkedMessageId(window.location.pathname);
+      if (!id) return;
+      window.history.replaceState(window.history.state, "", "/mailbox");
+      openLinked.current(id);
+    };
+    follow();
+    window.addEventListener("popstate", follow);
+    window.addEventListener(LOCATION_CHANGED, follow);
+    return () => {
+      window.removeEventListener("popstate", follow);
+      window.removeEventListener(LOCATION_CHANGED, follow);
+    };
+  }, [live]);
 
   function back() {
     requestGeneration.current++;

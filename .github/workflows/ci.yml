@@ -113,6 +113,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_destination_test bun run db:deploy
           node apps/api/test/sign-in-destination.integration.ts
+      - name: Check new-mail notifications for mailbox readers
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_mailpush_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_mailpush_test bun run db:deploy
+          node apps/api/test/mailbox-notify.integration.ts
       - name: Check the Passkey-encrypted NAS password vault
         run: |
           node --input-type=module <<'NODE'

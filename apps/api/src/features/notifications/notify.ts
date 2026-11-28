@@ -91,13 +91,13 @@ export async function notify<Data>(
     skipDuplicates: true,
     select: { id: true, recipientId: true },
   });
+  // Keyed once: a shared mailbox can notify many people in one call.
+  const outsideOf = new Map(planned.map((plan) => [plan.recipientId, plan.outside]));
   const deliveries = created.flatMap((row) =>
-    planned
-      .find((plan) => plan.recipientId === row.recipientId)!
-      .outside.map((channel) => ({
-        notificationId: row.id,
-        channel: channel === "email" ? ("EMAIL" as const) : ("PUSH" as const),
-      })),
+    (outsideOf.get(row.recipientId) ?? []).map((channel) => ({
+      notificationId: row.id,
+      channel: channel === "email" ? ("EMAIL" as const) : ("PUSH" as const),
+    })),
   );
   if (deliveries.length) await tx.notificationDelivery.createMany({ data: deliveries });
   return created.length;

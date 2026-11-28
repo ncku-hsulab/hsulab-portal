@@ -8,6 +8,12 @@ export type MailAttachment = components["schemas"]["MailAttachment"];
 export type Folder = "inbox" | "starred" | "archive" | "trash";
 export const ALL_MAILBOXES = "all";
 
+/** A notification's link to one message: /mailbox/m/<id>. */
+export function linkedMessageId(pathname: string): string | null {
+  const id = /^\/mailbox\/m\/([0-9a-f-]{36})\/?$/i.exec(pathname)?.[1];
+  return id ? id.toLowerCase() : null;
+}
+
 export type MailboxFilter = {
   mailboxId: string;
   folder: Folder;

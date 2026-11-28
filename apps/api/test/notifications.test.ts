@@ -3,6 +3,7 @@ import test from "node:test";
 import { createRateLimiter } from "../src/lib/rate-limit.ts";
 import {
   catalog,
+  mailboxNewMessage,
   mfaChanged,
   newSignIn,
   renderStored,
@@ -70,8 +71,14 @@ test("security email cannot be switched off; other channels follow the saved swi
   assert.equal(channelEnabled("account", "email", undefined), true);
   assert.equal(channelEnabled("membership", "email", undefined), false);
   assert.equal(channelEnabled("membership", "email", { email: true }), true);
-  assert.deepEqual(visibleCategories(false), ["account", "security", "membership"]);
-  assert.deepEqual(visibleCategories(true), ["account", "security", "membership", "system"]);
+  assert.deepEqual(visibleCategories(false), ["account", "security", "membership", "mailbox"]);
+  assert.deepEqual(visibleCategories(true), [
+    "account",
+    "security",
+    "membership",
+    "mailbox",
+    "system",
+  ]);
 });
 
 test("notify writes one row per recipient, skips the actor, and dedupes retries", async () => {
@@ -103,6 +110,54 @@ test("notify writes one row per recipient, skips the actor, and dedupes retries"
   await assert.rejects(
     notify(tx, newSignIn, { ...input, data: { device: "" } as never }),
     "invalid data never reaches the table",
+  );
+});
+
+test("new mail is its own category: push by default, never email, sender and subject only", async () => {
+  assert.equal(catalog.get("mailbox.new_message"), mailboxNewMessage);
+  assert.equal(mailboxNewMessage.category, "mailbox");
+  assert.equal(channelEnabled("mailbox", "push", undefined), true);
+  assert.equal(channelEnabled("mailbox", "inbox", undefined), false);
+  assert.equal(channelEnabled("mailbox", "email", undefined), false);
+  assert.equal(channelEnabled("mailbox", "email", { email: true }), false, "never email");
+  assert.equal(channelEnabled("mailbox", "push", { push: false }), false);
+
+  const id = "0b6a4f0e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+  const data = {
+    address: "lab@hsulab.test",
+    label: "實驗室",
+    recipient: "lab@hsulab.test",
+    senderName: "王小明",
+    sender: "ming@example.org",
+    subject: "會議時間",
+  };
+  const subject = { type: "mail_message", id };
+  assert.equal(mailboxNewMessage.url(subject, data), `/mailbox/m/${id}`);
+  assert.deepEqual(mailboxNewMessage.render(data, { actorName: null, timeZone: "Asia/Taipei" }), {
+    title: "新信件 · lab@hsulab.test",
+    body: "王小明 <ming@example.org>\n會議時間",
+  });
+  const quarantined = mailboxNewMessage.render(
+    { ...data, address: null, label: "隔離匣", recipient: "typo@hsulab.test", senderName: "" },
+    { actorName: null, timeZone: "Asia/Taipei" },
+  );
+  assert.equal(quarantined.title, "新信件 · 隔離匣（typo@hsulab.test）");
+  assert.equal(quarantined.body, "ming@example.org\n會議時間");
+
+  // Defaults: one push delivery per reader, no email, inbox row archived.
+  const fakes = notificationFakes();
+  const tx = fakes.models as unknown as Parameters<typeof notify>[0];
+  const input = {
+    recipients: ["a", "b", "c"],
+    subject,
+    data,
+    dedupeKey: `mailbox.new_message:${id}`,
+  };
+  assert.equal(await notify(tx, mailboxNewMessage, input), 3);
+  assert.equal(await notify(tx, mailboxNewMessage, input), 0, "one per message and reader");
+  assert.deepEqual(
+    fakes.deliveries.map((row) => row.channel),
+    ["PUSH", "PUSH", "PUSH"],
   );
 });
 
