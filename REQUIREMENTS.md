@@ -306,6 +306,10 @@ Node.js 身份服務與 dashboard 不共用 server function 或資料庫直連�
 7. 是否新增服務專用的帳號狀態 API，取代 Web 目前借用管理員 token 的目錄同步。
 8. GitHub 組織：擁有者帳號開啟 2FA 後強制全組織 2FA；`hsulab-infra` main 等同 cluster-admin，需分支保護（可能需升級方案）。
 
+其他尚未完成（2026-11-27 工作規劃移入）：
+- NAS 密碼加密副本目前只綁設定或查看時的那把 Passkey；讓另一把 Passkey 也能查看尚未實作。
+- 其餘頁面的整體簡化：先出設計稿、使用者確認後再改。
+
 ## 13. 交付順序與尚缺部署資訊
 
 第一階段先完成 TypeScript 身份流程與協定互通原型（含 OIDC、SAML、Passkey、email、MFA、前置驗證與撤銷），並驗證所選協定套件在 Node.js 上的行為；先前 Go PoC 不適用於這條路線，不能挪作驗收證據。第二階段完成帳號管理、角色、應用目錄、S3 圖示與 B 的接入。第三階段實作 GitHub／Cloudflare 同步、網域／CIDR 管理與本地配置發布。第四階段完成故障演練、安全驗收與正式部署。以上三種 SSO 都在第一版範圍內，分階段不等於延後刪減。
