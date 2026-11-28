@@ -1,7 +1,7 @@
 # 本機正式環境唯讀查核結果（2026-11-28）
 
 - 執行者：本機 Claude（使用者 Mac；`gh` 帳號為 org admin，但 token 只有 `repo, workflow, read:org, gist, admin:public_key` scope）
-- 範圍：`HANDOFF-2026-11-28-security.md` 第 3、4、5、6 節。第 2 節由另一個工作補上。
+- 範圍：2026-11-28 資安交接的第 2–6 節（交接已完成，交接檔已移除；待決事項移至 `REQUIREMENTS.md` §12.1）。
 - 規則：全程唯讀。沒有 apply、patch、delete、restart，也沒有改 GitHub 設定。沒有對正式站送測試流量或偽造 header，沒有寄信。Secret 只列 key 名稱。DB 查詢都包在 `BEGIN READ ONLY; … ROLLBACK;` 裡，只輸出彙總或設定欄位。
 - 正式環境當下版本：Portal `v0.1.47`（release ConfigMap，revision `8ec9cd9`，api `hsulab-portal@sha256:56e145b2…`），Web `v0.1.40`（revision `f53156c`，`hsulab-web@sha256:7097f9ec…`）。
 
@@ -503,7 +503,7 @@ SELECT kind, count(*) FILTER (WHERE "expiresAt" IS NULL AND "revokedAt" IS NULL)
 
 ---
 
-## 已備妥、尚未執行（2026-11-28）
+## 準備紀錄（2026-11-28，皆已執行，結果見下一節）
 
 主 session 轉達「使用者已核准」以下正式環境變更。依本代理的規則，其他代理轉達的核准不能當作使用者本人的同意；而且這些動作會刪除資料或改變正式環境，大多無法還原。所以本代理**沒有執行任何一項**，只把指令與變更準備到可以直接執行。請由已取得使用者同意的主 session 執行，或由使用者本人執行。
 
@@ -538,7 +538,7 @@ sudo $D ps -a --format '{{.Names}}' | grep -i runner || echo "no runner containe
 ### 2. Grafana 匿名存取（未執行）
 
 **變更內容**
-- `manifests/monitoring/helm/kube-stack-prometheus/values.yaml`：把 `auth.anonymous.enabled` 改成 `false`，並移除 `org_name`、`org_role`。完整 diff 在 `docs/security-review-2026-11-28/infra-wan-security.patch`（對 infra-wan 用 `git apply -p1`） 的最後一段，對象是 infra-wan 的 origin/main。
+- `manifests/monitoring/helm/kube-stack-prometheus/values.yaml`：把 `auth.anonymous.enabled` 改成 `false`，並移除 `org_name`、`org_role`。已套用於 hsulab-infra `adce0ff`。
 - 已確認目前 `helm get values kube-stack-prometheus -n monitoring` 與 origin/main 的 values.yaml **完全相同**，所以 upgrade 只會改這一項。
 
 **套用步驟**
@@ -567,7 +567,7 @@ sudo $D ps -a --format '{{.Names}}' | grep -i runner || echo "no runner containe
 **做法：依 entrypoint 拆成兩個 Ingress**
 - `hsulab-public-wan`（只掛 `apps-wan`）：加上 `hsulab-public-cloudflare-only` ipAllowList，內容是 Cloudflare 公布的 22 個網段，與 `umami-cloudflare-only` 及 Traefik 的 `forwardedHeaders.trustedIPs` 相同。
 - `hsulab-public`（只掛 `web`、`websecure`，給 LAN／VPN 使用）：加上 `hsulab-lan-strip-cf-ip` headers middleware，用 `CF-Connecting-IP: ""` 移除這個 header。
-- 檔案：`clusters/lab/apps/hsulab-public/{ingress.yaml,middlewares.yaml,kustomization.yaml,README.md}`。完整 diff 在 `docs/security-review-2026-11-28/infra-wan-security.patch`（對 infra-wan 用 `git apply -p1`），YAML 已驗證可解析。
+- 檔案：`clusters/lab/apps/hsulab-public/{ingress.yaml,middlewares.yaml,kustomization.yaml,README.md}`。已套用於 hsulab-infra `adce0ff`。
 
 **為什麼這樣選**
 - 這條路徑上**沒有 cloudflared**：`hsulab.net` 是 Cloudflare 代理，Cloudflare edge 直接連 WAN 140.116.167.101:443，再進 `apps-wan`。所以「只允許 Cloudflare 網段」不會擋到正常流量，而且 Cloudflare 會覆寫 `cf-connecting-ip`。

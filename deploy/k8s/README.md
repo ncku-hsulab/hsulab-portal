@@ -115,7 +115,7 @@ Daily Jobs read only six named Secrets (five application/registry Secrets and `b
 
 `backup.mjs` renders initially suspended CronJobs. Run one hourly and one daily Job and require receiver acknowledgement before unsuspending them and disabling the old systemd backup timers. Preserve all existing NAS receiver, retention and recovery-key paths. The release receiver invokes `run-backup-job.sh daily` and waits for success before migrating.
 
-The production cutover completed on 2026-10-08: both CronJobs are active, the old backup timers are disabled, and the local release timer is enabled. Native hourly backup `20261008T043026Z` and complete backup `20261008T042104Z` were acknowledged by the NAS receiver. The current backup image is `ghcr.io/ncku-hsulab/hsulab-backup@sha256:ae640cb1e656b6dacb10d59317c0a854def7210a7ef1be4614cc9cbe1f236f3d`. Both project Flux sources and Kustomizations are ready; runtime acknowledgements survive repeated reconciliation. See the [handoff](../../docs/HANDOFF-2026-10-08.md) for the recorded application versions and remaining acceptance.
+The production cutover completed on 2026-10-08: both CronJobs are active, the old backup timers are disabled, and the local release timer is enabled. Native hourly backup `20261008T043026Z` and complete backup `20261008T042104Z` were acknowledged by the NAS receiver. The current backup image is `ghcr.io/ncku-hsulab/hsulab-backup@sha256:ae640cb1e656b6dacb10d59317c0a854def7210a7ef1be4614cc9cbe1f236f3d`. Both project Flux sources and Kustomizations are ready; runtime acknowledgements survive repeated reconciliation.
 
 ```sh
 # Manual backup on the Kubernetes host:

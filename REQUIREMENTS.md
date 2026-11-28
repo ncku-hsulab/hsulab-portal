@@ -293,6 +293,19 @@ Node.js 身份服務與 dashboard 不共用 server function 或資料庫直連�
 9. CIDR route／profile／存取政策核對後，使用實際 WARP client 驗證；其他既有網段不被清單更新覆蓋。
 10. 關閉 A 的非身份 worker、B、供應商 API、身份服務與 gateway 分別測試故障表；確認撤銷上限、恢復補同步與私人資料不外洩。
 
+### 12.1 待使用者決定（2026-11-28 資安審查）
+
+審查紀錄與已處理項目見 `docs/security-review-2026-11-28/`（`README.md` 總結、`LOCAL-FINDINGS.md` 正式環境證據、`DB-ROLES.md` 已執行的 DB 降權）。以下尚未決定，不自行實作：
+
+1. 發佈簽章：人持有、不放 GitHub 的金鑰簽 release，Flux 與 receiver 只接受該金鑰；或升級 GitHub 方案啟用 tag 保護與 environment reviewers。
+2. 拆分 `portal-runtime`：NAS、GitHub App、Cloudflare 由獨立 worker 持有；簽章金鑰獨立保存；NAS 改用非管理員的專用 DSM 帳號。
+3. Pod 加固（RO rootfs、non-root、seccomp、drop ALL）與 release receiver 降權、systemd hardening。DB 非 superuser 角色已於 2026-11-28 完成。
+4. 管理員保護（Portal 內實作，不用 Cloudflare Access）：管理員只能用 passkey；授予／撤除 admin、重設 MFA、改他人信箱時當下重新驗證；縮短管理員 session。
+5. 已啟用 TOTP 的帳號是否仍允許只用 email 碼重驗；成員自建 OIDC 應用是否顯示同意頁；PAT 是否設上限期限。
+6. Web：Portal 登出或換信箱時是否停止通知；帳號重新啟用後是否自動恢復；已撤銷成員是否從預約名單隱藏。
+7. 是否新增服務專用的帳號狀態 API，取代 Web 目前借用管理員 token 的目錄同步。
+8. GitHub 組織：擁有者帳號開啟 2FA 後強制全組織 2FA；`hsulab-infra` main 等同 cluster-admin，需分支保護（可能需升級方案）。
+
 ## 13. 交付順序與尚缺部署資訊
 
 第一階段先完成 TypeScript 身份流程與協定互通原型（含 OIDC、SAML、Passkey、email、MFA、前置驗證與撤銷），並驗證所選協定套件在 Node.js 上的行為；先前 Go PoC 不適用於這條路線，不能挪作驗收證據。第二階段完成帳號管理、角色、應用目錄、S3 圖示與 B 的接入。第三階段實作 GitHub／Cloudflare 同步、網域／CIDR 管理與本地配置發布。第四階段完成故障演練、安全驗收與正式部署。以上三種 SSO 都在第一版範圍內，分階段不等於延後刪減。
