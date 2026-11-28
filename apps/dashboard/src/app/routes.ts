@@ -53,7 +53,7 @@ export const memberNav: NavItem[] = [
   { path: "/mailbox", label: "收件匣", short: "信箱", icon: Mail },
   { path: "/account", label: "我的帳號", short: "帳號", icon: UserRound },
   { path: "/security", label: "帳號安全", short: "安全", icon: Shield },
-  { path: "/cli", label: "命令列工具", short: "CLI", icon: SquareTerminal, tabBar: false },
+  { path: "/cli", label: "hsulab-cli", short: "CLI", icon: SquareTerminal, tabBar: false },
 ];
 
 /** The lab's shared services: members manage their own apps here, admins every app. */
@@ -96,7 +96,7 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
 const labels: Record<RoutePath, string> = {
   "/apps": "應用列表",
   "/status": "服務狀態",
-  "/cli": "命令列工具",
+  "/cli": "hsulab-cli",
   "/mailbox": "收件匣",
   "/account": "我的帳號",
   "/account/nas": "NAS 帳號",

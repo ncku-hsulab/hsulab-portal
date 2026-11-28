@@ -198,7 +198,7 @@ function AccountMenu({
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => goTo("/cli")}>
           <SquareTerminal />
-          命令列工具
+          hsulab-cli
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onOpenTour}>
           <Compass />
