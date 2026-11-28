@@ -6,8 +6,16 @@ import * as saml from "samlify";
 import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
+import { visitorAddress } from "../lib/device.ts";
+import { createRateLimiter, sourceKey } from "../lib/rate-limit.ts";
 import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
-import { validateSamlXml } from "./saml-validator.ts";
+import {
+  acceptableSamlXml,
+  MAX_SAML_XML_BYTES,
+  SamlValidatorBusy,
+  validateSamlXml,
+  withValidatorBusySignal,
+} from "./saml-validator.ts";
 import { continuePage, statusPage } from "./pages.ts";
 import {
   identityProvider,
@@ -31,8 +39,18 @@ function required(value: string | undefined, name: string): string {
   return value;
 }
 
-function page(res: ServerResponse, status: number, html: string, formOrigin = "'self'"): void {
+/** Sign-in requests per visitor address per minute; each one may start an XML validator. */
+const SSO_REQUESTS_PER_MINUTE = 120;
+
+function page(
+  res: ServerResponse,
+  status: number,
+  html: string,
+  formOrigin = "'self'",
+  headers: Record<string, string> = {},
+): void {
   res.writeHead(status, {
+    ...headers,
     "content-type": "text/html; charset=utf-8",
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
@@ -79,8 +97,14 @@ function signedQuery(rawSearch: string): { query: Record<string, string>; octetS
 
 export function createSamlServer(config: Config, db: Db) {
   /** A sign-in error in the portal's page style, with the same HTTP status as before. */
-  const fail = (res: ServerResponse, status: number, message: string): void =>
-    page(res, status, statusPage("無法完成登入", message, config.PUBLIC_ORIGIN));
+  const fail = (
+    res: ServerResponse,
+    status: number,
+    message: string,
+    headers: Record<string, string> = {},
+  ): void =>
+    page(res, status, statusPage("無法完成登入", message, config.PUBLIC_ORIGIN), "'self'", headers);
+  const ssoPerSource = createRateLimiter(SSO_REQUESTS_PER_MINUTE, 60_000);
   const issuer = new URL(required(config.SAML_ISSUER, "SAML_ISSUER"));
   if (issuer.pathname !== "/" || issuer.search || issuer.hash)
     throw new Error("SAML issuer must be an origin without a path");
@@ -162,12 +186,16 @@ export function createSamlServer(config: Config, db: Db) {
     destination: string,
   ) {
     const { query, octetString } = signedQuery(rawSearch);
-    const compressed = Buffer.from(query.SAMLRequest ?? "", "base64");
+    // Decoded exactly as samlify's redirect flow does (it decodeURIComponent's the value
+    // again before base64), so this check sees the same bytes its parser will.
+    const compressed = Buffer.from(decodeURIComponent(query.SAMLRequest ?? ""), "base64");
     if (compressed.length === 0 || compressed.length > 16_384)
       throw new Error("Invalid request size");
-    const xml = inflateRawSync(compressed, { maxOutputLength: 65_536 }).toString("utf8");
-    if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("XML entities are not permitted");
-    const parsed = await idp.parseLoginRequest(sp, "redirect", { query, octetString });
+    const xml = inflateRawSync(compressed, { maxOutputLength: MAX_SAML_XML_BYTES });
+    if (!acceptableSamlXml(xml)) throw new Error("Unsupported SAML XML encoding or markup");
+    const parsed = await withValidatorBusySignal(() =>
+      idp.parseLoginRequest(sp, "redirect", { query, octetString }),
+    );
     const request = parsed.extract.request;
     const requestId = single(request?.id);
     const issued = single(request?.issueInstant);
@@ -207,6 +235,14 @@ export function createSamlServer(config: Config, db: Db) {
       }
       const match = /^\/sso\/([a-z][a-z0-9-]{2,63})$/.exec(url.pathname);
       if (!match) return fail(res, 404, "找不到這個應用的登入設定。");
+      const source = visitorAddress(
+        req.socket.remoteAddress,
+        (name) => single(req.headers[name]),
+        config.TRUST_PROXY,
+        config.TRUSTED_PROXY_IPS,
+      );
+      if (ssoPerSource(sourceKey(source)))
+        return fail(res, 429, "登入要求太頻繁，請稍候一分鐘再試。", { "retry-after": "60" });
       const slug = match[1] ?? "";
       const item = await loadProvider(slug);
       if (!item) return fail(res, 404, "找不到這個應用的登入設定。");
@@ -355,7 +391,9 @@ export function createSamlServer(config: Config, db: Db) {
         }),
         new URL(acs).origin,
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof SamlValidatorBusy)
+        return fail(res, 503, "登入服務暫時忙碌，請稍候再試。", { "retry-after": "5" });
       return fail(res, 400, "登入要求無效或已過期，請返回原應用重新開始。");
     }
   });

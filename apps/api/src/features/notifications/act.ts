@@ -58,18 +58,3 @@ export async function performAction(
   });
   return { ok: true, title: declared.done, url };
 }
-
-/** A small fixed window per key; tokens are unguessable, this only bounds load and guessing. */
-export function createRateLimiter(limit: number, windowMs: number) {
-  const hits = new Map<string, { until: number; count: number }>();
-  return (key: string, now = Date.now()): boolean => {
-    const entry = hits.get(key);
-    if (!entry || entry.until <= now) {
-      if (hits.size > 10_000) hits.clear();
-      hits.set(key, { until: now + windowMs, count: 1 });
-      return false;
-    }
-    entry.count++;
-    return entry.count > limit;
-  };
-}

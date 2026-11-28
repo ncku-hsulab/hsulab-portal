@@ -26,6 +26,8 @@ const challenge = await db.emailChallenge.create({
   data: {
     id: challengeId,
     userId: user.id,
+    purpose: "SIGN_IN",
+    email: user.email,
     codeHash: codeDigest(config.OTP_SECRET, challengeId, code),
     expiresAt: new Date(Date.now() + 600_000),
   },
@@ -167,6 +169,8 @@ try {
     data: {
       id: challengeId,
       userId: user.id,
+      purpose: "SIGN_IN",
+      email: user.email,
       codeHash: codeDigest(config.OTP_SECRET, challengeId, code),
       expiresAt: new Date(Date.now() + 600_000),
       createdAt: new Date(Date.now() - 61_000),

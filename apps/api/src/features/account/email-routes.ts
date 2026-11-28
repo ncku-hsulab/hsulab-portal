@@ -10,7 +10,7 @@ import {
   normalizedIdentity,
   sessionCookieName,
 } from "../../lib/security.ts";
-import { createRateLimiter } from "../notifications/act.ts";
+import { createRateLimiter } from "../../lib/rate-limit.ts";
 import {
   applyEmailChange,
   changeForLink,

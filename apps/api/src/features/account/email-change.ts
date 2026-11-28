@@ -304,11 +304,13 @@ export async function applyEmailChange(
         },
         data: { revokedAt: now },
       });
-      // Sign-in codes already mailed to the previous address stop working.
+      // Sign-in codes already mailed to the previous address stop working, and so does a
+      // pending second step that a code to that address started.
       await tx.emailChallenge.updateMany({
         where: { userId: change.userId, consumedAt: null },
         data: { consumedAt: now },
       });
+      await tx.mfaChallenge.deleteMany({ where: { userId: change.userId } });
       await tx.auditEvent.create({
         data: {
           actorId,

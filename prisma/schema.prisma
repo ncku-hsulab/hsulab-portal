@@ -260,15 +260,25 @@ model Session {
   @@index([userId, expiresAt])
 }
 
+/// What an email code may be used for; each has its own cooldown and daily quota.
+enum EmailCodePurpose {
+  SIGN_IN
+  REAUTH
+}
+
 model EmailChallenge {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @db.Uuid
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String            @id @default(uuid()) @db.Uuid
+  userId     String            @db.Uuid
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null only on codes issued before purposes existed; those are never accepted.
+  purpose    EmailCodePurpose?
+  /// The address the code was mailed to; it must still be the account's address to verify.
+  email      String?
   codeHash   String
-  attempts   Int       @default(0)
+  attempts   Int               @default(0)
   expiresAt  DateTime
   consumedAt DateTime?
-  createdAt  DateTime  @default(now())
+  createdAt  DateTime          @default(now())
 
   @@index([userId, createdAt])
 }

@@ -189,7 +189,13 @@ try {
   assert.equal((await call("/me/email", { email: newEmail }, owner.cookie)).status, 200);
   const goodCode = codeIn(lastTo(newEmail))!;
   const oldSignInCode = await db.emailChallenge.create({
-    data: { userId: owner.id, codeHash: "x", expiresAt: new Date(Date.now() + 600_000) },
+    data: {
+      userId: owner.id,
+      purpose: "SIGN_IN",
+      email: oldEmail,
+      codeHash: "x",
+      expiresAt: new Date(Date.now() + 600_000),
+    },
   });
   const verified = await call("/me/email/verify", { code: goodCode }, owner.cookie);
   assert.equal(verified.status, 200);

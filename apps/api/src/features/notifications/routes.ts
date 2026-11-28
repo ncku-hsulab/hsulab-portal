@@ -5,7 +5,8 @@ import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
-import { createRateLimiter, performAction } from "./act.ts";
+import { createRateLimiter } from "../../lib/rate-limit.ts";
+import { performAction } from "./act.ts";
 import {
   deleteNotifications,
   deleteRead,

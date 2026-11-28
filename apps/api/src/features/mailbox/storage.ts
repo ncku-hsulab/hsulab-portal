@@ -23,15 +23,37 @@ export const storedAttachmentSchema = z.object({
 });
 export const storedAttachments = z.array(storedAttachmentSchema).max(100);
 
+/**
+ * Removes every `open … close` span, leftmost first, like `replace(/open[\s\S]*?close/g, "")`
+ * but in linear time: an open with no close after it ends the scan, since no later open can
+ * close either. `open` and `close` are literal-only patterns with the global flag.
+ */
+function stripSpans(input: string, open: RegExp, close: RegExp): string {
+  let output = "";
+  let index = 0;
+  while (index < input.length) {
+    open.lastIndex = index;
+    const start = open.exec(input);
+    if (!start) break;
+    close.lastIndex = start.index + start[0].length;
+    const end = close.exec(input);
+    if (!end) break;
+    output += input.slice(index, start.index);
+    index = end.index + end[0].length;
+  }
+  return output + input.slice(index);
+}
+
 /** Plain-text projection for previews, search and text-only reading. */
 export function htmlText(html: string) {
   // ponytail: text projection only; the MIME download retains original formatting.
   // Comments (incl. Outlook conditionals), the doctype and the head never reach the text.
-  const input = html
-    .slice(0, 500_000)
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<!doctype[^>]*>/gi, "")
-    .replace(/<head\b[\s\S]*?<\/head>/gi, "");
+  // Linear scans: sender-controlled HTML must not make the API's event loop quadratic.
+  const input = stripSpans(
+    stripSpans(stripSpans(html.slice(0, 500_000), /<!--/g, /-->/g), /<!doctype/gi, />/g),
+    /<head\b/gi,
+    /<\/head>/gi,
+  );
   const pieces: string[] = [];
   let index = 0;
   let blocked: string | null = null;

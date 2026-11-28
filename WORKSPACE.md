@@ -34,4 +34,4 @@ Public website reads do not depend on a live Portal response. Protected operatio
 
 Clone both repositories into sibling `website/` and `portal/` directories to use the shared tools. Website builds remain independent of these development-only links. Client authorizations and provider credentials are not shared through Git.
 
-Both repositories pin Bun 1.3.14 and Node.js 24.20.0 in `mise.toml`. Bun manages dependencies. Website production SSR runs on Bun; Portal identity services run on Node.js.
+Portal pins Bun 1.4.4 and Node.js 24.20.0 in `mise.toml` (Bun 1.4.4 fixes CVE-2026-111497; the website repository pins its own Bun version). Bun manages dependencies. Website production SSR runs on Bun; Portal identity services run on Node.js.

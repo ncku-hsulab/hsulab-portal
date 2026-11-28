@@ -1,4 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
   errorSchema,
@@ -11,8 +12,9 @@ import {
 import { normalizedIdentity, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
+import { createRateLimiter, sourceKey } from "../../lib/rate-limit.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
-import { checkEmailCode, issueEmailCode } from "./email-code.ts";
+import { checkEmailCode, consumeEmailCode, issueEmailCode } from "./email-code.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { accountActivated, userActivated } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -26,20 +28,29 @@ export function registerAuthRoutes({
   mailer,
   clearSessionCookie,
 }: RouteContext): void {
+  // Per visitor address, in this replica's memory: bounds one source spraying many accounts
+  // with codes or guesses. Per-account cooldown, quota and attempts stay in the database.
+  const startsPerSource = createRateLimiter(30, 10 * 60_000);
+  const verifiesPerSource = createRateLimiter(60, 10 * 60_000);
+  const source = (c: Context) =>
+    sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
+
   app.openapi(
     createRoute({
       method: "post",
       path: "/api/v1/auth/email/start",
       request: { body: json(startEmailSchema) },
-      responses: { 200: json(okSchema), 400: json(errorSchema) },
+      responses: { 200: json(okSchema), 400: json(errorSchema), 429: json(errorSchema) },
     }),
     async (c) => {
+      // Decided before any lookup, so it says nothing about whether an account exists.
+      if (startsPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
       const identity = normalizedIdentity(c.req.valid("json").identity);
       const user = await db.user.findFirst({
         where: { OR: [{ username: identity }, { email: identity }], status: { not: "DISABLED" } },
       });
       // Every outcome looks the same, so the response never reveals whether an account exists.
-      if (user) await issueEmailCode(db, config, mailer, user);
+      if (user) await issueEmailCode(db, config, mailer, user.id, "SIGN_IN");
       return c.json({ ok: true as const }, 200);
     },
   );
@@ -53,9 +64,11 @@ export function registerAuthRoutes({
         200: json(userSchema),
         202: json(mfaRequiredSchema),
         401: json(errorSchema),
+        429: json(errorSchema),
       },
     }),
     async (c) => {
+      if (verifiesPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
       const { identity, code } = c.req.valid("json");
       const normalized = normalizedIdentity(identity);
       const user = await db.user.findFirst({
@@ -65,17 +78,14 @@ export function registerAuthRoutes({
         },
       });
       if (!user) return c.json({ error: "invalid_code" }, 401);
-      const challengeId = await checkEmailCode(db, config, user.id, code);
+      const challengeId = await checkEmailCode(db, config, user, "SIGN_IN", code);
       if (!challengeId) return c.json({ error: "invalid_code" }, 401);
       const meta = clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS);
       let updated;
       try {
         updated = await db.$transaction(async (tx) => {
-          const consumed = await tx.emailChallenge.updateMany({
-            where: { id: challengeId, consumedAt: null, expiresAt: { gt: new Date() } },
-            data: { consumedAt: new Date() },
-          });
-          if (consumed.count !== 1) return null;
+          if (!(await consumeEmailCode(tx, { challengeId, userId: user.id, purpose: "SIGN_IN" })))
+            return null;
           const updatedUser = await tx.user.update({
             where: { id: user.id, status: { not: "DISABLED" } },
             data: { status: "ACTIVE", emailVerifiedAt: new Date() },

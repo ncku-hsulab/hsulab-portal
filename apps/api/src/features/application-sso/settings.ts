@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import type { ClientMetadata } from "oidc-provider";
 import * as saml from "samlify";
 import type { Application, ApplicationSso } from "../../generated/prisma/client.ts";
+import { minimalChildEnv } from "../../lib/child-env.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { decryptSecret, encryptSecret } from "../../lib/mfa.ts";
@@ -178,7 +179,7 @@ async function signingPair(slug: string): Promise<{ key: string; cert: string }>
         "saml-signing",
         `/CN=HsuLab SAML ${slug}`,
       ],
-      { stdio: ["pipe", "pipe", "ignore"] },
+      { env: minimalChildEnv(), stdio: ["pipe", "pipe", "ignore"] },
     );
     const chunks: Buffer[] = [];
     let bytes = 0;

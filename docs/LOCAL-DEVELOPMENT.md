@@ -1,6 +1,6 @@
 # Local development
 
-Run commands from the workspace directory containing sibling `website/` and `portal/` repositories. Both pin Bun 1.3.14 and Node.js 24.20.0 with mise. Bun manages dependencies; the Portal API runs on Node.js and website SSR runs on Bun.
+Run commands from the workspace directory containing sibling `website/` and `portal/` repositories. Portal pins Bun 1.4.4 and Node.js 24.20.0 with mise (the website repository pins its own Bun version). Bun manages dependencies; the Portal API runs on Node.js and website SSR runs on Bun.
 
 ## Initial setup
 

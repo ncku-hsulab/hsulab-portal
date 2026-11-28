@@ -61,3 +61,41 @@ test("text projection skips doctype, comments and head", () => {
     "Body",
   );
 });
+
+/** The former regex chain, kept here as the reference for ordinary input. */
+function regexStripped(html: string) {
+  return htmlText(
+    html
+      .slice(0, 500_000)
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<!doctype[^>]*>/gi, "")
+      .replace(/<head\b[\s\S]*?<\/head>/gi, ""),
+  );
+}
+
+test("text projection strips spans exactly as the former regexes did", () => {
+  for (const html of [
+    "<p>a</p><!-- one --><p>b</p><!-- two -->c",
+    "<!--unclosed <p>kept</p>",
+    "<!----><!--->x-->y",
+    "<!DOCTYPE html><!doctype x>z<!DocType",
+    "<HEAD><title>t</title></Head><p>body</p><header>keep</header>",
+    "<head>a</head>b<head>c</head>d<head>open",
+    "<!-- <head> -->x</head>y",
+    "<head><!-- </head> -->z</head>w",
+  ])
+    assert.equal(htmlText(html), regexStripped(html), html);
+});
+
+test("text projection stays linear on unclosed comments, doctypes and heads", () => {
+  for (const html of [
+    "<!--".repeat(125_000),
+    "<head".repeat(100_000),
+    "<!doctype".repeat(56_000),
+    `${"<!--a-->".repeat(30_000)}${"<head ".repeat(60_000)}`,
+  ]) {
+    const started = performance.now();
+    htmlText(html);
+    assert.ok(performance.now() - started < 200, `took ${performance.now() - started}ms`);
+  }
+});

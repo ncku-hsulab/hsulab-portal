@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRateLimiter } from "../src/features/notifications/act.ts";
+import { createRateLimiter } from "../src/lib/rate-limit.ts";
 import {
   catalog,
   mfaChanged,

@@ -19,7 +19,7 @@ import type { Authenticated, RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { mfaKey } from "../../lib/mfa.ts";
 import { isRecentSignIn, RECENT_SIGN_IN_MS, sessionCookieName } from "../../lib/security.ts";
-import { checkEmailCode, issueEmailCode } from "../auth/email-code.ts";
+import { checkEmailCode, consumeEmailCode, issueEmailCode } from "../auth/email-code.ts";
 import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
 import { consumeSecondFactor } from "../auth/second-factor.ts";
 
@@ -259,7 +259,8 @@ export function registerReauthRoutes({
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       // The code goes only to this account's own address, never to one the request names.
-      const sent = await issueEmailCode(db, config, mailer, auth.user);
+      const sent = await issueEmailCode(db, config, mailer, auth.user.id, "REAUTH");
+      if (sent === "ineligible") return c.json({ error: "unauthorized" }, 401);
       if (sent === "limited") return c.json({ error: "rate_limited" }, 429);
       if (sent === "failed") return c.json({ error: "delivery_failed" }, 502);
       return c.json({ ok: true as const }, 200);
@@ -281,17 +282,17 @@ export function registerReauthRoutes({
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const input = c.req.valid("json");
-      const challengeId = await checkEmailCode(db, config, auth.user.id, input.code);
+      const challengeId = await checkEmailCode(db, config, auth.user, "REAUTH", input.code);
       if (!challengeId) return c.json({ error: "invalid_code" }, 400);
       const codeGone = new Error("invalid_code");
       try {
         const verifiedAt = await db.$transaction(async (tx) => {
-          const now = new Date();
-          const consumed = await tx.emailChallenge.updateMany({
-            where: { id: challengeId, consumedAt: null, expiresAt: { gt: now } },
-            data: { consumedAt: now },
+          const consumed = await consumeEmailCode(tx, {
+            challengeId,
+            userId: auth.user.id,
+            purpose: "REAUTH",
           });
-          if (consumed.count !== 1) throw codeGone;
+          if (!consumed) throw codeGone;
           return renew(tx, auth, { factor: "email" });
         });
         return c.json(result(auth, verifiedAt), 200);
@@ -321,19 +322,22 @@ export function registerReauthRoutes({
       const input = c.req.valid("json");
       const totp = await db.totpCredential.findUnique({ where: { userId: auth.user.id } });
       if (!totp?.confirmedAt) return c.json({ error: "mfa_not_enrolled" }, 400);
-      // Six digits on their own: failures are counted per account, like sign-in's five tries.
-      const failures = await db.auditEvent.count({
-        where: {
-          actorId: auth.user.id,
-          action: "auth.reauth",
-          outcome: "failure",
-          createdAt: { gt: new Date(Date.now() - MFA_FAILURE_WINDOW_MS) },
-        },
-      });
-      if (failures >= MFA_FAILURES_ALLOWED) return c.json({ error: "too_many_attempts" }, 429);
-      const wrong = new Error("invalid_mfa_code");
       try {
-        const verifiedAt = await db.$transaction(async (tx) => {
+        const outcome = await db.$transaction(async (tx) => {
+          // Six digits on their own: failures are counted per account, like sign-in's five
+          // tries. The user row lock serializes this account's attempts (same order as
+          // sign-in MFA and MFA reset: user, then factor/session), so parallel requests
+          // cannot all read "under the limit" before any failure is recorded.
+          await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${auth.user.id}::uuid FOR UPDATE`;
+          const failures = await tx.auditEvent.count({
+            where: {
+              actorId: auth.user.id,
+              action: "auth.reauth",
+              outcome: "failure",
+              createdAt: { gt: new Date(Date.now() - MFA_FAILURE_WINDOW_MS) },
+            },
+          });
+          if (failures >= MFA_FAILURES_ALLOWED) return { kind: "limited" as const };
           const now = new Date();
           const factor = await consumeSecondFactor(tx, {
             userId: auth.user.id,
@@ -343,24 +347,26 @@ export function registerReauthRoutes({
             recoveryCode: input.recoveryCode,
             now,
           });
-          if (!factor) throw wrong;
-          return renew(tx, auth, { factor });
+          if (!factor) {
+            // Committed with this transaction (a wrong code writes nothing else).
+            await tx.auditEvent.create({
+              data: {
+                actorId: auth.user.id,
+                action: "auth.reauth",
+                targetType: "session",
+                targetId: auth.sessionId,
+                outcome: "failure",
+                detail: { factor: input.totpCode !== undefined ? "totp" : "recovery_code" },
+              },
+            });
+            return { kind: "wrong" as const };
+          }
+          return { kind: "verified" as const, at: await renew(tx, auth, { factor }) };
         });
-        return c.json(result(auth, verifiedAt), 200);
+        if (outcome.kind === "limited") return c.json({ error: "too_many_attempts" }, 429);
+        if (outcome.kind === "wrong") return c.json({ error: "invalid_mfa_code" }, 400);
+        return c.json(result(auth, outcome.at), 200);
       } catch (error) {
-        if (error === wrong) {
-          await db.auditEvent.create({
-            data: {
-              actorId: auth.user.id,
-              action: "auth.reauth",
-              targetType: "session",
-              targetId: auth.sessionId,
-              outcome: "failure",
-              detail: { factor: input.totpCode !== undefined ? "totp" : "recovery_code" },
-            },
-          });
-          return c.json({ error: "invalid_mfa_code" }, 400);
-        }
         if (error instanceof SessionEnded) return c.json({ error: "unauthorized" }, 401);
         throw error;
       }

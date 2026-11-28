@@ -1,6 +1,6 @@
 # Kubernetes production infrastructure
 
-Production applications and primary data run on PVE `10.70.1.10`, VM 111, with K3s at `10.70.50.1`. NAS `10.70.0.46` stores encrypted backups. Flux pulls release metadata from GHCR; Actions has no SSH connection to NAS or Kubernetes. Website SSR uses Bun 1.3.14; Portal identity services use Node.js 24.20.0.
+Production applications and primary data run on PVE `10.70.1.10`, VM 111, with K3s at `10.70.50.1`. NAS `10.70.0.46` stores encrypted backups. Flux pulls release metadata from GHCR; Actions has no SSH connection to NAS or Kubernetes. Portal pins Bun 1.4.4 for dependency management; Portal identity services use Node.js 24.20.0.
 
 ## Topology
 

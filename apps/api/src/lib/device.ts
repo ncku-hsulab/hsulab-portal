@@ -12,6 +12,25 @@ export function isTrustedProxy(
 }
 
 /**
+ * The visitor's address: the socket peer, or the Cloudflare / last forwarded hop only when
+ * that peer is an explicitly trusted proxy. Shared by Hono routes and the node:http IdP.
+ */
+export function visitorAddress(
+  peer: string | null | undefined,
+  header: (name: string) => string | undefined,
+  trustProxy: boolean,
+  trustedProxyIps: readonly string[],
+): string | null {
+  let address = peer?.replace(/^::ffff:/, "") ?? null;
+  if (isTrustedProxy(address, trustProxy, trustedProxyIps)) {
+    const forwarded =
+      header("cf-connecting-ip") ?? header("x-forwarded-for")?.split(",").at(-1)?.trim();
+    if (forwarded && isIP(forwarded)) address = forwarded;
+  }
+  return address?.replace(/^::ffff:/, "").slice(0, 64) ?? null;
+}
+
+/**
  * Device details stored with a session. The IP comes from the socket, or from the first
  * Cloudflare visitor headers only from an explicitly trusted socket peer.
  */
@@ -21,19 +40,14 @@ export function clientInfo(
   trustedProxyIps: readonly string[] = ["127.0.0.1", "::1"],
 ): { userAgent: string | null; ipAddress: string | null } {
   const userAgent = c.req.header("user-agent")?.slice(0, 512) ?? null;
-  let ipAddress: string | null = null;
+  let peer: string | null = null;
   try {
-    ipAddress = getConnInfo(c).remote.address?.replace(/^::ffff:/, "") ?? null;
+    peer = getConnInfo(c).remote.address ?? null;
   } catch {
     // No socket in tests (app.request); forwarded headers remain untrusted.
   }
-  if (isTrustedProxy(ipAddress, trustProxy, trustedProxyIps)) {
-    const forwarded =
-      c.req.header("cf-connecting-ip") ??
-      c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
-    if (forwarded && isIP(forwarded)) ipAddress = forwarded;
-  }
-  return { userAgent, ipAddress: ipAddress?.replace(/^::ffff:/, "").slice(0, 64) ?? null };
+  const ipAddress = visitorAddress(peer, (name) => c.req.header(name), trustProxy, trustedProxyIps);
+  return { userAgent, ipAddress };
 }
 
 /** "Chrome · macOS" style label from a User-Agent; good enough to recognise one's devices. */
