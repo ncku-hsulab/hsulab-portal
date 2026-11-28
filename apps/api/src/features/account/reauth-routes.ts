@@ -5,7 +5,6 @@ import {
 } from "@simplewebauthn/server";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import {
   errorSchema,
@@ -16,9 +15,9 @@ import {
   reauthStatusSchema,
 } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
-import { json } from "../../http/context.ts";
+import { json, isRecentlyVerified } from "../../http/context.ts";
 import { mfaKey } from "../../lib/mfa.ts";
-import { isRecentSignIn, RECENT_SIGN_IN_MS, sessionCookieName } from "../../lib/security.ts";
+import { RECENT_SIGN_IN_MS } from "../../lib/security.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "../auth/email-code.ts";
 import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
 import { consumeSecondFactor } from "../auth/second-factor.ts";
@@ -46,12 +45,11 @@ export function registerReauthRoutes({
   config,
   mailer,
   origin,
-  authenticate,
+  authenticateRequest,
 }: RouteContext): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
   const key = mfaKey(config.MFA_ENCRYPTION_KEY);
-  const signedIn = (c: Context) =>
-    authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+  const signedIn = (c: Context) => authenticateRequest(c);
 
   /** Renews this session's verification time; the caller's transaction rolls back if gone. */
   async function renew(
@@ -104,7 +102,7 @@ export function registerReauthRoutes({
       ]);
       return c.json(
         {
-          recentUntil: isRecentSignIn(auth.verifiedAt)
+          recentUntil: isRecentlyVerified(auth)
             ? new Date(auth.verifiedAt.getTime() + RECENT_SIGN_IN_MS).toISOString()
             : null,
           passkey: passkeys > 0,

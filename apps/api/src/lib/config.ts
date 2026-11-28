@@ -73,6 +73,8 @@ const envSchema = z.object({
   OIDC_ISSUER: z.string().url().optional(),
   OIDC_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
   WEBSITE_DIRECTORY_CLIENT_ID: z.string().min(1).default("lab-website"),
+  /** Website API audience for CLI access tokens (e.g. https://hsulab.net/api); unset disables it. */
+  WEBSITE_API_RESOURCE: z.url().optional(),
   OIDC_STORAGE_KEY: z.string().optional(),
   OIDC_COOKIE_KEYS: z.string().optional(),
   OIDC_JWKS_JSON: z.string().optional(),
@@ -297,6 +299,21 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
       url.hash
     )
       throw new Error("PROMETHEUS_URL must be an http(s) URL without credentials or query");
+  }
+  if (config.WEBSITE_API_RESOURCE) {
+    const url = new URL(config.WEBSITE_API_RESOURCE);
+    if (
+      (url.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(url.hostname)) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      url.pathname.endsWith("/") ||
+      url.href !== config.WEBSITE_API_RESOURCE
+    )
+      throw new Error(
+        "WEBSITE_API_RESOURCE must be an HTTPS URL with a path, no trailing slash, query or credentials",
+      );
   }
   const publicUrl = new URL(config.PUBLIC_ORIGIN);
   if (config.PUBLIC_ORIGIN !== publicUrl.origin)

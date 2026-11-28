@@ -1,11 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { X509Certificate } from "node:crypto";
-import { getCookie } from "hono/cookie";
 import type { Application, ApplicationSso } from "../../generated/prisma/client.ts";
 import { errorSchema } from "../../http/contracts.ts";
-import { json, type RouteContext } from "../../http/context.ts";
+import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
-import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
 import { canUseLabServices, requireAppAccess } from "../admin/app-access.ts";
 import {
   ssoSecretSchema,
@@ -78,7 +76,7 @@ function view(config: Config, app: Record) {
       : app.type === "OIDC" && Boolean(deploymentClient(config, app.oidcClientId)?.client_secret),
   };
 }
-export function registerSsoRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerSsoRoutes({ app, db, config, authenticateRequest }: RouteContext): void {
   const path = "/api/v1/admin/apps/{id}/sso";
   const params = z.object({ id: z.uuid() });
   const errors = {
@@ -98,7 +96,7 @@ export function registerSsoRoutes({ app, db, config, authenticate }: RouteContex
       responses: { 200: json(ssoViewSchema), ...errors },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const record = await requireAppAccess(db, config, auth, c.req.valid("param").id, {
@@ -122,15 +120,14 @@ export function registerSsoRoutes({ app, db, config, authenticate }: RouteContex
         responses: { 200: json(response), ...errors },
       }),
       async (c) => {
-        const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+        const auth = await authenticateRequest(c);
         if (!auth) return c.json({ error: "unauthorized" }, 401);
         if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
         const id = c.req.valid("param").id;
         // Before the budget, so probing other people's app IDs neither spends it nor tells.
         if (!(await requireAppAccess(db, config, auth, id)))
           return c.json({ error: "not_found" }, 404);
-        if (!isRecentSignIn(auth.verifiedAt))
-          return c.json({ error: "recent_login_required" }, 403);
+        if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
         const input = c.req.valid("json");
         // Audited, actor-wide budget remains effective across API replicas.
         const allowed = await db.$transaction(async (tx) => {

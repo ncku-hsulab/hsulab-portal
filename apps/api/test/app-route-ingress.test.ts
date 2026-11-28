@@ -197,7 +197,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
     origin: config.PUBLIC_ORIGIN,
     mailer: { async sendCode() {}, async sendNotice() {} },
     clearSessionCookie() {},
-    authenticate: async () =>
+    authenticateRequest: async () =>
       role === null
         ? null
         : {
@@ -220,6 +220,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
             method: "PASSKEY",
             verifiedAt: new Date(),
             recoveryRequired: false,
+            via: "cookie",
           },
   });
   const call = async (path = "", body?: unknown, method = "POST") => {

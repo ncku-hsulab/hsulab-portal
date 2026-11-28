@@ -84,7 +84,7 @@ function harness(rows: Map<string, Row>, beforeDelete?: (cutoff: Date) => Promis
       ...alerts.models,
     } as unknown as Db,
     origin: config.PUBLIC_ORIGIN,
-    authenticate: async () => null,
+    authenticateRequest: async () => null,
     clearSessionCookie() {},
     mailer: { async sendCode() {}, async sendNotice() {} },
   });

@@ -2,13 +2,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { routeHost, routeSuffixes } from "./suffixes.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import {
   canManageApp,
   canUseLabServices,
@@ -37,6 +36,7 @@ import {
   signConfig,
 } from "./gateway-config.ts";
 import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
+import { AGENT_ONLINE_MS, registerProbeRoutes } from "./probe.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 import {
   applicationData,
@@ -53,7 +53,6 @@ import {
   type RouteInput,
 } from "./store.ts";
 
-const AGENT_ONLINE_MS = 120_000;
 // A replaced agent pod stops reporting; its row goes once a healthy agent has reported for an hour.
 const AGENT_REPORT_RETENTION_MS = 60 * 60 * 1000;
 const idParam = z.object({ id: z.uuid() });
@@ -64,7 +63,8 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
  * on/off switch, access mode (public, any account, roles), client allowlist and Portal
  * listing, then publish a signed version that the gateway agent pulls and applies.
  */
-export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerAppRouteRoutes(context: RouteContext): void {
+  const { app, db, config, authenticateRequest } = context;
   const suffixes = routeSuffixes(config);
   const publishable = Boolean(
     suffixes && config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN,
@@ -73,7 +73,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
   const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
 
   async function admin(c: Context) {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    const auth = await authenticateRequest(c);
     if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
     if (!hasAdminRole(auth)) return { response: c.json({ error: "forbidden" }, 403) } as const;
     return { auth } as const;
@@ -81,7 +81,7 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
 
   /** Members and admins; each route below still checks the app's owner. */
   async function manager(c: Context) {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    const auth = await authenticateRequest(c);
     if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
     if (!canUseLabServices(auth)) return { response: c.json({ error: "forbidden" }, 403) } as const;
     return { auth } as const;
@@ -692,4 +692,6 @@ export function registerAppRouteRoutes({ app, db, config, authenticate }: RouteC
       return c.json({ ok: true as const }, 200);
     },
   );
+
+  registerProbeRoutes(context, { manager, agentAllowed });
 }

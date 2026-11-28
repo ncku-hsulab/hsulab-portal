@@ -1,9 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { errorSchema, identitySchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json } from "../../http/context.ts";
-import { isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { json, isRecentlyVerified } from "../../http/context.ts";
 import { providerKeys, type ProviderKey } from "../auth/oauth.ts";
 import { removeSignInMethod } from "./remove-sign-in-method.ts";
 
@@ -11,7 +9,7 @@ const keyOf = { GITHUB: "github", DISCORD: "discord" } as const;
 
 /** The signed-in person's linked GitHub / Discord accounts. Linking starts in the OAuth routes. */
 export function registerAccountIdentityRoutes(
-  { app, db, config, authenticate }: RouteContext,
+  { app, db, authenticateRequest }: RouteContext,
   enabledProviders: ProviderKey[],
 ): void {
   app.openapi(
@@ -21,7 +19,7 @@ export function registerAccountIdentityRoutes(
       responses: { 200: json(z.array(identitySchema)), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const identities = await db.externalIdentity.findMany({
         where: { userId: auth.user.id },
@@ -52,9 +50,9 @@ export function registerAccountIdentityRoutes(
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
       const { provider } = c.req.valid("param");
       const result = await removeSignInMethod(
         db,

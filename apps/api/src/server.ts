@@ -3,7 +3,8 @@ import { createApp } from "./app.ts";
 import { readConfig } from "./lib/config.ts";
 import { createDb } from "./lib/db.ts";
 import { createMailer } from "./lib/mail.ts";
-import { createOidcServer } from "./idp/oidc.ts";
+import { centralSessionBindings, createOidcProvider, createOidcServer } from "./idp/oidc.ts";
+import { createAccessTokenResolver } from "./features/cli-access/tokens.ts";
 import { createSamlServer } from "./idp/saml.ts";
 import { startIconCleanup } from "./features/application-icons/storage.ts";
 import { startNasSync } from "./features/nas/sync.ts";
@@ -14,7 +15,21 @@ import { startAccessTokenExpiryNotices } from "./features/access-tokens/expiry-n
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);
 const mailer = createMailer(config);
-const app = createApp({ db, config, mailer });
+// One provider serves the OIDC port and resolves CLI access tokens for the API in-process.
+const oidcProvider = config.OIDC_ISSUER ? createOidcProvider(config, db) : null;
+const app = createApp({
+  db,
+  config,
+  mailer,
+  ...(oidcProvider && {
+    accessTokens: createAccessTokenResolver(
+      oidcProvider,
+      db,
+      config,
+      centralSessionBindings(config, db),
+    ),
+  }),
+});
 const jobs = [
   startIconCleanup(db, config),
   startNasSync(db, config),
@@ -41,8 +56,8 @@ async function shutdown() {
 }
 process.once("SIGTERM", () => void shutdown());
 process.once("SIGINT", () => void shutdown());
-if (config.OIDC_ISSUER) {
-  createOidcServer(config, db).listen(config.OIDC_PORT, config.HOST, () => {
+if (oidcProvider) {
+  createOidcServer(config, db, oidcProvider).listen(config.OIDC_PORT, config.HOST, () => {
     process.stdout.write(`OIDC provider listening on ${config.HOST}:${config.OIDC_PORT}\n`);
   });
 }

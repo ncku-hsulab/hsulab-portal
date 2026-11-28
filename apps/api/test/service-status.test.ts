@@ -700,7 +700,7 @@ function harness({
       config: settings,
       db: fakeDb(),
       origin: settings.PUBLIC_ORIGIN,
-      authenticate: async (cookie) => (cookie ? who : null),
+      authenticateRequest: async (c) => (c.req.header("cookie") ? who : null),
       clearSessionCookie() {},
       mailer: { async sendCode() {}, async sendNotice() {} },
     },

@@ -1,8 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
+import type { Context } from "hono";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema } from "../../http/contracts.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import {
   githubPeopleSchema,
   jobSchema,
@@ -14,9 +14,14 @@ import { loadGithubPeople } from "./github-people.ts";
 import { enqueueInventory } from "./jobs.ts";
 import { inventoryConfigured, inventoryTarget } from "./providers.ts";
 
-export function registerInventoryRoutes({ app, db, config, authenticate }: RouteContext): void {
-  const authorized = async (cookie: string | undefined) => {
-    const auth = await authenticate(cookie);
+export function registerInventoryRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
+  const authorized = async (c: Context) => {
+    const auth = await authenticateRequest(c);
     return auth && hasAdminRole(auth) ? auth : null;
   };
   async function jobs() {
@@ -39,8 +44,7 @@ export function registerInventoryRoutes({ app, db, config, authenticate }: Route
       responses: { 200: json(z.array(jobSchema)), 403: json(errorSchema) },
     }),
     async (c) => {
-      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
-        return c.json({ error: "forbidden" }, 403);
+      if (!(await authorized(c))) return c.json({ error: "forbidden" }, 403);
       return c.json(await jobs(), 200);
     },
   );
@@ -51,8 +55,7 @@ export function registerInventoryRoutes({ app, db, config, authenticate }: Route
       responses: { 200: json(overviewSchema), 403: json(errorSchema) },
     }),
     async (c) => {
-      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
-        return c.json({ error: "forbidden" }, 403);
+      if (!(await authorized(c))) return c.json({ error: "forbidden" }, 403);
       const sources = await db.inventorySource.findMany();
       return c.json(
         {
@@ -88,8 +91,7 @@ export function registerInventoryRoutes({ app, db, config, authenticate }: Route
       responses: { 200: json(githubPeopleSchema), 403: json(errorSchema) },
     }),
     async (c) => {
-      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
-        return c.json({ error: "forbidden" }, 403);
+      if (!(await authorized(c))) return c.json({ error: "forbidden" }, 403);
       return c.json(await loadGithubPeople(db, config), 200);
     },
   );
@@ -106,7 +108,7 @@ export function registerInventoryRoutes({ app, db, config, authenticate }: Route
       },
     }),
     async (c) => {
-      const auth = await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authorized(c);
       if (!auth) return c.json({ error: "forbidden" }, 403);
       const result = await enqueueInventory(
         db,

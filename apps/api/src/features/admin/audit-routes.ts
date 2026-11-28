@@ -1,12 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { auditSchema, errorSchema } from "../../http/contracts.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 
 /** Audit events, newest first. */
-export function registerAdminAuditRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerAdminAuditRoutes({ app, db, authenticateRequest }: RouteContext): void {
   app.openapi(
     createRoute({
       method: "get",
@@ -20,7 +19,7 @@ export function registerAdminAuditRoutes({ app, db, config, authenticate }: Rout
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
       const { before } = c.req.valid("query");

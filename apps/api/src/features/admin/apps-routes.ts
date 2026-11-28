@@ -1,6 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { randomBytes, randomUUID } from "node:crypto";
-import { getCookie } from "hono/cookie";
 import {
   adminAppSchema,
   appCategoriesSchema,
@@ -10,7 +9,8 @@ import {
   okSchema,
   updateAppSchema,
 } from "../../http/contracts.ts";
-import { hasAdminRole, isRecentSignIn, sessionCookieName } from "../../lib/security.ts";
+import { CLI_CLIENT_ID } from "../cli-access/client.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import type { Config } from "../../lib/config.ts";
 import { linkable } from "../app-routes/sso-link.ts";
 import {
@@ -26,7 +26,7 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { appOwnerTransferred } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
-import { json } from "../../http/context.ts";
+import { json, isRecentlyVerified } from "../../http/context.ts";
 
 /** HTTPS (HTTP only on this machine), without credentials, query or fragment. */
 function isAllowedAppUrl(value: string): boolean {
@@ -98,7 +98,12 @@ const adminView = (record: AppRecord, config: Config) => ({
 });
 
 /** The app directory: list, create drafts, edit, enable and disable. */
-export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerAdminAppRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   app.openapi(
     createRoute({
       method: "post",
@@ -113,7 +118,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const admin = hasAdminRole(auth);
@@ -123,10 +128,12 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       if (!admin && input.oidcClientId) return c.json({ error: "oidc_client_id_admin_only" }, 403);
       if (input.type !== "OIDC" && input.oidcClientId)
         return c.json({ error: "oidc_client_required_or_unexpected" }, 400);
+      if (input.oidcClientId === CLI_CLIENT_ID)
+        return c.json({ error: "reserved_application" }, 409);
       // The NAS client is set up from the NAS settings (slug "nas"), never as a general app.
       if ((input.oidcClientId === config.NAS_OIDC_CLIENT_ID) !== (input.slug === "nas"))
         return c.json({ error: "reserved_for_nas" }, 409);
-      if (input.protocolSettings && !isRecentSignIn(auth.verifiedAt))
+      if (input.protocolSettings && !isRecentlyVerified(auth))
         return c.json({ error: "recent_login_required" }, 403);
       const id = randomUUID();
       const oidcClientId =
@@ -217,7 +224,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const mine = c.req.valid("query").owner === "me";
@@ -248,7 +255,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       return c.json({ categories: await sharedCategories(db, config, auth) }, 200);
@@ -270,7 +277,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const record = await requireAppAccess(db, config, auth, c.req.valid("param").id, {
@@ -351,7 +358,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
@@ -453,7 +460,7 @@ export function registerAdminAppRoutes({ app, db, config, authenticate }: RouteC
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");

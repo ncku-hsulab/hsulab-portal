@@ -1,12 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import {
   directoryAppSchema,
   errorSchema,
   favoriteAppSchema,
   okSchema,
 } from "../../http/contracts.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { directoryWhere } from "./access.ts";
@@ -19,7 +17,12 @@ const directorySettingsSchema = z
   .openapi("DirectorySettings");
 
 /** Entries visible to the signed-in person; SSO checks its own access rules. */
-export function registerDirectoryRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerDirectoryRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   app.openapi(
     createRoute({
       method: "get",
@@ -27,7 +30,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       responses: { 200: json(directorySettingsSchema), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       return c.json({ showRecent: auth.user.showRecentApps }, 200);
     },
@@ -44,7 +47,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const { showRecent } = c.req.valid("json");
       await db.user.update({ where: { id: auth.user.id }, data: { showRecentApps: showRecent } });
@@ -58,7 +61,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       responses: { 200: json(z.array(directoryAppSchema)), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const apps = await db.application.findMany({
         where: await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles),
@@ -125,7 +128,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const applicationId = c.req.valid("param").id;
       const visible = await db.application.findFirst({
@@ -159,7 +162,7 @@ export function registerDirectoryRoutes({ app, db, config, authenticate }: Route
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const applicationId = c.req.valid("param").id;
       const visible = await db.application.findFirst({

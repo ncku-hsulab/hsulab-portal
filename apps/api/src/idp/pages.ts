@@ -31,11 +31,21 @@ p{margin:0;color:#676c63}
 .secondary{justify-self:center;color:#676c63;font-size:14px;text-decoration:none}
 .secondary:hover{color:#191c18;text-decoration:underline;text-underline-offset:4px}
 :focus-visible{outline:2px solid #4b7a5c;outline-offset:3px}
-form{margin:0}`;
+form{margin:0}
+label{display:block;margin:22px 0 8px;font-size:14px;font-weight:600}
+.code{width:100%;min-height:52px;border:1px solid #d6d3c8;border-radius:14px;padding:0 16px;font:600 22px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-align:center;text-transform:uppercase;color:#191c18;background:#fbfaf7}
+.error{margin-top:14px;color:#9b2c1f;font-size:14px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:20px 0 0;font-size:14px}
+dt{color:#676c63}
+dd{margin:0;overflow-wrap:anywhere}
+.note{margin-top:18px;font-size:14px}
+.ghost{display:inline-flex;width:100%;min-height:48px;align-items:center;justify-content:center;border:1px solid #d6d3c8;border-radius:999px;background:#fff;color:#191c18;font:inherit;font-weight:600;cursor:pointer}
+.ghost:hover{background:#f6f5f0}`;
 
 const arrow = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
 
-function frame(title: string, body: string): string {
+/** The shared page shell; `title` and `body` are trusted markup (callers escape values). */
+export function frame(title: string, body: string): string {
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} · HsuLab</title><style>${styles}</style></head><body><main class="card"><div class="brand"><span class="mark" aria-hidden="true">${brandMark}</span><b>HSULAB</b><span class="sub">單一入口</span></div>${body}</main></body></html>`;
 }
 

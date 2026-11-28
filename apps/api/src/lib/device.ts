@@ -53,6 +53,8 @@ export function clientInfo(
 /** "Chrome · macOS" style label from a User-Agent; good enough to recognise one's devices. */
 export function deviceLabel(userAgent: string | null): string {
   if (!userAgent) return "裝置資訊未記錄";
+  // CLI sessions are labelled by Portal itself, never by a client-supplied User-Agent.
+  if (/^HsuLab CLI(?: \(.*\))?$/.test(userAgent)) return userAgent;
   const ua = userAgent;
   const browser = /Edg\//.test(ua)
     ? "Edge"

@@ -1,15 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { errorSchema } from "../../http/contracts.ts";
-import { json, type RouteContext } from "../../http/context.ts";
+import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
-import {
-  hasAdminRole,
-  isRecentSignIn,
-  normalizedIdentity,
-  sessionCookieName,
-} from "../../lib/security.ts";
+import { hasAdminRole, normalizedIdentity } from "../../lib/security.ts";
 import { createRateLimiter } from "../../lib/rate-limit.ts";
 import {
   applyEmailChange,
@@ -63,9 +57,14 @@ const startErrors = {
  * an administrator for someone else (a link to the new address, confirmed by POST from the
  * page it opens; opening the link changes nothing).
  */
-export function registerEmailRoutes({ app, db, config, mailer, authenticate }: RouteContext): void {
-  const signedIn = (c: Context) =>
-    authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+export function registerEmailRoutes({
+  app,
+  db,
+  config,
+  mailer,
+  authenticateRequest,
+}: RouteContext): void {
+  const signedIn = (c: Context) => authenticateRequest(c);
   // The link token is the credential; this bounds guessing per address and overall.
   const linkPerClient = createRateLimiter(30, 10 * 60_000);
   const linkOverall = createRateLimiter(600, 10 * 60_000);
@@ -126,7 +125,7 @@ export function registerEmailRoutes({ app, db, config, mailer, authenticate }: R
     async (c) => {
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
       const result = await startEmailChange(db, config, mailer, {
         userId: auth.user.id,
         newEmail: normalizedIdentity(c.req.valid("json").email),
@@ -211,7 +210,7 @@ export function registerEmailRoutes({ app, db, config, mailer, authenticate }: R
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      if (!isRecentSignIn(auth.verifiedAt)) return c.json({ error: "recent_login_required" }, 403);
+      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
       const result = await startEmailChange(db, config, mailer, {
         userId: c.req.valid("param").id,
         newEmail: normalizedIdentity(c.req.valid("json").email),

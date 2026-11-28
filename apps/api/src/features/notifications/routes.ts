@@ -1,10 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import { createRateLimiter } from "../../lib/rate-limit.ts";
 import { performAction } from "./act.ts";
 import {
@@ -131,11 +130,16 @@ const actResultSchema = z
 const idParam = z.object({ id: z.uuid() });
 
 /** Inbox, 我的帳號 › 通知 settings, push devices, and the token-only push action endpoint. */
-export function registerNotificationRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerNotificationRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   const sendPush = createPushSender(config);
   const pushEnabled = pushPublicKey(config) !== null;
   async function viewer(c: Context): Promise<Viewer | null> {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    const auth = await authenticateRequest(c);
     return auth ? { userId: auth.user.id, isAdmin: hasAdminRole(auth) } : null;
   }
   // Per address and overall; the action token is the credential, this bounds guessing.

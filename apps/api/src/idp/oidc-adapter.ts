@@ -5,6 +5,11 @@ import type { Db } from "../lib/db.ts";
 import { isActiveSession } from "../lib/security.ts";
 import type { Config } from "../lib/config.ts";
 import { loadOidcClient, oidcClientVersions } from "../features/application-sso/settings.ts";
+import { CLI_CLIENT_ID } from "../features/cli-access/client.ts";
+
+/** Artifacts of an Application-backed client follow that app's enablement and SSO version. */
+const appBacked = (payload: AdapterPayload): payload is AdapterPayload & { clientId: string } =>
+  typeof payload.clientId === "string" && payload.clientId !== CLI_CLIENT_ID;
 
 function seal(key: Buffer, aad: string, value: AdapterPayload): Buffer {
   const iv = randomBytes(12);
@@ -34,12 +39,16 @@ export function oidcAdapter(db: Db, key: Buffer, config?: Config): (kind: string
     }): Promise<AdapterPayload | undefined> {
       if (kind === "Client" && config && where.id)
         return (await loadOidcClient(db, config, where.id)) as AdapterPayload | undefined;
-      const row = await db.oidcArtifact.findFirst({
-        where: { kind, ...where, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-      });
+      // oidc-provider checks a device code's own expiry, so an expired code still answers
+      // `expired_token` (and the 代碼已過期 page) until the row is cleaned up.
+      const live =
+        kind === "DeviceCode"
+          ? {}
+          : { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] };
+      const row = await db.oidcArtifact.findFirst({ where: { kind, ...where, ...live } });
       if (!row) return undefined;
       const payload = open(key, `${kind}:${row.id}`, row.ciphertext);
-      if (config && typeof payload.clientId === "string") {
+      if (config && appBacked(payload)) {
         const app = await db.application.findUnique({
           where: { oidcClientId: payload.clientId },
           include: { sso: true },
@@ -57,7 +66,7 @@ export function oidcAdapter(db: Db, key: Buffer, config?: Config): (kind: string
     }
     return {
       async upsert(id, payload, expiresIn) {
-        if (config && typeof payload.clientId === "string") {
+        if (config && appBacked(payload)) {
           const app = await db.application.findUnique({
             where: { oidcClientId: payload.clientId },
             include: { sso: true },
@@ -105,6 +114,19 @@ export function oidcAdapter(db: Db, key: Buffer, config?: Config): (kind: string
         await db.oidcArtifact.deleteMany({ where: { kind, id } });
       },
       async revokeByGrantId(grantId) {
+        // A revoked CLI grant (logout, refresh-token reuse) also ends its own CLI session,
+        // so 登入裝置 never lists a sign-in that can no longer do anything.
+        const binding = await db.oidcArtifact.findUnique({
+          where: { kind_id: { kind: "CentralSessionBinding", id: grantId } },
+        });
+        if (binding) {
+          const payload = open(key, `CentralSessionBinding:${grantId}`, binding.ciphertext);
+          if (payload.cli === true && typeof payload.sessionId === "string")
+            await db.session.updateMany({
+              where: { id: payload.sessionId, revokedAt: null },
+              data: { revokedAt: new Date() },
+            });
+        }
         await db.oidcArtifact.deleteMany({ where: { grantId } });
       },
     };

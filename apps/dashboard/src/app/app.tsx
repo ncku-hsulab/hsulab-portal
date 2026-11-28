@@ -12,6 +12,7 @@ import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { EmailChangeConfirmPage } from "@/features/account/email/email-confirm-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
+import { ReauthContinuePage } from "@/features/account/reauth/reauth-continue-page";
 import { useTour } from "@/features/onboarding/launcher";
 import { TourCenter, TourOffer } from "@/features/onboarding/tour-center";
 import { InstallPrompt } from "@/features/install/install-prompt";
@@ -79,6 +80,9 @@ function continuation(): string | null {
     window.location.origin,
   );
 }
+
+/** `/reauth?returnTo=…`: 確認是你本人 for a sign-in step, then back to it. */
+const reauthPath = () => window.location.pathname === "/reauth";
 
 function Screen({
   route,
@@ -348,7 +352,8 @@ export function App() {
         if (controller.signal.aborted) return;
         // An existing central session also resumes an app's trusted sign-in transaction.
         const next = continuation();
-        if (next && !me.recoveryRequired) return window.location.assign(next);
+        // Re-verification stays here until it succeeds; it then continues on its own.
+        if (next && !me.recoveryRequired && !reauthPath()) return window.location.assign(next);
         setSession({ status: "ready", me });
       })
       .catch((error: unknown) => {
@@ -450,6 +455,12 @@ export function App() {
             </Button>
           </div>
         </ReauthProvider>
+      </CenteredScreen>
+    );
+  else if (reauthPath() && continuation())
+    screen = (
+      <CenteredScreen>
+        <ReauthContinuePage userId={session.me.id} returnTo={continuation()!} />
       </CenteredScreen>
     );
   else screen = <Dashboard me={session.me} onLogout={endSession} onMeChanged={refreshMe} />;

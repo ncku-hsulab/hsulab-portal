@@ -1,12 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 import {
   canManageApp,
   canUseLabServices,
@@ -79,9 +77,14 @@ const statusOf: Record<SsoLinkProblem, 400 | 409> = {
 const idParam = z.object({ id: z.uuid() });
 
 /** Link and unlink; both need the route's app and the sign-in app to be the caller's to manage. */
-export function registerRouteSsoRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerRouteSsoRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   async function manager(c: Context) {
-    const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+    const auth = await authenticateRequest(c);
     if (!auth) return { response: c.json({ error: "unauthorized" }, 401) } as const;
     if (!canUseLabServices(auth)) return { response: c.json({ error: "forbidden" }, 403) } as const;
     return { auth } as const;

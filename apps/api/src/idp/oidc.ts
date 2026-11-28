@@ -2,17 +2,41 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isIP } from "node:net";
-import Provider, { interactionPolicy } from "oidc-provider";
+import Provider, { errors, interactionPolicy } from "oidc-provider";
 import type { ClientMetadata, Configuration, InteractionResults, JWKS } from "oidc-provider";
 import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import { isTrustedProxy } from "../lib/device.ts";
 import { centralSessionActive, oidcAdapter } from "./oidc-adapter.ts";
-import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
+import {
+  cookieFromHeader,
+  isActiveSession,
+  isRecentSignIn,
+  sessionCookieName,
+  sessionDigest,
+} from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
 import { escapeHtml, loggedOutPage, logoutPage, statusPage } from "./pages.ts";
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
+import {
+  CLI_CLIENT_ID,
+  CLI_DEVICE_CODE_SECONDS,
+  cliClientMetadata,
+} from "../features/cli-access/client.ts";
+import { cliDeviceFlow, useCliDeviceFlow } from "../features/cli-access/device-flow.ts";
+import {
+  approveCliInteraction,
+  cliBrowserConfirmation,
+  cliStepUpRequested,
+  cliLoginRequired,
+  readDecision,
+} from "../features/cli-access/interaction.ts";
+import {
+  cliExtraTokenClaims,
+  cliIntrospectionAllowed,
+  cliResourceServer,
+} from "../features/cli-access/tokens.ts";
 
 const clientSchema = z
   .array(
@@ -59,7 +83,11 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   const clients = clientSchema.parse(
     JSON.parse(config.OIDC_CLIENTS_JSON ?? "[]"),
   ) as ClientMetadata[];
+  if (!jwks.keys.some((signingKey) => signingKey.kty === "EC"))
+    throw new Error(`OIDC client ${CLI_CLIENT_ID} requires an EC (ES256) signing key`);
   for (const client of clients) {
+    if (client.client_id === CLI_CLIENT_ID)
+      throw new Error(`OIDC client ID ${CLI_CLIENT_ID} is reserved for the built-in CLI`);
     const signingKeyType = client.id_token_signed_response_alg === "ES256" ? "EC" : "RSA";
     if (!jwks.keys.some((signingKey) => signingKey.kty === signingKeyType))
       throw new Error(`OIDC client ${client.client_id} has no matching signing key`);
@@ -94,6 +122,8 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       async (ctx) => {
         const accountId = ctx.oidc.session?.accountId;
         if (!accountId) return false;
+        // The CLI never reuses the browser's session or an earlier grant.
+        if (ctx.oidc.client?.clientId === CLI_CLIENT_ID) return cliLoginRequired(ctx, db, bindings);
         const token = readSessionCookie(ctx.req, sessionCookieName(config.PUBLIC_ORIGIN));
         if (!token) return true;
         const session = await db.session.findUnique({
@@ -122,8 +152,9 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   );
   const configuration: Configuration = {
     adapter,
-    // Configured clients also go through the adapter, allowing app-specific DB overrides.
-    clients: [],
+    // Configured clients also go through the adapter, allowing app-specific DB overrides. The
+    // built-in CLI is the only static client: no Application row can replace or edit it.
+    clients: [cliClientMetadata],
     jwks,
     cookies: {
       names: {
@@ -140,7 +171,27 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       devInteractions: { enabled: false },
       registration: { enabled: false },
       revocation: { enabled: true },
-      introspection: { enabled: true },
+      introspection: {
+        enabled: true,
+        allowedPolicy: async (ctx, client, token) => {
+          if (token.clientId === CLI_CLIENT_ID)
+            return cliIntrospectionAllowed(db, config, bindings, ctx, token);
+          // oidc-provider's default for every other token.
+          return !(client.clientAuthMethod === "none" && token.clientId !== client.clientId);
+        },
+      },
+      deviceFlow: cliDeviceFlow(config, db, issuer),
+      // RFC 8707: the CLI's access tokens name exactly one API; nothing else may ask for one.
+      resourceIndicators: {
+        enabled: true,
+        defaultResource: (_ctx, _client, oneOf) => oneOf,
+        useGrantedResource: () => false,
+        getResourceServerInfo: (_ctx, resource, client) => {
+          const server = cliResourceServer(config, resource, client.clientId);
+          if (!server) throw new errors.InvalidTarget();
+          return server;
+        },
+      },
       rpInitiatedLogout: {
         enabled: true,
         logoutSource: async (ctx, form) => {
@@ -183,11 +234,14 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       },
     },
     pkce: { required: (_ctx, client) => client.metadata().require_pkce !== false },
+    extraParams: ["device_name"],
+    extraTokenClaims: (_ctx, token) => cliExtraTokenClaims(db, config, token),
     // Refresh tokens let confidential first-party apps renew their short sessions without a
     // browser round trip. Each use re-checks the bound central session (findAccount), so
     // central logout, revocation, disabling or role removal still cut access within minutes.
     issueRefreshToken: async (_ctx, client) => client.grantTypeAllowed("refresh_token"),
-    rotateRefreshToken: false,
+    // The CLI (public client) rotates; reusing a rotated token revokes the whole grant.
+    rotateRefreshToken: (ctx) => ctx.oidc.client?.clientId === CLI_CLIENT_ID,
     // Lifetime is governed by the central-session binding, not the IdP's own cookie session.
     expiresWithSession: async () => false,
     ttl: {
@@ -198,6 +252,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       Grant: CENTRAL_BINDING_SECONDS,
       Session: 3600,
       Interaction: 600,
+      DeviceCode: CLI_DEVICE_CODE_SECONDS,
     },
     renderError: (ctx) => {
       ctx.type = "html";
@@ -225,6 +280,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       if (token && "grantId" in token && typeof token.grantId === "string") {
         if (!(await centralSessionActive(db, bindings, token.grantId, subject))) return undefined;
       }
+      if (clientId === CLI_CLIENT_ID) return cliAccount(db, subject);
       const [user, app] = await Promise.all([
         db.user.findUnique({
           where: { id: subject },
@@ -330,6 +386,8 @@ export function createOidcProvider(config: Config, db: Db): Provider {
     }
     await next();
   });
+  // After the forwarded-header cleanup above, so its rate limits see the verified address.
+  useCliDeviceFlow(provider, config, db, issuer);
   return provider;
 }
 
@@ -337,11 +395,27 @@ export function createOidcProvider(config: Config, db: Db): Provider {
 export const CENTRAL_BINDING_SECONDS = 60 * 60 * 24 * 30;
 
 function readSessionCookie(req: IncomingMessage, name: string): string | undefined {
-  for (const entry of (req.headers.cookie ?? "").split(";")) {
-    const [key, value] = entry.trim().split("=");
-    if (key === name) return value;
-  }
-  return undefined;
+  return cookieFromHeader(req.headers.cookie, name);
+}
+
+/** The CLI acts with all of the person's roles, like their own browser session. */
+async function cliAccount(db: Db, subject: string) {
+  const user = await db.user.findUnique({
+    where: { id: subject },
+    include: { roles: { include: { role: true } } },
+  });
+  if (!user || user.status !== "ACTIVE" || user.mfaRecoveryRequired) return undefined;
+  return {
+    accountId: user.id,
+    claims: async () => ({
+      sub: user.id,
+      email: user.email,
+      email_verified: Boolean(user.emailVerifiedAt),
+      name: user.displayName,
+      preferred_username: user.username,
+      hsulab_roles: user.roles.map((row) => row.role.key),
+    }),
+  };
 }
 
 function respond(res: ServerResponse, status: number, html: string): void {
@@ -355,14 +429,39 @@ function respond(res: ServerResponse, status: number, html: string): void {
   res.end(html);
 }
 
-export function createOidcServer(config: Config, db: Db) {
-  const bindings = oidcAdapter(
+/** The adapter for grant ↔ central-session bindings (shared by the IdP and the API resolver). */
+export function centralSessionBindings(config: Config, db: Db) {
+  return oidcAdapter(
     db,
     Buffer.from(required(config.OIDC_STORAGE_KEY, "OIDC_STORAGE_KEY"), "base64"),
   )("CentralSessionBinding");
-  const provider = createOidcProvider(config, db);
+}
+
+export function createOidcServer(
+  config: Config,
+  db: Db,
+  provider: Provider = createOidcProvider(config, db),
+) {
+  const bindings = centralSessionBindings(config, db);
   const issuer = new URL(required(config.OIDC_ISSUER, "OIDC_ISSUER"));
   const callback = provider.callback();
+  const centralSession = async (req: IncomingMessage) => {
+    const token = readSessionCookie(req, sessionCookieName(config.PUBLIC_ORIGIN));
+    return token
+      ? db.session.findUnique({
+          where: { tokenHash: sessionDigest(token) },
+          include: { user: { include: { roles: { include: { role: true } } } } },
+        })
+      : null;
+  };
+  const toLogin = (res: ServerResponse, path: string, page: "login" | "reauth" = "login") => {
+    const returnTo = `${issuer.origin}${path}`;
+    res.writeHead(303, {
+      location: `${config.PUBLIC_ORIGIN}/${page}?returnTo=${encodeURIComponent(returnTo)}`,
+      "cache-control": "no-store",
+    });
+    res.end();
+  };
   return createServer((req, res) =>
     oidcClientVersions.run(new Map(), async () => {
       const path = req.url ?? "/";
@@ -395,6 +494,71 @@ export function createOidcServer(config: Config, db: Db) {
               config.PUBLIC_ORIGIN,
             ),
           );
+        if (clientId === CLI_CLIENT_ID) {
+          const session = await centralSession(req);
+          if (!isActiveSession(session)) return toLogin(res, path);
+          if (req.method === "POST" && req.headers.origin !== issuer.origin)
+            return respond(
+              res,
+              403,
+              statusPage("無法完成登入", "請在終端機重新執行登入。", config.PUBLIC_ORIGIN),
+            );
+          if (details.prompt.name !== "login" && details.prompt.name !== "consent")
+            return respond(
+              res,
+              400,
+              statusPage("無法完成登入", "請在終端機重新執行登入。", config.PUBLIC_ORIGIN),
+            );
+          // A re-verification (`max_age=0`) first sends a browser verified more than five
+          // minutes ago through 確認是你本人, which returns here.
+          const stepUp = await cliStepUpRequested(provider, details);
+          if (stepUp && !isRecentSignIn(session.verifiedAt)) return toLogin(res, path, "reauth");
+          // The device flow already showed its confirmation on /device; the browser flow shows
+          // it here. Nothing is created until 核准 is posted from this origin.
+          if (typeof details.deviceCode !== "string") {
+            if (req.method === "GET") {
+              const page = cliBrowserConfirmation(
+                req,
+                config,
+                details,
+                path,
+                session.user.username,
+                stepUp,
+              );
+              res.writeHead(200, {
+                "content-type": "text/html; charset=utf-8",
+                "cache-control": "no-store",
+                "content-security-policy": page.csp,
+                "x-content-type-options": "nosniff",
+              });
+              return res.end(page.html);
+            }
+            const decision = await readDecision(req);
+            if (decision === "deny") {
+              await provider.interactionFinished(
+                req,
+                res,
+                { error: "access_denied", error_description: "End-User denied the CLI sign-in" },
+                { mergeWithLastSubmission: false },
+              );
+              return;
+            }
+            if (decision !== "approve")
+              return respond(
+                res,
+                400,
+                statusPage("無法完成登入", "請在終端機重新執行登入。", config.PUBLIC_ORIGIN),
+              );
+          }
+          const result = await approveCliInteraction(
+            { provider, db, config, bindings },
+            req,
+            details,
+            session,
+          );
+          await provider.interactionFinished(req, res, result, { mergeWithLastSubmission: false });
+          return;
+        }
         const app = await db.application.findUnique({
           where: { oidcClientId: clientId },
           include: { roles: { include: { role: true } } },
@@ -409,21 +573,8 @@ export function createOidcServer(config: Config, db: Db) {
               config.PUBLIC_ORIGIN,
             ),
           );
-        const token = readSessionCookie(req, sessionCookieName(config.PUBLIC_ORIGIN));
-        const session = token
-          ? await db.session.findUnique({
-              where: { tokenHash: sessionDigest(token) },
-              include: { user: { include: { roles: { include: { role: true } } } } },
-            })
-          : null;
-        if (!isActiveSession(session)) {
-          const returnTo = `${issuer.origin}${path}`;
-          res.writeHead(303, {
-            location: `${config.PUBLIC_ORIGIN}/login?returnTo=${encodeURIComponent(returnTo)}`,
-            "cache-control": "no-store",
-          });
-          return res.end();
-        }
+        const session = await centralSession(req);
+        if (!isActiveSession(session)) return toLogin(res, path);
         const userRoles = new Set(session.user.roles.map((row) => row.role.key));
         const nasAccount =
           clientId === config.NAS_OIDC_CLIENT_ID

@@ -1,9 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
+import type { Context } from "hono";
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema } from "../../http/contracts.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 
 const statusSchema = z
   .object({
@@ -18,9 +18,9 @@ const statusSchema = z
   })
   .openapi("ServiceStatus");
 
-export function registerAdminStatusRoutes({ app, db, config, authenticate }: RouteContext) {
-  async function authorized(cookie: string | undefined) {
-    const auth = await authenticate(cookie);
+export function registerAdminStatusRoutes({ app, db, config, authenticateRequest }: RouteContext) {
+  async function authorized(c: Context) {
+    const auth = await authenticateRequest(c);
     return auth && hasAdminRole(auth);
   }
   app.openapi(
@@ -33,8 +33,7 @@ export function registerAdminStatusRoutes({ app, db, config, authenticate }: Rou
       },
     }),
     async (c) => {
-      if (!(await authorized(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)))))
-        return c.json({ error: "forbidden" }, 403);
+      if (!(await authorized(c))) return c.json({ error: "forbidden" }, 403);
       const services: z.infer<typeof statusSchema>["services"] = [];
       const check = async (
         key: string,

@@ -82,3 +82,15 @@ test("gateway continuations require exactly route UUID, returnTo and state on th
   ];
   for (const target of invalid) expect(safeReturnTo(target, issuer, undefined, portal)).toBeNull();
 });
+
+test("accepts the issuer's CLI device page with at most one user code", () => {
+  expect(safeReturnTo("/device", issuer)).toBe("https://login.example.org/device");
+  expect(safeReturnTo("/device?user_code=BCDF-GHJK", issuer)).toBe(
+    "https://login.example.org/device?user_code=BCDF-GHJK",
+  );
+  expect(safeReturnTo("/device?user_code=A&user_code=B", issuer)).toBeNull();
+  expect(safeReturnTo("/device?next=https://evil.example.org", issuer)).toBeNull();
+  expect(safeReturnTo("/device?user_code=%3Cscript%3E", issuer)).toBeNull();
+  expect(safeReturnTo("/device/abc", issuer)).toBeNull();
+  expect(safeReturnTo("https://evil.example.org/device", issuer)).toBeNull();
+});

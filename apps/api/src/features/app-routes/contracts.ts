@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { DEFAULT_CATEGORY } from "../admin/app-categories.ts";
+import { PROBE_PATH, TCP_CODES, TLS_CODES, WEBSOCKET_CODES } from "./probe-check.ts";
 
 const roleKeys = z.array(z.string().min(1).max(64)).max(32);
 /** The 我的應用 category the route's app is listed under. */
@@ -186,3 +187,53 @@ export const deleteAppRouteSchema = z
   })
   .strict()
   .openapi("DeleteAppRoute");
+
+/** A reachability check of an upstream, run by every online gateway agent. */
+export const probeInputSchema = z
+  .object({
+    /** An IP literal, validated exactly like a route upstream. */
+    host: z.string().trim().min(2).max(45),
+    port: z.number().int().min(1).max(65535),
+    scheme: z.enum(["http", "https"]),
+    /** HTTPS upstream with a self-signed certificate. */
+    insecure: z.boolean().optional(),
+    path: z.string().max(256).regex(PROBE_PATH).default("/"),
+    /** Also try an HTTP/1.1 WebSocket upgrade. */
+    websocket: z.boolean().optional(),
+  })
+  .strict()
+  .openapi("GatewayProbeInput");
+
+export const probeAcceptedSchema = z.object({ id: z.uuid() }).openapi("GatewayProbeAccepted");
+
+export const probeRateLimitedSchema = z
+  .object({ error: z.literal("rate_limited"), retryAfter: z.number().int().positive() })
+  .openapi("GatewayProbeRateLimited");
+
+export const probeSchema = z
+  .object({
+    id: z.uuid(),
+    /** `done` once every online gateway answered or the probe's 30 s deadline passed. */
+    status: z.enum(["pending", "done", "expired"]),
+    target: z.object({
+      scheme: z.enum(["http", "https"]),
+      host: z.string(),
+      port: z.number().int(),
+      insecure: z.boolean(),
+      path: z.string(),
+      websocket: z.boolean(),
+    }),
+    /** Fixed codes only; empty once expired (10 minutes). */
+    results: z.array(
+      z.object({
+        gatewayId: z.string(),
+        gatewayName: z.string(),
+        tcp: z.enum(TCP_CODES),
+        http: z.object({ status: z.number().int() }).nullable(),
+        tls: z.enum(TLS_CODES).nullable(),
+        websocket: z.enum(WEBSOCKET_CODES).nullable(),
+        latencyMs: z.number().int().nullable(),
+      }),
+    ),
+  })
+  .openapi("GatewayProbe");

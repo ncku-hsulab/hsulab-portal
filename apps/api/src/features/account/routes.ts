@@ -1,7 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema, sessionSchema, userSchema } from "../../http/contracts.ts";
-import { sessionCookieName } from "../../lib/security.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { deviceLabel } from "../../lib/device.ts";
@@ -10,8 +8,7 @@ import { deviceLabel } from "../../lib/device.ts";
 export function registerAccountRoutes({
   app,
   db,
-  config,
-  authenticate,
+  authenticateRequest,
   clearSessionCookie,
 }: RouteContext): void {
   app.openapi(
@@ -21,7 +18,7 @@ export function registerAccountRoutes({
       responses: { 200: json(userSchema), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), true);
+      const auth = await authenticateRequest(c, true);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       return c.json(
         {
@@ -45,7 +42,7 @@ export function registerAccountRoutes({
       responses: { 200: json(z.array(sessionSchema)), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const sessions = await db.session.findMany({
         where: { userId: auth.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -81,7 +78,7 @@ export function registerAccountRoutes({
       responses: { 200: json(okSchema), 401: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       await db.$transaction(async (tx) => {
         await tx.session.updateMany({
@@ -111,7 +108,7 @@ export function registerAccountRoutes({
       responses: { 200: json(okSchema), 401: json(errorSchema), 404: json(errorSchema) },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const id = c.req.valid("param").id;
       const revoked = await db.$transaction(async (tx) => {

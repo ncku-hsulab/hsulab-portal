@@ -1,16 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { createUserSchema, errorSchema, okSchema } from "../../http/contracts.ts";
-import { json, type RouteContext } from "../../http/context.ts";
+import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
 import { samlSettingsSchema } from "../application-sso/contracts.ts";
 import { requestNasSync } from "../nas/sync.ts";
-import {
-  hasAdminRole,
-  isRecentSignIn,
-  normalizedIdentity,
-  sessionCookieName,
-} from "../../lib/security.ts";
+import { hasAdminRole, normalizedIdentity } from "../../lib/security.ts";
 
 export const changeUsernameSchema = z
   .object({
@@ -21,7 +15,12 @@ export const changeUsernameSchema = z
   .openapi("ChangeUsername");
 
 /** Rename only the login label; identity bindings and existing sessions retain their IDs. */
-export function registerUsernameRoutes({ app, db, config, authenticate }: RouteContext): void {
+export function registerUsernameRoutes({
+  app,
+  db,
+  config,
+  authenticateRequest,
+}: RouteContext): void {
   let staticUsernameNameId: boolean | null = null;
   try {
     staticUsernameNameId = z
@@ -36,10 +35,10 @@ export function registerUsernameRoutes({ app, db, config, authenticate }: RouteC
       createRoute({
         method: admin ? "patch" : "post",
         path: admin ? "/api/v1/admin/users/{id}/username" : "/api/v1/me/username",
-        request: {
-          params: admin ? z.object({ id: z.uuid() }) : z.object({ id: z.uuid().optional() }),
-          body: json(changeUsernameSchema),
-        },
+        // Only the admin path has an `{id}` placeholder, so only it declares the parameter.
+        request: admin
+          ? { params: z.object({ id: z.uuid() }), body: json(changeUsernameSchema) }
+          : { body: json(changeUsernameSchema) },
         responses: {
           200: json(okSchema),
           400: json(errorSchema),
@@ -50,12 +49,12 @@ export function registerUsernameRoutes({ app, db, config, authenticate }: RouteC
         },
       }),
       async (c) => {
-        const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+        const auth = await authenticateRequest(c);
         if (!auth) return c.json({ error: "unauthorized" }, 401);
         if (admin && !hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-        if (!isRecentSignIn(auth.verifiedAt))
-          return c.json({ error: "recent_login_required" }, 403);
-        const id = admin ? c.req.valid("param").id : auth.user.id;
+        if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+        // The admin route's `{id}` has already passed its UUID schema.
+        const id = admin ? c.req.param("id") : auth.user.id;
         if (!id) return c.json({ error: "not_found" }, 404);
         const input = c.req.valid("json");
         const username = normalizedIdentity(input.username);

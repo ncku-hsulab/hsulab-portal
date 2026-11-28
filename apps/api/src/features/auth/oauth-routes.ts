@@ -9,8 +9,8 @@ import {
   startOAuthSchema,
 } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
-import { json } from "../../http/context.ts";
-import { equalHex, isRecentSignIn, sessionCookieName, sessionDigest } from "../../lib/security.ts";
+import { json, isRecentlyVerified } from "../../http/context.ts";
+import { equalHex, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
@@ -33,7 +33,7 @@ const providerParam = z.object({ provider: z.enum(providerKeys) });
  * unlinked provider account can neither sign in nor create an account.
  */
 export function registerOAuthRoutes(
-  { app, db, config, origin, authenticate }: RouteContext,
+  { app, db, config, origin, authenticateRequest }: RouteContext,
   providers: Map<ProviderKey, OAuthProvider>,
 ): void {
   const stateCookie = origin.startsWith("https:") ? "__Secure-hsulab_oauth" : "hsulab_oauth";
@@ -81,11 +81,10 @@ export function registerOAuthRoutes(
 
       let binding: { userId: string; sessionId: string } | null = null;
       if (purpose === "link") {
-        const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+        const auth = await authenticateRequest(c);
         if (!auth) return c.json({ error: "unauthorized" }, 401);
         // Same rule as registering a Passkey: linking a sign-in method needs a recent sign-in.
-        if (!isRecentSignIn(auth.verifiedAt))
-          return c.json({ error: "recent_login_required" }, 403);
+        if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
         const existing = await db.externalIdentity.count({
           where: { userId: auth.user.id, provider: providerEnum[key] },
         });
@@ -180,10 +179,10 @@ export function registerOAuthRoutes(
     }
 
     if (linking) {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (
         !auth ||
-        !isRecentSignIn(auth.verifiedAt) ||
+        !isRecentlyVerified(auth) ||
         auth.user.id !== record.userId ||
         auth.sessionId !== record.sessionId
       )

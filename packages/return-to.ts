@@ -22,6 +22,16 @@ export function safeReturnTo(
       !target.search
     )
       return target.href;
+    // The CLI's device page (RFC 8628), optionally with the code it showed.
+    if (
+      oidcOrigin &&
+      target.origin === new URL(oidcOrigin).origin &&
+      target.pathname === "/device" &&
+      [...target.searchParams.keys()].every((key) => key === "user_code") &&
+      target.searchParams.getAll("user_code").length <= 1 &&
+      /^[A-Za-z0-9 -]{0,16}$/.test(target.searchParams.get("user_code") ?? "")
+    )
+      return target.href;
     if (
       samlOrigin &&
       target.origin === new URL(samlOrigin).origin &&

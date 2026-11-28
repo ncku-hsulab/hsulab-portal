@@ -43,8 +43,16 @@ import { registerMailboxAdminRoutes } from "./features/mailbox/admin-routes.ts";
 import { registerMailRoutes } from "./features/mailbox/routes.ts";
 import { maxMailBytes } from "./features/mailbox/storage.ts";
 import { registerNotificationRoutes } from "./features/notifications/routes.ts";
+import { registerCliConfigRoutes } from "./features/cli-access/routes.ts";
+import type { AccessTokenResolver } from "./features/cli-access/tokens.ts";
 import { okSchema } from "./http/contracts.ts";
-import { json, sessionHelpers, type RouteContext } from "./http/context.ts";
+import {
+  bearerToken,
+  InvalidBearerToken,
+  json,
+  sessionHelpers,
+  type RouteContext,
+} from "./http/context.ts";
 import type { Config } from "./lib/config.ts";
 import type { Db } from "./lib/db.ts";
 import type { Mailer } from "./lib/mail.ts";
@@ -56,7 +64,12 @@ type Dependencies = {
   /** GitHub / Discord clients; tests pass fakes, otherwise built from the config. */
   oauthProviders?: Map<ProviderKey, OAuthProvider>;
   iconStorage?: IconStorage | null;
+  /** In-process CLI access-token lookup (from the OIDC provider); without it Bearer is refused. */
+  accessTokens?: AccessTokenResolver;
 };
+
+/** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
+const cookieSessionOnly = /^\/api\/v1\/(?:auth|me\/reauth)(?:\/|$)/;
 
 /**
  * The portal API: shared middleware (security headers, body limit, same-origin writes,
@@ -68,6 +81,7 @@ export function createApp({
   mailer,
   oauthProviders,
   iconStorage,
+  accessTokens,
 }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono();
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
@@ -101,21 +115,31 @@ export function createApp({
         !c.req.path.startsWith("/api/v1/gateway-agent/") &&
         // Authorized by a one-time token only; cookies are never read.
         c.req.path !== "/api/v1/notifications/act" &&
+        // A browser cannot attach Authorization cross-origin without CORS, which Portal never
+        // grants; with Bearer present, cookies are ignored (authenticateRequest).
+        bearerToken(c) === null &&
         requestOrigin !== origin
       )
         return c.json({ error: "invalid_origin" }, 403);
     }
+    if (bearerToken(c) !== null && cookieSessionOnly.test(c.req.path))
+      return c.json({ error: "bearer_not_allowed" }, 401);
     await next();
   });
 
-  const { authenticate, clearSessionCookie } = sessionHelpers(db, config, origin);
+  const { authenticateRequest, clearSessionCookie } = sessionHelpers(
+    db,
+    config,
+    origin,
+    accessTokens,
+  );
   const context: RouteContext = {
     app,
     db,
     config,
     mailer,
     origin,
-    authenticate,
+    authenticateRequest,
     clearSessionCookie,
   };
 
@@ -124,6 +148,7 @@ export function createApp({
     (c) => c.json({ ok: true as const }),
   );
 
+  registerCliConfigRoutes(context);
   registerAuthRoutes(context);
   registerPasskeyLoginRoutes(context);
   registerMfaRoutes(context);
@@ -156,7 +181,7 @@ export function createApp({
   registerAccessTokenRoutes(context);
   registerIconRoutes(context, iconStorage);
   registerDestinationRoutes(context, iconStorage);
-  registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticate);
+  registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticateRequest);
   registerMailboxAdminRoutes(context);
   registerMailRoutes(context);
   registerNotificationRoutes(context);
@@ -165,12 +190,20 @@ export function createApp({
     info: { title: "HsuLab Portal API", version: "1.0.0" },
   });
   registerGateway(app, config, db);
-  app.onError(
-    () =>
-      new Response(JSON.stringify({ error: "internal_error" }), {
-        status: 500,
-        headers: { "content-type": "application/json" },
-      }),
+  app.onError((error) =>
+    error instanceof InvalidBearerToken
+      ? new Response(JSON.stringify({ error: "invalid_token" }), {
+          status: 401,
+          headers: {
+            "content-type": "application/json",
+            "cache-control": "private, no-store",
+            "www-authenticate": 'Bearer error="invalid_token"',
+          },
+        })
+      : new Response(JSON.stringify({ error: "internal_error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        }),
   );
   return app;
 }

@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
-import { getCookie } from "hono/cookie";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
-import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
+import { hasAdminRole } from "../../lib/security.ts";
 import { directoryWhere } from "../directory/access.ts";
 import { canUseLabServices, manageableAppsWhere, requireAppAccess } from "../admin/app-access.ts";
 import { createIconStorage, IconError, processIcon } from "./storage.ts";
@@ -19,7 +18,7 @@ export function registerIconRoutes(
   context: RouteContext,
   storage = createIconStorage(context.config),
 ) {
-  const { app, db, config, authenticate } = context;
+  const { app, db, config, authenticateRequest } = context;
   // ponytail: one decoder per API process; DB budgets coordinate all instances. Isolate decoding if demand grows.
   let uploading = false;
 
@@ -39,7 +38,7 @@ export function registerIconRoutes(
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const id = c.req.valid("param").id;
       // Visible in the directory, or managed by this person (unlisted drafts too).
@@ -105,7 +104,7 @@ export function registerIconRoutes(
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const id = c.req.valid("param").id;
@@ -215,7 +214,7 @@ export function registerIconRoutes(
       },
     }),
     async (c) => {
-      const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
+      const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const id = c.req.valid("param").id;

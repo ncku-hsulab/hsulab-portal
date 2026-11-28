@@ -20,6 +20,13 @@ import {
   type AccessState,
 } from "./gateway-access.ts";
 import {
+  probeBatchSchema,
+  refusedOutcome,
+  runProbe,
+  type ProbeJob,
+  type ProbeOutcome,
+} from "./probe-check.ts";
+import {
   configProblems,
   gatewayConfigSchema,
   parseCidrList,
@@ -222,6 +229,26 @@ function certificateExpiry(probe: string, suffix: string | null): Promise<string
     socket.once("timeout", () => done(null));
     socket.once("error", () => done(null));
   });
+}
+
+/** Probes run at once by one agent; more in the same moment are skipped (Portal times them out). */
+export const PROBE_CONCURRENCY = 8;
+
+/**
+ * Runs a probe unless this agent's own hard blocks (interface addresses, operator blocks,
+ * discovered ingress pods) refuse its target; Portal checked the approved networks already.
+ */
+export async function probeLocally(
+  job: ProbeJob,
+  blocked: string,
+  run: (job: ProbeJob) => Promise<ProbeOutcome> = runProbe,
+): Promise<ProbeOutcome> {
+  try {
+    if (targetProblem(job.host, [], parseCidrList(blocked), true)) return refusedOutcome(job);
+  } catch {
+    return refusedOutcome(job);
+  }
+  return run(job);
 }
 
 const maintenancePage = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服務暫停中</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">這個服務目前暫停中</h1><p style="color:#5b6157">管理員暫時停用了這個入口，請稍後再試或聯絡實驗室管理員。</p></main></body></html>`;
@@ -536,10 +563,42 @@ export async function runAgent(settings: Settings) {
   auth.keepAliveTimeout = 65_000;
   auth.listen(settings.GATEWAY_AUTH_PORT, settings.GATEWAY_MAINTENANCE_BIND);
 
+  let probesRunning = 0;
+  /** Runs one queued probe in the background and posts its fixed-code result. */
+  function startProbe(job: ProbeJob) {
+    if (probesRunning >= PROBE_CONCURRENCY) return;
+    probesRunning += 1;
+    // Without proof of the ingress pods' own addresses, nothing is probed.
+    const unproven = Boolean(settings.GATEWAY_INGRESS_POD_HOST && !ingressBlocks);
+    const blocked = [
+      runtimeBlockedCidrs(settings.GATEWAY_BLOCKED_CIDRS),
+      ...(ingressBlocks ?? []).map((cidr) => cidr.text),
+    ]
+      .filter(Boolean)
+      .join(",");
+    void (unproven ? Promise.resolve(refusedOutcome(job)) : probeLocally(job, blocked))
+      .then((outcome) =>
+        fetch(`${portal}/api/v1/gateway-agent/probe-results`, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({ agentId: settings.GATEWAY_AGENT_ID, probeId: job.id, ...outcome }),
+          signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
+        }),
+      )
+      .catch(() => {
+        /* A lost result reads as missing; Portal's deadline finishes the probe. */
+      })
+      .finally(() => {
+        probesRunning -= 1;
+      });
+  }
+
   /** Waits for each newer access state; Portal answers as soon as anything changes. */
   async function follow() {
     // When a signed state was last accepted from Portal (local clock); never for a disk copy.
     let renewedAt = 0;
+    // The newest probe this agent has been handed; probes arrive on the same long poll.
+    let probeCursor = 0;
     while (!stopped) {
       try {
         // An empty reply means "unchanged" and never resets the state's age. Only a newly
@@ -550,14 +609,24 @@ export async function runAgent(settings: Settings) {
           !access ||
           (now - access.issuedAt >= ACCESS_RENEW_AGE_MS && now - renewedAt >= ACCESS_RENEW_GAP_MS);
         const after = !access || renew ? -1 : access.generation;
-        const reply = await fetch(`${portal}/api/v1/gateway-agent/state?after=${after}`, {
-          headers,
-          signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]),
-        });
-        if (reply.status !== 200 && reply.status !== 204 && reply.status !== 304)
-          accessOutage.fail();
+        const reply = await fetch(
+          `${portal}/api/v1/gateway-agent/state?after=${after}&probe=${probeCursor}`,
+          {
+            headers,
+            signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]),
+          },
+        );
+        if (![200, 202, 204, 304].includes(reply.status)) accessOutage.fail();
         else accessOutage.ok();
-        if (reply.status === 200) {
+        if (reply.status === 202) {
+          // Unchanged state with probes queued: start them and wait again at once.
+          const batch = probeBatchSchema.safeParse(await reply.json().catch(() => null));
+          if (!batch.success) await wait(2000);
+          else {
+            probeCursor = Math.max(probeCursor, batch.data.cursor);
+            for (const job of batch.data.probes) startProbe(job);
+          }
+        } else if (reply.status === 200) {
           if (await applyAccess((await reply.json()) as SignedAccess, "portal"))
             renewedAt = Date.now();
           else await wait(2000);

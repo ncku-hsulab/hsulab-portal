@@ -289,6 +289,29 @@ try {
     null;
 
   await until("agent to apply v1", async () => ((await appliedVersion()) === 1 ? true : undefined));
+
+  // Reachability probe: the real agent picks it up on its long poll and reports fixed codes.
+  const probeStarted = Date.now();
+  const { id: probeId } = (await call("/admin/app-routes/probe", {
+    host: upstreamIp,
+    port: 8080,
+    scheme: "http",
+    path: "/",
+  })) as { id: string };
+  const probed = await until("agent to answer the probe", async () => {
+    const view = (await call(`/admin/app-routes/probe/${probeId}`)) as {
+      status: string;
+      results: { gatewayId: string; tcp: string; http: { status: number } | null }[];
+    };
+    const mine = view.results.find((row) => row.gatewayId === "e2e-agent");
+    return mine ? mine : undefined;
+  });
+  process.stdout.write(`Probe answered in ${Date.now() - probeStarted} ms.\n`);
+  // The docker bridge is reachable from the host only on Linux (as in CI).
+  if (process.platform === "linux") {
+    assert.equal(probed.tcp, "ok");
+    assert.deepEqual(probed.http, { status: 200 });
+  }
   const host = (label: string) => `${label}.apps.hsulab.test`;
   const first = await until("Traefik to load the routes", async () => {
     const response = await fetchVia(host("pub"));

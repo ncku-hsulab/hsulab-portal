@@ -49,13 +49,14 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
         db,
         config,
         origin: config.PUBLIC_ORIGIN,
-        authenticate: async () => ({
+        authenticateRequest: async () => ({
           user,
           roles: [],
           sessionId,
           method: "email",
           verifiedAt: now,
           recoveryRequired: false,
+          via: "cookie",
         }),
         clearSessionCookie() {},
         mailer: {
