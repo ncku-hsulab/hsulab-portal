@@ -21,7 +21,7 @@
 兩個 branch 都**還沒 merge、沒開 PR、沒部署**。修補內容見 `docs/security-review-2026-11-28/portal-fixes.md` 與 `web-fixes.md`。
 
 雲端已跑過的檢查（Node 22、無 DB）：
-- Portal：typecheck、lint、format、`bun audit`；API 測試 216/217，唯一失敗的 `saml.test.ts:250`（`saml.SamlLib` undefined）在修補前就已失敗；dashboard 117/117。
+- Portal：typecheck、lint、format、`bun audit`；API 測試 217/217（`saml.test.ts:250` 修補前就壞的 `SamlLib` 引用已另行修正）；dashboard 117/117。
 - Web：typecheck、lint、format、`bun audit`、build；測試 200/200。
 
 **沒跑過的檢查：** 兩個 repo 的 `*.integration.*`、Web 的 `test:ssr`、兩支手寫 migration 的實際套用。
