@@ -51,6 +51,7 @@ import {
   AuthenticatorPage,
   LinkedAccountsPage,
   SessionsPage,
+  CliPage,
   UsersPage,
   CatalogPage,
   MailboxAdminPage,
@@ -137,6 +138,8 @@ function Screen({
       return <LinkedAccountsPage />;
     case "/security/sessions":
       return <SessionsPage onLogout={onLogout} />;
+    case "/cli":
+      return <CliPage goTo={goTo} />;
     case "/admin/users":
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/apps":

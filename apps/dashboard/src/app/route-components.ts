@@ -111,6 +111,10 @@ const loadAuditPage = () =>
   }));
 export const AuditPage = lazy(loadAuditPage);
 
+const loadCliPage = () =>
+  import("@/features/cli/cli-page").then((module) => ({ default: module.CliPage }));
+export const CliPage = lazy(loadCliPage);
+
 const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/apps": loadAppsPage,
   "/mailbox": loadMailboxLivePage,
@@ -126,6 +130,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/security/authenticator": loadAuthenticatorPage,
   "/security/linked": loadLinkedAccountsPage,
   "/security/sessions": loadSessionsPage,
+  "/cli": loadCliPage,
   "/admin/users": loadUsersPage,
   "/admin/apps": loadCatalogPage,
   "/admin/routes": loadCatalogPage,

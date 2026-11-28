@@ -94,6 +94,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       );
       break;
     case "/security/sessions":
+    case "/cli":
       reads.push(prepare(["account", "sessions"], getSessions));
       break;
     case "/admin/users":

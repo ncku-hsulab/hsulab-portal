@@ -7256,6 +7256,7 @@
                       "/admin/tokens",
                       "/admin/sync",
                       "/status",
+                      "/cli",
                       "/admin/audit"
                     ]
                   },

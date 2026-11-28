@@ -7,6 +7,7 @@ import {
   Network,
   Settings2,
   Shield,
+  SquareTerminal,
   UserRound,
   UsersRound,
   type LucideIcon,
@@ -15,6 +16,7 @@ import {
 export type RoutePath =
   | "/apps"
   | "/status"
+  | "/cli"
   | "/mailbox"
   | "/account"
   | "/account/nas"
@@ -50,6 +52,7 @@ export const memberNav: NavItem[] = [
 export const serviceNav: NavItem[] = [
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
+  { path: "/cli", label: "命令列工具", short: "CLI", icon: SquareTerminal },
   { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
 ];
 
@@ -86,6 +89,7 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
 const labels: Record<RoutePath, string> = {
   "/apps": "應用列表",
   "/status": "服務狀態",
+  "/cli": "命令列工具",
   "/mailbox": "收件匣",
   "/account": "我的帳號",
   "/account/nas": "NAS 帳號",
