@@ -17,6 +17,7 @@ export type RoutePath =
   | "/apps"
   | "/status"
   | "/cli"
+  | "/cli/devices"
   | "/mailbox"
   | "/account"
   | "/account/nas"
@@ -85,6 +86,7 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
   "/admin/nas": "/admin/system",
   "/admin/tokens": "/admin/system",
   "/security/tokens": "/security",
+  "/cli/devices": "/cli",
   "/security/passkeys": "/security",
   "/security/authenticator": "/security",
   "/security/linked": "/security",
@@ -97,6 +99,7 @@ const labels: Record<RoutePath, string> = {
   "/apps": "應用列表",
   "/status": "服務狀態",
   "/cli": "hsulab-cli",
+  "/cli/devices": "裝置",
   "/mailbox": "收件匣",
   "/account": "我的帳號",
   "/account/nas": "NAS 帳號",

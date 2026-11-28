@@ -40,13 +40,44 @@ function LineView({ line, chars }: { line: TerminalLine; chars?: number }) {
   );
 }
 
-function TitleBar({ label, copy }: { label?: string; copy?: string }) {
+type Tab = { value: string; label: string };
+
+function TitleBar({
+  label,
+  copy,
+  tabs,
+  tab,
+  onTab,
+}: {
+  label?: string;
+  copy?: string;
+  tabs?: Tab[];
+  tab?: string;
+  onTab?: (value: string) => void;
+}) {
   return (
     <div className={cn("flex h-11 shrink-0 items-center gap-2 px-4 sm:px-5", muted)}>
       <BrandMark tone="dark" className="size-4" />
-      <span aria-hidden className="font-mono text-[12.5px]">
-        hsulab
-      </span>
+      {tabs ? (
+        <div role="tablist" aria-label="作業系統" className="flex items-center gap-1">
+          {tabs.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={item.value === tab}
+              onClick={() => onTab?.(item.value)}
+              className="rounded-full px-2.5 py-1 font-mono text-[12px] transition-colors hover:text-[#f6f5f0] aria-selected:bg-white/10 aria-selected:text-[#f6f5f0] focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:outline-none"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span aria-hidden className="font-mono text-[12.5px]">
+          hsulab
+        </span>
+      )}
       {copy && (
         <CopyButton
           value={copy}
@@ -177,10 +208,22 @@ export function StepTerminal({
 }
 
 /** A step's lines as a small static terminal, for screens without the sticky one. */
-export function TerminalSnippet({ lines, copy }: { lines: TerminalLine[]; copy?: string }) {
+export function TerminalSnippet({
+  lines,
+  copy,
+  tabs,
+  tab,
+  onTab,
+}: {
+  lines: TerminalLine[];
+  copy?: string;
+  tabs?: Tab[];
+  tab?: string;
+  onTab?: (value: string) => void;
+}) {
   return (
     <div className={cn(surface, "max-sm:-mx-4 max-sm:rounded-none")}>
-      <TitleBar copy={copy} />
+      <TitleBar copy={copy} tabs={tabs} tab={tab} onTab={onTab} />
       <div aria-hidden className="grid gap-1 px-4 pb-5 text-[12.5px] leading-6 sm:px-5">
         {lines.map((line, index) => (
           <LineView key={index} line={line} />

@@ -26,6 +26,7 @@ const reportSchema = z.strictObject({
     "/admin/sync",
     "/status",
     "/cli",
+    "/cli/devices",
     "/admin/audit",
   ]),
   code: z.enum([

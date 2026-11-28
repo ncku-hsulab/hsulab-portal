@@ -7257,6 +7257,7 @@
                       "/admin/sync",
                       "/status",
                       "/cli",
+                      "/cli/devices",
                       "/admin/audit"
                     ]
                   },
