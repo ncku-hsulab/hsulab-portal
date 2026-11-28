@@ -57,8 +57,6 @@ export function OtpInput({
   const [selStart, selEnd] = selection;
   const ranged = focused && selEnd > selStart;
   const groups = otpGroups(length);
-  // Each slot at most 3rem wide, plus the field's inline padding and the gap between groups.
-  const maxWidth = `calc(${length} * 3rem + ${groups.length - 1} * 1.25rem + 2rem)`;
 
   function update(raw: string) {
     onChange(normaliseOtp(raw, length));
@@ -88,7 +86,7 @@ export function OtpInput({
   let slot = 0;
   return (
     <div className="@container w-full min-w-0">
-      <div ref={scope} className={cn("relative", disabled && "opacity-60")} style={{ maxWidth }}>
+      <div ref={scope} className={cn("relative", disabled && "opacity-60")}>
         <div
           aria-hidden
           className={cn(

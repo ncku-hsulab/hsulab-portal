@@ -191,3 +191,38 @@
     opacity: 0;
   }
 }
+
+/* Sign-in background washes (login-backdrop.tsx): soft radial tints moved by transform only. */
+@layer components {
+  .login-wash {
+    position: absolute;
+    width: 75vmax;
+    height: 75vmax;
+    border-radius: 9999px;
+    background: radial-gradient(closest-side, var(--wash), transparent);
+  }
+  .login-backdrop[data-paused] .login-wash {
+    animation-play-state: paused;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .login-wash {
+      animation: none !important;
+    }
+  }
+}
+
+@keyframes login-drift-a {
+  to {
+    transform: translate3d(14vmax, 10vmax, 0) scale(1.08);
+  }
+}
+@keyframes login-drift-b {
+  to {
+    transform: translate3d(-16vmax, -8vmax, 0) scale(0.94);
+  }
+}
+@keyframes login-drift-c {
+  to {
+    transform: translate3d(-10vmax, 14vmax, 0) scale(1.1);
+  }
+}
