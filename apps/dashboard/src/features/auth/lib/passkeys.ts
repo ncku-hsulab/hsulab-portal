@@ -80,7 +80,10 @@ export async function conditionalPasskeyLogin(signal: AbortSignal): Promise<Me |
       signal,
     });
   } catch (error) {
-    if (signal.aborted) return null;
+    // Aborted, or the browser declined autofill (e.g. no Passkey here, or the sheet was
+    // dismissed): nothing the person asked for failed, so nothing is reported.
+    if (signal.aborted || (error instanceof DOMException && error.name === "NotAllowedError"))
+      return null;
     throw error;
   }
   return verifyPasskeyLogin(issued.challengeId, credentialJSON(credential));

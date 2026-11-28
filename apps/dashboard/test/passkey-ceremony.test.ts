@@ -185,3 +185,11 @@ test("failed fetches leave the cache empty and retryable", async () => {
   await cache.prime();
   expect(cache.take()).toEqual({ challengeId: "ok" });
 });
+
+test("autofill the browser declines stays quiet", async () => {
+  answer = async () => {
+    throw new DOMException("not allowed", "NotAllowedError");
+  };
+  await expect(conditionalPasskeyLogin(new AbortController().signal)).resolves.toBeNull();
+  expect(verified).toHaveLength(0);
+});

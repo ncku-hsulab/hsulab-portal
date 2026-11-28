@@ -31,33 +31,40 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
       responses: { 200: json(optionsSchema), 429: json(errorSchema) },
     }),
     async (c) => {
-      try {
-        const issued = await db.$transaction(
-          async (tx) => {
-            const count = await tx.passkeyChallenge.count({
-              where: { purpose: "AUTHENTICATE", createdAt: { gt: new Date(Date.now() - 60_000) } },
-            });
-            if (count >= 1000) return null;
-            const options = await generateAuthenticationOptions({
-              rpID,
-              userVerification: "required",
-              timeout: 60_000,
-            });
-            const challenge = await tx.passkeyChallenge.create({
-              data: {
-                purpose: "AUTHENTICATE",
-                challenge: options.challenge,
-                expiresAt: new Date(Date.now() + 120_000),
-              },
-            });
-            return { challengeId: challenge.id, options };
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-        );
-        return issued ? c.json(issued, 200) : c.json({ error: "rate_limited" }, 429);
-      } catch (error) {
-        if (isTransactionWriteConflict(error)) return c.json({ error: "rate_limited" }, 429);
-        throw error;
+      // The page asks for two challenges at once (the autofill request and the one kept ready
+      // for the button), so a serialization conflict is retried rather than refused.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const issued = await db.$transaction(
+            async (tx) => {
+              const count = await tx.passkeyChallenge.count({
+                where: {
+                  purpose: "AUTHENTICATE",
+                  createdAt: { gt: new Date(Date.now() - 60_000) },
+                },
+              });
+              if (count >= 1000) return null;
+              const options = await generateAuthenticationOptions({
+                rpID,
+                userVerification: "required",
+                timeout: 60_000,
+              });
+              const challenge = await tx.passkeyChallenge.create({
+                data: {
+                  purpose: "AUTHENTICATE",
+                  challenge: options.challenge,
+                  expiresAt: new Date(Date.now() + 120_000),
+                },
+              });
+              return { challengeId: challenge.id, options };
+            },
+            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+          );
+          return issued ? c.json(issued, 200) : c.json({ error: "rate_limited" }, 429);
+        } catch (error) {
+          if (!isTransactionWriteConflict(error)) throw error;
+          if (attempt >= 3) return c.json({ error: "rate_limited" }, 429);
+        }
       }
     },
   );
