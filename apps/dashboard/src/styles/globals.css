@@ -182,6 +182,12 @@
   }
 }
 
+@keyframes cli-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 @keyframes otp-caret {
   0%,
   100% {
