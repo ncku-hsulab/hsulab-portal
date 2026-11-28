@@ -1,4 +1,13 @@
-import { ChevronLeft, Compass, LogOut, Settings2, Shield, UserRound, X } from "lucide-react";
+import {
+  ChevronLeft,
+  Compass,
+  LogOut,
+  Settings2,
+  Shield,
+  SquareTerminal,
+  UserRound,
+  X,
+} from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
@@ -187,6 +196,10 @@ function AccountMenu({
           <Shield />
           帳號安全
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => goTo("/cli")}>
+          <SquareTerminal />
+          命令列工具
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onOpenTour}>
           <Compass />
           使用導覽
@@ -221,23 +234,25 @@ function MobileTabBar({
       className="relative z-30 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg">
-        {memberNav.map((item) => {
-          const Icon = item.icon;
-          return (
-            <li key={item.path} className="flex-1">
-              <NavAnchor
-                path={item.path}
-                goTo={goTo}
-                current={sectionOf(route) === item.path}
-                tour={tourAnchor(item.path)}
-                className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
-              >
-                <Icon className="size-5" aria-hidden />
-                {item.short}
-              </NavAnchor>
-            </li>
-          );
-        })}
+        {memberNav
+          .filter((item) => item.tabBar !== false)
+          .map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.path} className="flex-1">
+                <NavAnchor
+                  path={item.path}
+                  goTo={goTo}
+                  current={sectionOf(route) === item.path}
+                  tour={tourAnchor(item.path)}
+                  className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
+                >
+                  <Icon className="size-5" aria-hidden />
+                  {item.short}
+                </NavAnchor>
+              </li>
+            );
+          })}
         {services && (
           <li className="flex-1">
             <button

@@ -38,7 +38,14 @@ export type RoutePath =
   | "/admin/sync"
   | "/admin/audit";
 
-export type NavItem = { path: RoutePath; label: string; short: string; icon: LucideIcon };
+export type NavItem = {
+  path: RoutePath;
+  label: string;
+  short: string;
+  icon: LucideIcon;
+  /** Left out of the phone tab bar, which is full; phones open it from the account menu. */
+  tabBar?: false;
+};
 
 /** First-level pages, shown in the sidebar and tab bar. */
 export const memberNav: NavItem[] = [
@@ -46,13 +53,13 @@ export const memberNav: NavItem[] = [
   { path: "/mailbox", label: "收件匣", short: "信箱", icon: Mail },
   { path: "/account", label: "我的帳號", short: "帳號", icon: UserRound },
   { path: "/security", label: "帳號安全", short: "安全", icon: Shield },
+  { path: "/cli", label: "命令列工具", short: "CLI", icon: SquareTerminal, tabBar: false },
 ];
 
 /** The lab's shared services: members manage their own apps here, admins every app. */
 export const serviceNav: NavItem[] = [
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
-  { path: "/cli", label: "命令列工具", short: "CLI", icon: SquareTerminal },
   { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
 ];
 
