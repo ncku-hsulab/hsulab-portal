@@ -150,8 +150,8 @@ function Screen({
       return <SystemPage goTo={goTo} />;
     case "/admin/sync":
       return <SyncPage />;
-    case "/admin/status":
-      return <StatusPage />;
+    case "/status":
+      return <StatusPage isAdmin={me.roles.includes("admin")} />;
     case "/admin/audit":
       return <AuditPage />;
     default:
@@ -304,7 +304,7 @@ function Dashboard({
 }
 
 /** Lists and tables that use the whole width; every other page is a centered column. */
-const wideRoutes = new Set<RoutePath>(["/apps", "/mailbox", "/admin/status", "/admin/audit"]);
+const wideRoutes = new Set<RoutePath>(["/apps", "/mailbox", "/status", "/admin/audit"]);
 
 function CenteredScreen({ children }: { children: ReactNode }) {
   return <div className="grid min-h-dvh place-items-center px-6">{children}</div>;

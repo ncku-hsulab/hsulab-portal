@@ -33,7 +33,7 @@ function parseSummary(value: unknown): ServiceSummary {
     name: text(service.name),
     kind: choice(service.kind, ["core", "route"]),
     category: maybe(service.category, text),
-    url: text(service.url),
+    url: maybe(service.url, text),
     ingress: maybe(service.ingress, (value) => choice(value, ["wan", "internal"] as const)),
     state: choice(service.state, ["up", "down", "unknown"]),
     uptime: {
@@ -43,6 +43,7 @@ function parseSummary(value: unknown): ServiceSummary {
     },
     latencyMs: maybeNum(service.latencyMs),
     latencyP95Ms: maybeNum(service.latencyP95Ms),
+    totalMs: maybeNum(service.totalMs),
     certExpiresAt: maybe(service.certExpiresAt, text),
     history: numbers(service.history),
     latencyTrend: numbers(service.latencyTrend),
@@ -59,7 +60,7 @@ function parseIncident(value: unknown) {
 }
 
 export async function loadMonitoring(signal: AbortSignal): Promise<Monitoring> {
-  const value = record(await request("/admin/status/monitoring", { signal }));
+  const value = record(await request("/status/monitoring", { signal }));
   if (value.configured === false) return { configured: false };
   if (value.configured !== true) throw invalid();
   return {
@@ -78,17 +79,27 @@ export async function loadServiceDetail(
   signal: AbortSignal,
 ): Promise<ServiceDetail> {
   const value = record(
-    await request(`/admin/status/monitoring/${encodeURIComponent(id)}?range=${range}`, {
+    await request(`/status/monitoring/${encodeURIComponent(id)}?range=${range}`, {
       signal,
     }),
   );
   const latency = record(value.latency);
+  const total = record(value.total);
+  const phases = record(value.phasesMs);
   return {
     ...parseSummary(value),
     checkedAt: text(value.checkedAt),
     range: choice(value.range, ranges),
     stepSeconds: num(value.stepSeconds),
     latency: { p50: numbers(latency.p50), p95: numbers(latency.p95) },
+    total: { p50: numbers(total.p50), p95: numbers(total.p95) },
+    phasesMs: {
+      resolve: maybeNum(phases.resolve),
+      connect: maybeNum(phases.connect),
+      tls: maybeNum(phases.tls),
+      processing: maybeNum(phases.processing),
+      transfer: maybeNum(phases.transfer),
+    },
     availability: numbers(value.availability),
     incidents: items(value.incidents, parseIncident),
     incidentStepSeconds: num(value.incidentStepSeconds),
@@ -97,7 +108,7 @@ export async function loadServiceDetail(
 }
 
 export async function loadIncidents(signal: AbortSignal): Promise<IncidentLog> {
-  const value = record(await request("/admin/status/incidents", { signal }));
+  const value = record(await request("/status/incidents", { signal }));
   return {
     checkedAt: text(value.checkedAt),
     since: text(value.since),

@@ -14,3 +14,10 @@ test("members open 實驗室服務 only; other admin pages stay with admins", ()
   }
   expect(canOpenRoute("/apps", [])).toBe(true);
 });
+
+test("服務狀態 is a 實驗室服務 page for members and administrators, not for role-less accounts", () => {
+  expect(canOpenRoute("/status", ["member"])).toBe(true);
+  expect(canOpenRoute("/status", ["admin"])).toBe(true);
+  expect(canOpenRoute("/status", [])).toBe(false);
+  expect(canOpenRoute("/status", ["website:editor"])).toBe(false);
+});

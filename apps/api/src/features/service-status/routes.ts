@@ -8,6 +8,7 @@ import { hasAdminRole, sessionCookieName } from "../../lib/security.ts";
 import { readCluster, type ClusterDetail } from "./cluster.ts";
 import { readIncidents, type IncidentLog } from "./incidents.ts";
 import {
+  PHASES,
   RANGE_KEYS,
   readDetail,
   readOverview,
@@ -16,6 +17,8 @@ import {
 } from "./monitoring.ts";
 import { prometheusClient, type Prometheus } from "./prometheus.ts";
 import { PROBE_ID, probeTargets, toHttpSd } from "./targets.ts";
+import { forViewer, incidentsForViewer } from "./viewer.ts";
+import { canUseLabServices } from "../admin/app-access.ts";
 
 const CACHE_MS = 30_000;
 const FAILURE_CACHE_MS = 10_000;
@@ -44,7 +47,10 @@ const targetSchema = {
   name: z.string(),
   kind: z.enum(["core", "route"]),
   category: z.string().nullable(),
-  url: z.url(),
+  url: z.url().nullable().openapi({
+    description:
+      "Probed address; null for members when it is not public (LAN/VPN routes, NAS, mail)",
+  }),
   ingress: z.enum(["wan", "internal"]).nullable(),
 };
 const ratio = z.number().min(0).max(1).nullable();
@@ -54,8 +60,15 @@ const summaryFields = {
   ...targetSchema,
   state: z.enum(["up", "down", "unknown"]),
   uptime: z.object({ day: ratio, week: ratio, month: ratio }),
-  latencyMs: z.number().int().nullable(),
-  latencyP95Ms: z.number().int().nullable(),
+  latencyMs: z.number().int().nullable().openapi({
+    description: "Server response time (blackbox processing + transfer phases), latest probe",
+  }),
+  latencyP95Ms: z.number().int().nullable().openapi({
+    description: "95th percentile of the server response time over 24 hours",
+  }),
+  totalMs: z.number().int().nullable().openapi({
+    description: "Whole probe time of the latest probe, including DNS and a new TCP/TLS connection",
+  }),
   certExpiresAt: z.iso.datetime().nullable(),
   history: slotsOf(ratio, "Share of successful probes per history slot"),
   latencyTrend: slotsOf(z.number().int().nullable(), "Average response time (ms) per trend slot"),
@@ -87,9 +100,24 @@ const serviceDetailSchema = z
     range: rangeSchema,
     stepSeconds: z.number().int(),
     latency: z.object({
-      p50: slotsOf(z.number().int().nullable(), "Median response time (ms) per slot"),
-      p95: slotsOf(z.number().int().nullable(), "95th percentile response time (ms) per slot"),
+      p50: slotsOf(z.number().int().nullable(), "Median server response time (ms) per slot"),
+      p95: slotsOf(
+        z.number().int().nullable(),
+        "95th percentile server response time (ms) per slot",
+      ),
     }),
+    total: z.object({
+      p50: slotsOf(z.number().int().nullable(), "Median whole probe time (ms) per slot"),
+      p95: slotsOf(z.number().int().nullable(), "95th percentile whole probe time (ms) per slot"),
+    }),
+    phasesMs: z
+      .object(
+        Object.fromEntries(PHASES.map((phase) => [phase, z.number().int().nullable()])) as Record<
+          (typeof PHASES)[number],
+          z.ZodNullable<z.ZodNumber>
+        >,
+      )
+      .openapi({ description: "Average time (ms) of each request phase over the range" }),
     availability: slotsOf(ratio, "Share of successful probes per slot"),
     incidents: z.array(z.object(incidentFields)),
     incidentStepSeconds: z.number().int(),
@@ -164,8 +192,10 @@ const httpSdSchema = z
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
 /**
- * 服務狀態: probe targets for Prometheus (bearer token) and the admin status read from
- * Prometheus, cached briefly so opening the page many times never multiplies the queries.
+ * 服務狀態: probe targets for Prometheus (bearer token), and the status read from Prometheus
+ * for every active member (services, incidents; members see no internal addresses) and for
+ * administrators (also the cluster). Cached briefly so opening the page many times never
+ * multiplies the queries.
  */
 export function registerServiceStatusRoutes(
   { app, db, config, authenticate }: RouteContext,
@@ -182,9 +212,11 @@ export function registerServiceStatusRoutes(
   const incidents = (client: Prometheus) =>
     incidentCache("incidents", async () => readIncidents(client, await probeTargets(db, config)));
 
-  async function isAdmin(c: Context) {
+  /** Who is reading: null when not an active member or administrator. */
+  async function viewer(c: Context): Promise<{ admin: boolean } | null> {
     const auth = await authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)));
-    return Boolean(auth && hasAdminRole(auth));
+    if (!canUseLabServices(auth)) return null;
+    return { admin: hasAdminRole(auth) };
   }
 
   app.openapi(
@@ -212,7 +244,9 @@ export function registerServiceStatusRoutes(
   app.openapi(
     createRoute({
       method: "get",
-      path: "/api/v1/admin/status/monitoring",
+      path: "/api/v1/status/monitoring",
+      description:
+        "Uptime and response time of every probed service, for members and administrators. Members see public addresses only.",
       responses: {
         200: json(monitoringSchema),
         403: json(errorSchema),
@@ -220,10 +254,13 @@ export function registerServiceStatusRoutes(
       },
     }),
     async (c) => {
-      if (!(await isAdmin(c))) return c.json({ error: "forbidden" }, 403);
+      const who = await viewer(c);
+      if (!who) return c.json({ error: "forbidden" }, 403);
       if (!prometheus) return c.json({ configured: false as const }, 200);
       try {
-        return c.json({ configured: true as const, ...(await overview(prometheus)) }, 200);
+        const current = await overview(prometheus);
+        const services = current.services.map((service) => forViewer(service, who.admin));
+        return c.json({ configured: true as const, ...current, services }, 200);
       } catch {
         return c.json({ error: "monitoring_unavailable" }, 503);
       }
@@ -233,8 +270,9 @@ export function registerServiceStatusRoutes(
   app.openapi(
     createRoute({
       method: "get",
-      path: "/api/v1/admin/status/incidents",
-      description: "Outages of every probed service in the last 30 days, newest first.",
+      path: "/api/v1/status/incidents",
+      description:
+        "Outages of every probed service in the last 30 days, newest first; for members and administrators.",
       responses: {
         200: json(incidentLogSchema),
         403: json(errorSchema),
@@ -243,10 +281,13 @@ export function registerServiceStatusRoutes(
       },
     }),
     async (c) => {
-      if (!(await isAdmin(c))) return c.json({ error: "forbidden" }, 403);
+      const who = await viewer(c);
+      if (!who) return c.json({ error: "forbidden" }, 403);
       if (!prometheus) return c.json({ error: "monitoring_not_configured" }, 404);
       try {
-        return c.json(await incidents(prometheus), 200);
+        const log = await incidents(prometheus);
+        if (who.admin) return c.json(log, 200);
+        return c.json(incidentsForViewer(log, (await overview(prometheus)).services, false), 200);
       } catch {
         return c.json({ error: "monitoring_unavailable" }, 503);
       }
@@ -257,7 +298,8 @@ export function registerServiceStatusRoutes(
     createRoute({
       method: "get",
       path: "/api/v1/admin/status/cluster",
-      description: "Node, workload and volume figures over the last 24 hours.",
+      description:
+        "Node, workload and volume figures over the last 24 hours; administrators only (node, namespace and pod names are internal).",
       responses: {
         200: json(clusterSchema),
         403: json(errorSchema),
@@ -266,7 +308,7 @@ export function registerServiceStatusRoutes(
       },
     }),
     async (c) => {
-      if (!(await isAdmin(c))) return c.json({ error: "forbidden" }, 403);
+      if (!(await viewer(c))?.admin) return c.json({ error: "forbidden" }, 403);
       if (!prometheus) return c.json({ error: "monitoring_not_configured" }, 404);
       try {
         return c.json(await clusterCache("cluster", () => readCluster(prometheus)), 200);
@@ -279,7 +321,8 @@ export function registerServiceStatusRoutes(
   app.openapi(
     createRoute({
       method: "get",
-      path: "/api/v1/admin/status/monitoring/{id}",
+      path: "/api/v1/status/monitoring/{id}",
+      description: "One service over a range; for members and administrators.",
       request: {
         params: z.object({ id: z.string().max(64) }),
         query: z.object({ range: rangeSchema.default("24h") }),
@@ -292,7 +335,8 @@ export function registerServiceStatusRoutes(
       },
     }),
     async (c) => {
-      if (!(await isAdmin(c))) return c.json({ error: "forbidden" }, 403);
+      const who = await viewer(c);
+      if (!who) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
       const { range } = c.req.valid("query");
       if (!prometheus) return c.json({ error: "monitoring_not_configured" }, 404);
@@ -307,8 +351,11 @@ export function registerServiceStatusRoutes(
       if (!summary) return c.json({ error: "not_found" }, 404);
       try {
         return c.json(
-          await detailCache(`${id}:${range}`, () =>
-            readDetail(prometheus, summary, range, () => incidents(prometheus)),
+          forViewer(
+            await detailCache(`${id}:${range}`, () =>
+              readDetail(prometheus, summary, range, () => incidents(prometheus)),
+            ),
+            who.admin,
           ),
           200,
         );

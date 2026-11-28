@@ -225,12 +225,23 @@ test("each period has a bounded step and slots that cover it exactly", () => {
   );
   for (const range of Object.keys(RANGES) as (keyof typeof RANGES)[])
     assert.ok(rangeSlots(range) <= 100, `${range} stays under 100 points`);
-  const query = serviceQuery("portal", 7200);
+  const query = serviceQuery("portal", 7200, 7 * 86_400);
+  // The headline is the server's own time: processing + transfer, not DNS or a new TLS connection.
   assert.match(
     query.p50,
-    /quantile_over_time\(0\.5, probe_duration_seconds\{job="hsulab-probes",id="portal"\}\[7200s\]\)/,
+    /quantile_over_time\(0\.5, \(sum without \(phase\) \(probe_http_duration_seconds\{job="hsulab-probes",id="portal",phase=~"processing\|transfer"\}\)\)\[7200s:1m\]\)/,
   );
   assert.match(query.p95, /quantile_over_time\(0\.95,/);
+  assert.match(
+    query.totalP50,
+    /quantile_over_time\(0\.5, probe_duration_seconds\{job="hsulab-probes",id="portal"\}\[7200s\]\)/,
+  );
+  assert.match(
+    query.phases,
+    /max by \(phase\) \(avg_over_time\(probe_http_duration_seconds\{[^}]*\}\[604800s\]\)\)/,
+  );
+  assert.match(queries.latency, /phase=~"processing\|transfer"/);
+  assert.match(queries.total, /probe_duration_seconds/);
   assert.match(query.availability, /avg_over_time\(probe_success\{[^}]*\}\[7200s\]\)/);
 });
 
@@ -523,6 +534,7 @@ test("the overview joins every target with its metrics and marks missing data un
       uptimeMonth: [sample({ id: "portal" }, 0.999123)],
       latency: [sample({ id: "portal" }, 0.0816)],
       latencyP95: [sample({ id: "portal" }, 0.2)],
+      total: [sample({ id: "portal" }, 0.31)],
       certExpiry: [sample({ id: "portal" }, now + 40 * 86_400)],
       history: [{ labels: { id: "portal" }, points: [{ time: now, value: 1 }] }],
       trend: [
@@ -543,6 +555,8 @@ test("the overview joins every target with its metrics and marks missing data un
   assert.deepEqual(portal!.uptime, { day: null, week: null, month: 0.9991 });
   assert.equal(portal!.latencyMs, 82);
   assert.equal(portal!.latencyP95Ms, 200);
+  assert.equal(portal!.totalMs, 310);
+  assert.equal(nas!.totalMs, null);
   assert.equal(portal!.certExpiresAt, new Date((now + 40 * 86_400) * 1000).toISOString());
   assert.equal(portal!.history.length, HISTORY_SLOTS);
   assert.equal(portal!.history.at(-1), 1);
@@ -563,7 +577,16 @@ test("the overview joins every target with its metrics and marks missing data un
     {
       p50: [{ labels: { id: "portal" }, points: [{ time: now, value: 0.05 }] }],
       p95: [{ labels: { id: "portal" }, points: [{ time: now - 7200, value: 0.3 }] }],
+      totalP50: [{ labels: { id: "portal" }, points: [{ time: now, value: 0.25 }] }],
+      totalP95: [],
       availability: [{ labels: { id: "portal" }, points: [{ time: now, value: 1.2 }] }],
+      phases: [
+        sample({ phase: "resolve" }, 0.08),
+        sample({ phase: "connect" }, 0.004),
+        sample({ phase: "tls" }, 0.03),
+        sample({ phase: "processing" }, 0.012),
+        sample({ phase: "transfer" }, 0.0004),
+      ],
     },
     {
       stepSeconds: 300,
@@ -578,6 +601,15 @@ test("the overview joins every target with its metrics and marks missing data un
   assert.equal(detail.latency.p50.length, 84);
   assert.equal(detail.latency.p50.at(-1), 50);
   assert.equal(detail.latency.p95.at(-2), 300);
+  assert.equal(detail.total.p50.at(-1), 250);
+  assert.equal(detail.total.p95.at(-1), null);
+  assert.deepEqual(detail.phasesMs, {
+    resolve: 80,
+    connect: 4,
+    tls: 30,
+    processing: 12,
+    transfer: 0,
+  });
   assert.equal(detail.availability.at(-1), 1, "clamped");
   assert.deepEqual(detail.incidents, [{ start: at(10), end: at(20), seconds: 900 }]);
   assert.equal(detail.lastChangeAt, at(20));
@@ -650,6 +682,7 @@ test("the short cache shares one answer and retries failures sooner", async () =
 
 const admin = { roles: ["admin"] } as unknown as Authenticated;
 const member = { roles: ["member"] } as unknown as Authenticated;
+const noRole = { roles: [] } as unknown as Authenticated;
 
 function harness({
   settings = config(),
@@ -680,9 +713,11 @@ function harness({
         headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
       }),
     status: (path = "", signedIn = true) =>
-      app.request(`/api/v1/admin/status/monitoring${path}`, { headers: signedIn ? cookie : {} }),
+      app.request(`/api/v1/status/monitoring${path}`, { headers: signedIn ? cookie : {} }),
     get: (path: string, signedIn = true) =>
-      app.request(`/api/v1/admin/status${path}`, { headers: signedIn ? cookie : {} }),
+      app.request(path === "/cluster" ? "/api/v1/admin/status/cluster" : `/api/v1/status${path}`, {
+        headers: signedIn ? cookie : {},
+      }),
   };
 }
 
@@ -726,16 +761,53 @@ test("probe targets need the configured bearer token and are off without one", a
   assert.equal(body.length, 5);
 });
 
-test("monitoring status is for administrators only", async () => {
+test("service status is for active members and administrators; the cluster for administrators", async () => {
   const prometheus = fakePrometheus();
-  assert.equal((await harness({ prometheus }).status("", false)).status, 403);
-  assert.equal((await harness({ prometheus, who: member }).status()).status, 403);
-  assert.equal((await harness({ prometheus, who: member }).status("/portal")).status, 403);
-  for (const path of ["/cluster", "/incidents"]) {
-    assert.equal((await harness({ prometheus }).get(path, false)).status, 403);
-    assert.equal((await harness({ prometheus, who: member }).get(path)).status, 403);
+  for (const who of [null, noRole]) {
+    const signedIn = who !== null;
+    const reader = harness({ prometheus, who });
+    assert.equal((await reader.status("", signedIn)).status, 403);
+    assert.equal((await reader.status("/portal", signedIn)).status, 403);
+    assert.equal((await reader.get("/incidents", signedIn)).status, 403);
+    assert.equal((await reader.get("/cluster", signedIn)).status, 403);
   }
+  assert.equal((await harness({ prometheus, who: member }).get("/cluster")).status, 403);
   assert.equal(prometheus.calls, 0, "nothing is queried before authorization");
+});
+
+test("members see friendly names and public addresses only; administrators every detail", async () => {
+  const prometheus = fakePrometheus();
+  const asMember = harness({ prometheus, who: member });
+  const response = await asMember.status();
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as {
+    services: { id: string; name: string; url: string | null }[];
+  };
+  assert.deepEqual(
+    body.services.map((service) => [service.id, service.name, service.url]),
+    [
+      ["portal", "Portal", "https://portal.hsulab.net/"],
+      ["website", "實驗室網站", "https://hsulab.net/"],
+      ["nas", "NAS", null],
+      [`route-${routeA}`, "Grafana", null],
+      [`route-${routeGone}`, "未命名服務", "https://old.apps.hsulab.net/"],
+    ],
+  );
+  const text = JSON.stringify(body);
+  assert.ok(!text.includes("grafana.int.hsulab.net"), "internal route host stays hidden");
+
+  const detail = (await (await asMember.status(`/route-${routeA}`)).json()) as { url: unknown };
+  assert.equal(detail.url, null);
+  const log = (await (await asMember.get("/incidents")).json()) as { incidents: unknown[] };
+  assert.ok(Array.isArray(log.incidents));
+
+  const asAdmin = (await (await harness({ prometheus }).status()).json()) as {
+    services: { id: string; name: string; url: string | null }[];
+  };
+  const internal = asAdmin.services.find((service) => service.id === `route-${routeA}`);
+  assert.equal(internal?.url, "https://grafana.int.hsulab.net/");
+  const gone = asAdmin.services.find((service) => service.id === `route-${routeGone}`);
+  assert.equal(gone?.name, "old.apps.hsulab.net");
 });
 
 test("monitoring says when Prometheus is not configured or unavailable", async () => {

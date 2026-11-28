@@ -1,4 +1,5 @@
 import {
+  Activity,
   AppWindow,
   LayoutGrid,
   Mail,
@@ -13,6 +14,7 @@ import {
 
 export type RoutePath =
   | "/apps"
+  | "/status"
   | "/mailbox"
   | "/account"
   | "/account/nas"
@@ -32,7 +34,6 @@ export type RoutePath =
   | "/admin/nas"
   | "/admin/tokens"
   | "/admin/sync"
-  | "/admin/status"
   | "/admin/audit";
 
 export type NavItem = { path: RoutePath; label: string; short: string; icon: LucideIcon };
@@ -49,14 +50,16 @@ export const memberNav: NavItem[] = [
 export const serviceNav: NavItem[] = [
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
+  { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
 ];
 
-/** Members (and admins) may use 實驗室服務; every other /admin page is for admins. */
+/** Members (and admins) may use 實驗室服務 (including 服務狀態); every other /admin page is for admins. */
 export const canUseServices = (roles: readonly string[]) =>
   roles.includes("admin") || roles.includes("member");
 export function canOpenRoute(route: RoutePath, roles: readonly string[]): boolean {
-  if (!route.startsWith("/admin/") || roles.includes("admin")) return true;
-  return canUseServices(roles) && serviceNav.some((item) => item.path === route);
+  if (roles.includes("admin")) return true;
+  if (serviceNav.some((item) => item.path === route)) return canUseServices(roles);
+  return !route.startsWith("/admin/");
 }
 
 export const adminNav: NavItem[] = [
@@ -77,12 +80,12 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
   "/security/linked": "/security",
   "/security/sessions": "/security",
   "/admin/sync": "/admin/system",
-  "/admin/status": "/admin/system",
   "/admin/audit": "/admin/system",
 };
 
 const labels: Record<RoutePath, string> = {
   "/apps": "應用列表",
+  "/status": "服務狀態",
   "/mailbox": "收件匣",
   "/account": "我的帳號",
   "/account/nas": "NAS 帳號",
@@ -102,7 +105,6 @@ const labels: Record<RoutePath, string> = {
   "/admin/nas": "NAS 帳號管理",
   "/admin/tokens": "存取權杖",
   "/admin/sync": "同步中心",
-  "/admin/status": "服務狀態",
   "/admin/audit": "稽核紀錄",
 };
 
@@ -122,7 +124,7 @@ const nestedSections: RoutePath[] = [
   "/admin/nas",
   "/security/tokens",
   "/admin/tokens",
-  "/admin/status",
+  "/status",
 ];
 
 export function currentRoute(): RoutePath {

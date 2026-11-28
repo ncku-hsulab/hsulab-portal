@@ -31,25 +31,45 @@ export const rangeSlots = (range: Range) => RANGES[range].seconds / RANGES[range
 
 const probe = `job=${promString(PROBE_JOB)}`;
 
+/**
+ * The server's own response time: blackbox's processing + transfer phases. A probe's total
+ * also resolves DNS and opens a new TCP and TLS connection every time (30–110 ms of DNS alone
+ * in production), which browsers cache and reuse, so the total overstates what people feel.
+ */
+const serverTime = (selector: string) =>
+  `sum without (phase) (probe_http_duration_seconds{${selector},phase=~"processing|transfer"})`;
+
+/** Blackbox's request phases, in the order a request goes through them. */
+export const PHASES = ["resolve", "connect", "tls", "processing", "transfer"] as const;
+export type Phase = (typeof PHASES)[number];
+
 export const queries = {
   up: `max by (id) (probe_success{${probe}})`,
   uptimeDay: `avg by (id) (avg_over_time(probe_success{${probe}}[24h]))`,
   uptimeWeek: `avg by (id) (avg_over_time(probe_success{${probe}}[7d]))`,
   uptimeMonth: `avg by (id) (avg_over_time(probe_success{${probe}}[30d]))`,
-  latency: `max by (id) (probe_duration_seconds{${probe}})`,
-  latencyP95: `max by (id) (quantile_over_time(0.95, probe_duration_seconds{${probe}}[24h]))`,
+  latency: `max by (id) (${serverTime(probe)})`,
+  latencyP95: `max by (id) (quantile_over_time(0.95, (${serverTime(probe)})[24h:1m]))`,
+  total: `max by (id) (probe_duration_seconds{${probe}})`,
   certExpiry: `min by (id) (probe_ssl_earliest_cert_expiry{${probe}})`,
   history: `avg by (id) (avg_over_time(probe_success{${probe}}[${HISTORY_STEP_SECONDS}s]))`,
-  trend: `avg by (id) (avg_over_time(probe_duration_seconds{${probe}}[${TREND_STEP_SECONDS}s]))`,
+  trend: `avg by (id) (avg_over_time((${serverTime(probe)})[${TREND_STEP_SECONDS}s:1m]))`,
 };
 
-/** One service over a period: median and p95 response time and availability per slot. */
-export const serviceQuery = (id: string, step: number) => {
+/**
+ * One service over a period: median and p95 of the server response time and of the probe's
+ * total per slot, availability per slot, and each phase's average over the whole period.
+ */
+export const serviceQuery = (id: string, step: number, seconds: number) => {
   const selector = `${probe},id=${promString(id)}`;
+  const server = `(${serverTime(selector)})[${step}s:1m]`;
   return {
-    p50: `max by (id) (quantile_over_time(0.5, probe_duration_seconds{${selector}}[${step}s]))`,
-    p95: `max by (id) (quantile_over_time(0.95, probe_duration_seconds{${selector}}[${step}s]))`,
+    p50: `max by (id) (quantile_over_time(0.5, ${server}))`,
+    p95: `max by (id) (quantile_over_time(0.95, ${server}))`,
+    totalP50: `max by (id) (quantile_over_time(0.5, probe_duration_seconds{${selector}}[${step}s]))`,
+    totalP95: `max by (id) (quantile_over_time(0.95, probe_duration_seconds{${selector}}[${step}s]))`,
     availability: `avg by (id) (avg_over_time(probe_success{${selector}}[${step}s]))`,
+    phases: `max by (phase) (avg_over_time(probe_http_duration_seconds{${selector}}[${seconds}s]))`,
   };
 };
 
@@ -58,12 +78,15 @@ export type Uptime = { day: number | null; week: number | null; month: number | 
 export type ServiceSummary = ProbeTarget & {
   state: State;
   uptime: Uptime;
+  /** Server response time (processing + transfer), latest and 24-hour p95. */
   latencyMs: number | null;
   latencyP95Ms: number | null;
+  /** The probe's whole time, including DNS and a new TCP/TLS connection. */
+  totalMs: number | null;
   certExpiresAt: string | null;
   /** Share of successful probes per slot, oldest first; null where nothing was probed. */
   history: (number | null)[];
-  /** Average response time (ms) per half hour over 24 hours, oldest first. */
+  /** Average server response time (ms) per half hour over 24 hours, oldest first. */
   latencyTrend: (number | null)[];
 };
 export type Overview = {
@@ -78,7 +101,12 @@ export type ServiceDetail = ServiceSummary & {
   range: Range;
   /** Slot length; the last slot ends at checkedAt. */
   stepSeconds: number;
+  /** Server response time per slot. */
   latency: { p50: (number | null)[]; p95: (number | null)[] };
+  /** The probe's total time per slot. */
+  total: { p50: (number | null)[]; p95: (number | null)[] };
+  /** Each request phase's average over the period (ms). */
+  phasesMs: Record<Phase, number | null>;
   availability: (number | null)[];
   /** This service's incidents in the last 30 days, newest first. */
   incidents: Incident[];
@@ -112,6 +140,7 @@ export function buildOverview(
   const month = byLabel(answers.uptimeMonth, "id");
   const latency = byLabel(answers.latency, "id");
   const p95 = byLabel(answers.latencyP95, "id");
+  const total = byLabel(answers.total, "id");
   const cert = byLabel(answers.certExpiry, "id");
   const history = new Map(answers.history.map((series) => [series.labels.id, series]));
   const trend = new Map(answers.trend.map((series) => [series.labels.id, series]));
@@ -132,6 +161,7 @@ export function buildOverview(
         },
         latencyMs: ms(latency.get(target.id) ?? null),
         latencyP95Ms: ms(p95.get(target.id) ?? null),
+        totalMs: ms(total.get(target.id) ?? null),
         // Plain-HTTP targets and failed handshakes have no certificate sample.
         certExpiresAt: expiry && expiry > 0 ? iso(Math.round(expiry)) : null,
         history: slots(history.get(target.id), now, HISTORY_STEP_SECONDS, HISTORY_SLOTS),
@@ -151,21 +181,43 @@ export async function readOverview(
   const instant = (promql: string) => prometheus.query(promql, time);
   const range = (promql: string, step: number, count: number) =>
     prometheus.queryRange(promql, time - (count - 1) * step, time, step);
-  const [up, uptimeDay, uptimeWeek, uptimeMonth, latency, latencyP95, certExpiry, history, trend] =
-    await Promise.all([
-      instant(queries.up),
-      instant(queries.uptimeDay),
-      instant(queries.uptimeWeek),
-      instant(queries.uptimeMonth),
-      instant(queries.latency),
-      instant(queries.latencyP95),
-      instant(queries.certExpiry),
-      range(queries.history, HISTORY_STEP_SECONDS, HISTORY_SLOTS),
-      range(queries.trend, TREND_STEP_SECONDS, TREND_SLOTS),
-    ]);
+  const [
+    up,
+    uptimeDay,
+    uptimeWeek,
+    uptimeMonth,
+    latency,
+    latencyP95,
+    total,
+    certExpiry,
+    history,
+    trend,
+  ] = await Promise.all([
+    instant(queries.up),
+    instant(queries.uptimeDay),
+    instant(queries.uptimeWeek),
+    instant(queries.uptimeMonth),
+    instant(queries.latency),
+    instant(queries.latencyP95),
+    instant(queries.total),
+    instant(queries.certExpiry),
+    range(queries.history, HISTORY_STEP_SECONDS, HISTORY_SLOTS),
+    range(queries.trend, TREND_STEP_SECONDS, TREND_SLOTS),
+  ]);
   return buildOverview(
     targets,
-    { up, uptimeDay, uptimeWeek, uptimeMonth, latency, latencyP95, certExpiry, history, trend },
+    {
+      up,
+      uptimeDay,
+      uptimeWeek,
+      uptimeMonth,
+      latency,
+      latencyP95,
+      total,
+      certExpiry,
+      history,
+      trend,
+    },
     time,
   );
 }
@@ -181,12 +233,20 @@ export function lastChange(state: State, incidents: readonly Incident[]): string
 export function buildDetail(
   summary: ServiceSummary,
   range: Range,
-  answers: { p50: Series[]; p95: Series[]; availability: Series[] },
+  answers: {
+    p50: Series[];
+    p95: Series[];
+    totalP50: Series[];
+    totalP95: Series[];
+    availability: Series[];
+    phases: Sample[];
+  },
   log: Pick<IncidentLog, "incidents" | "stepSeconds">,
   end: number,
 ): ServiceDetail {
   const { step } = RANGES[range];
   const count = rangeSlots(range);
+  const phases = byLabel(answers.phases, "phase");
   const incidents = log.incidents
     .filter((incident) => incident.serviceId === summary.id)
     .slice(0, 100)
@@ -200,6 +260,13 @@ export function buildDetail(
       p50: slotValues(answers.p50[0], end, step, count, ms),
       p95: slotValues(answers.p95[0], end, step, count, ms),
     },
+    total: {
+      p50: slotValues(answers.totalP50[0], end, step, count, ms),
+      p95: slotValues(answers.totalP95[0], end, step, count, ms),
+    },
+    phasesMs: Object.fromEntries(
+      PHASES.map((phase) => [phase, ms(phases.get(phase) ?? null)]),
+    ) as Record<Phase, number | null>,
     availability: slots(answers.availability[0], end, step, count),
     incidents,
     incidentStepSeconds: log.stepSeconds,
@@ -215,14 +282,23 @@ export async function readDetail(
   now = Math.floor(Date.now() / 1000),
 ): Promise<ServiceDetail> {
   const end = minute(now);
-  const { step } = RANGES[range];
+  const { step, seconds } = RANGES[range];
   const start = end - (rangeSlots(range) - 1) * step;
-  const service = serviceQuery(summary.id, step);
-  const [p50, p95, availability, log] = await Promise.all([
+  const service = serviceQuery(summary.id, step, seconds);
+  const [p50, p95, totalP50, totalP95, availability, phases, log] = await Promise.all([
     prometheus.queryRange(service.p50, start, end, step),
     prometheus.queryRange(service.p95, start, end, step),
+    prometheus.queryRange(service.totalP50, start, end, step),
+    prometheus.queryRange(service.totalP95, start, end, step),
     prometheus.queryRange(service.availability, start, end, step),
+    prometheus.query(service.phases, end),
     incidents(),
   ]);
-  return buildDetail(summary, range, { p50, p95, availability }, log, end);
+  return buildDetail(
+    summary,
+    range,
+    { p50, p95, totalP50, totalP95, availability, phases },
+    log,
+    end,
+  );
 }

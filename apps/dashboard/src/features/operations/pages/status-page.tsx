@@ -24,19 +24,26 @@ const readView = (pathname: string) => parseView(pathname);
  * 叢集 (nodes, workloads, volumes) and 事件 (outages in the last 30 days). Re-reads every
  * minute while the tab is visible.
  */
-export function StatusPage() {
+export function StatusPage({ isAdmin }: { isAdmin: boolean }) {
   const [resource, reload] = useResource(
     loadMonitoring,
-    ["admin", "status", "monitoring"],
+    ["status", "monitoring"],
     true,
     false,
     REFRESH_MS,
   );
   const { view, go, replace, back } = useNestedPages(readView, viewPath);
   const open = (id: string) => go({ name: "service", id, range: "24h" });
-  const fetching = useIsFetching({ queryKey: ["admin", "status"] }) > 0;
+  const fetching =
+    useIsFetching({ queryKey: ["status"] }) + useIsFetching({ queryKey: ["admin", "status"] }) > 0;
   // Every tab's reading, not only the summary: the open tab is the one being looked at.
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin", "status"] });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["status"] });
+    if (isAdmin) void queryClient.invalidateQueries({ queryKey: ["admin", "status"] });
+  };
+  // The cluster (node, namespace and pod names) is for administrators only.
+  const asked = view.name === "tab" ? view.tab : "services";
+  const tab = asked === "cluster" && !isAdmin ? "services" : asked;
 
   let body;
   if (view.name === "service")
@@ -67,9 +74,9 @@ export function StatusPage() {
           description="Portal 需要 PROMETHEUS_URL 才能顯示可用率與回應時間；設定後會在這裡列出各服務。"
         />
       );
-    else if (view.tab === "services")
-      content = <Services monitoring={resource.value} onOpen={open} />;
-    else if (view.tab === "cluster") content = <ClusterView />;
+    else if (tab === "services")
+      content = <Services monitoring={resource.value} onOpen={open} isAdmin={isAdmin} />;
+    else if (tab === "cluster") content = <ClusterView />;
     else content = <IncidentsView onOpen={open} />;
     body = (
       <>
@@ -79,9 +86,13 @@ export function StatusPage() {
         />
         {monitoring?.configured && <SummaryLine services={monitoring.services} />}
         {monitoring?.configured && (
-          <StatusTabs value={view.tab} onChange={(tab) => replace({ name: "tab", tab })} />
+          <StatusTabs
+            value={tab}
+            admin={isAdmin}
+            onChange={(next) => replace({ name: "tab", tab: next })}
+          />
         )}
-        <ViewTransition viewKey={view.tab} depth={0} sequential>
+        <ViewTransition viewKey={tab} depth={0} sequential>
           {content}
         </ViewTransition>
       </>
@@ -101,9 +112,11 @@ export function StatusPage() {
 function Services({
   monitoring,
   onOpen,
+  isAdmin,
 }: {
   monitoring: Extract<Monitoring, { configured: true }>;
   onOpen: (id: string) => void;
+  isAdmin: boolean;
 }) {
   return (
     <>
@@ -117,7 +130,7 @@ function Services({
         曲線為 24 小時回應時間；右側為 30 天可用率，色條每格 8 小時。更新於{" "}
         {formatShortDate(monitoring.checkedAt)}
       </p>
-      <Dependencies />
+      {isAdmin && <Dependencies />}
     </>
   );
 }

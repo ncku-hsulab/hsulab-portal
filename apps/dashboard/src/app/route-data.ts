@@ -16,7 +16,7 @@ import { messageList } from "@/features/mailbox/messages-query";
 import { auditList } from "@/features/operations/audit-list";
 import { userList } from "@/features/users/lib/user-list";
 import { cursorListOptions, type CursorList } from "@/hooks/use-cursor-list";
-import { loadGithubPeople, loadServiceStatus } from "@/features/operations/client";
+import { loadGithubPeople } from "@/features/operations/client";
 import { loadMonitoring } from "@/features/operations/status/client";
 import { loadAppRoutes } from "@/features/app-routes/client";
 import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
@@ -54,7 +54,8 @@ function prepareList<TPage, TItem>(list: CursorList<TPage, TItem>) {
 
 /** Prepare the destination's reads in the session cache without blocking navigation. */
 export async function prepareRouteData(route: RoutePath, canManage: boolean): Promise<void> {
-  if (route.startsWith("/admin/") && !canManage) return;
+  // Admin pages and 服務狀態 (members and admins) are read only by those who may open them.
+  if ((route.startsWith("/admin/") || route === "/status") && !canManage) return;
   const reads: Promise<void>[] = [];
   switch (route) {
     case "/account/nas":
@@ -116,11 +117,8 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
         prepare(["admin", "sync", "github-people"], loadGithubPeople),
       );
       break;
-    case "/admin/status":
-      reads.push(
-        prepare(["admin", "status", "monitoring"], loadMonitoring),
-        prepare(["admin", "status"], loadServiceStatus),
-      );
+    case "/status":
+      reads.push(prepare(["status", "monitoring"], loadMonitoring));
       break;
     case "/admin/audit":
       reads.push(prepareList(auditList));

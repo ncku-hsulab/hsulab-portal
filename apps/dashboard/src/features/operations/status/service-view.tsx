@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FilterTabs } from "@/components/filter-tabs";
+import { InfoTip } from "@/components/info-tip";
 import { DataState } from "@/components/page-layout";
 import { Breakable } from "@/components/resource-list";
 import { SubHeader } from "@/components/settings-page";
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { HistoryStrip, LineChart, StateDot, toneText, useScrub } from "./charts";
 import { loadServiceDetail, ranges, type Range, type ServiceDetail } from "./client";
 import { IncidentList, IncidentNote, IncidentSummary } from "./incidents-view";
+import { PhaseBar } from "./phase-bar";
 import {
   certificate,
   chartCeiling,
@@ -24,6 +26,23 @@ import {
 } from "./model";
 
 const REFRESH_MS = 60_000;
+
+type Measure = "server" | "total";
+const measureLabel: Record<Measure, string> = { server: "回應時間", total: "總時間" };
+const measureOptions = [
+  { value: "server", label: "回應時間" },
+  { value: "total", label: "總時間" },
+] as const satisfies readonly { value: Measure; label: string }[];
+
+/** Why 回應時間 is the headline and the probe's total looks slower than a browser feels. */
+function LatencyNote() {
+  return (
+    <InfoTip label="回應時間">
+      回應時間是伺服器處理與傳回內容的時間。每次檢測都會重新查詢 DNS 並建立新的 TLS
+      連線，所以總時間較長；瀏覽器通常會快取 DNS 並重用連線，實際感受接近回應時間。
+    </InfoTip>
+  );
+}
 const rangeOptions = ranges.map((value) => ({ value, label: rangeLabel[value] }));
 
 /**
@@ -43,7 +62,7 @@ export function ServiceView({
 }) {
   const [resource, reload] = useResource(
     (signal) => loadServiceDetail(id, range, signal),
-    ["admin", "status", "monitoring", id, range],
+    ["status", "monitoring", id, range],
     // Switching period keeps the previous charts until the new ones arrive.
     true,
     false,
@@ -89,8 +108,11 @@ function Detail({
   const tone = stateTone[service.state];
   const cert = certificate(service.certExpiresAt, now);
   const scrub = useScrub(service.availability.length);
-  const median = seriesStats(service.latency.p50);
-  const p95 = seriesStats(service.latency.p95);
+  // 回應時間 (the server's own time) by default; 總時間 adds DNS and a new connection.
+  const [measure, setMeasure] = useState<Measure>("server");
+  const plotted = measure === "server" ? service.latency : service.total;
+  const median = seriesStats(plotted.p50);
+  const p95 = seriesStats(plotted.p95);
   const shown = rangeLabel[service.range];
   const periodUptime = {
     "24h": service.uptime.day,
@@ -113,14 +135,16 @@ function Detail({
         back="服務狀態"
         onBack={onBack}
         description={
-          <a
-            href={service.url}
-            target="_blank"
-            rel="noreferrer"
-            className="font-mono text-[13px] [overflow-wrap:anywhere] hover:text-foreground"
-          >
-            <Breakable text={service.url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
-          </a>
+          service.url ? (
+            <a
+              href={service.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-[13px] [overflow-wrap:anywhere] hover:text-foreground"
+            >
+              <Breakable text={service.url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
+            </a>
+          ) : undefined
         }
       />
       <p className="mb-6 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px]">
@@ -190,30 +214,55 @@ function Detail({
 
         <section aria-labelledby="latency-title" className="mb-10">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id="latency-title" className="text-[13px] font-medium text-muted-foreground">
-              回應時間
+            <h2
+              id="latency-title"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground"
+            >
+              {measureLabel[measure]}
+              <LatencyNote />
             </h2>
             <p className="text-[13px] text-muted-foreground tabular-nums">
-              目前 <span className="text-foreground">{latencyText(service.latencyMs)}</span>
+              目前{" "}
+              <span className="text-foreground">
+                {latencyText(measure === "server" ? service.latencyMs : service.totalMs)}
+              </span>
             </p>
           </div>
+          <FilterTabs
+            label="時間計算"
+            value={measure}
+            options={measureOptions}
+            onChange={setMeasure}
+            className="mb-4"
+          />
           <LineChart
             series={[
-              { label: "中位數", values: service.latency.p50, tone: "ink" },
-              { label: "P95", values: service.latency.p95, tone: "blue" },
+              { label: "中位數", values: plotted.p50, tone: "ink" },
+              { label: "P95", values: plotted.p95, tone: "blue" },
             ]}
-            ceiling={chartCeiling([...service.latency.p50, ...service.latency.p95])}
+            ceiling={chartCeiling([...plotted.p50, ...plotted.p95])}
             format={latencyText}
             end={service.checkedAt}
             stepSeconds={service.stepSeconds}
             startLabel={rangeStart[service.range]}
             summary={
               median && p95
-                ? `${shown}回應時間：中位數平均 ${latencyText(Math.round(median.mean))}，P95 最高 ${latencyText(p95.max)}`
-                : `${shown}沒有回應時間資料`
+                ? `${shown}${measureLabel[measure]}：中位數平均 ${latencyText(Math.round(median.mean))}，P95 最高 ${latencyText(p95.max)}`
+                : `${shown}沒有${measureLabel[measure]}資料`
             }
             scrub={scrub}
           />
+        </section>
+
+        <section aria-labelledby="phases-title" className="mb-10">
+          <h2
+            id="phases-title"
+            className="mb-3 inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground"
+          >
+            {shown}每次檢測的時間組成（平均）
+            <LatencyNote />
+          </h2>
+          <PhaseBar values={service.phasesMs} />
         </section>
       </div>
 

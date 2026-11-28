@@ -147,22 +147,22 @@ test("incidents group by local day and add up", () => {
 });
 
 test("tabs and the chosen period live in the URL", () => {
-  expect(parseView("/admin/status", "")).toEqual({ name: "tab", tab: "services" });
-  expect(parseView("/admin/status/cluster", "")).toEqual({ name: "tab", tab: "cluster" });
-  expect(parseView("/admin/status/incidents", "")).toEqual({ name: "tab", tab: "incidents" });
-  expect(parseView("/admin/status/portal", "?range=7d")).toEqual({
+  expect(parseView("/status", "")).toEqual({ name: "tab", tab: "services" });
+  expect(parseView("/status/cluster", "")).toEqual({ name: "tab", tab: "cluster" });
+  expect(parseView("/status/incidents", "")).toEqual({ name: "tab", tab: "incidents" });
+  expect(parseView("/status/portal", "?range=7d")).toEqual({
     name: "service",
     id: "portal",
     range: "7d",
   });
-  expect(parseView("/admin/status/portal", "?range=1y")).toEqual({
+  expect(parseView("/status/portal", "?range=1y")).toEqual({
     name: "service",
     id: "portal",
     range: "24h",
   });
-  expect(viewPath({ name: "tab", tab: "incidents" })).toBe("/admin/status/incidents");
-  expect(viewPath({ name: "service", id: "portal", range: "24h" })).toBe("/admin/status/portal");
+  expect(viewPath({ name: "tab", tab: "incidents" })).toBe("/status/incidents");
+  expect(viewPath({ name: "service", id: "portal", range: "24h" })).toBe("/status/portal");
   expect(viewPath({ name: "service", id: "route-1", range: "30d" })).toBe(
-    "/admin/status/route-1?range=30d",
+    "/status/route-1?range=30d",
   );
 });

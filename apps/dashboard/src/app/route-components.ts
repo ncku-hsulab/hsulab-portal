@@ -132,7 +132,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/mailboxes": loadMailboxAdminPage,
   "/admin/system": loadSystemPage,
   "/admin/sync": loadSyncPage,
-  "/admin/status": loadStatusPage,
+  "/status": loadStatusPage,
   "/admin/audit": loadAuditPage,
 };
 

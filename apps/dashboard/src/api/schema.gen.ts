@@ -1377,7 +1377,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        route: "/apps" | "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/tokens" | "/admin/users" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/admin/status" | "/admin/audit";
+                        route: "/apps" | "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/tokens" | "/admin/users" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/admin/audit";
                         /** @enum {string} */
                         code: "chunk_fetch_failed" | "syntax_error" | "uninitialized_binding" | "undefined_reference" | "render_failed";
                         /** @enum {string} */
@@ -4196,13 +4196,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/status/monitoring": {
+    "/api/v1/status/monitoring": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        /** @description Uptime and response time of every probed service, for members and administrators. Members see public addresses only. */
         get: {
             parameters: {
                 query?: never;
@@ -4249,14 +4250,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/status/incidents": {
+    "/api/v1/status/incidents": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description Outages of every probed service in the last 30 days, newest first. */
+        /** @description Outages of every probed service in the last 30 days, newest first; for members and administrators. */
         get: {
             parameters: {
                 query?: never;
@@ -4319,7 +4320,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Node, workload and volume figures over the last 24 hours. */
+        /** @description Node, workload and volume figures over the last 24 hours; administrators only (node, namespace and pod names are internal). */
         get: {
             parameters: {
                 query?: never;
@@ -4375,13 +4376,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/status/monitoring/{id}": {
+    "/api/v1/status/monitoring/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        /** @description One service over a range; for members and administrators. */
         get: {
             parameters: {
                 query?: {
@@ -10229,8 +10231,11 @@ export interface components {
             /** @enum {string} */
             kind: "core" | "route";
             category: string | null;
-            /** Format: uri */
-            url: string;
+            /**
+             * Format: uri
+             * @description Probed address; null for members when it is not public (LAN/VPN routes, NAS, mail)
+             */
+            url: string | null;
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
             /** @enum {string} */
@@ -10240,8 +10245,12 @@ export interface components {
                 week: number | null;
                 month: number | null;
             };
+            /** @description Server response time (blackbox processing + transfer phases), latest probe */
             latencyMs: number | null;
+            /** @description 95th percentile of the server response time over 24 hours */
             latencyP95Ms: number | null;
+            /** @description Whole probe time of the latest probe, including DNS and a new TCP/TLS connection */
+            totalMs: number | null;
             /** Format: date-time */
             certExpiresAt: string | null;
             /** @description Share of successful probes per history slot, oldest first; null where no data */
@@ -10352,8 +10361,11 @@ export interface components {
             /** @enum {string} */
             kind: "core" | "route";
             category: string | null;
-            /** Format: uri */
-            url: string;
+            /**
+             * Format: uri
+             * @description Probed address; null for members when it is not public (LAN/VPN routes, NAS, mail)
+             */
+            url: string | null;
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
             /** @enum {string} */
@@ -10363,8 +10375,12 @@ export interface components {
                 week: number | null;
                 month: number | null;
             };
+            /** @description Server response time (blackbox processing + transfer phases), latest probe */
             latencyMs: number | null;
+            /** @description 95th percentile of the server response time over 24 hours */
             latencyP95Ms: number | null;
+            /** @description Whole probe time of the latest probe, including DNS and a new TCP/TLS connection */
+            totalMs: number | null;
             /** Format: date-time */
             certExpiresAt: string | null;
             /** @description Share of successful probes per history slot, oldest first; null where no data */
@@ -10377,10 +10393,24 @@ export interface components {
             range: "24h" | "7d" | "30d";
             stepSeconds: number;
             latency: {
-                /** @description Median response time (ms) per slot, oldest first; null where no data */
+                /** @description Median server response time (ms) per slot, oldest first; null where no data */
                 p50: (number | null)[];
-                /** @description 95th percentile response time (ms) per slot, oldest first; null where no data */
+                /** @description 95th percentile server response time (ms) per slot, oldest first; null where no data */
                 p95: (number | null)[];
+            };
+            total: {
+                /** @description Median whole probe time (ms) per slot, oldest first; null where no data */
+                p50: (number | null)[];
+                /** @description 95th percentile whole probe time (ms) per slot, oldest first; null where no data */
+                p95: (number | null)[];
+            };
+            /** @description Average time (ms) of each request phase over the range */
+            phasesMs: {
+                resolve: number | null;
+                connect: number | null;
+                tls: number | null;
+                processing: number | null;
+                transfer: number | null;
             };
             /** @description Share of successful probes per slot, oldest first; null where no data */
             availability: (number | null)[];

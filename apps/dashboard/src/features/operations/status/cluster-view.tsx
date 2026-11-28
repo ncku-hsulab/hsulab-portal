@@ -25,7 +25,7 @@ type Node = ClusterDetail["nodes"][number];
 export function ClusterView() {
   const [resource, reload] = useResource(
     loadCluster,
-    ["admin", "status", "cluster"],
+    ["status", "cluster"],
     true,
     false,
     REFRESH_MS,

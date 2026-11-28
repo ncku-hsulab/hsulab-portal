@@ -66,7 +66,7 @@ export function ServiceRows({
         return (
           <li key={service.id}>
             <a
-              href={`/admin/status/${encodeURIComponent(service.id)}`}
+              href={`/status/${encodeURIComponent(service.id)}`}
               onClick={(event) => inAppClick(event, () => onOpen(service.id))}
               className="group block px-4 py-3 transition-colors hover:bg-foreground/[0.035] focus-visible:bg-foreground/[0.035] focus-visible:outline-none sm:-mx-3 sm:rounded-xl sm:px-3"
             >
@@ -76,7 +76,7 @@ export function ServiceRows({
                   {service.name}
                   <span className="sr-only">
                     ：{stateLabel[service.state]}
-                    {trend && `，24 小時平均回應 ${latencyText(Math.round(trend.mean))}`}
+                    {trend && `，24 小時平均回應時間 ${latencyText(Math.round(trend.mean))}`}
                   </span>
                 </span>
                 <Sparkline values={service.latencyTrend} className="w-11 shrink-0 sm:w-20" />

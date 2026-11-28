@@ -92,7 +92,7 @@ export function IncidentList({
                 <li key={`${id ?? ""}:${incident.start}`}>
                   {id && onOpen ? (
                     <a
-                      href={`/admin/status/${encodeURIComponent(id)}`}
+                      href={`/status/${encodeURIComponent(id)}`}
                       onClick={(event) => inAppClick(event, () => onOpen(id))}
                       className="block px-4 py-2.5 transition-colors hover:bg-foreground/[0.035] focus-visible:bg-foreground/[0.035] focus-visible:outline-none sm:-mx-3 sm:rounded-xl sm:px-3"
                     >
@@ -122,7 +122,7 @@ function formatEnd(start: string, end: string): string {
 export function IncidentsView({ onOpen }: { onOpen: (id: string) => void }) {
   const [resource, reload] = useResource(
     loadIncidents,
-    ["admin", "status", "incidents"],
+    ["status", "incidents"],
     true,
     false,
     REFRESH_MS,

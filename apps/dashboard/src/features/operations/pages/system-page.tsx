@@ -1,4 +1,4 @@
-import { Activity, Bot, ClipboardList, Gauge, Server } from "lucide-react";
+import { Activity, Bot, ClipboardList, Server } from "lucide-react";
 import type { RoutePath } from "@/app/routes";
 import { DrillList } from "@/components/drill-list";
 import { PageHeader } from "@/components/page-layout";
@@ -44,12 +44,6 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
             icon: Activity,
             title: "同步中心",
             summary: "與 GitHub、Cloudflare 等服務的同步工作",
-          },
-          {
-            href: "/admin/status",
-            icon: Gauge,
-            title: "服務狀態",
-            summary: "各服務的可用率、回應時間與叢集資源",
           },
         ]}
       />

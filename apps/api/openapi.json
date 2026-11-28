@@ -1929,8 +1929,12 @@
             ]
           },
           "url": {
-            "type": "string",
-            "format": "uri"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Probed address; null for members when it is not public (LAN/VPN routes, NAS, mail)"
           },
           "ingress": {
             "type": [
@@ -1989,13 +1993,22 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "Server response time (blackbox processing + transfer phases), latest probe"
           },
           "latencyP95Ms": {
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "95th percentile of the server response time over 24 hours"
+          },
+          "totalMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Whole probe time of the latest probe, including DNS and a new TCP/TLS connection"
           },
           "certExpiresAt": {
             "type": [
@@ -2038,6 +2051,7 @@
           "uptime",
           "latencyMs",
           "latencyP95Ms",
+          "totalMs",
           "certExpiresAt",
           "history",
           "latencyTrend"
@@ -2504,8 +2518,12 @@
             ]
           },
           "url": {
-            "type": "string",
-            "format": "uri"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Probed address; null for members when it is not public (LAN/VPN routes, NAS, mail)"
           },
           "ingress": {
             "type": [
@@ -2564,13 +2582,22 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "Server response time (blackbox processing + transfer phases), latest probe"
           },
           "latencyP95Ms": {
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "95th percentile of the server response time over 24 hours"
+          },
+          "totalMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Whole probe time of the latest probe, including DNS and a new TCP/TLS connection"
           },
           "certExpiresAt": {
             "type": [
@@ -2627,7 +2654,7 @@
                     "null"
                   ]
                 },
-                "description": "Median response time (ms) per slot, oldest first; null where no data"
+                "description": "Median server response time (ms) per slot, oldest first; null where no data"
               },
               "p95": {
                 "type": "array",
@@ -2637,13 +2664,85 @@
                     "null"
                   ]
                 },
-                "description": "95th percentile response time (ms) per slot, oldest first; null where no data"
+                "description": "95th percentile server response time (ms) per slot, oldest first; null where no data"
               }
             },
             "required": [
               "p50",
               "p95"
             ]
+          },
+          "total": {
+            "type": "object",
+            "properties": {
+              "p50": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "description": "Median whole probe time (ms) per slot, oldest first; null where no data"
+              },
+              "p95": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "description": "95th percentile whole probe time (ms) per slot, oldest first; null where no data"
+              }
+            },
+            "required": [
+              "p50",
+              "p95"
+            ]
+          },
+          "phasesMs": {
+            "type": "object",
+            "properties": {
+              "resolve": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "connect": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "tls": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "processing": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "transfer": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "resolve",
+              "connect",
+              "tls",
+              "processing",
+              "transfer"
+            ],
+            "description": "Average time (ms) of each request phase over the range"
           },
           "availability": {
             "type": "array",
@@ -2707,6 +2806,7 @@
           "uptime",
           "latencyMs",
           "latencyP95Ms",
+          "totalMs",
           "certExpiresAt",
           "history",
           "latencyTrend",
@@ -2714,6 +2814,8 @@
           "range",
           "stepSeconds",
           "latency",
+          "total",
+          "phasesMs",
           "availability",
           "incidents",
           "incidentStepSeconds",
@@ -6899,7 +7001,7 @@
                       "/admin/nas",
                       "/admin/tokens",
                       "/admin/sync",
-                      "/admin/status",
+                      "/status",
                       "/admin/audit"
                     ]
                   },
@@ -9497,8 +9599,9 @@
         }
       }
     },
-    "/api/v1/admin/status/monitoring": {
+    "/api/v1/status/monitoring": {
       "get": {
+        "description": "Uptime and response time of every probed service, for members and administrators. Members see public addresses only.",
         "responses": {
           "200": {
             "description": "OK",
@@ -9533,9 +9636,9 @@
         }
       }
     },
-    "/api/v1/admin/status/incidents": {
+    "/api/v1/status/incidents": {
       "get": {
-        "description": "Outages of every probed service in the last 30 days, newest first.",
+        "description": "Outages of every probed service in the last 30 days, newest first; for members and administrators.",
         "responses": {
           "200": {
             "description": "OK",
@@ -9582,7 +9685,7 @@
     },
     "/api/v1/admin/status/cluster": {
       "get": {
-        "description": "Node, workload and volume figures over the last 24 hours.",
+        "description": "Node, workload and volume figures over the last 24 hours; administrators only (node, namespace and pod names are internal).",
         "responses": {
           "200": {
             "description": "OK",
@@ -9627,8 +9730,9 @@
         }
       }
     },
-    "/api/v1/admin/status/monitoring/{id}": {
+    "/api/v1/status/monitoring/{id}": {
       "get": {
+        "description": "One service over a range; for members and administrators.",
         "parameters": [
           {
             "schema": {
