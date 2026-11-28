@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
+import { AppTile } from "@/components/app-tile";
 import { getSignInDestination, signInDestinationIcon } from "@/api/client";
 
 /**
@@ -47,15 +48,18 @@ export function leavingFor(destination: Destination): string {
   return "正在返回應用…";
 }
 
-/** One quiet line under the heading that says where signing in leads. */
+/**
+ * One line under the heading that says where signing in leads. A named app shows as a soft
+ * chip (its icon tile and name) after a muted「登入以繼續前往」; every state keeps the chip's
+ * height, so the form does not move when the name arrives.
+ */
 export function DestinationLine({ destination }: { destination: Destination }) {
   const reduced = useReducedMotion() ?? false;
-  if (destination.state === "portal")
-    return <p className="mt-1.5 text-sm text-muted-foreground">登入以前往 HsuLab 單一入口</p>;
+  const line = "mt-1.5 flex min-h-8 min-w-0 items-center text-sm text-muted-foreground";
+  if (destination.state === "portal") return <p className={line}>登入以前往 HsuLab 單一入口</p>;
   if (destination.state !== "app")
     return (
-      <p className="mt-1.5 text-sm text-muted-foreground">
-        {/* Kept as tall as the named line, so the form does not move when the name arrives. */}
+      <p className={line}>
         <span className={destination.state === "lookup" ? "invisible" : undefined}>
           登入後會返回原本的應用。
         </span>
@@ -63,39 +67,16 @@ export function DestinationLine({ destination }: { destination: Destination }) {
     );
   return (
     <motion.p
-      initial={reduced ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={reduced ? false : { opacity: 0, y: 2 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="mt-1.5 flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
+      className={`${line} gap-2`}
     >
       <span className="shrink-0">登入以繼續前往</span>
-      <DestinationIcon name={destination.name} source={destination.icon} />
-      <span className="truncate font-medium text-foreground">{destination.name}</span>
+      <span className="inline-flex h-8 min-w-0 items-center gap-2 rounded-full bg-card py-1 pr-3.5 pl-1 shadow-soft">
+        <AppTile name={destination.name} source={destination.icon} className="size-6 text-[12px]" />
+        <span className="truncate font-medium text-foreground">{destination.name}</span>
+      </span>
     </motion.p>
-  );
-}
-
-function DestinationIcon({ name, source }: { name: string; source: string | null }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span
-      aria-hidden
-      className="grid size-5 shrink-0 place-items-center overflow-hidden rounded-[6px] bg-muted text-[11px] font-semibold text-foreground"
-    >
-      {source && !failed ? (
-        <img
-          src={source}
-          alt=""
-          width={20}
-          height={20}
-          className="size-full object-contain"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        name.slice(0, 1)
-      )}
-    </span>
   );
 }
