@@ -212,6 +212,14 @@ test(
       );
     const beforeOutage = await snapshot();
     configOffline = true;
+    // A rolling Portal restart is brief: heartbeats stay clean through the grace period…
+    const outageStart = reports.length;
+    await until(() => reports.length >= outageStart + 1);
+    await until(() => reports.length >= outageStart + 2);
+    assert.equal(reports.at(-1)?.error, null, "a brief outage is not reported");
+    // …and an outage that outlasts it is reported.
+    now += 90_000;
+    await writeFile(clock, String(now));
     await until(() => reports.at(-1)?.error?.includes("portal: unreachable") === true);
     assert.equal(reports.at(-1)?.appliedVersion, 1);
     const failedReportCount = reports.length;

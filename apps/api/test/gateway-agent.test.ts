@@ -6,6 +6,8 @@ import {
   acceptConfig,
   runtimeBlockedCidrs,
   discoverIngressCidrs,
+  isOutage,
+  outageTracker,
 } from "../src/features/app-routes/gateway-agent.ts";
 import { AccessIndex } from "../src/features/app-routes/gateway-access.ts";
 import { canonicalJson, signConfig } from "../src/features/app-routes/gateway-config.ts";
@@ -238,4 +240,19 @@ test("the agent requires the signed any-upstream flag and rechecks every blocked
   }
   for (const host of ["10.42.1.3", "fd12:3456::6", "10.43.4.5"])
     assert.ok("config" in acceptConfig(candidate(host, true), null, pub, blocked), host);
+});
+
+test("a brief Portal outage (rolling restart) never reaches the heartbeat", () => {
+  const outage = outageTracker(90_000);
+  outage.fail(0);
+  outage.fail(30_000);
+  assert.equal(outage.lasting(60_000), false);
+  assert.equal(outage.lasting(90_000), true);
+  outage.ok();
+  assert.equal(outage.lasting(200_000), false);
+  assert.equal(isOutage("portal: access state unavailable"), true);
+  assert.equal(isOutage("portal: access state HTTP 502"), true);
+  assert.equal(isOutage("portal: HTTP 503"), true);
+  assert.equal(isOutage("portal: access state refused"), false);
+  assert.equal(isOutage("portal: signature_invalid"), false);
 });

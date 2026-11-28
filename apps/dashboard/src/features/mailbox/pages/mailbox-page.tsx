@@ -468,7 +468,7 @@ export function MailboxPage({
             transition={reduced ? { duration: 0 } : { duration: 0.26, ease }}
             className={cn(
               readingOnPhone &&
-                "-mb-6 min-h-[calc(100dvh-7.5rem-1px-env(safe-area-inset-bottom))] bg-card pb-6",
+                "-mb-6 min-h-[calc(100dvh-7.5rem-1px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] bg-card pb-6",
             )}
           >
             {readingOnPhone ? (

@@ -79,6 +79,34 @@ export type Signed = { version: number; body: string; signature: string };
 const ACCESS_RENEW_AGE_MS = ACCESS_STATE_MAX_AGE_MS / 2;
 /** Least time between two such requests once one has succeeded. */
 const ACCESS_RENEW_GAP_MS = 30_000;
+/**
+ * Portal restarts (rolling releases) briefly drop the connection. A failure to reach Portal is
+ * reported only once it has lasted this long; the held state keeps serving meanwhile, and a
+ * state that actually ages out is reported as `access_state_stale` regardless.
+ */
+export const PORTAL_OUTAGE_GRACE_MS = 90_000;
+
+/** Errors that only mean Portal could not be reached; signature or policy refusals never match. */
+export const isOutage = (error: string | null) =>
+  error === "portal: access state unavailable" ||
+  error === "portal: unreachable (keeping the applied configuration)" ||
+  /^portal: (access state )?HTTP \d+$/.test(error ?? "");
+
+/** Remembers when an outage began so a brief one never reaches the heartbeat. */
+export function outageTracker(graceMs = PORTAL_OUTAGE_GRACE_MS) {
+  let since: number | null = null;
+  return {
+    fail(now = Date.now()) {
+      since ??= now;
+    },
+    ok() {
+      since = null;
+    },
+    lasting(now = Date.now()) {
+      return since !== null && now - since >= graceMs;
+    },
+  };
+}
 
 /** Exact interface hosts protect this agent independently of Portal's signed policy. */
 export function runtimeBlockedCidrs(
@@ -244,6 +272,8 @@ export async function runAgent(settings: Settings) {
   let lastError: string | null = null;
   let access: AccessIndex | null = null;
   let accessError: string | null = null;
+  const accessOutage = outageTracker();
+  const configOutage = outageTracker();
   let ingressBlocks: ReturnType<typeof parseCidrList> | null = null;
   let ingressError: string | null = null;
   async function refreshIngress() {
@@ -524,6 +554,9 @@ export async function runAgent(settings: Settings) {
           headers,
           signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]),
         });
+        if (reply.status !== 200 && reply.status !== 204 && reply.status !== 304)
+          accessOutage.fail();
+        else accessOutage.ok();
         if (reply.status === 200) {
           if (await applyAccess((await reply.json()) as SignedAccess, "portal"))
             renewedAt = Date.now();
@@ -531,12 +564,15 @@ export async function runAgent(settings: Settings) {
         } else if (reply.status === 204 || reply.status === 304) {
           // Unchanged: keep the current state and wait again. Portal answers a full request
           // at once, so an empty reply to one is unexpected and waits before retrying.
+          if (isOutage(accessError)) accessError = null;
           if (after === -1) await wait(2000);
         } else {
           accessError = `portal: access state HTTP ${reply.status}`;
           await wait(2000);
         }
       } catch {
+        if (stopped) break;
+        accessOutage.fail();
         accessError = "portal: access state unavailable";
         await wait(2000);
       }
@@ -575,11 +611,14 @@ export async function runAgent(settings: Settings) {
           signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
         },
       );
+      if (response.status === 200 || response.status === 204) configOutage.ok();
+      else configOutage.fail();
       if (response.status === 200) await apply((await response.json()) as Signed, "portal");
       // Unchanged: verify the held signed copy again against the current invariants.
       else if (response.status === 204 && held) await apply(held, "portal");
       else if (response.status !== 204) lastError = `portal: HTTP ${response.status}`;
     } catch {
+      configOutage.fail();
       lastError = "portal: unreachable (keeping the applied configuration)";
     }
     try {
@@ -597,8 +636,9 @@ export async function runAgent(settings: Settings) {
                 : !access.fresh(Date.now())
                   ? "access_state_stale"
                   : null,
-              accessError,
-              lastError,
+              // Portal-side outages count only once they outlast a rolling restart.
+              isOutage(accessError) && !accessOutage.lasting() ? null : accessError,
+              isOutage(lastError) && !configOutage.lasting() && applied ? null : lastError,
             ]
               .filter(Boolean)
               .join("; ")

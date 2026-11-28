@@ -344,7 +344,9 @@ export function AppShell({
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-dvh">
-        <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:hidden">
+        {/* Installed on iOS the page runs under the status bar, which blurs whatever sits there:
+            the bar's own background fills that inset so only plain colour is behind it. */}
+        <header className="relative z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden">
           {/* The brand on first-level pages; on a second-level page, the way back to its parent. */}
           <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
             <AnimatePresence mode="popLayout" initial={false}>
