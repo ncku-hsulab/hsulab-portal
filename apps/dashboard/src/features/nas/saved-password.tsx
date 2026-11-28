@@ -1,5 +1,7 @@
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createChallengeCache } from "@/features/auth/lib/passkey-challenge";
+import { getRevealOptions } from "./client";
 import { CopyButton } from "./copy-button";
 import { revealPassword, VaultError, vaultMessages } from "./vault";
 
@@ -13,6 +15,11 @@ export function SavedPassword({ userId, setAt }: { userId: string; setAt: string
   const [shown, setShown] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  // Fetched when the pointer or focus reaches the button, not on a timer: every reveal
+  // challenge counts toward the hourly limit. The click then starts the Passkey request
+  // synchronously, as WebKit requires.
+  const [challenge] = useState(() => createChallengeCache(getRevealOptions));
+  const getReady = () => void challenge.prime();
 
   useEffect(() => {
     if (shown === null) return;
@@ -26,10 +33,12 @@ export function SavedPassword({ userId, setAt }: { userId: string; setAt: string
   }, [shown]);
 
   async function reveal() {
+    // Taken before anything is awaited, so the Passkey request starts within the click.
+    const pending = revealPassword(userId, challenge.take());
     setBusy(true);
     setProblem("");
     try {
-      setShown(await revealPassword(userId));
+      setShown(await pending);
     } catch (error) {
       const message =
         error instanceof VaultError ? vaultMessages[error.problem] : vaultMessages.failed;
@@ -56,6 +65,9 @@ export function SavedPassword({ userId, setAt }: { userId: string; setAt: string
         <button
           type="button"
           onClick={() => (shown === null ? void reveal() : setShown(null))}
+          onPointerEnter={shown === null ? getReady : undefined}
+          onPointerDown={shown === null ? getReady : undefined}
+          onFocus={shown === null ? getReady : undefined}
           disabled={busy}
           aria-label={shown === null ? "用 Passkey 顯示密碼" : "隱藏密碼"}
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-primary hover:bg-muted disabled:opacity-60"

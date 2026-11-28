@@ -82,15 +82,15 @@ function apiProblem(error: unknown): VaultError {
 
 /**
  * Stores an encrypted copy of a password that was just set at `version`. Needs a Passkey with
- * PRF; any problem leaves nothing stored, and the NAS password stays set either way.
+ * PRF; any problem leaves nothing stored, and the NAS password stays set either way. Pass
+ * options fetched ahead (`ready`) when this runs from a click, so the request stays inside it.
  */
-export async function storePassword(input: {
-  userId: string;
-  version: number;
-  password: string;
-}): Promise<void> {
+export async function storePassword(
+  input: { userId: string; version: number; password: string },
+  ready: VaultOptions | null = null,
+): Promise<void> {
   try {
-    const issued = await getVaultOptions();
+    const issued = ready ?? (await getVaultOptions());
     const prfSalt = randomBytes(32);
     // Whichever of the account's Passkeys answers, its PRF output for this salt wraps the key.
     const assertion = await prfAssertion(issued, { eval: { first: prfSalt } });
@@ -112,10 +112,17 @@ export async function storePassword(input: {
   }
 }
 
-/** Asks for the Passkey that holds a wrapped key and decrypts the copy here. */
-export async function revealPassword(userId: string): Promise<string> {
+/**
+ * Asks for the Passkey that holds a wrapped key and decrypts the copy here. With options
+ * fetched ahead (`ready`), the Passkey request starts synchronously inside the click, which
+ * WebKit needs to open its sheet.
+ */
+export async function revealPassword(
+  userId: string,
+  ready: VaultOptions | null = null,
+): Promise<string> {
   try {
-    const issued = await getRevealOptions();
+    const issued = ready ?? (await getRevealOptions());
     const [only] = issued.salts;
     const assertion = await prfAssertion(
       issued,

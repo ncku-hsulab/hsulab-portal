@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
   getOAuthProviders,
+  getPasskeyLoginOptions,
   startEmailLogin,
   startOAuth,
   verifyEmailLogin,
@@ -19,7 +20,14 @@ import { BrandMark } from "@/app/components/brand-mark";
 import { OtpInput } from "../components/otp-input";
 import { SignInCeremony } from "../components/sign-in-ceremony";
 import { SecondStep } from "../components/second-step";
-import { conditionalPasskeyLogin, loginWithPasskey, passkeyError } from "../lib/passkeys";
+import { useChallengeCache } from "../lib/passkey-challenge";
+import {
+  conditionalPasskeyLogin,
+  loginWithPasskey,
+  passkeyError,
+  PRESS_AGAIN,
+  refusedWithoutSheet,
+} from "../lib/passkeys";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -115,49 +123,84 @@ export function LoginPage({
   }
 
   // Passkey autofill on the identity field, re-armed before each challenge expires.
-  // Only one WebAuthn request may be open, so the Passkey button aborts it first.
-  const autofill = useRef<AbortController | null>(null);
+  // Only one WebAuthn request may be open, so the Passkey button aborts it first; `settled`
+  // tracks when the aborted request has really finished.
+  const autofill = useRef<{ controller: AbortController; settled: Promise<void> } | null>(null);
   const authenticated = useRef(onAuthenticated);
   useEffect(() => {
     authenticated.current = onAuthenticated;
   });
   const [autofillRound, setAutofillRound] = useState(0);
+  // After the browser refused to open the sheet, autofill waits until the field is used again,
+  // so the next press of the button has no request to race with.
+  const [autofillHeld, setAutofillHeld] = useState(false);
+  // While the button's own sheet is open nothing re-arms autofill; it resumes afterwards.
+  const ceremonyOpen = useRef(false);
   useEffect(() => {
-    if (step !== "identity") return;
+    if (step !== "identity" || autofillHeld) return;
     const controller = new AbortController();
-    autofill.current = controller;
     const rearm = window.setTimeout(() => {
       controller.abort();
       setAutofillRound((round) => round + 1);
     }, 100_000);
     // A tick later, so a mount that is immediately undone (React dev mode) sends nothing.
     const start = window.setTimeout(() => {
-      conditionalPasskeyLogin(controller.signal)
-        .then((me) => {
-          if (me) authenticated.current(me);
-        })
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) setMessage({ error: true, text: passkeyError(error) });
-        });
+      if (ceremonyOpen.current) return;
+      const request = {
+        controller,
+        settled: conditionalPasskeyLogin(controller.signal)
+          .then((me) => {
+            if (me) authenticated.current(me);
+          })
+          .catch((error: unknown) => {
+            if (!controller.signal.aborted) setMessage({ error: true, text: passkeyError(error) });
+          })
+          .finally(() => {
+            if (autofill.current === request) autofill.current = null;
+          }),
+      };
+      autofill.current = request;
     });
     return () => {
       window.clearTimeout(start);
       window.clearTimeout(rearm);
       controller.abort();
     };
-  }, [step, autofillRound]);
+  }, [step, autofillRound, autofillHeld]);
+
+  // A challenge is kept ready so the click reaches navigator.credentials.get() without
+  // awaiting the network: WebKit opens the sheet only within the click's user activation.
+  const loginChallenge = useChallengeCache(getPasskeyLoginOptions, step === "identity" && !welcome);
 
   async function passkeyLogin() {
-    autofill.current?.abort();
+    // Everything up to loginWithPasskey() runs synchronously inside the click. The autofill
+    // request is aborted but not awaited: WebKit queues the new request until the old one is
+    // cancelled, whereas awaiting here would spend the user activation (WebKit bug 258642).
+    const racing = autofill.current;
+    racing?.controller.abort();
+    ceremonyOpen.current = true;
+    const startedAt = performance.now();
+    const ceremony = loginWithPasskey(loginChallenge.take());
     setBusy("passkey");
     setMessage(null);
     try {
-      onAuthenticated(await loginWithPasskey());
+      onAuthenticated(await ceremony);
     } catch (error) {
-      setMessage({ error: true, text: passkeyError(error) });
+      if (refusedWithoutSheet(error, performance.now() - startedAt)) {
+        // Some WebKit versions never settle an aborted autofill request; wait a moment at most.
+        if (racing)
+          await Promise.race([
+            racing.settled,
+            new Promise((resolve) => window.setTimeout(resolve, 1_000)),
+          ]);
+        setAutofillHeld(true);
+        setMessage({ error: true, text: PRESS_AGAIN });
+      } else setMessage({ error: true, text: passkeyError(error) });
     } finally {
+      ceremonyOpen.current = false;
       setBusy(null);
       setAutofillRound((round) => round + 1);
+      void loginChallenge.prime();
     }
   }
 
@@ -308,6 +351,7 @@ export function LoginPage({
                             maxLength={254}
                             value={identity}
                             onChange={(event) => setIdentity(event.target.value)}
+                            onFocus={() => setAutofillHeld(false)}
                             autoComplete="username webauthn"
                             className="h-12 rounded-2xl bg-card pl-11 transition-[border-color,box-shadow]"
                           />

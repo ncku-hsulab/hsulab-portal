@@ -27,14 +27,27 @@ function credentialJSON(value: Credential | null): PublicKeyCredentialJSON {
   return value.toJSON();
 }
 
-export async function loginWithPasskey(): Promise<Me> {
-  ensureWebAuthn();
-  const { challengeId, options } = await getPasskeyLoginOptions();
-  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
-    options as PublicKeyCredentialRequestOptionsJSON,
+export type IssuedChallenge = { challengeId: string; options: unknown };
+
+function requestOptions(issued: IssuedChallenge): PublicKeyCredentialRequestOptions {
+  return PublicKeyCredential.parseRequestOptionsFromJSON(
+    issued.options as PublicKeyCredentialRequestOptionsJSON,
   );
-  const credential = credentialJSON(await navigator.credentials.get({ publicKey }));
-  return verifyPasskeyLogin(challengeId, credential);
+}
+
+/**
+ * Signs in with a Passkey picked in the browser's own sheet. Pass a challenge fetched ahead
+ * of time (see `useChallengeCache`): then `navigator.credentials.get()` runs synchronously
+ * inside the click, while WebKit still counts it as the person's action. Without one it is
+ * fetched first, which works in Chromium and Firefox but can fail in Safari.
+ */
+export async function loginWithPasskey(ready: IssuedChallenge | null = null): Promise<Me> {
+  ensureWebAuthn();
+  const issued = ready ?? (await getPasskeyLoginOptions());
+  const credential = credentialJSON(
+    await navigator.credentials.get({ publicKey: requestOptions(issued) }),
+  );
+  return verifyPasskeyLogin(issued.challengeId, credential);
 }
 
 /**
@@ -52,25 +65,25 @@ export async function conditionalPasskeyLogin(signal: AbortSignal): Promise<Me |
     !(await PublicKeyCredential.isConditionalMediationAvailable?.())
   )
     return null;
-  let issued: Awaited<ReturnType<typeof getPasskeyLoginOptions>>;
+  let issued: IssuedChallenge;
   try {
     issued = await getPasskeyLoginOptions();
   } catch {
     return null;
   }
   if (signal.aborted) return null;
-  const { challengeId, options } = issued;
-  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
-    options as PublicKeyCredentialRequestOptionsJSON,
-  );
   let credential: Credential | null;
   try {
-    credential = await navigator.credentials.get({ publicKey, mediation: "conditional", signal });
+    credential = await navigator.credentials.get({
+      publicKey: requestOptions(issued),
+      mediation: "conditional",
+      signal,
+    });
   } catch (error) {
     if (signal.aborted) return null;
     throw error;
   }
-  return verifyPasskeyLogin(challengeId, credentialJSON(credential));
+  return verifyPasskeyLogin(issued.challengeId, credentialJSON(credential));
 }
 
 export async function registerPasskey(): Promise<Passkey> {
@@ -86,16 +99,37 @@ export async function registerPasskey(): Promise<Passkey> {
   return verifyPasskeyRegistration(challengeId, credential);
 }
 
-/** Proves it is still this account with one of its own Passkeys (re-verification). */
-export async function reverifyWithPasskey(): Promise<ReauthResult> {
+/**
+ * Proves it is still this account with one of its own Passkeys (re-verification). As with
+ * sign-in, a challenge fetched ahead keeps `get()` inside the click for WebKit.
+ */
+export async function reverifyWithPasskey(
+  ready: IssuedChallenge | null = null,
+): Promise<ReauthResult> {
   ensureWebAuthn();
-  const { challengeId, options } = await getReauthPasskeyOptions();
-  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
-    options as PublicKeyCredentialRequestOptionsJSON,
+  const issued = ready ?? (await getReauthPasskeyOptions());
+  const credential = credentialJSON(
+    await navigator.credentials.get({ publicKey: requestOptions(issued) }),
   );
-  const credential = credentialJSON(await navigator.credentials.get({ publicKey }));
-  return verifyReauthPasskey(challengeId, credential);
+  return verifyReauthPasskey(issued.challengeId, credential);
 }
+
+/**
+ * Nobody dismisses a Passkey sheet this fast. A refusal sooner than this after the click means
+ * the browser declined to open one, e.g. WebKit while it was still closing an aborted autofill
+ * request, or after the click's user activation had lapsed; pressing again usually works.
+ */
+const REFUSED_WITHOUT_SHEET_MS = 800;
+
+export function refusedWithoutSheet(error: unknown, elapsedMs: number): boolean {
+  return (
+    elapsedMs < REFUSED_WITHOUT_SHEET_MS &&
+    error instanceof DOMException &&
+    (error.name === "NotAllowedError" || error.name === "AbortError")
+  );
+}
+
+export const PRESS_AGAIN = "Passkey 視窗沒有開啟，請再按一次。";
 
 /** Browser WebAuthn failures arrive as English DOMExceptions; say what happened in Chinese. */
 const passkeyFailures: Record<string, string> = {

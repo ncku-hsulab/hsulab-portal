@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { changeNasPassword, checkNasPassword, type NasAccount } from "./client";
+import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
+import { changeNasPassword, checkNasPassword, getVaultOptions, type NasAccount } from "./client";
 import { CopyLine } from "./copy-button";
 import { randomPassword } from "./password";
 import { RisingMark } from "./rising-mark";
@@ -17,8 +18,16 @@ import { storePassword, VaultError, vaultMessages } from "./vault";
 
 type Strength = Awaited<ReturnType<typeof checkNasPassword>>;
 type Check = "ok" | "bad" | "wait" | "idle";
-/** A password DSM has accepted, and whether its encrypted copy was stored. */
-type Applied = { password: string; username: string; vault: "saving" | "saved" | string };
+/**
+ * A password DSM has accepted, and whether its encrypted copy was stored. `retry` is set when
+ * the Passkey prompt did not complete; pressing the button tries once more from a click.
+ */
+type Applied = {
+  password: string;
+  username: string;
+  vault: "saving" | "saved" | string;
+  retry: { userId: string; version: number } | null;
+};
 
 const failureMessage = (failure: unknown) =>
   errorMessage(failure, "SMB 密碼暫時無法更新，NAS 上的密碼沒有變更。");
@@ -45,10 +54,15 @@ export function PasswordView({
   /** Sets the password on the NAS; only a confirmed success is ever shown as usable. */
   async function apply(password: string) {
     const saved = await reauth(() => changeNasPassword(account, password));
-    setApplied({ password, username: saved.username, vault: "saving" });
+    setApplied({ password, username: saved.username, vault: "saving", retry: null });
+    await keep(storePassword({ userId: saved.userId, version: saved.version, password }), saved);
+  }
+
+  /** Reports how storing the encrypted copy went. */
+  async function keep(storing: Promise<void>, saved: { userId: string; version: number }) {
     try {
-      await storePassword({ userId: saved.userId, version: saved.version, password });
-      setApplied((current) => current && { ...current, vault: "saved" });
+      await storing;
+      setApplied((current) => current && { ...current, vault: "saved", retry: null });
     } catch (failure) {
       const problem = failure instanceof VaultError ? failure.problem : "failed";
       setApplied(
@@ -59,10 +73,23 @@ export function PasswordView({
               problem === "cancelled"
                 ? "沒有加密保存，之後無法在這裡查看，請自行記下密碼。"
                 : vaultMessages[problem === "not_stored" ? "failed" : problem],
+            retry: problem === "cancelled" ? saved : null,
           },
       );
     }
   }
+
+  // The automatic attempt follows the NAS request, so WebKit may refuse it without a click;
+  // the retry button then starts the Passkey request inside its own click.
+  const vaultChallenge = useChallengeCache(getVaultOptions, Boolean(applied?.retry));
+  function retryVault() {
+    if (!applied?.retry) return;
+    const saved = applied.retry;
+    const storing = storePassword({ ...saved, password: applied.password }, vaultChallenge.take());
+    setApplied((current) => current && { ...current, vault: "saving", retry: null });
+    void keep(storing, saved);
+  }
+
   async function run(make: () => string, attempts: number) {
     setBusy(true);
     setError("");
@@ -86,7 +113,7 @@ export function PasswordView({
     }
   }
 
-  if (applied) return <AppliedView applied={applied} onDone={onDone} />;
+  if (applied) return <AppliedView applied={applied} onDone={onDone} onRetry={retryVault} />;
 
   return (
     <div>
@@ -164,7 +191,15 @@ export function PasswordView({
  * The moment a new password is in place: the mark assembles and its lime faces light once,
  * then the credentials appear. With reduced motion everything is simply shown.
  */
-function AppliedView({ applied, onDone }: { applied: Applied; onDone: () => void }) {
+function AppliedView({
+  applied,
+  onDone,
+  onRetry,
+}: {
+  applied: Applied;
+  onDone: () => void;
+  onRetry: () => void;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   const reduced = useReducedMotion() ?? false;
   useEffect(() => heading.current?.focus(), []);
@@ -213,7 +248,18 @@ function AppliedView({ applied, onDone }: { applied: Applied; onDone: () => void
               已用 Passkey 加密保存，之後可在 NAS 帳號頁再次查看。
             </>
           ) : (
-            applied.vault
+            <span>
+              {applied.vault}
+              {applied.retry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="ml-1 font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  用 Passkey 加密保存
+                </button>
+              )}
+            </span>
           )}
         </p>
         <Button

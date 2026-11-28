@@ -12,6 +12,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   ApiError,
+  getReauthPasskeyOptions,
   getReauthStatus,
   startReauthEmail,
   verifyReauthEmail,
@@ -28,8 +29,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { OtpInput } from "@/features/auth/components/otp-input";
-import { passkeyError, reverifyWithPasskey } from "@/features/auth/lib/passkeys";
-import { errorMessage } from "@/lib/errors";
+import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
+import {
+  passkeyError,
+  PRESS_AGAIN,
+  refusedWithoutSheet,
+  reverifyWithPasskey,
+} from "@/features/auth/lib/passkeys";
+import { errorMessage, UserFacingError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
 
@@ -142,9 +149,31 @@ export function ReauthDialog({
     }
   }
 
+  // Ready before the click, so get() runs inside it (WebKit needs the user activation).
+  const passkeyChallenge = useChallengeCache(
+    getReauthPasskeyOptions,
+    open && step.name === "ready" && step.status.passkey,
+  );
+
   function choose(method: ReauthMethod) {
     if (method === "passkey")
-      return void run("passkey", async () => finish(await reverifyWithPasskey()), "");
+      return void run(
+        "passkey",
+        async () => {
+          const startedAt = performance.now();
+          try {
+            // No await before this call: it must start within the click.
+            finish(await reverifyWithPasskey(passkeyChallenge.take()));
+          } catch (failure) {
+            if (refusedWithoutSheet(failure, performance.now() - startedAt))
+              throw new UserFacingError(PRESS_AGAIN);
+            throw failure;
+          } finally {
+            void passkeyChallenge.prime();
+          }
+        },
+        "",
+      );
     setError(null);
     if (method === "email" && !emailSent)
       return void run(
