@@ -169,3 +169,25 @@
     cursor: pointer;
   }
 }
+
+/* The one-time-code field draws its digits underneath (otp-input.tsx), so its own text stays
+   transparent even when a browser or password manager autofills it, and the autofill tint
+   never paints over the slots. */
+@layer components {
+  .otp-field,
+  .otp-field:autofill,
+  .otp-field:-webkit-autofill {
+    -webkit-text-fill-color: transparent;
+    transition: background-color 0s 600000s;
+  }
+}
+
+@keyframes otp-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
