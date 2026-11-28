@@ -9,6 +9,10 @@
     <link rel="manifest" href="/app/manifest.json" />
     <link rel="apple-touch-icon" href="/app/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="單一入口" />
+    <!-- Same as the website workspace: iOS lays the app out below an opaque status bar
+         instead of under it, where iOS 26 blurs whatever sits beneath. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="robots" content="noindex, nofollow" />
     <title>單一入口 · HsuLab</title>
     <style>
