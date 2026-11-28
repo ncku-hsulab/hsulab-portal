@@ -222,7 +222,7 @@ export function TerminalSnippet({
   onTab?: (value: string) => void;
 }) {
   return (
-    <div className={cn(surface, "max-sm:-mx-4 max-sm:rounded-none")}>
+    <div className={surface}>
       <TitleBar copy={copy} tabs={tabs} tab={tab} onTab={onTab} />
       <div aria-hidden className="grid gap-1 px-4 pb-5 text-[12.5px] leading-6 sm:px-5">
         {lines.map((line, index) => (

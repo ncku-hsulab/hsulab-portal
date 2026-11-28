@@ -34,7 +34,7 @@ export function AgentPromptSheet() {
           }
         />
       ))}
-      <div className="rounded-[18px] bg-card px-4 pt-5 pb-7 shadow-[0_24px_60px_-32px_rgb(25_28_24/0.45),0_2px_6px_rgb(25_28_24/0.05)] max-sm:-mx-4 max-sm:rounded-none sm:px-8 sm:pt-6 sm:pb-8">
+      <div className="rounded-[18px] bg-card px-4 pt-5 pb-7 shadow-[0_24px_60px_-32px_rgb(25_28_24/0.45),0_2px_6px_rgb(25_28_24/0.05)] sm:px-8 sm:pt-6 sm:pb-8">
         <p className="mb-4 font-mono text-[12px] text-muted-foreground">提示詞 · English</p>
         <pre className="m-0 font-mono text-[12.5px] leading-[1.8] break-words whitespace-pre-wrap text-foreground/85 sm:text-[13px]">
           {promptBody}
