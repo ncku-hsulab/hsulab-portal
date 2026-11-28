@@ -1,4 +1,5 @@
-import { ArrowRight, SquareTerminal } from "lucide-react";
+import { ArrowRight, Bot, Check, SquareTerminal } from "lucide-react";
+import { toast } from "sonner";
 import { useState, type FormEvent } from "react";
 import { getSessions, revokeSession } from "@/api/client";
 import type { AccountSession } from "@/api/contract";
@@ -13,6 +14,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import type { RoutePath } from "@/app/routes";
+import { AGENT_PROMPT } from "./agent-prompt";
 
 const REPO = "https://github.com/ncku-hsulab/hsulab-cli";
 const RAW = "https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main";
@@ -38,6 +40,29 @@ function Command({ value, label }: { value: string; label: string }) {
       </code>
       <CopyButton value={value} label={label} />
     </div>
+  );
+}
+
+/** One button that copies the agent prompt; a check confirms for a moment. */
+function AgentPromptButton() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      type="button"
+      className="h-11 rounded-full px-5"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(AGENT_PROMPT);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1800);
+        } catch {
+          toast.error("無法存取剪貼簿，請從說明文件複製。");
+        }
+      }}
+    >
+      {copied ? <Check aria-hidden /> : <Bot aria-hidden />}
+      {copied ? "已複製提示詞" : "複製給 AI agent 的提示詞"}
+    </Button>
   );
 }
 
@@ -103,6 +128,20 @@ export function CliPage({ goTo }: { goTo: (path: RoutePath) => void }) {
           </Button>
         }
       />
+
+      <Group title="交給 AI agent">
+        <p className="mb-3 px-1 text-sm text-pretty text-muted-foreground">
+          把提示詞貼給 Claude Code、Codex 等程式代理，接著寫下你的任務。它會自行安裝
+          hsulab、閱讀內建的使用指南（
+          <code className="font-mono">hsulab agent guide</code>
+          ），並請你親自登入；發布、刪除或變更權限前會先問你。
+        </p>
+        <AgentPromptButton />
+        <p className="mt-3 px-1 text-[13px] text-pretty text-muted-foreground">
+          常用 Claude Code？執行 <code className="font-mono">hsulab agent skill install</code>{" "}
+          安裝技能，之後不必再貼提示詞。
+        </p>
+      </Group>
 
       <Group title="安裝">
         <Segmented
