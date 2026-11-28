@@ -147,7 +147,7 @@ export function CliPage({ goTo }: { goTo: (path: RoutePath) => void }) {
         summary="示範：安裝 hsulab、登入，然後把本機 3000 埠的服務公開成 notebook 網址。"
       />
 
-      <ol className="mt-14 grid gap-10 lg:grid-cols-[1.35fr_1fr_1fr] lg:gap-8">
+      <ol className="mt-14 grid gap-10 xl:grid-cols-[1.35fr_1fr_1fr] xl:gap-8">
         <Step number="01" title="安裝">
           <p>會核對發佈檔的校驗碼與簽章。</p>
           <Segmented
