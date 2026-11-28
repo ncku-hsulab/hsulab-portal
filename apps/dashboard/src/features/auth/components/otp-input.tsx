@@ -24,6 +24,7 @@ export function OtpInput({
   invalid,
   name = "one-time-code",
   label = `${length} 位數驗證碼`,
+  kind = "numeric",
 }: {
   id: string;
   value: string;
@@ -33,6 +34,8 @@ export function OtpInput({
   invalid?: boolean;
   name?: string;
   label?: string;
+  /** Device codes (e.g. WDJB-MJHT) also take letters, upper-cased. */
+  kind?: "numeric" | "alphanumeric";
 }) {
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState<[number, number]>([0, 0]);
@@ -59,7 +62,7 @@ export function OtpInput({
   const groups = otpGroups(length);
 
   function update(raw: string) {
-    onChange(normaliseOtp(raw, length));
+    onChange(normaliseOtp(raw, length, kind));
   }
 
   /** Typing always continues at the end; a deliberate range (select all) is kept. */
@@ -151,11 +154,12 @@ export function OtpInput({
           name={name}
           required
           type="text"
-          inputMode="numeric"
-          pattern={`[0-9]{${length}}`}
+          inputMode={kind === "numeric" ? "numeric" : "text"}
+          autoCapitalize={kind === "numeric" ? undefined : "characters"}
+          pattern={kind === "numeric" ? `[0-9]{${length}}` : `[A-Za-z0-9]{${length}}`}
           minLength={length}
           maxLength={length}
-          autoComplete="one-time-code"
+          autoComplete={kind === "numeric" ? "one-time-code" : "off"}
           autoCorrect="off"
           spellCheck={false}
           aria-label={label}

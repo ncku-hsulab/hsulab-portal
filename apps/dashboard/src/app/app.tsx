@@ -314,7 +314,14 @@ function Dashboard({
 }
 
 /** Lists and tables that use the whole width; every other page is a centered column. */
-const wideRoutes = new Set<RoutePath>(["/apps", "/mailbox", "/status", "/admin/audit", "/cli"]);
+const wideRoutes = new Set<RoutePath>([
+  "/apps",
+  "/mailbox",
+  "/status",
+  "/admin/audit",
+  "/cli",
+  "/cli/devices",
+]);
 
 function CenteredScreen({ children }: { children: ReactNode }) {
   return <div className="grid min-h-dvh place-items-center px-6">{children}</div>;
