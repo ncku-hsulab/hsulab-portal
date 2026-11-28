@@ -794,6 +794,11 @@ add(
           to: [{ podSelector: { matchLabels: { app: "web-postgres" } } }],
           ports: [{ protocol: "TCP", port: 5432 }],
         },
+        // Content-image GC deletes unused objects from the website's own S3 store.
+        {
+          to: [{ podSelector: { matchLabels: { app: "web-s3" } } }],
+          ports: [{ protocol: "TCP", port: 9000 }],
+        },
         {
           to: [
             {
