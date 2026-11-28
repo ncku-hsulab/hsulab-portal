@@ -247,7 +247,7 @@ test("signed SP request can be parsed, issued once, and then rejected as replay"
           const id = `_${randomUUID()}`;
           return {
             id,
-            context: saml.SamlLib.replaceTagsByValue(template, {
+            context: saml.default.SamlLib.replaceTagsByValue(template, {
               ID: id,
               Destination: sso,
               Issuer: entityID,
