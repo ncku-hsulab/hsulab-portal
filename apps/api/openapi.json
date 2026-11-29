@@ -8435,7 +8435,9 @@
                       "/cli",
                       "/cli/devices",
                       "/admin/audit",
-                      "/docs/gateway"
+                      "/docs/gateway",
+                      "/connect",
+                      "/security/signing"
                     ]
                   },
                   "code": {

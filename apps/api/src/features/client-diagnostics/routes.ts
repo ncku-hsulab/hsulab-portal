@@ -29,6 +29,8 @@ const reportSchema = z.strictObject({
     "/cli/devices",
     "/admin/audit",
     "/docs/gateway",
+    "/connect",
+    "/security/signing",
   ]),
   code: z.enum([
     "chunk_fetch_failed",
