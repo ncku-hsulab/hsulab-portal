@@ -322,6 +322,15 @@ function routes(project) {
       3003,
       20,
     );
+    // The gateway identity key set is served by the API, ahead of the OIDC /.well-known/ prefix.
+    route(
+      "gateway-keys",
+      "Host(`portal.hsulab.net`) && Path(`/.well-known/hsulab-gateway-keys.json`)",
+      3001,
+      30,
+    );
+    delete services["gateway-keys"];
+    routers["gateway-keys"].service = "api";
   }
   add(
     "ConfigMap",

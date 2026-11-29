@@ -51,6 +51,17 @@ try {
       Object.values(http.routers).every((router) => router.middlewares.includes("https-origin")),
     );
   }
+  // The gateway identity key set reaches the API, not the OIDC listener's /.well-known/ prefix.
+  const portalRouters = JSON.parse(
+    items.find((item) => item.kind === "ConfigMap" && item.metadata.name === "portal-proxy-routes")
+      .data["routes.yaml"],
+  ).http.routers;
+  assert.equal(portalRouters["gateway-keys"].service, "api");
+  assert.ok(portalRouters["gateway-keys"].priority > portalRouters.oidc.priority);
+  assert.match(
+    portalRouters["gateway-keys"].rule,
+    /Path\(`\/\.well-known\/hsulab-gateway-keys\.json`\)/,
+  );
   const proxies = items
     .filter((item) => item.kind === "Deployment")
     .flatMap((item) => item.spec.template.spec.containers)

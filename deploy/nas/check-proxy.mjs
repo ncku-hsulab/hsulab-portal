@@ -229,6 +229,7 @@ req.end();
     ["portal.hsulab.net", "/proxy-check", "dashboard", 80],
     ["portal.hsulab.net", "/api/proxy-check", "api", 3001],
     ["portal.hsulab.net", "/.well-known/proxy-check", "oidc", 3002],
+    ["portal.hsulab.net", "/.well-known/hsulab-gateway-keys.json", "api", 3001],
     ["portal.hsulab.net", "/auth?client_id=proxy-check", "oidc", 3002],
     ["portal.hsulab.net", "/auth/proxy-check-resume", "oidc", 3002],
     ["portal.hsulab.net", "/authentication", "dashboard", 80],
