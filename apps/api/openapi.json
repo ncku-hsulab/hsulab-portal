@@ -1843,6 +1843,12 @@
           },
           "icon": {
             "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -1855,7 +1861,8 @@
           "accessRoles",
           "directoryRoles",
           "preferences",
-          "icon"
+          "icon",
+          "warnings"
         ]
       },
       "AppDeleted": {
@@ -9421,16 +9428,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
           }
         }
       }
@@ -9481,16 +9478,6 @@
             }
           },
           "404": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
             "description": "OK",
             "content": {
               "application/json": {

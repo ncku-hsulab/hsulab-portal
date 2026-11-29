@@ -4,7 +4,9 @@ import { json, type RouteContext } from "../../http/context.ts";
 import { publishDeletion, stillServed } from "../app-routes/removals.ts";
 import { deleteApplicationRecord } from "../app-routes/sso-link.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
-import { canUseLabServices, isReservedApp, requireAppAccess } from "./app-access.ts";
+import { deploymentClient, deploymentSp } from "../application-sso/settings.ts";
+import type { Config } from "../../lib/config.ts";
+import { canUseLabServices, requireAppAccess } from "./app-access.ts";
 
 const idParam = z.object({ id: z.uuid() });
 
@@ -37,8 +39,37 @@ export const appDeletionSchema = z
     directoryRoles: z.number().int(),
     preferences: z.number().int(),
     icon: z.boolean(),
+    /**
+     * Extra consequences of deleting a first-party app (NAS, the Portal's own clients,
+     * deployment-configured ones). When present, confirm with an extra step (type the slug).
+     */
+    warnings: z.array(z.string()),
   })
   .openapi("AppDeletion");
+
+/** What else breaks when a first-party app goes; empty for ordinary apps. */
+export function deletionWarnings(
+  config: Config,
+  app: { slug: string; oidcClientId: string | null },
+): string[] {
+  const warnings: string[] = [];
+  const configured = deploymentClient(config, app.oidcClientId)
+    ? `OIDC_CLIENTS_JSON 的 ${app.oidcClientId}`
+    : deploymentSp(config, app.slug)
+      ? `SAML_SP_JSON 的 ${app.slug}`
+      : null;
+  if (configured)
+    warnings.push(
+      `此應用由部署設定建立，重新部署後會再出現；要永久移除，請一併從部署設定刪除 ${configured}。`,
+    );
+  if (app.slug === "nas" || app.oidcClientId === config.NAS_OIDC_CLIENT_ID)
+    warnings.push("NAS 將無法再用 HsuLab 登入，NAS 帳號同步與共用資料夾授權也會停止。");
+  if (app.slug === "portal")
+    warnings.push("這是 Portal 自己的入口項目；刪除後應用目錄不再顯示 Portal。");
+  if (app.oidcClientId === config.WEBSITE_DIRECTORY_CLIENT_ID)
+    warnings.push("實驗室網站將無法再用 HsuLab 登入，也無法讀取成員目錄。");
+  return warnings;
+}
 
 export const appDeletedSchema = z
   .object({
@@ -60,7 +91,8 @@ const include = {
 /**
  * Deleting an app from 應用目錄 (and `hsulab app delete`): first the impact, then the deletion.
  * A route-backed app takes its route with it, and the route's removal is published at once.
- * Deployment-configured first-party apps (NAS, Portal, configured clients) are refused.
+ * Deletion is never refused: first-party apps (NAS, Portal, deployment-configured clients) list
+ * extra warnings, and clients confirm them with an extra step.
  */
 export function registerAppDeletionRoutes({ app, db, config, authenticateRequest }: RouteContext) {
   const suffixes = routeSuffixes(config);
@@ -71,7 +103,6 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
     if (!canUseLabServices(auth)) return { error: "forbidden", status: 403 } as const;
     const record = await requireAppAccess(db, config, auth, id, include);
     if (!record) return { error: "not_found", status: 404 } as const;
-    if (isReservedApp(config, record)) return { error: "reserved_app", status: 409 } as const;
     return { auth, record } as const;
   }
 
@@ -89,7 +120,6 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
-        409: json(errorSchema),
       },
     }),
     async (c) => {
@@ -122,6 +152,7 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
           directoryRoles: record._count.directoryRoles,
           preferences: record._count.preferences,
           icon: record.iconId !== null,
+          warnings: deletionWarnings(config, record),
         },
         200,
       );
@@ -140,7 +171,6 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
-        409: json(errorSchema),
       },
     }),
     async (c) => {

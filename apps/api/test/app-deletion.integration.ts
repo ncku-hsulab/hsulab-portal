@@ -208,7 +208,7 @@ try {
   });
   assert.equal((await latestPublished(db))!.version, before);
 
-  // First-party apps are refused even for administrators.
+  // First-party apps are deletable too; the preview warns what else stops working.
   const portalApp = await db.application.upsert({
     where: { slug: "portal" },
     create: {
@@ -220,12 +220,38 @@ try {
     },
     update: {},
   });
-  assert.equal((await call(`/admin/apps/${portalApp.id}/deletion`, adminToken)).status, 409);
-  assert.equal((await call(`/admin/apps/${portalApp.id}/delete`, adminToken, {})).status, 409);
-  await db.application.delete({ where: { id: portalApp.id } });
+  const nas = await db.application.create({
+    data: {
+      slug: `nas-${suffix}`,
+      name: "NAS",
+      category: "x",
+      type: "OIDC",
+      url: "https://nas.test/",
+      oidcClientId: config.NAS_OIDC_CLIENT_ID,
+    },
+  });
+  const portalImpact = (await (
+    await call(`/admin/apps/${portalApp.id}/deletion`, adminToken)
+  ).json()) as { warnings: string[] };
+  assert.equal(portalImpact.warnings.length, 1);
+  const nasImpact = (await (await call(`/admin/apps/${nas.id}/deletion`, adminToken)).json()) as {
+    warnings: string[];
+  };
+  assert.ok(nasImpact.warnings.some((warning) => warning.includes("NAS 將無法再用 HsuLab 登入")));
+  const plainImpact = (await (
+    await call(`/admin/apps/${third.applicationId}/deletion`, ownerToken)
+  ).json()) as {
+    warnings: string[];
+  };
+  assert.deepEqual(plainImpact.warnings, []);
+  // Members still cannot reach first-party apps (they are administrator-managed).
+  assert.equal((await call(`/admin/apps/${portalApp.id}/deletion`, otherToken)).status, 404);
+  assert.equal((await call(`/admin/apps/${portalApp.id}/delete`, adminToken, {})).status, 200);
+  assert.equal((await call(`/admin/apps/${nas.id}/delete`, adminToken, {})).status, 200);
+  assert.equal(await db.application.count({ where: { id: { in: [portalApp.id, nas.id] } } }), 0);
 
   process.stdout.write(
-    "Deletion: route deletes publish only their removal, unpublished routes need none, app impact preview, route-backed app deletion removes the route at once, linked sign-in app stays, first-party apps refused.\n",
+    "Deletion: route deletes publish only their removal, unpublished routes need none, app impact preview, route-backed app deletion removes the route at once, linked sign-in app stays, first-party apps deletable with warnings.\n",
   );
 } finally {
   const routes = await db.appRoute.findMany({ select: { id: true, applicationId: true } });
