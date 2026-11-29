@@ -1,12 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { routeHost, routeSuffixes } from "./suffixes.ts";
+import { routeSuffixes } from "./suffixes.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import { isTransactionWriteConflict } from "../../lib/db.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import {
   canManageApp,
@@ -15,19 +14,20 @@ import {
   requireAppAccess,
 } from "../admin/app-access.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
-import { goneReason, leaseColumns, TEMPORARY_LEASE_MS } from "./leases.ts";
-import { publishDeletion } from "./removals.ts";
+import { goneReason, TEMPORARY_LEASE_MS } from "./leases.ts";
 import {
   agentConfigSchema,
   agentReportSchema,
+  appRouteChangedSchema,
   appRouteInputSchema,
   appRouteLeaseSchema,
-  appRouteSchema,
   appRoutesOverviewSchema,
+  configInvalidSchema,
   deleteAppRouteSchema,
   networkInputSchema,
   publishedSchema,
   publishSchema,
+  routeConflictSchema,
   routeDeletedSchema,
   routeGoneSchema,
   updateAppRouteSchema,
@@ -42,23 +42,21 @@ import {
   parseCidr,
   signConfig,
 } from "./gateway-config.ts";
+import { compilable, compileInTx, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
+import {
+  commitRemoval,
+  createRouteChanges,
+  reconcileConfig,
+  type Actor,
+  type ChangeResult,
+} from "./route-changes.ts";
+import { answerChange } from "./change-response.ts";
+import { registerRevisionRoutes } from "./revision-routes.ts";
+import { gatewaySync } from "./sync.ts";
 import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
 import { AGENT_ONLINE_MS, registerProbeRoutes } from "./probe.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
-import {
-  applicationData,
-  checkRouteInput,
-  desiredConfig,
-  gatewayChanges,
-  latestPublished,
-  nextConfig,
-  othersPending,
-  pendingChangeOwners,
-  routeInclude,
-  routeView,
-  ruleRows,
-  type RouteInput,
-} from "./store.ts";
+import { routeInclude, routeView } from "./store.ts";
 
 // A replaced agent pod stops reporting; its row goes once a healthy agent has reported for an hour.
 const AGENT_REPORT_RETENTION_MS = 60 * 60 * 1000;
@@ -66,18 +64,17 @@ const idParam = z.object({ id: z.uuid() });
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
 /**
- * Apps gateway: members manage routes of their own apps and admins manage all of them, `<label>.<suffix>` routes to approved public/private IPs, with an
- * on/off switch, access mode (public, any account, roles), client allowlist and Portal
- * listing, then publish a signed version that the gateway agent pulls and applies.
+ * Apps gateway: members manage routes of their own apps and admins manage all of them,
+ * `<label>.<suffix>` routes to approved public/private IPs, with an on/off switch, access mode
+ * (public, any account, roles), client allowlist and Portal listing. Every saved change compiles
+ * a new signed configuration in its own transaction; the gateway agents follow it at once.
  */
 export function registerAppRouteRoutes(context: RouteContext): void {
   const { app, db, config, authenticateRequest } = context;
   const suffixes = routeSuffixes(config);
-  const publishable = Boolean(
-    suffixes && config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN,
-  );
+  const publishable = compilable(config);
   const wanConfigured = Boolean(config.GATEWAY_WAN_ENABLED && config.GATEWAY_WAN_ADDRESS);
-  const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
+  const changes = createRouteChanges(db, config);
 
   async function admin(c: Context) {
     const auth = await authenticateRequest(c);
@@ -125,11 +122,13 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       },
     });
 
-  const newRoleLinks = (keys: string[]) => ({
-    create: keys.map((key) => ({ role: { connect: { key } } })),
+  /** Who saved a change: the CLI (bearer token) or the web. */
+  const actorOf = (auth: { user: { id: string }; via: "cookie" | "bearer" }): Actor => ({
+    id: auth.user.id,
+    source: auth.via === "bearer" ? "CLI" : "WEB",
   });
-  // Replaces the existing links on update.
-  const roleLinks = (keys: string[]) => ({ deleteMany: {}, ...newRoleLinks(keys) });
+
+  const changeResponse = (c: Context, result: ChangeResult) => answerChange(c, result, suffixes);
 
   app.openapi(
     createRoute({
@@ -145,8 +144,7 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       const result = await manager(c);
       if ("response" in result) return result.response;
       const { auth } = result;
-      const isAdmin = hasAdminRole(auth);
-      const [roles, networks, routes, published, reports] = await Promise.all([
+      const [roles, networks, routes, reports] = await Promise.all([
         db.role.findMany({ orderBy: { key: "asc" }, select: { key: true, label: true } }),
         db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" } }),
         db.appRoute.findMany({
@@ -154,17 +152,8 @@ export function registerAppRouteRoutes(context: RouteContext): void {
           orderBy: { hostnameLabel: "asc" },
           include: routeInclude,
         }),
-        latestPublished(db),
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
       ]);
-      const desired = suffixes
-        ? await desiredConfig(db, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM)
-        : null;
-      const allChanges = desired ? gatewayChanges(published?.config ?? null, desired) : [];
-      const owners = isAdmin ? null : await pendingChangeOwners(db, allChanges);
-      const changes = owners
-        ? allChanges.filter((change) => owners.get(change.routeId) === auth.user.id)
-        : allChanges;
       const now = Date.now();
       return c.json(
         {
@@ -172,10 +161,6 @@ export function registerAppRouteRoutes(context: RouteContext): void {
           wanAddress: config.GATEWAY_WAN_ADDRESS ?? null,
           wanConfigured,
           allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
-          // Gateway-wide; for members it is part of othersPending.
-          upstreamPolicyChanged:
-            isAdmin &&
-            (published?.config.allowAnyUpstream ?? false) !== config.GATEWAY_ALLOW_ANY_UPSTREAM,
           suffix: suffixes?.wan ?? null,
           internalSuffix: suffixes?.internal ?? null,
           roles,
@@ -189,14 +174,6 @@ export function registerAppRouteRoutes(context: RouteContext): void {
             }).length,
           })),
           routes: routes.map((route) => routeView(route, suffixes)),
-          published: published
-            ? { version: published.version, publishedAt: published.createdAt.toISOString() }
-            : null,
-          changes,
-          othersPending:
-            !isAdmin && desired
-              ? await othersPending(db, published?.config ?? null, desired, auth.user.id)
-              : false,
           gateways: reports.map((report) => ({
             agentId: report.agentId,
             appliedVersion: report.appliedVersion,
@@ -205,6 +182,11 @@ export function registerAppRouteRoutes(context: RouteContext): void {
             certificateNotAfter: report.certificateNotAfter?.toISOString() ?? null,
             online: now - report.lastSeenAt.getTime() < AGENT_ONLINE_MS,
           })),
+          sync: await gatewaySync(
+            db,
+            routes.map((route) => route.id),
+            now,
+          ),
         },
         200,
       );
@@ -215,13 +197,17 @@ export function registerAppRouteRoutes(context: RouteContext): void {
     createRoute({
       method: "post",
       path: "/api/v1/admin/app-routes",
+      description:
+        "Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.",
       request: { body: json(appRouteInputSchema) },
       responses: {
-        200: json(appRouteSchema),
+        200: json(appRouteChangedSchema),
         400: json(errorSchema),
         401: json(errorSchema),
         403: json(errorSchema),
+        404: json(errorSchema),
         409: json(errorSchema),
+        422: json(configInvalidSchema),
       },
     }),
     async (c) => {
@@ -229,54 +215,10 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       if ("response" in result) return result.response;
       if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
       const input = c.req.valid("json");
-      const checked = await checkRouteInput(db, input, {
-        suffixes,
-        portalHost,
-        blocked: config.GATEWAY_BLOCKED_CIDRS,
-        allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
-      });
-      if ("problem" in checked) return c.json({ error: checked.problem }, 400);
-      try {
-        const created = await db.$transaction(async (tx) => {
-          const application = await tx.application.create({
-            data: {
-              ...applicationData(input, suffixes),
-              slug: `route-${input.hostnameLabel}`,
-              ownerId: result.auth.user.id,
-              roles: newRoleLinks(input.accessRoles),
-              directoryRoles: newRoleLinks(input.directoryRoles),
-            },
-          });
-          const route = await tx.appRoute.create({
-            data: {
-              hostnameLabel: input.hostnameLabel,
-              ingress: input.ingress,
-              upstreamScheme: input.upstream.scheme,
-              upstreamHost: input.upstream.host,
-              upstreamPort: input.upstream.port,
-              upstreamInsecure: input.upstream.scheme === "https" && input.upstream.insecure,
-              enabled: input.enabled,
-              access: input.access,
-              sourceAllowlist: checked.sourceAllowlist,
-              tokenHeader: input.tokenHeader ?? null,
-              rules: { create: ruleRows(input).create },
-              applicationId: application.id,
-              ...leaseColumns(input.lease, input.leaseDevice),
-            },
-            include: routeInclude,
-          });
-          await audit(tx, result.auth.user.id, "app_route.create", route.id, {
-            hostname: routeHost(suffixes, input.hostnameLabel, input.ingress),
-            ...(route.leaseKind ? { lease: route.leaseKind, device: route.leaseDevice } : {}),
-          });
-          return route;
-        });
-        return c.json(routeView(created, suffixes), 200);
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-          return c.json({ error: "hostname_exists" }, 409);
-        throw error;
-      }
+      return changeResponse(
+        c,
+        await changes.create(actorOf(result.auth), result.auth.user.id, input),
+      );
     },
   );
 
@@ -284,14 +226,17 @@ export function registerAppRouteRoutes(context: RouteContext): void {
     createRoute({
       method: "patch",
       path: "/api/v1/admin/app-routes/{id}",
+      description:
+        "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.",
       request: { params: idParam, body: json(updateAppRouteSchema) },
       responses: {
-        200: json(appRouteSchema),
+        200: json(appRouteChangedSchema),
         400: json(errorSchema),
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
-        409: json(errorSchema),
+        409: json(z.union([routeConflictSchema, errorSchema])),
+        422: json(configInvalidSchema),
       },
     }),
     async (c) => {
@@ -302,76 +247,10 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       const { expectedRevision, ...patch } = c.req.valid("json");
       const existing = await manageableRoute(db, result.auth, id);
       if (!existing) return c.json({ error: "not_found" }, 404);
-      if (existing.revision !== expectedRevision)
-        return c.json({ error: "route_revision_conflict" }, 409);
-      const current = routeView(existing, suffixes);
-      // Toggles send one field; the whole result is validated as if it were new.
-      const input: RouteInput = {
-        name: patch.name ?? current.name,
-        hostnameLabel: patch.hostnameLabel ?? current.hostnameLabel,
-        ingress: patch.ingress ?? current.ingress,
-        upstream: patch.upstream ?? current.upstream,
-        enabled: patch.enabled ?? current.enabled,
-        access: patch.access ?? current.access,
-        accessRoles: patch.accessRoles ?? current.accessRoles,
-        sourceAllowlist: patch.sourceAllowlist ?? current.sourceAllowlist,
-        listed: patch.listed ?? current.listed,
-        directoryRoles: patch.directoryRoles ?? current.directoryRoles,
-        category: patch.category ?? current.category,
-        rules: patch.rules ?? current.rules,
-        tokenHeader: patch.tokenHeader !== undefined ? patch.tokenHeader : current.tokenHeader,
-      };
-      const checked = await checkRouteInput(db, input, {
-        suffixes,
-        portalHost,
-        blocked: config.GATEWAY_BLOCKED_CIDRS,
-        allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
-      });
-      if ("problem" in checked) return c.json({ error: checked.problem }, 400);
-      try {
-        const updated = await db.$transaction(async (tx) => {
-          const bumped = await tx.appRoute.updateMany({
-            where: { id, revision: expectedRevision },
-            data: {
-              hostnameLabel: input.hostnameLabel,
-              ingress: input.ingress,
-              upstreamScheme: input.upstream.scheme,
-              upstreamHost: input.upstream.host,
-              upstreamPort: input.upstream.port,
-              upstreamInsecure: input.upstream.scheme === "https" && input.upstream.insecure,
-              enabled: input.enabled,
-              access: input.access,
-              sourceAllowlist: checked.sourceAllowlist,
-              revision: { increment: 1 },
-            },
-          });
-          if (bumped.count !== 1) return null;
-          await tx.appRoute.update({
-            where: { id },
-            data: { tokenHeader: input.tokenHeader ?? null, rules: ruleRows(input) },
-          });
-          await tx.application.update({
-            where: { id: existing.applicationId },
-            data: {
-              ...applicationData(input, suffixes),
-              slug: `route-${input.hostnameLabel}`,
-              roles: roleLinks(input.accessRoles),
-              directoryRoles: roleLinks(input.directoryRoles),
-            },
-          });
-          await audit(tx, result.auth.user.id, "app_route.update", id, {
-            fields: Object.keys(patch),
-          });
-          return tx.appRoute.findUniqueOrThrow({ where: { id }, include: routeInclude });
-        });
-        return updated
-          ? c.json(routeView(updated, suffixes), 200)
-          : c.json({ error: "route_revision_conflict" }, 409);
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-          return c.json({ error: "hostname_exists" }, 409);
-        throw error;
-      }
+      return changeResponse(
+        c,
+        await changes.patch(actorOf(result.auth), id, expectedRevision, patch),
+      );
     },
   );
 
@@ -380,7 +259,7 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       method: "post",
       path: "/api/v1/admin/app-routes/{id}/delete",
       description:
-        "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. The removal takes effect at once: it alone is published on top of the last published configuration, leaving other pending changes unpublished.",
+        "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Like every change it takes effect at once.",
       request: { params: idParam, body: json(deleteAppRouteSchema) },
       responses: {
         200: json(routeDeletedSchema),
@@ -394,7 +273,7 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       if ("response" in result) return result.response;
       const { id } = c.req.valid("param");
       const { deleteSso } = c.req.valid("json");
-      const outcome = await db.$transaction(async (tx) => {
+      const removal = await commitRemoval(db, config, result.auth.user.id, async (tx) => {
         const route = await manageableRoute(tx, result.auth, id);
         if (!route) return { outcome: "not_found" } as const;
         const sso =
@@ -419,21 +298,34 @@ export function registerAppRouteRoutes(context: RouteContext): void {
             },
           });
         }
-        // The owner is kept so the owner can still publish the removal.
+        // The owner is kept so a later heartbeat from the owner learns why it is gone.
         await audit(tx, result.auth.user.id, "app_route.delete", id, {
           hostname: route.hostnameLabel,
           ownerId: route.application.ownerId,
+          revision: route.revision,
+          source: actorOf(result.auth).source,
           ...(route.ssoApplicationId
             ? { ssoApplicationId: route.ssoApplicationId, ssoDeleted: Boolean(sso) }
             : {}),
           ...(route.leaseKind ? { lease: route.leaseKind } : {}),
         });
-        return { outcome: "removed" } as const;
+        return { outcome: "removed", revision: route.revision } as const;
       });
-      if (outcome.outcome === "removed") {
-        const published = await publishDeletion(db, config, id, result.auth.user.id);
-        return c.json({ ok: true as const, ...published }, 200);
-      }
+      const outcome = removal.result;
+      if (outcome.outcome === "removed")
+        return c.json(
+          {
+            ok: true as const,
+            gatewayVersion: removal.configVersion,
+            removalPending: removal.removalPending,
+            receipt: {
+              revision: outcome.revision,
+              configVersion: removal.configVersion,
+              generation: removal.generation,
+            },
+          },
+          200,
+        );
       return outcome.outcome === "not_found"
         ? c.json({ error: "not_found" }, 404)
         : c.json({ error: "sso_not_manageable" }, 403);
@@ -511,6 +403,7 @@ export function registerAppRouteRoutes(context: RouteContext): void {
         401: json(errorSchema),
         403: json(errorSchema),
         409: json(errorSchema),
+        422: json(errorSchema),
       },
     }),
     async (c) => {
@@ -535,10 +428,13 @@ export function registerAppRouteRoutes(context: RouteContext): void {
               detail: { cidr: network.text },
             },
           });
+          await compileInTx(tx, config, { actorId: result.auth.user.id, touched: [] });
           return row;
         });
         return c.json({ id: created.id, cidr: created.cidr, label: created.label, routes: 0 }, 200);
       } catch (error) {
+        if (error instanceof ConfigInvalidError)
+          return c.json({ error: "gateway_config_invalid" }, 422);
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
           return c.json({ error: "network_exists" }, 409);
         throw error;
@@ -550,6 +446,8 @@ export function registerAppRouteRoutes(context: RouteContext): void {
     createRoute({
       method: "post",
       path: "/api/v1/admin/app-routes/networks/{id}/delete",
+      description:
+        "Removes an approved network. Refused (409 network_in_use) while a route points into it, so no route is ever left outside the approved networks.",
       request: { params: idParam },
       responses: {
         200: json(okSchema),
@@ -557,36 +455,47 @@ export function registerAppRouteRoutes(context: RouteContext): void {
         403: json(errorSchema),
         404: json(errorSchema),
         409: json(errorSchema),
+        422: json(errorSchema),
       },
     }),
     async (c) => {
       const result = await admin(c);
       if ("response" in result) return result.response;
       const { id } = c.req.valid("param");
-      const outcome = await db.$transaction(
-        async (tx) => {
-          const network = await tx.upstreamNetwork.findUnique({ where: { id } });
-          if (!network) return "not_found" as const;
-          const parsed = parseCidr(network.cidr);
-          const routes = await tx.appRoute.findMany({ select: { upstreamHost: true } });
-          // A route must never point outside the approved networks, even briefly.
-          if (parsed && routes.some((route) => cidrHas(parsed, route.upstreamHost)))
-            return "network_in_use" as const;
-          await tx.upstreamNetwork.delete({ where: { id } });
-          await tx.auditEvent.create({
-            data: {
-              actorId: result.auth.user.id,
-              action: "app_route.network.remove",
-              targetType: "upstream_network",
-              targetId: id,
-              outcome: "success",
-              detail: { cidr: network.cidr },
-            },
-          });
-          return "removed" as const;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
+      const outcome = await db
+        .$transaction(
+          async (tx) => {
+            // Taken before the in-use check: a route saved meanwhile into this network compiles
+            // after this commits, sees the network gone and is refused.
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('gateway_config'))::text`;
+            const network = await tx.upstreamNetwork.findUnique({ where: { id } });
+            if (!network) return "not_found" as const;
+            const parsed = parseCidr(network.cidr);
+            const routes = await tx.appRoute.findMany({ select: { upstreamHost: true } });
+            // A route must never point outside the approved networks, even briefly.
+            if (parsed && routes.some((route) => cidrHas(parsed, route.upstreamHost)))
+              return "network_in_use" as const;
+            await tx.upstreamNetwork.delete({ where: { id } });
+            await tx.auditEvent.create({
+              data: {
+                actorId: result.auth.user.id,
+                action: "app_route.network.remove",
+                targetType: "upstream_network",
+                targetId: id,
+                outcome: "success",
+                detail: { cidr: network.cidr },
+              },
+            });
+            await compileInTx(tx, config, { actorId: result.auth.user.id, touched: [] });
+            return "removed" as const;
+          },
+          { timeout: 15_000 },
+        )
+        .catch((error: unknown) => {
+          if (error instanceof ConfigInvalidError) return "config_invalid" as const;
+          throw error;
+        });
+      if (outcome === "config_invalid") return c.json({ error: "gateway_config_invalid" }, 422);
       if (outcome === "removed") return c.json({ ok: true as const }, 200);
       return outcome === "not_found"
         ? c.json({ error: "not_found" }, 404)
@@ -598,77 +507,32 @@ export function registerAppRouteRoutes(context: RouteContext): void {
     createRoute({
       method: "post",
       path: "/api/v1/admin/app-routes/publish",
+      deprecated: true,
       description:
-        "Publishes the whole desired configuration. Members may publish only when every pending change belongs to their own apps; otherwise 409 others_pending.",
+        "Deprecated no-op, kept so older CLIs keep working: every route change takes effect when it is saved. Answers with the current configuration version (compiling first when a deployment setting changed).",
       request: { body: json(publishSchema) },
       responses: {
         200: json(publishedSchema),
         400: json(errorSchema),
         401: json(errorSchema),
         403: json(errorSchema),
-        409: json(errorSchema),
       },
     }),
     async (c) => {
       const result = await manager(c);
       if ("response" in result) return result.response;
-      const isAdmin = hasAdminRole(result.auth);
-      if (!publishable || !suffixes || !config.GATEWAY_CONFIG_SIGNING_KEY)
-        return c.json({ error: "gateway_not_configured" }, 400);
-      const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
-      const { expectedVersion } = c.req.valid("json");
-      try {
-        const published = await db.$transaction(
-          async (tx) => {
-            const latest = await latestPublished(tx);
-            // Two admins publishing at once: the second must look again first.
-            if ((latest?.version ?? null) !== expectedVersion) return null;
-            const desired = await desiredConfig(tx, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM);
-            // Same snapshot as the version check, so nobody else's change slips in.
-            if (
-              !isAdmin &&
-              (await othersPending(tx, latest?.config ?? null, desired, result.auth.user.id))
-            )
-              throw new Error("others_pending");
-            if (!wanConfigured && desired.routes.some((route) => route.ingress === "WAN"))
-              throw new Error("wan_ingress_not_configured");
-            const version = (latest?.version ?? 0) + 1;
-            const body = canonicalJson(nextConfig(desired, version, config.GATEWAY_BLOCKED_CIDRS));
-            await tx.gatewayConfigVersion.create({
-              data: {
-                version,
-                body,
-                signature: signConfig(body, signingKey),
-                publishedBy: result.auth.user.id,
-              },
+      if (!publishable) return c.json({ error: "gateway_not_configured" }, 400);
+      const compiled = await reconcileConfig(db, config);
+      const version = compiled?.version ?? (await latestVersion(db));
+      const latest =
+        version === null
+          ? null
+          : await db.gatewayConfigVersion.findUnique({
+              where: { version },
+              select: { body: true },
             });
-            await tx.auditEvent.create({
-              data: {
-                actorId: result.auth.user.id,
-                action: "gateway.publish",
-                targetType: "gateway_config",
-                targetId: String(version),
-                outcome: "success",
-              },
-            });
-            return { version, routes: (JSON.parse(body) as { routes: unknown[] }).routes.length };
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-        );
-        return published
-          ? c.json(published, 200)
-          : c.json({ error: "gateway_version_conflict" }, 409);
-      } catch (error) {
-        if (error instanceof Error && error.message === "wan_ingress_not_configured")
-          return c.json({ error: "wan_ingress_not_configured" }, 400);
-        if (error instanceof Error && error.message === "others_pending")
-          return c.json({ error: "others_pending" }, 409);
-        if (isTransactionWriteConflict(error))
-          return c.json({ error: "gateway_version_conflict" }, 409);
-        if (error instanceof Error && error.message.startsWith("Gateway configuration rejected"))
-          return c.json({ error: "gateway_config_invalid" }, 400);
-        throw error;
-      }
+      const routes = latest ? (JSON.parse(latest.body) as { routes?: unknown[] }).routes : [];
+      return c.json({ version: version ?? 0, routes: routes?.length ?? 0 }, 200);
     },
   );
 
@@ -788,4 +652,5 @@ export function registerAppRouteRoutes(context: RouteContext): void {
   );
 
   registerProbeRoutes(context, { manager, agentAllowed });
+  registerRevisionRoutes(context, { manager, manageableRoute, changes, actorOf });
 }

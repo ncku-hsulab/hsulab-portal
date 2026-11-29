@@ -1,7 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
-import { publishDeletion, stillServed } from "../app-routes/removals.ts";
+import { commitRemoval } from "../app-routes/route-changes.ts";
+import { latestPublished } from "../app-routes/store.ts";
 import { deleteApplicationRecord } from "../app-routes/sso-link.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import { deploymentClient, deploymentSp } from "../application-sso/settings.ts";
@@ -76,7 +77,7 @@ export const appDeletedSchema = z
     ok: z.literal(true),
     /** Gateway configuration that removed the app's route; null without a served route. */
     gatewayVersion: z.number().int().nullable(),
-    /** The gateway still serves the route (publishing failed); retried within 30 s. */
+    /** The configuration without the route could not be compiled yet; retried within 30 s. */
     removalPending: z.boolean(),
   })
   .openapi("AppDeleted");
@@ -90,12 +91,14 @@ const include = {
 
 /**
  * Deleting an app from 應用目錄 (and `hsulab app delete`): first the impact, then the deletion.
- * A route-backed app takes its route with it, and the route's removal is published at once.
+ * A route-backed app takes its route with it, and the gateway stops serving it at once.
  * Deletion is never refused: first-party apps (NAS, Portal, deployment-configured clients) list
  * extra warnings, and clients confirm them with an extra step.
  */
 export function registerAppDeletionRoutes({ app, db, config, authenticateRequest }: RouteContext) {
   const suffixes = routeSuffixes(config);
+  const servedNow = async (routeId: string) =>
+    Boolean((await latestPublished(db))?.config.routes.some((route) => route.id === routeId));
 
   async function load(c: Parameters<typeof authenticateRequest>[0], id: string) {
     const auth = await authenticateRequest(c);
@@ -137,7 +140,7 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
         {
           app: { id: record.id, slug: record.slug, name: record.name, type: record.type },
           route: route
-            ? { id: route.id, hostname: hostOf(route), served: await stillServed(db, route.id) }
+            ? { id: route.id, hostname: hostOf(route), served: await servedNow(route.id) }
             : null,
           linkedSignIn: linked,
           signInFor: record.ssoRoute
@@ -164,7 +167,7 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
       method: "post",
       path: "/api/v1/admin/apps/{id}/delete",
       description:
-        "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too and its removal is published at once (only that removal).",
+        "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too, which takes effect at once like every route change.",
       request: { params: idParam },
       responses: {
         200: json(appDeletedSchema),
@@ -177,7 +180,7 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
       const loaded = await load(c, c.req.valid("param").id);
       if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
       const { auth, record } = loaded;
-      const routeId = await db.$transaction(async (tx) => {
+      const removal = await commitRemoval(db, config, auth.user.id, async (tx) => {
         const current = await tx.application.findUnique({
           where: { id: record.id },
           include: { appRoute: true },
@@ -186,7 +189,7 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
         const route = current.appRoute;
         if (route) {
           await tx.appRoute.delete({ where: { id: route.id } });
-          // The owner is kept so the owner can still publish the removal (see pendingChangeOwners).
+          // The owner is kept so a later heartbeat from the owner learns why it is gone.
           await tx.auditEvent.create({
             data: {
               actorId: auth.user.id,
@@ -221,11 +224,15 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
         });
         return route?.id ?? null;
       });
-      if (routeId === undefined) return c.json({ error: "not_found" }, 404);
-      const published = routeId
-        ? await publishDeletion(db, config, routeId, auth.user.id)
-        : { gatewayVersion: null, removalPending: false };
-      return c.json({ ok: true as const, ...published }, 200);
+      if (removal.result === undefined) return c.json({ error: "not_found" }, 404);
+      return c.json(
+        {
+          ok: true as const,
+          gatewayVersion: removal.result ? removal.configVersion : null,
+          removalPending: removal.result ? removal.removalPending : false,
+        },
+        200,
+      );
     },
   );
 }

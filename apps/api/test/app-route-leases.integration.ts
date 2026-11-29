@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { deleteExpiredLeases, TEMPORARY_LEASE_MS } from "../src/features/app-routes/leases.ts";
-import { publishRouteRemovals } from "../src/features/app-routes/removals.ts";
 import { latestPublished } from "../src/features/app-routes/store.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -118,14 +117,6 @@ try {
     assert.equal(response.status, 200, await response.clone().text());
     return (await response.json()) as Route;
   };
-  const publish = async () => {
-    const latest = await latestPublished(db);
-    // The first publication sets up gateway-wide settings, which only administrators publish.
-    const response = await call("/admin/app-routes/publish", adminToken, {
-      expectedVersion: latest?.version ?? null,
-    });
-    assert.equal(response.status, 200, await response.clone().text());
-  };
   const served = async () => (await latestPublished(db))?.config.routes.map((r) => r.id) ?? [];
 
   // Creating with a lease: temporary expires ~120 s out; service never expires.
@@ -153,7 +144,7 @@ try {
     body: JSON.stringify({ expectedRevision: 1, lease: "service" }),
   });
   assert.equal(patch.status, 400);
-  await publish();
+  // Created routes are served at once; nobody publishes.
   assert.deepEqual(new Set(await served()), new Set([temporary.id, service.id, manual.id]));
 
   // Heartbeats: owner and admin may, another member sees nothing; unleased routes say so.
@@ -187,7 +178,8 @@ try {
   const late = await heartbeat(temporary.id);
   assert.equal(late.status, 410);
   assert.deepEqual(await late.json(), { error: "route_deleted", reason: "lease_expired" });
-  assert.deepEqual(await deleteExpiredLeases(db), [temporary.id]);
+  const versionBeforeExpiry = (await latestPublished(db))!.version;
+  assert.deepEqual(await deleteExpiredLeases(db, config), [temporary.id]);
   assert.ok(await db.appRoute.findUnique({ where: { id: service.id } }));
   assert.equal(await db.appRoute.count({ where: { id: temporary.id } }), 0);
   assert.equal(
@@ -196,19 +188,15 @@ try {
     }),
     1,
   );
-  // The removal alone is published; a pending change of someone else's stays pending.
-  await db.appRoute.update({ where: { id: manual.id }, data: { enabled: false } });
-  const version = (await publishRouteRemovals(db, config))?.version;
-  assert.ok(version);
+  // The expiry compiled the configuration without it, in the same transaction.
   const after = await latestPublished(db);
+  assert.equal(after!.version, versionBeforeExpiry + 1);
   assert.deepEqual(
     new Set(after!.config.routes.map((r) => r.id)),
     new Set([service.id, manual.id]),
   );
-  assert.equal(after!.config.routes.find((r) => r.id === manual.id)?.enabled, true);
-  assert.equal(after!.publishedBy, null);
-  assert.equal(await publishRouteRemovals(db, config), null, "nothing left to remove");
-  await db.appRoute.update({ where: { id: manual.id }, data: { enabled: true } });
+  assert.equal(after!.publishedBy, null, "the lease job is no one");
+  assert.equal(await db.appRouteRevision.count({ where: { routeId: temporary.id } }), 0);
 
   // Gone routes answer 410 to their owner (and admins), 404 to anyone else.
   assert.deepEqual(await (await heartbeat(temporary.id)).json(), {
@@ -228,16 +216,13 @@ try {
   // Any deletion takes effect at once, hand-made routes included.
   const versionBefore = (await latestPublished(db))!.version;
   const deletedManual = await call(`/admin/app-routes/${manual.id}/delete`, ownerToken, {});
-  assert.deepEqual(await deletedManual.json(), {
-    ok: true,
-    gatewayVersion: versionBefore + 1,
-    removalPending: false,
-  });
+  const deletedBody = (await deletedManual.json()) as Record<string, unknown>;
+  assert.equal(deletedBody.gatewayVersion, versionBefore + 1);
+  assert.equal(deletedBody.removalPending, false);
   assert.deepEqual(await served(), []);
-  assert.equal(await publishRouteRemovals(db, config), null);
 
   process.stdout.write(
-    "App route leases: create temporary/service, heartbeat permissions, no revival after expiry, expiry GC with removal-only publish, 410 after web delete.\n",
+    "App route leases: create temporary/service, heartbeat permissions, no revival after expiry, expiry through the change service (compiled in its transaction), 410 after web delete.\n",
   );
 } finally {
   const routes = await db.appRoute.findMany({ select: { id: true, applicationId: true } });

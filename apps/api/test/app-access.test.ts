@@ -7,10 +7,9 @@ import {
   isReservedApp,
   manageableAppsWhere,
 } from "../src/features/admin/app-access.ts";
-import { globalGatewayChanged, othersPending } from "../src/features/app-routes/store.ts";
+import { unappliedChanges } from "../src/features/app-routes/config-compiler.ts";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
 import { readConfig } from "../src/lib/config.ts";
-import type { Db } from "../src/lib/db.ts";
 
 const config = readConfig({
   DATABASE_URL: "postgresql://localhost/unused",
@@ -88,58 +87,34 @@ const base = (routes: GatewayConfig["routes"]): GatewayConfig => ({
   routes,
 });
 
-test("a member may publish only when every pending change is theirs", async () => {
-  const mine = randomUUID();
-  const theirs = randomUUID();
-  const removedMine = randomUUID();
-  const removedTheirs = randomUUID();
-  const owners: Record<string, string | null> = { [mine]: me, [theirs]: randomUUID() };
-  const deletions: Record<string, string | null> = { [removedMine]: me, [removedTheirs]: null };
-  const db = {
-    appRoute: {
-      async findMany({ where }: { where: { id: { in: string[] } } }) {
-        return where.id.in
-          .filter((id) => id in owners)
-          .map((id) => ({ id, application: { ownerId: owners[id] } }));
-      },
-    },
-    auditEvent: {
-      async findMany({ where }: { where: { targetId: { in: string[] } } }) {
-        return where.targetId.in
-          .filter((id) => id in deletions)
-          .map((id) => ({ targetId: id, detail: { hostname: "x", ownerId: deletions[id] } }));
-      },
-    },
-  } as unknown as Db;
-  const published = base([route(mine), route(theirs), route(removedMine), route(removedTheirs)]);
-  const unchanged = { ...published, routes: [...published.routes] };
-
-  assert.equal(globalGatewayChanged(published, unchanged), false);
-  assert.equal(await othersPending(db, published, unchanged, me), false);
-  // Own edit and own removal.
-  const ownOnly = base([route(mine, 81), route(theirs), route(removedTheirs)]);
-  assert.equal(await othersPending(db, published, ownOnly, me), false);
-  // Someone else's edit, someone else's removal, a new network, or no publication yet.
-  assert.equal(
-    await othersPending(
-      db,
-      published,
-      base([...ownOnly.routes.slice(0, 1), route(theirs, 82), route(removedTheirs)]),
-      me,
-    ),
-    true,
+test("the cutover check lists saved but unpublished route changes", () => {
+  const kept = randomUUID();
+  const edited = randomUUID();
+  const removed = randomUUID();
+  const added = randomUUID();
+  const published = base([route(kept), route(edited), route(removed)]);
+  const { format: _f, version: _v, issuedAt: _i, ...content } = published;
+  assert.deepEqual(unappliedChanges(published, content), { global: false, routes: [] });
+  const desired = { ...content, routes: [route(kept), route(edited, 81), route(added)] };
+  const pending = unappliedChanges(published, desired);
+  assert.equal(pending.global, false);
+  assert.deepEqual(
+    pending.routes.map((item) => [item.routeId, item.kind]),
+    [
+      [edited, "changed"],
+      [added, "added"],
+      [removed, "removed"],
+    ],
   );
   assert.equal(
-    await othersPending(db, published, base([route(mine), route(theirs), route(removedMine)]), me),
+    unappliedChanges(published, { ...content, networks: ["10.72.0.0/16"] }).global,
     true,
   );
-  assert.equal(
-    await othersPending(db, published, { ...unchanged, networks: ["10.72.0.0/16"] }, me),
-    true,
-  );
-  assert.equal(
-    await othersPending(db, published, { ...unchanged, allowAnyUpstream: true }, me),
-    true,
-  );
-  assert.equal(await othersPending(db, null, unchanged, me), true);
+  assert.equal(unappliedChanges(published, { ...content, allowAnyUpstream: true }).global, true);
+  // Nothing published and nothing saved: nothing to apply.
+  assert.deepEqual(unappliedChanges(null, { ...content, routes: [] }), {
+    global: false,
+    routes: [],
+  });
+  assert.equal(unappliedChanges(null, content).routes.length, 3);
 });

@@ -213,6 +213,7 @@ try {
     call("/admin/app-routes", {
       name: label,
       hostnameLabel: label,
+      ingress: "INTERNAL",
       upstream: { scheme: "http", host: upstreamIp, port: 8080, insecure: false },
       enabled: true,
       access: "PUBLIC",
@@ -228,7 +229,7 @@ try {
       ingress: "INTERNAL" | "WAN";
     }>;
   const pub = await route("pub", {});
-  assert.equal(pub.ingress, "INTERNAL", "omitted ingress stays on the existing private listener");
+  assert.equal(pub.ingress, "INTERNAL");
   const sso = await route("lab", {
     access: "SSO_ROLES",
     accessRoles: ["admin"],
@@ -236,14 +237,14 @@ try {
   });
   await route("off", { enabled: false });
   const fenced = await route("fenced", { sourceAllowlist: ["203.0.113.7/32"] });
-  let version = (await call("/admin/app-routes/publish", { expectedVersion: null }))
-    .version as number;
-  assert.equal(version, 1);
-  const publish = async () => {
-    version = (await call("/admin/app-routes/publish", { expectedVersion: version }))
-      .version as number;
-    return version;
-  };
+  // Saved is applied: the network and four routes each signed a version, nobody published.
+  const published = await db.gatewayConfigVersion.findFirstOrThrow({
+    orderBy: { version: "desc" },
+  });
+  assert.equal(published.version, 5);
+  assert.equal((JSON.parse(published.body) as { routes: unknown[] }).routes.length, 4);
+  // The deprecated publish is a no-op that answers the same version.
+  assert.equal((await call("/admin/app-routes/publish", { expectedVersion: null })).version, 5);
 
   // ── The agent, as its own process. ──
   const maintenancePort = await freePort();
@@ -602,14 +603,17 @@ try {
     return Number(match[1]);
   };
   const dynamicFile = join(root, "dynamic", "apps.yaml");
-  /** Milliseconds from a committed publish until Traefik answers `expected` for this request. */
+  /**
+   * Milliseconds from sending a change (a save through the API, or a direct database write)
+   * until Traefik answers `expected` for this request.
+   */
   const propagation = async (
     change: () => Promise<unknown>,
     observe: () => Promise<number>,
     expected: number,
   ) => {
-    await change();
     const started = performance.now();
+    await change();
     for (;;) {
       if ((await observe().catch(() => 0)) === expected) return performance.now() - started;
       if (performance.now() - started > 10_000) throw new Error(`no ${expected} after 10 s`);
@@ -620,18 +624,20 @@ try {
     [pub.id, pub.revision],
     [fenced.id, fenced.revision],
   ]);
+  /** Saves a change; the answer's receipt names the configuration that carries it. */
   const patch = async (id: string, body: Record<string, unknown>) => {
     const updated = (await call(
       `/admin/app-routes/${id}`,
       { expectedRevision: revisions.get(id), ...body },
       "PATCH",
-    )) as { revision: number };
+    )) as { revision: number; receipt: { configVersion: number } };
     revisions.set(id, updated.revision);
+    return updated.receipt.configVersion;
   };
   const plainGet = (label: string) => async () =>
     (await fetchVia(host(label), "/", { accept: "application/json" })).status;
 
-  // Policy (configuration plane): public ↔ sign-in on `pub`, published each time.
+  // Policy (configuration plane): public ↔ sign-in on `pub`, from save to effect.
   const settledReloads = await (async () => {
     await sleep(1_000); // Earlier reloads settle first.
     return reloads();
@@ -644,14 +650,7 @@ try {
       ["PUBLIC", 200],
     ] as const)
       policySamples.push(
-        await propagation(
-          async () => {
-            await patch(pub.id, { access });
-            await publish();
-          },
-          plainGet("pub"),
-          status,
-        ),
+        await propagation(() => patch(pub.id, { access }), plainGet("pub"), status),
       );
   }
   await sleep(1_000);
@@ -693,14 +692,7 @@ try {
       [["203.0.113.7/32"], 403],
     ] as const)
       routingSamples.push(
-        await propagation(
-          async () => {
-            await patch(fenced.id, { sourceAllowlist });
-            await publish();
-          },
-          plainGet("fenced"),
-          status,
-        ),
+        await propagation(() => patch(fenced.id, { sourceAllowlist }), plainGet("fenced"), status),
       );
   }
   assert.ok((await reloads()) > settledReloads, "routing changes do reload Traefik");
@@ -709,7 +701,7 @@ try {
       [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)]!,
     )} ms, max ${Math.round(Math.max(...samples))} ms (n=${samples.length})`;
   process.stdout.write(
-    `Propagation through Traefik: policy (publish) ${summary(policySamples)}; access state ${summary(accessSamples)}; routing ${summary(routingSamples)}.\n`,
+    `Propagation through Traefik, from save: policy ${summary(policySamples)}; access state ${summary(accessSamples)}; routing ${summary(routingSamples)}.\n`,
   );
   assert.ok(p95(policySamples) < 1_000, "policy p95 under 1 s");
   assert.ok(p95(accessSamples) < 1_000, "access-state p95 under 1 s");
@@ -729,8 +721,7 @@ try {
 
   // ── Quarantine: a WAN route on an agent without WAN; everything else keeps working. ──
   const edge = await route("edge", { ingress: "WAN" });
-  await patch(fenced.id, { sourceAllowlist: [] });
-  const quarantinedIn = await publish();
+  const quarantinedIn = await patch(fenced.id, { sourceAllowlist: [] });
   await until("the agent to apply the version with the WAN route quarantined", async () => {
     const report = await db.gatewayAgentReport.findUnique({ where: { agentId: "e2e-agent" } });
     const errors = report?.routeErrors as { routeId: string; code: string }[] | undefined;
@@ -753,14 +744,12 @@ try {
     5_000,
   );
   await patch(fenced.id, { sourceAllowlist: ["203.0.113.7/32"] });
-  await publish();
   await until("fenced again", async () =>
     (await plainGet("fenced")()) === 403 ? true : undefined,
   );
 
-  // Switch a route off and publish: the gateway follows.
-  await patch(pub.id, { enabled: false });
-  const offVersion = await publish();
+  // Switch a route off: the gateway follows.
+  const offVersion = await patch(pub.id, { enabled: false });
   await until("the switched-off version at the gateway", async () =>
     (await fetchVia(host("pub"))).status === 503 ? true : undefined,
   );
@@ -828,7 +817,7 @@ try {
   );
 
   process.stdout.write(
-    `Apps gateway end to end (${TRAEFIK_IMAGE}): public, SSO round trip, credential stripping, role/session/account revocation, personal/service tokens, expiry and limits, fresh-agent denial, maintenance, allowlist, publish, propagation under 1 s without policy reloads, no Portal call per request, WAN quarantine, Portal outage, restart from last-good, tampered version refused.\n`,
+    `Apps gateway end to end (${TRAEFIK_IMAGE}): public, SSO round trip, credential stripping, role/session/account revocation, personal/service tokens, expiry and limits, fresh-agent denial, maintenance, allowlist, auto-apply, save-to-effect propagation under 1 s without policy reloads, no Portal call per request, WAN quarantine, Portal outage, restart from last-good, tampered version refused.\n`,
   );
 } finally {
   agent?.kill("SIGTERM");

@@ -4,12 +4,8 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "../src/lib/db.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { registerAppRouteRoutes } from "../src/features/app-routes/routes.ts";
-import {
-  checkRouteInput,
-  desiredConfig,
-  nextConfig,
-  type RouteInput,
-} from "../src/features/app-routes/store.ts";
+import { checkRouteInput, type RouteInput } from "../src/features/app-routes/store.ts";
+import { desiredConfig, settle } from "../src/features/app-routes/config-compiler.ts";
 
 const db = {
   upstreamNetwork: {
@@ -101,10 +97,10 @@ test("server allows ordinary Pod/Service IPs in any-mode, preserving restricted 
   }
 });
 
-test("publication carries the deployment policy in the exact validated body", async () => {
+test("the compiled configuration carries the deployment policy", async () => {
   assert.equal((await desiredConfig(db, options.suffixes)).allowAnyUpstream, false);
   const desired = await desiredConfig(db, options.suffixes, true);
-  const body = nextConfig(desired, 1, options.blocked);
+  const { config: body } = settle(desired, options.blocked, []);
   assert.equal(body.allowAnyUpstream, true);
   assert.deepEqual(body.networks, []);
 });
@@ -144,7 +140,7 @@ test("restricted-mode route validation permits only explicitly registered public
     );
 });
 
-test("overview exposes the deployment policy and policy-only pending change without claiming activation", async () => {
+test("overview exposes the deployment policy without claiming activation", async () => {
   const overviewDb = {
     ...db,
     application: {
@@ -172,8 +168,18 @@ test("overview exposes the deployment policy and policy-only pending change with
         return [];
       },
     },
+    gatewayAuthState: {
+      async findUnique() {
+        return { id: 1, generation: 4n };
+      },
+    },
     async $transaction(run: (tx: unknown) => Promise<unknown>) {
       return run({
+        gatewayConfigVersion: {
+          async findFirst() {
+            return null;
+          },
+        },
         upstreamNetwork: {
           async create({ data }: { data: { cidr: string; label: string } }) {
             return { id: crypto.randomUUID(), ...data };
@@ -226,7 +232,8 @@ test("overview exposes the deployment policy and policy-only pending change with
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.allowAnyUpstream, enabled);
-    assert.equal(result.upstreamPolicyChanged, enabled);
+    assert.equal("upstreamPolicyChanged" in result, false, "publishing is gone");
+    assert.equal(result.sync.generation, 4);
     assert.equal(result.configured, false, "no signing key or agent token supplied");
     assert.deepEqual(result.networks, []);
     const register = (cidr: string) =>

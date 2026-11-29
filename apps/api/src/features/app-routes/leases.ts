@@ -1,7 +1,7 @@
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
-import { publishRouteRemovals } from "./removals.ts";
+import { commitRemoval, reconcileConfig } from "./route-changes.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
 
 /** A temporary route lives this long after its last heartbeat (the CLI beats every 30 s). */
@@ -51,8 +51,15 @@ export async function goneReason(
   return event.action === "app_route.lease_expired" ? "lease_expired" : "deleted";
 }
 
-/** Deletes temporary routes whose lease ran out; returns their ids. */
-export async function deleteExpiredLeases(db: Db, now = new Date()): Promise<string[]> {
+/**
+ * Deletes temporary routes whose lease ran out, each in its own transaction that also compiles
+ * the gateway configuration without it. Returns their ids.
+ */
+export async function deleteExpiredLeases(
+  db: Db,
+  config: Config,
+  now = new Date(),
+): Promise<string[]> {
   const expired = await db.appRoute.findMany({
     where: { leaseKind: "TEMPORARY", leaseExpiresAt: { lt: now } },
     select: { id: true },
@@ -60,7 +67,7 @@ export async function deleteExpiredLeases(db: Db, now = new Date()): Promise<str
   });
   const removed: string[] = [];
   for (const { id } of expired) {
-    const done = await db.$transaction(async (tx) => {
+    const { result: done } = await commitRemoval(db, config, null, async (tx) => {
       // Rechecked inside the transaction: a heartbeat may have extended it meanwhile.
       const route = await tx.appRoute.findFirst({
         where: { id, leaseKind: "TEMPORARY", leaseExpiresAt: { lt: now } },
@@ -92,19 +99,20 @@ export async function deleteExpiredLeases(db: Db, now = new Date()): Promise<str
 }
 
 /**
- * Every 30 s: delete expired temporary routes, then publish the removal of any deleted route
- * the gateway still serves (also retrying removals a delete could not publish at once).
+ * Every 30 s: delete expired temporary routes, then compile the configuration once more. That
+ * second compile is a no-op unless something is still unapplied: a deletion whose compile
+ * failed, or a deployment setting (suffix, upstream policy) that changed with a release.
  */
 export function startLeaseExpiry(db: Db, config: Config): ScheduledJob {
   return every(
-    "App route leases and removals",
+    "App route leases and gateway configuration",
     EXPIRY_INTERVAL_MS,
     async () => {
-      const removed = await deleteExpiredLeases(db);
-      const version = (await publishRouteRemovals(db, config))?.version;
-      if (removed.length || version)
+      const removed = await deleteExpiredLeases(db, config);
+      const compiled = await reconcileConfig(db, config);
+      if (removed.length || compiled?.signed)
         process.stdout.write(
-          `App route leases: ${removed.length} expired${version ? `, published v${version}` : ""}.\n`,
+          `App route leases: ${removed.length} expired${compiled?.signed ? `, configuration v${compiled.version}` : ""}.\n`,
         );
     },
     { initialDelayMs: 15_000 },

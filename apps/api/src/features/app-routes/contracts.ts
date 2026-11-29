@@ -28,11 +28,32 @@ export const appRouteRuleSchema = z
   .strict()
   .openapi("AppRouteRule");
 
+/** RouteSnapshot v1: a route as its editor sees it, at one revision (see route-snapshot.ts). */
+export const routeSnapshotSchema = z
+  .object({
+    v: z.literal(1),
+    name: z.string(),
+    hostnameLabel: z.string(),
+    ingress: z.enum(["INTERNAL", "WAN"]),
+    upstream: upstreamSchema,
+    enabled: z.boolean(),
+    access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
+    accessRoles: z.array(z.string()),
+    sourceAllowlist: z.array(z.string()),
+    listed: z.boolean(),
+    directoryRoles: z.array(z.string()),
+    category: z.string(),
+    rules: z.array(appRouteRuleSchema),
+    tokenHeader: z.string().nullable(),
+  })
+  .openapi("AppRouteSnapshot");
+
 export const appRouteInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     hostnameLabel: z.string().trim().toLowerCase().min(1).max(63),
-    ingress: z.enum(["INTERNAL", "WAN"]).default("INTERNAL"),
+    /** New routes are public (WAN) unless asked otherwise; existing routes keep theirs. */
+    ingress: z.enum(["INTERNAL", "WAN"]).default("WAN"),
     upstream: upstreamSchema,
     enabled: z.boolean(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
@@ -127,19 +148,6 @@ export const networkInputSchema = z
   .strict()
   .openapi("UpstreamNetworkInput");
 
-export const gatewayChangeSchema = z
-  .object({
-    routeId: z.uuid(),
-    hostname: z.string(),
-    kind: z.enum(["added", "removed", "changed"]),
-    fields: z.array(z.string()),
-    /** Published and next value per changed field, as short display text. */
-    details: z.array(
-      z.object({ field: z.string(), from: z.string().nullable(), to: z.string().nullable() }),
-    ),
-  })
-  .openapi("GatewayChange");
-
 export const gatewayAgentSchema = z
   .object({
     agentId: z.string(),
@@ -152,6 +160,101 @@ export const gatewayAgentSchema = z
   })
   .openapi("GatewayAgent");
 
+/**
+ * What a saved change needs at the gateways to be in effect: agents that applied this
+ * configuration version and hold this access generation serve it.
+ */
+export const changeReceiptSchema = z
+  .object({
+    /** The route revision the change created (the current one when nothing changed). */
+    revision: z.number().int().positive(),
+    /** Null while the gateway is not configured. */
+    configVersion: z.number().int().positive().nullable(),
+    generation: z.number().int().nonnegative(),
+  })
+  .openapi("RouteChangeReceipt");
+
+export const appRouteChangedSchema = appRouteSchema
+  .extend({ receipt: changeReceiptSchema })
+  .openapi("AppRouteChanged");
+
+export const routeConflictSchema = z
+  .object({
+    error: z.literal("route_revision_conflict"),
+    /** Fields someone else changed since `expectedRevision` that this save changes too. */
+    conflictingFields: z.array(z.string()),
+    /** Who saved the newest of those changes; null for leases, the system or a deleted account. */
+    by: z.object({ name: z.string() }).nullable(),
+    at: z.iso.datetime().nullable(),
+  })
+  .openapi("AppRouteConflict");
+
+export const configInvalidSchema = z
+  .object({
+    error: z.literal("gateway_config_invalid"),
+    /** A fixed problem code, e.g. `network_not_approved`. */
+    problem: z.string(),
+    /** The route the problem is about; null for gateway-wide problems. */
+    routeId: z.uuid().nullable(),
+  })
+  .openapi("GatewayConfigInvalid");
+
+export const gatewaySyncSchema = z
+  .object({
+    /** Opaque; pass as `since` to wait for the next change. */
+    cursor: z.string(),
+    /** The newest signed configuration; null before the first one or while not configured. */
+    configVersion: z.number().int().nullable(),
+    configAt: z.iso.datetime().nullable(),
+    generation: z.number().int().nonnegative(),
+    agents: z.array(
+      z.object({
+        agentId: z.string(),
+        /** Reported within the last two minutes. */
+        online: z.boolean(),
+        appliedVersion: z.number().int().nullable(),
+        accessGeneration: z.number().int().nullable(),
+        lastSeenAt: z.iso.datetime(),
+        lastError: z.string().nullable(),
+        /** This viewer's routes the agent does not serve, and why (e.g. `wan_disabled`). */
+        routeErrors: z.array(z.object({ routeId: z.uuid(), code: z.string() })),
+      }),
+    ),
+    /** This viewer's routes left out of the newest configuration, and why. */
+    notServed: z.array(z.object({ routeId: z.uuid(), code: z.string() })),
+  })
+  .openapi("GatewaySync");
+
+export const revertRouteSchema = z
+  .object({
+    toRevision: z.number().int().positive(),
+    /** The route's current revision; anything else answers 409. */
+    expectedRevision: z.number().int().positive(),
+  })
+  .strict()
+  .openapi("RevertAppRoute");
+
+export const routeRevisionSchema = z
+  .object({
+    revision: z.number().int().positive(),
+    /** Fields this revision changed; empty for the first one. */
+    changed: z.array(z.string()),
+    source: z.enum(["WEB", "CLI", "LEASE", "REVERT", "SYSTEM", "MIGRATION"]),
+    actor: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+    createdAt: z.iso.datetime(),
+    /** The route as it was saved; null when it cannot be read any more. */
+    snapshot: routeSnapshotSchema.nullable(),
+  })
+  .openapi("AppRouteRevision");
+
+export const routeHistorySchema = z
+  .object({
+    revisions: z.array(routeRevisionSchema),
+    /** Pass as `cursor` for older revisions; null at the end. */
+    nextCursor: z.number().int().nullable(),
+  })
+  .openapi("AppRouteHistory");
+
 export const appRoutesOverviewSchema = z
   .object({
     /** Publishing needs the suffix, signing key and agent token. */
@@ -159,29 +262,21 @@ export const appRoutesOverviewSchema = z
     wanAddress: z.ipv4().nullable(),
     wanConfigured: z.boolean(),
     allowAnyUpstream: z.boolean(),
-    /** Admins only; members see it through othersPending. */
-    upstreamPolicyChanged: z.boolean(),
     suffix: z.string().nullable(),
     /** Suffix for INTERNAL routes; equals `suffix` when no separate one is configured. */
     internalSuffix: z.string().nullable(),
     roles: z.array(z.object({ key: z.string(), label: z.string() })),
     networks: z.array(upstreamNetworkSchema),
     routes: z.array(appRouteSchema),
-    published: z.object({ version: z.number().int(), publishedAt: z.iso.datetime() }).nullable(),
-    /** What publishing now would change at the gateway (members: only their own routes). */
-    changes: z.array(gatewayChangeSchema),
-    /**
-     * Publishing would also apply changes this person cannot publish (other people's routes or
-     * gateway-wide settings); an administrator must publish them first. Always false for admins.
-     */
-    othersPending: z.boolean(),
     gateways: z.array(gatewayAgentSchema),
+    /** Where the gateways stand, as `GET …/sync` answers it. */
+    sync: gatewaySyncSchema,
   })
   .openapi("AppRoutesOverview");
 
+/** Deprecated: publishing is gone, so the version is ignored. Kept for older CLIs. */
 export const publishSchema = z
-  .object({ expectedVersion: z.number().int().positive().nullable() })
-  .strict()
+  .object({ expectedVersion: z.number().int().positive().nullable().optional() })
   .openapi("PublishGatewayConfig");
 
 export const publishedSchema = z
@@ -220,14 +315,15 @@ export const routeSsoLinkSchema = z
   .strict()
   .openapi("RouteSsoLink");
 
-/** A deletion takes effect at once: its removal alone is published to the gateway. */
+/** A deletion takes effect at once, like every route change. */
 export const routeDeletedSchema = z
   .object({
     ok: z.literal(true),
-    /** The gateway configuration that removed it; null when it was never published. */
+    /** The gateway configuration without it; null while the gateway is not configured. */
     gatewayVersion: z.number().int().nullable(),
-    /** The gateway still serves it (publishing failed); retried within 30 s. */
+    /** The configuration could not be compiled yet; retried within 30 s. */
     removalPending: z.boolean(),
+    receipt: changeReceiptSchema.nullable(),
   })
   .openapi("RouteDeleted");
 

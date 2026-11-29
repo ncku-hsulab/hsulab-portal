@@ -96,40 +96,20 @@ try {
     assert.equal(response.status, 200, await response.clone().text());
     return (await response.json()) as { id: string; applicationId: string; hostname: string };
   };
-  const publishAll = async () => {
-    const latest = await latestPublished(db);
-    const response = await call("/admin/app-routes/publish", adminToken, {
-      expectedVersion: latest?.version ?? null,
-    });
-    assert.equal(response.status, 200, await response.clone().text());
-  };
   const served = async () => (await latestPublished(db))?.config.routes.map((r) => r.id) ?? [];
 
   const first = await createRoute("first");
   const second = await createRoute("second");
   const third = await createRoute("third");
-  await publishAll();
+  // Created routes are served at once.
+  assert.deepEqual(new Set(await served()), new Set([first.id, second.id, third.id]));
 
-  // A route deletion takes effect at once, without publishing someone else's pending change.
-  const pending = await createRoute("pending", adminToken);
+  // A route deletion takes effect at once, compiled in the deleting transaction.
   const deleted = await call(`/admin/app-routes/${first.id}/delete`, ownerToken, {});
   const deletedBody = (await deleted.json()) as { gatewayVersion: number; removalPending: boolean };
   assert.equal(deletedBody.removalPending, false);
   assert.equal(deletedBody.gatewayVersion, (await latestPublished(db))!.version);
   assert.deepEqual(new Set(await served()), new Set([second.id, third.id]));
-  assert.ok(!(await served()).includes(pending.id), "an unpublished addition stays pending");
-
-  // An unpublished route deletes without a publication.
-  const versionNow = (await latestPublished(db))!.version;
-  assert.deepEqual(
-    await (await call(`/admin/app-routes/${pending.id}/delete`, adminToken, {})).json(),
-    {
-      ok: true,
-      gatewayVersion: null,
-      removalPending: false,
-    },
-  );
-  assert.equal((await latestPublished(db))!.version, versionNow);
 
   // App deletion: an impact preview first; only the owner or an admin sees it.
   const sso = await db.application.create({
@@ -251,7 +231,7 @@ try {
   assert.equal(await db.application.count({ where: { id: { in: [portalApp.id, nas.id] } } }), 0);
 
   process.stdout.write(
-    "Deletion: route deletes publish only their removal, unpublished routes need none, app impact preview, route-backed app deletion removes the route at once, linked sign-in app stays, first-party apps deletable with warnings.\n",
+    "Deletion: route deletes apply at once, app impact preview, route-backed app deletion removes the route at once, linked sign-in app stays, first-party apps deletable with warnings.\n",
   );
 } finally {
   const routes = await db.appRoute.findMany({ select: { id: true, applicationId: true } });

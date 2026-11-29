@@ -764,11 +764,41 @@ model AppRoute {
   rules            AppRouteRule[]
   gatewaySessions  GatewaySession[]
   accessTokens     AccessTokenRoute[]
+  revisions        AppRouteRevision[]
+  /// The newest AppRouteRevision; every saved change increments it.
   revision         Int                @default(1)
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
   @@index([leaseExpiresAt])
+}
+
+/// Where a route change came from.
+enum RouteChangeSource {
+  WEB
+  CLI
+  LEASE
+  REVERT
+  SYSTEM
+  MIGRATION
+}
+
+/// One saved state of a route (its RouteSnapshot), for history, field merges and revert.
+model AppRouteRevision {
+  routeId   String            @db.Uuid
+  route     AppRoute          @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  revision  Int
+  /// RouteSnapshot v1: the route as its editor sees it (route fields, rules, app listing and roles).
+  data      Json
+  /// The snapshot fields this revision changed, e.g. ["upstream", "rules"].
+  changed   String[]
+  source    RouteChangeSource
+  /// Who saved it; null for leases, the system and the migration. Not a foreign key: kept after the account goes.
+  actorId   String?           @db.Uuid
+  createdAt DateTime          @default(now())
+
+  @@id([routeId, revision])
+  @@index([createdAt])
 }
 
 /// Every published apps-gateway configuration, signed; the gateway applies only newer versions.

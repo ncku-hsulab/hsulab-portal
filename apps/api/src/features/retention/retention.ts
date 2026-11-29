@@ -8,8 +8,14 @@ export const HISTORY_RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Short-lived artifacts (challenges, codes, OIDC tokens) are removed a day after they expire. */
 const EXPIRED_GRACE_MS = DAY_MS;
-/** Published gateway configurations kept for diagnosis; the newest is always among them. */
-const KEPT_GATEWAY_VERSIONS = 20;
+/**
+ * Signed gateway configurations: every route change signs one, so the newest 200 or those of
+ * the last 7 days are kept, whichever is more (the newest is always among them).
+ */
+const KEPT_GATEWAY_VERSIONS = 200;
+const KEPT_GATEWAY_VERSION_DAYS = 7;
+/** Route history (變更紀錄): 180 days; the current revision of a route always stays. */
+export const ROUTE_REVISION_DAYS = 180;
 
 /**
  * Deletes data that only records the past, so the database grows with content (users, apps,
@@ -83,9 +89,19 @@ export async function pruneHistory(db: Db, now = new Date()): Promise<Record<str
   await record(
     "gatewayConfigVersions",
     keepFrom
-      ? db.gatewayConfigVersion.deleteMany({ where: { version: { lt: keepFrom.version } } })
+      ? db.gatewayConfigVersion.deleteMany({
+          where: {
+            version: { lt: keepFrom.version },
+            createdAt: { lt: new Date(now.getTime() - KEPT_GATEWAY_VERSION_DAYS * DAY_MS) },
+          },
+        })
       : Promise.resolve({ count: 0 }),
   );
+  const revisionsBefore = new Date(now.getTime() - ROUTE_REVISION_DAYS * DAY_MS);
+  counts.routeRevisions = await db.$executeRaw`
+    DELETE FROM "AppRouteRevision" AS old USING "AppRoute" AS route
+    WHERE old."routeId" = route."id" AND old."createdAt" < ${revisionsBefore}
+      AND old."revision" < route."revision"`;
   return counts;
 }
 

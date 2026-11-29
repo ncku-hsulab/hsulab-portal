@@ -176,11 +176,8 @@ try {
     sourceAllowlist: string[];
   };
   created.push(route.id);
-  assert.equal(route.ingress, "INTERNAL", "legacy create input preserves the private entrypoint");
-  assert.equal(
-    (await db.appRoute.findUniqueOrThrow({ where: { id: route.id } })).ingress,
-    "INTERNAL",
-  );
+  assert.equal(route.ingress, "WAN", "new routes default to the public entrance");
+  assert.equal((await db.appRoute.findUniqueOrThrow({ where: { id: route.id } })).ingress, "WAN");
   assert.equal(route.hostname, `nb-${suffix}.apps.hsulab.test`);
   assert.deepEqual(route.sourceAllowlist, ["140.116.0.0/16", "203.0.113.7/32"]);
   const application = await db.application.findUniqueOrThrow({
@@ -254,7 +251,11 @@ try {
     "network_in_use",
   );
 
-  // Toggle with revision check.
+  // Every change applies at once: the version is signed in the change's own transaction.
+  type Changed = { revision: number; receipt: { revision: number; configVersion: number } };
+  const agentGet = (token: string) =>
+    app.request("/api/v1/gateway-agent/config", { headers: { authorization: `Bearer ${token}` } });
+  const created1 = await db.gatewayConfigVersion.findFirstOrThrow({ orderBy: { version: "desc" } });
   const toggled = await call(
     `/admin/app-routes/${route.id}`,
     { expectedRevision: route.revision, access: "SSO" },
@@ -262,47 +263,90 @@ try {
     "PATCH",
   );
   assert.equal(toggled.status, 200);
+  const afterToggle = (await toggled.json()) as Changed;
+  assert.equal(afterToggle.receipt.revision, afterToggle.revision);
+  assert.equal(
+    afterToggle.receipt.configVersion,
+    created1.version,
+    "SSO vs SSO_ROLES is access state, not configuration: no new version",
+  );
   assert.equal(
     (await db.application.findUniqueOrThrow({ where: { id: route.applicationId } })).anyAccount,
     true,
   );
+  // A stale editor turning it off merges (nobody changed `enabled`)…
+  const merged = await call(
+    `/admin/app-routes/${route.id}`,
+    { expectedRevision: route.revision, enabled: false },
+    adminCookie,
+    "PATCH",
+  );
+  assert.equal(merged.status, 200);
+  const afterMerge = (await merged.json()) as Changed & { access: string; enabled: boolean };
+  assert.equal(afterMerge.access, "SSO", "the other change stays");
+  assert.equal(afterMerge.enabled, false);
+  assert.ok(afterMerge.receipt.configVersion > created1.version, "enabled is served: new version");
+  // …but changing a field someone else changed since is a conflict that names them.
+  const conflict = await call(
+    `/admin/app-routes/${route.id}`,
+    { expectedRevision: route.revision, access: "PUBLIC" },
+    adminCookie,
+    "PATCH",
+  );
+  assert.equal(conflict.status, 409);
+  assert.deepEqual((await conflict.json()) as unknown, {
+    error: "route_revision_conflict",
+    conflictingFields: ["access"],
+    by: { name: "route-admin" },
+    at: (
+      await db.appRouteRevision.findUniqueOrThrow({
+        where: { routeId_revision: { routeId: route.id, revision: afterToggle.revision } },
+      })
+    ).createdAt.toISOString(),
+  });
+  route.revision = afterMerge.revision;
+  // 復原: back to before the switch, as a new revision.
+  const undone = await call(`/admin/app-routes/${route.id}/revert`, {
+    toRevision: route.revision - 1,
+    expectedRevision: route.revision,
+  });
+  assert.equal(undone.status, 200);
+  const afterUndo = (await undone.json()) as Changed & { enabled: boolean; access: string };
+  assert.equal(afterUndo.enabled, true);
+  assert.equal(afterUndo.access, "SSO");
+  route.revision = afterUndo.revision;
   assert.equal(
-    await error(
-      await call(
-        `/admin/app-routes/${route.id}`,
-        { expectedRevision: route.revision, enabled: false },
-        adminCookie,
-        "PATCH",
-      ),
-    ),
-    "route_revision_conflict",
+    (
+      await call(`/admin/app-routes/${route.id}/revert`, {
+        toRevision: 1,
+        expectedRevision: route.revision - 1,
+      })
+    ).status,
+    409,
+    "someone (here: the undo) changed it since",
+  );
+  const history = (await (await call(`/admin/app-routes/${route.id}/history`)).json()) as {
+    revisions: { revision: number; source: string; changed: string[] }[];
+  };
+  assert.deepEqual(
+    history.revisions.map((item) => [item.revision, item.source, item.changed]),
+    [
+      [route.revision, "REVERT", ["enabled"]],
+      [route.revision - 1, "WEB", ["enabled"]],
+      [route.revision - 2, "WEB", ["access"]],
+      [route.revision - 3, "WEB", ["category"]],
+      [1, "WEB", []],
+    ],
   );
 
-  // Publish: pending changes listed, version conflict guarded, agent sees a signed copy.
-  const before = (await (await call("/admin/app-routes")).json()) as {
-    changes: { kind: string }[];
-    published: unknown;
-  };
-  assert.equal(before.published, null);
-  assert.deepEqual(
-    before.changes.map((change) => change.kind),
-    ["added"],
-  );
-  assert.equal(
-    await error(await call("/admin/app-routes/publish", { expectedVersion: 7 })),
-    "gateway_version_conflict",
-  );
-  const agentGet = (token: string) =>
-    app.request("/api/v1/gateway-agent/config", { headers: { authorization: `Bearer ${token}` } });
-  assert.equal((await agentGet(agentToken)).status, 204);
-  const published = await call("/admin/app-routes/publish", { expectedVersion: null });
-  assert.equal(published.status, 200);
-  const { version } = (await published.json()) as { version: number };
-  assert.equal(
-    (await call("/admin/app-routes/publish", { expectedVersion: null })).status,
-    409,
-    "a stale publisher must reload",
-  );
+  // Publish is a deprecated no-op for older CLIs: it answers the current version.
+  const version = (await db.gatewayConfigVersion.findFirstOrThrow({ orderBy: { version: "desc" } }))
+    .version;
+  for (const expectedVersion of [null, 7]) {
+    const published = await call("/admin/app-routes/publish", { expectedVersion });
+    assert.equal(published.status, 200);
+    assert.deepEqual(await published.json(), { version, routes: 1 });
+  }
   assert.equal((await agentGet("wrong-token-".padEnd(40, "y"))).status, 401);
   const signed = (await (await agentGet(agentToken)).json()) as {
     version: number;
@@ -322,9 +366,8 @@ try {
   );
   const decision = acceptConfig(signed, null, publicKey, config.GATEWAY_BLOCKED_CIDRS);
   assert.ok("config" in decision && decision.config.routes[0]?.access.mode === "SIGN_IN");
-  assert.equal(decision.config.routes[0]?.ingress, "INTERNAL");
-  const after = (await (await call("/admin/app-routes")).json()) as { changes: unknown[] };
-  assert.deepEqual(after.changes, [], "nothing pending after publishing");
+  assert.equal(decision.config.routes[0]?.ingress, "WAN");
+  assert.deepEqual(decision.quarantined, [{ routeId: route.id, code: "wan_disabled" }]);
   // Admin-managed routes stay out of a member's view.
   assert.deepEqual(
     ((await (await call("/admin/app-routes", undefined, memberCookie)).json()) as { routes: [] })
@@ -341,16 +384,38 @@ try {
       appliedVersion: version,
       error: null,
       certificateNotAfter: null,
+      routeErrors: [{ routeId: route.id, code: "wan_disabled" }],
     }),
   });
   assert.equal(report.status, 200);
-  const overview = (await (await call("/admin/app-routes")).json()) as {
+  type Overview = {
+    routes: { id: string; revision: number }[];
     gateways: { agentId: string; appliedVersion: number; online: boolean }[];
+    sync: {
+      configVersion: number;
+      agents: { agentId: string; routeErrors: { routeId: string; code: string }[] }[];
+    };
   };
+  const overview = (await (await call("/admin/app-routes")).json()) as Overview;
   assert.deepEqual(
     overview.gateways.map((gw) => [gw.agentId, gw.appliedVersion, gw.online]),
     [["gw-test", version, true]],
   );
+  assert.equal(overview.sync.configVersion, version);
+  assert.deepEqual(overview.sync.agents[0]!.routeErrors, [
+    { routeId: route.id, code: "wan_disabled" },
+  ]);
+  // The member sees the agent but not the admin's route errors.
+  const memberSync = (await (
+    await call("/admin/app-routes/sync", undefined, memberCookie)
+  ).json()) as Overview["sync"];
+  assert.deepEqual(memberSync.agents[0]!.routeErrors, []);
+  // The long poll answers at once with a changed cursor, and 204 when nothing changes.
+  const { cursor } = (await (await call("/admin/app-routes/sync")).json()) as { cursor: string };
+  const started = Date.now();
+  const waited = await call(`/admin/app-routes/sync?since=${cursor}`);
+  assert.equal(waited.status, 204);
+  assert.ok(Date.now() - started >= 19_000, "it waited");
 
   // Two replicas build the same signed content for a generation, in one REPEATABLE READ read.
   const replicas = [1, 2].map(
@@ -404,106 +469,93 @@ try {
   };
   assert.equal(legacyBody.format, 1, "agents of the previous release still read format 1");
 
-  // A member's own route: owned, invisible to others, publishable while only theirs is pending.
-  type Overview = {
-    routes: { id: string; revision: number }[];
-    changes: { routeId: string; kind: string }[];
-    othersPending: boolean;
-    published: { version: number } | null;
-  };
+  // A member's own route: owned, invisible to others, applied without anyone publishing.
   const view = async (cookie: string) =>
     (await (await call("/admin/app-routes", undefined, cookie)).json()) as Overview;
-  const own = (await (
-    await call(
-      "/admin/app-routes",
-      { ...base, name: "Member notebook", hostnameLabel: `mb-${suffix}` },
-      memberCookie,
-    )
-  ).json()) as { id: string; revision: number; applicationId: string };
+  const ownCreated = await call(
+    "/admin/app-routes",
+    {
+      ...base,
+      name: "Member notebook",
+      hostnameLabel: `mb-${suffix}`,
+      ingress: "INTERNAL",
+      upstream: { ...base.upstream, host: "10.70.50.21" },
+    },
+    memberCookie,
+  );
+  const own = (await ownCreated.json()) as Changed & { id: string; applicationId: string };
   created.push(own.id);
+  assert.ok(own.receipt.configVersion > version, "the member's route is served at once");
   assert.equal(
     (await db.application.findUniqueOrThrow({ where: { id: own.applicationId } })).ownerId,
     memberUser.id,
   );
-  const memberView = await view(memberCookie);
   assert.deepEqual(
-    memberView.routes.map((item) => item.id),
+    (await view(memberCookie)).routes.map((item) => item.id),
     [own.id],
   );
-  assert.deepEqual(
-    memberView.changes.map((change) => [change.routeId, change.kind]),
-    [[own.id, "added"]],
-  );
-  assert.equal(memberView.othersPending, false);
   for (const [path, body, method] of [
     [`/admin/app-routes/${route.id}`, { expectedRevision: 1, enabled: false }, "PATCH"],
     [`/admin/app-routes/${route.id}/delete`, {}, "POST"],
+    [`/admin/app-routes/${route.id}/revert`, { toRevision: 1, expectedRevision: 1 }, "POST"],
+    [`/admin/app-routes/${route.id}/history`, undefined, "GET"],
     [`/admin/apps/${route.applicationId}`, { name: "Taken" }, "PATCH"],
     [`/admin/apps/${route.applicationId}/disable`, {}, "POST"],
   ] as const)
     assert.equal((await call(path, body, memberCookie, method)).status, 404, path);
-  const memberPublish = await call(
-    "/admin/app-routes/publish",
-    { expectedVersion: version },
+
+  // A change that would break the configuration is refused before anything is saved: an
+  // operator block added after the route was saved leaves that route out of the configuration
+  // (others still apply) and refuses changes to it with 422.
+  const strict = createApp({
+    db,
+    config: { ...config, GATEWAY_BLOCKED_CIDRS: `${config.GATEWAY_BLOCKED_CIDRS},10.70.50.20/32` },
+    mailer: { async sendCode() {}, async sendNotice() {} },
+  });
+  const strictCall = (path: string, body: unknown, cookie: string, method = "PATCH") =>
+    strict.request(`/api/v1${path}`, {
+      method,
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const ownRevision = (await view(memberCookie)).routes[0]!.revision;
+  const ownSaved = await strictCall(
+    `/admin/app-routes/${own.id}`,
+    { expectedRevision: ownRevision, enabled: false },
     memberCookie,
   );
-  assert.equal(memberPublish.status, 200);
-  const memberVersion = ((await memberPublish.json()) as { version: number }).version;
-
-  // Someone else's pending change blocks a member's publication until an admin publishes.
-  assert.equal(
+  assert.equal(ownSaved.status, 200, "someone else's blocked route does not freeze this change");
+  const servedIds = async () =>
     (
-      await call(
-        `/admin/app-routes/${own.id}`,
-        { expectedRevision: own.revision, upstream: { ...base.upstream, port: 8889 } },
-        memberCookie,
-        "PATCH",
-      )
-    ).status,
-    200,
+      JSON.parse(
+        (await db.gatewayConfigVersion.findFirstOrThrow({ orderBy: { version: "desc" } })).body,
+      ) as { routes: { id: string }[] }
+    ).routes.map((item) => item.id);
+  assert.deepEqual(await servedIds(), [own.id], "the blocked route is left out");
+  const leftOut = (await (
+    await strict.request("/api/v1/admin/app-routes/sync", {
+      headers: { cookie: adminCookie },
+    })
+  ).json()) as { notServed: { routeId: string; code: string }[] };
+  assert.deepEqual(leftOut.notServed, [{ routeId: route.id, code: "invalid_config" }]);
+  const blockedSave = await strictCall(
+    `/admin/app-routes/${route.id}`,
+    { expectedRevision: route.revision, name: "Renamed elsewhere" },
+    adminCookie,
   );
-  const adminRevision = (await view(adminCookie)).routes.find(
-    (item) => item.id === route.id,
-  )!.revision;
-  assert.equal(
-    (
-      await call(
-        `/admin/app-routes/${route.id}`,
-        { expectedRevision: adminRevision, sourceAllowlist: ["140.116.0.0/16"] },
-        adminCookie,
-        "PATCH",
-      )
-    ).status,
-    200,
-  );
-  const blocked = await view(memberCookie);
-  assert.equal(blocked.othersPending, true);
-  assert.deepEqual(
-    blocked.changes.map((change) => change.routeId),
-    [own.id],
-  );
-  assert.equal(
-    await error(
-      await call("/admin/app-routes/publish", { expectedVersion: memberVersion }, memberCookie),
-    ),
-    "others_pending",
-  );
-  assert.equal((await view(adminCookie)).othersPending, false);
-  const adminPublish = await call("/admin/app-routes/publish", { expectedVersion: memberVersion });
-  assert.equal(adminPublish.status, 200);
-  const adminVersion = ((await adminPublish.json()) as { version: number }).version;
+  assert.equal(blockedSave.status, 400);
+  assert.deepEqual(await blockedSave.json(), { error: "blocked_target" });
 
-  // Deleting one's own route takes effect at once: only its removal is published.
-  const ownDeleted = await call(`/admin/app-routes/${own.id}/delete`, {}, memberCookie);
-  assert.deepEqual(await ownDeleted.json(), {
-    ok: true,
-    gatewayVersion: adminVersion + 1,
-    removalPending: false,
-  });
+  // Deleting one's own route takes effect at once.
+  const ownDeleted = (await (
+    await call(`/admin/app-routes/${own.id}/delete`, {}, memberCookie)
+  ).json()) as { ok: boolean; gatewayVersion: number; removalPending: boolean };
+  assert.equal(ownDeleted.ok, true);
+  assert.equal(ownDeleted.removalPending, false);
+  assert.ok(ownDeleted.gatewayVersion > own.receipt.configVersion);
   created.splice(created.indexOf(own.id), 1);
-  const removal = await view(memberCookie);
-  assert.deepEqual(removal.changes, []);
-  assert.equal(removal.othersPending, false);
+  assert.deepEqual(await servedIds(), [route.id], "back once the block is gone");
+  assert.equal(await db.appRouteRevision.count({ where: { routeId: own.id } }), 0, "cascade");
 
   // SSO mode lets any active account through forward-auth; SSO_ROLES needs the role.
   const host = `nb-${suffix}.apps.hsulab.test`;
@@ -555,7 +607,7 @@ try {
   assert.equal(await db.application.count({ where: { id: route.applicationId } }), 0);
   assert.equal((await call(`/admin/app-routes/networks/${network.id}/delete`, {})).status, 200);
   assert.ok(
-    await db.auditEvent.count({ where: { actorId: adminUser.id, action: "gateway.publish" } }),
+    await db.auditEvent.count({ where: { actorId: adminUser.id, action: "app_route.revert" } }),
   );
 
   // After a restore the agents hold newer counters; the operator step moves both past them.
@@ -587,7 +639,7 @@ try {
   );
 
   process.stdout.write(
-    "App routes: member ownership and publish gating, admin-only networks, public/private networks, blocked targets, unique hosts, guarded app editor, revisions, signed publish, agent token, SSO modes, delete.\n",
+    "App routes: member ownership, admin-only networks, public/private networks, blocked targets, unique hosts, guarded app editor, auto-apply with receipts, field merge and 409, revert and history, no-op publish, sync, agent token, SSO modes, delete.\n",
   );
 } finally {
   for (const id of created) {

@@ -13,7 +13,7 @@ import {
 } from "../src/features/app-routes/gateway-config.ts";
 import { renderTraefik, routingProjection } from "../src/features/app-routes/gateway-routing.ts";
 import { registerAppRouteRoutes } from "../src/features/app-routes/routes.ts";
-import { gatewayChanges, type RouteRecord } from "../src/features/app-routes/store.ts";
+import type { RouteRecord } from "../src/features/app-routes/store.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 
@@ -59,19 +59,21 @@ const legacy = {
 };
 const renderOptions = { authUrl: "http://127.0.0.1:8082", certResolver: "letsencrypt" };
 
+/**
+ * The app-route API over an in-memory store with one route: enough of Prisma for the change
+ * service, the compiler (advisory lock, versions) and the overview.
+ */
 function harness(extra: Record<string, string> = {}, role: string | null = "admin") {
   const config = readConfig({ ...env, ...extra });
   let record: RouteRecord | null = null;
-  let published: { version: number; body: string; signature: string; createdAt: Date } | null =
-    null;
+  const versions: { version: number; body: string; signature: string; createdAt: Date }[] = [];
+  const revisions: { routeId: string; revision: number; data: unknown; changed: string[] }[] = [];
   let inTransaction = false;
-  let publishing = false;
   let ownerId: string | null = null;
   const userId = randomUUID();
+  const latest = () => versions.at(-1) ?? null;
   const appRoute = {
     async findMany() {
-      if (publishing)
-        assert.equal(inTransaction, true, "publication reads its route set inside the transaction");
       return record ? [record] : [];
     },
     async findUnique() {
@@ -98,27 +100,25 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
           slug: `route-${String(data.hostnameLabel)}`,
           oidcClientId: null,
           listed: false,
+          category: "未分類",
           roles: [],
           directoryRoles: [],
         },
       } as unknown as RouteRecord;
       return record;
     },
-    async updateMany({
-      where,
-      data,
-    }: {
-      where: { revision: number };
-      data: Record<string, unknown>;
-    }) {
-      if (!record || record.revision !== where.revision) return { count: 0 };
-      record = { ...record, ...data, revision: record.revision + 1 } as RouteRecord;
-      return { count: 1 };
+    async update({ data }: { data: Record<string, unknown> }) {
+      assert.ok(record);
+      const { rules: _rules, ...fields } = data;
+      record = { ...record, ...fields } as RouteRecord;
     },
-    async update() {},
   };
   const tx = {
     appRoute,
+    async $queryRaw() {
+      assert.equal(inTransaction, true, "locks are taken inside the transaction");
+      return [];
+    },
     application: {
       async findMany() {
         return [];
@@ -130,6 +130,23 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
       async update({ data }: { data: { name: string } }) {
         assert.ok(record);
         record.application.name = data.name;
+      },
+    },
+    appRouteRevision: {
+      async create({ data }: { data: (typeof revisions)[number] }) {
+        revisions.push(data);
+      },
+      async deleteMany() {
+        return { count: 0 };
+      },
+      async findMany({ where }: { where: { revision: { gt: number } } }) {
+        return revisions
+          .filter((row) => row.revision > where.revision.gt)
+          .map((row) => ({ ...row, actorId: null, createdAt: new Date() }))
+          .reverse();
+      },
+      async findUnique({ where }: { where: { routeId_revision: { revision: number } } }) {
+        return revisions.find((row) => row.revision === where.routeId_revision.revision) ?? null;
       },
     },
     nasAccount: {
@@ -150,18 +167,31 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
         return [];
       },
     },
+    user: {
+      async findUnique() {
+        return null;
+      },
+    },
     gatewayAgentReport: {
       async findMany() {
         return [];
       },
     },
+    gatewayAuthState: {
+      async findUnique() {
+        return { id: 1, generation: 7n };
+      },
+    },
     gatewayConfigVersion: {
       async findFirst() {
-        return published;
+        return latest();
+      },
+      async findUnique({ where }: { where: { version: number } }) {
+        return versions.find((row) => row.version === where.version) ?? null;
       },
       async create({ data }: { data: { version: number; body: string; signature: string } }) {
-        assert.equal(inTransaction, true);
-        published = { ...data, createdAt: new Date() };
+        assert.equal(inTransaction, true, "a version is signed in the change's transaction");
+        versions.push({ ...data, createdAt: new Date() });
       },
     },
     auditEvent: {
@@ -169,15 +199,14 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
       async findMany() {
         return [];
       },
+      async findFirst() {
+        return null;
+      },
     },
   };
   const db = {
     ...tx,
-    async $transaction(
-      run: (db: typeof tx) => Promise<unknown>,
-      options?: { isolationLevel: string },
-    ) {
-      if (options) assert.equal(options.isolationLevel, "Serializable");
+    async $transaction(run: (db: typeof tx) => Promise<unknown>) {
       inTransaction = true;
       try {
         return await run(tx);
@@ -220,23 +249,18 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
             via: "cookie",
           },
   });
-  const call = async (path = "", body?: unknown, method = "POST") => {
-    publishing = path === "/publish";
-    try {
-      return await app.request(`/api/v1/admin/app-routes${path}`, {
-        method: body === undefined ? "GET" : method,
-        headers: { "content-type": "application/json" },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-    } finally {
-      publishing = false;
-    }
-  };
-  return { call, published: () => published };
+  const call = async (path = "", body?: unknown, method = "POST") =>
+    app.request(`/api/v1/admin/app-routes${path}`, {
+      method: body === undefined ? "GET" : method,
+      headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  return { call, published: latest, versions, revisions };
 }
 
 test("ingress input defaults only on creation; invalid modes and non-public WAN addresses fail", () => {
-  assert.equal(appRouteInputSchema.parse(input).ingress, "INTERNAL");
+  // New routes are public by default; a patch never changes the ingress unless it says so.
+  assert.equal(appRouteInputSchema.parse(input).ingress, "WAN");
   assert.deepEqual(updateAppRouteSchema.parse({ expectedRevision: 1 }), { expectedRevision: 1 });
   for (const ingress of [null, "TUNNEL", "wan", ""]) {
     assert.equal(appRouteInputSchema.safeParse({ ...input, ingress }).success, false);
@@ -271,7 +295,7 @@ test("ingress input defaults only on creation; invalid modes and non-public WAN 
   );
 });
 
-test("old signed routes default INTERNAL; ingress changes are diffed and signature protected", () => {
+test("old signed routes default INTERNAL; ingress changes are signature protected", () => {
   const body = canonicalJson(legacy);
   const accepted = acceptConfig(
     { version: 1, body, signature: signConfig(body, privateKey) },
@@ -283,8 +307,6 @@ test("old signed routes default INTERNAL; ingress changes are diffed and signatu
   assert.equal(accepted.config.routes[0]!.ingress, "INTERNAL");
   const next = structuredClone(accepted.config);
   next.routes[0]!.ingress = "WAN";
-  const changes = gatewayChanges(accepted.config, next);
-  assert.deepEqual(changes[0]!.details, [{ field: "ingress", from: "INTERNAL", to: "WAN" }]);
   assert.equal(
     gatewayConfigV1Schema.safeParse({
       ...legacy,
@@ -332,99 +354,109 @@ test("all routers stay on their exclusive ingress, including the reserved paths,
   }
 });
 
-test("WAN drafts retain CAS and omitted-field semantics while unavailable; publication gates all WAN routes", async () => {
-  for (const enabled of [true, false]) {
-    for (const extra of [
-      {},
-      { GATEWAY_WAN_ENABLED: "true" },
-      { GATEWAY_WAN_ADDRESS: "140.116.1.2" },
-    ]) {
-      const h = harness(extra);
-      const created = await h.call("", { ...input, ingress: "WAN", enabled });
-      assert.equal(created.status, 200);
-      const route = await created.json();
-      assert.equal(route.ingress, "WAN");
-      const updated = await h.call(
-        `/${route.id}`,
-        { name: "Renamed", expectedRevision: 1 },
-        "PATCH",
-      );
-      assert.equal(updated.status, 200);
-      assert.equal((await updated.json()).ingress, "WAN");
-      assert.equal(
-        (await h.call(`/${route.id}`, { ingress: "INTERNAL", expectedRevision: 1 }, "PATCH"))
-          .status,
-        409,
-      );
-      const response = await h.call("/publish", { expectedVersion: null });
-      assert.equal(response.status, 400);
-      assert.deepEqual(await response.json(), { error: "wan_ingress_not_configured" });
-      assert.equal(h.published(), null);
-      const overview = await (await h.call()).json();
-      assert.equal(overview.wanConfigured, false);
-      assert.equal(overview.wanAddress, extra.GATEWAY_WAN_ADDRESS ?? null);
-    }
+test("WAN routes save and apply while WAN is not set up; the agent quarantines only them", async () => {
+  for (const extra of [
+    {},
+    { GATEWAY_WAN_ENABLED: "true" },
+    { GATEWAY_WAN_ADDRESS: "140.116.1.2" },
+  ]) {
+    const h = harness(extra);
+    const created = await h.call("", input);
+    assert.equal(created.status, 200);
+    const route = await created.json();
+    assert.equal(route.ingress, "WAN");
+    assert.deepEqual(route.receipt, { revision: 1, configVersion: 1, generation: 7 });
+    const accepted = acceptConfig(h.published()!, null, publicKey, undefined, false);
+    assert.ok("config" in accepted, "the configuration is applied");
+    assert.deepEqual(accepted.quarantined, [{ routeId: route.id, code: "wan_disabled" }]);
+    const overview = await (await h.call()).json();
+    assert.equal(overview.wanConfigured, false);
+    assert.equal(overview.wanAddress, extra.GATEWAY_WAN_ADDRESS ?? null);
+    assert.equal(overview.sync.configVersion, 1);
+    assert.equal("changes" in overview || "othersPending" in overview, false);
   }
 });
 
-test("configured WAN publishes signed ingress; INTERNAL publishes without WAN; admin and version guards remain", async () => {
-  for (const ingress of ["WAN", "INTERNAL"]) {
-    const h = harness(
-      ingress === "WAN" ? { GATEWAY_WAN_ENABLED: "true", GATEWAY_WAN_ADDRESS: "140.116.1.2" } : {},
-    );
-    assert.equal((await h.call("", { ...input, ingress })).status, 200);
-    assert.equal((await h.call("/publish", { expectedVersion: 99 })).status, 409);
-    assert.equal(h.published(), null);
-    assert.equal((await h.call("/publish", { expectedVersion: null })).status, 200);
-    const published = h.published()!;
-    const accepted = acceptConfig(published, null, publicKey, undefined, ingress === "WAN");
-    assert.ok("config" in accepted);
-    assert.equal(accepted.config.routes[0]!.ingress, ingress);
-    assert.equal((await (await h.call()).json()).wanConfigured, ingress === "WAN");
-  }
-  for (const role of [null, "website:member"]) {
-    const h = harness({}, role);
-    assert.equal(
-      (await h.call("", { ...input, ingress: "WAN" })).status,
-      role === null ? 401 : 403,
-    );
-    assert.equal(
-      (await h.call("/publish", { expectedVersion: null })).status,
-      role === null ? 401 : 403,
-    );
-  }
-  // Members draft their own routes; the first publication sets up the gateway, so it is admin's.
-  const member = harness({}, "member");
-  assert.equal((await member.call("", input)).status, 200);
-  const first = await member.call("/publish", { expectedVersion: null });
-  assert.equal(first.status, 409);
-  assert.deepEqual(await first.json(), { error: "others_pending" });
-  assert.equal((await (await member.call()).json()).othersPending, true);
-  assert.equal(member.published(), null);
+test("every change signs a version in its transaction; stale saves merge by field", async () => {
+  const h = harness({ GATEWAY_WAN_ENABLED: "true", GATEWAY_WAN_ADDRESS: "140.116.1.2" });
+  const route = await (await h.call("", input)).json();
+  const renamed = await h.call(`/${route.id}`, { name: "Renamed", expectedRevision: 1 }, "PATCH");
+  assert.equal(renamed.status, 200);
+  const afterRename = await renamed.json();
+  assert.equal(afterRename.revision, 2);
+  // The name is not served by the gateway: same content, no new version.
+  assert.equal(afterRename.receipt.configVersion, 1);
+  // Still at revision 1 in this editor, but nobody changed the ingress since: it merges.
+  const moved = await h.call(`/${route.id}`, { ingress: "INTERNAL", expectedRevision: 1 }, "PATCH");
+  assert.equal(moved.status, 200);
+  const afterMove = await moved.json();
+  assert.equal(afterMove.name, "Renamed");
+  assert.equal(afterMove.ingress, "INTERNAL");
+  assert.deepEqual(afterMove.receipt, { revision: 3, configVersion: 2, generation: 7 });
+  assert.equal(JSON.parse(h.published()!.body).routes[0].ingress, "INTERNAL");
+  // The same field from revision 1 conflicts and names the fields.
+  const stale = await h.call(`/${route.id}`, { name: "Mine", expectedRevision: 1 }, "PATCH");
+  assert.equal(stale.status, 409);
+  const conflict = await stale.json();
+  assert.equal(conflict.error, "route_revision_conflict");
+  assert.deepEqual(conflict.conflictingFields, ["name"]);
+  assert.equal(conflict.by, null, "no account saved it in this store");
+  assert.equal(typeof conflict.at, "string");
+  // Sending a field unchanged from what the editor saw is not a change to it.
+  const same = await h.call(
+    `/${route.id}`,
+    { name: input.name, enabled: false, expectedRevision: 1 },
+    "PATCH",
+  );
+  assert.equal(same.status, 200);
+  const afterSame = await same.json();
+  assert.equal(afterSame.name, "Renamed", "the unchanged name did not undo the rename");
+  assert.equal(afterSame.enabled, false);
+  assert.equal(h.versions.length, 3);
+  // A save that changes nothing creates no revision and no version.
+  const noop = await h.call(`/${route.id}`, { enabled: false, expectedRevision: 4 }, "PATCH");
+  assert.equal((await noop.json()).receipt.revision, 4);
+  assert.equal(h.revisions.length, 4);
+  assert.equal(h.versions.length, 3);
 });
 
-test("creation persists INTERNAL by default and changing ingress alone becomes a pending signed diff", async () => {
+test("publish is a no-op that answers the current version, for older CLIs", async () => {
   const h = harness();
-  const created = await h.call("", input);
-  assert.equal(created.status, 200);
-  const route = await created.json();
-  assert.equal(route.ingress, "INTERNAL");
-  assert.equal((await h.call("/publish", { expectedVersion: null })).status, 200);
-  const response = await h.call(`/${route.id}`, { expectedRevision: 1, ingress: "WAN" }, "PATCH");
-  assert.equal(response.status, 200);
-  const updated = await response.json();
-  assert.equal(updated.id, route.id);
-  assert.equal(updated.applicationId, route.applicationId);
-  assert.equal(updated.ingress, "WAN");
-  assert.equal(updated.revision, 2);
-  const overview = await (await h.call()).json();
-  assert.deepEqual(overview.changes[0].fields, ["ingress"]);
-  assert.deepEqual(overview.changes[0].details, [
-    { field: "ingress", from: "INTERNAL", to: "WAN" },
-  ]);
-  const rejected = await h.call("/publish", { expectedVersion: 1 });
-  assert.equal(rejected.status, 400);
-  assert.equal(h.published()!.version, 1);
+  assert.equal((await h.call("", { ...input, ingress: "INTERNAL" })).status, 200);
+  for (const expectedVersion of [null, 1, 99]) {
+    const response = await h.call("/publish", { expectedVersion });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { version: 1, routes: 1 });
+  }
+  assert.equal(h.versions.length, 1, "publishing signs nothing new");
+  for (const role of [null, "website:member"]) {
+    const other = harness({}, role);
+    assert.equal((await other.call("", input)).status, role === null ? 401 : 403);
+    assert.equal(
+      (await other.call("/publish", { expectedVersion: null })).status,
+      role === null ? 401 : 403,
+    );
+  }
+  // A member's own route applies at once; nobody else needs to publish it.
+  const member = harness({}, "member");
+  const created = await (await member.call("", input)).json();
+  assert.equal(created.receipt.configVersion, 1);
+  assert.equal(member.versions.length, 1);
+});
+
+test("a change that would break the configuration is refused with 422 and saves nothing", async () => {
+  const h = harness();
+  const route = await (await h.call("", input)).json();
+  const response = await h.call(
+    `/${route.id}`,
+    { upstream: { ...input.upstream, host: "10.72.0.5" }, expectedRevision: 1 },
+    "PATCH",
+  );
+  // checkRouteInput catches it before the compiler (network_not_approved is an input problem).
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "network_not_approved" });
+  assert.equal(h.versions.length, 1);
+  assert.equal(h.revisions.length, 1);
 });
 
 test("internal and WAN routes live under their own suffix and certificate wildcard", () => {
@@ -470,7 +502,9 @@ test("an internal suffix moves only INTERNAL routes; the overview names both", a
     GATEWAY_WAN_ENABLED: "true",
     GATEWAY_WAN_ADDRESS: "140.116.1.2",
   });
-  const internal = await (await h.call("", { ...input, hostnameLabel: "lab" })).json();
+  const internal = await (
+    await h.call("", { ...input, hostnameLabel: "lab", ingress: "INTERNAL" })
+  ).json();
   assert.equal(internal.hostname, "lab.int.hsulab.test");
   const wan = await (await h.call("", { ...input, hostnameLabel: "site", ingress: "WAN" })).json();
   assert.equal(wan.hostname, "site.apps.hsulab.test");

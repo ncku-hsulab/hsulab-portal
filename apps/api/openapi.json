@@ -680,9 +680,6 @@
           "allowAnyUpstream": {
             "type": "boolean"
           },
-          "upstreamPolicyChanged": {
-            "type": "boolean"
-          },
           "suffix": {
             "type": [
               "string",
@@ -725,39 +722,14 @@
               "$ref": "#/components/schemas/AppRoute"
             }
           },
-          "published": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "properties": {
-              "version": {
-                "type": "integer"
-              },
-              "publishedAt": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "required": [
-              "version",
-              "publishedAt"
-            ]
-          },
-          "changes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GatewayChange"
-            }
-          },
-          "othersPending": {
-            "type": "boolean"
-          },
           "gateways": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GatewayAgent"
             }
+          },
+          "sync": {
+            "$ref": "#/components/schemas/GatewaySync"
           }
         },
         "required": [
@@ -765,16 +737,13 @@
           "wanAddress",
           "wanConfigured",
           "allowAnyUpstream",
-          "upstreamPolicyChanged",
           "suffix",
           "internalSuffix",
           "roles",
           "networks",
           "routes",
-          "published",
-          "changes",
-          "othersPending",
-          "gateways"
+          "gateways",
+          "sync"
         ]
       },
       "UpstreamNetwork": {
@@ -1043,67 +1012,6 @@
           "device"
         ]
       },
-      "GatewayChange": {
-        "type": "object",
-        "properties": {
-          "routeId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "hostname": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "added",
-              "removed",
-              "changed"
-            ]
-          },
-          "fields": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "details": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "field": {
-                  "type": "string"
-                },
-                "from": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "to": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "field",
-                "from",
-                "to"
-              ]
-            }
-          }
-        },
-        "required": [
-          "routeId",
-          "hostname",
-          "kind",
-          "fields",
-          "details"
-        ]
-      },
       "GatewayAgent": {
         "type": "object",
         "properties": {
@@ -1146,6 +1054,191 @@
           "online"
         ]
       },
+      "GatewaySync": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "configVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "configAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "online": {
+                  "type": "boolean"
+                },
+                "appliedVersion": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "accessGeneration": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "lastSeenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "routeErrors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "routeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "code": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "routeId",
+                      "code"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "agentId",
+                "online",
+                "appliedVersion",
+                "accessGeneration",
+                "lastSeenAt",
+                "lastError",
+                "routeErrors"
+              ]
+            }
+          },
+          "notServed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "routeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "routeId",
+                "code"
+              ]
+            }
+          }
+        },
+        "required": [
+          "cursor",
+          "configVersion",
+          "configAt",
+          "generation",
+          "agents",
+          "notServed"
+        ]
+      },
+      "AppRouteChanged": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppRoute"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "receipt": {
+                "$ref": "#/components/schemas/RouteChangeReceipt"
+              }
+            },
+            "required": [
+              "receipt"
+            ]
+          }
+        ]
+      },
+      "RouteChangeReceipt": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "configVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "exclusiveMinimum": 0
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "revision",
+          "configVersion",
+          "generation"
+        ]
+      },
+      "GatewayConfigInvalid": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "gateway_config_invalid"
+            ]
+          },
+          "problem": {
+            "type": "string"
+          },
+          "routeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "error",
+          "problem",
+          "routeId"
+        ]
+      },
       "AppRouteInput": {
         "type": "object",
         "properties": {
@@ -1165,7 +1258,7 @@
               "INTERNAL",
               "WAN"
             ],
-            "default": "INTERNAL"
+            "default": "WAN"
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
@@ -1255,6 +1348,50 @@
           "directoryRoles"
         ],
         "additionalProperties": false
+      },
+      "AppRouteConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "route_revision_conflict"
+            ]
+          },
+          "conflictingFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "by": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "error",
+          "conflictingFields",
+          "by",
+          "at"
+        ]
       },
       "UpdateAppRoute": {
         "type": "object",
@@ -1365,12 +1502,26 @@
           },
           "removalPending": {
             "type": "boolean"
+          },
+          "receipt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RouteChangeReceipt"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
           }
         },
         "required": [
           "ok",
           "gatewayVersion",
-          "removalPending"
+          "removalPending",
+          "receipt"
         ]
       },
       "DeleteAppRoute": {
@@ -1450,11 +1601,7 @@
             ],
             "exclusiveMinimum": 0
           }
-        },
-        "required": [
-          "expectedVersion"
-        ],
-        "additionalProperties": false
+        }
       },
       "GatewayAgentConfig": {
         "type": "object",
@@ -1738,6 +1885,198 @@
           "target",
           "results"
         ]
+      },
+      "AppRouteHistory": {
+        "type": "object",
+        "properties": {
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppRouteRevision"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "revisions",
+          "nextCursor"
+        ]
+      },
+      "AppRouteRevision": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "WEB",
+              "CLI",
+              "LEASE",
+              "REVERT",
+              "SYSTEM",
+              "MIGRATION"
+            ]
+          },
+          "actor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/AppRouteSnapshot"
+          }
+        },
+        "required": [
+          "revision",
+          "changed",
+          "source",
+          "actor",
+          "createdAt",
+          "snapshot"
+        ]
+      },
+      "AppRouteSnapshot": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "v": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "hostnameLabel": {
+            "type": "string"
+          },
+          "ingress": {
+            "type": "string",
+            "enum": [
+              "INTERNAL",
+              "WAN"
+            ]
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/AppRouteUpstream"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "SSO",
+              "SSO_ROLES"
+            ]
+          },
+          "accessRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourceAllowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "listed": {
+            "type": "boolean"
+          },
+          "directoryRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "category": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppRouteRule"
+            }
+          },
+          "tokenHeader": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "v",
+          "name",
+          "hostnameLabel",
+          "ingress",
+          "upstream",
+          "enabled",
+          "access",
+          "accessRoles",
+          "sourceAllowlist",
+          "listed",
+          "directoryRoles",
+          "category",
+          "rules",
+          "tokenHeader"
+        ]
+      },
+      "RevertAppRoute": {
+        "type": "object",
+        "properties": {
+          "toRevision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "toRevision",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
       },
       "AppDeletion": {
         "type": "object",
@@ -8702,6 +9041,7 @@
         }
       },
       "post": {
+        "description": "Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -8718,84 +9058,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AppRoute"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/app-routes/{id}": {
-      "patch": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "description": "OK",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAppRoute"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppRoute"
+                  "$ref": "#/components/schemas/AppRouteChanged"
                 }
               }
             }
@@ -8849,13 +9112,128 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}": {
+      "patch": {
+        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAppRoute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRouteChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AppRouteConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/admin/app-routes/{id}/delete": {
       "post": {
-        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. The removal takes effect at once: it alone is published on top of the last published configuration, leaving other pending changes unpublished.",
+        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Like every change it takes effect at once.",
         "parameters": [
           {
             "schema": {
@@ -9061,12 +9439,23 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/admin/app-routes/networks/{id}/delete": {
       "post": {
+        "description": "Removes an approved network. Refused (409 network_in_use) while a route points into it, so no route is ever left outside the approved networks.",
         "parameters": [
           {
             "schema": {
@@ -9128,13 +9517,24 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/admin/app-routes/publish": {
       "post": {
-        "description": "Publishes the whole desired configuration. Members may publish only when every pending change belongs to their own apps; otherwise 409 others_pending.",
+        "deprecated": true,
+        "description": "Deprecated no-op, kept so older CLIs keep working: every route change takes effect when it is saved. Answers with the current configuration version (compiling first when a deployment setting changed).",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -9177,16 +9577,6 @@
             }
           },
           "403": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -9412,6 +9802,231 @@
         }
       }
     },
+    "/api/v1/admin/app-routes/{id}/history": {
+      "get": {
+        "description": "The route's revisions, newest first, 20 at a time (up to 50 are kept, for 180 days).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,9}$",
+              "description": "`nextCursor` of the previous page: revisions older than this one."
+            },
+            "required": false,
+            "description": "`nextCursor` of the previous page: revisions older than this one.",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRouteHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/revert": {
+      "post": {
+        "description": "復原 and 還原成這個版本: puts the fields changed after `toRevision` back as they were then, as a new revision that takes effect at once. Validated again like any change (networks and blocks may have changed since). 409 when the route is no longer at `expectedRevision`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevertAppRoute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRouteChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AppRouteConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/sync": {
+      "get": {
+        "description": "Where the gateways stand: the newest configuration version and access generation, and what each agent acked. With `since` (a previous `cursor`) it waits up to 20 s for a change and answers 204 when there was none.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "required": false,
+            "name": "since",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewaySync"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Nothing changed while waiting"
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/apps/{id}/deletion": {
       "get": {
         "description": "What deleting this app removes and what stays. Nothing changes.",
@@ -9472,7 +10087,7 @@
     },
     "/api/v1/admin/apps/{id}/delete": {
       "post": {
-        "description": "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too and its removal is published at once (only that removal).",
+        "description": "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too, which takes effect at once like every route change.",
         "parameters": [
           {
             "schema": {

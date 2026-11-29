@@ -6,7 +6,9 @@ import { pruneHistory } from "../src/features/retention/retention.ts";
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This integration check runs only against the local container");
-databaseUrl.pathname = "/portal_retention_test";
+databaseUrl.pathname = `/${process.env.RETENTION_TEST_DATABASE ?? "portal_retention_test"}`;
+if (!/^\/portal_[a-z0-9_]+_test$/.test(databaseUrl.pathname))
+  throw new Error("Only an isolated Portal test database is allowed");
 const db = createDb(databaseUrl.href);
 if ((await db.user.count()) !== 0) throw new Error("Retention database must be empty");
 const now = new Date();
@@ -75,8 +77,47 @@ try {
       },
     ],
   });
-  for (let index = 0; index < 25; index++)
-    await db.gatewayConfigVersion.create({ data: { body: "{}", signature: "test" } });
+  // 205 old configurations and 5 from today: the newest 200 stay, plus anything under 7 days.
+  for (let index = 0; index < 210; index++)
+    await db.gatewayConfigVersion.create({
+      data: { body: "{}", signature: "test", createdAt: index < 205 ? daysAgo(10) : now },
+    });
+  // Route history: 180 days, but a route's current revision always stays.
+  const application = await db.application.create({
+    data: {
+      slug: "route-kept",
+      name: "Kept",
+      category: "x",
+      type: "FORWARD_AUTH",
+      url: "https://x/",
+    },
+  });
+  const route = await db.appRoute.create({
+    data: {
+      hostnameLabel: "kept",
+      upstreamScheme: "http",
+      upstreamHost: "10.70.0.5",
+      upstreamPort: 80,
+      sourceAllowlist: [],
+      applicationId: application.id,
+      revision: 3,
+    },
+  });
+  for (const [revision, age] of [
+    [1, 400],
+    [2, 200],
+    [3, 190],
+  ] as const)
+    await db.appRouteRevision.create({
+      data: {
+        routeId: route.id,
+        revision,
+        data: {},
+        changed: [],
+        source: "WEB",
+        createdAt: daysAgo(age),
+      },
+    });
 
   const counts = await pruneHistory(db, now);
   assert.equal(counts.sessions, 2, "only sessions ended more than 30 days ago go");
@@ -108,17 +149,25 @@ try {
     "expired action tokens go a day after expiry",
   );
   const versions = await db.gatewayConfigVersion.findMany({ orderBy: { version: "asc" } });
-  assert.equal(versions.length, 20, "the newest 20 gateway configurations stay");
-  assert.equal(versions.at(-1)?.version, 25, "the published configuration is never removed");
+  assert.equal(versions.length, 200, "the newest 200 gateway configurations stay");
+  assert.equal(versions.at(-1)?.version, 210, "the newest configuration is never removed");
+  assert.equal(counts.routeRevisions, 2);
+  assert.deepEqual(
+    (await db.appRouteRevision.findMany()).map((row) => row.revision),
+    [3],
+    "old history goes; the current revision stays",
+  );
   assert.deepEqual(
     Object.values(await pruneHistory(db, now)).filter(Boolean),
     [],
     "pruning twice is a no-op",
   );
   process.stdout.write(
-    "Retention keeps active data, 30 days of history and the newest gateway configurations.\n",
+    "Retention keeps active data, 30 days of history, the newest gateway configurations and 180 days of route history.\n",
   );
 } finally {
+  await db.appRoute.deleteMany();
+  await db.application.deleteMany({ where: { slug: "route-kept" } });
   await db.gatewayConfigVersion.deleteMany();
   await db.oidcArtifact.deleteMany();
   await db.auditEvent.deleteMany();
