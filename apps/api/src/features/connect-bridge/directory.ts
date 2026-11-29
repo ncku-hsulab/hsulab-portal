@@ -5,6 +5,7 @@ import type { Db } from "../../lib/db.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import { SignedStream } from "../gateway/signed-stream.ts";
+import { connectAdmin } from "./admin.ts";
 import { ConnectKeys } from "./keys.ts";
 
 /**
@@ -24,6 +25,8 @@ export type DirectoryUser = {
   picture: null;
   /** Role IDs, sorted. */
   roles: string[];
+  /** Administrator to Connect, by the same rule as the P6 `admin` claim (`connectAdmin`). */
+  admin: boolean;
   status: "ACTIVE" | "DISABLED";
 };
 export type DirectoryRole = { id: string; name: string };
@@ -97,7 +100,7 @@ export async function directoryIn(
       displayName: true,
       status: true,
       mfaRecoveryRequired: true,
-      roles: { select: { roleId: true } },
+      roles: { select: { roleId: true, role: { select: { key: true } } } },
     },
   });
   const roles = await tx.role.findMany({ select: { id: true, label: true } });
@@ -131,6 +134,7 @@ export async function directoryIn(
         name: user.displayName,
         picture: null,
         roles: user.roles.map((row) => row.roleId).sort(),
+        admin: connectAdmin(user.roles.map((row) => row.role.key)),
         // An account that must recover its sign-in methods gets no Connect tokens either.
         status:
           user.status === "ACTIVE" && !user.mfaRecoveryRequired

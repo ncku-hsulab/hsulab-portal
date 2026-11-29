@@ -99,7 +99,7 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
 
   ```
   { format: 1, generation, keyId, issuedAt,
-    users:           [{id, username, email, name, picture: null, roles: [roleId…], status: "ACTIVE"|"DISABLED"}],
+    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
     machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
@@ -109,7 +109,11 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   milliseconds (when this copy was signed; one signature is reused for up to 10 s).
   `users` holds ACTIVE and DISABLED accounts (never PENDING); an account that must recover its
   sign-in methods is DISABLED. `roles` in a user are role **IDs**; `roles[].name` is the role's
-  label. `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
+  label. `admin` is computed by `connectAdmin` (connect-bridge/admin.ts), the same function as the
+  P6 `admin` claim: the person holds the role with key `admin`. It reflects roles only; a DISABLED
+  user may still have `admin: true` and gets no token. Granting or removing that role, renaming a
+  role's key, or deleting the role bumps the generation (UserRole and Role triggers).
+  `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
 - **Signed bytes:** `signature = Ed25519(STREAM key named by keyId, UTF-8 bytes of body)`. Verify
@@ -169,7 +173,9 @@ Answer `200`:
 person). A 200 is final for every event in it: do not resend dropped ones. Event IDs are
 idempotent for 24 h (and while the notification exists): a repeat is listed in `duplicates`.
 
-Topics (category 「HsuLab Connect」); `data` members beyond these are ignored:
+Topics (category 「HsuLab Connect」: inbox, email and push on by default, each switchable by the
+person; Portal's defaults are per category, not per topic). `data` members beyond these are
+ignored, except for `connect.grant_added`, which rejects them (`invalid_event`):
 
 | Topic | `data` | Subject, actor, link |
 |---|---|---|
@@ -177,6 +183,7 @@ Topics (category 「HsuLab Connect」); `data` members beyond these are ignored:
 | `connect.access_decided` | `requestId`, `machineId`, `machineName?`, `status` (`APPROVED`/`DENIED`/`EXPIRED`/`CANCELLED`), `deciderUserId?`, `until?` (RFC 3339 or null) | actor = decider; `/connect/requests/<requestId>` |
 | `connect.access_expiring` | `grantId`, `machineId`, `machineName?`, `expiresAt` | `/connect/m/<machineName>` or `/connect/shared` |
 | `connect.grant_ended` | `grantId`, `machineId`, `machineName?`, `by?` (`revoke`/`expire`/`end`) or `reason?` (`revoked`/`expired`) | `/connect/shared` |
+| `connect.grant_added` | **strict** (no other members): `machineId`, `machineName` (DNS label), `granteeName` (1–120), `permissions` (1–3), `sshAccounts` (≤ 10 POSIX names, required, may be empty), `until` (RFC 3339 or `null` = permanent), `fingerprint` (≤ 120, 1–16 words or groups of `[A-Za-z0-9]` separated by a space or `-`, as the native notice shows it) | recipient = the machine owner; subject `connect_machine`; one push per grant (tag includes the fingerprint); no action button; `/connect/m/<machineName>/access` |
 | `connect.machine_offline` | `machineId`, `machineName`, `since` | `/connect/m/<machineName>` |
 
 **Push actions (D4), implemented.** Only `connect.access_request` may carry `actions`, and only one:

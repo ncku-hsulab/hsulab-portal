@@ -17,7 +17,14 @@ import { canonicalize, isCanonical } from "../src/features/connect-bridge/jcs.ts
 import { parseCandidate } from "../src/features/connect-bridge/machine-events.ts";
 import { allowedForwards } from "../src/features/connect-bridge/notify.ts";
 import { ServedSnapshots } from "../src/features/connect-bridge/stream-routes.ts";
-import { connectAccessRequest } from "../src/features/notifications/catalog.ts";
+import { connectAdmin } from "../src/features/connect-bridge/admin.ts";
+import { connectClaims } from "../src/features/connect-bridge/token.ts";
+import {
+  connectAccessRequest,
+  connectGrantAdded,
+  connectTopics,
+} from "../src/features/notifications/catalog.ts";
+import { categories, channelEnabled } from "../src/features/notifications/topics.ts";
 
 // The shared vectors are read in place from the hsulab-connect checkout (never copied here):
 // HSULAB_CONNECT_DIR, or a sibling `hsulab-connect` of a parent directory.
@@ -360,4 +367,67 @@ test("bridge auth failures: written once a minute with the rest counted", async 
     reason: "malformed",
     suppressed: 2,
   });
+});
+
+test("connect.grant_added: strict data, link, fingerprint and channels", () => {
+  const data = connectGrantAdded.data.parse({
+    machineId: "7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10",
+    machineName: "gpu1",
+    granteeName: "王小明",
+    permissions: ["SSH", "FORWARD"],
+    sshAccounts: ["xiaoming"],
+    until: "2026-11-30T10:00:00Z",
+    fingerprint: "apple river stone cloud",
+  });
+  const subject = { type: "connect_machine", id: data.machineId };
+  assert.equal(connectGrantAdded.url(subject, data), "/connect/m/gpu1/access");
+  assert.equal(connectGrantAdded.actions, undefined);
+  assert.equal(connectGrantAdded.remoteActions, undefined, "no action button");
+  assert.notEqual(
+    connectGrantAdded.tag!(subject, data),
+    connectGrantAdded.tag!(subject, { ...data, fingerprint: "other words here" }),
+    "two grants on one machine are two pushes",
+  );
+  const text = connectGrantAdded.render(data, { actorName: null, timeZone: "Asia/Taipei" });
+  assert.equal(text.title, "gpu1 新增了存取授權");
+  assert.ok(text.body.startsWith("王小明：SSH、使用服務（xiaoming） · 到 2026/11/30 18:00"));
+  assert.ok(text.body.includes("指紋 apple river stone cloud"));
+  const permanent = connectGrantAdded.data.parse({ ...data, until: null });
+  assert.ok(
+    connectGrantAdded
+      .render(permanent, { actorName: null, timeZone: "UTC" })
+      .body.includes(" · 永久"),
+  );
+  for (const bad of [
+    { ...data, extra: true },
+    { ...data, machineName: "GPU_1" },
+    { ...data, granteeName: "x".repeat(121) },
+    { ...data, permissions: [] },
+    { ...data, sshAccounts: Array.from({ length: 11 }, (_, i) => `u${i}`) },
+    { ...data, until: "next week" },
+    { ...data, fingerprint: "<script>" },
+    { ...data, sshAccounts: undefined },
+  ])
+    assert.equal(
+      connectGrantAdded.data.safeParse(bad).success,
+      false,
+      JSON.stringify(bad).slice(0, 80),
+    );
+  assert.ok(connectTopics.has("connect.grant_added"));
+  // Push and email are on by default in the category (with the inbox); each can be turned off.
+  assert.equal(connectGrantAdded.category, "connect");
+  for (const channel of ["push", "email", "inbox"] as const)
+    assert.equal(channelEnabled("connect", channel, undefined), true);
+  assert.equal(categories.connect.required, undefined);
+});
+
+test("connect admin: one rule for the JWT claim and the directory", () => {
+  assert.equal(connectAdmin(["member", "admin"]), true);
+  assert.equal(connectAdmin(["member", "website:admin"]), false);
+  const claims = connectClaims(
+    { user: { id: "u", username: "a" } as never, roles: ["admin"], sessionId: "s" },
+    "https://portal.hsulab.net",
+    "https://connect.hsulab.net",
+  );
+  assert.equal(claims.admin, connectAdmin(["admin"]));
 });

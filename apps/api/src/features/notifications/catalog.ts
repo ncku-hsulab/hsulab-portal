@@ -475,6 +475,47 @@ export const connectGrantEnded = defineTopic({
   }),
 });
 
+/**
+ * A grant on the recipient's machine took effect (rev. 3: every accepted grant tells the
+ * owner). The fingerprint is the one the native notice on the owner's other machines shows,
+ * so a grant different from what was approved can be spotted and revoked.
+ */
+export const connectGrantAdded = defineTopic({
+  key: "connect.grant_added",
+  category: "connect",
+  data: z
+    .object({
+      machineId: z.uuid(),
+      machineName,
+      granteeName: z.string().trim().min(1).max(120),
+      permissions: z
+        .array(z.enum(["VIEW", "FORWARD", "SSH"]))
+        .min(1)
+        .max(3),
+      sshAccounts: z.array(z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/)).max(10),
+      /** When the grant ends; null is permanent. */
+      until: z.iso.datetime({ offset: true }).nullable(),
+      /** Fingerprint words or hex groups, as the native notice prints them. */
+      fingerprint: z
+        .string()
+        .max(120)
+        .regex(/^[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+){0,15}$/),
+    })
+    .strict(),
+  url: (_subject, data) => `/connect/m/${data.machineName}/access`,
+  // One push per grant: a second grant on the same machine must not replace the first.
+  tag: (_subject, data) => `connect.grant_added:${data.machineId}:${data.fingerprint}`,
+  render: (data, context) => ({
+    title: `${data.machineName} 新增了存取授權`,
+    body: [
+      `${data.granteeName}：${data.permissions.map((item) => permissionText[item]).join("、")}${
+        data.sshAccounts.length ? `（${data.sshAccounts.join("、")}）` : ""
+      } · ${data.until ? `到 ${formatDate(data.until, context.timeZone)}` : "永久"}`,
+      `指紋 ${data.fingerprint}，應與你其他機器跳出的系統通知相同。不是你核准的，請立即撤銷。`,
+    ].join("\n"),
+  }),
+});
+
 export const connectMachineOffline = defineTopic({
   key: "connect.machine_offline",
   category: "connect",
@@ -531,6 +572,13 @@ export const connectTopics = new Map<
     },
   ],
   [
+    connectGrantAdded.key,
+    {
+      topic: connectGrantAdded,
+      subject: (data) => ({ type: "connect_machine", id: String(data.machineId) }),
+    },
+  ],
+  [
     connectMachineOffline.key,
     {
       topic: connectMachineOffline,
@@ -558,6 +606,7 @@ const all: readonly Topic<unknown>[] = [
   connectAccessDecided,
   connectAccessExpiring,
   connectGrantEnded,
+  connectGrantAdded,
   connectMachineOffline,
   nasSyncError,
   inventoryFailed,

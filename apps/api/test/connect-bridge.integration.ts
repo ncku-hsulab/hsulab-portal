@@ -246,7 +246,7 @@ async function checkSnapshot(snapshot: Snapshot) {
   assert.equal(content.generation, snapshot.generation);
   assert.equal(content.keyId, snapshot.keyId);
   return content as {
-    users: { id: string; status: string; roles: string[] }[];
+    users: { id: string; status: string; roles: string[]; admin: boolean }[];
     roles: { id: string; name: string }[];
     revokedSessions: { sid: string; exp: number }[];
     machineRoutes: { routeId: string; machineId: string; mode: string; lease: string | null }[];
@@ -408,6 +408,37 @@ assert.equal(await advanceRevokedCutoff(db), false, "nothing more to move");
   assert.equal(content.revokedSessions.length, 0);
 }
 await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" } });
+
+// users[].admin follows role changes, by the same rule as the P6 `admin` claim.
+{
+  current = (await (
+    await poll(`?generation=${current.generation}&digest=${current.digest}`)
+  ).json()) as Snapshot;
+  content = await checkSnapshot(current);
+  const adminOf = (id: string) => content.users.find((user) => user.id === id)!.admin;
+  assert.equal(adminOf(admin.user.id), true);
+  assert.equal(adminOf(member.user.id), false);
+  const adminRole = await db.role.findUniqueOrThrow({ where: { key: "admin" } });
+  content = (await changeAndPoll(() =>
+    db.userRole.create({ data: { userId: member.user.id, roleId: adminRole.id } }),
+  ))!;
+  assert.equal(adminOf(member.user.id), true, "granting the admin role flips it");
+  content = (await changeAndPoll(() =>
+    db.userRole.delete({
+      where: { userId_roleId: { userId: member.user.id, roleId: adminRole.id } },
+    }),
+  ))!;
+  assert.equal(adminOf(member.user.id), false, "removing it flips it back");
+  // Renaming the role's key away from `admin` (Role trigger) also flips it.
+  content = (await changeAndPoll(() =>
+    db.role.update({ where: { id: adminRole.id }, data: { key: "admin-renamed" } }),
+  ))!;
+  assert.equal(adminOf(admin.user.id), false);
+  content = (await changeAndPoll(() =>
+    db.role.update({ where: { id: adminRole.id }, data: { key: "admin" } }),
+  ))!;
+  assert.equal(adminOf(admin.user.id), true);
+}
 
 // ── Rotation and revoke ──────────────────────────────────────────────────────
 
@@ -660,6 +691,89 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
     { action: "deny", url: denyUrl, token: "eyJhbGciOiJFUzI1NiJ9.test-only.sig", done: "已拒絕" },
   ]);
   assert.equal(await db.notificationForward.count(), 0, "removed once the push settled");
+}
+
+// connect.grant_added: the owner hears about every accepted grant (no action button).
+{
+  await resetLimits();
+  const grant = {
+    machineId,
+    machineName: "gpu1",
+    granteeName: "王小明",
+    permissions: ["SSH"],
+    sshAccounts: ["xiaoming"],
+    until: new Date(Date.now() + 4 * hour).toISOString(),
+    fingerprint: "apple river stone cloud",
+  };
+  const response = await api.request(
+    "/api/v1/connect-bridge/notify",
+    asBridge(bridge, {
+      method: "POST",
+      body: JSON.stringify({
+        events: [
+          { id: "grant-1", topic: "connect.grant_added", recipient: admin.user.id, data: grant },
+          {
+            id: "grant-permanent",
+            topic: "connect.grant_added",
+            recipient: admin.user.id,
+            data: { ...grant, until: null, fingerprint: "fe96 7d41 55c8 13f5" },
+          },
+          {
+            id: "grant-extra",
+            topic: "connect.grant_added",
+            recipient: admin.user.id,
+            data: { ...grant, extra: 1 },
+          },
+          {
+            id: "grant-name",
+            topic: "connect.grant_added",
+            recipient: admin.user.id,
+            data: { ...grant, machineName: "../x" },
+          },
+          {
+            id: "grant-until",
+            topic: "connect.grant_added",
+            recipient: admin.user.id,
+            data: { ...grant, until: "tomorrow" },
+          },
+          {
+            id: "grant-action",
+            topic: "connect.grant_added",
+            recipient: member.user.id,
+            data: grant,
+            actions: [{ id: "deny", method: "POST", url: denyUrl, token: "t".repeat(20) }],
+          },
+        ],
+      }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  const result = (await response.json()) as {
+    accepted: string[];
+    dropped: { id: string; reason: string }[];
+    ignoredActions: string[];
+  };
+  assert.deepEqual(result.accepted, ["grant-1", "grant-permanent", "grant-action"]);
+  assert.deepEqual(
+    result.dropped.map((row) => [row.id, row.reason]),
+    [
+      ["grant-extra", "invalid_event"],
+      ["grant-name", "invalid_event"],
+      ["grant-until", "invalid_event"],
+    ],
+  );
+  assert.deepEqual(result.ignoredActions, ["grant-action"], "no button on grant_added");
+  const rows = await db.notification.findMany({
+    where: { topic: "connect.grant_added" },
+    include: { deliveries: true, forwards: true },
+  });
+  assert.equal(rows.length, 3);
+  for (const row of rows) {
+    assert.equal(row.url, "/connect/m/gpu1/access");
+    assert.equal(row.category, "connect");
+    assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["EMAIL", "PUSH"]);
+    assert.equal(row.forwards.length, 0);
+  }
 }
 
 // ── P4 leases ────────────────────────────────────────────────────────────────
