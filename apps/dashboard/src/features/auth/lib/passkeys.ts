@@ -57,7 +57,10 @@ export async function loginWithPasskey(ready: IssuedChallenge | null = null): Pr
  * it is opportunistic, so only a failure after someone picked an account is reported.
  * The challenge lives two minutes, so the caller re-arms it on a timer.
  */
-export async function conditionalPasskeyLogin(signal: AbortSignal): Promise<Me | null> {
+export async function conditionalPasskeyLogin(
+  signal: AbortSignal,
+  ready: IssuedChallenge | null = null,
+): Promise<Me | null> {
   if (
     !window.isSecureContext ||
     typeof PublicKeyCredential === "undefined" ||
@@ -67,7 +70,9 @@ export async function conditionalPasskeyLogin(signal: AbortSignal): Promise<Me |
     return null;
   let issued: IssuedChallenge;
   try {
-    issued = await getPasskeyLoginOptions();
+    // A challenge fetched ahead registers the request at once, before the person can pick an
+    // account in the browser's list; fetching it here leaves a moment where a pick does nothing.
+    issued = ready ?? (await getPasskeyLoginOptions());
   } catch {
     return null;
   }

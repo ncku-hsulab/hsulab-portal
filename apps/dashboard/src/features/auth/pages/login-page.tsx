@@ -136,51 +136,64 @@ export function LoginPage({
     }
   }
 
-  // Passkey autofill on the identity field, re-armed before each challenge expires.
-  // Only one WebAuthn request may be open, so the Passkey button aborts it first; `settled`
-  // tracks when the aborted request has really finished.
+  // Passkey autofill on the identity field, only while that field has focus, re-armed before
+  // each challenge expires. Only one WebAuthn request may be open: leaving the field (which
+  // pressing the Passkey button does first) aborts it before the button's own request starts,
+  // so the two never race. `settled` tracks when an aborted request has really finished.
   const autofill = useRef<{ controller: AbortController; settled: Promise<void> } | null>(null);
   const authenticated = useRef(onAuthenticated);
   useEffect(() => {
     authenticated.current = onAuthenticated;
   });
   const [autofillRound, setAutofillRound] = useState(0);
-  // After the browser refused to open the sheet, autofill waits until the field is used again,
-  // so the next press of the button has no request to race with.
-  const [autofillHeld, setAutofillHeld] = useState(false);
+  const [identityFocused, setIdentityFocused] = useState(false);
   // While the button's own sheet is open nothing re-arms autofill; it resumes afterwards.
   const ceremonyOpen = useRef(false);
+  // Its own ready challenge, so focusing the field registers the request immediately.
+  const autofillChallenge = useChallengeCache(
+    getPasskeyLoginOptions,
+    step === "identity" && !welcome,
+  );
   useEffect(() => {
-    if (step !== "identity" || autofillHeld) return;
+    if (step !== "identity" || !identityFocused || ceremonyOpen.current) return;
     const controller = new AbortController();
     const rearm = window.setTimeout(() => {
       controller.abort();
       setAutofillRound((round) => round + 1);
     }, 100_000);
-    // A tick later, so a mount that is immediately undone (React dev mode) sends nothing.
-    const start = window.setTimeout(() => {
-      if (ceremonyOpen.current) return;
-      const request = {
-        controller,
-        settled: conditionalPasskeyLogin(controller.signal)
-          .then((me) => {
-            if (me) authenticated.current(me);
-          })
-          .catch((error: unknown) => {
-            if (!controller.signal.aborted) setMessage({ error: true, text: passkeyError(error) });
-          })
-          .finally(() => {
-            if (autofill.current === request) autofill.current = null;
-          }),
-      };
-      autofill.current = request;
-    });
+    const request = {
+      controller,
+      settled: conditionalPasskeyLogin(controller.signal, autofillChallenge.take())
+        .then((me) => {
+          if (me) authenticated.current(me);
+        })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) setMessage({ error: true, text: passkeyError(error) });
+        })
+        .finally(() => {
+          if (autofill.current === request) autofill.current = null;
+          void autofillChallenge.prime();
+        }),
+    };
+    autofill.current = request;
     return () => {
-      window.clearTimeout(start);
       window.clearTimeout(rearm);
       controller.abort();
     };
-  }, [step, autofillRound, autofillHeld]);
+  }, [step, identityFocused, autofillRound, autofillChallenge]);
+
+  /**
+   * Moving to another control (the Passkey button, say) ends the autofill request right away,
+   * not after the next render. The whole window losing focus does not: that is the system's
+   * own Passkey sheet opening for the account picked from the list.
+   */
+  function leaveIdentity() {
+    window.setTimeout(() => {
+      if (!document.hasFocus()) return;
+      autofill.current?.controller.abort();
+      setIdentityFocused(false);
+    });
+  }
 
   // A challenge is kept ready so the click reaches navigator.credentials.get() without
   // awaiting the network: WebKit opens the sheet only within the click's user activation.
@@ -207,7 +220,6 @@ export function LoginPage({
             racing.settled,
             new Promise((resolve) => window.setTimeout(resolve, 1_000)),
           ]);
-        setAutofillHeld(true);
         setMessage({ error: true, text: PRESS_AGAIN });
       } else setMessage({ error: true, text: passkeyError(error) });
     } finally {
@@ -345,7 +357,8 @@ export function LoginPage({
                               maxLength={254}
                               value={identity}
                               onChange={(event) => setIdentity(event.target.value)}
-                              onFocus={() => setAutofillHeld(false)}
+                              onFocus={() => setIdentityFocused(true)}
+                              onBlur={leaveIdentity}
                               autoComplete="username webauthn"
                               className="h-12 rounded-2xl bg-card pr-32 pl-11 transition-[border-color,box-shadow]"
                             />

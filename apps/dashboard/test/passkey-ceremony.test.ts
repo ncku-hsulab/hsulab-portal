@@ -129,6 +129,19 @@ test("autofill resolves null when aborted, and never verifies", async () => {
   expect(verified).toHaveLength(0);
 });
 
+test("autofill with a challenge fetched ahead registers the request without a fetch", async () => {
+  const controller = new AbortController();
+  answer = () => new Promise(() => {});
+  void conditionalPasskeyLogin(controller.signal, {
+    challengeId: "a-1",
+    options: { challenge: "prefetched" },
+  });
+  await Bun.sleep(0);
+  expect(fetched).toHaveLength(0);
+  expect(calls[0]?.mediation).toBe("conditional");
+  controller.abort();
+});
+
 test("only an instant refusal counts as the browser declining to open the sheet", () => {
   const refused = new DOMException("denied", "NotAllowedError");
   expect(refusedWithoutSheet(refused, 40)).toBe(true);
