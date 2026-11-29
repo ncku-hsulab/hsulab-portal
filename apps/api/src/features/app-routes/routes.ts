@@ -15,7 +15,8 @@ import {
   requireAppAccess,
 } from "../admin/app-access.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
-import { goneReason, leaseColumns, publishLeaseRemovals, TEMPORARY_LEASE_MS } from "./leases.ts";
+import { goneReason, leaseColumns, TEMPORARY_LEASE_MS } from "./leases.ts";
+import { publishDeletion } from "./removals.ts";
 import {
   agentConfigSchema,
   agentReportSchema,
@@ -27,6 +28,7 @@ import {
   networkInputSchema,
   publishedSchema,
   publishSchema,
+  routeDeletedSchema,
   routeGoneSchema,
   updateAppRouteSchema,
   upstreamNetworkSchema,
@@ -376,10 +378,10 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       method: "post",
       path: "/api/v1/admin/app-routes/{id}/delete",
       description:
-        "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Deleting a leased route (from `hsulab expose`) also publishes its removal at once, without other pending changes.",
+        "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. The removal takes effect at once: it alone is published on top of the last published configuration, leaving other pending changes unpublished.",
       request: { params: idParam, body: json(deleteAppRouteSchema) },
       responses: {
-        200: json(okSchema),
+        200: json(routeDeletedSchema),
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
@@ -424,12 +426,11 @@ export function registerAppRouteRoutes(context: RouteContext): void {
             : {}),
           ...(route.leaseKind ? { lease: route.leaseKind } : {}),
         });
-        return { outcome: "removed", leased: route.leaseKind !== null } as const;
+        return { outcome: "removed" } as const;
       });
       if (outcome.outcome === "removed") {
-        // Best effort: the lease job retries a removal that could not be published now.
-        if (outcome.leased) await publishLeaseRemovals(db, config).catch(() => null);
-        return c.json({ ok: true as const }, 200);
+        const published = await publishDeletion(db, config, id, result.auth.user.id);
+        return c.json({ ok: true as const, ...published }, 200);
       }
       return outcome.outcome === "not_found"
         ? c.json({ error: "not_found" }, 404)

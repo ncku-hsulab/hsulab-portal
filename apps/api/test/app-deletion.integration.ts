@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { createApp } from "../src/app.ts";
+import { latestPublished } from "../src/features/app-routes/store.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { sessionDigest, sessionToken } from "../src/lib/security.ts";
+
+// Run: node --env-file=.env.local apps/api/test/app-deletion.integration.ts
+// (an isolated portal_leases_test database with the committed migrations applied)
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432")
+  throw new Error("This integration check runs only against the local container");
+databaseUrl.pathname = `/${process.env.APP_DELETION_TEST_DATABASE ?? "portal_leases_test"}`;
+assert.match(databaseUrl.pathname, /^\/portal_[a-z0-9_]+_test$/, "Only an isolated test database");
+const keys = generateKeyPairSync("ed25519");
+const config = readConfig({
+  ...process.env,
+  DATABASE_URL: databaseUrl.href,
+  APP_ROUTE_SUFFIX: "apps.hsulab.test",
+  GATEWAY_CONFIG_SIGNING_KEY: keys.privateKey
+    .export({ format: "der", type: "pkcs8" })
+    .toString("base64"),
+  GATEWAY_AGENT_TOKEN: "agent-".padEnd(40, "x"),
+  GATEWAY_ALLOW_ANY_UPSTREAM: "false",
+});
+const db = createDb(databaseUrl.href);
+assert.equal(await db.appRoute.count(), 0, "Deletion checks need an empty isolated database");
+const grants = new Map<string, { sessionId: string; userId: string }>();
+const app = createApp({
+  db,
+  config,
+  mailer: { async sendCode() {}, async sendNotice() {} },
+  accessTokens: async (token) => grants.get(token) ?? null,
+});
+const suffix = randomUUID().slice(0, 6);
+const role = (key: string) =>
+  db.role.upsert({ where: { key }, create: { key, label: key }, update: {} });
+await role("admin");
+await role("member");
+const person = (name: string, roleKey: string) =>
+  db.user.create({
+    data: {
+      username: `${name}-${suffix}`,
+      email: `${name}-${suffix}@hsulab.test`,
+      displayName: name,
+      status: "ACTIVE",
+      emailVerifiedAt: new Date(),
+      roles: { create: [{ role: { connect: { key: roleKey } } }] },
+    },
+  });
+const owner = await person("del-owner", "member");
+const other = await person("del-other", "member");
+const adminUser = await person("del-admin", "admin");
+const people = [owner.id, other.id, adminUser.id];
+async function bearerFor(userId: string) {
+  const session = await db.session.create({
+    data: {
+      userId,
+      tokenHash: sessionDigest(sessionToken()),
+      authMethod: "EMAIL",
+      expiresAt: new Date(Date.now() + 3_600_000),
+    },
+  });
+  const token = `cli-${randomUUID()}`;
+  grants.set(token, { sessionId: session.id, userId });
+  return token;
+}
+
+try {
+  const ownerToken = await bearerFor(owner.id);
+  const otherToken = await bearerFor(other.id);
+  const adminToken = await bearerFor(adminUser.id);
+  const call = (path: string, token: string, body?: unknown) =>
+    app.request(`/api/v1${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  await db.upstreamNetwork.create({ data: { cidr: "10.70.0.0/16", label: "lab" } });
+  const createRoute = async (label: string, token = ownerToken) => {
+    const response = await call("/admin/app-routes", token, {
+      name: label,
+      hostnameLabel: `${label}-${suffix}`,
+      upstream: { scheme: "http", host: "10.70.20.5", port: 8080, insecure: false },
+      enabled: true,
+      access: "SSO",
+      accessRoles: [],
+      sourceAllowlist: [],
+      listed: true,
+      directoryRoles: [],
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    return (await response.json()) as { id: string; applicationId: string; hostname: string };
+  };
+  const publishAll = async () => {
+    const latest = await latestPublished(db);
+    const response = await call("/admin/app-routes/publish", adminToken, {
+      expectedVersion: latest?.version ?? null,
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+  };
+  const served = async () => (await latestPublished(db))?.config.routes.map((r) => r.id) ?? [];
+
+  const first = await createRoute("first");
+  const second = await createRoute("second");
+  const third = await createRoute("third");
+  await publishAll();
+
+  // A route deletion takes effect at once, without publishing someone else's pending change.
+  const pending = await createRoute("pending", adminToken);
+  const deleted = await call(`/admin/app-routes/${first.id}/delete`, ownerToken, {});
+  const deletedBody = (await deleted.json()) as { gatewayVersion: number; removalPending: boolean };
+  assert.equal(deletedBody.removalPending, false);
+  assert.equal(deletedBody.gatewayVersion, (await latestPublished(db))!.version);
+  assert.deepEqual(new Set(await served()), new Set([second.id, third.id]));
+  assert.ok(!(await served()).includes(pending.id), "an unpublished addition stays pending");
+
+  // An unpublished route deletes without a publication.
+  const versionNow = (await latestPublished(db))!.version;
+  assert.deepEqual(
+    await (await call(`/admin/app-routes/${pending.id}/delete`, adminToken, {})).json(),
+    {
+      ok: true,
+      gatewayVersion: null,
+      removalPending: false,
+    },
+  );
+  assert.equal((await latestPublished(db))!.version, versionNow);
+
+  // App deletion: an impact preview first; only the owner or an admin sees it.
+  const sso = await db.application.create({
+    data: {
+      slug: `sso-${suffix}`,
+      name: "Grafana sign-in",
+      category: "Monitoring",
+      type: "OIDC",
+      url: "https://grafana.example.test/",
+      ownerId: owner.id,
+    },
+  });
+  await db.appRoute.update({ where: { id: second.id }, data: { ssoApplicationId: sso.id } });
+  await db.applicationLink.create({
+    data: {
+      applicationId: second.applicationId,
+      label: "LAN",
+      url: "http://10.70.20.5/",
+      position: 0,
+    },
+  });
+  assert.equal(
+    (await call(`/admin/apps/${second.applicationId}/deletion`, otherToken)).status,
+    404,
+  );
+  const impact = (await (
+    await call(`/admin/apps/${second.applicationId}/deletion`, ownerToken)
+  ).json()) as {
+    route: { id: string; hostname: string; served: boolean };
+    linkedSignIn: { slug: string };
+    links: number;
+  };
+  assert.equal(impact.route.id, second.id);
+  assert.equal(impact.route.served, true);
+  assert.equal(impact.route.hostname, second.hostname);
+  assert.equal(impact.linkedSignIn.slug, sso.slug);
+  assert.equal(impact.links, 1);
+  const ssoImpact = (await (await call(`/admin/apps/${sso.id}/deletion`, ownerToken)).json()) as {
+    signInFor: { id: string } | null;
+    route: null;
+  };
+  assert.equal(ssoImpact.signInFor?.id, second.id);
+  assert.equal(ssoImpact.route, null);
+
+  // Deleting a route-backed app deletes its route and removes it from the gateway at once.
+  assert.equal(
+    (await call(`/admin/apps/${second.applicationId}/delete`, otherToken, {})).status,
+    404,
+  );
+  const removed = await call(`/admin/apps/${second.applicationId}/delete`, ownerToken, {});
+  const removedBody = (await removed.json()) as {
+    gatewayVersion: number | null;
+    removalPending: boolean;
+  };
+  assert.equal(removed.status, 200);
+  assert.ok(removedBody.gatewayVersion);
+  assert.equal(removedBody.removalPending, false);
+  assert.equal(await db.appRoute.count({ where: { id: second.id } }), 0);
+  assert.equal(await db.application.count({ where: { id: second.applicationId } }), 0);
+  assert.deepEqual(await served(), [third.id]);
+  assert.ok(
+    await db.application.findUnique({ where: { id: sso.id } }),
+    "the linked sign-in app stays",
+  );
+  assert.equal(
+    await db.auditEvent.count({ where: { action: "app_route.delete", targetId: second.id } }),
+    1,
+  );
+
+  // A plain app deletes without touching the gateway.
+  const before = (await latestPublished(db))!.version;
+  assert.deepEqual(await (await call(`/admin/apps/${sso.id}/delete`, ownerToken, {})).json(), {
+    ok: true,
+    gatewayVersion: null,
+    removalPending: false,
+  });
+  assert.equal((await latestPublished(db))!.version, before);
+
+  // First-party apps are refused even for administrators.
+  const portalApp = await db.application.upsert({
+    where: { slug: "portal" },
+    create: {
+      slug: "portal",
+      name: "Portal",
+      category: "x",
+      type: "BOOKMARK",
+      url: "https://portal.test/",
+    },
+    update: {},
+  });
+  assert.equal((await call(`/admin/apps/${portalApp.id}/deletion`, adminToken)).status, 409);
+  assert.equal((await call(`/admin/apps/${portalApp.id}/delete`, adminToken, {})).status, 409);
+  await db.application.delete({ where: { id: portalApp.id } });
+
+  process.stdout.write(
+    "Deletion: route deletes publish only their removal, unpublished routes need none, app impact preview, route-backed app deletion removes the route at once, linked sign-in app stays, first-party apps refused.\n",
+  );
+} finally {
+  const routes = await db.appRoute.findMany({ select: { id: true, applicationId: true } });
+  for (const route of routes) {
+    await db.appRoute.delete({ where: { id: route.id } });
+    await db.application.delete({ where: { id: route.applicationId } });
+  }
+  await db.application.deleteMany({ where: { ownerId: { in: people } } });
+  await db.gatewayConfigVersion.deleteMany({});
+  await db.upstreamNetwork.deleteMany({});
+  await db.auditEvent.deleteMany({});
+  await db.session.deleteMany({ where: { userId: { in: people } } });
+  await db.user.deleteMany({ where: { id: { in: people } } });
+  await db.$disconnect();
+}

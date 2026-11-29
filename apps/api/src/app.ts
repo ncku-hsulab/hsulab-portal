@@ -11,6 +11,7 @@ import { registerAccountRoutes } from "./features/account/routes.ts";
 import { registerEmailRoutes } from "./features/account/email-routes.ts";
 import { registerUsernameRoutes } from "./features/account/username-routes.ts";
 import { registerAdminAppRoutes } from "./features/admin/apps-routes.ts";
+import { registerAppDeletionRoutes } from "./features/admin/app-deletion.ts";
 import { registerApplicationLinkRoutes } from "./features/application-links/routes.ts";
 import { registerSsoRoutes } from "./features/application-sso/routes.ts";
 import { registerNasRoutes } from "./features/nas/routes.ts";
@@ -164,6 +165,7 @@ export function createApp({
   registerAccountMfaRoutes(context);
   registerReauthRoutes(context);
   registerAppRouteRoutes(context);
+  registerAppDeletionRoutes(context);
   registerRouteSsoRoutes(context);
   registerDirectoryRoutes(context);
   registerAdminUserRoutes(context);
