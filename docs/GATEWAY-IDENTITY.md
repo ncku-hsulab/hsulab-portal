@@ -36,6 +36,7 @@ Portal 產生並輪替簽章金鑰，私鑰以只有閘道 agent 能解開的方
 | `X-Auth-Request-Name`               | 顯示名稱，UTF-8 再 percent-encode（`decodeURIComponent` / `urllib.parse.unquote` / `url.PathUnescape`） | 同上                                              |
 | `X-Auth-Request-Groups`             | Portal 角色，逗號分隔（例如 `member,website:admin`）                                                    | 有角色時                                          |
 | `X-Auth-Request-Picture`            | 頭像的絕對 https 網址                                                                                   | 帳號有頭像時（Portal 目前尚未提供頭像，暫不出現） |
+| `X-Auth-Request-Kind`               | 身分類型，目前固定 `member`                                                                             | 有帳號身分時                                      |
 | `X-HsuLab-Token-Id`                 | 存取權杖 ID                                                                                             | 以存取權杖通過的請求                              |
 
 HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳送；簽章裡的 `name` 是一般 UTF-8 字串。閘道不轉送 `Authorization` 中的 `hsl_` 存取權杖與閘道 cookie；應用自己的 cookie 與其他 `Authorization` 照常保留。
@@ -55,6 +56,7 @@ HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳
 | -------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
 | `iss`                | string                      | Portal 網址 `https://portal.hsulab.net`                                                      |
 | `aud`                | string                      | 路由網址，例如 `example.apps.hsulab.net`；只對這個應用有效                                   |
+| `kind`               | `"member"`                  | 身分類型。目前只有 HsuLab 成員；之後會加入外部人員（`"external"`），請先檢查這個值           |
 | `sub`                | string                      | 帳號 ID；服務權杖沒有                                                                        |
 | `preferred_username` | string                      | 使用者名稱                                                                                   |
 | `email`              | string                      | Email                                                                                        |

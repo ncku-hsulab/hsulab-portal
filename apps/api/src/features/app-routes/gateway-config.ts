@@ -332,6 +332,7 @@ export const IDENTITY_HEADERS = [
   "X-Auth-Request-Name",
   "X-Auth-Request-Groups",
   "X-Auth-Request-Picture",
+  "X-Auth-Request-Kind",
   "X-HsuLab-Token-Id",
   "X-HsuLab-Identity",
 ] as const;

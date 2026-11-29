@@ -118,6 +118,8 @@ export type IdentitySubject =
 export type IdentityClaims = {
   iss: string;
   aud: string;
+  /** Who the person is to Portal; external guests arrive in gateway access v2. */
+  kind?: "member";
   sub?: string;
   preferred_username?: string;
   email?: string;
@@ -141,6 +143,7 @@ export function identityClaims(
     iss: context.issuer,
     aud: context.audience,
     ...(user && {
+      kind: "member" as const,
       sub: user.id,
       preferred_username: user.username,
       email: user.email,
@@ -162,6 +165,7 @@ export function identityClaims(
 export function plainIdentityHeaders(user: IdentityUser): Record<string, string> {
   return {
     "x-auth-request-user": user.id,
+    "x-auth-request-kind": "member",
     "x-auth-request-email": user.email,
     "x-auth-request-preferred-username": user.username,
     // Header values are bytes; UTF-8 names travel percent-encoded (decodeURIComponent).

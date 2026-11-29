@@ -10,6 +10,7 @@ export const IDENTITY_HEADER_NAMES = [
   "x-auth-request-name",
   "x-auth-request-groups",
   "x-auth-request-picture",
+  "x-auth-request-kind",
   "x-hsulab-token-id",
 ] as const;
 
@@ -46,6 +47,7 @@ const escape = (value: unknown) =>
 const claimLabels: Record<string, string> = {
   iss: "簽發者",
   aud: "對象（應用網址）",
+  kind: "身分類型",
   sub: "帳號 ID",
   preferred_username: "使用者名稱",
   email: "Email",

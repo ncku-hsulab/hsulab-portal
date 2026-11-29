@@ -61,6 +61,7 @@ export const headerRows: ReferenceRow[] = [
     text: "頭像的絕對 https 網址。",
     when: "帳號有頭像時（Portal 目前尚未提供頭像）",
   },
+  { name: "X-Auth-Request-Kind", text: "身分類型，目前固定 member。", when: "有帳號身分時" },
   { name: "X-HsuLab-Token-Id", text: "存取權杖 ID。", when: "以存取權杖通過的請求" },
 ];
 
@@ -82,6 +83,11 @@ export const claimRows: ReferenceRow[] = [
         路由網址，例如 <C>{EXAMPLE_HOST}</C>。只對這個應用有效。
       </>
     ),
+  },
+  {
+    name: "kind",
+    type: '"member"',
+    text: '身分類型。目前只有 HsuLab 成員；之後會加入外部人員（"external"），請先檢查這個值。',
   },
   { name: "sub", type: "string", text: "帳號 ID。服務權杖沒有。" },
   { name: "preferred_username", type: "string", text: "使用者名稱。" },
