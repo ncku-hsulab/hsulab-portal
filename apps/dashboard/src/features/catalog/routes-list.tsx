@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import type { AppRoutesOverview } from "@/features/app-routes/client";
 import { accessMeta, upstreamText } from "@/features/app-routes/components/shared";
 import { gatewayStatus } from "@/features/app-routes/lib/gateway-status";
+import { GatewayDocsButton } from "@/features/integration-docs/link";
 import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
 import { kindMeta } from "./model";
 
@@ -126,6 +127,7 @@ export function RoutesList({
         actions={
           <>
             <RefreshButton onClick={reload} />
+            <GatewayDocsButton />
             {isAdmin && (
               <Button
                 variant="ghost"

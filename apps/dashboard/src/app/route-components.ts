@@ -118,6 +118,12 @@ const loadCliDevicesPage = () =>
   import("@/features/cli/cli-devices-page").then((module) => ({ default: module.CliDevicesPage }));
 export const CliDevicesPage = lazy(loadCliDevicesPage);
 
+const loadGatewayDocsPage = () =>
+  import("@/features/integration-docs/gateway-docs-page").then((module) => ({
+    default: module.GatewayDocsPage,
+  }));
+export const GatewayDocsPage = lazy(loadGatewayDocsPage);
+
 const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/apps": loadAppsPage,
   "/mailbox": loadMailboxLivePage,
@@ -143,6 +149,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/sync": loadSyncPage,
   "/status": loadStatusPage,
   "/admin/audit": loadAuditPage,
+  "/docs/gateway": loadGatewayDocsPage,
 };
 
 /** Native module caching shares pointer preparation with React.lazy's import. */

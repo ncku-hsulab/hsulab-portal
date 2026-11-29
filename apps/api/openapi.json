@@ -7258,7 +7258,8 @@
                       "/status",
                       "/cli",
                       "/cli/devices",
-                      "/admin/audit"
+                      "/admin/audit",
+                      "/docs/gateway"
                     ]
                   },
                   "code": {

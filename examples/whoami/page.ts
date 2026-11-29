@@ -31,7 +31,6 @@ export type PageInput = {
   headers: Partial<Record<(typeof IDENTITY_HEADER_NAMES)[number], string>>;
   audience: string;
   issuer: string;
-  jwksUrl: string;
   docsUrl: string;
   snippet: string;
   now: number;
@@ -83,7 +82,11 @@ function personCard(input: PageInput) {
   const claims = verification.ok ? verification.claims : undefined;
   if (!claims)
     return `<section class="card person muted"><div class="avatar">?</div><div><h1>身分未確認</h1><p class="lead">${
-      verification.ok ? "" : escape(failureText[verification.reason])
+      verification.ok
+        ? ""
+        : verification.reason === "missing"
+          ? escape(failureText.missing)
+          : "閘道轉來的身分沒有通過驗證（原因見下方），所以不使用其中的資料。"
     }</p></div></section>`;
   if (!claims.sub) {
     return `<section class="card person"><div class="avatar machine">⚙</div><div><h1>服務權杖</h1><p class="lead">這個請求用的是服務權杖，沒有對應的帳號。</p><p class="meta"><code>${escape(
@@ -160,7 +163,8 @@ export function renderPage(input: PageInput): string {
           : `<code class="wrap">${escape(value)}</code>`;
     return `<tr><th scope="row"><code>${name}</code></th><td>${shown}</td></tr>`;
   }).join("");
-  const curl = `curl -s ${input.jwksUrl}`;
+  // The public address, even when this deployment fetches the key set in-cluster.
+  const curl = `curl -s ${input.issuer}/.well-known/hsulab-gateway-keys.json`;
   return `<!doctype html>
 <html lang="zh-Hant">
 <head>

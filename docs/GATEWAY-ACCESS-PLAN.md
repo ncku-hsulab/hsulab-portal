@@ -35,6 +35,10 @@ Additive migrations create `GatewaySession`, `AccessToken`, `AppRouteRule` and g
 
 The existing nested settings UI provides route/rule editing, rule previews, personal tokens under `/security/tokens` and administrator token management under `/admin/tokens`.
 
+## Signed identity for upstream apps (approved 2026-11-29)
+
+Allowed protected requests also carry `X-HsuLab-Identity`, an ES256 JWS signed by the agent (audience = route host, 60 s, cached per credential and route while ≥30 s remain), plus `x-auth-request-name`/`-groups`/`-picture`. Portal generates and rotates the P-256 keys and delivers the private key inside the signed access state, sealed with a key derived from `GATEWAY_AGENT_TOKEN`; the public keys are at `/.well-known/hsulab-gateway-keys.json`. Integration guide: [GATEWAY-IDENTITY.md](GATEWAY-IDENTITY.md) and the dashboard page `/docs/gateway`.
+
 ## Verified checks
 
 Run with the project's pinned toolchain:
