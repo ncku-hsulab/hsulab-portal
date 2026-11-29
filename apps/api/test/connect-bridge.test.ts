@@ -20,6 +20,7 @@ import { ServedSnapshots } from "../src/features/connect-bridge/stream-routes.ts
 import { connectAdmin } from "../src/features/connect-bridge/admin.ts";
 import { connectClaims } from "../src/features/connect-bridge/token.ts";
 import {
+  connectChainCreated,
   connectAccessRequest,
   connectGrantAdded,
   connectTopics,
@@ -475,4 +476,36 @@ test("stream keys: the chain is bounded and ordered, retired ends kept", async (
     streamKeyChain(broken, "k14").map((entry) => entry.kid),
     ["k10", "k11", "k12", "k13", "k14", "k15"],
   );
+});
+
+test("connect.chain_created: strict data, security copy, signing page", () => {
+  const data = connectChainCreated.data.parse({
+    chainRootKeyId: `sha256:${"0123456789abcdef".repeat(4)}`,
+    deviceLabel: "MacBook Air",
+    method: "passkey",
+  });
+  assert.equal(
+    connectChainCreated.url({ type: "connect_chain", id: "x" }, data),
+    "/security/signing",
+  );
+  assert.equal(connectChainCreated.actions, undefined);
+  assert.equal(connectChainCreated.remoteActions, undefined);
+  const text = connectChainCreated.render(data, { actorName: null, timeZone: "UTC" });
+  assert.equal(text.title, "你的帳號建立了簽名裝置");
+  assert.ok(text.body.includes("「MacBook Air」以你的 Passkey 為根"));
+  assert.ok(text.body.includes("0123 4567 89ab cdef"));
+  assert.ok(text.body.endsWith("不是你建立的，請立即重設簽名裝置並變更登入方式。"));
+  const firstUse = connectChainCreated.render(
+    { ...data, method: "first_use" },
+    { actorName: null, timeZone: "UTC" },
+  );
+  assert.ok(firstUse.body.includes("首次使用即信任"));
+  for (const bad of [
+    { ...data, extra: 1 },
+    { ...data, chainRootKeyId: "sha256:ABC" },
+    { ...data, deviceLabel: "" },
+    { ...data, deviceLabel: "a\u0007b" },
+    { ...data, method: "other" },
+  ])
+    assert.equal(connectChainCreated.data.safeParse(bad).success, false);
 });

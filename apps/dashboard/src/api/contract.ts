@@ -94,6 +94,8 @@ export function parsePasskey(value: unknown): Passkey {
     backedUp: data.backedUp,
     createdAt: text(data.createdAt),
     lastUsedAt: data.lastUsedAt === null ? null : text(data.lastUsedAt),
+    credentialId: text(data.credentialId),
+    publicKey: text(data.publicKey),
   };
 }
 

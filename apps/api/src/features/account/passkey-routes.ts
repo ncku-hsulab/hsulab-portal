@@ -18,6 +18,8 @@ const passkeyFields = {
   backedUp: true,
   createdAt: true,
   lastUsedAt: true,
+  credentialId: true,
+  publicKey: true,
 } as const;
 
 /** The public view of a stored Passkey; the AAGUID itself stays on the server. */
@@ -29,6 +31,8 @@ function passkeyView(credential: {
   backedUp: boolean;
   createdAt: Date;
   lastUsedAt: Date | null;
+  credentialId: string;
+  publicKey: Uint8Array;
 }) {
   return {
     id: credential.id,
@@ -38,6 +42,8 @@ function passkeyView(credential: {
     backedUp: credential.backedUp,
     createdAt: credential.createdAt.toISOString(),
     lastUsedAt: credential.lastUsedAt?.toISOString() ?? null,
+    credentialId: credential.credentialId,
+    publicKey: Buffer.from(credential.publicKey).toString("base64url"),
   };
 }
 

@@ -516,6 +516,39 @@ export const connectGrantAdded = defineTopic({
   }),
 });
 
+const chainMethodText = {
+  passkey: "以你的 Passkey 為根",
+  first_use: "以第一次使用的 CLI 金鑰為根（沒有 Passkey 時首次使用即信任）",
+} as const;
+/**
+ * Someone created a signing chain on the recipient's account (2026-11-30: rooted in a passkey
+ * when the person has one, otherwise the first CLI key is trusted on first use). A security
+ * notice: only that person receives it.
+ */
+export const connectChainCreated = defineTopic({
+  key: "connect.chain_created",
+  category: "connect",
+  data: z
+    .object({
+      chainRootKeyId: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+      deviceLabel: z
+        .string()
+        .min(1)
+        .max(80)
+        .refine((value) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(value), "control characters"),
+      method: z.enum(["passkey", "first_use"]),
+    })
+    .strict(),
+  url: () => "/security/signing",
+  render: (data) => ({
+    title: "你的帳號建立了簽名裝置",
+    body: `「${data.deviceLabel}」${chainMethodText[data.method]}，建立了 HsuLab Connect 的簽名裝置（金鑰 ${data.chainRootKeyId
+      .slice(7, 23)
+      .match(/.{4}/g)!
+      .join(" ")}）。不是你建立的，請立即重設簽名裝置並變更登入方式。`,
+  }),
+});
+
 export const connectMachineOffline = defineTopic({
   key: "connect.machine_offline",
   category: "connect",
@@ -579,6 +612,13 @@ export const connectTopics = new Map<
     },
   ],
   [
+    connectChainCreated.key,
+    {
+      topic: connectChainCreated,
+      subject: (data) => ({ type: "connect_chain", id: String(data.chainRootKeyId) }),
+    },
+  ],
+  [
     connectMachineOffline.key,
     {
       topic: connectMachineOffline,
@@ -607,6 +647,7 @@ const all: readonly Topic<unknown>[] = [
   connectAccessExpiring,
   connectGrantEnded,
   connectGrantAdded,
+  connectChainCreated,
   connectMachineOffline,
   nasSyncError,
   inventoryFailed,

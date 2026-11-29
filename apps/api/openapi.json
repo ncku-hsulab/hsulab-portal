@@ -447,6 +447,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "credentialId": {
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string"
           }
         },
         "required": [
@@ -456,7 +462,9 @@
           "deviceType",
           "backedUp",
           "createdAt",
-          "lastUsedAt"
+          "lastUsedAt",
+          "credentialId",
+          "publicKey"
         ]
       },
       "PasskeyProvider": {

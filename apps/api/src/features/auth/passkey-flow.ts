@@ -23,6 +23,8 @@ export type RegisteredPasskey = {
   backedUp: boolean;
   createdAt: Date;
   lastUsedAt: Date | null;
+  credentialId: string;
+  publicKey: Uint8Array;
 };
 
 /** Consumes the registration challenge and stores the credential, if the sign-in is recent. */
@@ -79,6 +81,8 @@ export async function finalizePasskeyRegistration(
         backedUp: true,
         createdAt: true,
         lastUsedAt: true,
+        credentialId: true,
+        publicKey: true,
       },
     });
     await tx.auditEvent.create({

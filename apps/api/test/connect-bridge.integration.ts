@@ -254,7 +254,7 @@ async function checkSnapshot(snapshot: Snapshot) {
   assert.equal(content.generation, snapshot.generation);
   assert.equal(content.keyId, snapshot.keyId);
   return content as {
-    users: { id: string; status: string; roles: string[]; admin: boolean }[];
+    users: { id: string; status: string; roles: string[]; admin: boolean; hasPasskey: boolean }[];
     roles: { id: string; name: string }[];
     revokedSessions: { sid: string; exp: number }[];
     machineRoutes: { routeId: string; machineId: string; mode: string; lease: string | null }[];
@@ -446,6 +446,46 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
     db.role.update({ where: { id: adminRole.id }, data: { key: "admin" } }),
   ))!;
   assert.equal(adminOf(admin.user.id), true);
+}
+
+// users[].hasPasskey follows passkey registration and removal; /me/passkeys shows the keys.
+{
+  const hasPasskey = (id: string) => content.users.find((user) => user.id === id)!.hasPasskey;
+  assert.equal(hasPasskey(member.user.id), false);
+  const cose = Buffer.from(
+    "a50102032620012158200000000000000000000000000000000000000000000000000000000000000022582000",
+    "hex",
+  );
+  content = (await changeAndPoll(() =>
+    db.passkeyCredential.create({
+      data: {
+        userId: member.user.id,
+        credentialId: "Y3JlZC1tZW1iZXI",
+        publicKey: cose,
+        counter: 0,
+        transports: ["internal"],
+        deviceType: "multiDevice",
+        backedUp: true,
+      },
+    }),
+  ))!;
+  assert.equal(hasPasskey(member.user.id), true, "registering one bumps and sets it");
+  const listed = (await (await api.request("/api/v1/me/passkeys", asPerson(member))).json()) as {
+    credentialId: string;
+    publicKey: string;
+  }[];
+  assert.deepEqual(
+    listed.map((item) => [item.credentialId, item.publicKey]),
+    [["Y3JlZC1tZW1iZXI", cose.toString("base64url")]],
+  );
+  const others = (await (
+    await api.request("/api/v1/me/passkeys", asPerson(admin))
+  ).json()) as unknown[];
+  assert.equal(others.length, 0, "only the owner's own passkeys");
+  content = (await changeAndPoll(() =>
+    db.passkeyCredential.deleteMany({ where: { userId: member.user.id } }),
+  ))!;
+  assert.equal(hasPasskey(member.user.id), false, "removing it bumps and clears it");
 }
 
 // ── Rotation and revoke ──────────────────────────────────────────────────────
@@ -998,6 +1038,94 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" } });
   await db.session.update({ where: { id: admin.session.id }, data: { revokedAt: new Date() } });
   assert.equal((await exchange(asPerson(admin))).status, 401, "revoked session: no token");
+}
+
+// connect.chain_created: a security notice to the person only, no buttons.
+{
+  await resetLimits();
+  const root = `sha256:${"ab".repeat(32)}`;
+  const response = await api.request(
+    "/api/v1/connect-bridge/notify",
+    asBridge(bridge, {
+      method: "POST",
+      body: JSON.stringify({
+        events: [
+          {
+            id: "chain-1",
+            topic: "connect.chain_created",
+            recipient: member.user.id,
+            data: { chainRootKeyId: root, deviceLabel: "MacBook Air", method: "first_use" },
+          },
+          {
+            id: "chain-extra",
+            topic: "connect.chain_created",
+            recipient: member.user.id,
+            data: {
+              chainRootKeyId: root,
+              deviceLabel: "x",
+              method: "passkey",
+              userId: member.user.id,
+            },
+          },
+          {
+            id: "chain-kid",
+            topic: "connect.chain_created",
+            recipient: member.user.id,
+            data: { chainRootKeyId: "sha256:XYZ", deviceLabel: "x", method: "passkey" },
+          },
+          {
+            id: "chain-method",
+            topic: "connect.chain_created",
+            recipient: member.user.id,
+            data: { chainRootKeyId: root, deviceLabel: "x", method: "device" },
+          },
+          {
+            id: "chain-label",
+            topic: "connect.chain_created",
+            recipient: member.user.id,
+            data: { chainRootKeyId: root, deviceLabel: "x".repeat(81), method: "passkey" },
+          },
+        ],
+      }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  const result = (await response.json()) as {
+    accepted: string[];
+    dropped: { id: string; reason: string }[];
+  };
+  assert.deepEqual(result.accepted, ["chain-1"]);
+  assert.deepEqual(
+    result.dropped.map((row) => row.reason),
+    ["invalid_event", "invalid_event", "invalid_event", "invalid_event"],
+  );
+  const row = await db.notification.findFirstOrThrow({
+    where: { topic: "connect.chain_created" },
+    include: { deliveries: true, forwards: true },
+  });
+  assert.equal(row.recipientId, member.user.id);
+  assert.equal(row.url, "/security/signing");
+  assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["EMAIL", "PUSH"]);
+  assert.equal(row.forwards.length, 0);
+  // A batch carrying a recipient list instead of one user is malformed as a whole.
+  await resetLimits();
+  const listed = await api.request(
+    "/api/v1/connect-bridge/notify",
+    asBridge(bridge, {
+      method: "POST",
+      body: JSON.stringify({
+        events: [
+          {
+            id: "chain-2",
+            topic: "connect.chain_created",
+            recipient: [member.user.id, admin.user.id],
+            data: { chainRootKeyId: root, deviceLabel: "x", method: "passkey" },
+          },
+        ],
+      }),
+    }),
+  );
+  assert.equal(listed.status, 400);
 }
 
 // ── auth_time: moves only with a real verification ─────────────────────────────

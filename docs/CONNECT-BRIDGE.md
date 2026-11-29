@@ -100,7 +100,7 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   ```
   { format: 1, generation, keyId, issuedAt,
     streamKeys:      [{kid, x, notBefore, notAfter, prevKid, endorsement}],
-    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, status: "ACTIVE"|"DISABLED"}],
+    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
     machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
@@ -114,6 +114,11 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   P6 `admin` claim: the person holds the role with key `admin`. It reflects roles only; a DISABLED
   user may still have `admin: true` and gets no token. Granting or removing that role, renaming a
   role's key, or deleting the role bumps the generation (UserRole and Role triggers).
+  `hasPasskey` is true when the person has at least one passkey (a stored PasskeyCredential;
+  Portal has no disabled state, removing one deletes it; the same test sign-in and
+  re-verification use). Per the 2026-11-30 decision their signing chain is then rooted in a
+  passkey; without one, the first CLI key is trusted on first use. Registering or removing a
+  passkey bumps the generation (`PasskeyCredential` trigger).
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
@@ -209,7 +214,10 @@ idempotent for 24 h (and while the notification exists): a repeat is listed in `
 
 Topics (category 「HsuLab Connect」: inbox, email and push on by default, each switchable by the
 person; Portal's defaults are per category, not per topic). `data` members beyond these are
-ignored, except for `connect.grant_added`, which rejects them (`invalid_event`):
+ignored, except for `connect.grant_added` and `connect.chain_created`, which reject them
+(`invalid_event`). Email can be forced only per category (`required`, as the 「安全」 category
+does); topics cannot force a channel on their own, so `connect.chain_created` follows the
+「HsuLab Connect」 switches:
 
 | Topic | `data` | Subject, actor, link |
 |---|---|---|
@@ -218,6 +226,7 @@ ignored, except for `connect.grant_added`, which rejects them (`invalid_event`):
 | `connect.access_expiring` | `grantId`, `machineId`, `machineName?`, `expiresAt` | `/connect/m/<machineName>` or `/connect/shared` |
 | `connect.grant_ended` | `grantId`, `machineId`, `machineName?`, `by?` (`revoke`/`expire`/`end`) or `reason?` (`revoked`/`expired`) | `/connect/shared` |
 | `connect.grant_added` | **strict** (no other members): `machineId`, `machineName` (DNS label), `granteeName` (1–120), `permissions` (1–3), `sshAccounts` (≤ 10 POSIX names, required, may be empty), `until` (RFC 3339 or `null` = permanent), `fingerprint` (≤ 120, 1–16 words or groups of `[A-Za-z0-9]` separated by a space or `-`, as the native notice shows it) | recipient = the machine owner; subject `connect_machine`; one push per grant (tag includes the fingerprint); no action button; `/connect/m/<machineName>/access` |
+| `connect.chain_created` | **strict**: `chainRootKeyId` (`sha256:` + 64 lowercase hex), `deviceLabel` (1–80, no control characters), `method` (`passkey` or `first_use`) | recipient = the person whose chain it is, and only them (an event names exactly one recipient; anything else in `recipient` makes the batch 400); subject `connect_chain`; no action button; `/security/signing`. A security notice; push and email are on by default but, like every Connect topic, can be switched off (see below) |
 | `connect.machine_offline` | `machineId`, `machineName`, `since` | `/connect/m/<machineName>` |
 
 **Push actions (D4), implemented.** Only `connect.access_request` may carry `actions`, and only one:
@@ -324,3 +333,11 @@ it approves the sign-in. On the code redemption, the token response carries
 and the CLI posts `{payload, signatures: [signature]}` to Connect `POST /device-keys`. Portal keeps
 nothing after that. A loopback development Portal uses its own host and page origin; other hosts
 (staging) do not offer the button. The device-code flow (`--device`) does not offer it.
+
+## Passkeys for the signing chain
+
+`GET /api/v1/me/passkeys` (the signed-in person's own passkeys only) includes, per item,
+`credentialId` (the WebAuthn credential ID, base64url, as stored) and `publicKey` (the COSE_Key
+bytes exactly as stored, base64url). `sha256:` + hex SHA-256 of the decoded `publicKey` is the key
+ID the signing chain uses for that passkey (PROTOCOL.md §2).
+

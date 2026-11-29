@@ -11437,6 +11437,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             lastUsedAt: string | null;
+            credentialId: string;
+            publicKey: string;
         };
         PasskeyProvider: {
             name: string;

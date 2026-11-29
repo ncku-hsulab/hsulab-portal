@@ -137,6 +137,9 @@ try {
       backedUp: saved.backedUp,
       createdAt: saved.createdAt.toISOString(),
       lastUsedAt: null,
+      // Public values for signing-chain enrolment; the COSE key exactly as stored.
+      credentialId: saved.credentialId,
+      publicKey: Buffer.from([1, 2, 3]).toString("base64url"),
     },
   ]);
   assert.equal((await app.request("/api/v1/me/passkeys")).status, 401);

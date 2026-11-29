@@ -65,6 +65,8 @@ test("accepts safe Passkey metadata and rejects incomplete records", () => {
     backedUp: true,
     createdAt: "2026-09-26T00:00:00.000Z",
     lastUsedAt: null,
+    credentialId: "Y3JlZC0x",
+    publicKey: "pQECAyYgASFYIA",
   };
   expect(parsePasskeys([passkey])).toEqual([passkey]);
   const named = {
@@ -74,6 +76,7 @@ test("accepts safe Passkey metadata and rejects incomplete records", () => {
   };
   expect(parsePasskeys([named])).toEqual([named]);
   expect(() => parsePasskeys([{ ...passkey, backedUp: undefined }])).toThrow("API 回應格式不符");
+  expect(() => parsePasskeys([{ ...passkey, publicKey: undefined }])).toThrow("API 回應格式不符");
   expect(() => parsePasskeys([{ ...named, provider: { name: "X", kind: "anything" } }])).toThrow(
     "API 回應格式不符",
   );

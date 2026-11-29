@@ -94,6 +94,10 @@ export const passkeySchema = z
     backedUp: z.boolean(),
     createdAt: z.iso.datetime(),
     lastUsedAt: z.iso.datetime().nullable(),
+    /** The WebAuthn credential ID, base64url (public; for signing-chain enrolment). */
+    credentialId: z.string(),
+    /** The COSE public key exactly as stored, base64url; its SHA-256 is the chain key ID. */
+    publicKey: z.string(),
   })
   .openapi("Passkey");
 /** Trimmed, 1–40 characters, no control characters; null clears the name. */

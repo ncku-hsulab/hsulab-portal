@@ -27,6 +27,12 @@ export type DirectoryUser = {
   roles: string[];
   /** Administrator to Connect, by the same rule as the P6 `admin` claim (`connectAdmin`). */
   admin: boolean;
+  /**
+   * Has at least one passkey (a PasskeyCredential row: Portal has no disabled state, removing
+   * one deletes it; the same test sign-in and re-verification use). Their signing chain is then
+   * rooted in a passkey; without one, the first CLI key is trusted on first use.
+   */
+  hasPasskey: boolean;
   status: "ACTIVE" | "DISABLED";
 };
 export type DirectoryRole = { id: string; name: string };
@@ -129,6 +135,7 @@ export async function directoryIn(
       status: true,
       mfaRecoveryRequired: true,
       roles: { select: { roleId: true, role: { select: { key: true } } } },
+      _count: { select: { passkeys: true } },
     },
   });
   const roles = await tx.role.findMany({ select: { id: true, label: true } });
@@ -164,6 +171,7 @@ export async function directoryIn(
         picture: null,
         roles: user.roles.map((row) => row.roleId).sort(),
         admin: connectAdmin(user.roles.map((row) => row.role.key)),
+        hasPasskey: user._count.passkeys > 0,
         // An account that must recover its sign-in methods gets no Connect tokens either.
         status:
           user.status === "ACTIVE" && !user.mfaRecoveryRequired
