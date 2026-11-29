@@ -14,6 +14,6 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["apps/api/**/*.ts", "prisma.config.ts"],
+  "include": ["apps/api/**/*.ts", "examples/**/*.ts", "prisma.config.ts"],
   "exclude": ["apps/dashboard", "apps/api/src/generated"]
 }

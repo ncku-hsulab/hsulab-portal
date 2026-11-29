@@ -912,6 +912,21 @@ model GatewayAuthState {
   generation BigInt @default(0)
 }
 
+/// Keys the gateway agents sign `X-HsuLab-Identity` with. Only the public JWK and the private
+/// key sealed for the agent token are stored; the newest unretired key is active.
+model GatewayIdentityKey {
+  kid       String    @id @db.VarChar(64)
+  publicJwk Json
+  sealed    String
+  /// Fingerprint of the agent token the key is sealed for; a changed token rotates the key.
+  sealedFor String    @db.VarChar(64)
+  createdAt DateTime  @default(now())
+  /// Superseded; still published until this time plus the grace period.
+  retiredAt DateTime?
+
+  @@index([retiredAt, createdAt])
+}
+
 enum NotificationChannel {
   INBOX
   EMAIL

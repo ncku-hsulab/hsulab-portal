@@ -1,0 +1,138 @@
+# whoami: the 範例應用 behind example.apps.hsulab.net. Reviewed by hand; not applied by any
+# release or Flux Kustomization. Replace the image digest with a built image before applying:
+#   docker build -f examples/whoami/Dockerfile -t ghcr.io/ncku-hsulab/hsulab-whoami:<tag> examples
+# Route upstream: this Service's ClusterIP, port 8080 (needs the signed any-upstream policy;
+# cluster ranges are refused otherwise). See docs/GATEWAY-IDENTITY.md and the report notes.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hsulab-examples
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whoami
+  namespace: hsulab-examples
+  labels: { app: whoami }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: whoami }
+  template:
+    metadata:
+      labels: { app: whoami }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: whoami
+          image: ghcr.io/ncku-hsulab/hsulab-whoami@sha256:REPLACE_WITH_BUILT_DIGEST
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: WHOAMI_AUDIENCE, value: example.apps.hsulab.net }
+            - { name: HSULAB_ISSUER, value: https://portal.hsulab.net }
+            # In-cluster, so egress stays inside the cluster; iss is still checked as above.
+            - name: HSULAB_JWKS_URL
+              value: http://portal-api.hsulab-production.svc.cluster.local:3001/.well-known/hsulab-gateway-keys.json
+            - { name: PORT, value: "8080" }
+          ports:
+            - { name: http, containerPort: 8080, protocol: TCP }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 96Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whoami
+  namespace: hsulab-examples
+spec:
+  type: ClusterIP
+  selector: { app: whoami }
+  ports:
+    - { name: http, port: 8080, targetPort: http, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: hsulab-examples
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# In: only the shared Traefik pods (the apps gateway). Out: DNS and the Portal API for JWKS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: whoami
+  namespace: hsulab-examples
+spec:
+  podSelector:
+    matchLabels: { app: whoami }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: traefik-kube-system
+      ports:
+        - { protocol: TCP, port: 8080 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: hsulab-production }
+          podSelector:
+            matchLabels: { app: portal }
+      ports:
+        - { protocol: TCP, port: 3001 }
+---
+# The Portal API side of the same path (hsulab-production denies by default).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: portal-api-whoami
+  namespace: hsulab-production
+spec:
+  podSelector:
+    matchLabels: { app: portal }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: hsulab-examples }
+          podSelector:
+            matchLabels: { app: whoami }
+      ports:
+        - { protocol: TCP, port: 3001 }

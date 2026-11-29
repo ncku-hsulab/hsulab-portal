@@ -37,7 +37,8 @@ export type RoutePath =
   | "/admin/nas"
   | "/admin/tokens"
   | "/admin/sync"
-  | "/admin/audit";
+  | "/admin/audit"
+  | "/docs/gateway";
 
 export type NavItem = {
   path: RoutePath;
@@ -69,6 +70,8 @@ export const canUseServices = (roles: readonly string[]) =>
   roles.includes("admin") || roles.includes("member");
 export function canOpenRoute(route: RoutePath, roles: readonly string[]): boolean {
   if (roles.includes("admin")) return true;
+  // 應用整合 is part of 應用路由: whoever may use the routes may read how to integrate.
+  if (route === "/docs/gateway") return canUseServices(roles);
   if (serviceNav.some((item) => item.path === route)) return canUseServices(roles);
   return !route.startsWith("/admin/");
 }
@@ -93,6 +96,7 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
   "/security/sessions": "/security",
   "/admin/sync": "/admin/system",
   "/admin/audit": "/admin/system",
+  "/docs/gateway": "/admin/routes",
 };
 
 const labels: Record<RoutePath, string> = {
@@ -120,6 +124,7 @@ const labels: Record<RoutePath, string> = {
   "/admin/tokens": "存取權杖",
   "/admin/sync": "同步中心",
   "/admin/audit": "稽核紀錄",
+  "/docs/gateway": "應用整合",
 };
 
 const allPaths = Object.keys(labels) as RoutePath[];

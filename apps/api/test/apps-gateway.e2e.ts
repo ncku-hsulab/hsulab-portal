@@ -8,6 +8,7 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
 import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -87,7 +88,7 @@ try {
     docker("network", "create", "--label", `hsulab.apps-gw-check=${prefix}`, prefix) && prefix;
   writeFileSync(
     join(root, "upstream.conf"),
-    `server { listen 8080; location / { default_type application/json; return 200 '{"host":"$host","user":"$http_x_auth_request_user","cookie":"$http_cookie","authorization":"$http_authorization","uri":"$request_uri"}'; } }\n`,
+    `server { listen 8080; location / { default_type application/json; return 200 '{"host":"$host","user":"$http_x_auth_request_user","name":"$http_x_auth_request_name","groups":"$http_x_auth_request_groups","identity":"$http_x_hsulab_identity","cookie":"$http_cookie","authorization":"$http_authorization","uri":"$request_uri"}'; } }\n`,
   );
   const upstream = `${prefix}-upstream`;
   docker(
@@ -325,6 +326,20 @@ try {
     (await fetchVia(host("pub"), "/", { "x-auth-request-user": "intruder" })).body,
   ) as { user: string; secret: string };
   assert.equal(forged.user, "", "visitors cannot inject a user identity");
+  const forgedIdentity = JSON.parse(
+    (
+      await fetchVia(host("pub"), "/", {
+        "x-hsulab-identity": "eyJhbGciOiJub25lIn0.e30.",
+        "x-auth-request-name": "intruder",
+        "x-auth-request-groups": "admin",
+      })
+    ).body,
+  ) as { identity: string; name: string; groups: string };
+  assert.deepEqual(
+    [forgedIdentity.identity, forgedIdentity.name, forgedIdentity.groups],
+    ["", "", ""],
+    "public routes carry no identity, and a visitor's copy is removed",
+  );
 
   // SSO: browsers go to Portal; other requests get 401; the callback reaches the API.
   const browser = await fetchVia(host("lab"), "/lab?x=1", { accept: "text/html" });
@@ -369,6 +384,22 @@ try {
     ).body,
   ) as { user: string; secret: string; uri: string };
   assert.equal(signedIn.user, user.id, "the app sees the verified account");
+  // The signed identity verifies with Portal's published key set and is bound to this host.
+  const keySet = (await (
+    await app.request("/.well-known/hsulab-gateway-keys.json")
+  ).json()) as JSONWebKeySet;
+  const identityJws = (signedIn as unknown as { identity: string }).identity;
+  const verified = await jwtVerify(identityJws, createLocalJWKSet(keySet), {
+    issuer: origin,
+    audience: host("lab"),
+    algorithms: ["ES256"],
+  });
+  assert.equal(verified.payload.sub, user.id);
+  assert.equal(verified.payload.preferred_username, user.username);
+  await assert.rejects(
+    jwtVerify(identityJws, createLocalJWKSet(keySet), { issuer: origin, audience: host("pub") }),
+    "an assertion for one app is useless at another",
+  );
   assert.equal(
     (signedIn as unknown as { cookie: string }).cookie,
     "",
@@ -422,6 +453,15 @@ try {
       ? true
       : undefined,
   );
+  const viaPersonal = JSON.parse(
+    (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + personal.token })).body,
+  ) as { identity: string };
+  const personalClaims = await jwtVerify(viaPersonal.identity, createLocalJWKSet(keySet), {
+    issuer: origin,
+    audience: host("lab"),
+  });
+  assert.equal(personalClaims.payload.token_kind, "personal");
+  assert.equal(personalClaims.payload.sub, user.id);
   await until("service token state", async () =>
     (await fetchVia(host("lab"), "/api", { authorization: "Bearer " + service.token })).status ===
     200

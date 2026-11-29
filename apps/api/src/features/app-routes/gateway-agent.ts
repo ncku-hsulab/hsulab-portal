@@ -19,6 +19,7 @@ import {
   TokenLimiter,
   type AccessState,
 } from "./gateway-access.ts";
+import { IdentitySigner, unsealIdentityKey } from "./gateway-identity.ts";
 import {
   probeBatchSchema,
   refusedOutcome,
@@ -276,6 +277,20 @@ export function acceptAccess(
   }
 }
 
+/**
+ * The identity signer for an accepted state, or null when it carries no key (Portal without
+ * identity support) or one this agent cannot open (sealed for another agent token).
+ */
+export function identitySigner(
+  state: AccessState,
+  agentToken: string,
+  issuer: string,
+): IdentitySigner | null {
+  if (!state.identityKey) return null;
+  const key = unsealIdentityKey(state.identityKey.sealed, state.identityKey.kid, agentToken);
+  return key ? new IdentitySigner(key, state.identityKey.kid, issuer) : null;
+}
+
 const callbackPage = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登入連結已失效</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">登入連結已失效</h1><p style="color:#5b6157">請回到原本的網址重新開啟。</p></main></body></html>`;
 
 export async function runAgent(settings: Settings) {
@@ -299,6 +314,8 @@ export async function runAgent(settings: Settings) {
   let lastError: string | null = null;
   let access: AccessIndex | null = null;
   let accessError: string | null = null;
+  let identity: IdentitySigner | null = null;
+  let identityError: string | null = null;
   const accessOutage = outageTracker();
   const configOutage = outageTracker();
   let ingressBlocks: ReturnType<typeof parseCidrList> | null = null;
@@ -381,6 +398,9 @@ export async function runAgent(settings: Settings) {
     }
     access = next;
     accessError = null;
+    // A new signer per state: cached assertions never outlive the data they were made from.
+    identity = identitySigner(state, settings.GATEWAY_AGENT_TOKEN, settings.PORTAL_PUBLIC_ORIGIN);
+    identityError = state.identityKey && !identity ? "identity_key_unusable" : null;
     if (source === "portal") await writeAtomically(lastAccess, JSON.stringify(signed));
     return true;
   }
@@ -465,6 +485,7 @@ export async function runAgent(settings: Settings) {
         portalOrigin: settings.PORTAL_PUBLIC_ORIGIN,
         now: Date.now(),
         newState: () => randomBytes(32).toString("base64url"),
+        identity,
       },
     );
     if (result.tokenId) {
@@ -512,6 +533,11 @@ export async function runAgent(settings: Settings) {
             username: z.string(),
             email: z.string(),
             roles: z.array(z.string()),
+            name: z.string().max(200).optional(),
+            picture: z
+              .url({ protocol: /^https$/ })
+              .max(2048)
+              .optional(),
           }),
         })
         .parse(await reply.json());
@@ -610,7 +636,7 @@ export async function runAgent(settings: Settings) {
           (now - access.issuedAt >= ACCESS_RENEW_AGE_MS && now - renewedAt >= ACCESS_RENEW_GAP_MS);
         const after = !access || renew ? -1 : access.generation;
         const reply = await fetch(
-          `${portal}/api/v1/gateway-agent/state?after=${after}&probe=${probeCursor}`,
+          `${portal}/api/v1/gateway-agent/state?after=${after}&probe=${probeCursor}&identity=1`,
           {
             headers,
             signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]),
@@ -700,6 +726,7 @@ export async function runAgent(settings: Settings) {
           error:
             [
               ingressError,
+              identityError,
               !access
                 ? "access_state_missing"
                 : !access.fresh(Date.now())

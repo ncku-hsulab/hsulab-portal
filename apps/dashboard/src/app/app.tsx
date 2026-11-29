@@ -55,6 +55,7 @@ import {
   SessionsPage,
   CliPage,
   CliDevicesPage,
+  GatewayDocsPage,
   UsersPage,
   CatalogPage,
   MailboxAdminPage,
@@ -168,6 +169,8 @@ function Screen({
       return <StatusPage isAdmin={me.roles.includes("admin")} />;
     case "/admin/audit":
       return <AuditPage />;
+    case "/docs/gateway":
+      return <GatewayDocsPage />;
     default:
       return <AppsPage />;
   }
@@ -328,6 +331,7 @@ const wideRoutes = new Set<RoutePath>([
   "/admin/audit",
   "/cli",
   "/cli/devices",
+  "/docs/gateway",
 ]);
 
 function CenteredScreen({ children }: { children: ReactNode }) {

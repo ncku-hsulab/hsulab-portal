@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   Globe,
   Network,
   Route as RouteIcon,
@@ -18,6 +19,7 @@ import { Breakable, Chip } from "@/components/resource-list";
 import { SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { GATEWAY_DOCS_PATH, openGatewayDocs } from "@/features/integration-docs/link";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { gatewayStatus } from "../lib/gateway-status";
 import { leaseLabel, useNow } from "../lib/lease";
@@ -224,6 +226,21 @@ export function RouteSummary({
               icon: Shield,
               title: "來源 IP 限制",
               summary: route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制",
+            },
+          ]}
+        />
+      </Group>
+
+      <Group title="整合">
+        <DrillList
+          label="整合"
+          onOpen={() => openGatewayDocs()}
+          items={[
+            {
+              href: GATEWAY_DOCS_PATH,
+              icon: BookOpen,
+              title: "應用整合",
+              summary: "在服務中取得並驗證登入身分",
             },
           ]}
         />
