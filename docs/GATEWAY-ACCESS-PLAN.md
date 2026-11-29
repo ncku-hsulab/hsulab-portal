@@ -41,6 +41,21 @@ Additive migrations create `GatewaySession`, `AccessToken`, `AppRouteRule` and g
 
 The existing nested settings UI provides route/rule editing, rule previews, personal tokens under `/security/tokens` and administrator token management under `/admin/tokens`.
 
+## After a database restore
+
+Agents never go back to an older access generation or configuration version, and they keep both on disk. A restored database is usually behind what they hold. Then they refuse every new state: protected paths answer 503 once the held copy is 300 seconds old, and configuration changes stop applying. Public paths keep working. To recover:
+
+1. Before the restore, or from the agents' last reports, note the highest `accessGeneration` and `appliedVersion` in `GatewayAgentReport` (`hsulab-production`: `SELECT max("accessGeneration"), max("appliedVersion") FROM "GatewayAgentReport"`). Once the restore has replaced that table, read them from the agents instead: `/healthz` on port 8082 shows `g<generation>`; `last-good.json` in the agent state volume holds the version. When unsure, overestimate.
+2. With the API's environment (`DATABASE_URL`, `GATEWAY_CONFIG_SIGNING_KEY`), run:
+
+   ```sh
+   node apps/api/src/scripts/gateway-restore.ts --access-above <generation> --config-above <version>
+   ```
+
+   This sets the generation past `<generation>`, and signs the restored latest configuration again under the version after `<version>`, unchanged. Neither counter is ever lowered. An audit event `gateway.restore_renumber` records the renumbering.
+
+3. Within a second the agents accept both. Check that `/healthz` on port 8082 answers 200 and that the agents report the new version.
+
 ## Signed identity for upstream apps (approved 2026-11-29)
 
 Allowed protected requests also carry `X-HsuLab-Identity`, an ES256 JWS signed by the agent (audience = route host, 60 s, cached per credential and route while ≥30 s remain), plus `x-auth-request-name`/`-groups`/`-picture`. Portal generates and rotates the P-256 keys and delivers the private key inside the signed access state, sealed with a key derived from `GATEWAY_AGENT_TOKEN`; the public keys are at `/.well-known/hsulab-gateway-keys.json`. Integration guide: [GATEWAY-IDENTITY.md](GATEWAY-IDENTITY.md) and the dashboard page `/docs/gateway`.

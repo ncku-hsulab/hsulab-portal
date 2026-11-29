@@ -142,6 +142,8 @@ Use PostgreSQL 17 to inspect and restore dumps into isolated empty databases. Re
 
 Restore matching issuer/client configuration, signing keys, roles and mailbox ACLs. Compare counts/checksums and verify protected operations before switching routes. Review deletion audit records before restoring historic mailbox data to avoid resurrecting permanently deleted mail.
 
+After restoring Portal's database while gateway agents keep running, run the apps-gateway counter step in [GATEWAY-ACCESS-PLAN.md](../../docs/GATEWAY-ACCESS-PLAN.md#after-a-database-restore) before serving traffic. Without it, protected app paths answer 503 within 300 seconds.
+
 ## Apps gateway (`*.apps.hsulab.net`)
 
 The approved integration uses **the existing kube-system Traefik**, with an independent gateway-agent Deployment and a watched dynamic configuration volume. Follow [the shared-Traefik runbook](SHARED-TRAEFIK.md) for rendering, prerequisites, isolated acceptance and ordered rollout. The old standalone `apps-gateway` resources emitted by the initial `render.mjs` are not the deployment path for the current cluster; do not apply them or claim node ports already used by the shared ingress.

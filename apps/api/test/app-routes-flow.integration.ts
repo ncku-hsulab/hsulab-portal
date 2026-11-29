@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { acceptConfig } from "../src/features/app-routes/gateway-agent.ts";
+import { bumpAfterRestore } from "../src/features/gateway/restore.ts";
 import { accessDigest } from "../src/features/app-routes/gateway-access.ts";
 import {
   createAccessStreams,
@@ -555,6 +556,34 @@ try {
   assert.equal((await call(`/admin/app-routes/networks/${network.id}/delete`, {})).status, 200);
   assert.ok(
     await db.auditEvent.count({ where: { actorId: adminUser.id, action: "gateway.publish" } }),
+  );
+
+  // After a restore the agents hold newer counters; the operator step moves both past them.
+  const restoredLatest = await db.gatewayConfigVersion.findFirstOrThrow({
+    orderBy: { version: "desc" },
+  });
+  const agentGeneration = (await currentGeneration(db)) + 50;
+  const agentVersion = restoredLatest.version + 5;
+  const bumped = await bumpAfterRestore(db, {
+    accessAbove: agentGeneration,
+    configAbove: agentVersion,
+    signingKey: config.GATEWAY_CONFIG_SIGNING_KEY,
+  });
+  assert.equal(bumped.generation, agentGeneration + 1);
+  assert.equal(bumped.configVersion, agentVersion + 1);
+  const renumbered = await db.gatewayConfigVersion.findUniqueOrThrow({
+    where: { version: agentVersion + 1 },
+  });
+  const accepted = acceptConfig(renumbered, agentVersion, publicKey, config.GATEWAY_BLOCKED_CIDRS);
+  assert.ok("config" in accepted, "an agent holding the newer version accepts the renumbered copy");
+  const original = acceptConfig(restoredLatest, null, publicKey, config.GATEWAY_BLOCKED_CIDRS);
+  assert.ok("config" in original);
+  assert.deepEqual(accepted.config.routes, original.config.routes, "same content");
+  assert.equal(
+    (await bumpAfterRestore(db, { accessAbove: 0, configAbove: 1, signingKey: "unused" }))
+      .configVersion,
+    agentVersion + 1,
+    "never lowers either counter",
   );
 
   process.stdout.write(
