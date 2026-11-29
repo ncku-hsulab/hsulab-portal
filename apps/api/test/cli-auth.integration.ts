@@ -184,7 +184,26 @@ const introspect = (value: string, auth = basic("web-client", webSecret)) =>
 
 /** The loopback browser flow on a random port; resolves to the token response. */
 /** What the confirmation step saw; the browser flow shows 核准 HsuLab CLI？ before anything. */
-let lastConfirmation = { html: "", csp: "", crossSite: 0, sessionsBefore: 0, reauth: 0 };
+let lastConfirmation = {
+  html: "",
+  csp: "",
+  crossSite: 0,
+  sessionsBefore: 0,
+  reauth: 0,
+  handOver: "",
+  handOverCsp: "",
+};
+type LoginOutcome = {
+  status: number;
+  tokens: Tokens | null;
+  location: string | null;
+  authorize: string;
+  html?: string;
+  verifier?: string;
+};
+/** The hand-over page's link to the loopback callback (its `data-continue` href). */
+const continueHref = (html: string) =>
+  (/data-continue href="([^"]+)"/.exec(html)?.[1] ?? "").replaceAll("&amp;", "&");
 /**
  * `reauth` stands in for the dashboard's 確認是你本人 (the reauth API renews the browser
  * session's verifiedAt); when given, a redirect to /reauth runs it and follows returnTo.
@@ -192,30 +211,49 @@ let lastConfirmation = { html: "", csp: "", crossSite: 0, sessionsBefore: 0, rea
 async function browserLogin(
   deviceName: string,
   decision: "approve" | "deny" = "approve",
-  options: { maxAge?: string; reauth?: () => Promise<void> } = {},
-) {
+  options: {
+    maxAge?: string;
+    reauth?: () => Promise<void>;
+    /** Stop at the loopback callback without redeeming the code (a cancelled CLI). */
+    exchange?: boolean;
+    /** Reuse an earlier request's link (same PKCE challenge and state). */
+    reuse?: string;
+  } = {},
+): Promise<LoginOutcome> {
   let reauthVisits = 0;
   const loopback = randomInt(20_000, 60_000);
-  const redirect = `http://127.0.0.1:${loopback}/callback`;
+  const redirect = options.reuse
+    ? (new URL(options.reuse).searchParams.get("redirect_uri") ?? "")
+    : `http://127.0.0.1:${loopback}/callback`;
   const verifier = randomBytes(32).toString("base64url");
-  const authorize = new URL(`${issuer}/auth`);
-  for (const [name, value] of Object.entries({
-    client_id: "hsulab-cli",
-    redirect_uri: redirect,
-    response_type: "code",
-    scope: "openid profile email roles offline_access",
-    state: randomBytes(8).toString("hex"),
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-    device_name: deviceName,
-    ...(options.maxAge === undefined ? {} : { max_age: options.maxAge }),
-  }))
-    authorize.searchParams.set(name, value);
-  authorize.searchParams.append("resource", portalResource);
-  authorize.searchParams.append("resource", websiteResource);
+  const authorize = new URL(options.reuse ?? `${issuer}/auth`);
+  if (!options.reuse) {
+    for (const [name, value] of Object.entries({
+      client_id: "hsulab-cli",
+      redirect_uri: redirect,
+      response_type: "code",
+      scope: "openid profile email roles offline_access",
+      state: randomBytes(8).toString("hex"),
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      device_name: deviceName,
+      ...(options.maxAge === undefined ? {} : { max_age: options.maxAge }),
+    }))
+      authorize.searchParams.set(name, value);
+    authorize.searchParams.append("resource", portalResource);
+    authorize.searchParams.append("resource", websiteResource);
+  }
   let current = authorize.href;
   for (let step = 0; step < 10; step++) {
     let response = await request(current);
+    if (response.status === 410)
+      return {
+        status: 410,
+        tokens: null,
+        location: null,
+        authorize: authorize.href,
+        html: await response.text(),
+      };
     if (response.status === 200 && new URL(current).pathname.startsWith("/interaction/")) {
       const sessionsBefore = await db.session.count({
         where: { userAgent: { startsWith: "HsuLab CLI" } },
@@ -234,14 +272,31 @@ async function browserLogin(
         crossSite,
         sessionsBefore,
         reauth: reauthVisits,
+        handOver: "",
+        handOverCsp: "",
       };
       response = await decide(issuer);
+      if (response.status === 410)
+        return {
+          status: 410,
+          tokens: null,
+          location: null,
+          authorize: authorize.href,
+          html: await response.text(),
+        };
     }
-    const next = new URL(response.headers.get("location") ?? "", current).href;
-    if (![302, 303].includes(response.status))
-      return { status: response.status, tokens: null, location: null };
+    let next = new URL(response.headers.get("location") ?? "", current).href;
+    // The last step is the hand-over page, which links on to the loopback callback.
+    if (response.status === 200 && new URL(current).pathname.startsWith("/auth/")) {
+      lastConfirmation.handOver = await response.text();
+      lastConfirmation.handOverCsp = response.headers.get("content-security-policy") ?? "";
+      next = continueHref(lastConfirmation.handOver);
+    } else if (![302, 303].includes(response.status))
+      return { status: response.status, tokens: null, location: null, authorize: authorize.href };
     if (next.startsWith(redirect) && new URL(next).searchParams.get("error"))
-      return { status: response.status, tokens: null, location: next };
+      return { status: response.status, tokens: null, location: next, authorize: authorize.href };
+    if (next.startsWith(redirect) && options.exchange === false)
+      return { status: 200, tokens: null, location: next, authorize: authorize.href, verifier };
     if (next.startsWith(redirect)) {
       const code = new URL(next).searchParams.get("code");
       assert.ok(code);
@@ -253,7 +308,7 @@ async function browserLogin(
       });
       const tokens = (await issued.json()) as Tokens;
       assert.equal(issued.status, 200, JSON.stringify(tokens));
-      return { status: 200, tokens, location: null };
+      return { status: 200, tokens, location: null, authorize: authorize.href };
     }
     if (next.startsWith(`${issuer}/reauth?`) && options.reauth) {
       reauthVisits++;
@@ -267,7 +322,7 @@ async function browserLogin(
       next.startsWith(`${issuer}/login`) ||
       next.startsWith(`${issuer}/reauth`)
     )
-      return { status: response.status, tokens: null, location: next };
+      return { status: response.status, tokens: null, location: next, authorize: authorize.href };
     current = next;
   }
   throw new Error("no authorization code");
@@ -304,10 +359,15 @@ const fields = (html: string) => ({
   xsrf: /name="xsrf" value="([^"]+)"/.exec(html)?.[1] ?? "",
   user_code: /name="user_code" value="([^"]+)"/.exec(html)?.[1] ?? "",
 });
-const post = (path: string, body: Record<string, string>) =>
+const post = (path: string, body: Record<string, string>, forwardedFor?: string) =>
   request(`${issuer}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: issuer },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Origin: issuer,
+      // Separate addresses keep the extra code entries below under the per-address limit.
+      ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
+    },
     body: form(body),
   });
 
@@ -340,12 +400,49 @@ try {
   jar.clear();
   jar.set(cookieName, { value: browser.token, path: "/" });
   // 拒絕 ends the request with access_denied at the loopback and creates nothing.
+  const cliSessions = () =>
+    db.session.count({ where: { userAgent: { startsWith: "HsuLab CLI" } } });
+  const authorizations = () => db.auditEvent.count({ where: { action: "cli.authorize" } });
   const deniedLogin = await browserLogin("denied laptop", "deny");
   assert.equal(new URL(deniedLogin.location!).searchParams.get("error"), "access_denied");
-  assert.equal(await db.session.count({ where: { userAgent: { startsWith: "HsuLab CLI" } } }), 0);
+  assert.equal(await cliSessions(), 0);
   assert.equal(lastConfirmation.crossSite, 403, "cross-origin 拒絕 is rejected");
+  // 拒絕 shows a Portal page that still hands the result to the CLI.
+  assert.match(lastConfirmation.handOver, /已拒絕/);
+  assert.match(lastConfirmation.handOver, /終端機已關閉的話，可以直接關閉這個頁面。/);
+  // The same link cannot be decided twice.
+  const deniedAgain = await browserLogin("denied laptop", "approve", {
+    reuse: deniedLogin.authorize,
+  });
+  assert.equal(deniedAgain.status, 410);
+  assert.match(deniedAgain.html!, /這個登入連結已用過/);
+  assert.match(deniedAgain.html!, /hsulab auth login/);
+
+  // 核准 alone signs nothing in: a CLI that never redeems its code (cancelled, closed) leaves
+  // no session and no device, and its link cannot be approved again.
+  const cancelled = await browserLogin("cancelled laptop", "approve", { exchange: false });
+  assert.ok(new URL(cancelled.location!).searchParams.get("code"), "the hand-over carries a code");
+  for (const text of [
+    "已核准",
+    "cancelled laptop",
+    "data-continue",
+    "回到終端機",
+    "終端機已關閉的話",
+  ])
+    assert.ok(lastConfirmation.handOver.includes(text), text);
+  assert.match(lastConfirmation.handOverCsp, /script-src 'nonce-[^']+'/);
+  assert.match(lastConfirmation.handOver, /<script nonce="[^"]+">/);
+  assert.equal(await cliSessions(), 0, "no session before the code is redeemed");
+  assert.equal(await authorizations(), 0, "cli.authorize is recorded at activation");
+  for (let visit = 0; visit < 2; visit++) {
+    const again = await browserLogin("cancelled laptop", "approve", { reuse: cancelled.authorize });
+    assert.equal(again.status, 410, "a used link shows 這個登入連結已用過");
+  }
+  assert.equal(await cliSessions(), 0, "reopening the link adds no device");
+
   const login = await browserLogin("work\u0007 laptop‮");
   assert.equal(lastConfirmation.sessionsBefore, 0, "nothing is created before 核准");
+  assert.equal(await authorizations(), 1);
   assert.equal(lastConfirmation.crossSite, 403, "cross-origin 核准 is rejected");
   for (const text of [
     "核准 HsuLab CLI？",
@@ -357,8 +454,8 @@ try {
     'name="decision" value="deny"',
   ])
     assert.ok(lastConfirmation.html.includes(text), text);
-  assert.doesNotMatch(lastConfirmation.html, /<script/);
-  assert.match(lastConfirmation.csp, /form-action 'self' http:\/\/127\.0\.0\.1:\d+;/);
+  assert.doesNotMatch(lastConfirmation.html, /<script(?! nonce=)/);
+  assert.match(lastConfirmation.csp, /form-action 'self';/);
   const tokens = login.tokens!;
   assert.ok(tokens.refresh_token && tokens.access_token && tokens.id_token);
   const cliSession = await db.session.findFirstOrThrow({
@@ -493,16 +590,17 @@ try {
     anonymous.headers.get("location"),
     `${issuer}/login?returnTo=${encodeURIComponent(`${issuer}/device?user_code=${device.user_code}`)}`,
   );
-  const inputPage = await request(device.verification_uri_complete);
+  // Started from the dashboard's CLI 裝置 page: 回到單一入口 returns there.
+  const inputPage = await request(`${device.verification_uri_complete}&from=devices`);
   const inputHtml = await inputPage.text();
   assert.equal(inputPage.status, 200);
   assert.match(inputHtml, /連線裝置/);
   assert.ok(inputHtml.includes(`value="${device.user_code}"`), "code is prefilled");
-  assert.doesNotMatch(inputHtml, /<script/);
+  assert.doesNotMatch(inputHtml, /<script(?! nonce=)/);
   const xsrf = /name="xsrf" value="([^"]+)"/.exec(inputHtml)?.[1] ?? "";
   const wrong = await post("/device", { xsrf, user_code: "BBBB-BBBB" });
   const wrongHtml = await wrong.text();
-  assert.match(wrongHtml, /代碼無效或已使用/);
+  assert.match(wrongHtml, /代碼不正確/);
   // A re-rendered form carries a fresh anti-forgery value.
   const retryXsrf = /name="xsrf" value="([^"]+)"/.exec(wrongHtml)?.[1] ?? "";
   const crossSite = await request(`${issuer}/device`, {
@@ -518,16 +616,41 @@ try {
   assert.match(confirmHtml, /203\.0\.113\.7/);
   assert.match(confirmHtml, /cli-user/);
   assert.match(confirmHtml, /只在你自己啟動登入時核准/);
+  assert.ok(confirmHtml.includes(`<p class="code" aria-label="代碼">${device.user_code}</p>`));
   const approved = await post("/device", { ...fields(confirmHtml), confirm: "yes" });
   let next = new URL(approved.headers.get("location") ?? "", issuer).href;
+  let successHtml = "";
   for (let step = 0; step < 6 && next.startsWith(issuer); step++) {
     const response = await request(next);
     if (response.status === 200) {
-      assert.match(await response.text(), /已核准/);
+      successHtml = await response.text();
       break;
     }
     next = new URL(response.headers.get("location") ?? "", next).href;
   }
+  assert.match(successHtml, /已核准/);
+  assert.match(successHtml, /build-server/);
+  // A browser tab may be closed; the installed app gets 回到單一入口 back to 裝置 instead.
+  assert.match(successHtml, /<span data-show="tab" hidden>可以關閉這個分頁，回到終端機。/);
+  assert.match(
+    successHtml,
+    /<div class="actions" data-show="app" hidden><a class="btn" href="https:\/\/portal\.hsulab\.test\/cli\/devices">回到單一入口<\/a>/,
+  );
+  assert.match(successHtml, /<a class="link" data-show="noapp" href="[^"]+\/cli\/devices">/);
+  assert.equal(
+    await db.session.count({ where: { userAgent: "HsuLab CLI (build-server)" } }),
+    0,
+    "no device session until the CLI polls",
+  );
+  // The approved code cannot be entered again.
+  const usedInput = await request(device.verification_uri_complete);
+  const usedXsrf = /name="xsrf" value="([^"]+)"/.exec(await usedInput.text())?.[1] ?? "";
+  const usedCode = await post(
+    "/device",
+    { xsrf: usedXsrf, user_code: device.user_code },
+    "198.51.100.1",
+  );
+  assert.match(await usedCode.text(), /這個代碼已用過/);
   const deviceTokens = (await (await pollDevice()).json()) as Tokens;
   assert.ok(deviceTokens.refresh_token, JSON.stringify(deviceTokens));
   const deviceSession = await db.session.findFirstOrThrow({
@@ -554,7 +677,23 @@ try {
   const deniedXsrf = /name="xsrf" value="([^"]+)"/.exec(await deniedInput.text())?.[1] ?? "";
   const deniedConfirm = await post("/device", { xsrf: deniedXsrf, user_code: denied.user_code });
   const deniedPage = await post("/device", { ...fields(await deniedConfirm.text()), abort: "yes" });
-  assert.match(await deniedPage.text(), /已拒絕/);
+  const deniedHtml = await deniedPage.text();
+  assert.match(deniedHtml, /已拒絕/);
+  assert.match(
+    deniedHtml,
+    /href="https:\/\/portal\.hsulab\.test\/apps"/,
+    "not from 裝置: 應用列表",
+  );
+  const deniedAgainInput = await request(denied.verification_uri_complete);
+  const deniedAgainXsrf =
+    /name="xsrf" value="([^"]+)"/.exec(await deniedAgainInput.text())?.[1] ?? "";
+  const deniedAgainPage = await post(
+    "/device",
+    { xsrf: deniedAgainXsrf, user_code: denied.user_code },
+    "198.51.100.2",
+  );
+  assert.match(await deniedAgainPage.text(), /這個代碼已用過/);
+  assert.equal(await db.session.count({ where: { userAgent: "HsuLab CLI (denied-box)" } }), 0);
   const deniedPoll = await token({
     grant_type: "urn:ietf:params:oauth:grant-type:device_code",
     device_code: denied.device_code,
@@ -691,13 +830,29 @@ try {
       device_code: stepUpDevice.device_code,
     })
   ).json()) as Tokens;
-  assert.ok(stepUpDeviceTokens.refresh_token);
+  assert.ok(stepUpDeviceTokens.refresh_token, JSON.stringify(stepUpDeviceTokens));
   assert.equal(
     (
       await db.session.findFirstOrThrow({ where: { userAgent: "HsuLab CLI (step-up-box)" } })
     ).verifiedAt.getTime(),
     reverifiedAt.getTime(),
   );
+
+  // An approval whose browser signs out before the CLI redeems the code lapses: the code
+  // yields invalid_grant and no session.
+  const lapsing = await browserSession();
+  jar.set(cookieName, { value: lapsing.token, path: "/" });
+  const lapsed = await browserLogin("lapsed laptop", "approve", { exchange: false });
+  await db.session.update({ where: { id: lapsing.id }, data: { revokedAt: new Date() } });
+  const lapsedExchange = await token({
+    grant_type: "authorization_code",
+    code: new URL(lapsed.location!).searchParams.get("code")!,
+    redirect_uri: new URL(lapsed.authorize).searchParams.get("redirect_uri")!,
+    code_verifier: lapsed.verifier!,
+  });
+  assert.equal(lapsedExchange.status, 400);
+  assert.equal(((await lapsedExchange.json()) as { error: string }).error, "invalid_grant");
+  assert.equal(await db.session.count({ where: { userAgent: "HsuLab CLI (lapsed laptop)" } }), 0);
 
   // Disabling the account ends every CLI token.
   jar.set(cookieName, { value: approver.token, path: "/" });
@@ -708,7 +863,7 @@ try {
   assert.equal((await bearer(lastPortal.access_token)).status, 401);
   assert.equal((await refresh(lastPortal.refresh_token, portalResource)).status, 400);
   process.stdout.write(
-    "CLI loopback and device flows, rotation with reuse revocation, separate CLI sessions, Bearer API access and website introspection verified.\n",
+    "CLI loopback and device flows (sessions only on code redemption, one decision per link, hand-over and result pages), rotation with reuse revocation, separate CLI sessions, Bearer API access and website introspection verified.\n",
   );
 } finally {
   await new Promise<void>((resolve, reject) =>

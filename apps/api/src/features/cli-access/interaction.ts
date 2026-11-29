@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type Provider from "oidc-provider";
 import type { Adapter, InteractionResults, KoaContextWithOIDC } from "oidc-provider";
@@ -5,12 +6,22 @@ import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { visitorAddress } from "../../lib/device.ts";
 import { isActiveSession } from "../../lib/security.ts";
-import { CLI_CLIENT_ID, CLI_SESSION_SECONDS, sanitizeDeviceName } from "./client.ts";
-import { cliConfirmPage } from "./device-pages.ts";
-import { createCliSession } from "./session.ts";
+import { CLI_CLIENT_ID, sanitizeDeviceName } from "./client.ts";
+import { cliConfirmPage, cliPageCsp, handOverPage, pageNonce, type HandOver } from "./pages.ts";
+import {
+  activateCliGrant,
+  CLI_PENDING_SECONDS,
+  pendingApproval,
+  pendingBinding,
+} from "./session.ts";
 
 type Interaction = Awaited<ReturnType<Provider["interactionDetails"]>>;
-type BrowserSession = Parameters<typeof createCliSession>[1];
+type BrowserSession = {
+  id: string;
+  userId: string;
+  authMethod: Parameters<typeof pendingBinding>[1]["authMethod"];
+  verifiedAt: Date;
+};
 
 export class CliInteractionError extends Error {}
 
@@ -28,41 +39,41 @@ export async function cliStepUpRequested(provider: Provider, details: Interactio
 }
 
 /**
- * Completes a CLI sign-in approved by the browser's central session: a new CLI session (never
- * the browser's own), a fresh grant bound to it, and the login + consent results. Earlier CLI
- * grants of this person stay untouched, so signing in on a second machine does not sign out
- * the first.
+ * Completes a CLI sign-in approved by the browser's central session: a fresh grant with a
+ * pending approval, and the login + consent results. Nothing is signed in yet: the CLI's own
+ * session is created only when the CLI redeems its code (see `useCliActivation`), so an
+ * approval nobody redeems (a cancelled CLI, a reopened link) leaves no device behind. Earlier
+ * CLI grants of this person stay untouched.
  */
 export async function approveCliInteraction(
-  deps: { provider: Provider; db: Db; config: Config; bindings: Adapter },
+  deps: { provider: Provider; config: Config; bindings: Adapter },
   req: IncomingMessage,
   details: Interaction,
   session: BrowserSession,
 ): Promise<InteractionResults> {
-  const { provider, db, config, bindings } = deps;
-  let device: { name: unknown; ipAddress: string | null; flow: "browser" | "device" };
+  const { provider, config, bindings } = deps;
+  let device: { name: string | null; ipAddress: string | null; flow: "browser" | "device" };
   if (typeof details.deviceCode === "string") {
     const code = await provider.DeviceCode.find(details.deviceCode);
     if (!code || code.clientId !== CLI_CLIENT_ID)
       throw new CliInteractionError("device code unavailable");
     const info = (code.deviceInfo ?? {}) as { ip?: unknown; name?: unknown };
     device = {
-      name: info.name,
+      name: sanitizeDeviceName(info.name),
       ipAddress: typeof info.ip === "string" ? info.ip : null,
       flow: "device",
     };
   } else {
     device = {
-      name: details.params.device_name,
+      name: sanitizeDeviceName(details.params.device_name),
       ipAddress: browserAddress(req, config),
       flow: "browser",
     };
   }
-  const sessionId = await createCliSession(db, session, device);
   const grant = new provider.Grant({ accountId: session.userId, clientId: CLI_CLIENT_ID });
   grant.addOIDCScope(typeof details.params.scope === "string" ? details.params.scope : "openid");
   const grantId = await grant.save();
-  await bindings.upsert(grantId, { grantId, sessionId, cli: true }, CLI_SESSION_SECONDS);
+  await bindings.upsert(grantId, pendingBinding(grantId, session, device), CLI_PENDING_SECONDS);
   return {
     login: {
       accountId: session.userId,
@@ -76,8 +87,9 @@ export async function approveCliInteraction(
 
 /**
  * Login-prompt check for the CLI: every new authorization request goes through the interaction
- * (so each sign-in gets its own session); the resumed request after it is accepted only when
- * its fresh grant is bound to an active CLI session of the same person.
+ * (so each sign-in gets its own grant); the resumed request after it is accepted only when its
+ * fresh grant carries this person's pending approval from a still-active browser session (or,
+ * already redeemed, an active CLI session).
  */
 export async function cliLoginRequired(
   ctx: KoaContextWithOIDC,
@@ -88,7 +100,9 @@ export async function cliLoginRequired(
   const grantId = ctx.oidc.result?.consent?.grantId;
   if (!accountId || typeof grantId !== "string") return true;
   const binding = await bindings.find(grantId);
-  if (binding?.cli !== true || typeof binding.sessionId !== "string") return true;
+  if (binding?.cli !== true) return true;
+  if (typeof binding.sessionId !== "string")
+    return !(await pendingApproval(db, binding, accountId));
   const session = await db.session.findUnique({
     where: { id: binding.sessionId },
     select: {
@@ -100,6 +114,126 @@ export async function cliLoginRequired(
     },
   });
   return !(isActiveSession(session) && session.userId === accountId);
+}
+
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+/** Whether this request is the CLI redeeming an authorization or device code. */
+export function redeemingCliCode(oidc: KoaContextWithOIDC["oidc"] | undefined): boolean {
+  const grantType = oidc?.params?.grant_type;
+  return (
+    oidc?.route === "token" &&
+    oidc.client?.clientId === CLI_CLIENT_ID &&
+    (grantType === "authorization_code" || grantType === DEVICE_GRANT)
+  );
+}
+
+/**
+ * After a successful code redemption at the token endpoint, the pending approval becomes the
+ * CLI's session. If it can no longer be activated (lapsed, browser signed out, account
+ * changed), the just-issued tokens are revoked with their grant and the CLI gets
+ * `invalid_grant` instead.
+ */
+export function useCliActivation(provider: Provider, db: Db, bindings: Adapter) {
+  provider.use(async (ctx, next) => {
+    await next();
+    if (ctx.status !== 200 || !redeemingCliCode(ctx.oidc)) return;
+    const source = ctx.oidc.entities.AuthorizationCode ?? ctx.oidc.entities.DeviceCode;
+    if (!source?.grantId || !source.accountId) return;
+    if (await activateCliGrant(db, bindings, source.grantId, source.accountId)) return;
+    await bindings.revokeByGrantId(source.grantId);
+    ctx.status = 400;
+    ctx.body = {
+      error: "invalid_grant",
+      error_description: "the sign-in approval is no longer valid",
+    };
+  });
+}
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]"]);
+
+/**
+ * The browser flow's last redirect, to the CLI's loopback callback, becomes a Portal page
+ * (已核准／已拒絕) that hands over to the terminal: a browser tab continues after a short beat,
+ * an installed Portal app opens the callback in a browser tab instead of its own window.
+ */
+export function useCliHandOver(provider: Provider, config: Config) {
+  provider.use(async (ctx, next) => {
+    await next();
+    if (ctx.oidc?.route !== "resume" || ctx.oidc.client?.clientId !== CLI_CLIENT_ID) return;
+    if (ctx.status !== 302 && ctx.status !== 303) return;
+    const location = ctx.response.get("location");
+    const registered = ctx.oidc.params?.redirect_uri;
+    if (!location || typeof registered !== "string") return;
+    const target = new URL(location);
+    const expected = new URL(registered);
+    if (
+      target.protocol !== "http:" ||
+      !LOOPBACK_HOSTS.has(target.hostname) ||
+      target.origin !== expected.origin ||
+      target.pathname !== expected.pathname
+    )
+      return;
+    const error = target.searchParams.get("error");
+    const kind: HandOver =
+      error === "access_denied"
+        ? "denied"
+        : !error && target.searchParams.get("code")
+          ? "approved"
+          : "failed";
+    const nonce = pageNonce();
+    ctx.remove("Location");
+    ctx.status = 200;
+    ctx.type = "html";
+    ctx.set("Cache-Control", "no-store");
+    ctx.set("Content-Security-Policy", cliPageCsp(nonce));
+    ctx.body = handOverPage({
+      kind,
+      callback: target.href,
+      portalOrigin: config.PUBLIC_ORIGIN,
+      nonce,
+      deviceName: sanitizeDeviceName(ctx.oidc.params?.device_name),
+    });
+  });
+}
+
+/**
+ * One link, one decision: the key of a loopback authorization request (client, PKCE challenge
+ * and state). Opening the same `hsulab auth login` link again after 核准 or 拒絕 shows
+ * 這個登入連結已用過 instead of a second approval.
+ */
+export function cliRequestKey(params: Interaction["params"]): string {
+  const parts = [params.client_id, params.code_challenge, params.state].map((value) =>
+    typeof value === "string" ? value : "",
+  );
+  return `cli-request:${createHash("sha256").update(JSON.stringify(parts)).digest("hex")}`;
+}
+
+type RequestMarks = Pick<Adapter, "find" | "upsert" | "consume">;
+
+/** Whether the request may still be decided; records it as opened (for the Interaction TTL). */
+export async function openCliRequest(marks: RequestMarks, key: string, ttl: number) {
+  const mark = await marks.find(key);
+  if (mark?.consumed) return false;
+  if (!mark) await marks.upsert(key, { cliRequest: true }, ttl);
+  return true;
+}
+
+/** Atomically takes the request's one decision; false when it was already decided. */
+export async function claimCliRequest(marks: RequestMarks, key: string, ttl: number) {
+  try {
+    await marks.consume(key);
+    return true;
+  } catch {
+    if (await marks.find(key)) return false;
+    await marks.upsert(key, { cliRequest: true }, ttl);
+    try {
+      await marks.consume(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 /** The browser's address: the socket, or the verified forwarded hop from a trusted proxy. */
@@ -117,8 +251,8 @@ function browserAddress(req: IncomingMessage, config: Config): string | null {
 
 /**
  * The browser (loopback) flow's 核准 HsuLab CLI？ page, posting `decision` back to the
- * interaction. Its CSP also admits the redirect that follows the POST: the registered loopback
- * callback oidc-provider has already validated for this request.
+ * interaction. The redirect chain after the POST ends on this origin (the hand-over page), so
+ * `form-action 'self'` is enough.
  */
 export function cliBrowserConfirmation(
   req: IncomingMessage,
@@ -128,8 +262,7 @@ export function cliBrowserConfirmation(
   username: string,
   stepUp: boolean,
 ): { html: string; csp: string } {
-  const redirect = details.params.redirect_uri;
-  const callbackOrigin = typeof redirect === "string" ? new URL(redirect).origin : "";
+  const nonce = pageNonce();
   return {
     html: cliConfirmPage({
       action: path,
@@ -140,11 +273,9 @@ export function cliBrowserConfirmation(
       ipAddress: browserAddress(req, config),
       requestedAt: typeof details.iat === "number" ? new Date(details.iat * 1000) : null,
       username,
+      nonce,
     }),
-    csp: `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${callbackOrigin}; base-uri 'none'; frame-ancestors 'none'`.replace(
-      "'self' ;",
-      "'self';",
-    ),
+    csp: cliPageCsp(nonce),
   };
 }
 

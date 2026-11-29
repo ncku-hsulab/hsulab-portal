@@ -12,18 +12,26 @@ import {
   sessionCookieName,
   sessionDigest,
 } from "../../lib/security.ts";
-import { CLI_CLIENT_ID, CLI_POLL_INTERVAL_SECONDS, sanitizeDeviceName } from "./client.ts";
 import {
-  DEVICE_PAGE_CSP,
+  CLI_CLIENT_ID,
+  CLI_DEVICE_CODE_SECONDS,
+  CLI_POLL_INTERVAL_SECONDS,
+  sanitizeDeviceName,
+} from "./client.ts";
+import {
   cliConfirmPage,
+  cliPageCsp,
   deviceInputPage,
   deviceResultPage,
-} from "./device-pages.ts";
+  pageNonce,
+  type DeviceResult,
+  type ReturnTo,
+} from "./pages.ts";
 
 /** oidc-provider's verification page; also where Portal login returns to. */
 export const DEVICE_VERIFICATION_PATH = "/device";
 const USER_CODE = /^[A-Za-z0-9 -]{1,16}$/;
-const INVALID_CODE = "代碼無效或已使用，請確認後重新輸入。";
+const INVALID_CODE = "代碼不正確，請確認後重新輸入。";
 
 type DeviceInfo = { ip?: unknown; name?: unknown; requestedAt?: unknown; stepUp?: unknown };
 
@@ -38,16 +46,44 @@ async function approver(db: Db, config: Config, req: IncomingMessage) {
   return isActiveSession(session) ? session : null;
 }
 
-function render(
-  ctx: Pick<KoaContextWithOIDC, "status" | "type" | "set" | "body">,
-  html: string,
-  status = 200,
-) {
+type PageContext = Pick<KoaContextWithOIDC, "status" | "type" | "set" | "body" | "req">;
+
+/** Each page gets its own script nonce; `page` builds the markup with it. */
+function render(ctx: PageContext, page: (nonce: string) => string, status = 200) {
+  const nonce = pageNonce();
   ctx.status = status;
   ctx.type = "html";
   ctx.set("Cache-Control", "no-store");
-  ctx.set("Content-Security-Policy", DEVICE_PAGE_CSP);
-  ctx.body = html;
+  ctx.set("Content-Security-Policy", cliPageCsp(nonce));
+  ctx.body = page(nonce);
+}
+
+/**
+ * Remembers, for the length of one device sign-in, that it started on the dashboard's CLI 裝置
+ * page (`/device?user_code=…&from=devices`), so 回到單一入口 returns there. Only this fixed
+ * value is accepted; it never carries a URL.
+ */
+function fromCookieName(issuer: string) {
+  return new URL(issuer).protocol === "https:" ? "__Secure-hsulab_cli_from" : "hsulab_cli_from_dev";
+}
+
+/** A device result page for `render`, returning to where this sign-in started. */
+function result(
+  ctx: Pick<KoaContextWithOIDC, "req">,
+  config: Config,
+  issuer: string,
+  kind: DeviceResult,
+  deviceName?: string | null,
+) {
+  const to = returnTo(ctx, issuer);
+  return (nonce: string) =>
+    deviceResultPage({ kind, nonce, deviceName, portalOrigin: config.PUBLIC_ORIGIN, returnTo: to });
+}
+
+function returnTo(ctx: Pick<KoaContextWithOIDC, "req">, issuer: string): ReturnTo {
+  return cookieFromHeader(ctx.req.headers.cookie, fromCookieName(issuer)) === "devices"
+    ? "devices"
+    : "apps";
 }
 
 /** The anti-forgery value and action of oidc-provider's own form, reused by our markup. */
@@ -58,9 +94,16 @@ function formParts(form: string) {
   };
 }
 
-function loginRedirect(config: Config, issuer: string, userCode?: string, page = "login") {
+function loginRedirect(
+  config: Config,
+  issuer: string,
+  userCode?: string,
+  page = "login",
+  from: ReturnTo = "apps",
+) {
   const target = new URL(DEVICE_VERIFICATION_PATH, issuer);
   if (userCode) target.searchParams.set("user_code", userCode);
+  if (from === "devices") target.searchParams.set("from", "devices");
   return `${config.PUBLIC_ORIGIN}/${page}?returnTo=${encodeURIComponent(target.href)}`;
 }
 
@@ -85,44 +128,54 @@ export function cliDeviceFlow(
       const { action, xsrf } = formParts(form);
       if (!err) {
         const prefill = ctx.state.hsulabUserCode;
-        return render(
-          ctx,
+        return render(ctx, (nonce) =>
           deviceInputPage({
             action,
             xsrf,
+            nonce,
             userCode: typeof prefill === "string" ? prefill : undefined,
           }),
         );
       }
-      if (err.name === "AbortedError") return render(ctx, deviceResultPage("denied"));
-      if (err.name === "ExpiredError") return render(ctx, deviceResultPage("expired"), 400);
-      if (["NotFoundError", "AlreadyUsedError", "NoCodeError"].includes(err.name))
-        return render(ctx, deviceInputPage({ action, xsrf, error: INVALID_CODE }), 400);
-      return render(ctx, deviceResultPage("failed"), 400);
+      if (["NotFoundError", "NoCodeError"].includes(err.name))
+        return render(
+          ctx,
+          (nonce) => deviceInputPage({ action, xsrf, nonce, error: INVALID_CODE }),
+          400,
+        );
+      const known: Record<string, DeviceResult> = {
+        AbortedError: "denied",
+        ExpiredError: "expired",
+        AlreadyUsedError: "used",
+      };
+      const kind = known[err.name] ?? "failed";
+      return render(ctx, result(ctx, config, issuer, kind), kind === "denied" ? 200 : 400);
     },
     userCodeConfirmSource: async (ctx, form, client, deviceInfo, userCode) => {
-      if (client.clientId !== CLI_CLIENT_ID) return render(ctx, deviceResultPage("failed"), 400);
+      if (client.clientId !== CLI_CLIENT_ID)
+        return render(ctx, result(ctx, config, issuer, "failed"), 400);
       const session = await approver(db, config, ctx.req);
+      const from = returnTo(ctx, issuer);
       if (!session) {
         ctx.status = 303;
-        ctx.redirect(loginRedirect(config, issuer, userCode));
+        ctx.redirect(loginRedirect(config, issuer, userCode, "login", from));
         return;
       }
       const info = deviceInfo as DeviceInfo;
       // A re-verification needs a browser verified within the last five minutes first.
       if (info.stepUp === true && !isRecentSignIn(session.verifiedAt)) {
         ctx.status = 303;
-        ctx.redirect(loginRedirect(config, issuer, userCode, "reauth"));
+        ctx.redirect(loginRedirect(config, issuer, userCode, "reauth", from));
         return;
       }
       const { action, xsrf } = formParts(form);
-      render(
-        ctx,
+      render(ctx, (nonce) =>
         cliConfirmPage({
           action,
           approve: { xsrf, user_code: userCode, confirm: "yes" },
           deny: { xsrf, user_code: userCode, abort: "yes" },
           userCode,
+          nonce,
           stepUp: info.stepUp === true,
           deviceName: sanitizeDeviceName(info.name),
           ipAddress: typeof info.ip === "string" ? info.ip : null,
@@ -131,7 +184,10 @@ export function cliDeviceFlow(
         }),
       );
     },
-    successSource: (ctx) => render(ctx, deviceResultPage("success")),
+    successSource: (ctx) => {
+      const info = ctx.oidc.entities.DeviceCode?.deviceInfo as DeviceInfo | undefined;
+      render(ctx, result(ctx, config, issuer, "success", sanitizeDeviceName(info?.name)));
+    },
   };
 }
 
@@ -151,11 +207,17 @@ export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, iss
     if (ctx.method === "GET") {
       const raw = ctx.query.user_code;
       const userCode = typeof raw === "string" && USER_CODE.test(raw) ? raw : undefined;
-      if (raw !== undefined) ctx.querystring = "";
+      const from: ReturnTo = ctx.query.from === "devices" ? "devices" : "apps";
+      ctx.querystring = "";
+      const secure = new URL(issuer).protocol === "https:" ? "; Secure" : "";
+      ctx.append(
+        "Set-Cookie",
+        `${fromCookieName(issuer)}=${from === "devices" ? "devices" : ""}; Path=${DEVICE_VERIFICATION_PATH}; Max-Age=${from === "devices" ? CLI_DEVICE_CODE_SECONDS : 0}; HttpOnly; SameSite=Lax${secure}`,
+      );
       if (!(await approver(db, config, ctx.req))) {
         ctx.status = 303;
         ctx.set("Cache-Control", "no-store");
-        ctx.redirect(loginRedirect(config, issuer, userCode));
+        ctx.redirect(loginRedirect(config, issuer, userCode, "login", from));
         return;
       }
       ctx.state.hsulabUserCode = userCode;
@@ -163,17 +225,17 @@ export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, iss
     }
     if (ctx.method === "POST") {
       if (!isSameOriginPost(ctx.req.headers, new URL(issuer).origin))
-        return render(ctx, deviceResultPage("failed"), 403);
+        return render(ctx, result(ctx, config, issuer, "failed"), 403);
       // Codes are looked up only for a signed-in person, so nobody can probe them anonymously.
       const session = await approver(db, config, ctx.req);
       if (!session) {
         ctx.status = 303;
-        ctx.redirect(loginRedirect(config, issuer));
+        ctx.redirect(loginRedirect(config, issuer, undefined, "login", returnTo(ctx, issuer)));
         return;
       }
       if (perAddress(sourceKey(ctx.ip || null)) || perSession(session.id)) {
         ctx.set("Retry-After", "60");
-        return render(ctx, deviceResultPage("limited"), 429);
+        return render(ctx, result(ctx, config, issuer, "limited"), 429);
       }
     }
     return next();

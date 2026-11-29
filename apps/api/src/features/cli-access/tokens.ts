@@ -3,6 +3,8 @@ import type { Adapter, KoaContextWithOIDC } from "oidc-provider";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { isActiveSession } from "../../lib/security.ts";
+import { redeemingCliCode } from "./interaction.ts";
+import { pendingApproval } from "./session.ts";
 import {
   CLI_ACCESS_TOKEN_SECONDS,
   CLI_CLIENT_ID,
@@ -34,6 +36,23 @@ async function boundSession(db: Db, bindings: Bindings, grantId: string, account
     },
   });
   return isActiveSession(session) && session.userId === accountId ? session : null;
+}
+
+/**
+ * Whether a CLI grant may act for `accountId` in oidc-provider (`findAccount`): while it is bound
+ * to an active CLI session, or, still pending, only for the code redemption that activates it.
+ */
+export async function cliGrantUsable(
+  ctx: KoaContextWithOIDC,
+  db: Db,
+  bindings: Bindings,
+  grantId: string,
+  accountId: string,
+): Promise<boolean> {
+  const binding = await bindings.find(grantId);
+  if (typeof binding?.sessionId === "string")
+    return Boolean(await boundSession(db, bindings, grantId, accountId));
+  return redeemingCliCode(ctx.oidc) && Boolean(await pendingApproval(db, binding, accountId));
 }
 
 /**

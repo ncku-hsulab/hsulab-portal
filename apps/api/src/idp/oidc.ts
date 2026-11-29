@@ -26,15 +26,22 @@ import {
   cliClientMetadata,
 } from "../features/cli-access/client.ts";
 import { cliDeviceFlow, useCliDeviceFlow } from "../features/cli-access/device-flow.ts";
+import { cliPageCsp, pageNonce, usedLinkPage } from "../features/cli-access/pages.ts";
 import {
   approveCliInteraction,
+  claimCliRequest,
   cliBrowserConfirmation,
-  cliStepUpRequested,
   cliLoginRequired,
+  cliRequestKey,
+  cliStepUpRequested,
+  openCliRequest,
   readDecision,
+  useCliActivation,
+  useCliHandOver,
 } from "../features/cli-access/interaction.ts";
 import {
   cliExtraTokenClaims,
+  cliGrantUsable,
   cliIntrospectionAllowed,
   cliResourceServer,
 } from "../features/cli-access/tokens.ts";
@@ -252,7 +259,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       IdToken: 300,
       Grant: CENTRAL_BINDING_SECONDS,
       Session: 3600,
-      Interaction: 600,
+      Interaction: CLI_REQUEST_SECONDS,
       DeviceCode: CLI_DEVICE_CODE_SECONDS,
     },
     renderError: (ctx) => {
@@ -279,7 +286,11 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       if (!clientId) return undefined;
       // Tokens are only as good as the central session that approved the grant.
       if (token && "grantId" in token && typeof token.grantId === "string") {
-        if (!(await centralSessionActive(db, bindings, token.grantId, subject))) return undefined;
+        const usable =
+          clientId === CLI_CLIENT_ID
+            ? await cliGrantUsable(ctx, db, bindings, token.grantId, subject)
+            : await centralSessionActive(db, bindings, token.grantId, subject);
+        if (!usable) return undefined;
       }
       if (clientId === CLI_CLIENT_ID) return cliAccount(db, subject);
       const [user, app] = await Promise.all([
@@ -389,8 +400,13 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   });
   // After the forwarded-header cleanup above, so its rate limits see the verified address.
   useCliDeviceFlow(provider, config, db, issuer);
+  useCliActivation(provider, db, bindings);
+  useCliHandOver(provider, config);
   return provider;
 }
+
+/** How long a loopback sign-in link stays decidable (and remembered as used): the Interaction TTL. */
+const CLI_REQUEST_SECONDS = 600;
 
 /** Records which central session approved an OIDC grant (stored beside provider artifacts). */
 export const CENTRAL_BINDING_SECONDS = 60 * 60 * 24 * 30;
@@ -517,6 +533,29 @@ export function createOidcServer(
           // The device flow already showed its confirmation on /device; the browser flow shows
           // it here. Nothing is created until 核准 is posted from this origin.
           if (typeof details.deviceCode !== "string") {
+            // One link, one decision: after 核准 or 拒絕 the same link only says it was used.
+            const requestKey = cliRequestKey(details.params);
+            const decision = req.method === "POST" ? await readDecision(req) : null;
+            if (req.method === "POST" && decision !== "approve" && decision !== "deny")
+              return respond(
+                res,
+                400,
+                statusPage("無法完成登入", "請在終端機重新執行登入。", config.PUBLIC_ORIGIN),
+              );
+            const usable =
+              req.method === "GET"
+                ? await openCliRequest(bindings, requestKey, CLI_REQUEST_SECONDS)
+                : await claimCliRequest(bindings, requestKey, CLI_REQUEST_SECONDS);
+            if (!usable) {
+              const nonce = pageNonce();
+              res.writeHead(410, {
+                "content-type": "text/html; charset=utf-8",
+                "cache-control": "no-store",
+                "content-security-policy": cliPageCsp(nonce),
+                "x-content-type-options": "nosniff",
+              });
+              return res.end(usedLinkPage({ portalOrigin: config.PUBLIC_ORIGIN, nonce }));
+            }
             if (req.method === "GET") {
               const page = cliBrowserConfirmation(
                 req,
@@ -534,7 +573,6 @@ export function createOidcServer(
               });
               return res.end(page.html);
             }
-            const decision = await readDecision(req);
             if (decision === "deny") {
               await provider.interactionFinished(
                 req,
@@ -544,15 +582,9 @@ export function createOidcServer(
               );
               return;
             }
-            if (decision !== "approve")
-              return respond(
-                res,
-                400,
-                statusPage("無法完成登入", "請在終端機重新執行登入。", config.PUBLIC_ORIGIN),
-              );
           }
           const result = await approveCliInteraction(
-            { provider, db, config, bindings },
+            { provider, config, bindings },
             req,
             details,
             session,

@@ -44,9 +44,9 @@ export function CliDevicesPage() {
       return;
     }
     // The device page is served by the sign-in service; it shows the request's device name and
-    // address before anything is granted.
+    // address before anything is granted. `from=devices` brings its 回到單一入口 back here.
     const formatted = `${code.slice(0, 4)}-${code.slice(4)}`;
-    window.location.assign(`/device?user_code=${encodeURIComponent(formatted)}`);
+    window.location.assign(`/device?user_code=${encodeURIComponent(formatted)}&from=devices`);
   }
 
   async function signOut() {
