@@ -10,6 +10,7 @@ import {
   type CheckRequest,
 } from "../src/features/app-routes/gateway-access.ts";
 import { PolicyTable } from "../src/features/app-routes/access-policy.ts";
+import { routeRoutingHash } from "../src/features/app-routes/gateway-routing.ts";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
 
 test("memory access enforces roles, expiry, revocation, limits and credential isolation", () => {
@@ -82,6 +83,7 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   };
   const request: CheckRequest = {
     routeId,
+    routingHash: routeRoutingHash(config.routes[0]!),
     method: "GET",
     proto: "https",
     host: "lab.apps.hsulab.test",
@@ -153,6 +155,21 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   assert.equal(quarantined.status, 503);
   assert.equal(JSON.parse(quarantined.body!).error, "route_unavailable_here");
   // Another host for the same route id is not this route.
+  // A router rendered for other routing (Traefik's file not caught up): refused, whatever the
+  // policy would say.
+  request.uri = "/";
+  request.routingHash = "0".repeat(32);
+  const stale = check();
+  assert.equal(stale.status, 503);
+  assert.equal(JSON.parse(stale.body!).error, "route_updating");
+  request.routingHash = null;
+  assert.equal(check().status, 503, "a router without a hash is not trusted either");
+  request.routingHash = routeRoutingHash(config.routes[0]!);
+  config.routes[0]!.access.mode = "PUBLIC";
+  config.routes[0]!.upstream.port = 5001;
+  assert.equal(check().status, 503, "becoming public with a new upstream waits for Traefik");
+  request.routingHash = routeRoutingHash(config.routes[0]!);
+  assert.equal(check().status, 200);
   request.host = "other.apps.hsulab.test";
   assert.equal(check().status, 404);
 });
@@ -212,6 +229,7 @@ test("members are admitted only where the route and the rule let members sign in
       new TokenLimiter(),
       {
         routeId,
+        routingHash: routeRoutingHash(config.routes[0]!),
         method: "GET",
         proto: "https",
         host: "lab.apps.hsulab.test",
@@ -287,6 +305,7 @@ test("protected checks fail closed at 300 seconds; public routes and rules still
   };
   const request: CheckRequest = {
     routeId,
+    routingHash: routeRoutingHash(config.routes[0]!),
     method: "GET",
     proto: "https",
     host: config.routes[0]!.host,

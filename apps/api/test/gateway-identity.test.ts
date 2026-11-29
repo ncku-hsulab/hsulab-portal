@@ -158,6 +158,7 @@ function requester(f: ReturnType<typeof fixture>, signer: IdentitySigner | null,
   return (headers: Record<string, string>, route = f.routeId) => {
     const request: CheckRequest = {
       routeId: route,
+      routingHash: policy.routes.get(route)!.routingHash,
       method: "GET",
       proto: "https",
       host: route === f.routeId ? host : "pub.apps.hsulab.test",

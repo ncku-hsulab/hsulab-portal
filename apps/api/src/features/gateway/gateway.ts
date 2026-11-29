@@ -269,7 +269,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       await tx.gatewaySession.deleteMany({
         where: { userId: record.userId, expiresAt: { lte: now } },
       });
-      return tx.gatewaySession.create({
+      const session = await tx.gatewaySession.create({
         data: {
           tokenHash: digestHex(token),
           userId: record.userId,
@@ -278,13 +278,17 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
           expiresAt: record.session!.expiresAt,
         },
       });
+      // The insert's trigger bumped the generation in this transaction (the row stays locked
+      // until commit): every access state at this generation or later has decided this session.
+      return { session, generation: await currentGeneration(tx) };
     });
     if (!created) return c.json({ error: "invalid_code" }, 400);
     return c.json(
       {
         token,
-        hash: created.tokenHash,
-        expiresAt: created.expiresAt.getTime(),
+        hash: created.session.tokenHash,
+        expiresAt: created.session.expiresAt.getTime(),
+        generation: created.generation,
         returnUrl: record.returnUrl,
         user: {
           id: record.user.id,

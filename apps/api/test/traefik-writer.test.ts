@@ -126,3 +126,37 @@ test("a restarted agent finding the same file leaves it alone; a failed write is
     await h.done();
   }
 });
+
+test("a change back during a write is still written", async () => {
+  const root = await mkdtemp(join(tmpdir(), "traefik-writer-race-"));
+  const path = join(root, "apps.yaml");
+  let slow = false;
+  const writer = new TraefikWriter({
+    path,
+    render,
+    coalesceMs: 5,
+    write: async (target, contents) => {
+      if (slow) await pause(100);
+      await writeFile(target, contents);
+    },
+  });
+  try {
+    const a = routingProjection(config);
+    const draft = structuredClone(config);
+    draft.routes[0]!.upstream.port = 99;
+    const b = routingProjection(draft);
+    writer.update(a);
+    await writer.flush();
+    slow = true;
+    writer.update(b);
+    await pause(30); // b is being written now
+    assert.equal(writer.holds(a), false);
+    writer.update(a); // and the routes go back before that write ends
+    await pause(200);
+    await writer.flush();
+    assert.equal(await readFile(path, "utf8"), render(a), "the file ends where the routes are");
+    assert.ok(writer.holds(a));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

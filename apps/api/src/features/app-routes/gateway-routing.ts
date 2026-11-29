@@ -24,6 +24,26 @@ export type RoutingProjection = {
   routes: RoutingRoute[];
 };
 
+const routingFields = (route: RoutingRoute): RoutingRoute => ({
+  id: route.id,
+  host: route.host,
+  ingress: route.ingress,
+  upstream: route.upstream,
+  sourceAllowlist: route.sourceAllowlist,
+  tokenHeader: route.tokenHeader,
+});
+
+/**
+ * One route's routing fields, hashed. Its Traefik router passes the hash to the access check,
+ * which refuses a request routed by a router made for other routing than the policy it holds
+ * (Traefik's file is written after the policy swaps, and a write can fail).
+ */
+export const routeRoutingHash = (route: RoutingRoute) =>
+  createHash("sha256")
+    .update(canonicalJson(routingFields(route)))
+    .digest("hex")
+    .slice(0, 32);
+
 /** The routing fields of every route the agent serves (`skip`: quarantined routes). */
 export function routingProjection(
   config: GatewayConfig,
@@ -32,16 +52,7 @@ export function routingProjection(
   return {
     suffix: config.suffix,
     ...(config.internalSuffix !== undefined ? { internalSuffix: config.internalSuffix } : {}),
-    routes: config.routes
-      .filter((route) => !skip.has(route.id))
-      .map((route) => ({
-        id: route.id,
-        host: route.host,
-        ingress: route.ingress,
-        upstream: route.upstream,
-        sourceAllowlist: route.sourceAllowlist,
-        tokenHeader: route.tokenHeader,
-      })),
+    routes: config.routes.filter((route) => !skip.has(route.id)).map(routingFields),
   };
 }
 
@@ -105,7 +116,7 @@ export function renderTraefik(projection: RoutingProjection, options: RenderOpti
     };
     middlewares[`${name}-check`] = {
       forwardAuth: {
-        address: `${options.authUrl}/check?route=${route.id}`,
+        address: `${options.authUrl}/check?route=${route.id}&r=${routeRoutingHash(route)}`,
         trustForwardHeader: false,
         authRequestHeaders: [
           "Cookie",

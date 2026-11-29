@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { hostname, networkInterfaces } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
@@ -22,7 +22,13 @@ import {
 } from "./gateway-access.ts";
 import { PolicyTable } from "./access-policy.ts";
 import { IdentitySigner, unsealIdentityKey } from "./gateway-identity.ts";
-import { renderTraefik, routingProjection, type RenderOptions } from "./gateway-routing.ts";
+import {
+  renderTraefik,
+  routeRoutingHash,
+  routingProjection,
+  type RenderOptions,
+  type RoutingProjection,
+} from "./gateway-routing.ts";
 import { TraefikWriter } from "./traefik-writer.ts";
 import {
   probeBatchSchema,
@@ -209,13 +215,36 @@ export function acceptConfig(
   };
 }
 
+/**
+ * Replaces a file so readers see the old or the new contents, never a part, and a crash leaves
+ * one of them on disk: a uniquely named temporary file, flushed before the rename, and the
+ * directory flushed after it.
+ */
 export async function writeAtomically(path: string, contents: string, mode = 0o600) {
   await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, contents, { mode });
-  // Preserve the intended sharing mode even with a restrictive process umask.
-  await chmod(temporary, mode);
-  await rename(temporary, path);
+  const temporary = `${path}.${randomBytes(8).toString("hex")}.tmp`;
+  const file = await open(temporary, "wx", mode);
+  try {
+    await file.writeFile(contents);
+    // Preserve the intended sharing mode even with a restrictive process umask.
+    await file.chmod(mode);
+    await file.sync();
+  } catch (error) {
+    await file.close();
+    await rm(temporary, { force: true });
+    throw error;
+  }
+  await file.close();
+  try {
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+  const directory = await open(dirname(path), "r").catch(() => null);
+  // Not every platform can flush a directory; the rename itself is already atomic.
+  await directory?.sync().catch(() => undefined);
+  await directory?.close();
 }
 
 /**
@@ -346,6 +375,29 @@ export function streamQuery(state: {
   return query.toString();
 }
 
+/** A session signed in at this agent, before an access state that has decided it arrives. */
+export type LocalSession = {
+  /** The access generation that includes (or dropped) it, from Portal; null from older ones. */
+  generation: number | null;
+  at: number;
+  row: AccessState["sessions"][number];
+  user: AccessState["users"][number];
+};
+
+/**
+ * Carries local sign-ins into a newly accepted state until a state built at their generation or
+ * later has decided them (included, or dropped as revoked). The signing time decides nothing:
+ * Portal may sign an older generation after the sign-in.
+ */
+export function keepLocalSessions(next: AccessIndex, local: Map<string, LocalSession>) {
+  for (const [hash, entry] of local) {
+    const decided =
+      entry.generation !== null ? next.generation >= entry.generation : next.issuedAt > entry.at;
+    if (decided) local.delete(hash);
+    else if (!next.sessions.has(hash)) next.addSession(entry.row, entry.user);
+  }
+}
+
 const routeErrorsKey = (errors: readonly RouteError[]) =>
   errors.map((error) => `${error.routeId}:${error.code}`).join(",");
 
@@ -366,13 +418,43 @@ export async function runAgent(settings: Settings) {
     render: (projection) => `${JSON.stringify(renderTraefik(projection, options), null, 2)}\n`,
     write: (path, contents) => writeAtomically(path, contents, 0o640),
   });
+  writer.onWritten = () => settleRouting();
   let applied: GatewayConfig | null = null;
   let appliedSigned: Signed | null = null;
   /** The compiled policy of `applied`, swapped in one assignment. */
   let policy: PolicyTable | null = null;
   /** The newest signed configuration received (applied or refused), re-checked every tick. */
   let received: Signed | null = null;
+  /** Quarantined routes of `applied`. */
+  let quarantined: RouteError[] = [];
+  /** What `applied` asks Traefik to route, and the newest version whose routing it does. */
+  let desiredRouting: RoutingProjection | null = null;
+  let routedVersion: number | null = null;
+  /** As reported: quarantined routes, plus routes whose routing Traefik's file still lacks. */
   let routeErrors: RouteError[] = [];
+  /**
+   * Called when the policy or the file changes. A version counts as applied (acked and reported)
+   * only once Traefik's file routes it; until then its routes answer 503 (`route_updating`).
+   */
+  function settleRouting() {
+    if (!applied || !desiredRouting) return;
+    if (writer.holds(desiredRouting)) routedVersion = applied.version;
+    const unrouted: RouteError[] = [];
+    if (writer.lastError) {
+      const file = new Map(
+        (writer.file?.routes ?? []).map((route) => [route.id, routeRoutingHash(route)]),
+      );
+      for (const route of desiredRouting.routes)
+        if (file.get(route.id) !== routeRoutingHash(route))
+          unrouted.push({ routeId: route.id, code: "routing_not_applied" });
+    }
+    const next = [...quarantined, ...unrouted].sort((a, b) => (a.routeId < b.routeId ? -1 : 1));
+    const changed = routeErrorsKey(next) !== routeErrorsKey(routeErrors);
+    routeErrors = next;
+    if (changed && started) void report();
+  }
+  /** Set once the servers run: reports before that are left to the first tick. */
+  let started = false;
   let lastError: string | null = null;
   let access: AccessIndex | null = null;
   let accessError: string | null = null;
@@ -404,10 +486,7 @@ export async function runAgent(settings: Settings) {
   const limiter = new TokenLimiter();
   const usage = new Map<string, { count: number; lastUsedAt: number }>();
   /** Sessions signed in here, kept until a state issued after them includes or drops them. */
-  const local = new Map<
-    string,
-    { at: number; row: AccessState["sessions"][number]; user: AccessState["users"][number] }
-  >();
+  const local = new Map<string, LocalSession>();
 
   /**
    * Verifies and applies a signed configuration: the policy swaps at once, Traefik's file follows
@@ -443,18 +522,18 @@ export async function runAgent(settings: Settings) {
     appliedSigned = signed;
     // A refusal is resolved; an ongoing Portal outage is not (the tick re-checks the held copy).
     if (!isOutage(lastError)) lastError = null;
-    writer.update(routingProjection(decision.config, new Set(quarantine.keys())));
-    const errorsChanged = routeErrorsKey(routeErrors) !== routeErrorsKey(decision.quarantined);
-    routeErrors = decision.quarantined;
+    desiredRouting = routingProjection(decision.config, new Set(quarantine.keys()));
+    writer.update(desiredRouting);
+    quarantined = decision.quarantined;
+    settleRouting();
     if (isNew) {
       if (source === "portal") await writeAtomically(lastGood, JSON.stringify(signed));
       process.stdout.write(
         `Applied gateway configuration v${decision.config.version} (${source}${
-          routeErrors.length ? `, ${routeErrors.length} route(s) quarantined` : ""
+          quarantined.length ? `, ${quarantined.length} route(s) quarantined` : ""
         }).\n`,
       );
     }
-    if (errorsChanged && source !== "disk") void report();
   }
 
   async function applyAccess(signed: SignedAccess, source: "portal" | "disk") {
@@ -468,11 +547,7 @@ export async function runAgent(settings: Settings) {
       return false;
     }
     const next = new AccessIndex(state);
-    const issued = Date.parse(state.issuedAt);
-    for (const [hash, entry] of local) {
-      if (issued > entry.at) local.delete(hash);
-      else if (!next.sessions.has(hash)) next.addSession(entry.row, entry.user);
-    }
+    keepLocalSessions(next, local);
     access = next;
     accessError = null;
     // A new signer per state: cached assertions never outlive the data they were made from.
@@ -553,6 +628,7 @@ export async function runAgent(settings: Settings) {
       limiter,
       {
         routeId,
+        routingHash: url.searchParams.get("r"),
         method: (get("x-forwarded-method") ?? "GET").toUpperCase(),
         proto: get("x-forwarded-proto") === "http" ? "http" : "https",
         host: (get("x-forwarded-host") ?? "").toLowerCase(),
@@ -606,6 +682,7 @@ export async function runAgent(settings: Settings) {
           token: z.string().min(32),
           hash: z.string(),
           expiresAt: z.number().int(),
+          generation: z.number().int().nonnegative().optional(),
           returnUrl: z.url(),
           user: z.object({
             id: z.uuid(),
@@ -629,7 +706,12 @@ export async function runAgent(settings: Settings) {
         expiresAt: data.expiresAt,
       };
       access.addSession(row, data.user);
-      local.set(data.hash, { at: Date.now(), row, user: data.user });
+      local.set(data.hash, {
+        generation: data.generation ?? null,
+        at: Date.now(),
+        row,
+        user: data.user,
+      });
       const secure = proto === "https" ? "; Secure" : "";
       const maxAge = Math.max(0, Math.floor((data.expiresAt - Date.now()) / 1000));
       response.writeHead(303, {
@@ -748,7 +830,7 @@ export async function runAgent(settings: Settings) {
     const reply = await fetch(
       `${portal}/api/v1/gateway-agent/stream?${streamQuery({
         agentId: settings.GATEWAY_AGENT_ID,
-        applied: applied?.version ?? null,
+        applied: routedVersion,
         seen: received?.version ?? null,
         access: access && !renew ? { generation: access.generation, digest: access.digest } : null,
         probe: probeCursor,
@@ -859,7 +941,7 @@ export async function runAgent(settings: Settings) {
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
           agentId: settings.GATEWAY_AGENT_ID,
-          appliedVersion: applied?.version ?? null,
+          appliedVersion: routedVersion,
           error:
             [
               ingressError,
@@ -909,6 +991,7 @@ export async function runAgent(settings: Settings) {
     server.closeAllConnections();
     auth.closeAllConnections();
   };
+  started = true;
   void follow();
   const usageTimer = setInterval(() => void flushUsage(), 60_000);
   usageTimer.unref();

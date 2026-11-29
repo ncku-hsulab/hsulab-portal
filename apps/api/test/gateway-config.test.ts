@@ -19,6 +19,7 @@ import {
 import {
   projectionHash,
   renderTraefik,
+  routeRoutingHash,
   routingProjection,
 } from "../src/features/app-routes/gateway-routing.ts";
 
@@ -318,7 +319,19 @@ test("Traefik rendering: one checked router per route plus the reserved paths, o
   assert.equal(app.rule, "Host(`notebook.apps.hsulab.net`)");
   assert.deepEqual(app.middlewares, [`app-${id}-allow`, `app-${id}-check`]);
   const check = middlewares[`app-${id}-check`]!.forwardAuth as Record<string, unknown>;
-  assert.equal(check.address, `http://127.0.0.1:8082/check?route=${id}`);
+  assert.equal(
+    check.address,
+    `http://127.0.0.1:8082/check?route=${id}&r=${routeRoutingHash(config.routes[0]!)}`,
+    "the router tells the check which routing it was made for",
+  );
+  // The hash follows the route's routing fields only.
+  const moved = structuredClone(config.routes[0]!);
+  moved.upstream.port = 9999;
+  assert.notEqual(routeRoutingHash(moved), routeRoutingHash(config.routes[0]!));
+  const policyOnly = structuredClone(config.routes[0]!);
+  policyOnly.access.mode = "PUBLIC";
+  policyOnly.enabled = false;
+  assert.equal(routeRoutingHash(policyOnly), routeRoutingHash(config.routes[0]!));
   assert.ok((check.authResponseHeaders as string[]).includes("X-HsuLab-Route"));
   assert.deepEqual(app.tls, {
     certResolver: "letsencrypt",

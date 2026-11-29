@@ -14,11 +14,16 @@ export class TraefikWriter {
   /** The hash of what the file holds, once known. */
   private current: string | null = null;
   private pending: { projection: RoutingProjection; hash: string } | null = null;
+  /** Being written now; becomes `current` once the write succeeds. */
+  private inflight: { projection: RoutingProjection; hash: string } | null = null;
+  private writtenProjection: RoutingProjection | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
   /** Files actually written (renders that matched the file on disk are not counted). */
   writes = 0;
   lastError: string | null = null;
+  /** Called after each write attempt (success or failure). */
+  onWritten: (() => void) | null = null;
 
   constructor(options: {
     path: string;
@@ -37,9 +42,20 @@ export class TraefikWriter {
     return this.current;
   }
 
+  /** The projection the file holds, once known. */
+  get file(): RoutingProjection | null {
+    return this.writtenProjection;
+  }
+
+  /** Whether the file holds this projection and nothing newer is waiting. */
+  holds(projection: RoutingProjection): boolean {
+    return !this.pending && !this.inflight && this.current === projectionHash(projection);
+  }
+
   update(projection: RoutingProjection): void {
     const hash = projectionHash(projection);
-    if (hash === (this.pending?.hash ?? this.current)) return;
+    // Against what the file will hold next: a change back during a write must still be written.
+    if (hash === (this.pending?.hash ?? this.inflight?.hash ?? this.current)) return;
     this.pending = { projection, hash };
     this.timer ??= setTimeout(() => {
       this.timer = null;
@@ -57,7 +73,9 @@ export class TraefikWriter {
     const next = this.pending;
     if (!next) return;
     this.pending = null;
+    this.inflight = next;
     this.running = this.store(next).finally(() => {
+      this.inflight = null;
       this.running = null;
     });
     await this.running;
@@ -78,11 +96,17 @@ export class TraefikWriter {
         this.current = next.hash;
         this.writes++;
       }
+      this.writtenProjection = next.projection;
       this.lastError = null;
+      this.onWritten?.();
     } catch {
       this.lastError = "traefik_file_write_failed";
+      this.onWritten?.();
       // Try again soon, unless something newer is already waiting.
-      if (!this.pending) this.update(next.projection);
+      if (!this.pending) {
+        this.inflight = null;
+        this.update(next.projection);
+      }
     }
   }
 }

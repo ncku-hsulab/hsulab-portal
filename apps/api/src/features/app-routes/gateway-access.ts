@@ -166,6 +166,8 @@ export class TokenLimiter {
 
 export type CheckRequest = {
   routeId: string;
+  /** The routing hash Traefik's router for this route was rendered with (`r=`). */
+  routingHash: string | null;
   method: string;
   proto: string;
   host: string;
@@ -212,6 +214,10 @@ export function checkAccess(
   const entry = policy.routes.get(request.routeId);
   if (!entry || entry.route.host !== request.host) return json(404, "route_not_found");
   const { route, matcher } = entry;
+  // Routed by a router made for other routing than this policy (Traefik's file is catching up,
+  // or could not be written): its upstream or allowlist may not be the one this policy is for.
+  if (request.routingHash !== entry.routingHash)
+    return json(503, "route_updating", { "retry-after": "1" });
   // Signed by Portal, but this agent cannot serve it (for example WAN is off here).
   if (policy.quarantined.has(route.id))
     return json(503, "route_unavailable_here", { "retry-after": "30" });
@@ -229,6 +235,8 @@ export function checkAccess(
   if (path === null) return json(400, "ambiguous_path");
   const need = requirementFor(matcher, path, request.method);
   const mode = need.requirement;
+  // Rules that must all hold at once and admit no credential together.
+  if (mode === "DENY") return json(403, "forbidden");
 
   const cookieHeader = request.headers("cookie");
   const authorization = request.headers("authorization");

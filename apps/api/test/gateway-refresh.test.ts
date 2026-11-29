@@ -8,7 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
-import { canonicalJson, signConfig } from "../src/features/app-routes/gateway-config.ts";
+import {
+  canonicalJson,
+  parseGatewayConfig,
+  signConfig,
+} from "../src/features/app-routes/gateway-config.ts";
+import { routeRoutingHash } from "../src/features/app-routes/gateway-routing.ts";
 import { digestHex } from "../src/features/app-routes/gateway-access.ts";
 
 test(
@@ -42,6 +47,8 @@ test(
         },
       ],
     });
+    // What the agent's own Traefik router for the route would pass.
+    const routingHash = routeRoutingHash(parseGatewayConfig(JSON.parse(body)).routes[0]!);
     const signedState = (generation = 5) => {
       const body = canonicalJson({
         format: 1,
@@ -83,7 +90,9 @@ test(
         // No `access` means "send a newly signed state" (the old after=-1).
         after.push(url.searchParams.get("access") ?? "-1");
         configAfter.push(url.searchParams.get("config"));
-        pending.push({ response, applied: url.searchParams.get("config") === "1" });
+        // Received already (`seen`), or applied: either way not sent again.
+        const has = (name: string) => url.searchParams.get(name) === "1";
+        pending.push({ response, applied: has("config") || has("seen") });
       } else if (url.pathname.endsWith("/report")) {
         let text = "";
         for await (const chunk of request) text += chunk;
@@ -177,7 +186,7 @@ test(
         );
     };
     const check = async (rule: string) =>
-      fetch(`http://127.0.0.1:${authPort}/check?route=${routeId}&rule=${rule}`, {
+      fetch(`http://127.0.0.1:${authPort}/check?route=${routeId}&r=${routingHash}`, {
         headers: {
           "x-forwarded-host": "lab.apps.hsulab.test",
           "x-forwarded-uri": rule === "default" ? "/" : "/public",
@@ -196,8 +205,8 @@ test(
     });
     await until(() => reports.at(-1)?.error === null);
     assert.equal(configAfter[0], null, "the first request has nothing applied yet");
-    await until(() => configAfter.includes("1"));
-    assert.equal(reports.at(-1)?.appliedVersion, 1, "the next request acks the applied version");
+    // Applied once Traefik's file holds it (the request right after may still say `seen`).
+    await until(() => reports.at(-1)?.appliedVersion === 1);
     // A fresh state answered "unchanged" is kept, and the agent simply waits again.
     await sendState(204);
     await until(() => pending.length > 0);

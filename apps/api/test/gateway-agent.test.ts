@@ -7,7 +7,9 @@ import {
   runtimeBlockedCidrs,
   discoverIngressCidrs,
   isOutage,
+  keepLocalSessions,
   outageTracker,
+  type LocalSession,
   streamQuery,
   streamReplySchema,
 } from "../src/features/app-routes/gateway-agent.ts";
@@ -353,4 +355,59 @@ test("the stream query carries the acks and what not to send again", () => {
     true,
   );
   assert.equal(streamReplySchema.safeParse({ access: {} }).success, false);
+});
+
+test("a local sign-in stays until a state at its generation decides it, whenever that was signed", () => {
+  const user = {
+    id: "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1c01",
+    username: "m",
+    email: "m@x",
+    roles: [],
+  };
+  const route = "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01";
+  const now = Date.now();
+  const state = (generation: number, issuedAt: number, withSession: boolean) =>
+    new AccessIndex({
+      format: 1,
+      generation,
+      issuedAt: new Date(issuedAt).toISOString(),
+      users: withSession ? [user] : [],
+      sessions: withSession
+        ? [{ hash: "a".repeat(64), user: user.id, route, expiresAt: now + 60_000 }]
+        : [],
+      tokens: [],
+      routes: [{ id: route, roles: null }],
+    });
+  const local = new Map<string, LocalSession>([
+    [
+      "a".repeat(64),
+      {
+        generation: 8,
+        at: now,
+        row: { hash: "a".repeat(64), user: user.id, route, expiresAt: now + 60_000 },
+        user,
+      },
+    ],
+  ]);
+  // Generation 7, signed after the sign-in (a cached build re-signed): it predates the session.
+  const older = state(7, now + 5_000, false);
+  keepLocalSessions(older, local);
+  assert.ok(older.sessions.has("a".repeat(64)), "kept: an older generation knows nothing of it");
+  assert.equal(local.size, 1);
+  // Generation 8 without it: revoked meanwhile, so it goes.
+  const revoked = state(8, now - 1_000, false);
+  keepLocalSessions(revoked, local);
+  assert.equal(revoked.sessions.has("a".repeat(64)), false);
+  assert.equal(local.size, 0);
+  // From a Portal that does not send the generation, the signing time still decides.
+  local.set("b".repeat(64), {
+    generation: null,
+    at: now,
+    row: { hash: "b".repeat(64), user: user.id, route, expiresAt: now + 60_000 },
+    user,
+  });
+  keepLocalSessions(state(9, now - 1, false), local);
+  assert.equal(local.size, 1);
+  keepLocalSessions(state(9, now + 1, false), local);
+  assert.equal(local.size, 0);
 });
