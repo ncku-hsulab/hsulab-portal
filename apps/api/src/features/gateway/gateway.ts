@@ -7,202 +7,20 @@ import { z } from "zod";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { isActiveSession, sessionCookieName, sessionDigest } from "../../lib/security.ts";
-import { accessStateSchema, digestHex, type AccessState } from "../app-routes/gateway-access.ts";
-import { canonicalJson, signConfig } from "../app-routes/gateway-config.ts";
+import { digestHex } from "../app-routes/gateway-access.ts";
 import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
 import { GATEWAY_KEYS_PATH } from "../app-routes/gateway-identity.ts";
-import {
-  activeIdentityKey,
-  publishedIdentityKeys,
-  type ActiveIdentityKey,
-} from "./identity-keys.ts";
+import { activeIdentityKey, publishedIdentityKeys } from "./identity-keys.ts";
+import { createAccessStreams, currentGeneration } from "./access-state.ts";
+import { registerAgentStream } from "./agent-stream.ts";
+import { GenerationWatcher } from "./signed-stream.ts";
 
-const WAIT_MS = 25_000;
-const POLL_MS = 500;
+export const WAIT_MS = 25_000;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 /** A small page for browsers, in place of a JSON error. */
 function page(title: string, text: string) {
   return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">${title}</h1><p style="color:#5b6157">${text}</p></main></body></html>`;
-}
-
-/**
- * Who may use each routed app right now, signed for the gateway agent. With `identity` (an agent
- * that signs `X-HsuLab-Identity`) accounts also carry their display name, and the state the
- * sealed signing key; older agents get the original shape, which their strict schema accepts.
- */
-export async function buildAccessState(
-  db: Db,
-  generation: number,
-  identity: { key: ActiveIdentityKey | null } | null = null,
-): Promise<AccessState> {
-  const now = new Date();
-  const [sessions, tokens, routes] = await Promise.all([
-    db.gatewaySession.findMany({
-      where: {
-        expiresAt: { gt: now },
-        session: { revokedAt: null, expiresAt: { gt: now }, recoveryOnly: false },
-        user: { status: "ACTIVE", mfaRecoveryRequired: false },
-      },
-      select: {
-        tokenHash: true,
-        userId: true,
-        routeId: true,
-        expiresAt: true,
-        session: { select: { expiresAt: true } },
-      },
-    }),
-    db.accessToken.findMany({
-      where: {
-        revokedAt: null,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-      },
-      select: {
-        id: true,
-        tokenHash: true,
-        ownerId: true,
-        rateLimit: true,
-        expiresAt: true,
-        routes: { select: { routeId: true } },
-      },
-    }),
-    db.appRoute.findMany({
-      select: {
-        id: true,
-        access: true,
-        application: { select: { roles: { select: { role: { select: { key: true } } } } } },
-      },
-    }),
-  ]);
-  const userIds = [
-    ...new Set([
-      ...sessions.map((row) => row.userId),
-      ...tokens.flatMap((row) => (row.ownerId ? [row.ownerId] : [])),
-    ]),
-  ];
-  const users = await db.user.findMany({
-    where: { id: { in: userIds }, status: "ACTIVE", mfaRecoveryRequired: false },
-    select: {
-      id: true,
-      username: true,
-      email: true,
-      displayName: true,
-      roles: { select: { role: { select: { key: true } } } },
-    },
-  });
-  return accessStateSchema.parse({
-    format: 1,
-    generation,
-    issuedAt: now.toISOString(),
-    sessions: sessions.map((row) => ({
-      hash: row.tokenHash,
-      user: row.userId,
-      route: row.routeId,
-      expiresAt: Math.min(row.expiresAt.getTime(), row.session.expiresAt.getTime()),
-    })),
-    users: users.map((user) => ({
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      roles: user.roles.map((row) => row.role.key),
-      // Portal has no profile pictures yet, so `picture` is never set.
-      ...(identity && { name: user.displayName }),
-    })),
-    tokens: tokens.map((row) => ({
-      id: row.id,
-      hash: row.tokenHash,
-      owner: row.ownerId,
-      routes: row.routes.map((link) => link.routeId),
-      rateLimit: row.rateLimit,
-      expiresAt: row.expiresAt?.getTime() ?? null,
-    })),
-    routes: routes.map((route) => ({
-      id: route.id,
-      roles:
-        route.access === "SSO_ROLES" ? route.application.roles.map((row) => row.role.key) : null,
-    })),
-    ...(identity?.key && { identityKey: identity.key }),
-  });
-}
-
-async function currentGeneration(db: Db): Promise<number> {
-  const row = await db.gatewayAuthState.findUnique({ where: { id: 1 } });
-  return Number(row?.generation ?? 0);
-}
-
-type Waiter = { resolve: (generation: number) => void; reject: (error: unknown) => void };
-
-/**
- * One reader of the access generation for every waiting agent request in this process. It
- * reads every `pollMs` only while at least one request waits, and stops when none do.
- */
-export class GenerationWatcher {
-  private readonly waiters = new Set<Waiter>();
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private reading = false;
-  private readonly read: () => Promise<number>;
-  private readonly pollMs: number;
-  constructor(read: () => Promise<number>, pollMs = POLL_MS) {
-    this.read = read;
-    this.pollMs = pollMs;
-  }
-  get waiting(): number {
-    return this.waiters.size;
-  }
-  /** The first generation above `after`, or the latest one seen when time runs out. */
-  wait(after: number, timeoutMs: number, signal?: AbortSignal): Promise<number> {
-    return new Promise((resolve, reject) => {
-      if (signal?.aborted) return resolve(after);
-      let latest = after;
-      const finish = (settle: () => void) => {
-        clearTimeout(timeout);
-        signal?.removeEventListener("abort", abort);
-        this.waiters.delete(waiter);
-        if (!this.waiters.size && this.timer) {
-          clearTimeout(this.timer);
-          this.timer = null;
-        }
-        settle();
-      };
-      const waiter: Waiter = {
-        resolve: (generation) => {
-          latest = generation;
-          if (generation > after) finish(() => resolve(generation));
-        },
-        reject: (error) => finish(() => reject(error)),
-      };
-      const timeout = setTimeout(() => finish(() => resolve(latest)), timeoutMs);
-      const abort = () => finish(() => resolve(latest));
-      signal?.addEventListener("abort", abort, { once: true });
-      this.waiters.add(waiter);
-      this.schedule();
-    });
-  }
-  /** At most one pending read: a timer, or a read in flight that reschedules itself. */
-  private schedule() {
-    if (this.timer || this.reading || !this.waiters.size) return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.poll();
-    }, this.pollMs);
-  }
-  private async poll() {
-    this.reading = true;
-    let generation: number | null = null;
-    let failure: unknown = null;
-    try {
-      generation = await this.read();
-    } catch (error) {
-      failure = error;
-    } finally {
-      this.reading = false;
-    }
-    // A settled waiter removes itself; deleting the current entry is safe while iterating.
-    for (const waiter of this.waiters)
-      if (generation === null) waiter.reject(failure);
-      else waiter.resolve(generation);
-    this.schedule();
-  }
 }
 
 const redeemSchema = z
@@ -256,7 +74,11 @@ export function routeReturnTarget(
  */
 export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void {
   const suffixes = routeSuffixes(config);
-  const watcher = new GenerationWatcher(() => currentGeneration(db));
+  // One build per generation in this process, shared by every waiting agent.
+  const streams =
+    config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN
+      ? createAccessStreams(db, config.GATEWAY_CONFIG_SIGNING_KEY, config.GATEWAY_AGENT_TOKEN)
+      : null;
   // Probe sequence numbers are watched the same way, only while a probe-aware agent waits.
   const probeWatcher = new GenerationWatcher(() => latestProbeSeq(db));
 
@@ -348,23 +170,22 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
   // ── Gateway agent (bearer token only) ──
 
   /**
-   * The signed access state, as soon as it is newer than `after` (waits up to 25 s). 204 means
-   * unchanged: the agent keeps its state and waits again. It never proves freshness, so the
-   * agent still asks for a newly signed state (`after=-1`) before its copy grows old.
+   * Deprecated, kept for one release (agents of the previous release; current agents follow
+   * `/stream`). The signed access state, as soon as it is newer than `after` (waits up to 25 s).
+   * 204 means unchanged: the agent keeps its state and waits again. It never proves freshness,
+   * so the agent still asks for a newly signed state (`after=-1`) before its copy grows old.
    *
    * An agent that sends `probe=<cursor>` also wakes for reachability probes queued after that
    * cursor: 202 `{probes, cursor}` while the state is unchanged (a newer state always wins).
    */
   app.get("/api/v1/gateway-agent/state", async (c) => {
     if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
-    const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
-    if (!signingKey) return c.json({ error: "gateway_not_configured" }, 503);
+    if (!streams) return c.json({ error: "gateway_not_configured" }, 503);
     const after = Number(c.req.query("after") ?? -1);
+    const withIdentity = c.req.query("identity") === "1";
     // Checked (and rotated when due) before the generation is read, so a rotation is served now.
-    const identity =
-      c.req.query("identity") === "1"
-        ? { key: await activeIdentityKey(db, config.GATEWAY_AGENT_TOKEN!) }
-        : null;
+    if (withIdentity) await activeIdentityKey(db, config.GATEWAY_AGENT_TOKEN!);
+    const stream = withIdentity ? streams.identity : streams.plain;
     const rawCursor = c.req.query("probe");
     const cursor = rawCursor && /^\d{1,15}$/.test(rawCursor) ? Number(rawCursor) : null;
     let generation = await currentGeneration(db);
@@ -377,7 +198,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
         const done = new AbortController();
         const signal = AbortSignal.any([c.req.raw.signal, done.signal]);
         const woke = await Promise.race([
-          watcher.wait(after, WAIT_MS, signal).then((value) => ({ generation: value })),
+          stream.wait(after, WAIT_MS, signal).then((value) => ({ generation: value })),
           probeWatcher.wait(newest, WAIT_MS, signal).then(() => ({ generation })),
         ]);
         done.abort();
@@ -385,13 +206,19 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
         if (generation <= after) probes = await dispatchableProbes(db, cursor);
       }
     } else if (generation <= after)
-      generation = await watcher.wait(after, WAIT_MS, c.req.raw.signal);
+      generation = await stream.wait(after, WAIT_MS, c.req.raw.signal);
     if (generation <= after && probes.length)
       return c.json({ probes, cursor: probes.at(-1)!.seq }, 202);
     if (generation <= after) return c.body(null, 204);
-    const body = canonicalJson(await buildAccessState(db, generation, identity));
-    return c.json({ generation, body, signature: signConfig(body, signingKey) }, 200);
+    const signed = await stream.signed(generation);
+    return c.json(
+      { generation: signed.generation, body: signed.body, signature: signed.signature },
+      200,
+    );
   });
+
+  if (streams)
+    registerAgentStream(app, config, db, { access: streams.identity, probeWatcher, agentAllowed });
 
   /** Exchanges a sign-in code for a gateway session on the agent's behalf. */
   app.post("/api/v1/gateway-agent/redeem", async (c) => {

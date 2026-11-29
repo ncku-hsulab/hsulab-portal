@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
 import { acceptConfig } from "../src/features/app-routes/gateway-agent.ts";
+import { accessDigest } from "../src/features/app-routes/gateway-access.ts";
+import {
+  createAccessStreams,
+  currentGeneration,
+  pruneExpiredGatewaySessions,
+} from "../src/features/gateway/access-state.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
@@ -314,7 +320,7 @@ try {
     "an agent ahead of Portal gets the full copy and refuses it as a rollback",
   );
   const decision = acceptConfig(signed, null, publicKey, config.GATEWAY_BLOCKED_CIDRS);
-  assert.ok("config" in decision && decision.config.routes[0]?.access === "SSO");
+  assert.ok("config" in decision && decision.config.routes[0]?.access.mode === "SIGN_IN");
   assert.equal(decision.config.routes[0]?.ingress, "INTERNAL");
   const after = (await (await call("/admin/app-routes")).json()) as { changes: unknown[] };
   assert.deepEqual(after.changes, [], "nothing pending after publishing");
@@ -344,6 +350,58 @@ try {
     overview.gateways.map((gw) => [gw.agentId, gw.appliedVersion, gw.online]),
     [["gw-test", version, true]],
   );
+
+  // Two replicas build the same signed content for a generation, in one REPEATABLE READ read.
+  const replicas = [1, 2].map(
+    () => createAccessStreams(db, config.GATEWAY_CONFIG_SIGNING_KEY!, agentToken).identity,
+  );
+  const generationNow = await currentGeneration(db);
+  const [first, second] = [await replicas[0]!.signed(generationNow), await replicas[1]!.signed(0)];
+  assert.equal(first.generation, second.generation);
+  assert.equal(first.digest, second.digest, "deterministic across replicas");
+  assert.equal(accessDigest(JSON.parse(second.body)), first.digest);
+  // An expired gateway session stays in the content (the agent checks expiry) until
+  // housekeeping deletes it, which bumps the generation.
+  const expiredSession = await db.session.findFirstOrThrow({ where: { userId: adminUser.id } });
+  const anyRoute = await db.appRoute.findFirstOrThrow();
+  await db.gatewaySession.create({
+    data: {
+      tokenHash: "e".repeat(64),
+      userId: adminUser.id,
+      routeId: anyRoute.id,
+      sessionId: expiredSession.id,
+      expiresAt: new Date(Date.now() - 1000),
+    },
+  });
+  const withExpired = await replicas[0]!.snapshot(await currentGeneration(db));
+  assert.ok(withExpired.content.sessions.some((row) => row.hash === "e".repeat(64)));
+  assert.ok((await pruneExpiredGatewaySessions(db)) >= 1);
+  const pruned = await replicas[1]!.snapshot(await currentGeneration(db));
+  assert.ok(pruned.generation > withExpired.generation, "housekeeping bumps the generation");
+  assert.ok(!pruned.content.sessions.some((row) => row.hash === "e".repeat(64)));
+  const idle = await currentGeneration(db);
+  assert.equal(await pruneExpiredGatewaySessions(db), 0);
+  assert.equal(await currentGeneration(db), idle, "nothing expired: no bump");
+
+  // The state stream: config and access in one reply (acks are covered by the e2e check).
+  const streamed = await app.request("/api/v1/gateway-agent/stream", {
+    headers: { authorization: `Bearer ${agentToken}` },
+  });
+  assert.equal(streamed.status, 200);
+  const both = (await streamed.json()) as {
+    config: { version: number };
+    access: { generation: number; digest: string };
+  };
+  assert.equal(both.config.version, version);
+  // At least `idle`: the first stream request creates the identity key (a bump of its own).
+  assert.ok(both.access.generation >= idle);
+  const legacy = await app.request("/api/v1/gateway-agent/config", {
+    headers: { authorization: `Bearer ${agentToken}` },
+  });
+  const legacyBody = JSON.parse(((await legacy.json()) as { body: string }).body) as {
+    format: number;
+  };
+  assert.equal(legacyBody.format, 1, "agents of the previous release still read format 1");
 
   // A member's own route: owned, invisible to others, publishable while only theirs is pending.
   type Overview = {

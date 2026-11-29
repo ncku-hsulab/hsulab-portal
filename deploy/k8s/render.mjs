@@ -475,6 +475,8 @@ const appsTraefik = {
     // Visitors connect directly: never trust their X-Forwarded-* headers.
     "--providers.file.directory=/etc/traefik/dynamic",
     "--providers.file.watch=true",
+    // Routing changes reach Traefik within a second (the default throttle is 2 s).
+    "--providers.providersThrottleDuration=200ms",
     "--certificatesresolvers.letsencrypt.acme.storage=/data/acme.json",
     "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare",
     "--certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53",

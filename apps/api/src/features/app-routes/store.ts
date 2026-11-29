@@ -7,6 +7,7 @@ import {
   configProblems,
   gatewayConfigSchema,
   HOSTNAME_LABEL,
+  parseGatewayConfig,
   RULE_PREFIX,
   TOKEN_HEADER,
   parseCidr,
@@ -15,6 +16,7 @@ import {
   targetProblem,
   type GatewayConfig,
   type GatewayRoute,
+  type Requirement,
 } from "./gateway-config.ts";
 
 export type RouteInput = Omit<z.infer<typeof appRouteInputSchema>, "lease" | "leaseDevice">;
@@ -164,6 +166,20 @@ export function applicationData(input: RouteInput, suffixes: RouteSuffixes) {
   };
 }
 
+const RULE_REQUIREMENTS = {
+  PUBLIC: "PUBLIC",
+  SSO: "SIGN_IN",
+  SSO_OR_TOKEN: "SIGN_IN_OR_TOKEN",
+  TOKEN: "TOKEN",
+} as const satisfies Record<RouteRecord["rules"][number]["mode"], Requirement>;
+/** The publish view keeps the names the route editor uses. */
+const REQUIREMENT_LABELS = {
+  PUBLIC: "PUBLIC",
+  SIGN_IN: "SSO",
+  SIGN_IN_OR_TOKEN: "SSO_OR_TOKEN",
+  TOKEN: "TOKEN",
+} as const satisfies Record<Requirement, string>;
+
 /** What the gateway should serve right now, without version or time. */
 export async function desiredConfig(
   db: Client,
@@ -191,18 +207,25 @@ export async function desiredConfig(
       enabled: route.enabled,
       ingress: route.ingress,
       upstream: {
+        kind: "address",
         scheme: route.upstreamScheme as "http" | "https",
         host: route.upstreamHost,
         port: route.upstreamPort,
         insecure: route.upstreamInsecure,
       },
-      access: route.access,
+      // Roles (SSO_ROLES) travel in the access state; the configuration only says "sign in".
+      access: {
+        mode: route.access === "PUBLIC" ? "PUBLIC" : "SIGN_IN",
+        members: true,
+        externals: false,
+      },
       sourceAllowlist: route.sourceAllowlist,
       rules: route.rules.map((rule) => ({
         id: rule.id,
         prefix: rule.prefix,
         methods: [...rule.methods].sort() as GatewayRoute["rules"][number]["methods"],
-        mode: rule.mode,
+        requirement: RULE_REQUIREMENTS[rule.mode],
+        audience: "ANY",
       })),
       tokenHeader: route.tokenHeader,
     })),
@@ -226,7 +249,7 @@ export function ruleRows(input: RouteInput) {
 export async function latestPublished(db: Client) {
   const latest = await db.gatewayConfigVersion.findFirst({ orderBy: { version: "desc" } });
   if (!latest) return null;
-  return { ...latest, config: gatewayConfigSchema.parse(JSON.parse(latest.body)) };
+  return { ...latest, config: parseGatewayConfig(JSON.parse(latest.body)) };
 }
 
 /** Each gateway-relevant field as short, language-neutral display text. */
@@ -235,12 +258,12 @@ const routeFields = (route: GatewayRoute): Record<string, string> => ({
   ingress: route.ingress,
   enabled: route.enabled ? "on" : "off",
   upstream: `${route.upstream.scheme}://${route.upstream.host.includes(":") ? `[${route.upstream.host}]` : route.upstream.host}:${route.upstream.port}${route.upstream.insecure ? " (insecure)" : ""}`,
-  access: route.access,
+  access: route.access.mode === "PUBLIC" ? "PUBLIC" : "SSO",
   sourceAllowlist: route.sourceAllowlist.join(", "),
   rules: route.rules
     .map(
       (rule) =>
-        `${rule.prefix}${rule.methods.length ? ` ${rule.methods.join("/")}` : ""} ${rule.mode}`,
+        `${rule.prefix}${rule.methods.length ? ` ${rule.methods.join("/")}` : ""} ${REQUIREMENT_LABELS[rule.requirement]}`,
     )
     .join("; "),
   tokenHeader: route.tokenHeader ?? "Authorization",
@@ -313,7 +336,7 @@ export function nextConfig(
   blocked: string | undefined,
 ): GatewayConfig {
   const config: GatewayConfig = {
-    format: 1,
+    format: 2,
     version,
     issuedAt: new Date().toISOString(),
     ...desired,

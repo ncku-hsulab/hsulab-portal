@@ -36,6 +36,8 @@ import {
 import {
   canonicalJson,
   cidrContains as cidrHas,
+  gatewayConfigSchema,
+  legacyConfig,
   networkProblem,
   parseCidr,
   signConfig,
@@ -683,6 +685,8 @@ export function registerAppRouteRoutes(context: RouteContext): void {
     createRoute({
       method: "get",
       path: "/api/v1/gateway-agent/config",
+      description:
+        "Deprecated, kept for one release: the latest configuration in format 1 for agents of the previous release. Current agents follow `/api/v1/gateway-agent/stream`.",
       request: {
         // Checked after authentication; anything but a version number is ignored.
         query: z.object({
@@ -696,6 +700,7 @@ export function registerAppRouteRoutes(context: RouteContext): void {
         200: json(agentConfigSchema),
         204: { description: "Nothing published yet, or the latest version equals `after`" },
         401: json(errorSchema),
+        409: json(errorSchema),
       },
     }),
     async (c) => {
@@ -706,8 +711,23 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       // Only an exact match is "unchanged". An older latest (a restored database) is sent in
       // full, so the agent refuses it as a rollback and reports that.
       if (!latest || latest.version === after) return c.body(null, 204);
+      // Agents of the previous release read format 1 only; newer agents use /stream.
+      const parsed = JSON.parse(latest.body) as { format?: unknown };
+      if (parsed.format !== 2)
+        return c.json(
+          { version: latest.version, body: latest.body, signature: latest.signature },
+          200,
+        );
+      const legacy = legacyConfig(gatewayConfigSchema.parse(parsed));
+      if (!legacy || !config.GATEWAY_CONFIG_SIGNING_KEY)
+        return c.json({ error: "gateway_config_format_unsupported" }, 409);
+      const body = canonicalJson(legacy);
       return c.json(
-        { version: latest.version, body: latest.body, signature: latest.signature },
+        {
+          version: latest.version,
+          body,
+          signature: signConfig(body, config.GATEWAY_CONFIG_SIGNING_KEY),
+        },
         200,
       );
     },
@@ -727,6 +747,8 @@ export function registerAppRouteRoutes(context: RouteContext): void {
         appliedVersion: report.appliedVersion,
         lastSeenAt: new Date(),
         lastError: report.error,
+        // Older agents do not send it; their routes are never quarantined.
+        routeErrors: report.routeErrors ?? [],
         certificateNotAfter: report.certificateNotAfter
           ? new Date(report.certificateNotAfter)
           : null,

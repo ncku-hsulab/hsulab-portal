@@ -8,6 +8,8 @@ import {
   discoverIngressCidrs,
   isOutage,
   outageTracker,
+  streamQuery,
+  streamReplySchema,
 } from "../src/features/app-routes/gateway-agent.ts";
 import { AccessIndex } from "../src/features/app-routes/gateway-access.ts";
 import { canonicalJson, signConfig } from "../src/features/app-routes/gateway-config.ts";
@@ -15,6 +17,13 @@ import { canonicalJson, signConfig } from "../src/features/app-routes/gateway-co
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const priv = privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
 const pub = publicKey.export({ format: "der", type: "spki" }).toString("base64");
+
+/** Applied with every route served. */
+const served = (decision: ReturnType<typeof acceptConfig>) =>
+  "config" in decision && decision.quarantined.length === 0;
+/** Applied, with the one route quarantined for this reason. */
+const quarantinedFor = (decision: ReturnType<typeof acceptConfig>, code: string) =>
+  "config" in decision && decision.quarantined.some((error) => error.code === code);
 
 function signed(version: number, upstreamHost = "10.70.50.20", key = priv) {
   const body = canonicalJson({
@@ -38,8 +47,8 @@ function signed(version: number, upstreamHost = "10.70.50.20", key = priv) {
 }
 
 test("the agent applies only signed, valid, newer configurations", () => {
-  assert.ok("config" in acceptConfig(signed(2), null, pub, undefined));
-  assert.ok("config" in acceptConfig(signed(2), 2, pub, undefined), "same version is idempotent");
+  assert.ok(served(acceptConfig(signed(2), null, pub, undefined)));
+  assert.ok(served(acceptConfig(signed(2), 2, pub, undefined)), "same version is idempotent");
   assert.deepEqual(acceptConfig(signed(1), 2, pub, undefined), { refused: "older_version" });
   const otherKey = generateKeyPairSync("ed25519")
     .privateKey.export({ format: "der", type: "pkcs8" })
@@ -71,10 +80,10 @@ test("independent ingress discovery blocks both pod families and service aliases
       pub,
       blocked,
     );
-    assert.ok("refused" in decision && decision.refused.includes("blocked_target"));
+    assert.ok(quarantinedFor(decision, "blocked_target"));
   }
-  assert.ok("config" in acceptConfig(signed(8, "10.70.50.20"), null, pub, blocked));
-  assert.ok("config" in acceptConfig(signed(8, "10.70.50.21"), null, pub, blocked));
+  assert.ok(served(acceptConfig(signed(8, "10.70.50.20"), null, pub, blocked)));
+  assert.ok(served(acceptConfig(signed(8, "10.70.50.21"), null, pub, blocked)));
 });
 
 test("ingress DNS refuses missing, invalid or partially failed proof; absent IPv6 records are supported", async () => {
@@ -98,9 +107,9 @@ test("ingress DNS refuses missing, invalid or partially failed proof; absent IPv
 
 test("even a correctly signed configuration cannot target blocked addresses", () => {
   const decision = acceptConfig(signed(3, "10.70.50.1"), 2, pub, "10.70.50.1/32");
-  assert.ok("refused" in decision && decision.refused.includes("blocked_target"));
+  assert.ok(quarantinedFor(decision, "blocked_target"));
   const outside = acceptConfig(signed(3, "192.168.1.5"), 2, pub, undefined);
-  assert.ok("refused" in outside && outside.refused.includes("network_not_approved"));
+  assert.ok(quarantinedFor(outside, "network_not_approved"));
 });
 
 test("agent accepts canonical signed public approval CIDRs in restricted mode and still rejects controls/self", () => {
@@ -115,10 +124,11 @@ test("agent accepts canonical signed public approval CIDRs in restricted mode an
     ["140.116.0.0/16", "140.116.1.2"],
     ["2001:4860::/32", "2001:4860::8888"],
   ] as const) {
-    assert.ok("config" in acceptConfig(candidate(cidr, host), null, pub, undefined));
+    assert.ok(served(acceptConfig(candidate(cidr, host), null, pub, undefined)));
     assert.ok(
-      "refused" in
+      !served(
         acceptConfig(candidate(cidr, host), null, pub, `${host}/${host.includes(":") ? 128 : 32}`),
+      ),
     );
   }
   for (const [cidr, host] of [
@@ -129,7 +139,7 @@ test("agent accepts canonical signed public approval CIDRs in restricted mode an
     ["140.116.1.0/16", "140.116.1.2"],
     ["2001:4860::1/32", "2001:4860::8888"],
   ] as const)
-    assert.ok("refused" in acceptConfig(candidate(cidr, host), null, pub, undefined), host);
+    assert.ok(!served(acceptConfig(candidate(cidr, host), null, pub, undefined)), host);
 });
 
 test("access freshness uses the signed timestamp across reloads, rejecting malformed, future and older states", () => {
@@ -186,8 +196,8 @@ test("the agent requires the signed any-upstream flag and rechecks every blocked
     "10.42.1.2",
     "10.43.4.5",
   ]) {
-    assert.ok("refused" in acceptConfig(candidate(host), null, pub, undefined));
-    assert.ok("config" in acceptConfig(candidate(host, true), null, pub, undefined));
+    assert.ok(!served(acceptConfig(candidate(host), null, pub, undefined)));
+    assert.ok(served(acceptConfig(candidate(host, true), null, pub, undefined)));
     const unsigned = candidate(host);
     unsigned.body = candidate(host, true).body;
     assert.deepEqual(acceptConfig(unsigned, null, pub, undefined), { refused: "bad_signature" });
@@ -206,8 +216,8 @@ test("the agent requires the signed any-upstream flag and rechecks every blocked
       "fd00:ec2::254",
       "fd20:ce::254",
     ])
-      assert.ok("refused" in acceptConfig(candidate(host, mode), null, pub, undefined), host);
-    assert.ok("refused" in acceptConfig(candidate("10.70.50.2", mode), null, pub, "10.70.50.2/32"));
+      assert.ok(!served(acceptConfig(candidate(host, mode), null, pub, undefined)), host);
+    assert.ok(!served(acceptConfig(candidate("10.70.50.2", mode), null, pub, "10.70.50.2/32")));
   }
   const interfaces = {
     eth0: [
@@ -235,11 +245,11 @@ test("the agent requires the signed any-upstream flag and rechecks every blocked
   for (const mode of [false, true]) {
     for (const host of ["10.42.1.2", "fd12:3456::5", "203.0.113.9"]) {
       const decision = acceptConfig(candidate(host, mode), null, pub, blocked);
-      assert.ok("refused" in decision && decision.refused.includes("blocked_target"), host);
+      assert.ok(quarantinedFor(decision, "blocked_target"), host);
     }
   }
   for (const host of ["10.42.1.3", "fd12:3456::6", "10.43.4.5"])
-    assert.ok("config" in acceptConfig(candidate(host, true), null, pub, blocked), host);
+    assert.ok(served(acceptConfig(candidate(host, true), null, pub, blocked)), host);
 });
 
 test("a brief Portal outage (rolling restart) never reaches the heartbeat", () => {
@@ -255,4 +265,92 @@ test("a brief Portal outage (rolling restart) never reaches the heartbeat", () =
   assert.equal(isOutage("portal: HTTP 503"), true);
   assert.equal(isOutage("portal: access state refused"), false);
   assert.equal(isOutage("portal: signature_invalid"), false);
+});
+
+test("one route this agent cannot serve is quarantined; the rest of the version applies", () => {
+  const ids = [
+    "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01",
+    "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a02",
+    "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a03",
+  ];
+  const data = JSON.parse(signed(9).body);
+  const base = data.routes[0];
+  data.routes = [
+    { ...base, id: ids[0], host: "keep.apps.hsulab.net", upstream: { ...base.upstream, port: 81 } },
+    { ...base, id: ids[1], host: "wan.apps.hsulab.net", ingress: "WAN" },
+    {
+      ...base,
+      id: ids[2],
+      host: "self.apps.hsulab.net",
+      upstream: { ...base.upstream, host: "10.70.50.9" },
+    },
+  ];
+  const body = canonicalJson(data);
+  const decision = acceptConfig(
+    { version: 9, body, signature: signConfig(body, priv) },
+    8,
+    pub,
+    "10.70.50.9/32",
+    false,
+  );
+  assert.ok("config" in decision);
+  assert.equal(decision.config.format, 2, "format 1 is accepted and read as format 2");
+  assert.equal(decision.config.routes.length, 3, "the signed version is applied as a whole");
+  assert.deepEqual(decision.quarantined, [
+    { routeId: ids[1], code: "wan_disabled" },
+    { routeId: ids[2], code: "blocked_target" },
+  ]);
+  const withWan = acceptConfig(
+    { version: 9, body, signature: signConfig(body, priv) },
+    8,
+    pub,
+    "10.70.50.9/32",
+    true,
+  );
+  assert.ok("config" in withWan);
+  assert.deepEqual(withWan.quarantined, [{ routeId: ids[2], code: "blocked_target" }]);
+  // A problem with the whole configuration still refuses it.
+  data.networks = ["127.0.0.0/8"];
+  const broken = canonicalJson(data);
+  assert.deepEqual(
+    acceptConfig(
+      { version: 9, body: broken, signature: signConfig(broken, priv) },
+      8,
+      pub,
+      undefined,
+    ),
+    { refused: "invalid: networks: invalid or blocked" },
+  );
+});
+
+test("the stream query carries the acks and what not to send again", () => {
+  const digest = "a".repeat(64);
+  const parse = (query: string) => Object.fromEntries(new URLSearchParams(query));
+  assert.deepEqual(
+    parse(streamQuery({ agentId: "gw-1", applied: null, seen: null, access: null, probe: 0 })),
+    { agent: "gw-1", probe: "0" },
+    "a new agent asks for everything",
+  );
+  assert.deepEqual(
+    parse(
+      streamQuery({
+        agentId: "gw-1",
+        applied: 4,
+        seen: 4,
+        access: { generation: 17, digest },
+        probe: 3,
+      }),
+    ),
+    { agent: "gw-1", probe: "3", config: "4", access: "17", digest },
+  );
+  assert.equal(
+    parse(streamQuery({ agentId: "gw-1", applied: 4, seen: 5, access: null, probe: 0 })).seen,
+    "5",
+    "a refused newer version is not sent again",
+  );
+  assert.equal(
+    streamReplySchema.safeParse({ access: { generation: 1, body: "{}", signature: "x" } }).success,
+    true,
+  );
+  assert.equal(streamReplySchema.safeParse({ access: {} }).success, false);
 });

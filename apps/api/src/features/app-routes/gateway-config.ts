@@ -3,9 +3,9 @@ import { isIP } from "node:net";
 import { z } from "zod";
 
 /**
- * The apps-gateway configuration: what Portal signs and the gateway agent verifies, checks
- * again and renders for Traefik. Pure functions only, shared by both sides, so a route the
- * API would refuse is also refused at the gateway.
+ * The apps-gateway configuration: what Portal signs and the gateway agent verifies and checks
+ * again (Traefik rendering is in gateway-routing.ts). Pure functions only, shared by both
+ * sides, so a route the API would refuse is also refused at the gateway.
  */
 
 // ── Networks ────────────────────────────────────────────────────────────────
@@ -183,39 +183,47 @@ export const RULE_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "O
 /** A custom header for access tokens; never one Traefik or the gateway itself relies on. */
 export const TOKEN_HEADER = /^X-(?!Forwarded-|Auth-Request-|HsuLab-)[A-Za-z0-9-]{1,48}$/i;
 
-const ruleSchema = z
+/** What a request on a path needs before it reaches the app. */
+export const REQUIREMENTS = ["PUBLIC", "SIGN_IN", "SIGN_IN_OR_TOKEN", "TOKEN"] as const;
+export type Requirement = (typeof REQUIREMENTS)[number];
+/** Who a sign-in on a path may come from. */
+export const AUDIENCES = ["ANY", "MEMBERS", "EXTERNALS"] as const;
+export type Audience = (typeof AUDIENCES)[number];
+
+const ruleMethods = z.array(z.enum(RULE_METHODS)).max(RULE_METHODS.length);
+const ingressSchema = z.enum(["INTERNAL", "WAN"]);
+const sourceAllowlist = z.array(z.string().max(49)).max(64);
+const addressFields = {
+  scheme: z.enum(["http", "https"]),
+  host: z.string().max(45),
+  port: z.number().int().min(1).max(65535),
+  insecure: z.boolean(),
+};
+
+/** Format 1, signed before gateway v2. Still accepted from Portal and from the agent's disk. */
+const ruleV1Schema = z
   .object({
     id: z.uuid(),
     prefix: z.string().max(200).regex(RULE_PREFIX),
-    methods: z.array(z.enum(RULE_METHODS)).max(RULE_METHODS.length),
+    methods: ruleMethods,
     mode: z.enum(["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"]),
   })
   .strict();
-export type GatewayRule = z.infer<typeof ruleSchema>;
-
-const routeSchema = z
+const routeV1Schema = z
   .object({
     id: z.uuid(),
     host: z.string().max(253),
-    ingress: z.enum(["INTERNAL", "WAN"]).default("INTERNAL"),
+    ingress: ingressSchema.default("INTERNAL"),
     enabled: z.boolean(),
-    upstream: z
-      .object({
-        scheme: z.enum(["http", "https"]),
-        host: z.string().max(45),
-        port: z.number().int().min(1).max(65535),
-        insecure: z.boolean(),
-      })
-      .strict(),
+    upstream: z.object(addressFields).strict(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
-    sourceAllowlist: z.array(z.string().max(49)).max(64),
+    sourceAllowlist,
     // Added later: older signed versions parse with these defaults.
-    rules: z.array(ruleSchema).max(50).default([]),
+    rules: z.array(ruleV1Schema).max(50).default([]),
     tokenHeader: z.string().regex(TOKEN_HEADER).nullable().default(null),
   })
   .strict();
-
-export const gatewayConfigSchema = z
+export const gatewayConfigV1Schema = z
   .object({
     format: z.literal(1),
     version: z.number().int().positive(),
@@ -225,52 +233,256 @@ export const gatewayConfigSchema = z
     internalSuffix: z.string().max(200).optional(),
     networks: z.array(z.string().max(49)).max(256),
     allowAnyUpstream: z.boolean().default(false),
+    routes: z.array(routeV1Schema).max(500),
+  })
+  .strict();
+export type GatewayConfigV1 = z.infer<typeof gatewayConfigV1Schema>;
+
+/**
+ * Where a route sends its traffic. Only a fixed address exists today; `kind` keeps room for
+ * other targets (such as a registered machine) without another format.
+ */
+const upstreamSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("address"), ...addressFields }).strict(),
+]);
+export type GatewayUpstream = z.infer<typeof upstreamSchema>;
+
+const ruleSchema = z
+  .object({
+    id: z.uuid(),
+    prefix: z.string().max(200).regex(RULE_PREFIX),
+    methods: ruleMethods,
+    requirement: z.enum(REQUIREMENTS),
+    audience: z.enum(AUDIENCES),
+  })
+  .strict();
+export type GatewayRule = z.infer<typeof ruleSchema>;
+
+const routeSchema = z
+  .object({
+    id: z.uuid(),
+    host: z.string().max(253),
+    ingress: ingressSchema,
+    /** Off: the route stays routed and the access check answers with the maintenance page. */
+    enabled: z.boolean(),
+    upstream: upstreamSchema,
+    sourceAllowlist,
+    tokenHeader: z.string().regex(TOKEN_HEADER).nullable(),
+    /** The route's own requirement (paths without a rule) and which audiences may sign in. */
+    access: z
+      .object({
+        mode: z.enum(["PUBLIC", "SIGN_IN"]),
+        members: z.boolean(),
+        externals: z.boolean(),
+      })
+      .strict(),
+    rules: z.array(ruleSchema).max(50),
+  })
+  .strict();
+export type GatewayRoute = z.infer<typeof routeSchema>;
+
+/**
+ * Format 2: one Traefik router per route, and the path rules are matched by the agent. Every
+ * field a route needs is explicit (no defaults), so the signed bytes say exactly what is served.
+ */
+export const gatewayConfigSchema = z
+  .object({
+    format: z.literal(2),
+    version: z.number().int().positive(),
+    issuedAt: z.iso.datetime(),
+    suffix: z.string().max(200),
+    internalSuffix: z.string().max(200).optional(),
+    networks: z.array(z.string().max(49)).max(256),
+    allowAnyUpstream: z.boolean(),
     routes: z.array(routeSchema).max(500),
   })
   .strict();
-
 export type GatewayConfig = z.infer<typeof gatewayConfigSchema>;
+
+const UPGRADED_MODES = {
+  PUBLIC: "PUBLIC",
+  SSO: "SIGN_IN",
+  SSO_OR_TOKEN: "SIGN_IN_OR_TOKEN",
+  TOKEN: "TOKEN",
+} as const satisfies Record<
+  GatewayConfigV1["routes"][number]["rules"][number]["mode"],
+  Requirement
+>;
+
+/** A format-1 configuration in format 2, with the same behavior (roles live in the access state). */
+export function upgradeConfig(v1: GatewayConfigV1): GatewayConfig {
+  return {
+    ...v1,
+    format: 2,
+    routes: v1.routes.map((route) => ({
+      id: route.id,
+      host: route.host,
+      ingress: route.ingress,
+      enabled: route.enabled,
+      upstream: { kind: "address", ...route.upstream },
+      sourceAllowlist: route.sourceAllowlist,
+      tokenHeader: route.tokenHeader,
+      access: {
+        mode: route.access === "PUBLIC" ? "PUBLIC" : "SIGN_IN",
+        members: true,
+        externals: false,
+      },
+      rules: route.rules.map((rule) => ({
+        id: rule.id,
+        prefix: rule.prefix,
+        methods: rule.methods,
+        requirement: UPGRADED_MODES[rule.mode],
+        audience: "ANY",
+      })),
+    })),
+  };
+}
+
+/** A signed body of either format, as format 2. Throws when it matches neither. */
+export function parseGatewayConfig(raw: unknown): GatewayConfig {
+  const format = raw && typeof raw === "object" ? (raw as { format?: unknown }).format : undefined;
+  return format === 1
+    ? upgradeConfig(gatewayConfigV1Schema.parse(raw))
+    : gatewayConfigSchema.parse(raw);
+}
+
+const LEGACY_MODES = {
+  PUBLIC: "PUBLIC",
+  SIGN_IN: "SSO",
+  SIGN_IN_OR_TOKEN: "SSO_OR_TOKEN",
+  TOKEN: "TOKEN",
+} as const satisfies Record<
+  Requirement,
+  GatewayConfigV1["routes"][number]["rules"][number]["mode"]
+>;
+
+/**
+ * Format 2 as format 1, for agents of the previous release during a rolling update (remove with
+ * the `/config` endpoint). Null when the configuration uses something format 1 cannot say, so an
+ * old agent never serves a weaker policy. Format-1 agents read roles from the access state, so
+ * "SSO" stands for both SSO modes.
+ */
+export function legacyConfig(config: GatewayConfig): GatewayConfigV1 | null {
+  const expressible = config.routes.every(
+    (route) =>
+      route.access.members &&
+      !route.access.externals &&
+      route.rules.every((rule) => rule.audience === "ANY"),
+  );
+  if (!expressible) return null;
+  const { internalSuffix, ...rest } = config;
+  return {
+    ...rest,
+    ...(internalSuffix !== undefined ? { internalSuffix } : {}),
+    format: 1,
+    routes: config.routes.map((route) => {
+      const { kind: _kind, ...upstream } = route.upstream;
+      return {
+        id: route.id,
+        host: route.host,
+        ingress: route.ingress,
+        enabled: route.enabled,
+        upstream,
+        access: route.access.mode === "PUBLIC" ? "PUBLIC" : "SSO",
+        sourceAllowlist: route.sourceAllowlist,
+        rules: route.rules.map((rule) => ({
+          id: rule.id,
+          prefix: rule.prefix,
+          methods: rule.methods,
+          mode: LEGACY_MODES[rule.requirement],
+        })),
+        tokenHeader: route.tokenHeader,
+      };
+    }),
+  };
+}
 
 /** The suffix a route of this ingress lives under in a signed configuration. */
 export const configSuffix = (
   config: Pick<GatewayConfig, "suffix" | "internalSuffix">,
   ingress: "INTERNAL" | "WAN",
 ) => (ingress === "WAN" ? config.suffix : (config.internalSuffix ?? config.suffix));
-export type GatewayRoute = z.infer<typeof routeSchema>;
+
+export type RouteIssueCode =
+  | "host_invalid"
+  | "duplicate_host"
+  | TargetProblem
+  | "source_allowlist_invalid"
+  | "duplicate_rule"
+  | "rule_dot_segment";
+export type RouteIssue = { routeId: string; code: RouteIssueCode; message: string };
 
 /**
- * Checked on both sides: unique hosts under the suffix, strict IP targets obeying the signed
- * network policy and all hard blocks, plus valid client CIDRs.
+ * The invariants, split by what they spoil: `global` problems make the whole configuration
+ * unusable, a route issue only that route. Portal refuses to sign either; the agent refuses a
+ * configuration with global problems and quarantines routes with issues.
  */
-export function configProblems(config: GatewayConfig, blocked: readonly Cidr[] = []): string[] {
-  const problems: string[] = [];
+export function configIssues(
+  config: Pick<GatewayConfig, "suffix" | "internalSuffix" | "networks" | "allowAnyUpstream"> & {
+    routes: Pick<
+      GatewayRoute,
+      "id" | "host" | "ingress" | "upstream" | "sourceAllowlist" | "rules"
+    >[];
+  },
+  blocked: readonly Cidr[] = [],
+): { global: string[]; routes: RouteIssue[] } {
+  const global: string[] = [];
+  const routes: RouteIssue[] = [];
   const networks = config.networks.map(parseCidr);
   if (networks.some((network) => !network || networkProblem(network)))
-    problems.push("networks: invalid or blocked");
+    global.push("networks: invalid or blocked");
   const approved = networks.filter((network): network is Cidr => Boolean(network));
   const hosts = new Set<string>();
   for (const route of config.routes) {
+    const issue = (code: RouteIssueCode, message: string = code) =>
+      routes.push({ routeId: route.id, code, message });
     const suffix = configSuffix(config, route.ingress);
     const label = route.host.endsWith(`.${suffix}`) ? route.host.slice(0, -suffix.length - 1) : "";
     if (!HOSTNAME_LABEL.test(label) || RESERVED_LABELS.has(label))
-      problems.push(`${route.id}: host must be one label under ${suffix}`);
-    if (hosts.has(route.host)) problems.push(`${route.id}: duplicate host`);
+      issue("host_invalid", `host must be one label under ${suffix}`);
+    if (hosts.has(route.host)) issue("duplicate_host", "duplicate host");
     hosts.add(route.host);
     const target = targetProblem(route.upstream.host, approved, blocked, config.allowAnyUpstream);
-    if (target) problems.push(`${route.id}: ${target}`);
+    if (target) issue(target);
     if (route.sourceAllowlist.some((value) => !parseCidr(value)))
-      problems.push(`${route.id}: invalid source allowlist`);
+      issue("source_allowlist_invalid", "invalid source allowlist");
     const keys = route.rules.map((rule) => `${rule.prefix} ${[...rule.methods].sort().join(",")}`);
-    if (new Set(keys).size !== keys.length) problems.push(`${route.id}: duplicate rule`);
+    if (new Set(keys).size !== keys.length) issue("duplicate_rule", "duplicate rule");
     if (
       route.rules.some((rule) =>
         rule.prefix.split("/").some((part) => part === "." || part === ".."),
       )
     )
-      problems.push(`${route.id}: rule prefix with dot segments`);
+      issue("rule_dot_segment", "rule prefix with dot segments");
   }
-  return problems;
+  return { global, routes };
 }
+
+/**
+ * Checked on both sides: unique hosts under the suffix, strict IP targets obeying the signed
+ * network policy and all hard blocks, plus valid client CIDRs.
+ */
+export function configProblems(
+  config: Parameters<typeof configIssues>[0],
+  blocked: readonly Cidr[] = [],
+): string[] {
+  const { global, routes } = configIssues(config, blocked);
+  return [...global, ...routes.map((issue) => `${issue.routeId}: ${issue.message}`)];
+}
+
+/** Identity headers only the gateway sets; a visitor's copies are always removed. */
+export const IDENTITY_HEADERS = [
+  "X-Auth-Request-User",
+  "X-Auth-Request-Email",
+  "X-Auth-Request-Preferred-Username",
+  "X-Auth-Request-Name",
+  "X-Auth-Request-Groups",
+  "X-Auth-Request-Picture",
+  "X-Auth-Request-Kind",
+  "X-HsuLab-Token-Id",
+  "X-HsuLab-Identity",
+  "X-HsuLab-Route",
+] as const;
 
 /** JSON with object keys sorted at every level: the exact bytes that are signed. */
 export function canonicalJson(value: unknown): string {
@@ -305,152 +517,4 @@ export function verifyConfig(body: string, signature: string, publicKeyBase64: s
   } catch {
     return false;
   }
-}
-
-// ── Traefik ─────────────────────────────────────────────────────────────────
-
-export type RenderOptions = {
-  /** The gateway agent's access check/callback endpoint, local or a private Service. */
-  authUrl: string;
-  /** The agent's own "temporarily unavailable" responder for disabled routes. */
-  maintenanceUrl: string;
-  certResolver: string;
-  wanEnabled?: boolean;
-};
-
-const hostRule = (host: string) => `Host(\`${host}\`)`;
-const upstreamUrl = (route: GatewayRoute) => {
-  const host = route.upstream.host.includes(":") ? `[${route.upstream.host}]` : route.upstream.host;
-  return `${route.upstream.scheme}://${host}:${route.upstream.port}`;
-};
-
-/** Identity headers only the gateway sets; a visitor's copies are always removed. */
-export const IDENTITY_HEADERS = [
-  "X-Auth-Request-User",
-  "X-Auth-Request-Email",
-  "X-Auth-Request-Preferred-Username",
-  "X-Auth-Request-Name",
-  "X-Auth-Request-Groups",
-  "X-Auth-Request-Picture",
-  "X-Auth-Request-Kind",
-  "X-HsuLab-Token-Id",
-  "X-HsuLab-Identity",
-] as const;
-
-/** What a request on this rule needs: "PUBLIC" never reaches the access check. */
-export const defaultMode = (route: GatewayRoute) => (route.access === "PUBLIC" ? "PUBLIC" : "SSO");
-
-/** A rule's path as a Traefik matcher: the prefix itself and everything below it. */
-const ruleMatcher = (rule: GatewayRule) => {
-  const path = `(Path(\`${rule.prefix}\`) || PathPrefix(\`${rule.prefix}/\`))`;
-  if (!rule.methods.length) return path;
-  return `${path} && (${rule.methods.map((method) => `Method(\`${method}\`)`).join(" || ")})`;
-};
-
-/**
- * Traefik dynamic configuration (JSON is valid YAML for the file provider). Each route gets a
- * router per path rule plus its default. Anything not public asks the agent next to Traefik,
- * which answers from memory: no request reaches Portal. The agent's answer replaces the
- * cookie, token and identity headers, so the app never sees gateway credentials.
- */
-export function renderTraefik(config: GatewayConfig, options: RenderOptions) {
-  if (!options.wanEnabled && config.routes.some((route) => route.ingress === "WAN"))
-    throw new Error("wan_ingress_not_configured");
-  // Each route's router asks for the wildcard of its own suffix.
-  const tlsFor = (route: GatewayRoute) => ({
-    certResolver: options.certResolver,
-    domains: [{ main: `*.${configSuffix(config, route.ingress)}` }],
-  });
-  const routers: Record<string, unknown> = {};
-  const services: Record<string, unknown> = {
-    "gateway-auth": { loadBalancer: { servers: [{ url: options.authUrl }], passHostHeader: true } },
-    maintenance: { loadBalancer: { servers: [{ url: options.maintenanceUrl }] } },
-  };
-  const middlewares: Record<string, unknown> = {};
-  const transports: Record<string, unknown> = {
-    insecure: { insecureSkipVerify: true },
-  };
-
-  for (const route of config.routes) {
-    const name = `app-${route.id}`;
-    const entryPoints = [route.ingress === "WAN" ? "apps-wan" : "websecure"];
-    const allow: string[] = [];
-    if (route.sourceAllowlist.length) {
-      middlewares[`${name}-allow`] = {
-        ipAllowList: { sourceRange: route.sourceAllowlist },
-      };
-      allow.push(`${name}-allow`);
-    }
-    if (!route.enabled) {
-      routers[name] = {
-        rule: hostRule(route.host),
-        entryPoints,
-        service: "maintenance",
-        middlewares: allow,
-        tls: tlsFor(route),
-      };
-      continue;
-    }
-    services[name] = {
-      loadBalancer: {
-        servers: [{ url: upstreamUrl(route) }],
-        passHostHeader: true,
-        ...(route.upstream.scheme === "https" && route.upstream.insecure
-          ? { serversTransport: "insecure" }
-          : {}),
-      },
-    };
-    const guard = (key: string) => {
-      const check = `${name}-check-${key}`;
-      middlewares[check] = {
-        forwardAuth: {
-          address: `${options.authUrl}/check?route=${route.id}&rule=${key}`,
-          trustForwardHeader: false,
-          authRequestHeaders: [
-            "Cookie",
-            "Accept",
-            "Authorization",
-            ...(route.tokenHeader ? [route.tokenHeader] : []),
-          ],
-          // Each listed header is removed from the request unless the check returns it.
-          authResponseHeaders: [
-            ...IDENTITY_HEADERS,
-            "Cookie",
-            "Authorization",
-            ...(route.tokenHeader ? [route.tokenHeader] : []),
-          ],
-          forwardBody: false,
-          maxResponseBodySize: 16384,
-        },
-      };
-      return [...allow, check];
-    };
-    routers[name] = {
-      rule: hostRule(route.host),
-      entryPoints,
-      service: name,
-      middlewares: guard("default"),
-      tls: tlsFor(route),
-      priority: 10,
-    };
-    for (const rule of route.rules)
-      routers[`${name}-rule-${rule.id}`] = {
-        rule: `${hostRule(route.host)} && ${ruleMatcher(rule)}`,
-        entryPoints,
-        service: name,
-        middlewares: guard(rule.id),
-        tls: tlsFor(route),
-        // Longer prefixes first; a rule with methods before the same prefix without.
-        priority: 1000 + rule.prefix.length * 2 + (rule.methods.length ? 1 : 0),
-      };
-    routers[`${name}-callback`] = {
-      rule: `${hostRule(route.host)} && Path(\`/_hsulab/auth/callback\`)`,
-      entryPoints,
-      service: "gateway-auth",
-      middlewares: allow,
-      tls: tlsFor(route),
-      priority: 100000,
-    };
-  }
-  return { http: { routers, services, middlewares, serversTransports: transports } };
 }

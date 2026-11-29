@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { defaultMode, IDENTITY_HEADERS, type GatewayConfig } from "./gateway-config.ts";
+import { matchPath, membersAdmitted, requirementFor, type PolicyTable } from "./access-policy.ts";
+import { canonicalJson, IDENTITY_HEADERS } from "./gateway-config.ts";
 import {
   IDENTITY_HEADER,
   plainIdentityHeaders,
@@ -66,6 +67,15 @@ export const ACCESS_STATE_MAX_AGE_MS = 300_000;
 
 export const digestHex = (value: string) => createHash("sha256").update(value).digest("hex");
 
+/**
+ * What identifies a snapshot's content: the canonical body without `issuedAt`. Every Portal
+ * replica builds the same content for a generation, so equal digests mean equal state.
+ */
+export function accessDigest(state: { issuedAt?: unknown } & Record<string, unknown>): string {
+  const { issuedAt: _issuedAt, ...content } = state;
+  return digestHex(canonicalJson(content));
+}
+
 /** Access tokens carry this prefix, so a Bearer value meant for the app itself is left alone. */
 export const TOKEN_PREFIX = "hsl_";
 
@@ -106,6 +116,8 @@ export function appCookies(header: string | undefined): string | undefined {
 export class AccessIndex {
   readonly generation: number;
   readonly issuedAt: number;
+  /** Of the signed snapshot; sessions added here afterwards do not change it. */
+  readonly digest: string;
   readonly sessions: Map<string, AccessState["sessions"][number]>;
   readonly users: Map<string, AccessUser>;
   readonly tokens: Map<string, AccessState["tokens"][number]>;
@@ -113,6 +125,7 @@ export class AccessIndex {
   constructor(state: AccessState) {
     this.generation = state.generation;
     this.issuedAt = Date.parse(state.issuedAt);
+    this.digest = accessDigest(state);
     this.sessions = new Map(state.sessions.map((row) => [row.hash, row]));
     this.users = new Map(state.users.map((row) => [row.id, row]));
     this.tokens = new Map(state.tokens.map((row) => [row.hash, row]));
@@ -153,7 +166,6 @@ export class TokenLimiter {
 
 export type CheckRequest = {
   routeId: string;
-  ruleKey: string;
   method: string;
   proto: string;
   host: string;
@@ -175,13 +187,16 @@ const json = (status: number, error: string, headers: Record<string, string> = {
   body: JSON.stringify({ error }),
 });
 
+/** Served for a route that is switched off, in place of the app. */
+export const MAINTENANCE_PAGE = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服務暫停中</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">這個服務目前暫停中</h1><p style="color:#5b6157">管理員暫時停用了這個入口，請稍後再試或聯絡實驗室管理員。</p></main></body></html>`;
+
 /**
  * The access decision for one request. On success the returned headers replace the request's
  * Cookie, Authorization, custom token header and identity headers (Traefik's
  * authResponseHeaders), so the app receives its own cookies and the gateway's identity only.
  */
 export function checkAccess(
-  config: GatewayConfig | null,
+  policy: PolicyTable | null,
   index: AccessIndex | null,
   limiter: TokenLimiter,
   request: CheckRequest,
@@ -193,17 +208,27 @@ export function checkAccess(
     identity?: IdentitySigner | null;
   },
 ): CheckResult {
-  if (!config) return json(503, "gateway_starting", { "retry-after": "5" });
-  const route = config.routes.find((item) => item.id === request.routeId);
-  if (!route?.enabled || route.host !== request.host) return json(404, "route_not_found");
-  const path = request.uri.split("?")[0] ?? "";
-  if (!path.startsWith("/") || /%2f|%5c|%2e|%25|\\|\/\/|(?:^|\/)\.{1,2}(?:\/|$)/i.test(path))
-    return json(400, "ambiguous_path");
-  const mode =
-    request.ruleKey === "default"
-      ? defaultMode(route)
-      : route.rules.find((rule) => rule.id === request.ruleKey)?.mode;
-  if (!mode) return json(404, "route_not_found");
+  if (!policy) return json(503, "gateway_starting", { "retry-after": "5" });
+  const entry = policy.routes.get(request.routeId);
+  if (!entry || entry.route.host !== request.host) return json(404, "route_not_found");
+  const { route, matcher } = entry;
+  // Signed by Portal, but this agent cannot serve it (for example WAN is off here).
+  if (policy.quarantined.has(route.id))
+    return json(503, "route_unavailable_here", { "retry-after": "30" });
+  if (!route.enabled)
+    return {
+      status: 503,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "retry-after": "300",
+      },
+      body: MAINTENANCE_PAGE,
+    };
+  const path = matchPath(request.uri);
+  if (path === null) return json(400, "ambiguous_path");
+  const need = requirementFor(matcher, path, request.method);
+  const mode = need.requirement;
 
   const cookieHeader = request.headers("cookie");
   const authorization = request.headers("authorization");
@@ -238,7 +263,7 @@ export function checkAccess(
   const presented = route.tokenHeader ? request.headers(route.tokenHeader.toLowerCase()) : bearer;
   const token = presented?.startsWith(TOKEN_PREFIX) ? presented : undefined;
   if (authorization && !(token && !route.tokenHeader)) passed.authorization = authorization;
-  if (token && (mode === "TOKEN" || mode === "SSO_OR_TOKEN")) {
+  if (token && (mode === "TOKEN" || mode === "SIGN_IN_OR_TOKEN")) {
     const record = index.tokens.get(digestHex(token));
     const owner = record?.owner ? index.users.get(record.owner) : undefined;
     const valid =
@@ -267,7 +292,7 @@ export function checkAccess(
     session && session.route === route.id && session.expiresAt > options.now
       ? index.users.get(session.user)
       : undefined;
-  if (session && user && index.allowed(route.id, user))
+  if (session && user && membersAdmitted(route, need) && index.allowed(route.id, user))
     return { status: 200, headers: identity(`s:${session.hash}`, { kind: "session", user }) };
   const page =
     request.method === "GET" &&

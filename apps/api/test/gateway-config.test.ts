@@ -3,16 +3,24 @@ import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 import {
   canonicalJson,
+  configIssues,
   configProblems,
-  gatewayConfigSchema,
+  gatewayConfigV1Schema,
+  legacyConfig,
   networkProblem,
   parseCidr,
-  renderTraefik,
+  parseGatewayConfig,
   signConfig,
   targetProblem,
+  upgradeConfig,
   verifyConfig,
   type GatewayConfig,
 } from "../src/features/app-routes/gateway-config.ts";
+import {
+  projectionHash,
+  renderTraefik,
+  routingProjection,
+} from "../src/features/app-routes/gateway-routing.ts";
 
 const approved = [parseCidr("10.70.0.0/16")!, parseCidr("fd12:3456::/32")!];
 
@@ -78,7 +86,7 @@ test("approved networks accept public/private IPv4/IPv6 while wholly forbidden r
 });
 
 const config: GatewayConfig = {
-  format: 1,
+  format: 2,
   allowAnyUpstream: false,
   version: 3,
   issuedAt: "2026-10-06T00:00:00.000Z",
@@ -90,15 +98,22 @@ const config: GatewayConfig = {
       host: "notebook.apps.hsulab.net",
       ingress: "INTERNAL",
       enabled: true,
-      upstream: { scheme: "http", host: "10.70.50.20", port: 8888, insecure: false },
-      access: "SSO_ROLES",
+      upstream: {
+        kind: "address",
+        scheme: "http",
+        host: "10.70.50.20",
+        port: 8888,
+        insecure: false,
+      },
+      access: { mode: "SIGN_IN", members: true, externals: false },
       sourceAllowlist: ["140.116.0.0/16"],
       rules: [
         {
           id: "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1b01",
           prefix: "/api",
           methods: [],
-          mode: "SSO_OR_TOKEN",
+          requirement: "SIGN_IN_OR_TOKEN",
+          audience: "ANY",
         },
       ],
       tokenHeader: null,
@@ -108,8 +123,14 @@ const config: GatewayConfig = {
       host: "status.apps.hsulab.net",
       ingress: "INTERNAL",
       enabled: false,
-      upstream: { scheme: "https", host: "10.70.50.21", port: 443, insecure: true },
-      access: "PUBLIC",
+      upstream: {
+        kind: "address",
+        scheme: "https",
+        host: "10.70.50.21",
+        port: 443,
+        insecure: true,
+      },
+      access: { mode: "PUBLIC", members: true, externals: false },
       sourceAllowlist: [],
       rules: [],
       tokenHeader: null,
@@ -156,16 +177,17 @@ test("registered public networks work with any-mode disabled without bypassing h
   );
 });
 
-test("Traefik rendering accepts independent private-Service auth and maintenance endpoints", () => {
+test("Traefik rendering accepts an independent private-Service auth endpoint", () => {
   const authUrl = "http://portal-gateway-agent.kube-system.svc.cluster.local:8082";
-  const maintenanceUrl = "http://portal-gateway-agent.kube-system.svc.cluster.local:8081";
-  const rendered = renderTraefik(config, { authUrl, maintenanceUrl, certResolver: "letsencrypt" });
+  const rendered = renderTraefik(routingProjection(config), {
+    authUrl,
+    certResolver: "letsencrypt",
+  });
   assert.equal(
     rendered.http.services["gateway-auth"] &&
       JSON.stringify(rendered.http.services["gateway-auth"]).includes(authUrl),
     true,
   );
-  assert.equal(JSON.stringify(rendered.http.services.maintenance).includes(maintenanceUrl), true);
   assert.ok(JSON.stringify(rendered.http.middlewares).includes(`${authUrl}/check?route=`));
 });
 
@@ -190,18 +212,23 @@ test("configuration invariants are checked on both sides", () => {
 });
 
 test("signed any-upstream policy permits direct global/private IPv4/IPv6, while legacy configs default to approved networks", () => {
-  const { allowAnyUpstream: _mode, ...legacy } = config;
-  assert.equal(gatewayConfigSchema.parse(legacy).allowAnyUpstream, false);
+  const { allowAnyUpstream: _mode, ...legacy } = legacyConfig(config)!;
+  assert.equal(gatewayConfigV1Schema.parse(legacy).allowAnyUpstream, false);
+  assert.equal(parseGatewayConfig(legacy).allowAnyUpstream, false);
   for (const host of ["8.8.8.8", "10.71.0.5", "2001:4860:4860::8888", "fd12:3456::5"]) {
     assert.equal(targetProblem(host, []), "network_not_approved");
     assert.equal(targetProblem(host, [], [], true), null);
-    for (const access of ["PUBLIC", "SSO", "SSO_ROLES"] as const) {
+    for (const mode of ["PUBLIC", "SIGN_IN"] as const) {
       const candidate = {
         ...config,
         networks: [],
         allowAnyUpstream: true,
         routes: [
-          { ...config.routes[0]!, access, upstream: { ...config.routes[0]!.upstream, host } },
+          {
+            ...config.routes[0]!,
+            access: { ...config.routes[0]!.access, mode },
+            upstream: { ...config.routes[0]!.upstream, host },
+          },
         ],
       };
       assert.deepEqual(configProblems(candidate), []);
@@ -272,35 +299,116 @@ test("signatures cover the canonical body; any change or other key fails", () =>
   assert.equal(verifyConfig(body, "not-a-signature", pub), false);
 });
 
-test("Traefik rendering: local access check per rule, disabled routes hit maintenance, one wildcard cert", () => {
-  const rendered = renderTraefik(config, {
+test("Traefik rendering: one checked router per route plus the reserved paths, one wildcard cert", () => {
+  const rendered = renderTraefik(routingProjection(config), {
     authUrl: "http://127.0.0.1:8082",
-    maintenanceUrl: "http://127.0.0.1:8081",
     certResolver: "letsencrypt",
   });
   const routers = rendered.http.routers as Record<string, Record<string, unknown>>;
   const middlewares = rendered.http.middlewares as Record<string, Record<string, unknown>>;
   const id = "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a01";
-  const sso = routers[`app-${id}`]!;
-  assert.deepEqual(sso.middlewares, [`app-${id}-allow`, `app-${id}-check-default`]);
-  const check = middlewares[`app-${id}-check-default`]!.forwardAuth as Record<string, unknown>;
-  assert.equal(check.address, `http://127.0.0.1:8082/check?route=${id}&rule=default`);
-  const rule = routers[`app-${id}-rule-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1b01`]!;
-  assert.equal(
-    rule.rule,
-    "Host(`notebook.apps.hsulab.net`) && (Path(`/api`) || PathPrefix(`/api/`))",
-  );
-  assert.ok((rule.priority as number) > (sso.priority as number));
-  assert.deepEqual(sso.tls, {
+  const off = "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a02";
+  assert.deepEqual(Object.keys(routers).sort(), [
+    `app-${id}`,
+    `app-${id}-hsulab`,
+    `app-${off}`,
+    `app-${off}-hsulab`,
+  ]);
+  const app = routers[`app-${id}`]!;
+  assert.equal(app.rule, "Host(`notebook.apps.hsulab.net`)");
+  assert.deepEqual(app.middlewares, [`app-${id}-allow`, `app-${id}-check`]);
+  const check = middlewares[`app-${id}-check`]!.forwardAuth as Record<string, unknown>;
+  assert.equal(check.address, `http://127.0.0.1:8082/check?route=${id}`);
+  assert.ok((check.authResponseHeaders as string[]).includes("X-HsuLab-Route"));
+  assert.deepEqual(app.tls, {
     certResolver: "letsencrypt",
     domains: [{ main: "*.apps.hsulab.net" }],
   });
-  assert.equal(routers[`app-${id}-callback`]!.service, "gateway-auth");
-  assert.equal(routers["app-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a02"]!.service, "maintenance");
-  const services = rendered.http.services as Record<string, unknown>;
-  assert.equal(
-    services["app-4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a02"],
-    undefined,
-    "no upstream for disabled",
+  const reserved = routers[`app-${id}-hsulab`]!;
+  assert.equal(reserved.rule, "Host(`notebook.apps.hsulab.net`) && PathPrefix(`/_hsulab/`)");
+  assert.equal(reserved.service, "gateway-auth");
+  assert.deepEqual(reserved.middlewares, [`app-${id}-allow`]);
+  assert.ok((reserved.priority as number) > (app.priority as number));
+  // A switched-off route stays routed: its access check answers with the maintenance page.
+  assert.equal(routers[`app-${off}`]!.service, `app-${off}`);
+  assert.ok(!JSON.stringify(rendered).includes("maintenance"));
+});
+
+test("the routing projection ignores policy and changes with routing", () => {
+  const base = projectionHash(routingProjection(config));
+  const policyEdits: ((draft: GatewayConfig) => void)[] = [
+    (draft) => (draft.routes[0]!.enabled = false),
+    (draft) => (draft.routes[0]!.access.mode = "PUBLIC"),
+    (draft) => (draft.routes[0]!.rules[0]!.requirement = "TOKEN"),
+    (draft) => (draft.routes[0]!.rules[0]!.methods = ["POST"]),
+    (draft) => draft.routes[0]!.rules.push({ ...draft.routes[0]!.rules[0]!, prefix: "/x" }),
+    (draft) => (draft.version = 4),
+    (draft) => (draft.issuedAt = "2026-10-07T00:00:00.000Z"),
+  ];
+  for (const edit of policyEdits) {
+    const draft = structuredClone(config);
+    edit(draft);
+    assert.equal(projectionHash(routingProjection(draft)), base, edit.toString());
+  }
+  const routingEdits: ((draft: GatewayConfig) => void)[] = [
+    (draft) => (draft.routes[0]!.upstream.port = 8889),
+    (draft) => (draft.routes[0]!.host = "lab.apps.hsulab.net"),
+    (draft) => (draft.routes[0]!.ingress = "WAN"),
+    (draft) => (draft.routes[0]!.sourceAllowlist = []),
+    (draft) => (draft.routes[0]!.tokenHeader = "X-Lab-Token"),
+    (draft) => draft.routes.pop(),
+  ];
+  for (const edit of routingEdits) {
+    const draft = structuredClone(config);
+    edit(draft);
+    assert.notEqual(projectionHash(routingProjection(draft)), base, edit.toString());
+  }
+  // Quarantined routes are not rendered.
+  const skipped = routingProjection(config, new Set([config.routes[0]!.id]));
+  assert.deepEqual(
+    skipped.routes.map((route) => route.id),
+    [config.routes[1]!.id],
   );
+});
+
+test("format 1 and format 2 describe the same gateway; format 2 cannot be weakened into format 1", () => {
+  const legacy = legacyConfig(config)!;
+  assert.equal(legacy.format, 1);
+  assert.equal(legacy.routes[0]!.access, "SSO");
+  assert.equal(legacy.routes[0]!.rules[0]!.mode, "SSO_OR_TOKEN");
+  assert.deepEqual(upgradeConfig(gatewayConfigV1Schema.parse(legacy)), config);
+  assert.deepEqual(parseGatewayConfig(JSON.parse(canonicalJson(legacy))), config);
+  const guests = structuredClone(config);
+  guests.routes[0]!.access.externals = true;
+  assert.equal(legacyConfig(guests), null);
+  const membersOnly = structuredClone(config);
+  membersOnly.routes[0]!.rules[0]!.audience = "MEMBERS";
+  assert.equal(legacyConfig(membersOnly), null);
+  // Strict: unknown upstream kinds and missing fields are refused, not defaulted.
+  assert.throws(() =>
+    parseGatewayConfig({
+      ...config,
+      routes: [{ ...config.routes[0], upstream: { kind: "machine", machineId: "x" } }],
+    }),
+  );
+  const { tokenHeader: _header, ...withoutHeader } = config.routes[0]!;
+  assert.throws(() => parseGatewayConfig({ ...config, routes: [withoutHeader] }));
+});
+
+test("route issues name the route and a code; only network problems are global", () => {
+  const bad = structuredClone(config);
+  bad.routes[1]!.host = bad.routes[0]!.host;
+  bad.routes[0]!.upstream.host = "127.0.0.1";
+  const issues = configIssues(bad);
+  assert.deepEqual(issues.global, []);
+  assert.deepEqual(
+    issues.routes.map((issue) => [issue.routeId, issue.code]),
+    [
+      [bad.routes[0]!.id, "blocked_target"],
+      [bad.routes[1]!.id, "duplicate_host"],
+    ],
+  );
+  assert.deepEqual(configIssues({ ...config, networks: ["127.0.0.0/8"] }).global, [
+    "networks: invalid or blocked",
+  ]);
 });

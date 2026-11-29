@@ -9,6 +9,7 @@ import {
   type AccessState,
   type CheckRequest,
 } from "../src/features/app-routes/gateway-access.ts";
+import { PolicyTable } from "../src/features/app-routes/access-policy.ts";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
 
 test("memory access enforces roles, expiry, revocation, limits and credential isolation", () => {
@@ -19,7 +20,7 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   const token = `hsl_${"a".repeat(43)}`,
     now = Date.now();
   const config: GatewayConfig = {
-    format: 1,
+    format: 2,
     allowAnyUpstream: false,
     version: 1,
     issuedAt: new Date(now).toISOString(),
@@ -31,11 +32,25 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
         host: "lab.apps.hsulab.test",
         ingress: "INTERNAL",
         enabled: true,
-        access: "SSO_ROLES",
+        access: { mode: "SIGN_IN", members: true, externals: false },
         sourceAllowlist: [],
         tokenHeader: null,
-        upstream: { scheme: "http", host: "10.70.0.46", port: 5000, insecure: false },
-        rules: [{ id: ruleId, prefix: "/api", methods: [], mode: "SSO_OR_TOKEN" }],
+        upstream: {
+          kind: "address",
+          scheme: "http",
+          host: "10.70.0.46",
+          port: 5000,
+          insecure: false,
+        },
+        rules: [
+          {
+            id: ruleId,
+            prefix: "/api",
+            methods: [],
+            requirement: "SIGN_IN_OR_TOKEN",
+            audience: "ANY",
+          },
+        ],
       },
     ],
   };
@@ -67,7 +82,6 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   };
   const request: CheckRequest = {
     routeId,
-    ruleKey: "default",
     method: "GET",
     proto: "https",
     host: "lab.apps.hsulab.test",
@@ -80,8 +94,10 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
     now,
     newState: () => "s".repeat(43),
   };
-  const check = () => checkAccess(config, index, limiter, request, options);
-  assert.equal(checkAccess(config, null, limiter, request, options).status, 503);
+  const policy = () => new PolicyTable(config);
+  const check = () => checkAccess(policy(), index, limiter, request, options);
+  assert.equal(checkAccess(policy(), null, limiter, request, options).status, 503);
+  assert.equal(checkAccess(null, index, limiter, request, options).status, 503);
   assert.equal(check().status, 200);
   assert.equal(check().headers.cookie, "app=keep");
   assert.equal(check().headers["x-auth-request-user"], userId);
@@ -93,7 +109,7 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   options.now = now + 60_001;
   assert.equal(check().status, 401);
   options.now = now;
-  request.ruleKey = ruleId;
+  request.uri = "/api/items";
   headers = { authorization: `Bearer ${token}` };
   options.now = now + 60_001;
   assert.equal(check().status, 401, "token expiry still applies before the cache deadline");
@@ -102,8 +118,8 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   assert.equal(check().status, 429);
   index.tokens.delete(digestHex(token));
   assert.equal(check().status, 401);
-  config.routes[0]!.access = "PUBLIC";
-  request.ruleKey = "default";
+  config.routes[0]!.access.mode = "PUBLIC";
+  request.uri = "/";
   headers.cookie = "__Host-hsulab_gw=session; app=keep";
   assert.equal(check().status, 200);
   assert.equal(check().headers.authorization, undefined);
@@ -119,16 +135,34 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
     request.uri = uri;
     assert.equal(check().status, 400, uri);
   }
+  // Switched off: the maintenance page, before anything else is looked at.
+  config.routes[0]!.enabled = false;
+  const off = check();
+  assert.equal(off.status, 503);
+  assert.match(off.headers["content-type"]!, /text\/html/);
+  assert.match(off.body!, /暫停中/);
+  config.routes[0]!.enabled = true;
+  // Quarantined here (signed, but this agent cannot serve it).
+  const quarantined = checkAccess(
+    new PolicyTable(config, new Map([[routeId, "wan_disabled"]])),
+    index,
+    limiter,
+    request,
+    options,
+  );
+  assert.equal(quarantined.status, 503);
+  assert.equal(JSON.parse(quarantined.body!).error, "route_unavailable_here");
+  // Another host for the same route id is not this route.
+  request.host = "other.apps.hsulab.test";
+  assert.equal(check().status, 404);
 });
 
-test("protected checks fail closed at 300 seconds; public routes and rules still strip credentials and serve", () => {
-  const now = Date.now(),
-    routeId = randomUUID(),
-    ruleId = randomUUID(),
-    tokenId = randomUUID();
-  const token = `hsl_${"b".repeat(43)}`;
+test("members are admitted only where the route and the rule let members sign in", () => {
+  const routeId = randomUUID(),
+    userId = randomUUID(),
+    now = Date.now();
   const config: GatewayConfig = {
-    format: 1,
+    format: 2,
     allowAnyUpstream: false,
     version: 1,
     issuedAt: new Date(now).toISOString(),
@@ -140,11 +174,89 @@ test("protected checks fail closed at 300 seconds; public routes and rules still
         host: "lab.apps.hsulab.test",
         ingress: "INTERNAL",
         enabled: true,
-        access: "SSO",
+        access: { mode: "SIGN_IN", members: true, externals: false },
         sourceAllowlist: [],
         tokenHeader: null,
-        upstream: { scheme: "http", host: "10.70.0.46", port: 5000, insecure: false },
-        rules: [{ id: ruleId, prefix: "/api", methods: [], mode: "TOKEN" }],
+        upstream: {
+          kind: "address",
+          scheme: "http",
+          host: "10.70.0.46",
+          port: 5000,
+          insecure: false,
+        },
+        rules: [
+          {
+            id: randomUUID(),
+            prefix: "/guests",
+            methods: [],
+            requirement: "SIGN_IN",
+            audience: "EXTERNALS",
+          },
+        ],
+      },
+    ],
+  };
+  const index = new AccessIndex({
+    format: 1,
+    generation: 1,
+    issuedAt: config.issuedAt,
+    users: [{ id: userId, username: "member", email: "member@hsulab.test", roles: [] }],
+    sessions: [{ hash: digestHex("s"), user: userId, route: routeId, expiresAt: now + 60_000 }],
+    routes: [{ id: routeId, roles: null }],
+    tokens: [],
+  });
+  const at = (uri: string) =>
+    checkAccess(
+      new PolicyTable(config),
+      index,
+      new TokenLimiter(),
+      {
+        routeId,
+        method: "GET",
+        proto: "https",
+        host: "lab.apps.hsulab.test",
+        uri,
+        accept: "application/json",
+        headers: (name) => (name === "cookie" ? "__Host-hsulab_gw=s" : undefined),
+      },
+      { portalOrigin: "https://portal.hsulab.test", now, newState: () => "s".repeat(43) },
+    ).status;
+  assert.equal(at("/"), 200);
+  assert.equal(at("/guests/list"), 403, "a path for external people only");
+  config.routes[0]!.access.members = false;
+  assert.equal(at("/"), 403, "members switched off for the route");
+});
+
+test("protected checks fail closed at 300 seconds; public routes and rules still strip credentials and serve", () => {
+  const now = Date.now(),
+    routeId = randomUUID(),
+    ruleId = randomUUID(),
+    tokenId = randomUUID();
+  const token = `hsl_${"b".repeat(43)}`;
+  const config: GatewayConfig = {
+    format: 2,
+    allowAnyUpstream: false,
+    version: 1,
+    issuedAt: new Date(now).toISOString(),
+    suffix: "apps.hsulab.test",
+    networks: ["10.70.0.0/16"],
+    routes: [
+      {
+        id: routeId,
+        host: "lab.apps.hsulab.test",
+        ingress: "INTERNAL",
+        enabled: true,
+        access: { mode: "SIGN_IN", members: true, externals: false },
+        sourceAllowlist: [],
+        tokenHeader: null,
+        upstream: {
+          kind: "address",
+          scheme: "http",
+          host: "10.70.0.46",
+          port: 5000,
+          insecure: false,
+        },
+        rules: [{ id: ruleId, prefix: "/api", methods: [], requirement: "TOKEN", audience: "ANY" }],
       },
     ],
   };
@@ -175,7 +287,6 @@ test("protected checks fail closed at 300 seconds; public routes and rules still
   };
   const request: CheckRequest = {
     routeId,
-    ruleKey: ruleId,
     method: "GET",
     proto: "https",
     host: config.routes[0]!.host,
@@ -188,33 +299,34 @@ test("protected checks fail closed at 300 seconds; public routes and rules still
     now: now + 299_999,
     newState: () => "state",
   };
+  const policy = () => new PolicyTable(config);
   assert.equal(
-    checkAccess(config, index, limiter, request, options).status,
+    checkAccess(policy(), index, limiter, request, options).status,
     200,
     "non-expiring token before limit",
   );
   options.now = now + 300_000;
-  for (const mode of ["TOKEN", "SSO_OR_TOKEN", "SSO"] as const) {
-    config.routes[0]!.rules[0]!.mode = mode;
-    const result = checkAccess(config, index, limiter, request, options);
-    assert.equal(result.status, 503, mode);
+  for (const requirement of ["TOKEN", "SIGN_IN_OR_TOKEN", "SIGN_IN"] as const) {
+    config.routes[0]!.rules[0]!.requirement = requirement;
+    const result = checkAccess(policy(), index, limiter, request, options);
+    assert.equal(result.status, 503, requirement);
     assert.equal(JSON.parse(result.body!).error, "access_state_stale");
   }
-  request.ruleKey = "default";
-  assert.equal(checkAccess(config, index, limiter, request, options).status, 503);
-  config.routes[0]!.access = "PUBLIC";
+  request.uri = "/";
+  assert.equal(checkAccess(policy(), index, limiter, request, options).status, 503);
+  config.routes[0]!.access.mode = "PUBLIC";
   for (const cached of [index, null]) {
-    const result = checkAccess(config, cached, limiter, request, options);
+    const result = checkAccess(policy(), cached, limiter, request, options);
     assert.equal(result.status, 200);
     assert.equal(result.headers.cookie, "app=keep");
     assert.equal(result.headers.authorization, undefined);
     assert.equal(result.headers["x-auth-request-user"], undefined);
   }
-  config.routes[0]!.access = "SSO";
-  config.routes[0]!.rules[0]!.mode = "PUBLIC";
-  request.ruleKey = ruleId;
+  config.routes[0]!.access.mode = "SIGN_IN";
+  config.routes[0]!.rules[0]!.requirement = "PUBLIC";
+  request.uri = "/api";
   assert.equal(
-    checkAccess(config, null, limiter, request, options).status,
+    checkAccess(policy(), null, limiter, request, options).status,
     200,
     "public path rule without auth state",
   );

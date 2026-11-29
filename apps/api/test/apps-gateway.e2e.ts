@@ -18,10 +18,13 @@ import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/secur
  * End to end with the pinned Traefik image: the real API (local test database), the real
  * agent process and an echoing upstream container. Proves the rendered configuration works
  * in Traefik: public, SSO (forward-auth + callback), maintenance, client allowlist, toggles,
- * Portal outage, agent restart from the last good copy and refusal of a tampered version.
+ * propagation time of policy and routing changes (and that policy never reloads Traefik), WAN
+ * quarantine, Portal outage, agent restart from the last good copy and refusal of a tampered
+ * version.
  *
  * Run: DATABASE_URL=… OTP_SECRET=… PUBLIC_ORIGIN=http://localhost:5174 \
  *   node apps/api/test/apps-gateway.e2e.ts
+ * (GATEWAY_E2E_DATABASE picks another isolated database than portal_gateway_test.)
  */
 const TRAEFIK_IMAGE = process.env.GATEWAY_E2E_TRAEFIK_IMAGE ?? "traefik:v3.7.13";
 assert.ok(
@@ -32,7 +35,9 @@ const UPSTREAM_IMAGE = "nginx:1.28-alpine";
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
 if (databaseUrl.host !== "127.0.0.1:55432")
   throw new Error("This check runs only against the local container database");
-databaseUrl.pathname = "/portal_gateway_test";
+const databaseName = process.env.GATEWAY_E2E_DATABASE ?? "portal_gateway_test";
+assert.match(databaseName, /^portal_[a-z0-9_]*test$/, "an isolated test database");
+databaseUrl.pathname = `/${databaseName}`;
 
 const prefix = `hsulab-apps-gw-${randomUUID().slice(0, 8)}`;
 const root = mkdtempSync(join(tmpdir(), "hsulab-apps-gw-"));
@@ -49,6 +54,8 @@ const freePort = () =>
     });
   });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const p95 = (samples: number[]) =>
+  [...samples].sort((a, b) => a - b)[Math.ceil(samples.length * 0.95) - 1]!;
 async function until<T>(what: string, probe: () => Promise<T | undefined>, ms = 30_000) {
   const end = Date.now() + ms;
   for (;;) {
@@ -70,6 +77,9 @@ const config = readConfig({
     .export({ format: "der", type: "pkcs8" })
     .toString("base64"),
   GATEWAY_AGENT_TOKEN: agentToken,
+  // Portal signs WAN routes; the agent below runs without WAN and must quarantine them.
+  GATEWAY_WAN_ENABLED: "true",
+  GATEWAY_WAN_ADDRESS: "140.116.1.2",
 });
 const db = createDb(databaseUrl.href);
 assert.equal(await db.user.count(), 0, "needs an empty isolated user database");
@@ -113,6 +123,7 @@ try {
 
   mkdirSync(join(root, "dynamic"), { recursive: true });
   const proxyPort = await freePort();
+  const metricsPort = await freePort();
   const proxy = `${prefix}-traefik`;
   docker(
     "run",
@@ -125,12 +136,20 @@ try {
     "host.docker.internal:host-gateway",
     "-p",
     `127.0.0.1:${proxyPort}:8443`,
+    "-p",
+    `127.0.0.1:${metricsPort}:9100`,
     "-v",
     `${join(root, "dynamic")}:/etc/traefik/dynamic:ro`,
     TRAEFIK_IMAGE,
     "--entrypoints.websecure.address=:8443",
     "--providers.file.directory=/etc/traefik/dynamic",
     "--providers.file.watch=true",
+    // As deployed (shared-traefik.mjs, render.mjs): reloads within 200 ms of a change.
+    "--providers.providersThrottleDuration=200ms",
+    // Reload counter: policy edits must never make Traefik reload.
+    "--entrypoints.metrics.address=:9100",
+    "--metrics.prometheus=true",
+    "--metrics.prometheus.entryPoint=metrics",
     // A resolver that cannot reach any CA: routers stay up on Traefik's default certificate.
     "--certificatesresolvers.letsencrypt.acme.email=check@hsulab.test",
     "--certificatesresolvers.letsencrypt.acme.storage=/tmp/acme.json",
@@ -142,7 +161,13 @@ try {
 
   // ── Portal API and seed data. ──
   const apiPort = await freePort();
-  api = serve({ fetch: app.fetch, port: apiPort, hostname: "0.0.0.0" });
+  // Every request Portal receives, to show the access check never calls it.
+  const portalCalls: string[] = [];
+  const counted = (request: Request) => {
+    portalCalls.push(new URL(request.url).pathname);
+    return app.fetch(request);
+  };
+  api = serve({ fetch: counted, port: apiPort, hostname: "0.0.0.0" });
   await db.role.upsert({
     where: { key: "admin" },
     create: { key: "admin", label: "admin" },
@@ -210,8 +235,15 @@ try {
     rules: [{ prefix: "/api", methods: [], mode: "SSO_OR_TOKEN" }],
   });
   await route("off", { enabled: false });
-  await route("fenced", { sourceAllowlist: ["203.0.113.7/32"] });
-  assert.equal((await call("/admin/app-routes/publish", { expectedVersion: null })).version, 1);
+  const fenced = await route("fenced", { sourceAllowlist: ["203.0.113.7/32"] });
+  let version = (await call("/admin/app-routes/publish", { expectedVersion: null }))
+    .version as number;
+  assert.equal(version, 1);
+  const publish = async () => {
+    version = (await call("/admin/app-routes/publish", { expectedVersion: version }))
+      .version as number;
+    return version;
+  };
 
   // ── The agent, as its own process. ──
   const maintenancePort = await freePort();
@@ -351,6 +383,17 @@ try {
   );
   const badCode = await fetchVia(host("lab"), `/_hsulab/auth/callback?code=${"x".repeat(43)}`);
   assert.equal(badCode.status, 400, "the callback is answered by the agent, not the app");
+  // Every `/_hsulab/` path belongs to the agent, and none of them reaches its access check.
+  assert.equal((await fetchVia(host("lab"), "/_hsulab/other")).status, 404);
+  for (const path of [
+    `/_hsulab/../check?route=${sso.id}`,
+    `/_hsulab/%2e%2e/check?route=${sso.id}`,
+    `/_hsulab/.%2e/healthz`,
+  ]) {
+    const sneaked = await fetchVia(host("lab"), path, { "x-forwarded-host": host("lab") });
+    assert.notEqual(sneaked.status, 200, path);
+    assert.ok(!sneaked.body.includes("access g"), path);
+  }
 
   // Complete the SSO round trip with a one-time code, then reach the app as that account.
   const state = String(browser.headers["set-cookie"]?.[0] ?? "").split(";")[0]!;
@@ -550,17 +593,180 @@ try {
   assert.equal((await fetchVia(host("fenced"))).status, 403);
   assert.equal((await fetchVia(host("nobody"))).status, 404);
 
-  // Switch a route off and publish: the gateway follows.
-  await call(
-    `/admin/app-routes/${pub.id}`,
-    { expectedRevision: pub.revision, enabled: false },
-    "PATCH",
+  // ── Propagation: policy swaps in the agent's memory, routing rewrites Traefik's file. ──
+  const reloads = async () => {
+    const text = await (await fetch(`http://127.0.0.1:${metricsPort}/metrics`)).text();
+    const match =
+      /^traefik_config_reloads_total(?:\{[^}]*\})? (\d+(?:\.\d+)?(?:e[+-]?\d+)?)$/m.exec(text);
+    assert.ok(match, "Traefik exposes its reload counter");
+    return Number(match[1]);
+  };
+  const dynamicFile = join(root, "dynamic", "apps.yaml");
+  /** Milliseconds from a committed publish until Traefik answers `expected` for this request. */
+  const propagation = async (
+    change: () => Promise<unknown>,
+    observe: () => Promise<number>,
+    expected: number,
+  ) => {
+    await change();
+    const started = performance.now();
+    for (;;) {
+      if ((await observe().catch(() => 0)) === expected) return performance.now() - started;
+      if (performance.now() - started > 10_000) throw new Error(`no ${expected} after 10 s`);
+      await sleep(10);
+    }
+  };
+  const revisions = new Map<string, number>([
+    [pub.id, pub.revision],
+    [fenced.id, fenced.revision],
+  ]);
+  const patch = async (id: string, body: Record<string, unknown>) => {
+    const updated = (await call(
+      `/admin/app-routes/${id}`,
+      { expectedRevision: revisions.get(id), ...body },
+      "PATCH",
+    )) as { revision: number };
+    revisions.set(id, updated.revision);
+  };
+  const plainGet = (label: string) => async () =>
+    (await fetchVia(host(label), "/", { accept: "application/json" })).status;
+
+  // Policy (configuration plane): public ↔ sign-in on `pub`, published each time.
+  const settledReloads = await (async () => {
+    await sleep(1_000); // Earlier reloads settle first.
+    return reloads();
+  })();
+  const fileBefore = readFileSync(dynamicFile, "utf8");
+  const policySamples: number[] = [];
+  for (let index = 0; index < 10; index++) {
+    for (const [access, status] of [
+      ["SSO", 401],
+      ["PUBLIC", 200],
+    ] as const)
+      policySamples.push(
+        await propagation(
+          async () => {
+            await patch(pub.id, { access });
+            await publish();
+          },
+          plainGet("pub"),
+          status,
+        ),
+      );
+  }
+  await sleep(1_000);
+  assert.equal(await reloads(), settledReloads, "policy edits never reload Traefik");
+  assert.equal(readFileSync(dynamicFile, "utf8"), fileBefore, "nor rewrite its file");
+
+  // Policy (access plane): a role revoked and granted again, no publish involved.
+  const adminRole = await db.userRole.findFirstOrThrow({ where: { userId: user.id } });
+  const accessSamples: number[] = [];
+  const signedInLab = async () =>
+    (await fetchVia(host("lab"), "/lab", { cookie: gatewayCookie, accept: "application/json" }))
+      .status;
+  for (let index = 0; index < 10; index++) {
+    accessSamples.push(
+      await propagation(
+        () =>
+          db.userRole.delete({
+            where: { userId_roleId: { userId: user.id, roleId: adminRole.roleId } },
+          }),
+        signedInLab,
+        403,
+      ),
+    );
+    accessSamples.push(
+      await propagation(
+        () => db.userRole.create({ data: { userId: user.id, roleId: adminRole.roleId } }),
+        signedInLab,
+        200,
+      ),
+    );
+  }
+  assert.equal(await reloads(), settledReloads, "access-state changes never reload Traefik");
+
+  // Routing: the client allowlist on `fenced` (an ipAllowList middleware in Traefik's file).
+  const routingSamples: number[] = [];
+  for (let index = 0; index < 10; index++) {
+    for (const [sourceAllowlist, status] of [
+      [[], 200],
+      [["203.0.113.7/32"], 403],
+    ] as const)
+      routingSamples.push(
+        await propagation(
+          async () => {
+            await patch(fenced.id, { sourceAllowlist });
+            await publish();
+          },
+          plainGet("fenced"),
+          status,
+        ),
+      );
+  }
+  assert.ok((await reloads()) > settledReloads, "routing changes do reload Traefik");
+  const summary = (samples: number[]) =>
+    `p95 ${Math.round(p95(samples))} ms, median ${Math.round(
+      [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)]!,
+    )} ms, max ${Math.round(Math.max(...samples))} ms (n=${samples.length})`;
+  process.stdout.write(
+    `Propagation through Traefik: policy (publish) ${summary(policySamples)}; access state ${summary(accessSamples)}; routing ${summary(routingSamples)}.\n`,
   );
-  assert.equal((await call("/admin/app-routes/publish", { expectedVersion: 1 })).version, 2);
-  await until("v2 at the gateway", async () =>
+  assert.ok(p95(policySamples) < 1_000, "policy p95 under 1 s");
+  assert.ok(p95(accessSamples) < 1_000, "access-state p95 under 1 s");
+  assert.ok(p95(routingSamples) < 1_000, "routing p95 under 1 s");
+
+  // The access check answers from memory: a burst of checks reaches Portal not once.
+  const before = portalCalls.length;
+  for (let index = 0; index < 50; index++) {
+    await fetchVia(host("pub"));
+    await signedInLab();
+    await fetchVia(host("lab"), "/api", { authorization: "Bearer hsl_unknown" });
+  }
+  const during = portalCalls
+    .slice(before)
+    .filter((path) => !/\/gateway-agent\/(stream|report)$/.test(path));
+  assert.deepEqual(during, [], "no Portal call on the request path");
+
+  // ── Quarantine: a WAN route on an agent without WAN; everything else keeps working. ──
+  const edge = await route("edge", { ingress: "WAN" });
+  await patch(fenced.id, { sourceAllowlist: [] });
+  const quarantinedIn = await publish();
+  await until("the agent to apply the version with the WAN route quarantined", async () => {
+    const report = await db.gatewayAgentReport.findUnique({ where: { agentId: "e2e-agent" } });
+    const errors = report?.routeErrors as { routeId: string; code: string }[] | undefined;
+    return report?.appliedVersion === quarantinedIn &&
+      errors?.some((error) => error.routeId === edge.id && error.code === "wan_disabled")
+      ? true
+      : undefined;
+  });
+  assert.equal(await plainGet("fenced")(), 200, "the other change in that version applied");
+  assert.equal(await plainGet("pub")(), 200);
+  assert.equal(await signedInLab(), 200);
+  assert.ok(!readFileSync(dynamicFile, "utf8").includes(edge.id), "not rendered for Traefik");
+  const generation = (await db.gatewayAuthState.findUniqueOrThrow({ where: { id: 1 } })).generation;
+  await until(
+    "the stream to ack the current access generation",
+    async () => {
+      const report = await db.gatewayAgentReport.findUnique({ where: { agentId: "e2e-agent" } });
+      return report?.accessGeneration === generation ? true : undefined;
+    },
+    5_000,
+  );
+  await patch(fenced.id, { sourceAllowlist: ["203.0.113.7/32"] });
+  await publish();
+  await until("fenced again", async () =>
+    (await plainGet("fenced")()) === 403 ? true : undefined,
+  );
+
+  // Switch a route off and publish: the gateway follows.
+  await patch(pub.id, { enabled: false });
+  const offVersion = await publish();
+  await until("the switched-off version at the gateway", async () =>
     (await fetchVia(host("pub"))).status === 503 ? true : undefined,
   );
-  assert.equal(await appliedVersion(), 2);
+  await until("the agent to ack it", async () =>
+    (await appliedVersion()) === offVersion ? true : undefined,
+  );
 
   // Portal unreachable: keep serving; an agent restart starts from the last verified copy.
   api.close();
@@ -573,10 +779,10 @@ try {
   await stopAgent();
   agent = startAgent(1); // nothing listens on port 1
   rmSync(join(root, "dynamic", "apps.yaml"));
-  await until("the restarted agent to restore v2 from disk", async () =>
+  await until("the restarted agent to restore the last version from disk", async () =>
     (await fetchVia(host("pub"))).status === 503 ? true : undefined,
   );
-  assert.equal((await fetchVia(host("pub"))).status, 503, "v2 (pub disabled) restored, not v1");
+  assert.equal((await fetchVia(host("pub"))).status, 503, "pub disabled restored, not v1");
 
   assert.equal(
     (await fetchVia(host("lab"), "/lab", authHeaders)).status,
@@ -599,13 +805,13 @@ try {
   await stopAgent();
   const restartedApi = await freePort();
   api = serve({ fetch: app.fetch, port: restartedApi, hostname: "0.0.0.0" });
-  const latest = await db.gatewayConfigVersion.findFirstOrThrow({ where: { version: 2 } });
+  const latest = await db.gatewayConfigVersion.findFirstOrThrow({ where: { version: offVersion } });
   await db.gatewayConfigVersion.create({
     data: {
-      version: 3,
+      version: offVersion + 1,
       body: latest.body
-        .replace('"version":2', '"version":3')
-        .replace('"enabled":false', '"enabled":true'),
+        .replace(`"version":${offVersion}`, `"version":${offVersion + 1}`)
+        .replaceAll('"enabled":false', '"enabled":true'),
       signature: latest.signature,
     },
   });
@@ -614,15 +820,15 @@ try {
     const report = await db.gatewayAgentReport.findUnique({ where: { agentId: "e2e-agent" } });
     return report?.lastError?.includes("bad_signature") ? true : undefined;
   });
-  assert.equal(await appliedVersion(), 2);
+  assert.equal(await appliedVersion(), offVersion);
   assert.equal(
     (await fetchVia(host("pub"))).status,
     503,
-    "tampered v3 did not re-enable the route",
+    "the tampered version did not re-enable the route",
   );
 
   process.stdout.write(
-    `Apps gateway end to end (${TRAEFIK_IMAGE}): public, SSO round trip, credential stripping, role/session/account revocation, personal/service tokens, expiry and limits, fresh-agent denial, maintenance, allowlist, publish, Portal outage, restart from last-good, tampered version refused.\n`,
+    `Apps gateway end to end (${TRAEFIK_IMAGE}): public, SSO round trip, credential stripping, role/session/account revocation, personal/service tokens, expiry and limits, fresh-agent denial, maintenance, allowlist, publish, propagation under 1 s without policy reloads, no Portal call per request, WAN quarantine, Portal outage, restart from last-good, tampered version refused.\n`,
   );
 } finally {
   agent?.kill("SIGTERM");

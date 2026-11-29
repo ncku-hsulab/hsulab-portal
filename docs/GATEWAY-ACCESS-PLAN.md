@@ -23,7 +23,13 @@ Portal + PostgreSQL generation triggers
 Visitor → Traefik → local agent /check → application
 ```
 
-Database triggers increment `GatewayAuthState.generation` in the same transaction as relevant session, account, role, token and route writes. This replaces the originally proposed event outbox. The agent retrieves complete signed snapshots through `/api/v1/gateway-agent/state`; there is no event-gap recovery protocol or `GatewayEvent` table.
+Database triggers increment `GatewayAuthState.generation` in the same transaction as relevant session, account, role, token and route writes. This replaces the originally proposed event outbox. The agent follows one long poll, `/api/v1/gateway-agent/stream`, which carries the signed configuration, complete signed access snapshots and reachability probes; its query (`config`, `access`, `digest`) is also the agent's ack, written to `GatewayAgentReport` at most once a second. `/state` and `/config` (format 1) remain for one release for agents of the previous release. There is no event-gap recovery protocol or `GatewayEvent` table.
+
+Since gateway v2 phase 0 (see [GATEWAY-ACCESS-V2-PLAN.md](GATEWAY-ACCESS-V2-PLAN.md)):
+
+- Each snapshot is read in one REPEATABLE READ transaction with no clock filters, so every Portal replica builds identical content for a generation (`digest` = SHA-256 of the canonical body without `issuedAt`). Expired gateway sessions stay in it until the one-minute housekeeping job deletes them, which bumps the generation; the agent checks every expiry itself. Each replica builds a generation once and keeps the last eight.
+- Configuration format 2 renders one Traefik router per route plus a `Host && PathPrefix(/_hsulab/)` router to the agent. Path rules, the on/off switch (503 maintenance page from the access check) and access modes are matched in the agent's memory, so they never rewrite Traefik's file. The agent rewrites the file only when the routing projection (host, ingress, upstream, client allowlist, token header) changes, coalescing changes within 250 ms; Traefik runs with `--providers.providersThrottleDuration=200ms`.
+- A route this agent cannot serve (WAN disabled here, a locally blocked target, or any other route-level problem) is quarantined: it is not rendered, its check answers 503 `route_unavailable_here`, and the agent reports it in `routeErrors`. The rest of the version applies. Only a bad signature or schema, an older version, or invalid networks refuse a whole configuration.
 
 The request path performs a local memory check and does not query Portal or PostgreSQL. The agent validates the host, route, normalized path, method, account, current roles, expiry, revocation and token limits. Public routes also run the local check so credential stripping is consistent. Ambiguous encoded slashes, backslashes, dot segments and repeated slashes fail closed.
 
@@ -49,7 +55,7 @@ DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway
   mise exec -- node apps/api/test/apps-gateway.e2e.ts
 ```
 
-The E2E command requires the isolated test database and Docker; it refuses production targets. CI provisions its own database and uses pinned Traefik 3.7.13. It covers real callback/cookie login, role removal/restoration, disabled accounts, revoked sessions, personal/service tokens, expiry, revocation, HTTP 429, credential isolation, path ambiguity, maintenance/allowlist publication, tamper rejection, Portal outage and agent restart. Permission propagation is checked with a bounded five-second deadline; this does not establish the one-second latency target.
+The E2E command requires the isolated test database and Docker; it refuses production targets. CI provisions its own database and uses pinned Traefik 3.7.13. It covers real callback/cookie login, role removal/restoration, disabled accounts, revoked sessions, personal/service tokens, expiry, revocation, HTTP 429, credential isolation, path ambiguity, maintenance/allowlist publication, tamper rejection, Portal outage and agent restart. It also measures propagation through Traefik (p95 below one second for a published policy change, an access-state change and a routing change), checks Traefik's reload counter is unchanged by policy changes, that a burst of requests makes no Portal call, and that a WAN route on an agent without WAN is quarantined while the others keep working.
 
 ## Remaining acceptance and deployment
 

@@ -1502,6 +1502,28 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "routeErrors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "routeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z_]{1,40}$"
+                }
+              },
+              "required": [
+                "routeId",
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 500
           }
         },
         "required": [
@@ -9179,6 +9201,7 @@
     },
     "/api/v1/gateway-agent/config": {
       "get": {
+        "description": "Deprecated, kept for one release: the latest configuration in format 1 for agents of the previous release. Current agents follow `/api/v1/gateway-agent/stream`.",
         "parameters": [
           {
             "schema": {
@@ -9206,6 +9229,16 @@
             "description": "Nothing published yet, or the latest version equals `after`"
           },
           "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "OK",
             "content": {
               "application/json": {

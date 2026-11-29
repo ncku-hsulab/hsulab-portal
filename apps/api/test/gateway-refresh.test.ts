@@ -61,11 +61,13 @@ test(
       });
       return { generation, body, signature: signConfig(body, privateKey) };
     };
-    const pending: ServerResponse[] = [];
+    const config = { version: 1, body, signature: signConfig(body, privateKey) };
+    // Parked stream requests, with whether the agent had the configuration applied.
+    const pending: { response: ServerResponse; applied: boolean }[] = [];
     const after: string[] = [];
     const configAfter: (string | null)[] = [];
     const reports: { error: string | null; appliedVersion: number | null }[] = [];
-    let configOffline = false;
+    let offline = false;
     const token = "test-only-agent-token".padEnd(40, "x");
     const portal = createServer(async (request, response) => {
       if (request.headers.authorization !== `Bearer ${token}`) {
@@ -73,21 +75,15 @@ test(
         return;
       }
       const url = new URL(request.url!, "http://local.test");
-      if (url.pathname.endsWith("/state")) {
-        after.push(url.searchParams.get("after")!);
-        pending.push(response);
-      } else if (url.pathname.endsWith("/config")) {
-        if (configOffline) {
+      if (url.pathname.endsWith("/stream")) {
+        if (offline) {
           request.destroy();
           return;
         }
-        configAfter.push(url.searchParams.get("after"));
-        if (url.searchParams.get("after") === "1") {
-          response.writeHead(204).end();
-          return;
-        }
-        response.setHeader("content-type", "application/json");
-        response.end(JSON.stringify({ version: 1, body, signature: signConfig(body, privateKey) }));
+        // No `access` means "send a newly signed state" (the old after=-1).
+        after.push(url.searchParams.get("access") ?? "-1");
+        configAfter.push(url.searchParams.get("config"));
+        pending.push({ response, applied: url.searchParams.get("config") === "1" });
       } else if (url.pathname.endsWith("/report")) {
         let text = "";
         for await (const chunk of request) text += chunk;
@@ -168,12 +164,17 @@ test(
         return 0;
       }
     };
+    /** Answers the parked stream request; a 200 carries this access state (and the config). */
     const sendState = async (status: number, payload?: unknown) => {
       await until(() => pending.length > 0);
-      pending
-        .shift()!
+      const { response, applied } = pending.shift()!;
+      response
         .writeHead(status, { "content-type": "application/json" })
-        .end(payload === undefined ? undefined : JSON.stringify(payload));
+        .end(
+          status === 200
+            ? JSON.stringify({ access: payload, ...(applied ? {} : { config }) })
+            : undefined,
+        );
     };
     const check = async (rule: string) =>
       fetch(`http://127.0.0.1:${authPort}/check?route=${routeId}&rule=${rule}`, {
@@ -194,9 +195,9 @@ test(
       }
     });
     await until(() => reports.at(-1)?.error === null);
-    assert.equal(configAfter[0], null, "the first pull has nothing applied yet");
+    assert.equal(configAfter[0], null, "the first request has nothing applied yet");
     await until(() => configAfter.includes("1"));
-    assert.equal(reports.at(-1)?.appliedVersion, 1, "an unchanged 204 keeps the applied version");
+    assert.equal(reports.at(-1)?.appliedVersion, 1, "the next request acks the applied version");
     // A fresh state answered "unchanged" is kept, and the agent simply waits again.
     await sendState(204);
     await until(() => pending.length > 0);
@@ -211,7 +212,9 @@ test(
         }),
       );
     const beforeOutage = await snapshot();
-    configOffline = true;
+    offline = true;
+    // The parked request ends with the connection.
+    for (const parked of pending.splice(0)) parked.response.destroy();
     // A rolling Portal restart is brief: heartbeats stay clean through the grace period…
     const outageStart = reports.length;
     await until(() => reports.length >= outageStart + 1);
@@ -223,7 +226,9 @@ test(
     await until(() => reports.at(-1)?.error?.includes("portal: unreachable") === true);
     assert.equal(reports.at(-1)?.appliedVersion, 1);
     const failedReportCount = reports.length;
-    configOffline = false;
+    offline = false;
+    // Portal is back: the next long poll is answered "unchanged".
+    await sendState(204);
     await until(() => reports.length > failedReportCount && reports.at(-1)?.error === null);
     assert.equal(reports.at(-1)?.appliedVersion, 1, "same verified version recovers the report");
     assert.deepEqual(
@@ -238,7 +243,7 @@ test(
     await writeFile(clock, String(now));
     assert.equal(await health(), 503);
     assert.equal((await check("default")).status, 503);
-    assert.equal((await check(ruleId)).status, 200);
+    assert.equal((await check(ruleId)).status, 200, "the public path rule needs no access state");
     await until(() =>
       reports.some((report) => report.error?.includes("access_state_stale") === true),
     );

@@ -781,13 +781,17 @@ model GatewayConfigVersion {
   createdAt   DateTime @default(now())
 }
 
-/// What each apps-gateway agent last reported.
+/// What each apps-gateway agent last reported: heartbeats, plus acks on its state stream.
 model GatewayAgentReport {
   agentId             String    @id @db.VarChar(64)
   appliedVersion      Int?
+  /// The access-state generation the agent holds (acked on the stream).
+  accessGeneration    BigInt?
   lastSeenAt          DateTime
   lastError           String?   @db.VarChar(500)
   certificateNotAfter DateTime?
+  /// Routes of the applied configuration this agent quarantined: [{routeId, code}].
+  routeErrors         Json      @default("[]")
 }
 
 enum AppRouteRuleMode {

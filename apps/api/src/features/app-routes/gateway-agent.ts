@@ -16,10 +16,14 @@ import {
   cookieNames,
   digestHex,
   readCookie,
+  MAINTENANCE_PAGE,
   TokenLimiter,
   type AccessState,
 } from "./gateway-access.ts";
+import { PolicyTable } from "./access-policy.ts";
 import { IdentitySigner, unsealIdentityKey } from "./gateway-identity.ts";
+import { renderTraefik, routingProjection, type RenderOptions } from "./gateway-routing.ts";
+import { TraefikWriter } from "./traefik-writer.ts";
 import {
   probeBatchSchema,
   refusedOutcome,
@@ -28,21 +32,21 @@ import {
   type ProbeOutcome,
 } from "./probe-check.ts";
 import {
-  configProblems,
-  gatewayConfigSchema,
+  configIssues,
   parseCidrList,
-  renderTraefik,
+  parseGatewayConfig,
   targetProblem,
   verifyConfig,
   type GatewayConfig,
-  type RenderOptions,
 } from "./gateway-config.ts";
 
 /**
- * Apps-gateway agent serving Traefik. It pulls signed configuration from Portal, verifies
- * the signature and every invariant again, never goes back to an older version, and replaces
- * Traefik's dynamic file atomically. The last applied version is kept on disk, so the gateway
- * keeps serving it when Portal is unreachable or after a restart.
+ * Apps-gateway agent serving Traefik. It follows Portal's state stream (signed configuration
+ * and access state on one long poll), verifies the signature and every invariant again, never
+ * goes back to an older version, and keeps both in memory for the access check. Traefik's
+ * dynamic file is replaced atomically, and only when routing changes. The last applied copies
+ * are kept on disk, so the gateway keeps serving them when Portal is unreachable or after a
+ * restart.
  */
 
 const settingsSchema = z.object({
@@ -57,6 +61,7 @@ const settingsSchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9._-]{1,64}$/)
     .default(hostname().slice(0, 64)),
+  /** Heartbeat: report, certificate and ingress checks. Changes arrive on the stream at once. */
   GATEWAY_POLL_SECONDS: z.coerce.number().int().min(5).max(600).default(15),
   GATEWAY_MAINTENANCE_PORT: z.coerce.number().int().min(1).max(65535).default(8081),
   // Legacy standalone defaults to loopback; independent deployment binds its private Service.
@@ -161,9 +166,13 @@ export async function discoverIngressCidrs(
   return addresses.flat().join(",");
 }
 
+export type RouteError = { routeId: string; code: string };
+
 /**
- * Decides whether a signed configuration may replace what is applied. Returns the parsed
- * configuration, or why it was refused (the applied one then stays in place).
+ * Decides whether a signed configuration may replace what is applied. Returns the configuration
+ * (format 2, whichever format was signed) with the routes this agent cannot serve, or why it
+ * was refused as a whole (the applied one then stays in place). A route-level problem, local
+ * or not, only quarantines that route: one bad route never freezes every other change.
  */
 export function acceptConfig(
   signed: Signed,
@@ -171,11 +180,11 @@ export function acceptConfig(
   publicKey: string,
   blocked: string | undefined,
   wanEnabled = false,
-): { config: GatewayConfig } | { refused: string } {
+): { config: GatewayConfig; quarantined: RouteError[] } | { refused: string } {
   if (!verifyConfig(signed.body, signed.signature, publicKey)) return { refused: "bad_signature" };
   let parsed: GatewayConfig;
   try {
-    parsed = gatewayConfigSchema.parse(JSON.parse(signed.body));
+    parsed = parseGatewayConfig(JSON.parse(signed.body));
   } catch {
     return { refused: "bad_schema" };
   }
@@ -183,11 +192,21 @@ export function acceptConfig(
   // A replayed or restored older version never replaces a newer one.
   if (appliedVersion !== null && parsed.version < appliedVersion)
     return { refused: "older_version" };
-  const problems = configProblems(parsed, parseCidrList(blocked));
-  if (problems.length) return { refused: `invalid: ${problems[0]}` };
-  if (!wanEnabled && parsed.routes.some((route) => route.ingress === "WAN"))
-    return { refused: "wan_ingress_not_configured" };
-  return { config: parsed };
+  const issues = configIssues(parsed, parseCidrList(blocked));
+  if (issues.global.length) return { refused: `invalid: ${issues.global[0]}` };
+  const quarantined = new Map<string, string>();
+  for (const issue of issues.routes)
+    if (!quarantined.has(issue.routeId)) quarantined.set(issue.routeId, issue.code);
+  if (!wanEnabled)
+    for (const route of parsed.routes)
+      if (route.ingress === "WAN" && !quarantined.has(route.id))
+        quarantined.set(route.id, "wan_disabled");
+  return {
+    config: parsed,
+    quarantined: [...quarantined]
+      .map(([routeId, code]) => ({ routeId, code }))
+      .sort((a, b) => (a.routeId < b.routeId ? -1 : 1)),
+  };
 }
 
 export async function writeAtomically(path: string, contents: string, mode = 0o600) {
@@ -252,8 +271,6 @@ export async function probeLocally(
   return run(job);
 }
 
-const maintenancePage = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服務暫停中</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">這個服務目前暫停中</h1><p style="color:#5b6157">管理員暫時停用了這個入口，請稍後再試或聯絡實驗室管理員。</p></main></body></html>`;
-
 export { settingsSchema as agentSettingsSchema };
 
 export type SignedAccess = { generation: number; body: string; signature: string };
@@ -293,24 +310,69 @@ export function identitySigner(
 
 const callbackPage = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登入連結已失效</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">登入連結已失效</h1><p style="color:#5b6157">請回到原本的網址重新開啟。</p></main></body></html>`;
 
+const signedConfigSchema = z.object({
+  version: z.number().int(),
+  body: z.string(),
+  signature: z.string(),
+});
+const signedAccessSchema = z.object({
+  generation: z.number().int(),
+  body: z.string(),
+  signature: z.string(),
+});
+/** One reply of Portal's state stream; every part is optional. */
+export const streamReplySchema = z.object({
+  config: signedConfigSchema.optional(),
+  access: signedAccessSchema.extend({ digest: z.string().optional() }).optional(),
+  probes: probeBatchSchema.optional(),
+});
+
+/** The stream's query: the acks, and what not to send again. */
+export function streamQuery(state: {
+  agentId: string;
+  applied: number | null;
+  /** The newest configuration received, applied or refused: Portal does not resend it. */
+  seen: number | null;
+  access: { generation: number; digest: string } | null;
+  probe: number;
+}): string {
+  const query = new URLSearchParams({ agent: state.agentId, probe: String(state.probe) });
+  if (state.applied !== null) query.set("config", String(state.applied));
+  if (state.seen !== null && state.seen !== state.applied) query.set("seen", String(state.seen));
+  if (state.access) {
+    query.set("access", String(state.access.generation));
+    query.set("digest", state.access.digest);
+  }
+  return query.toString();
+}
+
+const routeErrorsKey = (errors: readonly RouteError[]) =>
+  errors.map((error) => `${error.routeId}:${error.code}`).join(",");
+
 export async function runAgent(settings: Settings) {
   const stopping = new AbortController();
   const wait = (ms: number) => pause(ms, undefined, { signal: stopping.signal }).catch(() => {});
   const lastGood = join(settings.GATEWAY_STATE_DIR, "last-good.json");
   const lastAccess = join(settings.GATEWAY_STATE_DIR, "access.json");
-  const authUrl =
+  const authUrl = (
     settings.GATEWAY_AUTH_URL ??
-    `http://${settings.GATEWAY_MAINTENANCE_BIND}:${settings.GATEWAY_AUTH_PORT}`;
-  const options: RenderOptions = {
-    authUrl: authUrl.replace(/\/$/, ""),
-    maintenanceUrl:
-      settings.GATEWAY_MAINTENANCE_URL ?? `http://127.0.0.1:${settings.GATEWAY_MAINTENANCE_PORT}`,
-    certResolver: settings.GATEWAY_CERT_RESOLVER,
-    wanEnabled: settings.GATEWAY_WAN_ENABLED,
-  };
+    `http://${settings.GATEWAY_MAINTENANCE_BIND}:${settings.GATEWAY_AUTH_PORT}`
+  ).replace(/\/$/, "");
+  const maintenanceUrl =
+    settings.GATEWAY_MAINTENANCE_URL ?? `http://127.0.0.1:${settings.GATEWAY_MAINTENANCE_PORT}`;
+  const options: RenderOptions = { authUrl, certResolver: settings.GATEWAY_CERT_RESOLVER };
+  const writer = new TraefikWriter({
+    path: settings.GATEWAY_DYNAMIC_FILE,
+    render: (projection) => `${JSON.stringify(renderTraefik(projection, options), null, 2)}\n`,
+    write: (path, contents) => writeAtomically(path, contents, 0o640),
+  });
   let applied: GatewayConfig | null = null;
-  /** The signed copy behind `applied`, re-verified when Portal reports it unchanged. */
   let appliedSigned: Signed | null = null;
+  /** The compiled policy of `applied`, swapped in one assignment. */
+  let policy: PolicyTable | null = null;
+  /** The newest signed configuration received (applied or refused), re-checked every tick. */
+  let received: Signed | null = null;
+  let routeErrors: RouteError[] = [];
   let lastError: string | null = null;
   let access: AccessIndex | null = null;
   let accessError: string | null = null;
@@ -326,8 +388,8 @@ export async function runAgent(settings: Settings) {
       const hosts = [
         settings.GATEWAY_INGRESS_POD_HOST,
         settings.GATEWAY_TLS_PROBE.split(":")[0]!,
-        new URL(options.authUrl).hostname,
-        new URL(options.maintenanceUrl).hostname,
+        new URL(authUrl).hostname,
+        new URL(maintenanceUrl).hostname,
       ];
       const discovered = await discoverIngressCidrs(hosts);
       ingressBlocks = parseCidrList(
@@ -346,7 +408,17 @@ export async function runAgent(settings: Settings) {
     string,
     { at: number; row: AccessState["sessions"][number]; user: AccessState["users"][number] }
   >();
-  async function apply(signed: Signed, source: "portal" | "disk") {
+
+  /**
+   * Verifies and applies a signed configuration: the policy swaps at once, Traefik's file follows
+   * only when routing changed. `recheck` applies a held copy again, against the current local
+   * conditions (ingress blocks); the same version is then only re-quarantined.
+   */
+  async function apply(signed: Signed, source: "portal" | "disk" | "recheck") {
+    // Whatever Portal sent last, even an older version (refused below): it is not sent again.
+    if (source === "portal") received = signed;
+    else if (source === "disk") received ??= signed;
+    // Without proof of the ingress pods' own addresses nothing new is applied (see tick).
     if (settings.GATEWAY_INGRESS_POD_HOST && !ingressBlocks) return;
     const decision = acceptConfig(
       signed,
@@ -361,23 +433,28 @@ export async function runAgent(settings: Settings) {
       settings.GATEWAY_WAN_ENABLED,
     );
     if ("refused" in decision) {
-      lastError = `${source}: ${decision.refused}`;
+      lastError = `${source === "disk" ? "disk" : "portal"}: ${decision.refused}`;
       return;
     }
-    if (applied?.version === decision.config.version) {
-      lastError = null;
-      return;
-    }
-    await writeAtomically(
-      settings.GATEWAY_DYNAMIC_FILE,
-      `${JSON.stringify(renderTraefik(decision.config, options), null, 2)}\n`,
-      0o640,
-    );
-    if (source === "portal") await writeAtomically(lastGood, JSON.stringify(signed));
+    const isNew = applied?.version !== decision.config.version;
+    const quarantine = new Map(decision.quarantined.map((error) => [error.routeId, error.code]));
+    policy = new PolicyTable(decision.config, quarantine);
     applied = decision.config;
     appliedSigned = signed;
-    lastError = null;
-    process.stdout.write(`Applied gateway configuration v${applied.version} (${source}).\n`);
+    // A refusal is resolved; an ongoing Portal outage is not (the tick re-checks the held copy).
+    if (!isOutage(lastError)) lastError = null;
+    writer.update(routingProjection(decision.config, new Set(quarantine.keys())));
+    const errorsChanged = routeErrorsKey(routeErrors) !== routeErrorsKey(decision.quarantined);
+    routeErrors = decision.quarantined;
+    if (isNew) {
+      if (source === "portal") await writeAtomically(lastGood, JSON.stringify(signed));
+      process.stdout.write(
+        `Applied gateway configuration v${decision.config.version} (${source}${
+          routeErrors.length ? `, ${routeErrors.length} route(s) quarantined` : ""
+        }).\n`,
+      );
+    }
+    if (errorsChanged && source !== "disk") void report();
   }
 
   async function applyAccess(signed: SignedAccess, source: "portal" | "disk") {
@@ -409,6 +486,8 @@ export async function runAgent(settings: Settings) {
   await refreshIngress();
   try {
     await apply(JSON.parse(await readFile(lastGood, "utf8")) as Signed, "disk");
+    // Traefik may be running already: give it the routes before anything else.
+    await writer.flush();
   } catch {
     process.stdout.write("No stored gateway configuration yet.\n");
   }
@@ -429,7 +508,7 @@ export async function runAgent(settings: Settings) {
       "cache-control": "no-store",
       "retry-after": "300",
     });
-    response.end(maintenancePage);
+    response.end(MAINTENANCE_PAGE);
   });
   server.listen(settings.GATEWAY_MAINTENANCE_PORT, settings.GATEWAY_MAINTENANCE_BIND);
 
@@ -445,10 +524,11 @@ export async function runAgent(settings: Settings) {
     return Array.isArray(value) ? value.join(", ") : value;
   };
 
-  /** Traefik's forwardAuth: one memory lookup, never a call to Portal. */
+  /** Traefik's forwardAuth: memory lookups only, never a call to Portal. */
   function check(request: IncomingMessage, response: ServerResponse, url: URL) {
+    const routeId = url.searchParams.get("route") ?? "";
     if (settings.GATEWAY_INGRESS_POD_HOST) {
-      const route = applied?.routes.find((item) => item.id === url.searchParams.get("route"));
+      const route = policy?.routes.get(routeId)?.route;
       if (
         !ingressBlocks ||
         (route && targetProblem(route.upstream.host, [], ingressBlocks, true))
@@ -468,12 +548,11 @@ export async function runAgent(settings: Settings) {
     }
     const get = header(request);
     const result = checkAccess(
-      applied,
+      policy,
       access,
       limiter,
       {
-        routeId: url.searchParams.get("route") ?? "",
-        ruleKey: url.searchParams.get("rule") ?? "",
+        routeId,
         method: (get("x-forwarded-method") ?? "GET").toUpperCase(),
         proto: get("x-forwarded-proto") === "http" ? "http" : "https",
         host: (get("x-forwarded-host") ?? "").toLowerCase(),
@@ -502,7 +581,7 @@ export async function runAgent(settings: Settings) {
     const get = header(request);
     const host = (get("host") ?? "").toLowerCase();
     const proto = get("x-forwarded-proto") === "http" ? "http" : "https";
-    const route = applied?.routes.find((item) => item.host === host && item.enabled);
+    const route = policy?.servedOn(host)?.route;
     const names = cookieNames(proto === "https");
     const state = readCookie(get("cookie"), names.state);
     const code = url.searchParams.get("code") ?? "";
@@ -570,6 +649,10 @@ export async function runAgent(settings: Settings) {
 
   const auth = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://gateway.local");
+    // Visitors reach this server through the `/_hsulab/` router: a path that URL parsing would
+    // rewrite (dot segments, encoded dots) must not turn into `/check` or `/healthz`.
+    if ((request.url ?? "/").split("?")[0] !== url.pathname)
+      return send(response, 400, { "content-type": "text/plain" }, "ambiguous path");
     if (url.pathname === "/check") return check(request, response, url);
     if (url.pathname === "/_hsulab/auth/callback") return void callback(request, response, url);
     if (url.pathname === "/healthz") {
@@ -619,56 +702,131 @@ export async function runAgent(settings: Settings) {
       });
   }
 
-  /** Waits for each newer access state; Portal answers as soon as anything changes. */
+  // When a signed state was last accepted from Portal (local clock); never for a disk copy.
+  let renewedAt = 0;
+  // The newest probe this agent has been handed; probes arrive on the same long poll.
+  let probeCursor = 0;
+  /**
+   * An empty reply means "unchanged" and never resets the state's age. Only a newly signed state
+   * does, so one is requested (no `access` in the query, even at the same generation) once the
+   * held copy is halfway to stale. The gap bounds requests if Portal's clock lags.
+   */
+  const renewDue = () => {
+    const now = Date.now();
+    return (
+      !access ||
+      (now - access.issuedAt >= ACCESS_RENEW_AGE_MS && now - renewedAt >= ACCESS_RENEW_GAP_MS)
+    );
+  };
+  const portalFailed = (accessMessage: string, configMessage: string) => {
+    accessOutage.fail();
+    configOutage.fail();
+    accessError = accessMessage;
+    // A refusal stays visible; only an earlier outage is replaced.
+    if (!lastError || isOutage(lastError)) lastError = configMessage;
+  };
+  const portalAnswered = () => {
+    accessOutage.ok();
+    configOutage.ok();
+    if (isOutage(accessError)) accessError = null;
+    if (isOutage(lastError)) lastError = null;
+  };
+  async function acceptAccessReply(signed: SignedAccess & { digest?: string | undefined }) {
+    if (!(await applyAccess(signed, "portal"))) return wait(2000);
+    renewedAt = Date.now();
+    // Portal resends a generation whose digest differs from the agent's; if the two ever
+    // computed digests differently, this keeps that from becoming a tight loop.
+    if (signed.digest !== undefined && signed.digest !== access?.digest) {
+      accessError = "access_digest_mismatch";
+      await wait(2000);
+    }
+  }
+
+  /** One round of the state stream: waits until Portal has something new (up to 25 s). */
+  async function streamRound(): Promise<"ok" | "unsupported"> {
+    const renew = renewDue();
+    const reply = await fetch(
+      `${portal}/api/v1/gateway-agent/stream?${streamQuery({
+        agentId: settings.GATEWAY_AGENT_ID,
+        applied: applied?.version ?? null,
+        seen: received?.version ?? null,
+        access: access && !renew ? { generation: access.generation, digest: access.digest } : null,
+        probe: probeCursor,
+      })}`,
+      { headers, signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]) },
+    );
+    // A Portal of the previous release: use its separate endpoints for a while.
+    if (reply.status === 404) return "unsupported";
+    if (reply.status === 204) {
+      portalAnswered();
+      if (renew) await wait(2000);
+      return "ok";
+    }
+    if (reply.status !== 200) {
+      portalFailed(`portal: access state HTTP ${reply.status}`, `portal: HTTP ${reply.status}`);
+      await wait(2000);
+      return "ok";
+    }
+    portalAnswered();
+    const parsed = streamReplySchema.safeParse(await reply.json().catch(() => null));
+    if (!parsed.success) {
+      accessError = "portal: stream reply invalid";
+      await wait(2000);
+      return "ok";
+    }
+    const { config, access: signedAccess, probes } = parsed.data;
+    if (probes) {
+      probeCursor = Math.max(probeCursor, probes.cursor);
+      for (const job of probes.probes) startProbe(job);
+    }
+    if (config) await apply(config, "portal");
+    if (signedAccess) await acceptAccessReply(signedAccess);
+    else if (renew) await wait(2000);
+    return "ok";
+  }
+
+  /** Portal without `/stream` (previous release): configuration and access state separately. */
+  async function legacyRound() {
+    const held = received;
+    const configReply = await fetch(
+      `${portal}/api/v1/gateway-agent/config${held ? `?after=${held.version}` : ""}`,
+      { headers, signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]) },
+    );
+    if (configReply.status === 200) await apply((await configReply.json()) as Signed, "portal");
+    else if (configReply.status !== 204) lastError = `portal: HTTP ${configReply.status}`;
+    const renew = renewDue();
+    const after = !access || renew ? -1 : access.generation;
+    const reply = await fetch(
+      `${portal}/api/v1/gateway-agent/state?after=${after}&probe=${probeCursor}&identity=1`,
+      { headers, signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]) },
+    );
+    if (![200, 202, 204, 304].includes(reply.status)) {
+      portalFailed(`portal: access state HTTP ${reply.status}`, `portal: HTTP ${reply.status}`);
+      return wait(2000);
+    }
+    portalAnswered();
+    if (reply.status === 202) {
+      const batch = probeBatchSchema.safeParse(await reply.json().catch(() => null));
+      if (!batch.success) return wait(2000);
+      probeCursor = Math.max(probeCursor, batch.data.cursor);
+      for (const job of batch.data.probes) startProbe(job);
+    } else if (reply.status === 200) await acceptAccessReply((await reply.json()) as SignedAccess);
+    else if (after === -1) await wait(2000);
+  }
+
+  /** Follows Portal: every change to configuration, access state or probes as it happens. */
   async function follow() {
-    // When a signed state was last accepted from Portal (local clock); never for a disk copy.
-    let renewedAt = 0;
-    // The newest probe this agent has been handed; probes arrive on the same long poll.
-    let probeCursor = 0;
+    let legacyUntil = 0;
     while (!stopped) {
       try {
-        // An empty reply means "unchanged" and never resets the state's age. Only a newly
-        // signed state does, so one is requested (after=-1, even at the same generation) once
-        // the held copy is halfway to stale. The gap bounds requests if Portal's clock lags.
-        const now = Date.now();
-        const renew =
-          !access ||
-          (now - access.issuedAt >= ACCESS_RENEW_AGE_MS && now - renewedAt >= ACCESS_RENEW_GAP_MS);
-        const after = !access || renew ? -1 : access.generation;
-        const reply = await fetch(
-          `${portal}/api/v1/gateway-agent/state?after=${after}&probe=${probeCursor}&identity=1`,
-          {
-            headers,
-            signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]),
-          },
-        );
-        if (![200, 202, 204, 304].includes(reply.status)) accessOutage.fail();
-        else accessOutage.ok();
-        if (reply.status === 202) {
-          // Unchanged state with probes queued: start them and wait again at once.
-          const batch = probeBatchSchema.safeParse(await reply.json().catch(() => null));
-          if (!batch.success) await wait(2000);
-          else {
-            probeCursor = Math.max(probeCursor, batch.data.cursor);
-            for (const job of batch.data.probes) startProbe(job);
-          }
-        } else if (reply.status === 200) {
-          if (await applyAccess((await reply.json()) as SignedAccess, "portal"))
-            renewedAt = Date.now();
-          else await wait(2000);
-        } else if (reply.status === 204 || reply.status === 304) {
-          // Unchanged: keep the current state and wait again. Portal answers a full request
-          // at once, so an empty reply to one is unexpected and waits before retrying.
-          if (isOutage(accessError)) accessError = null;
-          if (after === -1) await wait(2000);
-        } else {
-          accessError = `portal: access state HTTP ${reply.status}`;
-          await wait(2000);
-        }
+        if (Date.now() < legacyUntil) await legacyRound();
+        else if ((await streamRound()) === "unsupported") legacyUntil = Date.now() + 300_000;
       } catch {
         if (stopped) break;
-        accessOutage.fail();
-        accessError = "portal: access state unavailable";
+        portalFailed(
+          "portal: access state unavailable",
+          "portal: unreachable (keeping the applied configuration)",
+        );
         await wait(2000);
       }
     }
@@ -693,29 +851,8 @@ export async function runAgent(settings: Settings) {
       /* Usage is a convenience; a lost minute is acceptable. */
     }
   }
-  async function tick() {
-    await refreshIngress();
-    try {
-      // With `after`, Portal answers 204 while its latest version is exactly the applied one;
-      // any other version (newer, or an older one after a restore) comes back in full.
-      const held = appliedSigned;
-      const response = await fetch(
-        `${portal}/api/v1/gateway-agent/config${held ? `?after=${held.version}` : ""}`,
-        {
-          headers,
-          signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
-        },
-      );
-      if (response.status === 200 || response.status === 204) configOutage.ok();
-      else configOutage.fail();
-      if (response.status === 200) await apply((await response.json()) as Signed, "portal");
-      // Unchanged: verify the held signed copy again against the current invariants.
-      else if (response.status === 204 && held) await apply(held, "portal");
-      else if (response.status !== 204) lastError = `portal: HTTP ${response.status}`;
-    } catch {
-      configOutage.fail();
-      lastError = "portal: unreachable (keeping the applied configuration)";
-    }
+
+  async function report() {
     try {
       await fetch(`${portal}/api/v1/gateway-agent/report`, {
         method: "POST",
@@ -727,6 +864,7 @@ export async function runAgent(settings: Settings) {
             [
               ingressError,
               identityError,
+              writer.lastError,
               !access
                 ? "access_state_missing"
                 : !access.fresh(Date.now())
@@ -743,12 +881,22 @@ export async function runAgent(settings: Settings) {
             settings.GATEWAY_TLS_PROBE,
             applied?.suffix ?? null,
           ),
+          routeErrors,
         }),
         signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
       });
     } catch {
       /* Reported again next tick. */
     }
+  }
+
+  /** Heartbeat: local checks can change what may be served, so the held copies are re-checked. */
+  async function tick() {
+    await refreshIngress();
+    if (appliedSigned) await apply(appliedSigned, "recheck");
+    // Not applied yet (deferred without ingress proof, or refused): try it again.
+    if (received && received !== appliedSigned) await apply(received, "recheck");
+    await report();
   }
 
   let stopped = false;
@@ -770,6 +918,7 @@ export async function runAgent(settings: Settings) {
     await tick();
     await wait(settings.GATEWAY_POLL_SECONDS * 1000);
   }
+  await writer.flush();
 }
 
 if (import.meta.main) await runAgent(settingsSchema.parse(process.env));

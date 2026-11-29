@@ -85,6 +85,8 @@ test("isolates the agent pod and preserves shared Traefik health, providers, por
       topologyKey: "kubernetes.io/hostname",
     },
   ]);
+  // Routing changes reach the shared Traefik within a second.
+  assert.ok(rendered.additionalArguments.includes("--providers.providersThrottleDuration=200ms"));
   const readMount = rendered.additionalVolumeMounts.at(-1);
   const readVolume = rendered.deployment.additionalVolumes.at(-1);
   assert.ok(readMount.readOnly);
@@ -166,6 +168,7 @@ test("rejects mutable images, wrong target and conflicting file-provider ownersh
   for (const patch of [
     { providers: { file: { enabled: true } } },
     { additionalArguments: ["--providers.file.filename=/existing.yaml"] },
+    { additionalArguments: ["--providers.providersThrottleDuration=2s"] },
     { podSecurityContext: { fsGroup: 1000 } },
   ])
     assert.throws(() =>
@@ -266,7 +269,11 @@ test(
       assert.equal(next.metadata.labels[key], value);
     assert.equal(next.spec.containers.length, old.spec.containers.length);
     const proxy = structuredClone(next.spec.containers.find((item) => item.name === "traefik"));
-    proxy.args = proxy.args.filter((arg) => !arg.startsWith("--providers.file."));
+    proxy.args = proxy.args.filter(
+      (arg) =>
+        !arg.startsWith("--providers.file.") &&
+        arg !== "--providers.providersThrottleDuration=200ms",
+    );
     proxy.volumeMounts = proxy.volumeMounts.filter(
       (mount) => mount.name !== "portal-gateway-dynamic",
     );

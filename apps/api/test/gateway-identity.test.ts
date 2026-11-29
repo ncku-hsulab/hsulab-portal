@@ -15,7 +15,6 @@ import { acceptAccess, identitySigner } from "../src/features/app-routes/gateway
 import {
   canonicalJson,
   IDENTITY_HEADERS,
-  renderTraefik,
   signConfig,
   type GatewayConfig,
 } from "../src/features/app-routes/gateway-config.ts";
@@ -28,6 +27,8 @@ import {
   unsealIdentityKey,
   type IdentityJwk,
 } from "../src/features/app-routes/gateway-identity.ts";
+import { PolicyTable } from "../src/features/app-routes/access-policy.ts";
+import { renderTraefik, routingProjection } from "../src/features/app-routes/gateway-routing.ts";
 import { registerGateway } from "../src/features/gateway/gateway.ts";
 import {
   activeIdentityKey,
@@ -55,7 +56,7 @@ function fixture(now = Date.now()) {
     service = `hsl_${"s".repeat(43)}`;
   const key = generateIdentityKey();
   const config: GatewayConfig = {
-    format: 1,
+    format: 2,
     allowAnyUpstream: false,
     version: 1,
     issuedAt: new Date(now).toISOString(),
@@ -67,21 +68,41 @@ function fixture(now = Date.now()) {
         host,
         ingress: "INTERNAL",
         enabled: true,
-        access: "SSO",
+        access: { mode: "SIGN_IN", members: true, externals: false },
         sourceAllowlist: [],
         tokenHeader: null,
-        upstream: { scheme: "http", host: "10.70.0.46", port: 8080, insecure: false },
-        rules: [{ id: randomUUID(), prefix: "/api", methods: [], mode: "SSO_OR_TOKEN" }],
+        upstream: {
+          kind: "address",
+          scheme: "http",
+          host: "10.70.0.46",
+          port: 8080,
+          insecure: false,
+        },
+        rules: [
+          {
+            id: randomUUID(),
+            prefix: "/api",
+            methods: [],
+            requirement: "SIGN_IN_OR_TOKEN",
+            audience: "ANY",
+          },
+        ],
       },
       {
         id: publicRouteId,
         host: "pub.apps.hsulab.test",
         ingress: "INTERNAL",
         enabled: true,
-        access: "PUBLIC",
+        access: { mode: "PUBLIC", members: true, externals: false },
         sourceAllowlist: [],
         tokenHeader: null,
-        upstream: { scheme: "http", host: "10.70.0.46", port: 8081, insecure: false },
+        upstream: {
+          kind: "address",
+          scheme: "http",
+          host: "10.70.0.46",
+          port: 8081,
+          insecure: false,
+        },
         rules: [],
       },
     ],
@@ -133,10 +154,10 @@ function fixture(now = Date.now()) {
 function requester(f: ReturnType<typeof fixture>, signer: IdentitySigner | null, now: number) {
   const index = new AccessIndex(f.state);
   const limiter = new TokenLimiter();
-  return (headers: Record<string, string>, route = f.routeId, ruleKey = "default") => {
+  const policy = new PolicyTable(f.config);
+  return (headers: Record<string, string>, route = f.routeId) => {
     const request: CheckRequest = {
       routeId: route,
-      ruleKey,
       method: "GET",
       proto: "https",
       host: route === f.routeId ? host : "pub.apps.hsulab.test",
@@ -144,7 +165,7 @@ function requester(f: ReturnType<typeof fixture>, signer: IdentitySigner | null,
       accept: "application/json",
       headers: (name) => headers[name],
     };
-    return checkAccess(f.config, index, limiter, request, {
+    return checkAccess(policy, index, limiter, request, {
       portalOrigin: issuer,
       now,
       newState: () => "s".repeat(43),
@@ -185,11 +206,7 @@ test("each mode passes the right claims and plain headers; public passes none", 
   assert.equal(session.payload.token_id, undefined);
   assert.equal(typeof session.payload.jti, "string");
 
-  const personal = check(
-    { authorization: `Bearer ${f.personal}` },
-    f.routeId,
-    f.config.routes[0]!.rules[0]!.id,
-  );
+  const personal = check({ authorization: `Bearer ${f.personal}` });
   assert.equal(personal.status, 200);
   assert.equal(personal.headers.authorization, undefined, "the token never reaches the app");
   const owned = await verify(personal.headers["x-hsulab-identity"]!);
@@ -197,11 +214,7 @@ test("each mode passes the right claims and plain headers; public passes none", 
   assert.equal(owned.payload.token_kind, "personal");
   assert.equal(owned.payload.token_id, personal.tokenId);
 
-  const service = check(
-    { authorization: `Bearer ${f.service}` },
-    f.routeId,
-    f.config.routes[0]!.rules[0]!.id,
-  );
+  const service = check({ authorization: `Bearer ${f.service}` });
   assert.equal(service.status, 200);
   const machine = await verify(service.headers["x-hsulab-identity"]!);
   assert.equal(machine.payload.sub, undefined, "a service token has no subject");
@@ -230,17 +243,17 @@ test("every identity header is stripped from visitors by Traefik's authResponseH
     "X-Auth-Request-Email",
     "X-Auth-Request-Preferred-Username",
     "X-HsuLab-Token-Id",
+    "X-HsuLab-Route",
   ])
     assert.ok((IDENTITY_HEADERS as readonly string[]).includes(name), name);
-  const rendered = renderTraefik(f.config, {
+  const rendered = renderTraefik(routingProjection(f.config), {
     authUrl: "http://127.0.0.1:8082",
-    maintenanceUrl: "http://127.0.0.1:8081",
     certResolver: "letsencrypt",
   }) as {
     http: { middlewares: Record<string, { forwardAuth?: { authResponseHeaders: string[] } }> };
   };
   const guards = Object.values(rendered.http.middlewares).filter((item) => item.forwardAuth);
-  assert.ok(guards.length >= 3, "public routes run the check too");
+  assert.equal(guards.length, 2, "public routes run the check too");
   for (const guard of guards)
     for (const name of IDENTITY_HEADERS)
       assert.ok(guard.forwardAuth!.authResponseHeaders.includes(name), name);
@@ -416,18 +429,26 @@ function fakeDb() {
       generation++;
       return row;
     },
+    findFirst: async ({ where }: { where: { retiredAt: null; sealedFor: string } }) =>
+      rows
+        .filter((row) => row.retiredAt === null && row.sealedFor === where.sealedFor)
+        .sort((a, b) => +a.createdAt - +b.createdAt)[0] ?? null,
   };
-  return {
-    rows,
-    gatewayIdentityKey: keys,
-    $transaction: async (run: (tx: unknown) => unknown) =>
-      run({ $executeRaw: async () => 0, gatewayIdentityKey: keys }),
+  const readers = {
     gatewayAuthState: { findUnique: async () => ({ id: 1, generation }) },
     gatewaySession: { findMany: async () => [] },
     accessToken: { findMany: async () => [] },
     appRoute: { findMany: async () => [] },
     user: { findMany: async () => [] },
   };
+  const db = {
+    rows,
+    gatewayIdentityKey: keys,
+    ...readers,
+    $transaction: async (run: (tx: unknown) => unknown) =>
+      run({ $executeRaw: async () => 0, gatewayIdentityKey: keys, ...readers }),
+  };
+  return db;
 }
 
 test("keys: created on first use, successor published before use, old key kept for the grace period", async () => {

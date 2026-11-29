@@ -66,14 +66,20 @@ const route = (id: string, upstreamPort = 80) => ({
   host: `${id.slice(0, 8)}.apps.hsulab.test`,
   enabled: true,
   ingress: "INTERNAL" as const,
-  upstream: { scheme: "http" as const, host: "10.71.0.5", port: upstreamPort, insecure: false },
-  access: "PUBLIC" as const,
+  upstream: {
+    kind: "address" as const,
+    scheme: "http" as const,
+    host: "10.71.0.5",
+    port: upstreamPort,
+    insecure: false,
+  },
+  access: { mode: "PUBLIC" as const, members: true, externals: false },
   sourceAllowlist: [],
   rules: [],
   tokenHeader: null,
 });
 const base = (routes: GatewayConfig["routes"]): GatewayConfig => ({
-  format: 1,
+  format: 2,
   version: 1,
   issuedAt: new Date().toISOString(),
   suffix: "apps.hsulab.test",

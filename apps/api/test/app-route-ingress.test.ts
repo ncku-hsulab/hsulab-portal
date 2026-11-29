@@ -7,10 +7,11 @@ import { acceptConfig } from "../src/features/app-routes/gateway-agent.ts";
 import {
   canonicalJson,
   configProblems,
-  gatewayConfigSchema,
-  renderTraefik,
+  gatewayConfigV1Schema,
+  parseGatewayConfig,
   signConfig,
 } from "../src/features/app-routes/gateway-config.ts";
+import { renderTraefik, routingProjection } from "../src/features/app-routes/gateway-routing.ts";
 import { registerAppRouteRoutes } from "../src/features/app-routes/routes.ts";
 import { gatewayChanges, type RouteRecord } from "../src/features/app-routes/store.ts";
 import { readConfig } from "../src/lib/config.ts";
@@ -56,11 +57,7 @@ const legacy = {
     },
   ],
 };
-const renderOptions = {
-  authUrl: "http://127.0.0.1:8082",
-  maintenanceUrl: "http://127.0.0.1:8081",
-  certResolver: "letsencrypt",
-};
+const renderOptions = { authUrl: "http://127.0.0.1:8082", certResolver: "letsencrypt" };
 
 function harness(extra: Record<string, string> = {}, role: string | null = "admin") {
   const config = readConfig({ ...env, ...extra });
@@ -289,7 +286,7 @@ test("old signed routes default INTERNAL; ingress changes are diffed and signatu
   const changes = gatewayChanges(accepted.config, next);
   assert.deepEqual(changes[0]!.details, [{ field: "ingress", from: "INTERNAL", to: "WAN" }]);
   assert.equal(
-    gatewayConfigSchema.safeParse({
+    gatewayConfigV1Schema.safeParse({
       ...legacy,
       routes: [{ ...legacy.routes[0], ingress: "TUNNEL" }],
     }).success,
@@ -307,29 +304,26 @@ test("old signed routes default INTERNAL; ingress changes are diffed and signatu
     { refused: "bad_signature" },
   );
   const signed = { version: 1, body: nextBody, signature: signConfig(nextBody, privateKey) };
-  assert.deepEqual(acceptConfig(signed, null, publicKey, undefined), {
-    refused: "wan_ingress_not_configured",
-  });
-  assert.ok("config" in acceptConfig(signed, null, publicKey, undefined, true));
+  // Without WAN here, only the WAN route is quarantined; the configuration is still applied.
+  const withoutWan = acceptConfig(signed, null, publicKey, undefined);
+  assert.ok("config" in withoutWan);
+  assert.deepEqual(withoutWan.quarantined, [{ routeId: next.routes[0]!.id, code: "wan_disabled" }]);
+  const withWan = acceptConfig(signed, null, publicKey, undefined, true);
+  assert.ok("config" in withWan);
+  assert.deepEqual(withWan.quarantined, []);
 });
 
-test("all routers stay on their exclusive ingress, including path/callback/maintenance; WAN fails closed", () => {
+test("all routers stay on their exclusive ingress, including the reserved paths, on or off", () => {
   for (const ingress of ["INTERNAL", "WAN"] as const) {
     for (const enabled of [true, false]) {
-      const config = gatewayConfigSchema.parse({
+      const config = parseGatewayConfig({
         ...legacy,
         routes: [{ ...legacy.routes[0], ingress, enabled }],
       });
-      if (ingress === "WAN") {
-        assert.throws(() => renderTraefik(config, renderOptions), /wan_ingress_not_configured/);
-        assert.throws(
-          () => renderTraefik(config, { ...renderOptions, wanEnabled: false }),
-          /wan_ingress_not_configured/,
-        );
-      }
-      const rendered = renderTraefik(config, { ...renderOptions, wanEnabled: true });
+      const rendered = renderTraefik(routingProjection(config), renderOptions);
       const routers = Object.values(rendered.http.routers);
-      assert.equal(routers.length, enabled ? 3 : 1);
+      // One router for the app and one for `/_hsulab/`; switching off changes neither.
+      assert.equal(routers.length, 2);
       for (const router of routers)
         assert.deepEqual((router as { entryPoints: string[] }).entryPoints, [
           ingress === "WAN" ? "apps-wan" : "websecure",
@@ -438,13 +432,13 @@ test("internal and WAN routes live under their own suffix and certificate wildca
     { ...legacy.routes[0], id: randomUUID(), host: "lab.int.hsulab.test", ingress: "INTERNAL" },
     { ...legacy.routes[0], id: randomUUID(), host: "site.apps.hsulab.test", ingress: "WAN" },
   ];
-  const config = gatewayConfigSchema.parse({
+  const config = parseGatewayConfig({
     ...legacy,
     internalSuffix: "int.hsulab.test",
     routes,
   });
   assert.deepEqual(configProblems(config), []);
-  const rendered = renderTraefik(config, { ...renderOptions, wanEnabled: true });
+  const rendered = renderTraefik(routingProjection(config), renderOptions);
   for (const [name, router] of Object.entries(rendered.http.routers)) {
     const { entryPoints, tls } = router as {
       entryPoints: string[];
@@ -455,14 +449,14 @@ test("internal and WAN routes live under their own suffix and certificate wildca
     assert.deepEqual(tls.domains, [{ main: wan ? "*.apps.hsulab.test" : "*.int.hsulab.test" }]);
   }
   // A route under the other ingress's suffix is refused on both sides.
-  const crossed = gatewayConfigSchema.parse({
+  const crossed = parseGatewayConfig({
     ...legacy,
     internalSuffix: "int.hsulab.test",
     routes: [{ ...routes[0], host: "lab.apps.hsulab.test" }],
   });
   assert.match(configProblems(crossed).join(), /host must be one label under int\.hsulab\.test/);
   // Without an internal suffix, older configurations keep a single shared suffix.
-  const shared = gatewayConfigSchema.parse({
+  const shared = parseGatewayConfig({
     ...legacy,
     routes: [{ ...routes[0], host: "lab.apps.hsulab.test" }],
   });

@@ -49,7 +49,9 @@ export function sharedTraefik(base, publicService, image) {
     throw new Error("Shared ACME storage, fsGroup and single-writer Recreate baseline required");
   if (
     values.providers?.file?.enabled ||
-    (values.additionalArguments ?? []).some((arg) => /^--providers\.file(?:\.|=|$)/i.test(arg)) ||
+    (values.additionalArguments ?? []).some((arg) =>
+      /^--providers\.(?:file(?:\.|=|$)|providersThrottleDuration)/i.test(arg),
+    ) ||
     (values.deployment.additionalContainers ?? []).some((item) => item.name === agentName) ||
     (values.deployment.additionalVolumes ?? []).some((item) =>
       item.name.startsWith("portal-gateway-"),
@@ -118,6 +120,9 @@ export function sharedTraefik(base, publicService, image) {
     ...(values.additionalArguments ?? []),
     `--providers.file.directory=${dynamicPath}`,
     "--providers.file.watch=true",
+    // Routing changes reach Traefik within a second (the default throttle is 2 s). This applies
+    // to every provider of the shared Traefik.
+    "--providers.providersThrottleDuration=200ms",
   ];
   values.additionalVolumeMounts = [
     ...(values.additionalVolumeMounts ?? []),

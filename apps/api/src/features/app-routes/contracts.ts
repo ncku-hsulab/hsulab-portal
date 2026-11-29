@@ -198,6 +198,18 @@ export const agentReportSchema = z
     appliedVersion: z.number().int().positive().nullable(),
     error: z.string().max(500).nullable(),
     certificateNotAfter: z.iso.datetime().nullable(),
+    /** Routes of the applied configuration this agent does not serve, and why. */
+    routeErrors: z
+      .array(
+        z
+          .object({
+            routeId: z.uuid(),
+            code: z.string().regex(/^[a-z_]{1,40}$/),
+          })
+          .strict(),
+      )
+      .max(500)
+      .optional(),
   })
   .strict()
   .openapi("GatewayAgentReport");

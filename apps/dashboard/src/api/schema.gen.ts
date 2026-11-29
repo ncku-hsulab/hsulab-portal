@@ -3164,6 +3164,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Deprecated, kept for one release: the latest configuration in format 1 for agents of the previous release. Current agents follow `/api/v1/gateway-agent/stream`. */
         get: {
             parameters: {
                 query?: {
@@ -3194,6 +3195,15 @@ export interface paths {
                 };
                 /** @description OK */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -10524,6 +10534,11 @@ export interface components {
             error: string | null;
             /** Format: date-time */
             certificateNotAfter: string | null;
+            routeErrors?: {
+                /** Format: uuid */
+                routeId: string;
+                code: string;
+            }[];
         };
         GatewayProbeAccepted: {
             /** Format: uuid */

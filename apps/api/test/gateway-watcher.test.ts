@@ -3,7 +3,8 @@ import { generateKeyPairSync } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { GenerationWatcher, registerGateway } from "../src/features/gateway/gateway.ts";
+import { registerGateway } from "../src/features/gateway/gateway.ts";
+import { GenerationWatcher } from "../src/features/gateway/signed-stream.ts";
 import { verifyConfig } from "../src/features/app-routes/gateway-config.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
@@ -53,7 +54,7 @@ test("the state endpoint answers 204 for unchanged and a signed state once the g
   const token = "test-only-agent-token".padEnd(40, "x");
   let generation = 5n;
   let generationReads = 0;
-  const db = {
+  const readers = {
     gatewayAuthState: {
       async findUnique() {
         generationReads++;
@@ -64,6 +65,10 @@ test("the state endpoint answers 204 for unchanged and a signed state once the g
     accessToken: { findMany: async () => [] },
     appRoute: { findMany: async () => [] },
     user: { findMany: async () => [] },
+  };
+  const db = {
+    ...readers,
+    $transaction: async (run: (tx: unknown) => unknown) => run(readers),
   } as unknown as Db;
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost:5432/unused_test",
@@ -107,8 +112,8 @@ test("the state endpoint answers 204 for unchanged and a signed state once the g
   generationReads = 0;
   const waiting = Array.from({ length: 10 }, () => state(5));
   await pause(1_200);
-  // Each request reads once on arrival; the shared watcher reads about twice a second.
-  assert.ok(generationReads <= 10 + 4, `waiting requests share reads, saw ${generationReads}`);
+  // Each request reads once on arrival; the shared watcher reads about five times a second.
+  assert.ok(generationReads <= 10 + 8, `waiting requests share reads, saw ${generationReads}`);
   generation = 6n;
   const replies = await Promise.all(waiting);
   assert.deepEqual(
