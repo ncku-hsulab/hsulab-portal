@@ -1,3 +1,5 @@
+import { isStandalone } from "./display-mode";
+
 /**
  * Installed as an app (home-screen / standalone), the portal behaves like a native app:
  * no pinch or double-tap zoom and no auto-zoom into small inputs. In a normal browser tab
@@ -5,9 +7,7 @@
  * Returns a cleanup that restores the page.
  */
 export function lockZoomWhenInstalled(): () => void {
-  const standalone =
-    matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const standalone = isStandalone();
   const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   if (!standalone || !viewport) return () => {};
   const original = viewport.content;

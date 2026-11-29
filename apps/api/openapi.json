@@ -232,6 +232,10 @@
           "returnTo": {
             "type": "string",
             "maxLength": 2048
+          },
+          "popup": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{22,64}$"
           }
         },
         "required": [

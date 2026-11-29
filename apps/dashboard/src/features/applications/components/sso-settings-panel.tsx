@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
+import { saveTextFile } from "@/lib/save-file";
 import { cn } from "@/lib/utils";
 import {
   changeCredential,
@@ -26,12 +27,7 @@ import {
 } from "./sso-settings-form";
 
 function download(value: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([value], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveTextFile(name, value, type).catch(() => toast.error("無法儲存檔案，請改用複製。"));
 }
 
 function Notice({ tone = "muted", children }: { tone?: "muted" | "warn"; children: string }) {

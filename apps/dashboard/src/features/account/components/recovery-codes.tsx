@@ -1,6 +1,7 @@
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { saveTextFile } from "@/lib/save-file";
 
 /** Freshly issued recovery codes: shown once, to copy or download before leaving. */
 export function RecoveryCodes({ codes }: { codes: string[] }) {
@@ -13,16 +14,15 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
       toast.error("無法複製，請改用下載或手動抄寫。");
     }
   }
-  function download() {
-    const url = URL.createObjectURL(
-      new Blob([`HsuLab 復原碼（每組只能用一次）\n\n${text}\n`], { type: "text/plain" }),
-    );
-    const link = Object.assign(document.createElement("a"), {
-      href: url,
-      download: "hsulab-recovery-codes.txt",
-    });
-    link.click();
-    URL.revokeObjectURL(url);
+  async function download() {
+    try {
+      await saveTextFile(
+        "hsulab-recovery-codes.txt",
+        `HsuLab 復原碼（每組只能用一次）\n\n${text}\n`,
+      );
+    } catch {
+      toast.error("無法儲存檔案，請改用複製或手動抄寫。");
+    }
   }
   return (
     <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
@@ -36,7 +36,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
           <Copy />
           複製
         </Button>
-        <Button variant="outline" className="rounded-full" onClick={download}>
+        <Button variant="outline" className="rounded-full" onClick={() => void download()}>
           <Download />
           下載
         </Button>

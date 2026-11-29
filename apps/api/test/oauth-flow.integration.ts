@@ -71,7 +71,7 @@ async function member(name: string) {
 async function roundTrip(
   purpose: "login" | "link",
   cookies: Record<string, string>,
-  options: { returnTo?: string; tamperState?: boolean; replay?: boolean } = {},
+  options: { returnTo?: string; tamperState?: boolean; replay?: boolean; popup?: string } = {},
 ) {
   const cookieHeader = (extra: Record<string, string> = {}) =>
     Object.entries({ ...cookies, ...extra })
@@ -80,16 +80,20 @@ async function roundTrip(
   const start = await app.request("/api/v1/auth/oauth/github/start", {
     method: "POST",
     headers: { origin, "content-type": "application/json", cookie: cookieHeader() },
-    body: JSON.stringify({ purpose, returnTo: options.returnTo }),
+    body: JSON.stringify({ purpose, returnTo: options.returnTo, popup: options.popup }),
   });
   if (start.status !== 200) return { start, callback: null };
   const { url } = (await start.json()) as { url: string };
   const state = new URL(url).searchParams.get("state")!;
   const stateCookie = /hsulab_oauth=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")![1]!;
+  const popupCookie = /hsulab_oauth_popup=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")?.[1];
   const call = () =>
     app.request(`/api/v1/auth/oauth/github/callback?code=abc&state=${state}`, {
       headers: {
-        cookie: cookieHeader({ hsulab_oauth: options.tamperState ? "forged" : stateCookie }),
+        cookie: cookieHeader({
+          hsulab_oauth: options.tamperState ? "forged" : stateCookie,
+          ...(popupCookie ? { hsulab_oauth_popup: popupCookie } : {}),
+        }),
       },
     });
   const callback = await call();
@@ -164,6 +168,22 @@ try {
   assert.equal(redirect(disabled.callback).searchParams.get("oauth_error"), "not_linked");
   await db.user.update({ where: { id: alice.user.id }, data: { status: "ACTIVE" } });
 
+  // In a popup, the landing page names the opener's attempt; a normal round trip does not.
+  const popupNonce = "p0pupN0nce-abcdefghijklmn";
+  const popupLogin = await roundTrip("login", {}, { popup: popupNonce });
+  assert.equal(redirect(popupLogin.callback).searchParams.get("popup"), popupNonce);
+  assert.equal(redirect(popupLogin.callback).searchParams.get("signed_in"), "github");
+  assert.equal(redirect(login.callback).searchParams.get("popup"), null);
+  const popupForged = await roundTrip("login", {}, { popup: popupNonce, tamperState: true });
+  assert.equal(redirect(popupForged.callback).searchParams.get("oauth_error"), "state");
+  assert.equal(redirect(popupForged.callback).searchParams.get("popup"), popupNonce);
+  const badNonce = await app.request("/api/v1/auth/oauth/github/start", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ purpose: "login", popup: "short" }),
+  });
+  assert.equal(badNonce.status, 400);
+
   // Unlinking removes it; the provider account can no longer sign in.
   const unlink = await app.request("/api/v1/me/identities/github/unlink", {
     method: "POST",
@@ -173,7 +193,9 @@ try {
   const afterUnlink = await roundTrip("login", {});
   assert.equal(redirect(afterUnlink.callback).searchParams.get("oauth_error"), "not_linked");
 
-  console.log("OAuth flow passed: linking, sign-in, replay, forged state, taken, disabled, unlink");
+  console.log(
+    "OAuth flow passed: linking, sign-in, popup, replay, forged state, taken, disabled, unlink",
+  );
 } finally {
   await db.oAuthState.deleteMany({ where: { createdAt: { gt: new Date(Date.now() - 600_000) } } });
   await db.auditEvent.deleteMany({ where: { actorId: { in: users } } });

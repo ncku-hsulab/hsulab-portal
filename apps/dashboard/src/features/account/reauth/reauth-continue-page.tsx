@@ -1,6 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { BrandMark } from "@/app/components/brand-mark";
+import { BackToPortal } from "@/components/back-to-portal";
 import { Button } from "@/components/ui/button";
 import { ReauthDialog } from "./reauth-dialog";
 
@@ -27,6 +28,7 @@ export function ReauthContinuePage({ userId, returnTo }: { userId: string; retur
             <RotateCcw />
             重新驗證
           </Button>
+          <BackToPortal quiet className="mt-2 flex w-fit mx-auto" />
         </>
       )}
       <ReauthDialog

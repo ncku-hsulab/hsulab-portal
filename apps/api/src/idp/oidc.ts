@@ -18,7 +18,7 @@ import {
   sessionDigest,
 } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
-import { escapeHtml, loggedOutPage, logoutPage, statusPage } from "./pages.ts";
+import { escapeHtml, loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
 import {
   CLI_CLIENT_ID,
@@ -262,17 +262,26 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       Interaction: CLI_REQUEST_SECONDS,
       DeviceCode: CLI_DEVICE_CODE_SECONDS,
     },
-    renderError: (ctx) => {
+    renderError: async (ctx) => {
       ctx.type = "html";
       ctx.set("Cache-Control", "no-store");
       ctx.set(
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       );
+      // A registered app's request: its own way back (the CLI has no page to return to).
+      const clientId = ctx.oidc?.client?.clientId;
+      const app =
+        clientId && clientId !== CLI_CLIENT_ID
+          ? await db.application
+              .findUnique({ where: { oidcClientId: clientId }, select: { name: true, url: true } })
+              .catch(() => null)
+          : null;
       ctx.body = statusPage(
         "登入無法完成",
         "登入要求無效或已過期，請返回原應用重新開始。",
         config.PUBLIC_ORIGIN,
+        returnApp(app),
       );
     },
     claims: {
@@ -606,6 +615,7 @@ export function createOidcServer(
               config.PUBLIC_ORIGIN,
             ),
           );
+        const back = returnApp(app);
         const session = await centralSession(req);
         if (!isActiveSession(session)) return toLogin(res, path);
         const userRoles = new Set(session.user.roles.map((row) => row.role.key));
@@ -637,7 +647,7 @@ export function createOidcServer(
           return respond(
             res,
             403,
-            statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN),
+            statusPage("無法完成登入", "請返回原應用重新開始登入。", config.PUBLIC_ORIGIN, back),
           );
         const result: InteractionResults = {};
         if (details.prompt.name === "login")
@@ -655,6 +665,7 @@ export function createOidcServer(
               "無法完成登入",
               "登入狀態已變更，請返回原應用重新登入。",
               config.PUBLIC_ORIGIN,
+              back,
             ),
           );
         if (details.prompt.name === "login" || details.prompt.name === "consent") {
@@ -678,6 +689,7 @@ export function createOidcServer(
                 "無法完成登入",
                 "授權資料無效，請返回原應用重新登入。",
                 config.PUBLIC_ORIGIN,
+                back,
               ),
             );
           grant.addOIDCScope(
@@ -700,6 +712,7 @@ export function createOidcServer(
             "無法完成登入",
             "不支援的登入步驟，請返回原應用重新開始。",
             config.PUBLIC_ORIGIN,
+            back,
           ),
         );
       } catch {

@@ -4,11 +4,12 @@ import { App } from "@/app/app";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query-client";
 import { lockZoomWhenInstalled } from "@/lib/app-zoom-lock";
-import { installChunkRecovery } from "@/lib/chunk-recovery";
+import { installChunkRecovery, watchForNewRelease } from "@/lib/chunk-recovery";
 import { reportRouteFailure } from "@/lib/route-diagnostics";
 import "@/styles/globals.css";
 
 installChunkRecovery();
+watchForNewRelease();
 lockZoomWhenInstalled();
 window.addEventListener("vite:preloadError", (event) => {
   if ("payload" in event) reportRouteFailure(event.payload);

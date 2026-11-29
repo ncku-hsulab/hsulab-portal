@@ -1,3 +1,4 @@
+import { isStandalone } from "@/lib/display-mode";
 import { removeDevice, subscribeDevice } from "./client";
 
 /**
@@ -20,9 +21,6 @@ export type PushState =
 const isAppleMobile = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const isStandalone = () =>
-  window.matchMedia("(display-mode: standalone)").matches ||
-  ("standalone" in navigator && navigator.standalone === true);
 
 export function pushState(): PushState {
   const supported =

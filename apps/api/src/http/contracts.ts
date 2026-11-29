@@ -127,6 +127,12 @@ export const startOAuthSchema = z
     purpose: z.enum(["login", "link"]),
     // Where a sign-in continues afterwards; the dashboard validates it again before use.
     returnTo: z.string().max(2048).optional(),
+    // Set when the round trip runs in a popup: the landing page hands its result, with this
+    // value, back to the window that opened it.
+    popup: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{22,64}$/)
+      .optional(),
   })
   .openapi("StartOAuth");
 export const oauthRedirectSchema = z.object({ url: z.url() }).openapi("OAuthRedirect");

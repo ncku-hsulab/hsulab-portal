@@ -49,15 +49,41 @@ export function frame(title: string, body: string): string {
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} · HsuLab</title><style>${styles}</style></head><body><main class="card"><div class="brand"><span class="mark" aria-hidden="true">${brandMark}</span><b>HSULAB</b><span class="sub">單一入口</span></div>${body}</main></body></html>`;
 }
 
+/** The app a sign-in was for, when the page knows it: the way back into that app. */
+export type ReturnApp = { name: string; url: string };
+
+/** Only http(s) addresses become links; anything else leaves just the portal link. */
+export function returnApp(
+  app: { name: string; url: string } | null | undefined,
+): ReturnApp | undefined {
+  if (!app) return undefined;
+  try {
+    const url = new URL(app.url);
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? { name: app.name, url: url.href }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A sign-in that cannot continue. `title` and `message` are trusted markup: callers escape
- * any values they interpolate.
+ * any values they interpolate. With `app`, the first way out is back into that app (an
+ * installed app shows this page in its own window, so 「回到單一入口」 alone would lead into
+ * a different app); the portal stays as the quiet second link.
  */
-export function statusPage(title: string, message: string, portalOrigin: string): string {
-  return frame(
-    title,
-    `<h1>${title}</h1><p>${message}</p><div class="actions"><a class="primary" href="${escapeHtml(portalOrigin)}/">回到單一入口 ${arrow}</a></div>`,
-  );
+export function statusPage(
+  title: string,
+  message: string,
+  portalOrigin: string,
+  app?: ReturnApp,
+): string {
+  const portal = `${escapeHtml(portalOrigin)}/`;
+  const actions = app
+    ? `<a class="primary" href="${escapeHtml(app.url)}">回到 ${escapeHtml(app.name)} ${arrow}</a><a class="secondary" href="${portal}">回到單一入口</a>`
+    : `<a class="primary" href="${portal}">回到單一入口 ${arrow}</a>`;
+  return frame(title, `<h1>${title}</h1><p>${message}</p><div class="actions">${actions}</div>`);
 }
 
 /** Asks the signed-in person to continue to an app (a POST, so no request is replayed by GET). */

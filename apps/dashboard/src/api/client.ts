@@ -379,9 +379,15 @@ export async function startOAuth(
   provider: ProviderKey,
   purpose: "login" | "link",
   returnTo?: string,
+  /** The popup attempt's nonce, when the round trip runs in a separate window. */
+  popup?: string,
 ): Promise<string> {
   return parseOAuthRedirect(
-    await post(`/auth/oauth/${provider}/start`, returnTo ? { purpose, returnTo } : { purpose }),
+    await post(`/auth/oauth/${provider}/start`, {
+      purpose,
+      ...(returnTo ? { returnTo } : {}),
+      ...(popup ? { popup } : {}),
+    }),
   );
 }
 

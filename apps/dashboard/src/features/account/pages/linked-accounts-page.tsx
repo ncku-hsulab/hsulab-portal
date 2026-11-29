@@ -12,6 +12,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { formatShortDate } from "@/lib/format-date";
+import { BLOCKED_TEXT, useProviderHop } from "@/features/auth/lib/use-provider-hop";
 
 /** GitHub / Discord accounts that can be used to sign in. */
 export function LinkedAccountsPage() {
@@ -22,13 +23,36 @@ export function LinkedAccountsPage() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const reauth = useReauth();
+  const hop = useProviderHop();
+  const [waiting, setWaiting] = useState(false);
 
   async function link(provider: ProviderKey) {
     if (linking) return;
     setLinking(provider);
     setError("");
     try {
-      window.location.assign(await reauth(() => startOAuth(provider, "link")));
+      const outcome = await hop(
+        (popup) => reauth(() => startOAuth(provider, "link", undefined, popup)),
+        {
+          onIdle: () => {
+            setLinking(null);
+            setWaiting(false);
+          },
+          onResult: (result) => {
+            setLinking(null);
+            setWaiting(false);
+            if (result?.kind === "linked") {
+              reload();
+              toast.success("已連結帳號，之後可以用它登入。");
+            } else if (result?.kind === "error") setError(result.message);
+          },
+        },
+      );
+      if (outcome === "waiting") setWaiting(true);
+      else if (outcome === "blocked") {
+        setLinking(null);
+        setError(BLOCKED_TEXT);
+      }
     } catch (failure) {
       setLinking(null);
       if (failure instanceof ReauthCancelled) return;
@@ -64,6 +88,11 @@ export function LinkedAccountsPage() {
         <Notice tone="error" className="mb-4">
           {error}
         </Notice>
+      )}
+      {waiting && (
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          在新視窗完成連結…
+        </p>
       )}
       {loading ? (
         <DataState

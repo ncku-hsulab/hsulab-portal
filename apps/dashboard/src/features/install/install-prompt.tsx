@@ -2,6 +2,7 @@ import { Share, SquarePlus, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { isStandalone } from "@/lib/display-mode";
 import { cn } from "@/lib/utils";
 import {
   installOffer,
@@ -18,10 +19,6 @@ type InstallEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-const standalone = () =>
-  window.matchMedia("(display-mode: standalone)").matches ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
 /**
  * Suggests adding the portal to the home screen, on phones and tablets only: Chromium's own
  * install sheet when the browser offers one, two short steps on iOS. Gone once installed or
@@ -37,7 +34,7 @@ export function InstallPrompt({ hidden }: { hidden: boolean }) {
   const [closed, setClosed] = useState(false);
 
   useEffect(() => {
-    if (standalone() || readInstallDismissed(window.localStorage)) return;
+    if (isStandalone() || readInstallDismissed(window.localStorage)) return;
     const detected = installPlatform(navigator.userAgent, navigator.maxTouchPoints);
     // oxlint-disable-next-line react/set-state-in-effect -- the device is only known in the browser
     setPlatform(detected);

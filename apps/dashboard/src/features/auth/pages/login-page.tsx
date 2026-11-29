@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
+  getMe,
   getOAuthProviders,
   getPasskeyLoginOptions,
   startEmailLogin,
@@ -29,6 +30,7 @@ import {
   useSignInDestination,
 } from "../components/sign-in-destination";
 import { useChallengeCache } from "../lib/passkey-challenge";
+import { BLOCKED_TEXT, useProviderHop, WAITING_TEXT } from "../lib/use-provider-hop";
 import {
   conditionalPasskeyLogin,
   loginWithPasskey,
@@ -54,6 +56,7 @@ export function LoginPage({
   onAuthenticated: complete,
   returnTo,
   initialError,
+  initialNotice,
   needsSecondStep = false,
 }: {
   onAuthenticated: (me: Me) => void;
@@ -61,6 +64,8 @@ export function LoginPage({
   returnTo: string | null;
   /** Why the last GitHub / Discord round trip did not sign in. */
   initialError?: string | undefined;
+  /** A short note, e.g. 已登出 after signing out here. */
+  initialNotice?: string | undefined;
   /** Back from GitHub / Discord with an authenticator to enter next. */
   needsSecondStep?: boolean;
 }) {
@@ -71,7 +76,11 @@ export function LoginPage({
   );
   const [busy, setBusy] = useState<"passkey" | "submit" | "resend" | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(
-    initialError ? { text: initialError, error: true } : null,
+    initialError
+      ? { text: initialError, error: true }
+      : initialNotice
+        ? { text: initialNotice, error: false }
+        : null,
   );
   const [providers, setProviders] = useState<ProviderKey[]>([]);
   const [sent, setSent] = useState(false);
@@ -80,6 +89,7 @@ export function LoginPage({
   const onAuthenticated = (me: Me) => setWelcome(me);
   const [leaving, setLeaving] = useState<ProviderKey | null>(null);
   const destination = useSignInDestination(returnTo);
+  const hop = useProviderHop();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,7 +106,32 @@ export function LoginPage({
     setMessage(null);
     try {
       const requested = new URLSearchParams(window.location.search).get("returnTo") ?? undefined;
-      window.location.assign(await startOAuth(provider, "login", requested));
+      const outcome = await hop((popup) => startOAuth(provider, "login", requested, popup), {
+        onIdle: () => {
+          setLeaving(null);
+          setMessage(null);
+        },
+        onResult: (result) => {
+          setLeaving(null);
+          setMessage(null);
+          if (result?.kind === "second-step") setStep("mfa");
+          else if (result?.kind === "error") setMessage({ error: true, text: result.message });
+          else if (result?.kind === "signed-in")
+            void getMe()
+              .then(onAuthenticated)
+              .catch((error: unknown) =>
+                setMessage({
+                  error: true,
+                  text: errorMessage(error, "登入暫時無法完成，請稍後再試。"),
+                }),
+              );
+        },
+      });
+      if (outcome === "waiting") setMessage({ error: false, text: WAITING_TEXT });
+      else if (outcome === "blocked") {
+        setLeaving(null);
+        setMessage({ error: true, text: BLOCKED_TEXT });
+      }
     } catch (error) {
       setLeaving(null);
       setMessage({

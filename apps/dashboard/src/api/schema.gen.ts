@@ -10096,6 +10096,7 @@ export interface components {
             /** @enum {string} */
             purpose: "login" | "link";
             returnTo?: string;
+            popup?: string;
         };
         Session: {
             /** Format: uuid */

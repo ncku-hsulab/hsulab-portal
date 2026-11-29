@@ -1,6 +1,7 @@
 import { CheckCircle2, Loader2, MailX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "@/app/components/brand-mark";
+import { BackToPortal } from "@/components/back-to-portal";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
 import { confirmEmailLink, previewEmailLink, type LinkPreview } from "./client";
@@ -90,8 +91,9 @@ export function EmailChangeConfirmPage() {
               確認變更
             </Button>
             <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
-              若這不是你的帳號，關閉此頁即可，帳號不會變更。
+              不是你的帳號就不用處理，帳號不會變更。
             </p>
+            <BackToPortal quiet className="mt-2" />
           </>
         )}
         {state.name === "done" && (
@@ -102,9 +104,7 @@ export function EmailChangeConfirmPage() {
               之後的登入驗證碼與通知會寄到 <span className="text-foreground">{state.email}</span>
               。所有裝置上的登入已結束，請用新地址重新登入；原本的地址已收到通知。
             </p>
-            <Button asChild variant="ghost" className="mt-6 rounded-full">
-              <a href="/">前往單一入口</a>
-            </Button>
+            <BackToPortal className="mt-6" />
           </output>
         )}
         {state.name === "failed" && (
@@ -114,9 +114,7 @@ export function EmailChangeConfirmPage() {
             <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
               {state.message}
             </p>
-            <Button asChild variant="ghost" className="mt-6 rounded-full">
-              <a href="/">前往單一入口</a>
-            </Button>
+            <BackToPortal className="mt-6" />
           </div>
         )}
       </div>

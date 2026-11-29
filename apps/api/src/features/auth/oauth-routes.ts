@@ -38,9 +38,14 @@ export function registerOAuthRoutes(
 ): void {
   const stateCookie = origin.startsWith("https:") ? "__Secure-hsulab_oauth" : "hsulab_oauth";
   const cookiePath = "/api/v1/auth/oauth";
+  const popupCookie = origin.startsWith("https:")
+    ? "__Secure-hsulab_oauth_popup"
+    : "hsulab_oauth_popup";
+  const popupValue = (value: string | undefined) =>
+    value && /^[A-Za-z0-9_-]{22,64}$/.test(value) ? value : undefined;
 
   /** Back to the dashboard with a result the page can show; never a JSON body. */
-  const back = (c: Context, path: string, params: Record<string, string | undefined>) => {
+  const backTo = (c: Context, path: string, params: Record<string, string | undefined>) => {
     const url = new URL(path, origin);
     for (const [key, value] of Object.entries(params)) if (value) url.searchParams.set(key, value);
     return c.redirect(url.toString(), 302);
@@ -75,7 +80,7 @@ export function registerOAuthRoutes(
     }),
     async (c) => {
       const { provider: key } = c.req.valid("param");
-      const { purpose, returnTo } = c.req.valid("json");
+      const { purpose, returnTo, popup } = c.req.valid("json");
       const provider = providers.get(key);
       if (!provider) return c.json({ error: "provider_not_configured" }, 404);
 
@@ -119,6 +124,16 @@ export function registerOAuthRoutes(
         sameSite: "Lax",
         maxAge: STATE_SECONDS,
       });
+      // Only names the popup's result for its opener; the state cookie still guards the trip.
+      if (popup)
+        setCookie(c, popupCookie, popup, {
+          path: cookiePath,
+          httpOnly: true,
+          secure: origin.startsWith("https:"),
+          sameSite: "Lax",
+          maxAge: STATE_SECONDS,
+        });
+      else deleteCookie(c, popupCookie, { path: cookiePath, secure: origin.startsWith("https:") });
       return c.json(
         { url: (await provider.authorizationUrl(state, codeVerifier)).toString() },
         200,
@@ -133,6 +148,12 @@ export function registerOAuthRoutes(
     const query = new URL(c.req.url).searchParams;
     const browserState = getCookie(c, stateCookie);
     deleteCookie(c, stateCookie, { path: cookiePath, secure: origin.startsWith("https:") });
+    const popup = popupValue(getCookie(c, popupCookie));
+    if (popup)
+      deleteCookie(c, popupCookie, { path: cookiePath, secure: origin.startsWith("https:") });
+    // A popup's landing page passes the result to its opener and closes.
+    const back = (to: Context, path: string, params: Record<string, string | undefined>) =>
+      backTo(to, path, { ...params, popup });
     const queryState = query.get("state");
     if (
       !provider ||

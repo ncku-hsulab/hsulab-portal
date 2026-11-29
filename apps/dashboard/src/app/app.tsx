@@ -8,6 +8,7 @@ import type { Me } from "@/api/contract";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { finishAuthPopup } from "@/features/auth/lib/auth-popup";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { EmailChangeConfirmPage } from "@/features/account/email/email-confirm-page";
@@ -19,6 +20,7 @@ import { InstallPrompt } from "@/features/install/install-prompt";
 import { useNotificationWorker } from "@/features/notifications/notification-bell";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
+import { hasNewRelease } from "@/lib/chunk-recovery";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
@@ -69,6 +71,8 @@ type Session =
   | { status: "ready"; me: Me }
   | { status: "error"; message: string };
 
+// A GitHub / Discord popup's landing page reports to the app window and closes first.
+finishAuthPopup();
 // Read once, when the page loads after a GitHub / Discord round trip.
 const oauthResult = takeOAuthResult();
 let pendingOAuthNotice = oauthResult;
@@ -191,6 +195,7 @@ function Dashboard({
   const returnTo = continuation();
   // The tour moves between pages and into a section's own sub-pages (e.g. a new-route form).
   function navigate(path: string) {
+    if (hasNewRelease()) return window.location.assign(path);
     if (isRoutePath(path)) return goTo(path);
     window.history.pushState(null, "", path);
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -215,6 +220,8 @@ function Dashboard({
   }, [route]);
 
   function goTo(next: RoutePath) {
+    // After a release, the page change itself loads the new build.
+    if (hasNewRelease()) return window.location.assign(next);
     // Begin the shared read immediately, without delaying the page's existing entrance.
     void prepareRouteData(next, canOpenRoute(next, me.roles));
     void prepareRouteComponent(next);
@@ -330,9 +337,15 @@ function CenteredScreen({ children }: { children: ReactNode }) {
 export function App() {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [revision, setRevision] = useState(0);
+  // Signed out here: the sign-in page says so, instead of looking like nothing happened.
+  const [signedOut, setSignedOut] = useState(false);
   function endSession() {
     queryClient.clear();
     setSession({ status: "guest" });
+  }
+  function signedOutHere() {
+    setSignedOut(true);
+    endSession();
   }
   async function refreshMe() {
     const me = await getMe();
@@ -420,6 +433,7 @@ export function App() {
       <LoginPage
         returnTo={continuation()}
         initialError={oauthResult?.kind === "error" ? oauthResult.message : undefined}
+        initialNotice={signedOut ? "已登出。" : undefined}
         needsSecondStep={oauthResult?.kind === "second-step"}
         onAuthenticated={(me) => {
           // Signed in on behalf of an app: go straight back to its (validated) sign-in step.
@@ -427,6 +441,7 @@ export function App() {
           if (next && !me.recoveryRequired) window.location.assign(next);
           else {
             queryClient.clear();
+            setSignedOut(false);
             setSession({ status: "ready", me });
           }
         }}
@@ -476,7 +491,7 @@ export function App() {
         <ReauthContinuePage userId={session.me.id} returnTo={continuation()!} />
       </CenteredScreen>
     );
-  else screen = <Dashboard me={session.me} onLogout={endSession} onMeChanged={refreshMe} />;
+  else screen = <Dashboard me={session.me} onLogout={signedOutHere} onMeChanged={refreshMe} />;
 
   return (
     <TooltipProvider delayDuration={200}>

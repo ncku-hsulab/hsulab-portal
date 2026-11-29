@@ -19,25 +19,27 @@ const errorText = (code: string, name: string): string =>
     already_linked: `你已經連結過 ${name} 帳號。`,
   })[code] ?? `${name} 驗證沒有完成，請再試一次。`;
 
+/** The result a GitHub / Discord round trip put in the landing page's query. */
+export function readOAuthResult(params: URLSearchParams): OAuthResult | null {
+  const provider = params.get("provider") ?? params.get("linked");
+  const name =
+    provider === "github" || provider === "discord" ? providerLabel[provider] : "外部帳號";
+  const error = params.get("oauth_error");
+  if (error) return { kind: "error", message: errorText(error, name) };
+  const linked = params.get("linked");
+  if (linked === "github" || linked === "discord") return { kind: "linked", provider: linked };
+  if (params.has("signed_in")) return { kind: "signed-in" };
+  if (params.get("mfa") === "required") return { kind: "second-step" };
+  return null;
+}
+
 /**
  * Reads and removes the result parameters, so a reload does not show the message again.
  * `returnTo` stays: the app continuation still needs it.
  */
 export function takeOAuthResult(): OAuthResult | null {
   const url = new URL(window.location.href);
-  const provider = url.searchParams.get("provider") ?? url.searchParams.get("linked");
-  const name =
-    provider === "github" || provider === "discord" ? providerLabel[provider] : "外部帳號";
-  let result: OAuthResult | null = null;
-  const error = url.searchParams.get("oauth_error");
-  if (error) result = { kind: "error", message: errorText(error, name) };
-  else if (
-    url.searchParams.get("linked") === "github" ||
-    url.searchParams.get("linked") === "discord"
-  )
-    result = { kind: "linked", provider: url.searchParams.get("linked") as ProviderKey };
-  else if (url.searchParams.has("signed_in")) result = { kind: "signed-in" };
-  else if (url.searchParams.get("mfa") === "required") result = { kind: "second-step" };
+  const result = readOAuthResult(url.searchParams);
   if (!result) return null;
   for (const key of ["oauth_error", "provider", "linked", "signed_in", "mfa"])
     url.searchParams.delete(key);
