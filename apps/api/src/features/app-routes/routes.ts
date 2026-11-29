@@ -15,16 +15,19 @@ import {
   requireAppAccess,
 } from "../admin/app-access.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
+import { goneReason, leaseColumns, publishLeaseRemovals, TEMPORARY_LEASE_MS } from "./leases.ts";
 import {
   agentConfigSchema,
   agentReportSchema,
   appRouteInputSchema,
+  appRouteLeaseSchema,
   appRouteSchema,
   appRoutesOverviewSchema,
   deleteAppRouteSchema,
   networkInputSchema,
   publishedSchema,
   publishSchema,
+  routeGoneSchema,
   updateAppRouteSchema,
   upstreamNetworkSchema,
 } from "./contracts.ts";
@@ -254,11 +257,13 @@ export function registerAppRouteRoutes(context: RouteContext): void {
               tokenHeader: input.tokenHeader ?? null,
               rules: { create: ruleRows(input).create },
               applicationId: application.id,
+              ...leaseColumns(input.lease, input.leaseDevice),
             },
             include: routeInclude,
           });
           await audit(tx, result.auth.user.id, "app_route.create", route.id, {
             hostname: routeHost(suffixes, input.hostnameLabel, input.ingress),
+            ...(route.leaseKind ? { lease: route.leaseKind, device: route.leaseDevice } : {}),
           });
           return route;
         });
@@ -371,7 +376,7 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       method: "post",
       path: "/api/v1/admin/app-routes/{id}/delete",
       description:
-        "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too.",
+        "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Deleting a leased route (from `hsulab expose`) also publishes its removal at once, without other pending changes.",
       request: { params: idParam, body: json(deleteAppRouteSchema) },
       responses: {
         200: json(okSchema),
@@ -387,12 +392,13 @@ export function registerAppRouteRoutes(context: RouteContext): void {
       const { deleteSso } = c.req.valid("json");
       const outcome = await db.$transaction(async (tx) => {
         const route = await manageableRoute(tx, result.auth, id);
-        if (!route) return "not_found" as const;
+        if (!route) return { outcome: "not_found" } as const;
         const sso =
           deleteSso && route.ssoApplicationId
             ? await requireAppAccess(tx, config, result.auth, route.ssoApplicationId)
             : null;
-        if (deleteSso && route.ssoApplicationId && !sso) return "sso_not_manageable" as const;
+        if (deleteSso && route.ssoApplicationId && !sso)
+          return { outcome: "sso_not_manageable" } as const;
         await tx.appRoute.delete({ where: { id } });
         // Its sign-in codes, roles and preferences go with the application.
         await deleteApplicationRecord(tx, route.application);
@@ -416,13 +422,78 @@ export function registerAppRouteRoutes(context: RouteContext): void {
           ...(route.ssoApplicationId
             ? { ssoApplicationId: route.ssoApplicationId, ssoDeleted: Boolean(sso) }
             : {}),
+          ...(route.leaseKind ? { lease: route.leaseKind } : {}),
         });
-        return "removed" as const;
+        return { outcome: "removed", leased: route.leaseKind !== null } as const;
       });
-      if (outcome === "removed") return c.json({ ok: true as const }, 200);
-      return outcome === "not_found"
+      if (outcome.outcome === "removed") {
+        // Best effort: the lease job retries a removal that could not be published now.
+        if (outcome.leased) await publishLeaseRemovals(db, config).catch(() => null);
+        return c.json({ ok: true as const }, 200);
+      }
+      return outcome.outcome === "not_found"
         ? c.json({ error: "not_found" }, 404)
         : c.json({ error: "sso_not_manageable" }, 403);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/app-routes/{id}/heartbeat",
+      description: `Keeps a leased route alive and records when its computer was last seen. A TEMPORARY lease is extended to ${TEMPORARY_LEASE_MS / 1000} s from now. 410 means the route was deleted (on the web, by a CLI, or because its lease expired), so the caller must stop rather than create it again; 409 not_leased means it is no longer leased.`,
+      request: { params: idParam },
+      responses: {
+        200: json(appRouteLeaseSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+        409: json(errorSchema),
+        410: json(routeGoneSchema),
+      },
+    }),
+    async (c) => {
+      const result = await manager(c);
+      if ("response" in result) return result.response;
+      const { id } = c.req.valid("param");
+      const route = await manageableRoute(db, result.auth, id);
+      if (!route) {
+        const reason = await goneReason(db, id, {
+          userId: result.auth.user.id,
+          isAdmin: hasAdminRole(result.auth),
+        });
+        return reason
+          ? c.json({ error: "route_deleted" as const, reason }, 410)
+          : c.json({ error: "not_found" }, 404);
+      }
+      if (!route.leaseKind) return c.json({ error: "not_leased" }, 409);
+      const now = new Date();
+      // Conditional, so a heartbeat never revives a lease that expired a moment ago.
+      const updated = await db.appRoute.updateMany({
+        where: {
+          id,
+          leaseKind: route.leaseKind,
+          ...(route.leaseKind === "TEMPORARY" ? { leaseExpiresAt: { gte: now } } : {}),
+        },
+        data: {
+          lastSeenAt: now,
+          ...(route.leaseKind === "TEMPORARY"
+            ? { leaseExpiresAt: new Date(now.getTime() + TEMPORARY_LEASE_MS) }
+            : {}),
+        },
+      });
+      if (updated.count !== 1)
+        return c.json({ error: "route_deleted" as const, reason: "lease_expired" as const }, 410);
+      const fresh = await db.appRoute.findUniqueOrThrow({ where: { id } });
+      return c.json(
+        {
+          kind: route.leaseKind,
+          expiresAt: fresh.leaseExpiresAt?.toISOString() ?? null,
+          lastSeenAt: fresh.lastSeenAt?.toISOString() ?? null,
+          device: fresh.leaseDevice,
+        },
+        200,
+      );
     },
   );
 

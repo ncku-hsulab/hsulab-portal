@@ -49,7 +49,18 @@ function parseRoute(value: unknown): AppRoute {
       };
     }),
     tokenHeader: nullableText(data.tokenHeader),
+    lease: data.lease == null ? null : parseLease(data.lease),
     updatedAt: text(data.updatedAt),
+  };
+}
+
+function parseLease(value: unknown): NonNullable<AppRoute["lease"]> {
+  const lease = record(value);
+  return {
+    kind: choice(lease.kind, ["TEMPORARY", "SERVICE"]),
+    expiresAt: lease.expiresAt == null ? null : text(lease.expiresAt),
+    lastSeenAt: lease.lastSeenAt == null ? null : text(lease.lastSeenAt),
+    device: lease.device == null ? null : text(lease.device),
   };
 }
 

@@ -17,7 +17,7 @@ import {
   type GatewayRoute,
 } from "./gateway-config.ts";
 
-export type RouteInput = z.infer<typeof appRouteInputSchema>;
+export type RouteInput = Omit<z.infer<typeof appRouteInputSchema>, "lease" | "leaseDevice">;
 type Client = Db | Prisma.TransactionClient;
 
 export const routeInclude = {
@@ -62,6 +62,14 @@ export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
       mode: rule.mode,
     })),
     tokenHeader: record.tokenHeader,
+    lease: record.leaseKind
+      ? {
+          kind: record.leaseKind,
+          expiresAt: record.leaseExpiresAt?.toISOString() ?? null,
+          lastSeenAt: record.lastSeenAt?.toISOString() ?? null,
+          device: record.leaseDevice,
+        }
+      : null,
     updatedAt: record.updatedAt.toISOString(),
   };
 }
@@ -349,7 +357,11 @@ export async function pendingChangeOwners(
       select: { id: true, application: { select: { ownerId: true } } },
     }),
     db.auditEvent.findMany({
-      where: { action: "app_route.delete", targetType: "app_route", targetId: { in: ids } },
+      where: {
+        action: { in: ["app_route.delete", "app_route.lease_expired"] },
+        targetType: "app_route",
+        targetId: { in: ids },
+      },
       orderBy: { createdAt: "desc" },
       select: { targetId: true, detail: true },
     }),

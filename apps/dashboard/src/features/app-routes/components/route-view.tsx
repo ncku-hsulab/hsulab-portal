@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { gatewayStatus } from "../lib/gateway-status";
+import { leaseLabel, useNow } from "../lib/lease";
 import type { RouteSection } from "../lib/sub-path";
 import { SectionSheet } from "./section-view";
 import {
@@ -62,6 +63,7 @@ export function RouteSummary({
   const pending = data.changes.find((change) => change.routeId === route.id);
   const status = gatewayStatus(data);
   const Access = accessMeta[route.access].icon;
+  const now = useNow();
 
   async function toggle(enabled: boolean) {
     if (busy) return;
@@ -110,6 +112,11 @@ export function RouteSummary({
             tone={route.access === "PUBLIC" ? "bad" : "info"}
           />
           {route.sourceAllowlist.length > 0 && <Chip label="限來源 IP" />}
+          {route.lease && (
+            <Chip
+              label={[leaseLabel(route.lease, now), route.lease.device].filter(Boolean).join(" · ")}
+            />
+          )}
         </div>
         <div className="px-5 pt-4 pb-5">
           <p className="text-[12px] text-muted-foreground">網址</p>

@@ -725,6 +725,12 @@ enum AppRouteAccess {
   SSO_ROLES
 }
 
+/// A route a CLI keeps alive: TEMPORARY ones go when heartbeats stop; SERVICE ones only show last seen.
+enum AppRouteLeaseKind {
+  TEMPORARY
+  SERVICE
+}
+
 /// `<label>.<suffix>` served by the apps gateway and forwarded to one approved private IP.
 model AppRoute {
   id               String             @id @default(uuid()) @db.Uuid
@@ -747,12 +753,22 @@ model AppRoute {
   ssoApplication   Application?       @relation("RouteSso", fields: [ssoApplicationId], references: [id], onDelete: SetNull)
   /// Where access tokens are read: null for `Authorization: Bearer`, otherwise this header.
   tokenHeader      String?            @db.VarChar(64)
+  /// Null for routes managed by hand; set when `hsulab expose` created the route.
+  leaseKind        AppRouteLeaseKind?
+  /// TEMPORARY only: the route is deleted after this, unless a heartbeat extends it.
+  leaseExpiresAt   DateTime?
+  /// The last heartbeat from the computer that exposes the service.
+  lastSeenAt       DateTime?
+  /// The computer that created the lease, as the CLI named it (its host name).
+  leaseDevice      String?            @db.VarChar(120)
   rules            AppRouteRule[]
   gatewaySessions  GatewaySession[]
   accessTokens     AccessTokenRoute[]
   revision         Int                @default(1)
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
+
+  @@index([leaseExpiresAt])
 }
 
 /// Every published apps-gateway configuration, signed; the gateway applies only newer versions.

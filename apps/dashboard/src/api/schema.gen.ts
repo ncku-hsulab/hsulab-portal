@@ -2787,7 +2787,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. */
+        /** @description Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Deleting a leased route (from `hsulab expose`) also publishes its removal at once, without other pending changes. */
         post: {
             parameters: {
                 query?: never;
@@ -2838,6 +2838,89 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Keeps a leased route alive and records when its computer was last seen. A TEMPORARY lease is extended to 120 s from now. 410 means the route was deleted (on the web, by a CLI, or because its lease expired), so the caller must stop rather than create it again; 409 not_leased means it is no longer leased. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRouteLease"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRouteGone"];
                     };
                 };
             };
@@ -10181,6 +10264,7 @@ export interface components {
                 id: string;
             })[];
             tokenHeader: string | null;
+            lease: components["schemas"]["AppRouteLease"];
             /** Format: date-time */
             updatedAt: string;
         };
@@ -10197,6 +10281,15 @@ export interface components {
             /** @enum {string} */
             mode: "PUBLIC" | "SSO" | "SSO_OR_TOKEN" | "TOKEN";
         };
+        AppRouteLease: {
+            /** @enum {string} */
+            kind: "TEMPORARY" | "SERVICE";
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            device: string | null;
+        } | null;
         GatewayChange: {
             /** Format: uuid */
             routeId: string;
@@ -10240,6 +10333,9 @@ export interface components {
             category: string;
             rules?: components["schemas"]["AppRouteRule"][];
             tokenHeader?: string | null;
+            /** @enum {string} */
+            lease?: "temporary" | "service";
+            leaseDevice?: string;
         };
         UpdateAppRoute: {
             name?: string;
@@ -10262,6 +10358,12 @@ export interface components {
         DeleteAppRoute: {
             /** @default false */
             deleteSso: boolean;
+        };
+        AppRouteGone: {
+            /** @enum {string} */
+            error: "route_deleted";
+            /** @enum {string} */
+            reason: "deleted" | "lease_expired";
         };
         UpstreamNetworkInput: {
             cidr: string;

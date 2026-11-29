@@ -48,11 +48,20 @@ export const appRouteInputSchema = z
     rules: z.array(appRouteRuleSchema).max(50).optional(),
     /** Where access tokens are read: null for `Authorization: Bearer`. */
     tokenHeader: z.string().trim().max(64).nullable().optional(),
+    /**
+     * Kept alive by the computer that exposes it (`hsulab expose`): `temporary` routes are
+     * deleted about two minutes after the last heartbeat; `service` routes stay and only show
+     * when they were last seen. Omitted for routes managed by hand.
+     */
+    lease: z.enum(["temporary", "service"]).optional(),
+    /** The computer holding the lease, e.g. its host name. */
+    leaseDevice: z.string().trim().min(1).max(120).optional(),
   })
   .strict()
   .openapi("AppRouteInput");
 
 export const updateAppRouteSchema = appRouteInputSchema
+  .omit({ lease: true, leaseDevice: true })
   .partial()
   .extend({
     expectedRevision: z.number().int().positive(),
@@ -61,6 +70,24 @@ export const updateAppRouteSchema = appRouteInputSchema
   })
   .strict()
   .openapi("UpdateAppRoute");
+
+export const appRouteLeaseSchema = z
+  .object({
+    kind: z.enum(["TEMPORARY", "SERVICE"]),
+    /** TEMPORARY: deleted after this unless a heartbeat arrives first; null for SERVICE. */
+    expiresAt: z.iso.datetime().nullable(),
+    lastSeenAt: z.iso.datetime().nullable(),
+    device: z.string().nullable(),
+  })
+  .openapi("AppRouteLease");
+
+export const routeGoneSchema = z
+  .object({
+    error: z.literal("route_deleted"),
+    /** `deleted`: someone deleted it (web or CLI); `lease_expired`: heartbeats stopped. */
+    reason: z.enum(["deleted", "lease_expired"]),
+  })
+  .openapi("AppRouteGone");
 
 export const appRouteSchema = z
   .object({
@@ -81,6 +108,7 @@ export const appRouteSchema = z
     category: z.string(),
     rules: z.array(appRouteRuleSchema.extend({ id: z.uuid() })),
     tokenHeader: z.string().nullable(),
+    lease: appRouteLeaseSchema.nullable(),
     updatedAt: z.iso.datetime(),
   })
   .openapi("AppRoute");

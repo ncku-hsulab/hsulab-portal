@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import type { AppRoutesOverview } from "@/features/app-routes/client";
 import { accessMeta, upstreamText } from "@/features/app-routes/components/shared";
 import { gatewayStatus } from "@/features/app-routes/lib/gateway-status";
+import { leaseLabel, useNow } from "@/features/app-routes/lib/lease";
 import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
 import { kindMeta } from "./model";
 
@@ -109,6 +110,7 @@ export function RoutesList({
   const suffix = data.suffix ?? "apps.hsulab.net";
   const pendingIds = new Set(data.changes.map((change) => change.routeId));
   const canCreate = Boolean(data.suffix) && (data.allowAnyUpstream || data.networks.length > 0);
+  const now = useNow();
 
   return (
     <>
@@ -186,6 +188,7 @@ export function RoutesList({
               const status: CatalogRow["status"] = [];
               if (pendingIds.has(route.id)) status.push({ label: "待套用", tone: "warn" });
               if (!route.enabled) status.push({ label: "已停用" });
+              if (route.lease) status.push({ label: leaseLabel(route.lease, now) });
               return {
                 id: route.id,
                 href: hrefOf(route.applicationId),
@@ -193,7 +196,7 @@ export function RoutesList({
                 iconClass: kindMeta.route.text,
                 title: route.name,
                 address: route.hostname,
-                detail: `→ ${upstreamText(route).replace(/^https?:\/\//, "")}`,
+                detail: `→ ${upstreamText(route).replace(/^https?:\/\//, "")}${route.lease?.device ? ` · ${route.lease.device}` : ""}`,
                 columns: [
                   { label: route.ingress === "WAN" ? "外部" : "內網" },
                   {

@@ -11,6 +11,7 @@ import { startNasSync } from "./features/nas/sync.ts";
 import { startRetention } from "./features/retention/retention.ts";
 import { startNotificationDelivery } from "./features/notifications/delivery.ts";
 import { startAccessTokenExpiryNotices } from "./features/access-tokens/expiry-notices.ts";
+import { startLeaseExpiry } from "./features/app-routes/leases.ts";
 
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);
@@ -36,6 +37,7 @@ const jobs = [
   startRetention(db),
   startNotificationDelivery(db, config, mailer),
   startAccessTokenExpiryNotices(db),
+  startLeaseExpiry(db, config),
 ];
 const api = serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   process.stdout.write(`Portal API listening on http://${config.HOST}:${info.port}\n`);
