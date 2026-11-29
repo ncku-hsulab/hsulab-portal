@@ -1116,14 +1116,20 @@ model BridgeCredential {
 /// Portal's own keys for HsuLab Connect: STREAM (Ed25519, P1/P2) and TOKEN (ES256, P6/P7). The
 /// private key is kept sealed with CONNECT_SEALING_KEY, never in the clear.
 model ConnectSigningKey {
-  kid       String            @id @db.VarChar(80)
-  purpose   ConnectKeyPurpose
-  publicJwk Json
-  sealed    String
+  kid         String            @id @db.VarChar(80)
+  purpose     ConnectKeyPurpose
+  publicJwk   Json
+  sealed      String
   /// Fingerprint of the sealing key; a changed CONNECT_SEALING_KEY rotates the key.
-  sealedFor String            @db.VarChar(64)
-  createdAt DateTime          @default(now())
-  retiredAt DateTime?
+  sealedFor   String            @db.VarChar(64)
+  createdAt   DateTime          @default(now())
+  /// Superseded: stopped signing at this time (a STREAM key's notAfter; never moved later).
+  retiredAt   DateTime?
+  /// STREAM only: the key that endorsed this one, and its Ed25519 signature (base64url) over
+  /// JCS({kid, notBefore, prevKid, x}). Null for the first key, after an emergency rotation
+  /// and when the sealing secret changed.
+  prevKid     String?           @db.VarChar(80)
+  endorsement String?
 
   @@index([purpose, retiredAt, createdAt])
 }

@@ -12,6 +12,7 @@ import {
   advanceRevokedCutoff,
   directoryGeneration,
 } from "../src/features/connect-bridge/directory.ts";
+import { ConnectKeys, endorsementInput } from "../src/features/connect-bridge/keys.ts";
 import { processBatch } from "../src/features/connect-bridge/notify.ts";
 import { catalog } from "../src/features/notifications/catalog.ts";
 import type { ChannelAdapter, OutgoingMessage } from "../src/features/notifications/channels.ts";
@@ -988,6 +989,140 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" } });
   await db.session.update({ where: { id: admin.session.id }, data: { revokedAt: new Date() } });
   assert.equal((await exchange(asPerson(admin))).status, 401, "revoked session: no token");
+}
+
+// ── STREAM key rotation: endorsements in the signed snapshot ──────────────────
+
+type StreamKey = {
+  kid: string;
+  x: string;
+  notBefore: string;
+  notAfter: string | null;
+  prevKid: string | null;
+  endorsement: string | null;
+};
+const rawKid = (x: string) =>
+  `sha256:${createHash("sha256").update(Buffer.from(x, "base64url")).digest("hex")}`;
+const edVerify = (x: string, message: string, signature: string) =>
+  verify(
+    null,
+    Buffer.from(message),
+    createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x }, format: "jwk" }),
+    Buffer.from(signature, "base64url"),
+  );
+/**
+ * A tiny reference verifier, as a daemon would run it: accept a snapshot signed by `keyId` only
+ * if that key is trusted, or an endorsement chain in `streamKeys` leads to it from a trusted key.
+ * The endorsement input is JCS({kid, notBefore, prevKid, x}): written out here by hand.
+ */
+function daemonAccepts(trusted: Map<string, string>, snapshot: Snapshot): boolean {
+  const content = JSON.parse(snapshot.body) as { keyId: string; streamKeys: StreamKey[] };
+  const trust = new Map(trusted);
+  for (let round = 0; round <= content.streamKeys.length && !trust.has(content.keyId); round++)
+    for (const entry of content.streamKeys) {
+      if (trust.has(entry.kid) || !entry.prevKid || !entry.endorsement) continue;
+      const endorser = trust.get(entry.prevKid);
+      if (!endorser || rawKid(entry.x) !== entry.kid) continue;
+      const input = `{"kid":${JSON.stringify(entry.kid)},"notBefore":${JSON.stringify(entry.notBefore)},"prevKid":${JSON.stringify(entry.prevKid)},"x":${JSON.stringify(entry.x)}}`;
+      if (edVerify(endorser, input, entry.endorsement)) trust.set(entry.kid, entry.x);
+    }
+  const signer = trust.get(content.keyId);
+  return Boolean(signer) && edVerify(signer!, snapshot.body, snapshot.signature);
+}
+const freshSnapshot = async () => {
+  await resetLimits();
+  const response = await api.request("/api/v1/connect-bridge/stream", asBridge(bridge));
+  assert.equal(response.status, 200);
+  const snapshot = (await response.json()) as Snapshot;
+  await checkSnapshot(snapshot);
+  return snapshot;
+};
+{
+  const keys = new ConnectKeys(db, config.CONNECT_SEALING_KEY!);
+  const day = 24 * hour;
+  const first = await freshSnapshot();
+  const firstContent = JSON.parse(first.body) as { keyId: string; streamKeys: StreamKey[] };
+  const oldest = firstContent.streamKeys.find((entry) => entry.kid === firstContent.keyId)!;
+  assert.equal(oldest.endorsement, null, "the first key has no endorsement");
+  const pinned = new Map([[oldest.kid, oldest.x]]);
+  assert.ok(daemonAccepts(pinned, first));
+
+  // Rotation 1: the successor is published 2 h ahead, endorsed, and goes out at once.
+  const before = await directoryGeneration(db);
+  const t1 = new Date(Date.now() + 31 * day);
+  await keys.maintain("STREAM", t1);
+  assert.ok((await directoryGeneration(db)) > before, "a new key bumps the generation");
+  const upcoming = await freshSnapshot();
+  const upcomingContent = JSON.parse(upcoming.body) as { keyId: string; streamKeys: StreamKey[] };
+  assert.equal(upcomingContent.keyId, oldest.kid, "the old key signs until the lead time ends");
+  const next = upcomingContent.streamKeys.find((entry) => entry.kid !== oldest.kid)!;
+  assert.equal(next.prevKid, oldest.kid);
+  assert.equal(next.notAfter, null);
+  assert.equal(next.notBefore, new Date(t1.getTime() + 2 * hour).toISOString());
+  assert.ok(
+    edVerify(
+      oldest.x,
+      endorsementInput({
+        kid: next.kid,
+        x: next.x,
+        notBefore: next.notBefore,
+        prevKid: oldest.kid,
+      }),
+      next.endorsement!,
+    ),
+    "the predecessor endorsed it",
+  );
+  const stored = await db.connectSigningKey.findUniqueOrThrow({ where: { kid: next.kid } });
+  assert.equal(stored.endorsement, next.endorsement, "kept with the key row");
+
+  // Take-over, then rotation 2 and its take-over.
+  await keys.maintain("STREAM", new Date(t1.getTime() + 3 * hour));
+  const t2 = new Date(t1.getTime() + 31 * day);
+  await keys.maintain("STREAM", t2);
+  await keys.maintain("STREAM", new Date(t2.getTime() + 3 * hour));
+  const later = await freshSnapshot();
+  const laterContent = JSON.parse(later.body) as { keyId: string; streamKeys: StreamKey[] };
+  assert.notEqual(laterContent.keyId, next.kid);
+  assert.deepEqual(laterContent.streamKeys.map((entry) => entry.kid).slice(0, 2), [
+    oldest.kid,
+    next.kid,
+  ]);
+  const retired = laterContent.streamKeys.find((entry) => entry.kid === oldest.kid)!;
+  assert.equal(retired.notAfter, new Date(t1.getTime() + 3 * hour).toISOString());
+  assert.ok(daemonAccepts(pinned, later), "a daemon pinned to the oldest key walks two rotations");
+  assert.ok(!daemonAccepts(new Map(), later), "nothing trusted, nothing accepted");
+  // Another maintenance pass never moves a retired key's notAfter.
+  await keys.maintain("STREAM", new Date(t2.getTime() + 30 * hour));
+  const again = await db.connectSigningKey.findUniqueOrThrow({ where: { kid: oldest.kid } });
+  assert.equal(again.retiredAt!.toISOString(), retired.notAfter);
+
+  // The signature covers streamKeys: change an entry and the snapshot no longer verifies.
+  const tampered = JSON.parse(later.body) as { streamKeys: StreamKey[] };
+  tampered.streamKeys[0]!.notAfter = null;
+  assert.ok(
+    !daemonAccepts(pinned, { ...later, body: canonicalJson(tampered) }),
+    "a forged streamKeys list is rejected",
+  );
+
+  // Emergency rotation: no endorsement, the old keys are no longer published, daemons fail closed.
+  const trustedNow = new Map(laterContent.streamKeys.map((entry) => [entry.kid, entry.x]));
+  const emergencyKid = await keys.rotateNow("STREAM", { revokePrevious: true });
+  const emergency = await freshSnapshot();
+  const emergencyContent = JSON.parse(emergency.body) as { keyId: string; streamKeys: StreamKey[] };
+  assert.equal(emergencyContent.keyId, emergencyKid);
+  assert.deepEqual(
+    emergencyContent.streamKeys.map((entry) => [entry.kid, entry.prevKid, entry.endorsement]),
+    [[emergencyKid, null, null]],
+  );
+  assert.ok(
+    !daemonAccepts(trustedNow, emergency),
+    "re-pinning is needed after an emergency rotation",
+  );
+  const published = await streamKeys();
+  assert.deepEqual(
+    published.keys.map((key) => key.kid),
+    [emergencyKid],
+  );
 }
 
 // ── Connect absent ───────────────────────────────────────────────────────────

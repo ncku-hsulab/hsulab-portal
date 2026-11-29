@@ -99,6 +99,7 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
 
   ```
   { format: 1, generation, keyId, issuedAt,
+    streamKeys:      [{kid, x, notBefore, notAfter, prevKid, endorsement}],
     users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
@@ -116,6 +117,39 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
+- **`streamKeys`** (signed with the rest of the body, so it is the channel daemons learn rotated
+  keys from; the unsigned P2 set is only a cache for connect-api): the signing key (`keyId`), an
+  upcoming key once it is published (2 h before it signs), and the predecessors reachable through
+  endorsements, at most 12 (about a year of 30-day rotations); the walk stops at a key without an
+  endorsement. Ordered by `notBefore`, then `kid`.
+  - `kid`: `sha256:` + hex SHA-256 of the raw key. `x`: base64url (no padding) of the raw 32-byte
+    Ed25519 key.
+  - `notBefore`: when the key may start signing (publication + 2 h). `notAfter`: when it stopped
+    signing, or `null` while current or upcoming. Both ISO 8601 UTC with milliseconds
+    (`2026-12-29T14:00:00.000Z`). A retired key's `notAfter` is never moved later.
+  - `prevKid`: the key that endorsed it, or `null`.
+  - `endorsement`: base64url Ed25519 signature by `prevKid`'s key over the UTF-8 bytes of
+    `JCS({kid, notBefore, prevKid, x})` of the new key, i.e. exactly
+
+    ```
+    {"kid":"sha256:<hex>","notBefore":"<ISO>","prevKid":"sha256:<hex>","x":"<base64url>"}
+    ```
+
+    The predecessor signs it inside the rotation transaction, when the successor is created, and
+    it is stored with the key row. `null` for: the first key (the one that existed before this
+    change; daemons pin it on first use), a key created after `CONNECT_SEALING_KEY` changed (the
+    old private key cannot be opened), and an **emergency rotation** (`ConnectKeys.rotateNow` with
+    `revokePrevious`, for a suspected compromise). After an emergency rotation the old keys leave
+    P2 and `streamKeys`, daemons fail closed, and each needs re-pinning. That is intended.
+  - Adding, taking over or retiring a STREAM key bumps the generation, so the new list goes out
+    at once.
+  - **Daemon rule.** Accept a snapshot signed by `keyId` = K only if K is already trusted, or
+    `streamKeys` holds a chain from a trusted kid to K in which every link verifies: the entry's
+    `kid` equals `sha256(x)`, its `prevKid` is trusted (or verified earlier in the walk), and its
+    `endorsement` verifies with that key over the JCS input above. Then verify the snapshot
+    signature with K. Trust only what the walk proved; walk at most the entries given (≤ 14).
+    Retired private keys are wiped 24 h after they stop signing; the public chain is kept for the
+    12 newest retired keys.
 - **Signed bytes:** `signature = Ed25519(STREAM key named by keyId, UTF-8 bytes of body)`. Verify
   over `body` exactly as received, then parse it.
 - **`digest`** = lowercase hex SHA-256 of the canonical JSON of the content **without**
@@ -145,7 +179,7 @@ Public. `Cache-Control: public, max-age=3600`, `Content-Type: application/jwk-se
 ```
 
 The signing key, an upcoming one (published 2 h before use) and ones retired in the last 24 h,
-at most 5. `kid` follows the PROTOCOL.md key ID convention. Refetch on an unknown `keyId`.
+at most 5. This set is not signed: daemons rely on `streamKeys` in the signed P1 body instead. `kid` follows the PROTOCOL.md key ID convention. Refetch on an unknown `keyId`.
 
 ### P3 `POST /api/v1/connect-bridge/notify`
 

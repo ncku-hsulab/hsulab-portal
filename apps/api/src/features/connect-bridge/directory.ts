@@ -6,7 +6,7 @@ import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import { SignedStream } from "../gateway/signed-stream.ts";
 import { connectAdmin } from "./admin.ts";
-import { ConnectKeys } from "./keys.ts";
+import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
 /**
  * HsuLab Connect's directory (P1): who exists, their roles and status, sessions revoked before
@@ -41,11 +41,26 @@ export type MachineRoute = {
   lease: "TEMPORARY" | null;
   revision: number;
 };
+/** A STREAM key and how it is endorsed by the key before it (docs/CONNECT-BRIDGE.md). */
+export type StreamKeyEntry = {
+  kid: string;
+  /** base64url of the raw Ed25519 key. */
+  x: string;
+  /** ISO 8601 (UTC, milliseconds): when it may start signing. */
+  notBefore: string;
+  /** When it stopped signing (retired); null while current or upcoming. */
+  notAfter: string | null;
+  prevKid: string | null;
+  /** Ed25519 by `prevKid` over JCS({kid, notBefore, prevKid, x}); null without a predecessor. */
+  endorsement: string | null;
+};
 export type DirectoryContent = {
   format: 1;
   generation: number;
   /** The STREAM key that signs this generation (P2 publishes it). */
   keyId: string;
+  /** The signing key, an upcoming one, and its endorsed predecessors (≤ 12). */
+  streamKeys: StreamKeyEntry[];
   users: DirectoryUser[];
   roles: DirectoryRole[];
   revokedSessions: RevokedSession[];
@@ -84,12 +99,25 @@ export async function directoryIn(
   const state = await tx.connectDirectoryState.findUnique({ where: { id: 1 } });
   const generation = Number(state?.generation ?? 0);
   const cutoff = state?.revokedCutoff ?? new Date(0);
-  const keys = await tx.connectSigningKey.findMany({
-    where: { purpose: "STREAM", retiredAt: null },
-    select: { kid: true, sealed: true, sealedFor: true, createdAt: true },
+  const allKeys = await tx.connectSigningKey.findMany({
+    where: { purpose: "STREAM" },
+    select: {
+      kid: true,
+      sealed: true,
+      sealedFor: true,
+      createdAt: true,
+      retiredAt: true,
+      publicJwk: true,
+      prevKid: true,
+      endorsement: true,
+    },
   });
-  const key = ConnectKeys.activeOf(keys, sealedFor);
+  const key = ConnectKeys.activeOf(
+    allKeys.filter((row) => row.retiredAt === null),
+    sealedFor,
+  );
   if (!key) throw new Error("No STREAM key; maintain() runs before reading the directory");
+  const streamKeys = streamKeyChain(allKeys, key.kid);
   // People who never activated are not part of the directory.
   const users = await tx.user.findMany({
     where: { status: { in: ["ACTIVE", "DISABLED"] } },
@@ -126,6 +154,7 @@ export async function directoryIn(
     format: 1,
     generation,
     keyId: key.kid,
+    streamKeys,
     users: users
       .map((user) => ({
         id: user.id,
@@ -166,6 +195,44 @@ export async function directoryIn(
       )
       .sort(byKey((row) => row.routeId)),
   };
+}
+
+type KeyRow = {
+  kid: string;
+  createdAt: Date;
+  retiredAt: Date | null;
+  publicJwk: unknown;
+  prevKid: string | null;
+  endorsement: string | null;
+};
+
+/**
+ * The keys a verifier needs: the signing key, any upcoming key, and the chain of
+ * predecessors back through STREAM_CHAIN_KEEP endorsements (it ends at a key without one).
+ * Ordered by notBefore, then kid.
+ */
+export function streamKeyChain(rows: readonly KeyRow[], activeKid: string): StreamKeyEntry[] {
+  const byKid = new Map(rows.map((row) => [row.kid, row]));
+  const picked = new Map<string, KeyRow>();
+  let cursor = byKid.get(activeKid);
+  for (let links = 0; cursor && links <= STREAM_CHAIN_KEEP; links++) {
+    picked.set(cursor.kid, cursor);
+    cursor = cursor.prevKid ? byKid.get(cursor.prevKid) : undefined;
+  }
+  // Upcoming: published, not yet signing (the signing key is the oldest unretired one).
+  for (const row of rows) if (row.retiredAt === null) picked.set(row.kid, row);
+  return [...picked.values()]
+    .map((row) => ({
+      kid: row.kid,
+      x: (row.publicJwk as { x: string }).x,
+      notBefore: notBeforeOf(row.createdAt),
+      notAfter: row.retiredAt?.toISOString() ?? null,
+      prevKid: row.prevKid,
+      endorsement: row.endorsement,
+    }))
+    .sort((a, b) =>
+      a.notBefore < b.notBefore ? -1 : a.notBefore > b.notBefore ? 1 : a.kid < b.kid ? -1 : 1,
+    );
 }
 
 /**

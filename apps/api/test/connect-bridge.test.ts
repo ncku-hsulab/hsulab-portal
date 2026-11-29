@@ -90,14 +90,19 @@ test("device-chain vectors: payloads, challenges and head hashes", { skip }, () 
         assert.equal(client.challenge, deviceLinkChallenge(bytes), `${item.name}: challenge`);
         assert.equal(client.origin, CONNECT_RP_ORIGIN);
       }
-      // Portal offers to sign only later links that add a CLI key with its Noise key.
+      // Portal offers to sign only later links that add a CLI key (no `kind`: MACHINE links are
+      // signed by a CLI key, never on the confirm page) with its Noise key.
       const document = JSON.parse(bytes.toString()) as {
         chainSeq: number;
+        kind?: string;
         newKey: { type: string };
         noiseKey?: string;
       };
       const signable =
-        document.chainSeq >= 1 && document.newKey.type === "ed25519" && Boolean(document.noiseKey);
+        document.chainSeq >= 1 &&
+        document.kind === undefined &&
+        document.newKey.type === "ed25519" &&
+        Boolean(document.noiseKey);
       assert.equal(
         parseDeviceLink(step.envelope.payload) !== null,
         signable,
@@ -430,4 +435,34 @@ test("connect admin: one rule for the JWT claim and the directory", () => {
     "https://connect.hsulab.net",
   );
   assert.equal(claims.admin, connectAdmin(["admin"]));
+});
+
+test("stream keys: the chain is bounded and ordered, retired ends kept", async () => {
+  const { streamKeyChain } = await import("../src/features/connect-bridge/directory.ts");
+  const { STREAM_CHAIN_KEEP, notBeforeOf } = await import("../src/features/connect-bridge/keys.ts");
+  const start = Date.parse("2026-01-01T00:00:00Z");
+  const rows = Array.from({ length: 16 }, (_, index) => ({
+    kid: `k${String(index).padStart(2, "0")}`,
+    createdAt: new Date(start + index * 30 * 86_400_000),
+    retiredAt: index < 14 ? new Date(start + (index + 1) * 30 * 86_400_000) : null,
+    publicJwk: { x: `x${index}` },
+    prevKid: index ? `k${String(index - 1).padStart(2, "0")}` : null,
+    endorsement: index ? `sig${index}` : null,
+  }));
+  // k14 signs, k15 is upcoming.
+  const chain = streamKeyChain(rows, "k14");
+  assert.equal(chain.length, STREAM_CHAIN_KEEP + 2, "signing key + 12 predecessors + upcoming");
+  assert.equal(chain[0]!.kid, "k02");
+  assert.equal(chain.at(-1)!.kid, "k15");
+  assert.equal(chain.at(-1)!.notAfter, null);
+  assert.equal(chain[0]!.notAfter, rows[2]!.retiredAt!.toISOString());
+  assert.equal(chain[0]!.notBefore, notBeforeOf(rows[2]!.createdAt));
+  // A key without an endorsement (emergency or first) ends the chain.
+  const broken = rows.map((row) =>
+    row.kid === "k10" ? { ...row, prevKid: null, endorsement: null } : row,
+  );
+  assert.deepEqual(
+    streamKeyChain(broken, "k14").map((entry) => entry.kid),
+    ["k10", "k11", "k12", "k13", "k14", "k15"],
+  );
 });
