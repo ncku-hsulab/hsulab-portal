@@ -2624,6 +2624,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. */
         post: {
             parameters: {
                 query?: never;
@@ -2644,89 +2645,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AppRoute"];
-                    };
-                };
-                /** @description OK */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/app-routes/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            /** @description OK */
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["UpdateAppRoute"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AppRoute"];
+                        "application/json": components["schemas"]["AppRouteChanged"];
                     };
                 };
                 /** @description OK */
@@ -2774,6 +2693,116 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                /** @description OK */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GatewayConfigInvalid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAppRoute"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRouteChanged"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRouteConflict"] | components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GatewayConfigInvalid"];
+                    };
+                };
             };
         };
         trace?: never;
@@ -2787,7 +2816,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. The removal takes effect at once: it alone is published on top of the last published configuration, leaving other pending changes unpublished. */
+        /** @description Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Like every change it takes effect at once. */
         post: {
             parameters: {
                 query?: never;
@@ -2999,6 +3028,15 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                /** @description OK */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3016,6 +3054,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Removes an approved network. Refused (409 network_in_use) while a route points into it, so no route is ever left outside the approved networks. */
         post: {
             parameters: {
                 query?: never;
@@ -3072,6 +3111,15 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                /** @description OK */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3089,7 +3137,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publishes the whole desired configuration. Members may publish only when every pending change belongs to their own apps; otherwise 409 others_pending. */
+        /**
+         * @deprecated
+         * @description Deprecated no-op, kept so older CLIs keep working: every route change takes effect when it is saved. Answers with the current configuration version (compiling first when a deployment setting changed).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3133,15 +3184,6 @@ export interface paths {
                 };
                 /** @description OK */
                 403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description OK */
-                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3412,6 +3454,234 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/app-routes/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The route's revisions, newest first, 20 at a time (up to 50 are kept, for 180 days). */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description `nextCursor` of the previous page: revisions older than this one. */
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRouteHistory"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 復原 and 還原成這個版本: puts the fields changed after `toRevision` back as they were then, as a new revision that takes effect at once. Validated again like any change (networks and blocks may have changed since). 409 when the route is no longer at `expectedRevision`. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RevertAppRoute"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRouteChanged"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRouteConflict"] | components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GatewayConfigInvalid"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Where the gateways stand: the newest configuration version and access generation, and what each agent acked. With `since` (a previous `cursor`) it waits up to 20 s for a change and answers 204 when there was none. */
+        get: {
+            parameters: {
+                query?: {
+                    since?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GatewaySync"];
+                    };
+                };
+                /** @description Nothing changed while waiting */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/apps/{id}/deletion": {
         parameters: {
             query?: never;
@@ -3486,7 +3756,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too and its removal is published at once (only that removal). */
+        /** @description Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too, which takes effect at once like every route change. */
         post: {
             parameters: {
                 query?: never;
@@ -10355,7 +10625,6 @@ export interface components {
             wanAddress: string | null;
             wanConfigured: boolean;
             allowAnyUpstream: boolean;
-            upstreamPolicyChanged: boolean;
             suffix: string | null;
             internalSuffix: string | null;
             roles: {
@@ -10364,14 +10633,8 @@ export interface components {
             }[];
             networks: components["schemas"]["UpstreamNetwork"][];
             routes: components["schemas"]["AppRoute"][];
-            published: {
-                version: number;
-                /** Format: date-time */
-                publishedAt: string;
-            } | null;
-            changes: components["schemas"]["GatewayChange"][];
-            othersPending: boolean;
             gateways: components["schemas"]["GatewayAgent"][];
+            sync: components["schemas"]["GatewaySync"];
         };
         UpstreamNetwork: {
             /** Format: uuid */
@@ -10431,19 +10694,6 @@ export interface components {
             lastSeenAt: string | null;
             device: string | null;
         } | null;
-        GatewayChange: {
-            /** Format: uuid */
-            routeId: string;
-            hostname: string;
-            /** @enum {string} */
-            kind: "added" | "removed" | "changed";
-            fields: string[];
-            details: {
-                field: string;
-                from: string | null;
-                to: string | null;
-            }[];
-        };
         GatewayAgent: {
             agentId: string;
             appliedVersion: number | null;
@@ -10454,11 +10704,52 @@ export interface components {
             certificateNotAfter: string | null;
             online: boolean;
         };
+        GatewaySync: {
+            cursor: string;
+            configVersion: number | null;
+            /** Format: date-time */
+            configAt: string | null;
+            generation: number;
+            agents: {
+                agentId: string;
+                online: boolean;
+                appliedVersion: number | null;
+                accessGeneration: number | null;
+                /** Format: date-time */
+                lastSeenAt: string;
+                lastError: string | null;
+                routeErrors: {
+                    /** Format: uuid */
+                    routeId: string;
+                    code: string;
+                }[];
+            }[];
+            notServed: {
+                /** Format: uuid */
+                routeId: string;
+                code: string;
+            }[];
+        };
+        AppRouteChanged: components["schemas"]["AppRoute"] & {
+            receipt: components["schemas"]["RouteChangeReceipt"];
+        };
+        RouteChangeReceipt: {
+            revision: number;
+            configVersion: number | null;
+            generation: number;
+        };
+        GatewayConfigInvalid: {
+            /** @enum {string} */
+            error: "gateway_config_invalid";
+            problem: string;
+            /** Format: uuid */
+            routeId: string | null;
+        };
         AppRouteInput: {
             name: string;
             hostnameLabel: string;
             /**
-             * @default INTERNAL
+             * @default WAN
              * @enum {string}
              */
             ingress: "INTERNAL" | "WAN";
@@ -10477,6 +10768,16 @@ export interface components {
             /** @enum {string} */
             lease?: "temporary" | "service";
             leaseDevice?: string;
+        };
+        AppRouteConflict: {
+            /** @enum {string} */
+            error: "route_revision_conflict";
+            conflictingFields: string[];
+            by: {
+                name: string;
+            } | null;
+            /** Format: date-time */
+            at: string | null;
         };
         UpdateAppRoute: {
             name?: string;
@@ -10501,6 +10802,7 @@ export interface components {
             ok: true;
             gatewayVersion: number | null;
             removalPending: boolean;
+            receipt: components["schemas"]["RouteChangeReceipt"] & (Record<string, never> | null);
         };
         DeleteAppRoute: {
             /** @default false */
@@ -10521,7 +10823,7 @@ export interface components {
             routes: number;
         };
         PublishGatewayConfig: {
-            expectedVersion: number | null;
+            expectedVersion?: number | null;
         };
         GatewayAgentConfig: {
             version: number;
@@ -10587,6 +10889,47 @@ export interface components {
                 websocket: "ok" | "rejected" | "not_tested" | null;
                 latencyMs: number | null;
             }[];
+        };
+        AppRouteHistory: {
+            revisions: components["schemas"]["AppRouteRevision"][];
+            nextCursor: number | null;
+        };
+        AppRouteRevision: {
+            revision: number;
+            changed: string[];
+            /** @enum {string} */
+            source: "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MIGRATION";
+            actor: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+            snapshot: components["schemas"]["AppRouteSnapshot"];
+        };
+        AppRouteSnapshot: {
+            /** @enum {number} */
+            v: 1;
+            name: string;
+            hostnameLabel: string;
+            /** @enum {string} */
+            ingress: "INTERNAL" | "WAN";
+            upstream: components["schemas"]["AppRouteUpstream"];
+            enabled: boolean;
+            /** @enum {string} */
+            access: "PUBLIC" | "SSO" | "SSO_ROLES";
+            accessRoles: string[];
+            sourceAllowlist: string[];
+            listed: boolean;
+            directoryRoles: string[];
+            category: string;
+            rules: components["schemas"]["AppRouteRule"][];
+            tokenHeader: string | null;
+        } | null;
+        RevertAppRoute: {
+            toRevision: number;
+            expectedRevision: number;
         };
         AppDeletion: {
             app: {

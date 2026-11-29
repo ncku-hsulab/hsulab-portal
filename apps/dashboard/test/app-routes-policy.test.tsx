@@ -17,16 +17,20 @@ const data: AppRoutesOverview = {
   wanConfigured: false,
   wanAddress: null,
   allowAnyUpstream: true,
-  upstreamPolicyChanged: true,
-  othersPending: false,
   suffix: "apps.hsulab.test",
   internalSuffix: null,
   roles: [],
   networks: [],
   routes: [],
-  published: null,
-  changes: [],
   gateways: [],
+  sync: {
+    cursor: "c",
+    configVersion: null,
+    configAt: null,
+    generation: 0,
+    agents: [],
+    notServed: [],
+  },
 };
 const draft: Draft = {
   name: "Example",
@@ -66,37 +70,36 @@ test("enabled policy removes network-registration errors and creation prerequisi
         create={() => {}}
         reload={() => {}}
         openNetworks={() => {}}
-        openPublish={() => {}}
       />,
     );
   expect(overview(true)).toContain("新增第一條路由");
   expect(overview(true)).not.toContain("先設定可轉送網段");
   expect(overview(false)).toContain("先設定可轉送網段");
-  expect(overview(true)).toContain("1 項變更還沒生效");
-  // Members: no network settings, and others' pending changes are explained, not offered.
+  // Nothing waits to be applied any more: the line says where the gateways stand.
+  expect(overview(true)).not.toContain("套用");
+  expect(overview(true)).toContain("尚未完成設定");
+  // Members: no network settings.
   const memberView = renderToStaticMarkup(
     <RoutesList
       isAdmin={false}
-      data={{ ...data, allowAnyUpstream: false, upstreamPolicyChanged: false, othersPending: true }}
+      data={{ ...data, allowAnyUpstream: false }}
       hrefOf={(id) => `/admin/routes/a/${id}`}
       open={() => {}}
       create={() => {}}
       reload={() => {}}
       openNetworks={() => {}}
-      openPublish={() => {}}
     />,
   );
   expect(memberView).not.toContain('aria-label="可轉送網段"');
   expect(memberView).not.toContain("設定網段");
   expect(memberView).toContain("管理員設定可轉送網段後即可新增");
-  expect(memberView).toContain("其他人的變更待管理員套用");
 });
 
 test("overview response exposes policy state but remains unconfigured without activation keys", async () => {
   globalThis.fetch = async () => Response.json(data);
   const result = await loadAppRoutes(new AbortController().signal);
   expect(result.allowAnyUpstream).toBe(true);
-  expect(result.upstreamPolicyChanged).toBe(true);
+  expect(result.sync.generation).toBe(0);
   expect(result.configured).toBe(false);
 });
 
@@ -127,7 +130,6 @@ test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the netw
         create={() => {}}
         reload={() => {}}
         openNetworks={() => {}}
-        openPublish={() => {}}
       />,
     );
     expect(overview).toContain('aria-label="可轉送網段"');
@@ -148,7 +150,8 @@ test("ingress choices use existing controls and distinguish a WAN draft from a w
   expect(markup).toContain('value="INTERNAL"');
   expect(markup).toContain('value="WAN"');
   expect(markup).not.toContain('value="CLOUDFLARE_TUNNEL"');
-  expect(markup).toContain("WAN 入口尚未配置");
+  expect(markup).toContain("WAN 入口尚未啟用");
+  expect(markup).toContain("路由會在啟用後生效");
   expect(markup).toContain("預計使用 140.116.167.101");
   const configured = renderToStaticMarkup(
     <IngressFields

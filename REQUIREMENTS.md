@@ -125,6 +125,8 @@ flowchart LR
 
 2026-11-29 使用者核定 `hsulab expose` 租約：應用路由可帶 `lease`（建立時決定，之後不能改）。`temporary` 為前景臨時路由，CLI 每 30 秒 `POST /api/v1/admin/app-routes/{id}/heartbeat`（擁有者或管理員）延長至 120 秒後；背景工作每 30 秒刪除過期的臨時路由（稽核 `app_route.lease_expired`）。`service` 為本機背景代理維持的永久路由，心跳只更新「最後回報」，停止回報不會刪除。已刪除的路由對擁有者與管理員回 410 `route_deleted`（`deleted`／`lease_expired`），CLI 收到後停止、不重建；不再有租約回 409 `not_leased`。刪除任何路由（網頁、CLI、刪除路由型應用或租約過期）都立即生效：伺服器只把這些移除套用到最後發布的設定並簽章發布，不連帶發布其他人尚未套用的變更；失敗時背景工作每 30 秒重試，回應以 `removalPending` 表示。應用可用 `GET /api/v1/admin/apps/{id}/deletion` 預覽連帶刪除內容，`POST …/delete` 刪除（擁有者或管理員；刪除從不被拒絕：NAS、Portal 與部署設定的第一方應用在預覽的 `warnings` 列出額外後果，例如部署設定建立的應用重新部署後會再出現，用戶端須多一步確認，CLI 要求輸入 slug）。應用路由列表與詳情以「臨時 · 剩 N 分鐘」「服務 · 最後回報 …」及裝置名稱標示。
 
+2026-11-29 閘道 v2 第一階段（自動套用，本地實作，尚未部署；計畫見 `docs/GATEWAY-ACCESS-V2-PLAN.md` §3）：取消「套用」。每次儲存、復原、刪除與租約到期都在同一個交易內寫入路由、`AppRouteRevision` 並編譯、簽署新的閘道設定版本（advisory lock 序列化多副本）；回應附 receipt（revision、設定版本、存取 generation），`GET /app-routes/sync` 長輪詢 agent 回報，路由頁顯示「已生效／同步中／閘道尚未同步／閘道離線／這個閘道無法提供此路由」及 10 秒「復原」，變更紀錄保留 50 版、180 天並可「還原成這個版本」（只還原之後改過的欄位，重新驗證）。過期 revision 的儲存若欄位不重疊即合併，否則 409 註明欄位與修改者。擴大存取的變更（改為免登入、內網改 WAN、取消角色限制、移除或放寬來源 IP、路徑改免登入、改網址）儲存前確認；改目的服務先由閘道測試連線，失敗只警告。新路由預設 WAN，WAN 未啟用時由 agent 隔離該路由而不拒絕其他設定；他人路由因後來的封鎖而不合規時，編譯略過該路由並在同步狀態標示，不凍結其他變更。`POST /app-routes/publish` 保留為回傳目前版本的 no-op（舊 CLI 相容），`removals.ts` 移除。上線前以 `node apps/api/src/scripts/gateway-pending-check.ts` 確認沒有未發布的草稿（有則 exit 1）。
+
 ## 5. 第一版 SSO 協定
 
 自製平台同時具備「向 GitHub／Discord 登入的 client」與「供其他網站登入的 Identity Provider」兩種角色。OIDC 登入、API access token、SSO session、SAML assertion 不能混用。

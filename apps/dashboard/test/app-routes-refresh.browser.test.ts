@@ -21,19 +21,34 @@ test.skipIf(!chrome)(
     const entry = join(directory, "fixture.tsx");
     const routeId = "00000000-0000-4000-8000-000000000001";
     const appId = "00000000-0000-4000-8000-0000000000a1";
+    /** The gateways at each stage: behind on v3 for a minute, then caught up, then gone. */
+    const syncFor = (stage: string): AppRoutesOverview["sync"] => ({
+      cursor: stage,
+      configVersion: 3,
+      configAt: new Date(Date.now() - 60_000).toISOString(),
+      generation: 9,
+      agents: [
+        {
+          agentId: "current",
+          online: stage !== "offline",
+          appliedVersion: stage === "waiting" ? 2 : 3,
+          accessGeneration: 9,
+          lastSeenAt: new Date(Date.now() - (stage === "offline" ? 180_000 : 0)).toISOString(),
+          lastError: null,
+          routeErrors: [],
+        },
+      ],
+      notServed: [],
+    });
     const data: AppRoutesOverview = {
       configured: true,
       wanConfigured: false,
       wanAddress: null,
       allowAnyUpstream: true,
-      upstreamPolicyChanged: false,
-      othersPending: false,
       suffix: "apps.example.test",
       internalSuffix: null,
       roles: [],
       networks: [],
-      changes: [],
-      published: { version: 3, publishedAt: new Date().toISOString() },
       routes: [
         {
           id: routeId,
@@ -67,6 +82,7 @@ test.skipIf(!chrome)(
           certificateNotAfter: null,
         },
       ],
+      sync: syncFor("waiting"),
     };
     const adminApps = [
       {
@@ -127,7 +143,7 @@ const wait = async condition => {
   while (!condition()) { if (Date.now() > deadline) throw new Error("UI did not settle: " + condition.toString()); await new Promise(resolve => setTimeout(resolve, 10)); }
 };
 try {
-  await wait(() => root.textContent.includes("等待服務載入"));
+  await wait(() => root.textContent.includes("閘道尚未同步"));
   check(location.pathname === ${JSON.stringify(`/admin/routes/a/${appId}`)}, "old route link did not open the entry page: " + location.pathname);
   check(root.textContent.includes("入口顯示") && root.textContent.includes("路由設定"), "entry page lacks its shared and route sections");
   const editorLink = [...document.querySelectorAll("a")].find(a => a.textContent.startsWith("網址"));
@@ -144,10 +160,10 @@ try {
   await wait(() => !form.querySelector('button[type="submit"]').disabled);
   input.focus();
   await fetch("/fixture-stage/applied");
-  await wait(() => root.textContent.includes("已啟用") && queryClient.getQueryData(["admin", "app-routes"]).gateways[0].appliedVersion === 3);
+  await wait(() => root.textContent.includes("已生效") && queryClient.getQueryData(["admin", "app-routes"]).gateways[0].appliedVersion === 3);
   check(input.value === "unsaved-draft", "applied heartbeat overwrote draft");
   await fetch("/fixture-stage/offline");
-  await wait(() => root.textContent.includes("路由服務未連線") && !queryClient.getQueryData(["admin", "app-routes"]).gateways[0].online);
+  await wait(() => root.textContent.includes("閘道離線") && !queryClient.getQueryData(["admin", "app-routes"]).gateways[0].online);
   check(document.getElementById("route-host") === input, "polling replaced input");
   check(input.closest("form") === form, "polling replaced form");
   check(document.getElementById("route-host").closest("[data-view-key]") === surface, "polling replaced route surface");
@@ -159,6 +175,9 @@ try {
   check(document.getElementById("route-host") === input, "concurrent revision replaced input");
   check(input.value === "unsaved-draft", "concurrent revision overwrote draft");
   form.requestSubmit();
+  // A new address stops the old one at once, so it is confirmed before saving.
+  await wait(() => [...document.querySelectorAll('[role="alertdialog"] button')].some(b => b.textContent === "儲存"));
+  [...document.querySelectorAll('[role="alertdialog"] button')].find(b => b.textContent === "儲存").click();
   await wait(() => form.querySelector('[role="alert"]') && !form.querySelector('button[type="submit"]').disabled);
   check(document.getElementById("route-host") === input, "409 replaced input");
   check(input.closest("form") === form, "409 replaced form");
@@ -218,10 +237,18 @@ await Bun.write(output, bundle.outputs[0]);
             stage = path.split("/").at(-1)!;
             return new Response(null, { status: 204 });
           }
+          if (path === "/api/v1/admin/app-routes/sync" && request.method === "GET") {
+            const current = syncFor(stage);
+            // The long poll: unchanged answers 204 after a moment.
+            if (new URL(request.url).searchParams.get("since") === current.cursor)
+              return new Response(null, { status: 204 });
+            return Response.json(current);
+          }
           if (path === "/api/v1/admin/app-routes" && request.method === "GET") {
             gets[stage as keyof typeof gets]++;
             return Response.json({
               ...data,
+              sync: syncFor(stage),
               routes: data.routes.map((route) =>
                 stage === "concurrent" ? { ...route, revision: 2, name: "Remote edit" } : route,
               ),

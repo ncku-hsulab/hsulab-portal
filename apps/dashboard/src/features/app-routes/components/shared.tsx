@@ -33,7 +33,42 @@ export const roleNames = (keys: string[], roles: Role[]) =>
     ? keys.map((key) => roles.find((role) => role.key === key)?.label ?? key).join("、")
     : "未選擇";
 
+const conflictFieldLabel: Record<string, string> = {
+  name: "名稱",
+  hostnameLabel: "網址",
+  ingress: "入口方式",
+  upstream: "目的服務",
+  enabled: "狀態",
+  access: "誰可以開啟",
+  accessRoles: "角色",
+  sourceAllowlist: "來源 IP 限制",
+  listed: "入口顯示",
+  directoryRoles: "入口可見範圍",
+  category: "類別",
+  rules: "路徑規則",
+  tokenHeader: "權杖標頭",
+};
+
+/** 「王小明剛修改了「目的服務」…」 when the server says who; the plain message otherwise. */
+function conflictMessage(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { by, conflictingFields } = body as { by?: unknown; conflictingFields?: unknown };
+  const name =
+    typeof by === "object" && by !== null && typeof (by as { name?: unknown }).name === "string"
+      ? (by as { name: string }).name
+      : null;
+  const fields = Array.isArray(conflictingFields)
+    ? conflictingFields.flatMap((field) =>
+        typeof field === "string" && conflictFieldLabel[field] ? [conflictFieldLabel[field]] : [],
+      )
+    : [];
+  if (!name && !fields.length) return null;
+  return `${name ?? "其他人"}剛修改了${fields.length ? `「${fields.join("、")}」` : "這條路由"}，請重新整理後再編輯。`;
+}
+
 export function routeErrorMessage(failure: unknown, fallback: string): string {
+  if (failure instanceof ApiError && failure.code === "route_revision_conflict")
+    return conflictMessage(failure.body) ?? routeErrors.route_revision_conflict!;
   if (failure instanceof ApiError && failure.code && routeErrors[failure.code])
     return routeErrors[failure.code]!;
   return errorMessage(failure, fallback);
@@ -44,26 +79,4 @@ export const accessOptions = (Object.keys(accessMeta) as RouteAccess[]).map((val
   ...accessMeta[value],
 }));
 
-/** Change list wording on the publish page. */
-export const changeLabel = { added: "新增", removed: "移除", changed: "變更" } as const;
-export const ingressLabel = { INTERNAL: "內網／VPN", WAN: "外部 · WAN IP" } as const;
-
-export const fieldLabel: Record<string, string> = {
-  hostname: "網址",
-  ingress: "入口方式",
-  enabled: "狀態",
-  upstream: "目的服務",
-  access: "誰可以開啟",
-  sourceAllowlist: "來源限制",
-  rules: "路徑規則",
-  tokenHeader: "權杖標頭",
-};
-export function fieldValue(field: string, value: string | null): string {
-  if (value === null) return "—";
-  if (field === "ingress") return ingressLabel[value as keyof typeof ingressLabel] ?? value;
-  if (field === "enabled") return value === "on" ? "啟用" : "停用";
-  if (field === "access") return accessMeta[value as RouteAccess]?.label ?? value;
-  if (field === "sourceAllowlist") return value || "不限";
-  if (field === "rules") return value || "無";
-  return value;
-}
+export const ingressLabel = { INTERNAL: "內網／VPN", WAN: "公開網路（WAN）" } as const;

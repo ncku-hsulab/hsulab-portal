@@ -1,26 +1,20 @@
 import { useState } from "react";
-import { routeSuffixes } from "../client";
-import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EditSheet } from "@/components/edit-sheet";
 import {
+  probeUpstream,
+  routeSuffixes,
+  suffixOf,
   updateAppRoute,
   type AppRoute,
   type AppRouteInput,
   type AppRoutesOverview,
 } from "../client";
+import { recordEdit } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
+import { widening, wideningText, type WideningReason } from "../lib/widening";
 import { sectionMeta, toInput, type Draft } from "./route-fields";
-import { EditSheet } from "@/components/edit-sheet";
 import { routeErrorMessage } from "./shared";
-
-/** Changes Portal applies at once; everything else waits for the next publish. */
-const immediate = new Set<keyof AppRouteInput>([
-  "name",
-  "accessRoles",
-  "listed",
-  "directoryRoles",
-  "category",
-]);
 
 export const draftOf = (route: AppRoute): Draft => ({
   name: route.name,
@@ -36,7 +30,16 @@ export const draftOf = (route: AppRoute): Draft => ({
   category: route.category,
 });
 
-/** One setting of one route, edited in a sheet over the route page. */
+/** Asked before saving: what the change opens up, or that the new upstream did not answer. */
+type Pending =
+  | { kind: "widening"; reasons: WideningReason[] }
+  | { kind: "probe"; reason: string; reasons: WideningReason[] };
+
+/**
+ * One setting of one route, edited in a sheet over the route page. Saving applies it at once;
+ * changes that widen who can reach the route are confirmed first, and a new upstream is tried
+ * from the gateways (a failure warns but still lets you save).
+ */
 export function SectionSheet({
   data,
   route: currentRoute,
@@ -57,8 +60,9 @@ export function SectionSheet({
   const meta = sectionMeta[section];
   const [draft, setDraft] = useState<Draft>(() => draftOf(route));
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
-  const [confirmPublic, setConfirmPublic] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
   const set = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setError("");
@@ -71,16 +75,16 @@ export function SectionSheet({
   const changed = meta.keys.filter(
     (key) => JSON.stringify(input[key]) !== JSON.stringify(original[key]),
   );
+  const reasons = widening({ ...original, rules: route.rules }, { ...input, rules: route.rules });
+  const newHost = `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`;
 
   async function save() {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await updateAppRoute(route.id, route.revision, patch);
-      toast.success(
-        changed.every((key) => immediate.has(key)) ? "已儲存，立即生效" : "已儲存，套用後生效",
-      );
+      const saved = await updateAppRoute(route.id, route.revision, patch);
+      recordEdit(route.id, saved.receipt, route.revision);
       reload();
       onOpenChange(false);
     } catch (failure) {
@@ -90,7 +94,22 @@ export function SectionSheet({
     }
   }
 
+  async function submit() {
+    if (changed.includes("upstream")) {
+      setChecking(true);
+      const probe = await probeUpstream(input.upstream);
+      setChecking(false);
+      if (probe.status === "failed")
+        return setPending({ kind: "probe", reason: probe.reason ?? "無法連線", reasons });
+    }
+    if (reasons.length) return setPending({ kind: "widening", reasons });
+    void save();
+  }
+
   const { Fields } = meta;
+  const lines = (pending?.reasons ?? []).map((reason) =>
+    wideningText(reason, { before: route.hostname, after: newHost }),
+  );
   return (
     <>
       <EditSheet
@@ -98,15 +117,11 @@ export function SectionSheet({
         onOpenChange={onOpenChange}
         title={meta.title}
         info={meta.info}
-        submitLabel="儲存"
-        busy={busy}
+        submitLabel={checking ? "測試連線中…" : "儲存"}
+        busy={busy || checking}
         disabled={changed.length === 0}
         error={error}
-        onSubmit={() => {
-          // Opening an internal service to the whole internet is confirmed explicitly.
-          if (draft.access === "PUBLIC" && route.access !== "PUBLIC") setConfirmPublic(true);
-          else void save();
-        }}
+        onSubmit={() => void submit()}
       >
         <Fields
           draft={draft}
@@ -120,16 +135,28 @@ export function SectionSheet({
         />
       </EditSheet>
       <ConfirmDialog
-        open={confirmPublic}
-        onOpenChange={setConfirmPublic}
-        destructive
+        open={pending !== null}
+        onOpenChange={(value) => !value && setPending(null)}
+        destructive={pending?.kind === "widening"}
         busy={busy}
-        title="改為公開？"
-        description={`套用後任何人都能直接開啟 ${route.hostname}，不需登入。`}
-        confirmLabel="改為公開"
+        title={
+          pending?.kind === "probe"
+            ? `目的服務沒有回應（${pending.reason}）· 仍要儲存？`
+            : "這項變更會開放更多存取"
+        }
+        description={
+          pending?.kind === "probe"
+            ? ["閘道連不到新的目的服務；儲存後網址會先回應錯誤，直到服務開始監聽。", ...lines].join(
+                " ",
+              )
+            : `${lines.join(" ")} 儲存後立即生效。`
+        }
+        confirmLabel={pending?.kind === "probe" ? "仍要儲存" : "儲存"}
         onConfirm={() => {
-          setConfirmPublic(false);
-          void save();
+          const next = pending;
+          setPending(null);
+          // The upstream warning came first; what the change opens up is part of its text.
+          if (next) void save();
         }}
       />
     </>

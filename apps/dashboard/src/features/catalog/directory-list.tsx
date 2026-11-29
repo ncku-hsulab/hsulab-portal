@@ -22,11 +22,10 @@ import {
 /** One entry as a list row: kind as a quiet column, its address, then what needs noticing. */
 export function entryRow(
   app: AdminApp,
-  options: { href: string; pending: boolean; viewerId: string; showOwner: boolean },
+  options: { href: string; viewerId: string; showOwner: boolean },
 ): CatalogRow {
   const kind = kindOf(app);
   const status: CatalogRow["status"] = [];
-  if (options.pending) status.push({ label: "待套用", tone: "warn" });
   if (app.maintenance) status.push({ label: "維護中", tone: "warn" });
   if (!app.enabled) status.push({ label: "未啟用" });
   else if (!app.listed) status.push({ label: "不顯示於列表" });
@@ -56,7 +55,6 @@ export function entryRow(
 export function DirectoryList({
   apps,
   categories,
-  pendingAppIds,
   viewer,
   hrefOf,
   open,
@@ -65,7 +63,6 @@ export function DirectoryList({
 }: {
   apps: AdminApp[];
   categories: string[];
-  pendingAppIds: ReadonlySet<string>;
   viewer: { id: string; isAdmin: boolean };
   hrefOf: (id: string) => string;
   open: (id: string) => void;
@@ -157,7 +154,6 @@ export function DirectoryList({
                       rows={items.map((app) =>
                         entryRow(app, {
                           href: hrefOf(app.id),
-                          pending: pendingAppIds.has(app.id),
                           viewerId: viewer.id,
                           showOwner: viewer.isAdmin,
                         }),

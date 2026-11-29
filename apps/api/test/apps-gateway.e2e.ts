@@ -322,7 +322,9 @@ try {
     (await db.gatewayAgentReport.findUnique({ where: { agentId: "e2e-agent" } }))?.appliedVersion ??
     null;
 
-  await until("agent to apply v1", async () => ((await appliedVersion()) === 1 ? true : undefined));
+  await until("agent to apply the newest version", async () =>
+    (await appliedVersion()) === published.version ? true : undefined,
+  );
 
   // Reachability probe: the real agent picks it up on its long poll and reports fixed codes.
   const probeStarted = Date.now();

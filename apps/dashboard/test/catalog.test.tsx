@@ -136,16 +136,14 @@ test("one category list: by name, with 未分類 always offered and last", () =>
 test("a directory row: kind as a quiet column, the address, and its state", () => {
   const row = entryRow(route, {
     href: "/admin/apps/a/x",
-    pending: true,
     viewerId: me,
     showOwner: true,
   });
   expect(row.columns?.[0]?.label).toBe("路由");
   expect(row.address).toBe("notebook.apps.hsulab.test");
-  expect(row.status?.map((state) => state.label)).toEqual(["待套用"]);
+  expect(row.status ?? []).toEqual([]);
   const draft = entryRow(app({ enabled: false, listed: false }), {
     href: "/admin/apps/a/x",
-    pending: false,
     viewerId: me,
     showOwner: true,
   });
@@ -158,7 +156,6 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
         category: item.category.replace("Lab Services", "未分類"),
       }))}
       categories={["研究工具", "未分類"]}
-      pendingAppIds={new Set()}
       viewer={{ id: me, isAdmin: true }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
@@ -182,7 +179,6 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
     <DirectoryList
       apps={[oidc]}
       categories={["研究工具"]}
-      pendingAppIds={new Set()}
       viewer={{ id: me, isAdmin: false }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
@@ -312,9 +308,9 @@ test("a route and its sign-in app are one row, found under both 路由 and 單�
   expect(entries.map((item) => item.name)).not.toContain("Grafana SSO");
   expect(entries.filter((item) => item.name === "Grafana")).toHaveLength(1);
   expect(kindLabel(grafanaRoute)).toBe("路由 · 單一登入");
-  expect(
-    entryRow(grafanaRoute, { href: "#", pending: false, viewerId: me, showOwner: false }).columns,
-  ).toEqual([{ label: "路由 · 單一登入" }]);
+  expect(entryRow(grafanaRoute, { href: "#", viewerId: me, showOwner: false }).columns).toEqual([
+    { label: "路由 · 單一登入" },
+  ]);
   const names = (kind: (typeof noFilter)["kind"]) =>
     filterApps(entries, { ...noFilter, kind }, me).map((item) => item.name);
   expect(names("route")).toEqual(["Jupyter", "Status", "Grafana"]);

@@ -1,9 +1,9 @@
 import {
   ArrowDown,
-  ArrowRight,
   ArrowUpRight,
   BookOpen,
   Globe,
+  History,
   Network,
   Route as RouteIcon,
   Server,
@@ -21,15 +21,17 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { GATEWAY_DOCS_PATH, openGatewayDocs } from "@/features/integration-docs/link";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
-import { gatewayStatus } from "../lib/gateway-status";
 import { leaseLabel, useNow } from "../lib/lease";
+import { recordEdit, useGatewaySync, useRouteSave } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
+import { latestTarget, receiptTarget, syncStatus } from "../lib/sync-status";
+import { HistorySheet } from "./history-sheet";
+import { SaveFeedback } from "./save-feedback";
 import { SectionSheet } from "./section-view";
 import {
   ingressLabel,
   accessMeta,
   accessText,
-  fieldLabel,
   Group,
   routeErrorMessage,
   upstreamText,
@@ -37,8 +39,9 @@ import {
 
 /**
  * The route part of an entry's page: what it does (this address → that internal service)
- * with its state and what still waits for 套用, the switch, and each route setting one tap
- * away in a sheet. `settingsHref` gives each setting a real link (the sheet opens in place).
+ * with whether the gateways serve its latest version, the switch, and each route setting one
+ * tap away in a sheet. Every save applies at once, with 「已生效 · 復原」 right here.
+ * `settingsHref` gives each setting a real link (the sheet opens in place).
  */
 export function RouteSummary({
   data,
@@ -47,7 +50,7 @@ export function RouteSummary({
   rulesHref,
   openRules,
   reload,
-  openPublish,
+  onDeleted,
 }: {
   data: AppRoutesOverview;
   route: AppRoute;
@@ -55,24 +58,34 @@ export function RouteSummary({
   rulesHref: string;
   openRules: () => void;
   reload: () => void;
-  openPublish: () => void;
+  /** Undoing the route's creation deletes it. */
+  onDeleted: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   // The setting being edited, kept while its sheet closes so the content does not vanish.
   const [editing, setEditing] = useState<RouteSection | null>(null);
   const [shown, setShown] = useState<RouteSection>("general");
   const [editSession, setEditSession] = useState(0);
-  const pending = data.changes.find((change) => change.routeId === route.id);
-  const status = gatewayStatus(data);
+  const [history, setHistory] = useState(false);
+  const sync = useGatewaySync(data.sync);
+  const save = useRouteSave(route.id);
+  const now = useNow(1_000);
+  const status = data.configured
+    ? syncStatus(
+        sync,
+        save ? receiptTarget(save.receipt, save.at) : latestTarget(sync, now),
+        route.id,
+        now,
+      )
+    : syncStatus(sync, { configVersion: null, generation: null, since: now }, route.id, now);
   const Access = accessMeta[route.access].icon;
-  const now = useNow();
 
   async function toggle(enabled: boolean) {
     if (busy) return;
     setBusy(true);
     try {
-      await updateAppRoute(route.id, route.revision, { enabled });
-      toast.success("已儲存，按「套用」後生效");
+      const saved = await updateAppRoute(route.id, route.revision, { enabled });
+      recordEdit(route.id, saved.receipt, route.revision);
       reload();
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法更新這條路由。"));
@@ -90,25 +103,10 @@ export function RouteSummary({
         <div className="flex flex-wrap gap-1.5 px-5 pt-5">
           <Chip label={ingressLabel[route.ingress]} />
           <Chip
-            label={
-              pending
-                ? "待套用"
-                : status.state !== "applied"
-                  ? status.label
-                  : route.enabled
-                    ? "已啟用"
-                    : "已停用"
-            }
-            tone={
-              pending
-                ? "warn"
-                : status.state !== "applied"
-                  ? status.tone
-                  : route.enabled
-                    ? "good"
-                    : "neutral"
-            }
+            label={status.label}
+            tone={status.tone === "good" ? "good" : status.tone === "warn" ? "warn" : "neutral"}
           />
+          {!route.enabled && <Chip label="已停用" />}
           <Chip
             label={accessText(route, data.roles)}
             tone={route.access === "PUBLIC" ? "bad" : "info"}
@@ -145,27 +143,13 @@ export function RouteSummary({
             <Breakable text={upstreamText(route)} />
           </p>
         </div>
-        {pending && (
-          <button
-            type="button"
-            onClick={openPublish}
-            className="flex w-full items-center gap-3 bg-warning-soft px-5 py-3 text-left text-sm text-warning"
-          >
-            <span className="min-w-0 flex-1">
-              待套用：
-              {pending.kind === "added"
-                ? "新路由"
-                : pending.fields.map((field) => fieldLabel[field] ?? field).join("、")}
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
-              套用
-              <ArrowRight className="size-4" aria-hidden />
-            </span>
-          </button>
+        <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="px-5 pb-3" />
+        {!save && status.tone === "warn" && (
+          <p className="px-5 pb-4 text-[13px] text-warning">{status.hint}</p>
         )}
       </section>
 
-      <Group title="狀態" info="停用時，開啟網址會看到「服務暫停中」。套用後生效。">
+      <Group title="狀態" info="停用時，開啟網址會看到「服務暫停中」。">
         <div className="overflow-hidden rounded-2xl bg-card">
           <SwitchRow
             id="route-enabled"
@@ -177,7 +161,7 @@ export function RouteSummary({
         </div>
       </Group>
 
-      <Group title="路由設定" info="改動先存起來，按「套用」後才生效。">
+      <Group title="路由設定" info="儲存後立即生效，10 秒內可以復原；較早的版本可在變更紀錄還原。">
         <DrillList
           label="路由設定"
           onOpen={(href) => {
@@ -198,7 +182,7 @@ export function RouteSummary({
               href: section("ingress"),
               icon: Network,
               title: "入口方式",
-              summary: `${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未配置" : ""}`,
+              summary: `${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`,
             },
             {
               href: section("target"),
@@ -231,6 +215,21 @@ export function RouteSummary({
         />
       </Group>
 
+      <Group title="紀錄">
+        <DrillList
+          label="紀錄"
+          onOpen={() => setHistory(true)}
+          items={[
+            {
+              href: `${settingsHref}#history`,
+              icon: History,
+              title: "變更紀錄",
+              summary: `第 ${route.revision} 版 · 可還原較早的版本`,
+            },
+          ]}
+        />
+      </Group>
+
       <Group title="整合">
         <DrillList
           label="整合"
@@ -255,12 +254,13 @@ export function RouteSummary({
         onOpenChange={(open) => !open && setEditing(null)}
         reload={reload}
       />
+      <HistorySheet data={data} route={route} open={history} onOpenChange={setHistory} />
     </>
   );
 }
 
 /**
- * Deleting a route removes its entry too; the address stops working after 套用. A linked sign-in
+ * Deleting a route removes its entry too, and the address stops working at once. A linked sign-in
  * app stays by default (it becomes its own entry again); deleting it as well is a cascade, so it
  * is reviewed and then held.
  */
@@ -284,8 +284,8 @@ export function DeleteRoute({
       const { removalPending } = await deleteAppRoute(route.id, deleteSso);
       toast.success(
         removalPending
-          ? `已刪除 ${route.hostname}，閘道將在 30 秒內移除`
-          : `已刪除 ${route.hostname}，已從閘道移除`,
+          ? `已刪除 ${route.hostname}，閘道將在 30 秒內停止提供`
+          : `已刪除 ${route.hostname}`,
       );
       onDeleted();
       return true;

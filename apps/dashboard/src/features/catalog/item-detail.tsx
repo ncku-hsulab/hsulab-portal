@@ -60,7 +60,6 @@ export function ItemDetail({
   onEnable,
   onDisable,
   onRouteDeleted,
-  openPublish,
 }: {
   app: AdminApp;
   /** Only for route entries. */
@@ -82,7 +81,6 @@ export function ItemDetail({
   onEnable: () => Promise<boolean>;
   onDisable: () => Promise<boolean>;
   onRouteDeleted: () => void;
-  openPublish: () => void;
 }) {
   const [confirm, setConfirm] = useState<"enable" | "disable" | null>(null);
   const kind = kindOf(app);
@@ -143,7 +141,7 @@ export function ItemDetail({
           rulesHref={hrefOf({ name: "rules", id: app.id })}
           openRules={() => go({ name: "rules", id: app.id })}
           reload={reload}
-          openPublish={openPublish}
+          onDeleted={onRouteDeleted}
         />
       )}
       {route?.status === "ready" && (

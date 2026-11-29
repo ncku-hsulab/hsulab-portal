@@ -67,7 +67,7 @@ export function HostFields({ draft, set, suffixes }: Props) {
     <Field
       id="route-host"
       label="網址"
-      info={`小寫英數與連字號，只能一層；萬用憑證涵蓋 *.${suffix}。改網址後，舊網址在下次套用時停止運作。`}
+      info={`小寫英數與連字號，只能一層；萬用憑證涵蓋 *.${suffix}。改網址後，舊網址會立即停止運作。`}
     >
       <div
         data-tour="route-host"
@@ -104,23 +104,23 @@ export function IngressFields({
 }: Pick<Props, "draft" | "set" | "wanConfigured" | "wanAddress">) {
   return (
     <div data-tour="route-ingress" className="grid gap-4">
-      <Field label="入口方式" info="與誰可以登入分開設定；變更在套用後生效。">
+      <Field label="入口方式" info="從哪裡可以連到這個網址；與誰可以登入分開設定。">
         <ChoiceList
           name="route-ingress"
-          value={draft.ingress ?? "INTERNAL"}
+          value={draft.ingress ?? "WAN"}
           onChange={(ingress) => set({ ingress })}
           options={[
             {
-              value: "INTERNAL",
-              label: "內網／VPN",
-              hint: "從實驗室網路或 VPN 連入",
-              icon: Network,
-            },
-            {
               value: "WAN",
-              label: "外部可訪問",
+              label: "公開網路（WAN）",
               hint: "使用公網 IP，從校外直接連入",
               icon: Globe,
+            },
+            {
+              value: "INTERNAL",
+              label: "內網／VPN",
+              hint: "只從實驗室網路或 VPN 連入",
+              icon: Network,
             },
           ]}
         />
@@ -128,8 +128,8 @@ export function IngressFields({
       {draft.ingress === "WAN" && (
         <output className="block text-sm text-muted-foreground">
           {wanConfigured
-            ? `WAN 位址：${wanAddress}。此應用的 DNS-only A 記錄需指向這個位址，並開放對外 HTTPS 轉送。套用路由不會自動修改 DNS 或防火牆。`
-            : `WAN 入口尚未配置${wanAddress ? `（預計使用 ${wanAddress}）` : ""}。可以先儲存，完成入口配置後才能套用；目前服務維持原有入口。`}
+            ? `WAN 位址：${wanAddress}。此應用的 DNS-only A 記錄需指向這個位址，並開放對外 HTTPS 轉送。儲存路由不會自動修改 DNS 或防火牆。`
+            : `WAN 入口尚未啟用${wanAddress ? `（預計使用 ${wanAddress}）` : ""}，路由會在啟用後生效。`}
         </output>
       )}
     </div>
@@ -336,7 +336,7 @@ export const sectionMeta: Record<
 > = {
   general: {
     title: "網址",
-    info: "改網址後，舊網址在下次套用時停止運作。",
+    info: "改網址後，舊網址會立即停止運作。",
     Fields: HostFields,
     keys: ["hostnameLabel"],
   },
@@ -348,19 +348,19 @@ export const sectionMeta: Record<
   },
   target: {
     title: "目的服務",
-    info: "網址的請求會轉給這個服務；明確套用發布後生效。",
+    info: "網址的請求會轉給這個服務。儲存前會先從閘道測試連線。",
     Fields: TargetFields,
     keys: ["upstream"],
   },
   access: {
     title: "誰可以開啟",
-    info: "登入經 HsuLab SSO。角色改動立即生效，模式改動在套用後生效。",
+    info: "登入經 HsuLab SSO。儲存後立即生效。",
     Fields: AccessFields,
     keys: ["access", "accessRoles"],
   },
   allowlist: {
     title: "來源 IP 限制",
-    info: "只允許特定網路連入，例如只限校內；套用後生效。",
+    info: "只允許特定網路連入，例如只限校內。",
     Fields: AllowlistFields,
     keys: ["sourceAllowlist"],
   },

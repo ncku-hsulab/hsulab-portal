@@ -29,10 +29,10 @@ const servicesTab: Step = {
 
 function ingressCopy({ suffixes }: TourFacts) {
   if (!suffixes)
-    return "內網／VPN 只有在實驗室網路裡，或連上 VPN 時打得開；外部可訪問的，在校外也能直接連。\n\n兩種都可以要求先登入。";
+    return "內網／VPN 只有在實驗室網路裡，或連上 VPN 時打得開；公開網路（WAN）的，在校外也能直接連。\n\n兩種都可以要求先登入。";
   if (suffixes.internal === suffixes.wan)
-    return `兩種的網址都是「名稱.${suffixes.wan}」。內網／VPN 只在實驗室網路或 VPN 裡打得開，外部可訪問的在校外也能連。\n\n兩種都可以要求先登入。`;
-  return `內網／VPN 的網址是「名稱.${suffixes.internal}」，只在實驗室網路或連上 VPN 時打得開。\n\n外部可訪問的是「名稱.${suffixes.wan}」，在校外也能連。兩種都可以要求先登入。`;
+    return `兩種的網址都是「名稱.${suffixes.wan}」。內網／VPN 只在實驗室網路或 VPN 裡打得開，公開網路（WAN）的在校外也能連。\n\n兩種都可以要求先登入。`;
+  return `內網／VPN 的網址是「名稱.${suffixes.internal}」，只在實驗室網路或連上 VPN 時打得開。\n\n公開網路（WAN）的是「名稱.${suffixes.wan}」，在校外也能連。兩種都可以要求先登入。`;
 }
 
 const appsSteps: Step[] = [
@@ -109,9 +109,9 @@ const routeSteps: Step[] = [
   {
     path: "/admin/routes",
     anchor: "routes-apply",
-    title: "套用後才生效",
-    body: "新增或修改的路由會先存著，這一列會列出還沒生效的變更。",
-    action: "確認沒問題，再按「套用」。",
+    title: "儲存就生效",
+    body: "新增或修改的路由儲存後立即生效，這一列顯示閘道是否都已載入。",
+    action: "改錯了，10 秒內可以在路由頁按「復原」。",
   },
 ];
 

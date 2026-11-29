@@ -1,10 +1,10 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ruleMethods, updateAppRoute, type AppRoute, type RuleMode } from "../client";
+import { recordEdit } from "../lib/route-saves";
 import { accessMeta, ChoiceList, Group, routeErrorMessage, SaveBar, SubHeader } from "./shared";
 
 type Method = (typeof ruleMethods)[number];
@@ -70,7 +70,7 @@ function Chip({
 
 /**
  * Paths of one route with their own access mode, and where tools put their access token.
- * Saved here, served after the next 套用 like every gateway setting.
+ * Saved here and served at once, like every route setting (the route page offers 復原).
  */
 export function RulesView({
   route: currentRoute,
@@ -126,8 +126,8 @@ export function RulesView({
     setBusy(true);
     setError("");
     try {
-      await updateAppRoute(route.id, route.revision, payload);
-      toast.success("已儲存，套用後生效");
+      const saved = await updateAppRoute(route.id, route.revision, payload);
+      recordEdit(route.id, saved.receipt, route.revision);
       reload();
       back();
     } catch (failure) {
@@ -149,7 +149,7 @@ export function RulesView({
         back={route.name}
         onBack={back}
         title="路徑規則與權杖"
-        info="沒有符合的路徑時，照這條路由的「誰可以開啟」。路徑涵蓋自己與底下所有路徑；最長的路徑優先，同一路徑指定方法的優先。套用後生效。"
+        info="沒有符合的路徑時，照這條路由的「誰可以開啟」。路徑涵蓋自己與底下所有路徑；最長的路徑優先，同一路徑指定方法的優先。儲存後立即生效。"
       />
 
       <Group title="規則">
@@ -315,7 +315,7 @@ export function RulesView({
         destructive
         busy={busy}
         title="公開這些路徑？"
-        description={`套用後任何人都能開啟 ${newlyPublic.map((rule) => normalize(rule.prefix)).join("、")}，不需登入。`}
+        description={`儲存後任何人都能立即開啟 ${newlyPublic.map((rule) => normalize(rule.prefix)).join("、")}，不需登入。`}
         confirmLabel="公開"
         onConfirm={() => {
           setConfirm(false);

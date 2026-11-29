@@ -52,8 +52,6 @@ test("the routes list marks leased routes quietly and names their computer", () 
     wanConfigured: false,
     wanAddress: null,
     allowAnyUpstream: false,
-    upstreamPolicyChanged: false,
-    othersPending: false,
     suffix: "apps.hsulab.test",
     internalSuffix: null,
     roles: [],
@@ -73,9 +71,15 @@ test("the routes list marks leased routes quietly and names their computer", () 
       }),
       route("manual", null),
     ],
-    published: null,
-    changes: [],
     gateways: [],
+    sync: {
+      cursor: "c",
+      configVersion: null,
+      configAt: null,
+      generation: 0,
+      agents: [],
+      notServed: [],
+    },
   };
   const markup = renderToStaticMarkup(
     <RoutesList
@@ -86,7 +90,6 @@ test("the routes list marks leased routes quietly and names their computer", () 
       create={() => {}}
       reload={() => {}}
       openNetworks={() => {}}
-      openPublish={() => {}}
     />,
   );
   expect(markup).toContain("臨時 · 剩 2 分鐘");

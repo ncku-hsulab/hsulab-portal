@@ -1,91 +1,48 @@
-import {
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  Network,
-  Plus,
-  RouteOff,
-  TriangleAlert,
-} from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { CheckCircle2, Clock3, Network, Plus, RouteOff, TriangleAlert } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
 import { PageHeader, RefreshButton } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
-import type { AppRoutesOverview } from "@/features/app-routes/client";
+import type { AppRoutesOverview, GatewaySync } from "@/features/app-routes/client";
 import { accessMeta, upstreamText } from "@/features/app-routes/components/shared";
-import { gatewayStatus } from "@/features/app-routes/lib/gateway-status";
 import { leaseLabel, useNow } from "@/features/app-routes/lib/lease";
+import { useGatewaySync } from "@/features/app-routes/lib/route-saves";
+import { latestTarget, syncStatus } from "@/features/app-routes/lib/sync-status";
 import { GatewayDocsButton } from "@/features/integration-docs/link";
 import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
 import { kindMeta } from "./model";
 
-/** Whether saved changes are live yet: the one thing to act on, in plain words. */
-function ApplyStrip({ data, open }: { data: AppRoutesOverview; open: () => void }) {
-  const reduced = useReducedMotion();
-  const pending = data.changes.length + Number(data.upstreamPolicyChanged);
-  const status = gatewayStatus(data);
-  if (pending || data.othersPending)
-    return (
-      <motion.button
-        type="button"
-        onClick={open}
-        data-tour="routes-apply"
-        initial={reduced ? false : { opacity: 0, y: -6 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="group mb-6 flex w-full items-center gap-4 rounded-2xl bg-primary px-5 py-4 text-left text-primary-foreground"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold">
-            {pending ? `${pending} 項變更還沒生效` : "其他人的變更待管理員套用"}
-          </span>
-          <span className="mt-0.5 block truncate text-[13px] opacity-80">
-            {pending
-              ? [
-                  ...data.changes.map((change) => change.hostname.split(".")[0]),
-                  ...(data.upstreamPolicyChanged ? ["目的地政策"] : []),
-                ].join("、")
-              : "套用後才能發布你之後的變更"}
-          </span>
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary-foreground px-4 py-2 text-sm font-semibold text-primary">
-          套用
-          <ArrowRight
-            className="size-4 transition-transform group-hover:translate-x-0.5"
-            aria-hidden
-          />
-        </span>
-      </motion.button>
-    );
+/** Whether the gateways serve the newest configuration: one quiet line, words only when off. */
+function GatewayLine({ data, sync }: { data: AppRoutesOverview; sync: GatewaySync }) {
+  const now = useNow(1_000);
+  const status = data.configured
+    ? syncStatus(sync, latestTarget(sync, now), null, now)
+    : syncStatus(sync, { configVersion: null, generation: null, since: now }, null, now);
+  const online = sync.agents.filter((agent) => agent.online).length;
   return (
-    <button
-      type="button"
-      onClick={open}
+    <output
       data-tour="routes-apply"
-      className="mb-6 flex w-full items-center gap-2.5 rounded-2xl px-1 py-1 text-left text-sm"
+      aria-live="polite"
+      className="mb-6 flex items-start gap-2.5 px-1 text-sm"
     >
-      {status.tone === "warn" ? (
-        <>
-          <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
-          <span className="text-warning">{status.label}</span>
-        </>
+      {status.state === "applied" ? (
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+      ) : status.state === "syncing" ? (
+        <Clock3 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       ) : (
-        <>
-          {status.state === "applied" ? (
-            <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
-          ) : (
-            <Clock3 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          )}
-          <span className="text-muted-foreground">{status.label}</span>
-        </>
+        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
       )}
-      <ArrowRight className="ml-auto size-4 text-muted-foreground" aria-hidden />
-    </button>
+      <span className={status.tone === "warn" ? "text-warning" : "text-muted-foreground"}>
+        {status.state === "applied"
+          ? `${online} 個閘道都已載入最新設定`
+          : `${status.label} · ${status.hint}`}
+      </span>
+    </output>
   );
 }
 
 /**
- * 應用路由: the same entries as 應用目錄, only the routes, with what only routes have: the
- * gateway's state and 套用, and the networks routes may point into. A row opens the entry page.
+ * 應用路由: the same entries as 應用目錄, only the routes, with what only routes have: whether
+ * the gateways serve them, and the networks routes may point into. A row opens the entry page.
  */
 export function RoutesList({
   data,
@@ -95,7 +52,6 @@ export function RoutesList({
   create,
   reload,
   openNetworks,
-  openPublish,
 }: {
   data: AppRoutesOverview;
   /** Members manage only their own routes; networks stay with admins. */
@@ -106,10 +62,15 @@ export function RoutesList({
   create: () => void;
   reload: () => void;
   openNetworks: () => void;
-  openPublish: () => void;
 }) {
   const suffix = data.suffix ?? "apps.hsulab.net";
-  const pendingIds = new Set(data.changes.map((change) => change.routeId));
+  const sync = useGatewaySync(data.sync);
+  const unserved = new Set([
+    ...sync.notServed.map((item) => item.routeId),
+    ...sync.agents
+      .filter((agent) => agent.online)
+      .flatMap((agent) => agent.routeErrors.map((error) => error.routeId)),
+  ]);
   const canCreate = Boolean(data.suffix) && (data.allowAnyUpstream || data.networks.length > 0);
   const now = useNow();
 
@@ -120,8 +81,7 @@ export function RoutesList({
           <>
             應用路由
             <InfoTip label="應用路由" className="ml-1.5 -translate-y-0.5">
-              讓 *.{suffix}{" "}
-              的網址連到目的服務，並決定誰能開啟。改完先存起來，按「套用」明確發布後才會生效。
+              讓 *.{suffix} 的網址連到目的服務，並決定誰能開啟。儲存後立即生效，10 秒內可以復原。
               {isAdmin ? "" : "這裡只列出你建立的路由。"}
             </InfoTip>
           </>
@@ -153,7 +113,7 @@ export function RoutesList({
           </>
         }
       />
-      <ApplyStrip data={data} open={openPublish} />
+      <GatewayLine data={data} sync={sync} />
 
       {data.routes.length === 0 ? (
         <PlainEmpty
@@ -188,7 +148,7 @@ export function RoutesList({
             onOpen={(id) => open(data.routes.find((route) => route.id === id)!.applicationId)}
             rows={data.routes.map((route): CatalogRow => {
               const status: CatalogRow["status"] = [];
-              if (pendingIds.has(route.id)) status.push({ label: "待套用", tone: "warn" });
+              if (unserved.has(route.id)) status.push({ label: "閘道未提供", tone: "warn" });
               if (!route.enabled) status.push({ label: "已停用" });
               if (route.lease) status.push({ label: leaseLabel(route.lease, now) });
               return {

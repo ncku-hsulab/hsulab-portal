@@ -20,7 +20,6 @@ import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-con
 import { linkRouteSso, loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
 import { NetworksSheet } from "@/features/app-routes/components/networks-view";
 import { NewRouteView } from "@/features/app-routes/components/new-route-view";
-import { PublishSheet } from "@/features/app-routes/components/publish-view";
 import { RulesView } from "@/features/app-routes/components/rules-view";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { AppSectionView } from "@/features/applications/components/app-section-view";
@@ -88,7 +87,7 @@ export function CatalogPage({
   const [busy, setBusy] = useState(false);
   const [ssoBusy, setSsoBusy] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [sheet, setSheet] = useState<"networks" | "publish" | null>(null);
+  const [sheet, setSheet] = useState<"networks" | null>(null);
   const reauth = useReauth();
   const title = titles[base];
   const hrefOf = (next: CatalogView) => catalogPath(base, next);
@@ -117,7 +116,7 @@ export function CatalogPage({
     if (ownerEntry && "id" in view) replace(viewUnderRoute(view, ownerEntry));
   }, [ownerEntry, view, replace]);
 
-  // 應用路由 and every route page follow the gateway, so 套用 and its result show up by themselves.
+  // 應用路由 and every route page follow the gateway, so its state shows up by itself.
   const polling = base === "/admin/routes" || (app !== undefined && kindOf(app) === "route");
   useEffect(() => {
     if (!polling) return;
@@ -239,17 +238,7 @@ export function CatalogPage({
             message: routesResource.status === "error" ? routesResource.message : undefined,
             retry: reloadRoutes,
           };
-  const pendingAppIds = new Set(
-    (routes?.changes ?? []).flatMap((change) => {
-      const changed = routes?.routes.find((item) => item.id === change.routeId);
-      return changed ? [changed.applicationId] : [];
-    }),
-  );
   const pending = busy || ssoBusy;
-  const openRoute = (routeId: string) => {
-    const target = routes?.routes.find((item) => item.id === routeId);
-    if (target) go({ name: "item", id: target.applicationId });
-  };
 
   let content: React.ReactNode;
   if (legacy && !legacyTarget)
@@ -308,7 +297,6 @@ export function CatalogPage({
           replace({ name: "list" });
           reload();
         }}
-        openPublish={() => setSheet("publish")}
       />
     );
   else if (view.name === "section" && app)
@@ -468,7 +456,6 @@ export function CatalogPage({
         create={() => go({ name: "new-kind", kind: "route" })}
         reload={reload}
         openNetworks={() => setSheet("networks")}
-        openPublish={() => setSheet("publish")}
       />
     );
   else
@@ -476,7 +463,6 @@ export function CatalogPage({
       <DirectoryList
         apps={apps}
         categories={categories}
-        pendingAppIds={pendingAppIds}
         viewer={viewer}
         hrefOf={(id) => hrefOf({ name: "item", id })}
         open={(id) => go({ name: "item", id })}
@@ -500,18 +486,6 @@ export function CatalogPage({
           data={routes}
           open={sheet === "networks"}
           onOpenChange={(open) => setSheet(open ? "networks" : null)}
-          reload={reload}
-        />
-      )}
-      {routes && (
-        <PublishSheet
-          data={routes}
-          open={sheet === "publish"}
-          onOpenChange={(open) => setSheet(open ? "publish" : null)}
-          openRoute={(routeId) => {
-            setSheet(null);
-            openRoute(routeId);
-          }}
           reload={reload}
         />
       )}

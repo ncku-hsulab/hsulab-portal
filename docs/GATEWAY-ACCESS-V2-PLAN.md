@@ -1,6 +1,6 @@
 # Gateway access v2 plan
 
-Status: approved direction (2026-11-29). Decisions recorded in REQUIREMENTS.md; open questions in §15 and A.9 were answered:
+Status: approved direction (2026-11-29). Phase 1 (auto-apply) implemented locally on branch gateway-v2-g1, not deployed. Decisions recorded in REQUIREMENTS.md; open questions in §15 and A.9 were answered:
 
 - Reserved app paths stay under `/_hsulab/`.
 - Unpublished drafts are published or reverted before the cutover migration.

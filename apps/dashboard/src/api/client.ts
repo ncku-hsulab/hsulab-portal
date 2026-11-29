@@ -73,6 +73,8 @@ export class ApiError extends UserFacingError {
     public readonly status: number,
     message: string,
     public readonly code?: string,
+    /** The refusal's JSON body, for answers that say more than a code (e.g. who conflicted). */
+    public readonly body?: unknown,
   ) {
     super(message);
   }
@@ -223,6 +225,7 @@ export async function request(
           ? "伺服器拒絕這筆資料，請檢查欄位與設定。"
           : `入口服務暫時無法完成請求（${response.status}）。`),
       code,
+      body,
     );
   }
 

@@ -7,7 +7,12 @@ export type AppRoute = components["schemas"]["AppRoute"];
 export type AppRouteInput = components["schemas"]["AppRouteInput"];
 export type UpstreamNetwork = components["schemas"]["UpstreamNetwork"];
 export type RouteAccess = AppRoute["access"];
-export type GatewayChange = AppRoutesOverview["changes"][number];
+export type GatewaySync = components["schemas"]["GatewaySync"];
+export type ChangeReceipt = components["schemas"]["RouteChangeReceipt"];
+export type RouteRevision = components["schemas"]["AppRouteRevision"];
+export type RouteSnapshot = NonNullable<components["schemas"]["AppRouteSnapshot"]>;
+/** A saved route and what the gateways must hold for the change to be in effect. */
+export type SavedRoute = { route: AppRoute; receipt: ChangeReceipt };
 export type RouteRule = AppRoute["rules"][number];
 export type RuleMode = RouteRule["mode"];
 export const ruleMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
@@ -74,15 +79,57 @@ function parseNetwork(value: unknown): UpstreamNetwork {
   };
 }
 
+const nullableInt = (value: unknown) => (value === null ? null : integer(value));
+
+export function parseSync(value: unknown): GatewaySync {
+  const data = record(value);
+  const routeIssues = (list: unknown) =>
+    items(list, (item) => {
+      const issue = record(item);
+      return { routeId: text(issue.routeId), code: text(issue.code) };
+    });
+  return {
+    cursor: text(data.cursor),
+    configVersion: nullableInt(data.configVersion),
+    configAt: nullableText(data.configAt),
+    generation: integer(data.generation),
+    agents: items(data.agents, (item) => {
+      const agent = record(item);
+      return {
+        agentId: text(agent.agentId),
+        online: flag(agent.online),
+        appliedVersion: nullableInt(agent.appliedVersion),
+        accessGeneration: nullableInt(agent.accessGeneration),
+        lastSeenAt: text(agent.lastSeenAt),
+        lastError: nullableText(agent.lastError),
+        routeErrors: routeIssues(agent.routeErrors),
+      };
+    }),
+    notServed: routeIssues(data.notServed),
+  };
+}
+
+function parseReceipt(value: unknown): ChangeReceipt {
+  const data = record(value);
+  return {
+    revision: integer(data.revision),
+    configVersion: nullableInt(data.configVersion),
+    generation: integer(data.generation),
+  };
+}
+
+const parseSaved = (value: unknown): SavedRoute => ({
+  route: parseRoute(value),
+  receipt: parseReceipt(record(value).receipt),
+});
+
 export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverview> {
   const data = record(await request("/admin/app-routes", { signal }));
-  const published = data.published === null ? null : record(data.published);
   return {
     configured: flag(data.configured),
     wanConfigured: flag(data.wanConfigured),
     wanAddress: nullableText(data.wanAddress),
     allowAnyUpstream: flag(data.allowAnyUpstream),
-    upstreamPolicyChanged: flag(data.upstreamPolicyChanged),
     suffix: nullableText(data.suffix),
     internalSuffix: nullableText(data.internalSuffix),
     roles: items(data.roles, (item) => {
@@ -91,28 +138,6 @@ export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverv
     }),
     networks: items(data.networks, parseNetwork),
     routes: items(data.routes, parseRoute),
-    published: published && {
-      version: integer(published.version),
-      publishedAt: text(published.publishedAt),
-    },
-    othersPending: flag(data.othersPending),
-    changes: items(data.changes, (item) => {
-      const change = record(item);
-      return {
-        routeId: text(change.routeId),
-        hostname: text(change.hostname),
-        kind: choice(change.kind, ["added", "removed", "changed"]),
-        fields: strings(change.fields),
-        details: items(change.details, (entry) => {
-          const detail = record(entry);
-          return {
-            field: text(detail.field),
-            from: nullableText(detail.from),
-            to: nullableText(detail.to),
-          };
-        }),
-      };
-    }),
     gateways: items(data.gateways, (item) => {
       const gateway = record(item);
       return {
@@ -124,19 +149,34 @@ export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverv
         online: flag(gateway.online),
       };
     }),
+    sync: parseSync(data.sync),
   };
 }
 
-export async function createAppRoute(input: AppRouteInput): Promise<AppRoute> {
-  return parseRoute(await request("/admin/app-routes", jsonBody("POST", input)));
+/**
+ * Waits (up to 20 s) for the gateways' status to differ from `since`; null when nothing changed.
+ * Without `since` it answers at once.
+ */
+export async function waitGatewaySync(
+  since: string | null,
+  signal: AbortSignal,
+): Promise<GatewaySync | null> {
+  const query = since ? `?since=${encodeURIComponent(since)}` : "";
+  const data = await request(`/admin/app-routes/sync${query}`, { signal });
+  return data === undefined ? null : parseSync(data);
+}
+
+/** Every change takes effect when it is saved; the receipt says what "in effect" means. */
+export async function createAppRoute(input: AppRouteInput): Promise<SavedRoute> {
+  return parseSaved(await request("/admin/app-routes", jsonBody("POST", input)));
 }
 
 export async function updateAppRoute(
   id: string,
   expectedRevision: number,
   changes: Partial<AppRouteInput>,
-): Promise<AppRoute> {
-  return parseRoute(
+): Promise<SavedRoute> {
+  return parseSaved(
     await request(
       `/admin/app-routes/${encodeURIComponent(id)}`,
       jsonBody("PATCH", { expectedRevision, ...changes }),
@@ -144,8 +184,140 @@ export async function updateAppRoute(
   );
 }
 
+/** 復原 and 還原成這個版本: the fields changed after `toRevision` go back, as a new change. */
+export async function revertAppRoute(
+  id: string,
+  toRevision: number,
+  expectedRevision: number,
+): Promise<SavedRoute> {
+  return parseSaved(
+    await request(
+      `/admin/app-routes/${encodeURIComponent(id)}/revert`,
+      jsonBody("POST", { toRevision, expectedRevision }),
+    ),
+  );
+}
+
+export async function loadRouteHistory(
+  id: string,
+  signal: AbortSignal,
+  cursor?: number,
+): Promise<{ revisions: RouteRevision[]; nextCursor: number | null }> {
+  const data = record(
+    await request(
+      `/admin/app-routes/${encodeURIComponent(id)}/history${cursor ? `?cursor=${cursor}` : ""}`,
+      { signal },
+    ),
+  );
+  return {
+    revisions: items(data.revisions, (item) => {
+      const row = record(item);
+      const actor = row.actor == null ? null : record(row.actor);
+      return {
+        revision: integer(row.revision),
+        changed: strings(row.changed),
+        source: choice(row.source, ["WEB", "CLI", "LEASE", "REVERT", "SYSTEM", "MIGRATION"]),
+        actor: actor && { id: text(actor.id), name: text(actor.name) },
+        createdAt: text(row.createdAt),
+        snapshot: row.snapshot == null ? null : parseSnapshot(row.snapshot),
+      };
+    }),
+    nextCursor: data.nextCursor == null ? null : integer(data.nextCursor),
+  };
+}
+
+function parseSnapshot(value: unknown): RouteSnapshot {
+  const data = record(value);
+  const upstream = record(data.upstream);
+  return {
+    v: 1,
+    name: text(data.name),
+    hostnameLabel: text(data.hostnameLabel),
+    ingress: choice(data.ingress, ["INTERNAL", "WAN"]),
+    upstream: {
+      scheme: choice(upstream.scheme, ["http", "https"]),
+      host: text(upstream.host),
+      port: integer(upstream.port),
+      insecure: flag(upstream.insecure),
+    },
+    enabled: flag(data.enabled),
+    access: choice(data.access, ["PUBLIC", "SSO", "SSO_ROLES"]),
+    accessRoles: strings(data.accessRoles),
+    sourceAllowlist: strings(data.sourceAllowlist),
+    listed: flag(data.listed),
+    directoryRoles: strings(data.directoryRoles),
+    category: text(data.category),
+    rules: items(data.rules, (item) => {
+      const rule = record(item);
+      return {
+        prefix: text(rule.prefix),
+        methods: items(rule.methods, (method) => choice(method, ruleMethods)),
+        mode: choice(rule.mode, ["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"] as const),
+      };
+    }),
+    tokenHeader: nullableText(data.tokenHeader),
+  };
+}
+
+export type ProbeResult = {
+  status: "ok" | "failed" | "unknown";
+  /** Why it failed, in plain words; null when it worked or nothing could be checked. */
+  reason: string | null;
+};
+
+const tcpReasons: Record<string, string> = {
+  timeout: "TCP 逾時",
+  refused: "連線被拒絕",
+  unreachable: "無法連到這個位址",
+  error: "閘道無法連線",
+};
+
+/**
+ * Asks every online gateway to connect to an upstream (the same check `hsulab expose` runs)
+ * and waits up to `timeoutMs`. "unknown" when nothing could answer: no gateway online, the
+ * probe limit, or the check itself failed; a save is never blocked by it.
+ */
+export async function probeUpstream(
+  upstream: AppRoute["upstream"],
+  timeoutMs = 8_000,
+): Promise<ProbeResult> {
+  try {
+    const started = record(
+      await request("/admin/app-routes/probe", {
+        ...jsonBody("POST", { ...upstream, path: "/" }),
+        invalidate: false,
+      }),
+    );
+    const id = text(started.id);
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const probe = record(await request(`/admin/app-routes/probe/${encodeURIComponent(id)}`));
+      const results = items(probe.results, (item) => {
+        const result = record(item);
+        return { tcp: text(result.tcp), tls: nullableText(result.tls) };
+      });
+      if (probe.status !== "pending" || Date.now() > deadline) {
+        if (!results.length) return { status: "unknown", reason: null };
+        if (results.some((result) => result.tcp === "ok" && result.tls !== "invalid"))
+          return { status: "ok", reason: null };
+        const first = results[0]!;
+        return {
+          status: "failed",
+          reason:
+            first.tcp === "ok" && first.tls === "invalid"
+              ? "TLS 憑證不受信任"
+              : (tcpReasons[first.tcp] ?? "無法連線"),
+        };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  } catch {
+    return { status: "unknown", reason: null };
+  }
+}
+
 /** Deletes the route and its entry; a linked sign-in app stays unless `deleteSso`. */
-/** Deleting takes effect at once; `removalPending` means the gateway removal is being retried. */
+/** Deleting takes effect at once; `removalPending` means the configuration is still being retried. */
 export async function deleteAppRoute(
   id: string,
   deleteSso = false,
@@ -187,16 +359,8 @@ export async function deleteUpstreamNetwork(id: string): Promise<void> {
   );
 }
 
-export async function publishGateway(expectedVersion: number | null): Promise<number> {
-  return integer(
-    record(await request("/admin/app-routes/publish", jsonBody("POST", { expectedVersion })))
-      .version,
-  );
-}
-
 /** What each server refusal means for the person editing. */
 export const routeErrors: Record<string, string> = {
-  wan_ingress_not_configured: "WAN 入口尚未配置完成。可先儲存，或改為內網／VPN 後套用。",
   invalid_hostname: "網址名稱只能用小寫英數與連字號，且不能以連字號開頭或結尾。",
   reserved_hostname: "這個名稱保留給登入或管理用途，請換一個。",
   not_ip: "目的地請填 IP 位址（不接受主機名稱，避免 DNS 被改指向其他地方）。",
@@ -207,16 +371,15 @@ export const routeErrors: Record<string, string> = {
   roles_required: "「需登入＋角色」至少要選一個角色。",
   unknown_role: "選了不存在的角色，請重新整理後再試。",
   hostname_exists: "這個網址已被其他路由使用。",
-  route_revision_conflict: "這條路由剛被其他人修改，請重新整理後再編輯。",
+  route_revision_conflict: "這條路由剛被其他人修改了同一項設定，請重新整理後再編輯。",
+  revision_not_found: "這個版本已不在變更紀錄裡。",
   network_blocked:
     "這個網段完全落在禁止轉送的範圍，請確認 CIDR；本機、metadata、控制端點與入口 VIP 仍禁止。",
   invalid_cidr: "網段格式不正確，例如 10.70.0.0/16（網段位址不能帶主機位元）。",
   network_exists: "這個網段已經在清單中。",
   network_in_use: "仍有路由指向這個網段，請先修改或刪除那些路由。",
   gateway_not_configured: "伺服器尚未完成路由服務設定（網域、簽章金鑰或 agent token）。",
-  gateway_version_conflict: "設定剛被其他人套用，請重新整理確認變更後再套用。",
-  others_pending: "還有其他人的變更沒有套用。請管理員先套用，之後就能套用你的變更。",
-  gateway_config_invalid: "目前的設定無法通過檢查，沒有套用。請確認每條路由的內部服務與來源限制。",
+  gateway_config_invalid: "這項變更會讓閘道設定無法通過檢查，沒有儲存。請確認目的服務與來源限制。",
   invalid_rule:
     "路徑要以 / 開頭，只能用英數與 . _ ~ @ : + -，不能含 . 或 .. 片段，也不能是 /_hsulab。",
   duplicate_rule: "有兩條規則的路徑與方法相同。",
