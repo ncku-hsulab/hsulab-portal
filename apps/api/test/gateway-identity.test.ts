@@ -33,6 +33,7 @@ import {
   activeIdentityKey,
   forgetIdentityKey,
   IDENTITY_KEY_GRACE_MS,
+  IDENTITY_KEY_LEAD_MS,
   IDENTITY_KEY_ROTATE_MS,
   publishedIdentityKeys,
   rotateIdentityKey,
@@ -386,36 +387,27 @@ function fakeDb() {
     createdAt: Date;
     retiredAt: Date | null;
   };
+  type Where = {
+    retiredAt?: null | { lt: Date };
+    kid?: { in: string[] };
+    OR?: [unknown, { retiredAt: { gt: Date } }];
+  };
   const rows: Row[] = [];
   let generation = 1n;
-  const newest = () =>
-    rows.filter((row) => !row.retiredAt).sort((a, b) => +b.createdAt - +a.createdAt)[0] ?? null;
+  const matches = (row: Row, where: Where = {}) =>
+    (where.retiredAt !== null || !row.retiredAt) &&
+    (!where.retiredAt || (row.retiredAt !== null && row.retiredAt < where.retiredAt.lt)) &&
+    (!where.kid || where.kid.in.includes(row.kid)) &&
+    (!where.OR || !row.retiredAt || row.retiredAt > where.OR[1].retiredAt.gt);
   const keys = {
-    findFirst: async () => newest(),
-    findUnique: async ({ where }: { where: { kid: string } }) =>
-      rows.find((row) => row.kid === where.kid) ?? null,
-    findMany: async ({ where }: { where?: { OR?: unknown } } = {}) =>
-      [...rows]
-        .sort((a, b) => +b.createdAt - +a.createdAt)
-        .filter(
-          (row) =>
-            !where?.OR ||
-            !row.retiredAt ||
-            row.retiredAt.getTime() > Date.now() - IDENTITY_KEY_GRACE_MS,
-        ),
-    updateMany: async ({
-      where,
-      data,
-    }: {
-      where: { retiredAt?: null };
-      data: { retiredAt: Date };
-    }) => {
-      for (const row of rows)
-        if (where.retiredAt !== null || !row.retiredAt) row.retiredAt = data.retiredAt;
+    findMany: async ({ where }: { where?: Where } = {}) =>
+      rows.filter((row) => matches(row, where)).sort((a, b) => +b.createdAt - +a.createdAt),
+    updateMany: async ({ where, data }: { where: Where; data: { retiredAt: Date } }) => {
+      for (const row of rows) if (matches(row, where)) row.retiredAt = data.retiredAt;
       generation++;
     },
-    deleteMany: async ({ where }: { where: { retiredAt: { lt: Date } } }) => {
-      const kept = rows.filter((row) => !(row.retiredAt && row.retiredAt < where.retiredAt.lt));
+    deleteMany: async ({ where }: { where: Where }) => {
+      const kept = rows.filter((row) => !matches(row, where));
       rows.splice(0, rows.length, ...kept);
     },
     create: async ({ data }: { data: Row }) => {
@@ -425,7 +417,7 @@ function fakeDb() {
       return row;
     },
   };
-  const db = {
+  return {
     rows,
     gatewayIdentityKey: keys,
     $transaction: async (run: (tx: unknown) => unknown) =>
@@ -436,32 +428,40 @@ function fakeDb() {
     appRoute: { findMany: async () => [] },
     user: { findMany: async () => [] },
   };
-  return db;
 }
 
-test("keys are created on first use, rotate on schedule or a new agent token, and stay published", async () => {
+test("keys: created on first use, successor published before use, old key kept for the grace period", async () => {
   forgetIdentityKey();
-  const db = fakeDb();
-  const t0 = new Date();
-  const first = (await activeIdentityKey(db as unknown as Db, agentToken, t0))!;
-  assert.equal(db.rows.length, 1);
-  forgetIdentityKey();
-  assert.deepEqual(await activeIdentityKey(db as unknown as Db, agentToken, t0), first, "stable");
-  forgetIdentityKey();
-  const later = new Date(t0.getTime() + IDENTITY_KEY_ROTATE_MS + 1);
-  const second = (await activeIdentityKey(db as unknown as Db, agentToken, later))!;
-  assert.notEqual(second.kid, first.kid, "rotated after 30 days");
-  const published = (await publishedIdentityKeys(db as unknown as Db)).keys.map((key) => key.kid);
-  assert.deepEqual(published, [second.kid, first.kid], "the previous key stays published");
-  forgetIdentityKey();
-  const third = (await activeIdentityKey(db as unknown as Db, `${agentToken}-new`, later))!;
-  assert.notEqual(third.kid, second.kid, "a new agent token needs a new sealed key");
-  await rotateIdentityKey(db as unknown as Db, agentToken, { revokePrevious: true });
-  assert.equal(
-    (await publishedIdentityKeys(db as unknown as Db)).keys.length,
-    1,
-    "an emergency rotation unpublishes the old keys",
+  const fake = fakeDb();
+  const db = fake as unknown as Db;
+  const at = (ms: number) => new Date(Date.parse("2026-12-01T00:00:00Z") + ms);
+  const active = async (ms: number, token = agentToken) => {
+    forgetIdentityKey();
+    return (await activeIdentityKey(db, token, at(ms)))!.kid;
+  };
+  const published = async (ms: number) =>
+    (await publishedIdentityKeys(db, at(ms))).keys.map((key) => key.kid);
+
+  const first = await active(0);
+  assert.equal(await active(60_000), first, "stable");
+  const due = IDENTITY_KEY_ROTATE_MS;
+  assert.equal(await active(due), first, "the successor is only published at first");
+  const [next, ...rest] = await published(due);
+  assert.notEqual(next, first);
+  assert.deepEqual(rest, [first], "both keys are published during the lead time");
+  assert.equal(await active(due + IDENTITY_KEY_LEAD_MS - 1000), first);
+  assert.equal(await active(due + IDENTITY_KEY_LEAD_MS + 1000), next, "switched after the lead");
+  assert.deepEqual(await published(due + IDENTITY_KEY_LEAD_MS + 2000), [next, first]);
+  assert.deepEqual(
+    await published(due + IDENTITY_KEY_LEAD_MS + IDENTITY_KEY_GRACE_MS + 2000),
+    [next],
+    "the old key leaves the set after the grace period",
   );
+  const later = due + IDENTITY_KEY_LEAD_MS + 5000;
+  const resealed = await active(later, `${agentToken}-new`);
+  assert.notEqual(resealed, next, "a new agent token gets a new key at once");
+  await rotateIdentityKey(db, agentToken, { now: at(later), revokePrevious: true });
+  assert.equal((await published(later)).length, 1, "an emergency rotation unpublishes old keys");
   forgetIdentityKey();
 });
 
