@@ -10,6 +10,12 @@ import { isActiveSession, sessionCookieName, sessionDigest } from "../../lib/sec
 import { accessStateSchema, digestHex, type AccessState } from "../app-routes/gateway-access.ts";
 import { canonicalJson, signConfig } from "../app-routes/gateway-config.ts";
 import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
+import { GATEWAY_KEYS_PATH } from "../app-routes/gateway-identity.ts";
+import {
+  activeIdentityKey,
+  publishedIdentityKeys,
+  type ActiveIdentityKey,
+} from "./identity-keys.ts";
 
 const WAIT_MS = 25_000;
 const POLL_MS = 500;
@@ -20,8 +26,16 @@ function page(title: string, text: string) {
   return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">${title}</h1><p style="color:#5b6157">${text}</p></main></body></html>`;
 }
 
-/** Who may use each routed app right now, signed for the gateway agent. */
-export async function buildAccessState(db: Db, generation: number): Promise<AccessState> {
+/**
+ * Who may use each routed app right now, signed for the gateway agent. With `identity` (an agent
+ * that signs `X-HsuLab-Identity`) accounts also carry their display name, and the state the
+ * sealed signing key; older agents get the original shape, which their strict schema accepts.
+ */
+export async function buildAccessState(
+  db: Db,
+  generation: number,
+  identity: { key: ActiveIdentityKey | null } | null = null,
+): Promise<AccessState> {
   const now = new Date();
   const [sessions, tokens, routes] = await Promise.all([
     db.gatewaySession.findMany({
@@ -72,6 +86,7 @@ export async function buildAccessState(db: Db, generation: number): Promise<Acce
       id: true,
       username: true,
       email: true,
+      displayName: true,
       roles: { select: { role: { select: { key: true } } } },
     },
   });
@@ -90,6 +105,8 @@ export async function buildAccessState(db: Db, generation: number): Promise<Acce
       username: user.username,
       email: user.email,
       roles: user.roles.map((row) => row.role.key),
+      // Portal has no profile pictures yet, so `picture` is never set.
+      ...(identity && { name: user.displayName }),
     })),
     tokens: tokens.map((row) => ({
       id: row.id,
@@ -104,6 +121,7 @@ export async function buildAccessState(db: Db, generation: number): Promise<Acce
       roles:
         route.access === "SSO_ROLES" ? route.application.roles.map((row) => row.role.key) : null,
     })),
+    ...(identity?.key && { identityKey: identity.key }),
   });
 }
 
@@ -314,6 +332,19 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
     return c.redirect(callback.href, 303);
   });
 
+  /**
+   * Public keys for `X-HsuLab-Identity` (JWKS). Cacheable for five minutes; an app that meets an
+   * unknown `kid` fetches it again. Readable cross-origin: these are public keys only.
+   */
+  app.get(GATEWAY_KEYS_PATH, async (c) => {
+    const keys = await publishedIdentityKeys(db);
+    c.header("Cache-Control", "public, max-age=300");
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Cross-Origin-Resource-Policy", "cross-origin");
+    c.header("Content-Type", "application/jwk-set+json");
+    return c.body(JSON.stringify(keys), 200);
+  });
+
   // ── Gateway agent (bearer token only) ──
 
   /**
@@ -329,6 +360,11 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
     const signingKey = config.GATEWAY_CONFIG_SIGNING_KEY;
     if (!signingKey) return c.json({ error: "gateway_not_configured" }, 503);
     const after = Number(c.req.query("after") ?? -1);
+    // Checked (and rotated when due) before the generation is read, so a rotation is served now.
+    const identity =
+      c.req.query("identity") === "1"
+        ? { key: await activeIdentityKey(db, config.GATEWAY_AGENT_TOKEN!) }
+        : null;
     const rawCursor = c.req.query("probe");
     const cursor = rawCursor && /^\d{1,15}$/.test(rawCursor) ? Number(rawCursor) : null;
     let generation = await currentGeneration(db);
@@ -353,7 +389,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
     if (generation <= after && probes.length)
       return c.json({ probes, cursor: probes.at(-1)!.seq }, 202);
     if (generation <= after) return c.body(null, 204);
-    const body = canonicalJson(await buildAccessState(db, generation));
+    const body = canonicalJson(await buildAccessState(db, generation, identity));
     return c.json({ generation, body, signature: signConfig(body, signingKey) }, 200);
   });
 
@@ -428,6 +464,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
           username: record.user.username,
           email: record.user.email,
           roles,
+          name: record.user.displayName,
         },
       },
       200,

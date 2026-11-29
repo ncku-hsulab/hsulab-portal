@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { defaultMode, IDENTITY_HEADERS, type GatewayConfig } from "./gateway-config.ts";
+import {
+  IDENTITY_HEADER,
+  plainIdentityHeaders,
+  type IdentitySigner,
+  type IdentitySubject,
+} from "./gateway-identity.ts";
 
 /**
  * Who may use the routed apps, as the gateway agent holds it in memory. Portal builds and signs
@@ -24,6 +30,12 @@ export const accessStateSchema = z
           username: z.string(),
           email: z.string(),
           roles: z.array(z.string()),
+          // Sent only to agents that sign identities (`identity=1`); older agents never see them.
+          name: z.string().max(200).optional(),
+          picture: z
+            .url({ protocol: /^https$/ })
+            .max(2048)
+            .optional(),
         })
         .strict(),
     ),
@@ -41,6 +53,11 @@ export const accessStateSchema = z
     ),
     /** Roles allowed on each route; null lets any active account in. */
     routes: z.array(z.object({ id: z.uuid(), roles: z.array(z.string()).nullable() }).strict()),
+    /** The identity signing key, sealed for this agent (see gateway-identity.ts). */
+    identityKey: z
+      .object({ kid: z.string().regex(/^[A-Za-z0-9_-]{43}$/), sealed: z.string().max(1024) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type AccessState = z.infer<typeof accessStateSchema>;
@@ -168,7 +185,13 @@ export function checkAccess(
   index: AccessIndex | null,
   limiter: TokenLimiter,
   request: CheckRequest,
-  options: { portalOrigin: string; now: number; newState: () => string },
+  options: {
+    portalOrigin: string;
+    now: number;
+    newState: () => string;
+    /** Signs `X-HsuLab-Identity`; without one only the plain headers are passed. */
+    identity?: IdentitySigner | null;
+  },
 ): CheckResult {
   if (!config) return json(503, "gateway_starting", { "retry-after": "5" });
   const route = config.routes.find((item) => item.id === request.routeId);
@@ -187,20 +210,25 @@ export function checkAccess(
   const passed: Record<string, string> = {};
   const cookies = appCookies(cookieHeader);
   if (cookies) passed.cookie = cookies;
-  const identity = (user: AccessUser | undefined, tokenId?: string) => {
+  /** Headers for an allowed request: none of a visitor's own identity headers survive. */
+  const identity = (credential?: string, subject?: IdentitySubject) => {
     const headers = { ...passed };
-    if (user) {
-      headers["x-auth-request-user"] = user.id;
-      headers["x-auth-request-email"] = user.email;
-      headers["x-auth-request-preferred-username"] = user.username;
-    }
-    if (tokenId) headers["x-hsulab-token-id"] = tokenId;
+    const user = subject?.kind === "session" ? subject.user : subject?.owner;
+    if (user) Object.assign(headers, plainIdentityHeaders(user));
+    if (subject?.kind === "token") headers["x-hsulab-token-id"] = subject.tokenId;
+    if (credential && subject && options.identity)
+      headers[IDENTITY_HEADER] = options.identity.assertion(
+        credential,
+        route.host,
+        subject,
+        options.now,
+      );
     return headers;
   };
   if (mode === "PUBLIC") {
     if (authorization && !authorization.startsWith(`Bearer ${TOKEN_PREFIX}`))
       passed.authorization = authorization;
-    return { status: 200, headers: identity(undefined) };
+    return { status: 200, headers: identity() };
   }
   if (!index) return json(503, "gateway_starting", { "retry-after": "5" });
   if (!index.fresh(options.now)) return json(503, "access_state_stale", { "retry-after": "5" });
@@ -222,7 +250,11 @@ export function checkAccess(
       return json(401, "invalid_token", { "www-authenticate": 'Bearer error="invalid_token"' });
     const wait = limiter.take(record.id, record.rateLimit, options.now);
     if (wait) return json(429, "rate_limited", { "retry-after": String(wait) });
-    return { status: 200, headers: identity(owner, record.id), tokenId: record.id };
+    return {
+      status: 200,
+      headers: identity(`t:${record.id}`, { kind: "token", tokenId: record.id, owner }),
+      tokenId: record.id,
+    };
   }
   if (mode === "TOKEN")
     return json(401, "token_required", { "www-authenticate": 'Bearer realm="hsulab"' });
@@ -235,7 +267,8 @@ export function checkAccess(
     session && session.route === route.id && session.expiresAt > options.now
       ? index.users.get(session.user)
       : undefined;
-  if (user && index.allowed(route.id, user)) return { status: 200, headers: identity(user) };
+  if (session && user && index.allowed(route.id, user))
+    return { status: 200, headers: identity(`s:${session.hash}`, { kind: "session", user }) };
   const page =
     request.method === "GET" &&
     request.accept.includes("text/html") &&

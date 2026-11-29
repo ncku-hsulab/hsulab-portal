@@ -1,0 +1,507 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import test from "node:test";
+import { OpenAPIHono } from "@hono/zod-openapi";
+import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
+import {
+  AccessIndex,
+  checkAccess,
+  digestHex,
+  TokenLimiter,
+  type AccessState,
+  type CheckRequest,
+} from "../src/features/app-routes/gateway-access.ts";
+import { acceptAccess, identitySigner } from "../src/features/app-routes/gateway-agent.ts";
+import {
+  canonicalJson,
+  IDENTITY_HEADERS,
+  renderTraefik,
+  signConfig,
+  type GatewayConfig,
+} from "../src/features/app-routes/gateway-config.ts";
+import {
+  generateIdentityKey,
+  IdentitySigner,
+  jwkThumbprint,
+  sealFingerprint,
+  sealIdentityKey,
+  unsealIdentityKey,
+  type IdentityJwk,
+} from "../src/features/app-routes/gateway-identity.ts";
+import { registerGateway } from "../src/features/gateway/gateway.ts";
+import {
+  activeIdentityKey,
+  forgetIdentityKey,
+  IDENTITY_KEY_GRACE_MS,
+  IDENTITY_KEY_ROTATE_MS,
+  publishedIdentityKeys,
+  rotateIdentityKey,
+} from "../src/features/gateway/identity-keys.ts";
+import { readConfig } from "../src/lib/config.ts";
+import type { Db } from "../src/lib/db.ts";
+
+const agentToken = "test-only-agent-token".padEnd(40, "x");
+const issuer = "https://portal.hsulab.test";
+const host = "example.apps.hsulab.test";
+
+function fixture(now = Date.now()) {
+  const routeId = randomUUID(),
+    publicRouteId = randomUUID(),
+    userId = randomUUID(),
+    personalId = randomUUID(),
+    serviceId = randomUUID();
+  const personal = `hsl_${"p".repeat(43)}`,
+    service = `hsl_${"s".repeat(43)}`;
+  const key = generateIdentityKey();
+  const config: GatewayConfig = {
+    format: 1,
+    allowAnyUpstream: false,
+    version: 1,
+    issuedAt: new Date(now).toISOString(),
+    suffix: "apps.hsulab.test",
+    networks: ["10.70.0.0/16"],
+    routes: [
+      {
+        id: routeId,
+        host,
+        ingress: "INTERNAL",
+        enabled: true,
+        access: "SSO",
+        sourceAllowlist: [],
+        tokenHeader: null,
+        upstream: { scheme: "http", host: "10.70.0.46", port: 8080, insecure: false },
+        rules: [{ id: randomUUID(), prefix: "/api", methods: [], mode: "SSO_OR_TOKEN" }],
+      },
+      {
+        id: publicRouteId,
+        host: "pub.apps.hsulab.test",
+        ingress: "INTERNAL",
+        enabled: true,
+        access: "PUBLIC",
+        sourceAllowlist: [],
+        tokenHeader: null,
+        upstream: { scheme: "http", host: "10.70.0.46", port: 8081, insecure: false },
+        rules: [],
+      },
+    ],
+  };
+  const state: AccessState = {
+    format: 1,
+    generation: 4,
+    issuedAt: config.issuedAt,
+    users: [
+      {
+        id: userId,
+        username: "member",
+        email: "member@hsulab.test",
+        roles: ["member", "website:admin"],
+        name: "許 同學",
+      },
+    ],
+    sessions: [{ hash: digestHex("session"), user: userId, route: routeId, expiresAt: now + 6e5 }],
+    routes: [
+      { id: routeId, roles: null },
+      { id: publicRouteId, roles: null },
+    ],
+    tokens: [
+      {
+        id: personalId,
+        hash: digestHex(personal),
+        owner: userId,
+        routes: [routeId],
+        rateLimit: null,
+        expiresAt: null,
+      },
+      {
+        id: serviceId,
+        hash: digestHex(service),
+        owner: null,
+        routes: [routeId],
+        rateLimit: null,
+        expiresAt: null,
+      },
+    ],
+    identityKey: {
+      kid: key.publicJwk.kid,
+      sealed: sealIdentityKey(key.privateDer, key.publicJwk.kid, agentToken),
+    },
+  };
+  return { config, state, key, routeId, publicRouteId, userId, personal, service, serviceId };
+}
+
+function requester(f: ReturnType<typeof fixture>, signer: IdentitySigner | null, now: number) {
+  const index = new AccessIndex(f.state);
+  const limiter = new TokenLimiter();
+  return (headers: Record<string, string>, route = f.routeId, ruleKey = "default") => {
+    const request: CheckRequest = {
+      routeId: route,
+      ruleKey,
+      method: "GET",
+      proto: "https",
+      host: route === f.routeId ? host : "pub.apps.hsulab.test",
+      uri: "/api/data",
+      accept: "application/json",
+      headers: (name) => headers[name],
+    };
+    return checkAccess(f.config, index, limiter, request, {
+      portalOrigin: issuer,
+      now,
+      newState: () => "s".repeat(43),
+      identity: signer,
+    });
+  };
+}
+
+test("each mode passes the right claims and plain headers; public passes none", async () => {
+  const now = Date.now();
+  const f = fixture(now);
+  const signer = identitySigner(f.state, agentToken, issuer)!;
+  assert.ok(signer, "the agent opens the sealed key");
+  const check = requester(f, signer, now);
+  const jwks = createLocalJWKSet({ keys: [f.key.publicJwk] });
+  const verify = (jws: string) => jwtVerify(jws, jwks, { issuer, audience: host });
+
+  const browser = check({ cookie: "__Host-hsulab_gw=session; app=1" });
+  assert.equal(browser.status, 200);
+  assert.equal(browser.headers["x-auth-request-user"], f.userId);
+  assert.equal(browser.headers["x-auth-request-preferred-username"], "member");
+  assert.equal(browser.headers["x-auth-request-email"], "member@hsulab.test");
+  assert.equal(decodeURIComponent(browser.headers["x-auth-request-name"]!), "許 同學");
+  assert.match(browser.headers["x-auth-request-name"]!, /^[\x21-\x7e]+$/, "ASCII on the wire");
+  assert.equal(browser.headers["x-auth-request-groups"], "member,website:admin");
+  assert.equal(browser.headers["x-auth-request-picture"], undefined, "no picture without one");
+  assert.equal(browser.headers.cookie, "app=1");
+  const session = await verify(browser.headers["x-hsulab-identity"]!);
+  assert.deepEqual(decodeProtectedHeader(browser.headers["x-hsulab-identity"]!), {
+    alg: "ES256",
+    kid: f.key.publicJwk.kid,
+    typ: "JWT",
+  });
+  assert.equal(session.payload.sub, f.userId);
+  assert.equal(session.payload.name, "許 同學");
+  assert.deepEqual(session.payload.roles, ["member", "website:admin"]);
+  assert.equal(session.payload.exp! - session.payload.iat!, 60);
+  assert.equal(session.payload.token_id, undefined);
+  assert.equal(typeof session.payload.jti, "string");
+
+  const personal = check(
+    { authorization: `Bearer ${f.personal}` },
+    f.routeId,
+    f.config.routes[0]!.rules[0]!.id,
+  );
+  assert.equal(personal.status, 200);
+  assert.equal(personal.headers.authorization, undefined, "the token never reaches the app");
+  const owned = await verify(personal.headers["x-hsulab-identity"]!);
+  assert.equal(owned.payload.sub, f.userId);
+  assert.equal(owned.payload.token_kind, "personal");
+  assert.equal(owned.payload.token_id, personal.tokenId);
+
+  const service = check(
+    { authorization: `Bearer ${f.service}` },
+    f.routeId,
+    f.config.routes[0]!.rules[0]!.id,
+  );
+  assert.equal(service.status, 200);
+  const machine = await verify(service.headers["x-hsulab-identity"]!);
+  assert.equal(machine.payload.sub, undefined, "a service token has no subject");
+  assert.equal(machine.payload.email, undefined);
+  assert.equal(machine.payload.token_kind, "service");
+  assert.equal(machine.payload.token_id, f.serviceId);
+  assert.equal(service.headers["x-auth-request-user"], undefined);
+  assert.equal(service.headers["x-hsulab-token-id"], f.serviceId);
+
+  const open = check(
+    { "x-hsulab-identity": "forged", "x-auth-request-user": "x" },
+    f.publicRouteId,
+  );
+  assert.equal(open.status, 200);
+  assert.deepEqual(Object.keys(open.headers), [], "public mode adds no identity at all");
+});
+
+test("every identity header is stripped from visitors by Traefik's authResponseHeaders", () => {
+  const f = fixture();
+  for (const name of [
+    "X-HsuLab-Identity",
+    "X-Auth-Request-Name",
+    "X-Auth-Request-Groups",
+    "X-Auth-Request-Picture",
+    "X-Auth-Request-User",
+    "X-Auth-Request-Email",
+    "X-Auth-Request-Preferred-Username",
+    "X-HsuLab-Token-Id",
+  ])
+    assert.ok((IDENTITY_HEADERS as readonly string[]).includes(name), name);
+  const rendered = renderTraefik(f.config, {
+    authUrl: "http://127.0.0.1:8082",
+    maintenanceUrl: "http://127.0.0.1:8081",
+    certResolver: "letsencrypt",
+  }) as {
+    http: { middlewares: Record<string, { forwardAuth?: { authResponseHeaders: string[] } }> };
+  };
+  const guards = Object.values(rendered.http.middlewares).filter((item) => item.forwardAuth);
+  assert.ok(guards.length >= 3, "public routes run the check too");
+  for (const guard of guards)
+    for (const name of IDENTITY_HEADERS)
+      assert.ok(guard.forwardAuth!.authResponseHeaders.includes(name), name);
+});
+
+test("audience binding, expiry and a foreign key are all rejected", async () => {
+  const now = Date.now();
+  const f = fixture(now);
+  const signer = identitySigner(f.state, agentToken, issuer)!;
+  const jws = requester(f, signer, now)({ cookie: "__Host-hsulab_gw=session" }).headers[
+    "x-hsulab-identity"
+  ]!;
+  const jwks = createLocalJWKSet({ keys: [f.key.publicJwk] });
+  await assert.rejects(
+    jwtVerify(jws, jwks, { issuer, audience: "other.apps.hsulab.test" }),
+    /aud/,
+    "another app cannot replay it",
+  );
+  await assert.rejects(
+    jwtVerify(jws, jwks, { issuer, audience: host, currentDate: new Date(now + 61_000) }),
+    /exp/,
+  );
+  // Clock skew is the verifier's choice; a small tolerance accepts a just-expired assertion.
+  await jwtVerify(jws, jwks, {
+    issuer,
+    audience: host,
+    currentDate: new Date(now + 61_000),
+    clockTolerance: 5,
+  });
+  const other = generateIdentityKey();
+  await assert.rejects(
+    jwtVerify(
+      jws,
+      createLocalJWKSet({ keys: [{ ...other.publicJwk, kid: f.key.publicJwk.kid }] }),
+      {
+        issuer,
+        audience: host,
+      },
+    ),
+    /signature/,
+  );
+  const [head, , signature] = jws.split(".");
+  const payload = Buffer.from(
+    JSON.stringify({
+      ...JSON.parse(Buffer.from(jws.split(".")[1]!, "base64url").toString()),
+      roles: ["admin"],
+    }),
+  ).toString("base64url");
+  await assert.rejects(
+    jwtVerify(`${head}.${payload}.${signature}`, jwks, { issuer, audience: host }),
+  );
+});
+
+test("assertions are cached per credential and route until 30 s remain", () => {
+  const f = fixture();
+  const key = unsealIdentityKey(f.state.identityKey!.sealed, f.state.identityKey!.kid, agentToken)!;
+  const signer = new IdentitySigner(key, f.state.identityKey!.kid, issuer, 3);
+  const subject = { kind: "session" as const, user: f.state.users[0]! };
+  const t0 = 1_800_000_000_000;
+  const first = signer.assertion("s:a", host, subject, t0);
+  assert.equal(signer.assertion("s:a", host, subject, t0 + 29_000), first, "reused");
+  assert.notEqual(
+    signer.assertion("s:a", host, subject, t0 + 31_000),
+    first,
+    "renewed near expiry",
+  );
+  assert.notEqual(signer.assertion("s:a", "other.apps.hsulab.test", subject, t0), first);
+  assert.notEqual(signer.assertion("s:b", host, subject, t0), first);
+  signer.assertion("s:c", host, subject, t0);
+  assert.equal(signer.size, 3, "bounded: the oldest entry goes first");
+});
+
+test("the sealed key opens only with the right agent token and kid", () => {
+  const key = generateIdentityKey();
+  const sealed = sealIdentityKey(key.privateDer, key.publicJwk.kid, agentToken);
+  assert.ok(unsealIdentityKey(sealed, key.publicJwk.kid, agentToken));
+  assert.equal(unsealIdentityKey(sealed, key.publicJwk.kid, "another-token".padEnd(40, "y")), null);
+  assert.equal(unsealIdentityKey(sealed, "A".repeat(43), agentToken), null);
+  assert.equal(unsealIdentityKey(`${sealed.slice(0, -2)}AA`, key.publicJwk.kid, agentToken), null);
+  assert.equal(key.publicJwk.kid, jwkThumbprint(key.publicJwk));
+  assert.notEqual(sealFingerprint(agentToken), sealFingerprint(`${agentToken}z`));
+  assert.ok(!sealed.includes(key.privateDer.toString("base64url").slice(-40)));
+});
+
+test("signing cost: a cached assertion is a lookup, a fresh one stays well under a millisecond", () => {
+  const f = fixture();
+  const signer = identitySigner(f.state, agentToken, issuer)!;
+  const subject = { kind: "session" as const, user: f.state.users[0]! };
+  const now = Date.now();
+  for (let i = 0; i < 200; i++) signer.assertion(`warm:${i}`, host, subject, now);
+  const fresh = 2000;
+  let started = process.hrtime.bigint();
+  for (let i = 0; i < fresh; i++) signer.assertion(`s:${i}`, host, subject, now);
+  const signMicros = Number(process.hrtime.bigint() - started) / 1000 / fresh;
+  const hits = 200_000;
+  started = process.hrtime.bigint();
+  for (let i = 0; i < hits; i++) signer.assertion("s:1", host, subject, now);
+  const hitMicros = Number(process.hrtime.bigint() - started) / 1000 / hits;
+  const check = requester(f, signer, now);
+  started = process.hrtime.bigint();
+  for (let i = 0; i < 20_000; i++) check({ cookie: "__Host-hsulab_gw=session" });
+  const checkMicros = Number(process.hrtime.bigint() - started) / 1000 / 20_000;
+  process.stdout.write(
+    `# ES256 sign ${signMicros.toFixed(1)} µs, cache hit ${hitMicros.toFixed(2)} µs, full check ${checkMicros.toFixed(1)} µs\n`,
+  );
+  assert.ok(signMicros < 1000, `signing ${signMicros} µs`);
+  assert.ok(hitMicros < 20, `cache hit ${hitMicros} µs`);
+});
+
+test("an accepted access state carries names and the sealed key; older states still parse", () => {
+  const keys = generateKeyPairSync("ed25519");
+  const pub = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+  const priv = keys.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
+  const f = fixture();
+  const body = canonicalJson(f.state);
+  const state = acceptAccess(
+    { generation: 4, body, signature: signConfig(body, priv) },
+    null,
+    pub,
+  )!;
+  assert.equal(state.users[0]!.name, "許 同學");
+  assert.ok(identitySigner(state, agentToken, issuer));
+  assert.equal(identitySigner(state, "wrong-token".padEnd(40, "q"), issuer), null);
+  const { identityKey: _key, ...older } = f.state;
+  const plain = canonicalJson({
+    ...older,
+    users: older.users.map(({ name: _n, ...user }) => user),
+  });
+  const accepted = acceptAccess(
+    { generation: 4, body: plain, signature: signConfig(plain, priv) },
+    null,
+    pub,
+  )!;
+  assert.equal(identitySigner(accepted, agentToken, issuer), null, "no key: plain headers only");
+});
+
+/** Enough of Prisma for the key store and the state endpoint. */
+function fakeDb() {
+  type Row = {
+    kid: string;
+    publicJwk: IdentityJwk;
+    sealed: string;
+    sealedFor: string;
+    createdAt: Date;
+    retiredAt: Date | null;
+  };
+  const rows: Row[] = [];
+  let generation = 1n;
+  const newest = () =>
+    rows.filter((row) => !row.retiredAt).sort((a, b) => +b.createdAt - +a.createdAt)[0] ?? null;
+  const keys = {
+    findFirst: async () => newest(),
+    findUnique: async ({ where }: { where: { kid: string } }) =>
+      rows.find((row) => row.kid === where.kid) ?? null,
+    findMany: async ({ where }: { where?: { OR?: unknown } } = {}) =>
+      [...rows]
+        .sort((a, b) => +b.createdAt - +a.createdAt)
+        .filter(
+          (row) =>
+            !where?.OR ||
+            !row.retiredAt ||
+            row.retiredAt.getTime() > Date.now() - IDENTITY_KEY_GRACE_MS,
+        ),
+    updateMany: async ({
+      where,
+      data,
+    }: {
+      where: { retiredAt?: null };
+      data: { retiredAt: Date };
+    }) => {
+      for (const row of rows)
+        if (where.retiredAt !== null || !row.retiredAt) row.retiredAt = data.retiredAt;
+      generation++;
+    },
+    deleteMany: async ({ where }: { where: { retiredAt: { lt: Date } } }) => {
+      const kept = rows.filter((row) => !(row.retiredAt && row.retiredAt < where.retiredAt.lt));
+      rows.splice(0, rows.length, ...kept);
+    },
+    create: async ({ data }: { data: Row }) => {
+      const row = { ...data, retiredAt: null };
+      rows.push(row);
+      generation++;
+      return row;
+    },
+  };
+  const db = {
+    rows,
+    gatewayIdentityKey: keys,
+    $transaction: async (run: (tx: unknown) => unknown) =>
+      run({ $executeRaw: async () => 0, gatewayIdentityKey: keys }),
+    gatewayAuthState: { findUnique: async () => ({ id: 1, generation }) },
+    gatewaySession: { findMany: async () => [] },
+    accessToken: { findMany: async () => [] },
+    appRoute: { findMany: async () => [] },
+    user: { findMany: async () => [] },
+  };
+  return db;
+}
+
+test("keys are created on first use, rotate on schedule or a new agent token, and stay published", async () => {
+  forgetIdentityKey();
+  const db = fakeDb();
+  const t0 = new Date();
+  const first = (await activeIdentityKey(db as unknown as Db, agentToken, t0))!;
+  assert.equal(db.rows.length, 1);
+  forgetIdentityKey();
+  assert.deepEqual(await activeIdentityKey(db as unknown as Db, agentToken, t0), first, "stable");
+  forgetIdentityKey();
+  const later = new Date(t0.getTime() + IDENTITY_KEY_ROTATE_MS + 1);
+  const second = (await activeIdentityKey(db as unknown as Db, agentToken, later))!;
+  assert.notEqual(second.kid, first.kid, "rotated after 30 days");
+  const published = (await publishedIdentityKeys(db as unknown as Db)).keys.map((key) => key.kid);
+  assert.deepEqual(published, [second.kid, first.kid], "the previous key stays published");
+  forgetIdentityKey();
+  const third = (await activeIdentityKey(db as unknown as Db, `${agentToken}-new`, later))!;
+  assert.notEqual(third.kid, second.kid, "a new agent token needs a new sealed key");
+  await rotateIdentityKey(db as unknown as Db, agentToken, { revokePrevious: true });
+  assert.equal(
+    (await publishedIdentityKeys(db as unknown as Db)).keys.length,
+    1,
+    "an emergency rotation unpublishes the old keys",
+  );
+  forgetIdentityKey();
+});
+
+test("the state endpoint seals the key only for identity-aware agents; the key set is public", async () => {
+  forgetIdentityKey();
+  const keys = generateKeyPairSync("ed25519");
+  const db = fakeDb();
+  const config = readConfig({
+    DATABASE_URL: "postgresql://localhost:5432/unused_test",
+    PUBLIC_ORIGIN: "http://localhost:5173",
+    OTP_SECRET: "test-only".padEnd(32, "x"),
+    GATEWAY_AGENT_TOKEN: agentToken,
+    GATEWAY_CONFIG_SIGNING_KEY: keys.privateKey
+      .export({ format: "der", type: "pkcs8" })
+      .toString("base64"),
+  });
+  const app = new OpenAPIHono();
+  registerGateway(app, config, db as unknown as Db);
+  const state = async (query: string) => {
+    const response = await app.request(`/api/v1/gateway-agent/state?after=-1${query}`, {
+      headers: { authorization: `Bearer ${agentToken}` },
+    });
+    assert.equal(response.status, 200);
+    return JSON.parse(((await response.json()) as { body: string }).body) as AccessState;
+  };
+  const legacy = await state("");
+  assert.equal(legacy.identityKey, undefined, "an older agent's strict schema is not broken");
+  const aware = await state("&identity=1");
+  assert.ok(aware.identityKey);
+  assert.ok(identitySigner(aware, agentToken, issuer));
+
+  const published = await app.request("/.well-known/hsulab-gateway-keys.json");
+  assert.equal(published.status, 200);
+  assert.equal(published.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(published.headers.get("access-control-allow-origin"), "*");
+  const set = (await published.json()) as { keys: IdentityJwk[] };
+  assert.deepEqual(
+    set.keys.map((key) => key.kid),
+    [aware.identityKey.kid],
+  );
+  assert.deepEqual(Object.keys(set.keys[0]!).sort(), ["alg", "crv", "kid", "kty", "use", "x", "y"]);
+  forgetIdentityKey();
+});

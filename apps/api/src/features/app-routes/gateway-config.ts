@@ -329,7 +329,11 @@ export const IDENTITY_HEADERS = [
   "X-Auth-Request-User",
   "X-Auth-Request-Email",
   "X-Auth-Request-Preferred-Username",
+  "X-Auth-Request-Name",
+  "X-Auth-Request-Groups",
+  "X-Auth-Request-Picture",
   "X-HsuLab-Token-Id",
+  "X-HsuLab-Identity",
 ] as const;
 
 /** What a request on this rule needs: "PUBLIC" never reaches the access check. */
