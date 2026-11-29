@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
-import {
-  deleteExpiredLeases,
-  publishLeaseRemovals,
-  TEMPORARY_LEASE_MS,
-} from "../src/features/app-routes/leases.ts";
+import { deleteExpiredLeases, TEMPORARY_LEASE_MS } from "../src/features/app-routes/leases.ts";
+import { publishRouteRemovals } from "../src/features/app-routes/removals.ts";
 import { latestPublished } from "../src/features/app-routes/store.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -201,7 +198,7 @@ try {
   );
   // The removal alone is published; a pending change of someone else's stays pending.
   await db.appRoute.update({ where: { id: manual.id }, data: { enabled: false } });
-  const version = await publishLeaseRemovals(db, config);
+  const version = (await publishRouteRemovals(db, config))?.version;
   assert.ok(version);
   const after = await latestPublished(db);
   assert.deepEqual(
@@ -210,7 +207,7 @@ try {
   );
   assert.equal(after!.config.routes.find((r) => r.id === manual.id)?.enabled, true);
   assert.equal(after!.publishedBy, null);
-  assert.equal(await publishLeaseRemovals(db, config), null, "nothing left to remove");
+  assert.equal(await publishRouteRemovals(db, config), null, "nothing left to remove");
   await db.appRoute.update({ where: { id: manual.id }, data: { enabled: true } });
 
   // Gone routes answer 410 to their owner (and admins), 404 to anyone else.
@@ -228,11 +225,16 @@ try {
   assert.deepEqual(await gone.json(), { error: "route_deleted", reason: "deleted" });
   assert.deepEqual(await served(), [manual.id]);
 
-  // Deleting a hand-made route publishes nothing by itself.
+  // Any deletion takes effect at once, hand-made routes included.
   const versionBefore = (await latestPublished(db))!.version;
-  assert.equal((await call(`/admin/app-routes/${manual.id}/delete`, ownerToken, {})).status, 200);
-  assert.equal((await latestPublished(db))!.version, versionBefore);
-  assert.equal(await publishLeaseRemovals(db, config), null);
+  const deletedManual = await call(`/admin/app-routes/${manual.id}/delete`, ownerToken, {});
+  assert.deepEqual(await deletedManual.json(), {
+    ok: true,
+    gatewayVersion: versionBefore + 1,
+    removalPending: false,
+  });
+  assert.deepEqual(await served(), []);
+  assert.equal(await publishRouteRemovals(db, config), null);
 
   process.stdout.write(
     "App route leases: create temporary/service, heartbeat permissions, no revival after expiry, expiry GC with removal-only publish, 410 after web delete.\n",

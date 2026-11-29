@@ -434,20 +434,17 @@ try {
   assert.equal(adminPublish.status, 200);
   const adminVersion = ((await adminPublish.json()) as { version: number }).version;
 
-  // Removing one's own route is still the member's to publish.
-  assert.equal((await call(`/admin/app-routes/${own.id}/delete`, {}, memberCookie)).status, 200);
+  // Deleting one's own route takes effect at once: only its removal is published.
+  const ownDeleted = await call(`/admin/app-routes/${own.id}/delete`, {}, memberCookie);
+  assert.deepEqual(await ownDeleted.json(), {
+    ok: true,
+    gatewayVersion: adminVersion + 1,
+    removalPending: false,
+  });
   created.splice(created.indexOf(own.id), 1);
   const removal = await view(memberCookie);
-  assert.deepEqual(
-    removal.changes.map((change) => [change.routeId, change.kind]),
-    [[own.id, "removed"]],
-  );
+  assert.deepEqual(removal.changes, []);
   assert.equal(removal.othersPending, false);
-  assert.equal(
-    (await call("/admin/app-routes/publish", { expectedVersion: adminVersion }, memberCookie))
-      .status,
-    200,
-  );
 
   // SSO mode lets any active account through forward-auth; SSO_ROLES needs the role.
   const host = `nb-${suffix}.apps.hsulab.test`;

@@ -208,6 +208,17 @@ export const routeSsoLinkSchema = z
   .strict()
   .openapi("RouteSsoLink");
 
+/** A deletion takes effect at once: its removal alone is published to the gateway. */
+export const routeDeletedSchema = z
+  .object({
+    ok: z.literal(true),
+    /** The gateway configuration that removed it; null when it was never published. */
+    gatewayVersion: z.number().int().nullable(),
+    /** The gateway still serves it (publishing failed); retried within 30 s. */
+    removalPending: z.boolean(),
+  })
+  .openapi("RouteDeleted");
+
 export const deleteAppRouteSchema = z
   .object({
     /** Also delete the linked sign-in app and its credentials. By default it stays, unlinked. */

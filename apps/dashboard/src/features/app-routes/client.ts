@@ -145,11 +145,18 @@ export async function updateAppRoute(
 }
 
 /** Deletes the route and its entry; a linked sign-in app stays unless `deleteSso`. */
-export async function deleteAppRoute(id: string, deleteSso = false): Promise<void> {
-  await request(
-    `/admin/app-routes/${encodeURIComponent(id)}/delete`,
-    jsonBody("POST", { deleteSso }),
+/** Deleting takes effect at once; `removalPending` means the gateway removal is being retried. */
+export async function deleteAppRoute(
+  id: string,
+  deleteSso = false,
+): Promise<{ removalPending: boolean }> {
+  const data = record(
+    await request(
+      `/admin/app-routes/${encodeURIComponent(id)}/delete`,
+      jsonBody("POST", { deleteSso }),
+    ),
   );
+  return { removalPending: data.removalPending === true };
 }
 
 /** Makes an OIDC/SAML app the route's sign-in; the two become one entry. */

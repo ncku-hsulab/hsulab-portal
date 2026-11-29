@@ -264,8 +264,12 @@ export function DeleteRoute({
   async function remove(deleteSso: boolean) {
     setBusy(true);
     try {
-      await deleteAppRoute(route.id, deleteSso);
-      toast.success(`已刪除 ${route.hostname}，套用後生效`);
+      const { removalPending } = await deleteAppRoute(route.id, deleteSso);
+      toast.success(
+        removalPending
+          ? `已刪除 ${route.hostname}，閘道將在 30 秒內移除`
+          : `已刪除 ${route.hostname}，已從閘道移除`,
+      );
       onDeleted();
       return true;
     } catch (failure) {
@@ -296,7 +300,7 @@ export function DeleteRoute({
           onOpenChange={setConfirm}
           title={`刪除 ${route.hostname}？`}
           removed={[
-            `路由 ${route.hostname}，套用後停止運作`,
+            `路由 ${route.hostname}，立即從閘道移除`,
             `入口項目「${route.name}」`,
             ...(withSso ? [`${ssoName}和它的憑證，服務無法再用 HsuLab 登入`] : []),
           ]}
@@ -323,7 +327,7 @@ export function DeleteRoute({
           destructive
           busy={busy}
           title={`刪除 ${route.hostname}？`}
-          description="入口項目一併移除，套用後這個網址停止運作。"
+          description="入口項目一併移除，這個網址立即停止運作。"
           confirmLabel="刪除路由"
           onConfirm={async () => {
             await remove(false);
