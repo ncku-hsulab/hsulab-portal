@@ -71,12 +71,19 @@ test("security email cannot be switched off; other channels follow the saved swi
   assert.equal(channelEnabled("account", "email", undefined), true);
   assert.equal(channelEnabled("membership", "email", undefined), false);
   assert.equal(channelEnabled("membership", "email", { email: true }), true);
-  assert.deepEqual(visibleCategories(false), ["account", "security", "membership", "mailbox"]);
+  assert.deepEqual(visibleCategories(false), [
+    "account",
+    "security",
+    "membership",
+    "mailbox",
+    "connect",
+  ]);
   assert.deepEqual(visibleCategories(true), [
     "account",
     "security",
     "membership",
     "mailbox",
+    "connect",
     "system",
   ]);
 });

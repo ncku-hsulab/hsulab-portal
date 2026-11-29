@@ -123,6 +123,11 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  // HsuLab Connect bridge (P1–P7): seals Portal's Connect signing keys and forwarded push
+  // tokens. Unset leaves every connect-bridge endpoint answering 503 and issues no tokens.
+  CONNECT_SEALING_KEY: z.string().min(32).optional(),
+  /** The Connect API origin: the JWT audience, the token resource and push action target. */
+  CONNECT_AUDIENCE: z.url().default("https://connect.hsulab.net"),
   // Service status: Portal reads probe and cluster metrics from this Prometheus (HTTP API).
   PROMETHEUS_URL: z.url().optional(),
   // Bearer token Prometheus presents to read probe targets (http_sd); unset disables the list.
@@ -315,6 +320,12 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
         "WEBSITE_API_RESOURCE must be an HTTPS URL with a path, no trailing slash, query or credentials",
       );
   }
+  const connect = new URL(config.CONNECT_AUDIENCE);
+  if (
+    connect.origin !== config.CONNECT_AUDIENCE ||
+    (connect.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(connect.hostname))
+  )
+    throw new Error("CONNECT_AUDIENCE must be an HTTPS origin without a path");
   const publicUrl = new URL(config.PUBLIC_ORIGIN);
   if (config.PUBLIC_ORIGIN !== publicUrl.origin)
     throw new Error("PUBLIC_ORIGIN must be an origin without a path");

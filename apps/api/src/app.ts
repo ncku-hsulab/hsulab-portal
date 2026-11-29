@@ -45,6 +45,11 @@ import { registerMailRoutes } from "./features/mailbox/routes.ts";
 import { maxMailBytes } from "./features/mailbox/storage.ts";
 import { registerNotificationRoutes } from "./features/notifications/routes.ts";
 import { registerCliConfigRoutes } from "./features/cli-access/routes.ts";
+import {
+  BRIDGE_BODY_LIMIT,
+  BRIDGE_PATH,
+  registerConnectBridge,
+} from "./features/connect-bridge/routes.ts";
 import type { AccessTokenResolver } from "./features/cli-access/tokens.ts";
 import { okSchema } from "./http/contracts.ts";
 import {
@@ -95,6 +100,10 @@ export function createApp({
     maxSize: maxIconBytes,
     onError: (c) => c.json({ error: "icon_too_large" }, 413),
   });
+  const bridgeLimit = bodyLimit({
+    maxSize: BRIDGE_BODY_LIMIT,
+    onError: (c) => c.json({ error: "body_too_large" }, 413),
+  });
   const mailLimit = bodyLimit({
     maxSize: maxMailBytes,
     onError: (c) => c.json({ error: "mail_too_large" }, 413),
@@ -104,7 +113,9 @@ export function createApp({
       ? mailLimit
       : c.req.method === "POST" && /^\/api\/v1\/admin\/apps\/[^/]+\/icon$/.test(c.req.path)
         ? iconLimit
-        : normalLimit)(c, next),
+        : c.req.method === "POST" && BRIDGE_PATH.test(c.req.path)
+          ? bridgeLimit
+          : normalLimit)(c, next),
   );
   app.use("/api/v1/*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
@@ -187,6 +198,7 @@ export function createApp({
   registerMailboxAdminRoutes(context);
   registerMailRoutes(context);
   registerNotificationRoutes(context);
+  registerConnectBridge(context);
   app.doc31("/api/openapi.json", {
     openapi: "3.1.0",
     info: { title: "HsuLab Portal API", version: "1.0.0" },

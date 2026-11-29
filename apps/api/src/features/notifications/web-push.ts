@@ -23,9 +23,14 @@ export type PushPayload = {
   /** Dashboard-relative deep link. */
   url: string;
   tag: string;
-  /** Buttons the service worker shows; `token` authorizes one of them once. */
-  actions?: { action: string; title: string }[];
+  /**
+   * Buttons the service worker shows. Portal's own (no `kind`) need `token`, which authorizes
+   * one of them once; `open` opens `url`; `forward` posts its `forward` entry's token to that
+   * entry's URL (an allowlisted HsuLab Connect endpoint), without cookies.
+   */
+  actions?: { action: string; title: string; kind?: "open" | "forward" }[];
   token?: string;
+  forward?: { action: string; url: string; token: string; done: string }[];
 };
 
 export type PushResult = "sent" | "gone" | "retry" | "failed";

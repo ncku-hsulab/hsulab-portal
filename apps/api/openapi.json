@@ -5,6 +5,13 @@
     "version": "1.0.0"
   },
   "components": {
+    "securitySchemes": {
+      "connectBridge": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A BridgeCredential (`hcb_…`), held only by connect-api. Accepted by the connect-bridge endpoints and nowhere else."
+      }
+    },
     "schemas": {
       "Ok": {
         "type": "object",
@@ -6252,6 +6259,7 @@
               "security",
               "membership",
               "mailbox",
+              "connect",
               "system"
             ]
           },
@@ -6335,6 +6343,7 @@
                     "security",
                     "membership",
                     "mailbox",
+                    "connect",
                     "system"
                   ]
                 },
@@ -6523,6 +6532,7 @@
                     "security",
                     "membership",
                     "mailbox",
+                    "connect",
                     "system"
                   ]
                 },
@@ -6545,7 +6555,7 @@
               ],
               "additionalProperties": false
             },
-            "maxItems": 15
+            "maxItems": 18
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
@@ -6640,6 +6650,526 @@
           "action"
         ],
         "additionalProperties": false
+      },
+      "BridgeCredentialList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BridgeCredential"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "BridgeCredential": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "prefix",
+          "scopes",
+          "createdAt",
+          "expiresAt",
+          "revokedAt",
+          "lastUsedAt",
+          "active"
+        ]
+      },
+      "CreatedBridgeCredential": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/BridgeCredential"
+          },
+          "previousValidUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "token",
+          "item",
+          "previousValidUntil"
+        ]
+      },
+      "RotateBridgeCredential": {
+        "type": "object",
+        "properties": {
+          "overlapMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440,
+            "default": 60
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectToken": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "expires_at",
+          "resource"
+        ]
+      },
+      "ConnectTokenRequest": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string",
+            "maxLength": 200,
+            "format": "uri"
+          }
+        },
+        "required": [
+          "resource"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectDirectorySnapshot": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "snapshot"
+            ]
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Canonical JSON (sorted keys) of {format:1, generation, keyId, users, roles, revokedSessions, machineRoutes, issuedAt}; the signature covers these exact bytes."
+          },
+          "signature": {
+            "type": "string",
+            "description": "Ed25519 over `body`, base64url."
+          }
+        },
+        "required": [
+          "kind",
+          "generation",
+          "digest",
+          "keyId",
+          "body",
+          "signature"
+        ]
+      },
+      "ConnectBridgeError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ConnectBridgeRateLimited": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "rate_limited"
+            ]
+          },
+          "retryAfter": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "retryAfter"
+        ]
+      },
+      "ConnectJwkSet": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "keys"
+        ]
+      },
+      "ConnectNotifyResult": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "invalid_event",
+                    "unknown_topic",
+                    "unknown_recipient",
+                    "inactive_recipient",
+                    "muted"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "reason"
+              ]
+            }
+          },
+          "ignoredActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "accepted",
+          "duplicates",
+          "dropped",
+          "ignoredActions"
+        ]
+      },
+      "ConnectNotifyBatch": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectNotifyEvent"
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectNotifyEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "method": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "token": {
+                  "type": "string",
+                  "maxLength": 2048
+                }
+              },
+              "required": [
+                "id",
+                "method",
+                "url",
+                "token"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "id",
+          "topic",
+          "recipient",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectLeaseRenewalResult": {
+        "type": "object",
+        "properties": {
+          "renewed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "renewed",
+          "ignored",
+          "expiresAt"
+        ]
+      },
+      "ConnectLeaseRenewal": {
+        "type": "object",
+        "properties": {
+          "routeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 1000
+          }
+        },
+        "required": [
+          "routeIds"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectMachineEventProblem": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ]
+      },
+      "ConnectMachineEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "machine.addresses_changed"
+                ]
+              },
+              "machineId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "service": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
+                    },
+                    "directCandidate": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 60
+                    }
+                  },
+                  "required": [
+                    "service",
+                    "directCandidate"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "type",
+              "machineId",
+              "services"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "machine.removed"
+                ]
+              },
+              "machineId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "type",
+              "machineId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "service.removed"
+                ]
+              },
+              "machineId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
+              }
+            },
+            "required": [
+              "type",
+              "machineId",
+              "service"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "parameters": {}
@@ -15957,6 +16487,7 @@
                 "security",
                 "membership",
                 "mailbox",
+                "connect",
                 "system"
               ]
             },
@@ -16112,6 +16643,7 @@
                       "security",
                       "membership",
                       "mailbox",
+                      "connect",
                       "system"
                     ]
                   }
@@ -16156,6 +16688,7 @@
                 "security",
                 "membership",
                 "mailbox",
+                "connect",
                 "system"
               ]
             },
@@ -16267,6 +16800,7 @@
                       "security",
                       "membership",
                       "mailbox",
+                      "connect",
                       "system"
                     ]
                   }
@@ -16676,6 +17210,858 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotificationActResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/connect-bridge/credentials": {
+      "get": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "Bridge credentials, newest first (never the token or its hash).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeCredentialList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "Creates the bridge credential when none is current (409 otherwise: rotate it). Needs a recent verification. The token is shown once.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedBridgeCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/connect-bridge/credentials/rotate": {
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "Replaces the current credential. The previous one keeps working for `overlapMinutes` (0–1440, default 60; 0 ends it now); one rotated earlier and still in its overlap ends now. Needs a recent verification. The token is shown once.",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateBridgeCredential"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedBridgeCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/connect-bridge/credentials/{id}/revoke": {
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "Ends a credential at once, including one in its rotation overlap.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/connect-token": {
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, iat, exp.",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connect-bridge/stream": {
+      "get": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "security": [
+          {
+            "connectBridge": []
+          }
+        ],
+        "description": "P1. HsuLab Connect's signed directory (scope `stream:read`). Sends a snapshot when the caller has no generation, an older or newer one, or the same one with another digest; otherwise waits up to 25 s for a change, then 204. One request at a time per credential (409). Snapshots the caller did not need are limited to one a minute (429). gzip when accepted.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}$"
+            },
+            "required": false,
+            "name": "generation",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "required": false,
+            "name": "digest",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectDirectorySnapshot"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Unchanged after waiting"
+          },
+          "400": {
+            "description": "Bad query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another long poll holds this credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Unprompted snapshot within a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connect-bridge/stream-keys": {
+      "get": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. Cacheable for an hour; refetch on an unknown key ID.",
+        "responses": {
+          "200": {
+            "description": "Key set",
+            "content": {
+              "application/jwk-set+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectJwkSet"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connect-bridge/notify": {
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "security": [
+          {
+            "connectBridge": []
+          }
+        ],
+        "description": "P3. Notifications from HsuLab Connect (scope `notify:write`): at most one request per 10 s, 200 events per request and 2,000 events per hour (429 with Retry-After; nothing is written). Each event names one Portal user, who must be an active account. Event IDs are idempotent for 24 h. Only `connect.access_request` may carry an action: `deny`, POST, exactly `<Connect>/api/v1/requests/{requestId}/deny`, which the push forwards to Connect.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectNotifyBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Per-event outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectNotifyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connect-bridge/leases/renew": {
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "security": [
+          {
+            "connectBridge": []
+          }
+        ],
+        "description": "P4. Extends TEMPORARY route leases by 120 s (scope `leases:write`): one request per 60 s, at most 1000 route IDs. Other IDs are ignored; an expired lease is not revived.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectLeaseRenewal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renewed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectLeaseRenewalResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connect-bridge/machine-events": {
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "security": [
+          {
+            "connectBridge": []
+          }
+        ],
+        "description": "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. Until RouteChangeService (gateway v2 G1) is wired in, a valid event answers 501: keep it queued and retry later.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectMachineEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "routes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "routes"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not a bridge credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A direct candidate failed validation; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectMachineEventProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeRateLimited"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Validated, but route changes are not available yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/connect-token-keys.json": {
+      "get": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "P7. Public ES256 keys (JWK set) for HsuLab Connect access tokens. Cacheable for an hour; refetch on an unknown `kid`.",
+        "responses": {
+          "200": {
+            "description": "Key set",
+            "content": {
+              "application/jwk-set+json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Bridge not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectBridgeError"
                 }
               }
             }

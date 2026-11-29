@@ -10,7 +10,14 @@ export const channels = ["inbox", "email", "push"] as const;
 export type Channel = (typeof channels)[number];
 
 /** Preference groups, in the settings matrix's order. */
-export const categoryKeys = ["account", "security", "membership", "mailbox", "system"] as const;
+export const categoryKeys = [
+  "account",
+  "security",
+  "membership",
+  "mailbox",
+  "connect",
+  "system",
+] as const;
 export type Category = (typeof categoryKeys)[number];
 
 export type CategoryInfo = {
@@ -49,6 +56,11 @@ export const categories: Record<Category, CategoryInfo> = {
     // is never copied into another email.
     defaults: { inbox: false, email: false, push: true },
     unavailable: ["email"],
+  },
+  connect: {
+    label: "HsuLab Connect",
+    hint: "機器的存取請求、核准結果、授權快到期或結束",
+    defaults: { inbox: true, email: true, push: true },
   },
   system: {
     label: "系統告警",
@@ -104,7 +116,15 @@ export type TopicDefinition<Data> = {
   tag?(subject: Subject, data: Data): string;
   /** Buttons a push may show; each completes the action directly with a one-time token. */
   actions?: Record<string, TopicAction>;
+  /**
+   * Buttons Portal does not perform. `open` opens the notification's page; `forward` posts a
+   * one-time token issued by the sending service straight to that service (NotificationForward),
+   * shown only while such a token is stored for the notification.
+   */
+  remoteActions?: Record<string, RemoteAction>;
 };
+
+export type RemoteAction = { title: string; kind: "open" | "forward"; done?: string };
 
 export type Topic<Data = unknown> = TopicDefinition<Data>;
 

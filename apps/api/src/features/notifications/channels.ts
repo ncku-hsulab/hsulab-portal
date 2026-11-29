@@ -27,6 +27,7 @@ export type OutgoingMessage = {
   required: boolean;
   actions?: PushPayload["actions"] | undefined;
   token?: string | undefined;
+  forward?: PushPayload["forward"] | undefined;
 };
 
 export type Recipient = {
@@ -98,9 +99,9 @@ export function createPushChannel(
         body: message.body,
         url: message.path,
         tag: message.tag,
-        ...(message.actions?.length && message.token
-          ? { actions: message.actions, token: message.token }
-          : {}),
+        ...(message.actions?.length ? { actions: message.actions } : {}),
+        ...(message.token ? { token: message.token } : {}),
+        ...(message.forward?.length ? { forward: message.forward } : {}),
       };
       const now = new Date();
       const results = await Promise.all(

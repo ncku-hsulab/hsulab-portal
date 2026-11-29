@@ -1,0 +1,142 @@
+import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
+import { SignJWT } from "jose";
+import { errorSchema } from "../../http/contracts.ts";
+import { json, type Authenticated, type RouteContext } from "../../http/context.ts";
+import { createRateLimiter } from "../../lib/rate-limit.ts";
+import { hasAdminRole } from "../../lib/security.ts";
+import type { BridgeDeps } from "./context.ts";
+import type { ConnectKeys } from "./keys.ts";
+
+/**
+ * P6: short-lived ES256 access tokens for the HsuLab Connect API, signed with Portal's own
+ * TOKEN key (not the gateway's). The dashboard exchanges its Portal session for one (a
+ * same-origin POST: the API's origin check is the CSRF protection); the CLI presents its
+ * Portal API access token, which it keeps fresh with its existing OAuth refresh. Only the
+ * fixed Connect audience may be asked for. P7 publishes the keys.
+ */
+
+export const CONNECT_TOKEN_PATH = "/api/v1/me/connect-token";
+export const CONNECT_KEYS_PATH = "/.well-known/connect-token-keys.json";
+export const CONNECT_TOKEN_SECONDS = 300;
+
+export type ConnectClaims = {
+  iss: string;
+  aud: string;
+  sub: string;
+  username: string;
+  roles: string[];
+  admin: boolean;
+  sid: string;
+  iat: number;
+  exp: number;
+};
+
+/** The claims, exactly the ones Connect accepts (it rejects unknown members). */
+export function connectClaims(
+  auth: Pick<Authenticated, "user" | "roles" | "sessionId">,
+  issuer: string,
+  audience: string,
+  now = new Date(),
+): ConnectClaims {
+  const iat = Math.floor(now.getTime() / 1000);
+  return {
+    iss: issuer,
+    aud: audience,
+    sub: auth.user.id,
+    username: auth.user.username,
+    roles: [...auth.roles].sort(),
+    admin: hasAdminRole(auth),
+    sid: auth.sessionId,
+    iat,
+    exp: iat + CONNECT_TOKEN_SECONDS,
+  };
+}
+
+export async function signConnectToken(
+  keys: ConnectKeys,
+  claims: ConnectClaims,
+  now = new Date(),
+): Promise<string> {
+  const { kid, key } = await keys.signingKey("TOKEN", now);
+  return new SignJWT({ ...claims }).setProtectedHeader({ alg: "ES256", kid, typ: "JWT" }).sign(key);
+}
+
+const tokenRequestSchema = z
+  .object({ resource: z.url().max(200) })
+  .strict()
+  .openapi("ConnectTokenRequest");
+const tokenSchema = z
+  .object({
+    access_token: z.string(),
+    token_type: z.literal("Bearer"),
+    expires_in: z.number().int(),
+    expires_at: z.iso.datetime(),
+    resource: z.string(),
+  })
+  .openapi("ConnectToken");
+
+export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDeps): void {
+  const { app, config, authenticateRequest } = context;
+  const issuer = new URL(config.PUBLIC_ORIGIN).origin;
+  // The fixed allowlist: Connect only.
+  const resources = new Set([config.CONNECT_AUDIENCE]);
+  // Like other token issuance: a person rarely needs more than one a minute.
+  const perSession = createRateLimiter(30, 60_000);
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: CONNECT_TOKEN_PATH,
+      tags: ["connect-bridge"],
+      description:
+        "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, iat, exp.",
+      request: { body: json(tokenRequestSchema) },
+      responses: {
+        200: json(tokenSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        429: json(errorSchema),
+        503: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      c.header("Pragma", "no-cache");
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      // Disabled, pending or MFA-restricted accounts never get one (recovery sessions included).
+      if (auth.recoveryRequired || auth.user.status !== "ACTIVE" || auth.user.mfaRecoveryRequired)
+        return c.json({ error: "forbidden" }, 403);
+      const { resource } = c.req.valid("json");
+      if (!resources.has(resource)) return c.json({ error: "invalid_target" }, 400);
+      if (!deps.keys) return c.json({ error: "connect_bridge_not_configured" }, 503);
+      if (perSession(auth.sessionId)) return c.json({ error: "rate_limited" }, 429);
+      const claims = connectClaims(auth, issuer, resource);
+      const token = await signConnectToken(deps.keys, claims);
+      return c.json(
+        {
+          access_token: token,
+          token_type: "Bearer" as const,
+          expires_in: CONNECT_TOKEN_SECONDS,
+          expires_at: new Date(claims.exp * 1000).toISOString(),
+          resource,
+        },
+        200,
+      );
+    },
+  );
+}
+
+/** P7, outside `/api/v1`: the public keys for P6 tokens. */
+export function registerConnectKeySet(app: OpenAPIHono, deps: BridgeDeps): void {
+  app.get(CONNECT_KEYS_PATH, async (c) => {
+    if (!deps.keys) return c.json({ error: "connect_bridge_not_configured" }, 503);
+    const keys = await deps.keys.published("TOKEN");
+    c.header("Cache-Control", "public, max-age=3600");
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Cross-Origin-Resource-Policy", "cross-origin");
+    c.header("Content-Type", "application/jwk-set+json");
+    return c.body(JSON.stringify(keys), 200);
+  });
+}

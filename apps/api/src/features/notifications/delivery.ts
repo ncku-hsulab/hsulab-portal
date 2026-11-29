@@ -3,16 +3,18 @@ import type { Db } from "../../lib/db.ts";
 import type { Mailer } from "../../lib/mail.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { issueActionToken } from "./action-tokens.ts";
+import { openForward } from "./forward.ts";
 import { adminOnlyTopic, catalog, deliveryFailing, renderStored, type Catalog } from "./catalog.ts";
 import {
   createEmailChannel,
   createPushChannel,
   type Channels,
   type DeliveryOutcome,
+  type OutgoingMessage,
 } from "./channels.ts";
 import { adminRecipients, notify } from "./notify.ts";
 import { isStale, nextAttempt, quietUntil } from "./schedule.ts";
-import { channelEnabled, isCategory, type Channel } from "./topics.ts";
+import { channelEnabled, isCategory, type Channel, type Topic } from "./topics.ts";
 import { createPushSender, pushPublicKey } from "./web-push.ts";
 
 /*
@@ -74,7 +76,48 @@ export type Settled =
   | { state: "RETRY"; code: string; at: Date }
   | { state: "WAIT"; at: Date };
 
-export type DeliveryOptions = { channels: Channels; topics?: Catalog; origin: string };
+export type DeliveryOptions = {
+  channels: Channels;
+  topics?: Catalog;
+  origin: string;
+  /** Opens stored forward tokens (CONNECT_SEALING_KEY); without it forward buttons are left out. */
+  forwardSecret?: string | undefined;
+};
+
+type PushButtons = Pick<OutgoingMessage, "actions" | "token" | "forward">;
+
+/** Remote buttons: `open` always, `forward` only with an unexpired token Portal can open. */
+async function remoteButtons(
+  db: Db,
+  notificationId: string,
+  remote: NonNullable<Topic<unknown>["remoteActions"]>,
+  secret: string | undefined,
+  now: Date,
+): Promise<{
+  actions: NonNullable<PushButtons["actions"]>;
+  forward: NonNullable<PushButtons["forward"]>;
+}> {
+  const stored =
+    Object.values(remote).some((action) => action.kind === "forward") && secret
+      ? await db.notificationForward.findMany({
+          where: { notificationId, expiresAt: { gt: now } },
+        })
+      : [];
+  const actions: NonNullable<PushButtons["actions"]> = [];
+  const forward: NonNullable<PushButtons["forward"]> = [];
+  for (const [key, action] of Object.entries(remote)) {
+    if (action.kind === "open") {
+      actions.push({ action: key, title: action.title, kind: "open" });
+      continue;
+    }
+    const row = stored.find((item) => item.action === key);
+    const token = row && secret ? openForward(secret, row) : null;
+    if (!row || !token) continue;
+    actions.push({ action: key, title: action.title, kind: "forward" });
+    forward.push({ action: key, url: row.url, token, done: action.done ?? action.title });
+  }
+  return { actions, forward };
+}
 
 /** Decides what to do with one claimed delivery, sending it when it is due. */
 async function attempt(
@@ -120,7 +163,7 @@ async function attempt(
     });
     if (until) return { state: "WAIT", at: until };
   }
-  let buttons: { actions?: { action: string; title: string }[]; token?: string } = {};
+  let buttons: PushButtons = {};
   const actions = rendered.topic.actions;
   if (delivery.channel === "PUSH" && actions && recipient.pushSubscriptions.length) {
     const context = {
@@ -134,6 +177,16 @@ async function attempt(
       buttons = {
         actions: allowed.map((key) => ({ action: key, title: actions[key]!.title })),
         token: await issueActionToken(db, row.id, allowed, now),
+      };
+  }
+  const remote = rendered.topic.remoteActions;
+  if (delivery.channel === "PUSH" && remote && recipient.pushSubscriptions.length) {
+    const extra = await remoteButtons(db, row.id, remote, options.forwardSecret, now);
+    if (extra.actions.length)
+      buttons = {
+        ...buttons,
+        actions: [...(buttons.actions ?? []), ...extra.actions],
+        ...(extra.forward.length ? { forward: extra.forward } : {}),
       };
   }
   const outcome: DeliveryOutcome = await adapter.send(
@@ -181,6 +234,11 @@ async function record(db: Db, delivery: Delivery, settled: Settled, now: Date) {
   });
   if (settled.state === "FAILED" && settled.code === "gave_up")
     await alertAdmins(db, delivery, now);
+  // A forwarded token has done its job once the push is settled; it is not kept.
+  if (delivery.channel === "PUSH")
+    await db.notificationForward.deleteMany({
+      where: { notificationId: delivery.notificationId },
+    });
 }
 
 /** A delivery that kept failing for a day tells the administrators, once a day per channel. */
@@ -239,6 +297,7 @@ export function startNotificationDelivery(db: Db, config: Config, mailer: Mailer
     channels: createChannels(db, config, mailer),
     topics: catalog,
     origin: config.PUBLIC_ORIGIN,
+    forwardSecret: config.CONNECT_SEALING_KEY,
   };
   const job: ScheduledJob = every(
     "Notification delivery",

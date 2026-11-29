@@ -35,10 +35,16 @@ import {
   cliRequestKey,
   cliStepUpRequested,
   openCliRequest,
-  readDecision,
+  readDecisionForm,
   useCliActivation,
   useCliHandOver,
 } from "../features/cli-access/interaction.ts";
+import {
+  deviceLinkOffer,
+  verifyLinkAssertion,
+  type ApprovedLink,
+} from "../features/cli-access/device-link-approval.ts";
+import { DEVICE_LINK_PARAM } from "../features/connect-bridge/device-link.ts";
 import {
   cliExtraTokenClaims,
   cliGrantUsable,
@@ -242,7 +248,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       },
     },
     pkce: { required: (_ctx, client) => client.metadata().require_pkce !== false },
-    extraParams: ["device_name"],
+    extraParams: ["device_name", DEVICE_LINK_PARAM],
     extraTokenClaims: (_ctx, token) => cliExtraTokenClaims(db, config, token),
     // Refresh tokens let confidential first-party apps renew their short sessions without a
     // browser round trip. Each use re-checks the bound central session (findAccount), so
@@ -538,19 +544,65 @@ export function createOidcServer(
           // A re-verification (`max_age=0`) first sends a browser verified more than five
           // minutes ago through 確認是你本人, which returns here.
           const stepUp = await cliStepUpRequested(provider, details);
+          let approvedLink: ApprovedLink | null = null;
           if (stepUp && !isRecentSignIn(session.verifiedAt)) return toLogin(res, path, "reauth");
           // The device flow already showed its confirmation on /device; the browser flow shows
           // it here. Nothing is created until 核准 is posted from this origin.
           if (typeof details.deviceCode !== "string") {
             // One link, one decision: after 核准 or 拒絕 the same link only says it was used.
             const requestKey = cliRequestKey(details.params);
-            const decision = req.method === "POST" ? await readDecision(req) : null;
-            if (req.method === "POST" && decision !== "approve" && decision !== "deny")
+            const form = req.method === "POST" ? await readDecisionForm(req) : null;
+            const decision = form?.decision ?? null;
+            // 核准並加入簽名裝置 (D6) when the CLI sent a device link.
+            const offer = await deviceLinkOffer(
+              db,
+              details.params,
+              session.userId,
+              config.PUBLIC_ORIGIN,
+              issuer.origin,
+            );
+            if (
+              req.method === "POST" &&
+              decision !== "approve" &&
+              decision !== "deny" &&
+              !(decision === "link" && offer?.kind === "offer")
+            )
               return respond(
                 res,
                 400,
                 statusPage("無法完成登入", "請在終端機重新執行登入。", config.PUBLIC_ORIGIN),
               );
+            if (decision === "link" && offer?.kind === "offer") {
+              approvedLink = await verifyLinkAssertion(
+                db,
+                offer,
+                session.userId,
+                form?.credential ?? null,
+              );
+              // A passkey that did not verify is not a decision: the page comes back as it was.
+              if (
+                !approvedLink &&
+                (await openCliRequest(bindings, requestKey, CLI_REQUEST_SECONDS))
+              ) {
+                const page = cliBrowserConfirmation(
+                  req,
+                  config,
+                  details,
+                  path,
+                  session.user.username,
+                  stepUp,
+                  offer,
+                  true,
+                );
+                res.writeHead(400, {
+                  "content-type": "text/html; charset=utf-8",
+                  "cache-control": "no-store",
+                  "content-security-policy": page.csp,
+                  "x-content-type-options": "nosniff",
+                });
+                return res.end(page.html);
+              }
+            }
             const usable =
               req.method === "GET"
                 ? await openCliRequest(bindings, requestKey, CLI_REQUEST_SECONDS)
@@ -573,6 +625,7 @@ export function createOidcServer(
                 path,
                 session.user.username,
                 stepUp,
+                offer,
               );
               res.writeHead(200, {
                 "content-type": "text/html; charset=utf-8",
@@ -597,6 +650,7 @@ export function createOidcServer(
             req,
             details,
             session,
+            approvedLink ?? undefined,
           );
           await provider.interactionFinished(req, res, result, { mergeWithLastSubmission: false });
           return;

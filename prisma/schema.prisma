@@ -761,6 +761,11 @@ model AppRoute {
   lastSeenAt       DateTime?
   /// The computer that created the lease, as the CLI named it (its host name).
   leaseDevice      String?            @db.VarChar(120)
+  /// HsuLab Connect machine upstream (S2; routing uses it from S2R on). Machines live in
+  /// Connect's own database, so this is a plain UUID, not a foreign key. All three or none.
+  machineId        String?            @db.Uuid
+  machineService   String?            @db.VarChar(40)
+  machineMode      MachineRouteMode?
   rules            AppRouteRule[]
   gatewaySessions  GatewaySession[]
   accessTokens     AccessTokenRoute[]
@@ -1002,6 +1007,7 @@ model Notification {
   archivedAt   DateTime?
   deliveries   NotificationDelivery[]
   actionTokens NotificationActionToken[]
+  forwards     NotificationForward[]
 
   @@index([recipientId, createdAt, id])
   @@index([recipientId, readAt])
@@ -1076,5 +1082,91 @@ model NotificationActionToken {
   createdAt      DateTime     @default(now())
 
   @@index([notificationId])
+  @@index([expiresAt])
+}
+
+// ── HsuLab Connect bridge (features/connect-bridge) ─────────────────────────
+
+/// How a route reaches a machine service: through the gateway's probe choice, directly, or the relay.
+enum MachineRouteMode {
+  AUTO
+  DIRECT
+  TUNNEL
+}
+
+/// The credential connect-api uses for P1–P5. Only the SHA-256 of the token is kept. One is
+/// active at a time; a rotated one stays valid until `expiresAt` (the overlap), revoke is at once.
+model BridgeCredential {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique @db.VarChar(64)
+  /// The first characters of the token, for recognising it in lists.
+  prefix      String    @db.VarChar(16)
+  scopes      String[]
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  /// Set when a successor replaced it: valid until then.
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  /// The one P1 long poll this credential holds, and until when (released when it ends).
+  pollHolder  String?   @db.VarChar(64)
+  pollUntil   DateTime?
+}
+
+/// Portal's own keys for HsuLab Connect: STREAM (Ed25519, P1/P2) and TOKEN (ES256, P6/P7). The
+/// private key is kept sealed with CONNECT_SEALING_KEY, never in the clear.
+model ConnectSigningKey {
+  kid       String            @id @db.VarChar(80)
+  purpose   ConnectKeyPurpose
+  publicJwk Json
+  sealed    String
+  /// Fingerprint of the sealing key; a changed CONNECT_SEALING_KEY rotates the key.
+  sealedFor String            @db.VarChar(64)
+  createdAt DateTime          @default(now())
+  retiredAt DateTime?
+
+  @@index([purpose, retiredAt, createdAt])
+}
+
+enum ConnectKeyPurpose {
+  STREAM
+  TOKEN
+}
+
+/// The directory stream's generation (P1), bumped by triggers. `revokedCutoff` fixes which
+/// revoked sessions count as unexpired, so a generation's content never depends on the clock.
+model ConnectDirectoryState {
+  id            Int      @id @default(1)
+  generation    BigInt   @default(0)
+  revokedCutoff DateTime @default(now())
+}
+
+/// Notify event IDs from Connect (P3), for 24 h idempotency and the hourly limit.
+model ConnectNotifyEvent {
+  id         String   @id @db.VarChar(200)
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+}
+
+/// Fixed-window counters for the bridge limits, shared by every API replica.
+model ConnectBridgeRate {
+  key         String   @id @db.VarChar(40)
+  windowStart DateTime
+  count       Int
+}
+
+/// A push action that the service worker sends straight to HsuLab Connect (D4 拒絕). The
+/// Connect-issued one-time token is kept sealed until delivery and removed after it.
+model NotificationForward {
+  id             String       @id @default(uuid()) @db.Uuid
+  notificationId String       @db.Uuid
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  action         String       @db.VarChar(40)
+  url            String       @db.VarChar(300)
+  sealed         String
+  expiresAt      DateTime
+
+  @@unique([notificationId, action])
   @@index([expiresAt])
 }

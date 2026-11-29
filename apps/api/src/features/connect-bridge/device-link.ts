@@ -1,0 +1,126 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { isCanonical, parseStrict } from "./jcs.ts";
+
+/**
+ * D6: approving a new CLI device into the person's signer chain with a passkey on the
+ * `hsulab auth login` confirm page. The CLI builds the `hsulab.device-link/1` document (it
+ * knows its new key and, from Connect, the chain head) and sends its canonical bytes with the
+ * authorization request. Portal shows what it adds, asks the passkey to sign
+ * `base64url(SHA-256(payload))` with user verification, checks the assertion, and hands the
+ * signature object back to the CLI with its tokens. The CLI then posts the envelope to
+ * Connect (`POST /device-keys`). Portal never stores the chain and cannot add a key on its
+ * own: hsulabd and Connect verify the signature against the chain.
+ */
+
+export const DEVICE_LINK_TYPE = "hsulab.device-link/1";
+/** The authorization request parameter carrying base64url(JCS(document)). */
+export const DEVICE_LINK_PARAM = "connect_link";
+const MAX_PAYLOAD_CHARS = 4096;
+
+/** Production RP and origin (hsulab-connect PROTOCOL.md §12.1 Q7). */
+export const CONNECT_RP_ID = "portal.hsulab.net";
+export const CONNECT_RP_ORIGIN = "https://portal.hsulab.net";
+const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
+
+const b64url = /^[A-Za-z0-9_-]+$/;
+const printable = z
+  .string()
+  .min(1)
+  .max(80)
+  .refine((value) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(value), "control characters");
+
+const newKeySchema = z
+  .object({
+    keyId: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+    type: z.literal("ed25519"),
+    publicKey: z.string().regex(b64url),
+    label: printable.optional(),
+  })
+  .strict();
+const documentSchema = z
+  .object({
+    type: z.literal(DEVICE_LINK_TYPE),
+    userId: z.uuid(),
+    // The root (0) signs itself; a passkey only ever approves a later link.
+    chainSeq: z.number().int().min(1).max(10_000),
+    prevHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    newKey: newKeySchema,
+    /** The X25519 Noise static key of the new CLI device (32 bytes, Q4); required for Ed25519. */
+    noiseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    label: printable,
+  })
+  .strict();
+export type DeviceLinkDocument = z.infer<typeof documentSchema>;
+
+export type DeviceLink = {
+  /** base64url of the canonical bytes, as the CLI sent it. */
+  payload: string;
+  document: DeviceLinkDocument;
+  /** base64url(SHA-256(payload bytes)), the WebAuthn challenge. */
+  challenge: string;
+};
+
+const decodeStrict = (value: string) => {
+  if (!b64url.test(value) || value.length % 4 === 1) return null;
+  const bytes = Buffer.from(value, "base64url");
+  return bytes.toString("base64url") === value ? bytes : null;
+};
+
+export const deviceLinkChallenge = (payloadBytes: Buffer) =>
+  createHash("sha256").update(payloadBytes).digest("base64url");
+
+/** The CLI's device-link request, or null when it is not a valid, canonical CLI link. */
+export function parseDeviceLink(raw: unknown): DeviceLink | null {
+  if (typeof raw !== "string" || raw.length > MAX_PAYLOAD_CHARS) return null;
+  const bytes = decodeStrict(raw);
+  if (!bytes || !isCanonical(bytes)) return null;
+  let parsed: unknown;
+  try {
+    parsed = parseStrict(bytes.toString("utf8"));
+  } catch {
+    return null;
+  }
+  const document = documentSchema.safeParse(parsed);
+  if (!document.success) return null;
+  const key = decodeStrict(document.data.newKey.publicKey);
+  if (!key || key.length !== 32) return null;
+  if (document.data.newKey.keyId !== `sha256:${createHash("sha256").update(key).digest("hex")}`)
+    return null;
+  if (decodeStrict(document.data.noiseKey)?.length !== 32) return null;
+  return { payload: raw, document: document.data, challenge: deviceLinkChallenge(bytes) };
+}
+
+/** `sha256:…` of a passkey's COSE_Key bytes, as stored (PROTOCOL.md §2). */
+export const passkeyKeyId = (cosePublicKey: Uint8Array) =>
+  `sha256:${createHash("sha256").update(cosePublicKey).digest("hex")}`;
+
+/** The new key's fingerprint as the CLI prints it: the first 16 hex digits in groups of four. */
+export const keyFingerprint = (keyId: string) =>
+  (keyId.slice("sha256:".length, "sha256:".length + 16).match(/.{4}/g) ?? []).join(" ");
+
+/**
+ * The RP ID and origin passkeys sign device links for: portal.hsulab.net only. A local
+ * development Portal (loopback PUBLIC_ORIGIN) uses its own host and the page's origin, which
+ * no release hsulabd accepts. Anything else (a staging host) has no device linking.
+ */
+export function deviceLinkRp(
+  publicOrigin: string,
+  pageOrigin: string,
+): { rpId: string; origin: string } | null {
+  const portal = new URL(publicOrigin);
+  if (LOOPBACK.has(portal.hostname) && LOOPBACK.has(new URL(pageOrigin).hostname))
+    return { rpId: portal.hostname, origin: new URL(pageOrigin).origin };
+  return publicOrigin === CONNECT_RP_ORIGIN && new URL(pageOrigin).origin === CONNECT_RP_ORIGIN
+    ? { rpId: CONNECT_RP_ID, origin: CONNECT_RP_ORIGIN }
+    : null;
+}
+
+/** What goes into the envelope's `signatures` (PROTOCOL.md §3.1). */
+export type WebAuthnSignature = {
+  type: "webauthn";
+  keyId: string;
+  authenticatorData: string;
+  clientDataJSON: string;
+  signature: string;
+};

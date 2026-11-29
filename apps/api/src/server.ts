@@ -13,6 +13,7 @@ import { startNotificationDelivery } from "./features/notifications/delivery.ts"
 import { startAccessTokenExpiryNotices } from "./features/access-tokens/expiry-notices.ts";
 import { startLeaseExpiry } from "./features/app-routes/leases.ts";
 import { startGatewayHousekeeping } from "./features/gateway/access-state.ts";
+import { startConnectHousekeeping } from "./features/connect-bridge/directory.ts";
 
 const config = readConfig();
 const db = createDb(config.DATABASE_URL);
@@ -40,6 +41,7 @@ const jobs = [
   startAccessTokenExpiryNotices(db),
   startLeaseExpiry(db, config),
   startGatewayHousekeeping(db),
+  startConnectHousekeeping(db, config),
 ];
 const api = serve({ fetch: app.fetch, port: config.PORT, hostname: config.HOST }, (info) => {
   process.stdout.write(`Portal API listening on http://${config.HOST}:${info.port}\n`);

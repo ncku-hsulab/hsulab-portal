@@ -40,6 +40,7 @@ main{width:100%;max-width:400px;text-align:center}
 @keyframes pop{from{opacity:0;transform:scale(.86)}}
 @keyframes draw{to{stroke-dashoffset:0}}
 h1{margin:0;font-size:24px;line-height:1.4;font-weight:650;letter-spacing:-.01em}
+h2.sub{margin:34px 0 0;font-size:17px;font-weight:650}
 h1 mark{padding:0 .14em;color:inherit;background:linear-gradient(#cdf04f,#cdf04f) 0 86%/100% .42em no-repeat;animation:marker .6s .5s cubic-bezier(.65,0,.35,1) both}
 @keyframes marker{from{background-size:0 .42em}}
 p{margin:10px 0 0;color:#676c63}
@@ -83,10 +84,48 @@ const glyphPaths: Record<Glyph, string> = {
 const glyph = (kind: Glyph) =>
   `<svg class="glyph${kind === "check" ? "" : " quiet"}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11.4"/><path d="${glyphPaths[kind]}"/></svg>`;
 
+/**
+ * 核准並加入簽名裝置 (D6): asks this account's passkey to sign the device link's challenge with
+ * user verification, then posts the assertion with `decision=link`. The button stays hidden
+ * without the script or WebAuthn, and 只登入 stays the primary button; once shown, it becomes
+ * the primary one. Options come from a JSON block.
+ */
+const linkScript = `(()=>{const btn=document.querySelector("[data-link]"),form=document.getElementById("link-form"),err=document.getElementById("link-error"),src=document.getElementById("link-options");if(!btn||!form||!src||!window.PublicKeyCredential||!navigator.credentials)return;const o=JSON.parse(src.textContent);const dec=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4)),c=>c.charCodeAt(0));const enc=b=>{let t="";for(const x of new Uint8Array(b))t+=String.fromCharCode(x);return btoa(t).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"")};btn.hidden=false;document.querySelector("[data-login]")?.classList.add("ghost");btn.addEventListener("click",async()=>{btn.disabled=true;err.hidden=true;try{const c=await navigator.credentials.get({publicKey:{challenge:dec(o.challenge),rpId:o.rpId,allowCredentials:o.credentials.map(x=>({type:"public-key",id:dec(x.id),transports:x.transports})),userVerification:"required",timeout:60000}});const r=c.response;form.elements.credential.value=JSON.stringify({id:c.id,rawId:enc(c.rawId),type:c.type,clientExtensionResults:{},response:{authenticatorData:enc(r.authenticatorData),clientDataJSON:enc(r.clientDataJSON),signature:enc(r.signature),...(r.userHandle?{userHandle:enc(r.userHandle)}:{})}});form.submit()}catch{btn.disabled=false;err.hidden=false}})})()`;
+
 /** The shell; `body` is trusted markup (callers escape values). */
-function shell(title: string, body: string, nonce: string): string {
-  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#f6f5f0"><title>${escapeHtml(title)} · HsuLab CLI</title><style>${styles}</style></head><body><div class="wash" aria-hidden="true"><i></i><i></i></div><main><div class="brand"><span aria-hidden="true">${brandMark}</span>HSULAB<span>hsulab CLI</span></div>${body}</main><script nonce="${escapeHtml(nonce)}">${modeScript}</script></body></html>`;
+function shell(title: string, body: string, nonce: string, extraScript = ""): string {
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#f6f5f0"><title>${escapeHtml(title)} · HsuLab CLI</title><style>${styles}</style></head><body><div class="wash" aria-hidden="true"><i></i><i></i></div><main><div class="brand"><span aria-hidden="true">${brandMark}</span>HSULAB<span>hsulab CLI</span></div>${body}</main><script nonce="${escapeHtml(nonce)}">${modeScript};${extraScript}</script></body></html>`;
 }
+
+/** JSON inside a non-executed script block: `<` escaped so it cannot close the element. */
+const jsonBlock = (id: string, value: unknown) =>
+  `<script type="application/json" id="${id}">${JSON.stringify(value).replace(/</g, "\\u003c")}</script>`;
+
+/** The device link the confirm page offers to sign, or why it cannot here. */
+export type ConfirmLink =
+  | {
+      kind: "offer";
+      /** Fields of the 核准並加入簽名裝置 form (besides `credential`). */
+      fields: Record<string, string>;
+      label: string;
+      fingerprint: string;
+      chainSeq: number;
+      options: {
+        challenge: string;
+        rpId: string;
+        credentials: { id: string; transports: string[] }[];
+      };
+      error?: boolean;
+    }
+  | { kind: "unavailable"; reason: "invalid" | "other_account" | "no_passkey" | "not_here" };
+
+const unavailableText = {
+  invalid: "終端機送來的簽名裝置資料無效，這次只能登入。",
+  other_account: "終端機要加入的是另一個帳號的簽名裝置，這次只能登入。請確認登入的帳號。",
+  no_passkey:
+    "你的帳號還沒有 Passkey，無法在這裡加入簽名裝置，核准只會登入。之後可以用已加入的裝置核准。",
+  not_here: "這個入口不能核准簽名裝置，這次只能登入。",
+} as const;
 
 /** Where 回到單一入口 leads: the CLI 裝置 page when the sign-in started there, else 應用列表. */
 export type ReturnTo = "devices" | "apps";
@@ -142,6 +181,8 @@ export function cliConfirmPage(options: {
   userCode?: string | undefined;
   /** Requested with `max_age=0`: the approval also counts as a fresh verification. */
   stepUp?: boolean | undefined;
+  /** The CLI also asked to join the signer chain (D6). */
+  link?: ConfirmLink | undefined;
 }): string {
   const fields = (values: Record<string, string>) =>
     Object.entries(values)
@@ -154,10 +195,22 @@ export function cliConfirmPage(options: {
     ? `<p class="code" aria-label="代碼">${escapeHtml(options.userCode)}</p><p class="note">確認和終端機顯示的代碼相同。</p>`
     : "";
   const action = escapeHtml(options.action);
+  const link = options.link;
+  const offer = link?.kind === "offer" ? link : null;
+  const linkSection = offer
+    ? `<h2 class="sub">也加入簽名裝置</h2><dl><dt>簽名裝置</dt><dd>${escapeHtml(offer.label)}</dd><dt>金鑰指紋</dt><dd><code>${escapeHtml(offer.fingerprint)}</code></dd><dt>順序</dt><dd>第 ${offer.chainSeq + 1} 把</dd></dl><p class="note">加入後，這台電腦也能替你開放機器給別人使用（HsuLab Connect）。確認指紋和終端機顯示的相同，再用 Passkey 核准。</p>${offer.error ? '<p class="error" role="alert">Passkey 驗證沒有完成，請再試一次，或只登入。</p>' : ""}`
+    : link?.kind === "unavailable"
+      ? `<p class="note">${unavailableText[link.reason]}</p>`
+      : "";
+  const approveLabel = offer ? "只登入" : "核准";
+  const linkForm = offer
+    ? `<form method="post" action="${action}" id="link-form">${fields(offer.fields)}<input type="hidden" name="credential" value=""><button class="btn" type="button" data-link hidden>核准並加入簽名裝置</button></form><p class="error" id="link-error" role="alert" hidden>Passkey 沒有完成，可以再試一次，或只登入。</p>${jsonBlock("link-options", offer.options)}`
+    : "";
   return shell(
     "核准 HsuLab CLI？",
-    `<h1>核准 HsuLab CLI？</h1>${code}<dl><dt>裝置名稱</dt><dd>${escapeHtml(options.deviceName ?? "未提供")}</dd><dt>要求來源</dt><dd>${escapeHtml(options.ipAddress ?? "未記錄")}</dd><dt>要求時間</dt><dd>${escapeHtml(time)}</dd><dt>登入帳號</dt><dd>${escapeHtml(options.username)}</dd></dl>${options.stepUp ? '<p class="note">這次核准是重新驗證：之後 5 分鐘內，這個裝置可以執行需要確認本人的操作。</p>' : ""}<p class="note">核准後，這個裝置可使用你在網頁上的所有權限。只在你自己啟動登入時核准。</p><div class="actions"><form method="post" action="${action}">${fields(options.approve)}<button class="btn" type="submit">核准</button></form><form method="post" action="${action}">${fields(options.deny)}<button class="btn ghost" type="submit">拒絕</button></form></div>`,
+    `<h1>核准 HsuLab CLI？</h1>${code}<dl><dt>裝置名稱</dt><dd>${escapeHtml(options.deviceName ?? "未提供")}</dd><dt>要求來源</dt><dd>${escapeHtml(options.ipAddress ?? "未記錄")}</dd><dt>要求時間</dt><dd>${escapeHtml(time)}</dd><dt>登入帳號</dt><dd>${escapeHtml(options.username)}</dd></dl>${options.stepUp ? '<p class="note">這次核准是重新驗證：之後 5 分鐘內，這個裝置可以執行需要確認本人的操作。</p>' : ""}<p class="note">核准後，這個裝置可使用你在網頁上的所有權限。只在你自己啟動登入時核准。</p>${linkSection}<div class="actions">${linkForm}<form method="post" action="${action}">${fields(options.approve)}<button class="btn"${offer ? " data-login" : ""} type="submit">${approveLabel}</button></form><form method="post" action="${action}">${fields(options.deny)}<button class="btn ghost" type="submit">拒絕</button></form></div>`,
     options.nonce,
+    offer ? linkScript : "",
   );
 }
 

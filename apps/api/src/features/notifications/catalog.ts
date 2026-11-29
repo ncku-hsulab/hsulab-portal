@@ -329,6 +329,216 @@ export const mailboxNewMessage = defineTopic({
   },
 });
 
+// HsuLab Connect (sent by Connect through the bridge, P3; data is Connect's, validated here)
+
+/** A machine name is a DNS label, so it can sit in a dashboard path as is. */
+const machineName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/);
+const permissionText = { VIEW: "查看", FORWARD: "使用服務", SSH: "SSH" } as const;
+const machineText = (name: string | undefined) => name ?? "機器";
+const machinePage = (name: string | undefined) => (name ? `/connect/m/${name}` : "/connect/shared");
+
+function durationText(seconds: number | null): string {
+  if (seconds === null) return "永久";
+  if (seconds % 86_400 === 0) return `${seconds / 86_400} 天`;
+  if (seconds % 3600 === 0) return `${seconds / 3600} 小時`;
+  return `${Math.max(1, Math.round(seconds / 60))} 分鐘`;
+}
+
+/**
+ * Someone asks for access to a machine the recipient owns or signs for. The requester is the
+ * notification's actor (`requesterUserId`), so the text shows their current Portal name.
+ */
+export const connectAccessRequest = defineTopic({
+  key: "connect.access_request",
+  category: "connect",
+  data: z.object({
+    requestId: z.uuid(),
+    machineId: z.uuid(),
+    machineName,
+    requesterUserId: z.uuid(),
+    permissions: z
+      .array(z.enum(["VIEW", "FORWARD", "SSH"]))
+      .min(1)
+      .max(3),
+    sshAccounts: z
+      .array(z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/))
+      .max(10)
+      .default([]),
+    /** Requested length; null is permanent. */
+    durationSec: z
+      .number()
+      .int()
+      .min(60)
+      .max(366 * 86_400)
+      .nullable(),
+    reason: z
+      .string()
+      .max(280)
+      .transform((value) => value.replace(/\p{C}/gu, " ").trim())
+      .optional(),
+    expiresAt: z.iso.datetime({ offset: true }),
+  }),
+  url: (_subject, data) => `/connect/requests/${data.requestId}`,
+  tag: (_subject, data) => `connect.access_request:${data.requestId}`,
+  render: (data, context) => ({
+    title: `${context.actorName ?? "有人"}要求使用 ${data.machineName}`,
+    body: [
+      `${data.permissions.map((item) => permissionText[item]).join("、")}${
+        data.sshAccounts.length ? `（${data.sshAccounts.join("、")}）` : ""
+      } · ${durationText(data.durationSec)}`,
+      data.reason ? `「${data.reason}」` : "",
+      `${formatDate(data.expiresAt, context.timeZone)} 前未處理會自動過期。`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  }),
+  // 核准 needs a signature, so it opens the request page; 拒絕 completes at Connect (D4).
+  remoteActions: {
+    approve: { title: "核准", kind: "open" },
+    deny: { title: "拒絕", kind: "forward", done: "已拒絕" },
+  },
+});
+
+const decisionText = {
+  APPROVED: "已核准",
+  DENIED: "未獲核准",
+  EXPIRED: "已過期",
+  CANCELLED: "已取消",
+} as const;
+/** The requester hears how their request ended; the decider, when any, is the actor. */
+export const connectAccessDecided = defineTopic({
+  key: "connect.access_decided",
+  category: "connect",
+  data: z.object({
+    requestId: z.uuid(),
+    machineId: z.uuid(),
+    machineName: machineName.optional(),
+    status: z.enum(["APPROVED", "DENIED", "EXPIRED", "CANCELLED"]),
+    deciderUserId: z.uuid().optional(),
+    /** When the grant ends (APPROVED); null or absent is permanent. */
+    until: z.iso.datetime({ offset: true }).nullable().optional(),
+  }),
+  url: (_subject, data) => `/connect/requests/${data.requestId}`,
+  tag: (_subject, data) => `connect.access_request:${data.requestId}`,
+  render: (data, context) => ({
+    title: `${machineText(data.machineName)} 的存取請求${decisionText[data.status]}`,
+    body:
+      data.status === "APPROVED"
+        ? `${context.actorName ? `${context.actorName} ` : ""}核准了你的請求，${
+            data.until ? `到 ${formatDate(data.until, context.timeZone)}` : "沒有期限"
+          }。`
+        : data.status === "DENIED"
+          ? `${context.actorName ? `${context.actorName} ` : ""}拒絕了你的請求。`
+          : data.status === "EXPIRED"
+            ? "沒有人在期限內處理，請求已過期。需要時可以重新提出。"
+            : "這個請求已取消。",
+  }),
+});
+
+export const connectAccessExpiring = defineTopic({
+  key: "connect.access_expiring",
+  category: "connect",
+  data: z.object({
+    grantId: z.uuid(),
+    machineId: z.uuid(),
+    machineName: machineName.optional(),
+    expiresAt: z.iso.datetime({ offset: true }),
+  }),
+  url: (_subject, data) => machinePage(data.machineName),
+  render: (data, context) => ({
+    title: `${machineText(data.machineName)} 的存取快到期`,
+    body: `你對 ${machineText(data.machineName)} 的存取將於 ${formatDate(data.expiresAt, context.timeZone)} 到期，需要時請重新提出請求。`,
+  }),
+});
+
+const grantEndText = { revoke: "已被撤銷", expire: "已到期", end: "已結束" } as const;
+export const connectGrantEnded = defineTopic({
+  key: "connect.grant_ended",
+  category: "connect",
+  data: z
+    .object({
+      grantId: z.uuid(),
+      machineId: z.uuid(),
+      machineName: machineName.optional(),
+      /** Who ended it: `by` from a revoke, `reason` from Connect's expiry job; either may come. */
+      by: z.enum(["revoke", "expire", "end"]).optional(),
+      reason: z.enum(["revoked", "expired"]).optional(),
+    })
+    .transform(({ reason, ...rest }) => ({
+      ...rest,
+      by: rest.by ?? (reason === "revoked" ? "revoke" : reason === "expired" ? "expire" : "end"),
+    })),
+  url: () => "/connect/shared",
+  render: (data) => ({
+    title: `${machineText(data.machineName)} 的存取${grantEndText[data.by]}`,
+    body: `你對 ${machineText(data.machineName)} 的存取${grantEndText[data.by]}，進行中的連線已中斷。`,
+  }),
+});
+
+export const connectMachineOffline = defineTopic({
+  key: "connect.machine_offline",
+  category: "connect",
+  data: z.object({
+    machineId: z.uuid(),
+    machineName,
+    since: z.iso.datetime({ offset: true }),
+  }),
+  url: (_subject, data) => machinePage(data.machineName),
+  render: (data, context) => ({
+    title: `${data.machineName} 已離線`,
+    body: `${data.machineName} 從 ${formatDate(data.since, context.timeZone)} 起沒有連線。`,
+  }),
+});
+
+type ConnectData = Record<string, unknown>;
+/** The topics Connect may send through the bridge: subject and actor of each. */
+export const connectTopics = new Map<
+  string,
+  {
+    topic: Topic<unknown>;
+    subject: (data: ConnectData) => { type: string; id: string };
+    actor?: (data: ConnectData) => string | undefined;
+  }
+>([
+  [
+    connectAccessRequest.key,
+    {
+      topic: connectAccessRequest,
+      subject: (data) => ({ type: "connect_request", id: String(data.requestId) }),
+      actor: (data) => String(data.requesterUserId),
+    },
+  ],
+  [
+    connectAccessDecided.key,
+    {
+      topic: connectAccessDecided,
+      subject: (data) => ({ type: "connect_request", id: String(data.requestId) }),
+      actor: (data) => (typeof data.deciderUserId === "string" ? data.deciderUserId : undefined),
+    },
+  ],
+  [
+    connectAccessExpiring.key,
+    {
+      topic: connectAccessExpiring,
+      subject: (data) => ({ type: "connect_grant", id: String(data.grantId) }),
+    },
+  ],
+  [
+    connectGrantEnded.key,
+    {
+      topic: connectGrantEnded,
+      subject: (data) => ({ type: "connect_grant", id: String(data.grantId) }),
+    },
+  ],
+  [
+    connectMachineOffline.key,
+    {
+      topic: connectMachineOffline,
+      subject: (data) => ({ type: "connect_machine", id: String(data.machineId) }),
+    },
+  ],
+]);
+
 const all: readonly Topic<unknown>[] = [
   accountActivated,
   accountRolesChanged,
@@ -344,6 +554,11 @@ const all: readonly Topic<unknown>[] = [
   userActivated,
   appOwnerTransferred,
   mailboxNewMessage,
+  connectAccessRequest,
+  connectAccessDecided,
+  connectAccessExpiring,
+  connectGrantEnded,
+  connectMachineOffline,
   nasSyncError,
   inventoryFailed,
   gatewayAgentUnhealthy,

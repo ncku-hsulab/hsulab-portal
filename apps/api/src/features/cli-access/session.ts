@@ -2,6 +2,7 @@ import type { Adapter, AdapterPayload } from "oidc-provider";
 import type { Db } from "../../lib/db.ts";
 import { isActiveSession, sessionDigest, sessionToken } from "../../lib/security.ts";
 import { CLI_SESSION_SECONDS, cliSessionLabel } from "./client.ts";
+import { readApprovedLink, type ApprovedLink } from "./device-link-approval.ts";
 
 type AuthMethod = Parameters<Db["session"]["create"]>[0]["data"]["authMethod"];
 type ApprovingSession = { id: string; userId: string; authMethod: AuthMethod; verifiedAt: Date };
@@ -21,15 +22,23 @@ export type PendingCliApproval = {
   authMethod: AuthMethod;
   verifiedAt: string;
   device: CliDevice;
+  /** 核准並加入簽名裝置: the passkey-signed device link, handed to the CLI with its tokens. */
+  deviceLink?: ApprovedLink;
 };
 
-export function pendingBinding(grantId: string, approving: ApprovingSession, device: CliDevice) {
+export function pendingBinding(
+  grantId: string,
+  approving: ApprovingSession,
+  device: CliDevice,
+  deviceLink?: ApprovedLink,
+) {
   const pending: PendingCliApproval = {
     approvedBy: approving.id,
     userId: approving.userId,
     authMethod: approving.authMethod,
     verifiedAt: approving.verifiedAt.toISOString(),
     device,
+    ...(deviceLink && { deviceLink }),
   };
   return { grantId, cli: true, pending };
 }
@@ -73,15 +82,17 @@ export async function pendingApproval(
  * Turns a pending approval into the CLI's own session, once the CLI has redeemed its code:
  * the session, its audit event and the 30-day binding. False when the approval lapsed, the
  * approving browser signed out or the account changed; the caller then revokes the grant.
+ * `{ deviceLink }` when the approval also signed a device link (returned once: the binding
+ * that replaces the pending approval does not keep it).
  */
 export async function activateCliGrant(
   db: Db,
   bindings: Pick<Adapter, "find" | "upsert">,
   grantId: string,
   accountId: string,
-): Promise<boolean> {
+): Promise<false | { deviceLink: ApprovedLink | null }> {
   const binding = await bindings.find(grantId);
-  if (binding?.cli === true && typeof binding.sessionId === "string") return true;
+  if (binding?.cli === true && typeof binding.sessionId === "string") return { deviceLink: null };
   const pending = await pendingApproval(db, binding, accountId);
   if (!pending) return false;
   const sessionId = await createCliSession(
@@ -95,7 +106,7 @@ export async function activateCliGrant(
     pending.device,
   );
   await bindings.upsert(grantId, { grantId, sessionId, cli: true }, CLI_SESSION_SECONDS);
-  return true;
+  return { deviceLink: readApprovedLink(pending.deviceLink) };
 }
 
 /**

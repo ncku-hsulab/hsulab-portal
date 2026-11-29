@@ -7,7 +7,15 @@ import type { Db } from "../../lib/db.ts";
 import { visitorAddress } from "../../lib/device.ts";
 import { isActiveSession } from "../../lib/security.ts";
 import { CLI_CLIENT_ID, sanitizeDeviceName } from "./client.ts";
-import { cliConfirmPage, cliPageCsp, handOverPage, pageNonce, type HandOver } from "./pages.ts";
+import type { ApprovedLink, LinkOffer } from "./device-link-approval.ts";
+import {
+  cliConfirmPage,
+  cliPageCsp,
+  handOverPage,
+  pageNonce,
+  type ConfirmLink,
+  type HandOver,
+} from "./pages.ts";
 import {
   activateCliGrant,
   CLI_PENDING_SECONDS,
@@ -50,6 +58,7 @@ export async function approveCliInteraction(
   req: IncomingMessage,
   details: Interaction,
   session: BrowserSession,
+  deviceLink?: ApprovedLink,
 ): Promise<InteractionResults> {
   const { provider, config, bindings } = deps;
   let device: { name: string | null; ipAddress: string | null; flow: "browser" | "device" };
@@ -73,7 +82,11 @@ export async function approveCliInteraction(
   const grant = new provider.Grant({ accountId: session.userId, clientId: CLI_CLIENT_ID });
   grant.addOIDCScope(typeof details.params.scope === "string" ? details.params.scope : "openid");
   const grantId = await grant.save();
-  await bindings.upsert(grantId, pendingBinding(grantId, session, device), CLI_PENDING_SECONDS);
+  await bindings.upsert(
+    grantId,
+    pendingBinding(grantId, session, device, deviceLink),
+    CLI_PENDING_SECONDS,
+  );
   return {
     login: {
       accountId: session.userId,
@@ -140,7 +153,14 @@ export function useCliActivation(provider: Provider, db: Db, bindings: Adapter) 
     if (ctx.status !== 200 || !redeemingCliCode(ctx.oidc)) return;
     const source = ctx.oidc.entities.AuthorizationCode ?? ctx.oidc.entities.DeviceCode;
     if (!source?.grantId || !source.accountId) return;
-    if (await activateCliGrant(db, bindings, source.grantId, source.accountId)) return;
+    const activated = await activateCliGrant(db, bindings, source.grantId, source.accountId);
+    if (activated) {
+      // The passkey's signature on the device link the CLI asked for (D6); it posts the
+      // envelope to HsuLab Connect itself.
+      if (activated.deviceLink && ctx.body && typeof ctx.body === "object")
+        ctx.body = { ...ctx.body, hsulab_device_link: activated.deviceLink };
+      return;
+    }
     await bindings.revokeByGrantId(source.grantId);
     ctx.status = 400;
     ctx.body = {
@@ -261,12 +281,32 @@ export function cliBrowserConfirmation(
   path: string,
   username: string,
   stepUp: boolean,
+  offer?: LinkOffer | null,
+  linkError = false,
 ): { html: string; csp: string } {
   const nonce = pageNonce();
+  const link: ConfirmLink | undefined = !offer
+    ? undefined
+    : offer.kind === "unavailable"
+      ? offer
+      : {
+          kind: "offer",
+          fields: { decision: "link" },
+          label: offer.link.document.label,
+          fingerprint: offer.fingerprint,
+          chainSeq: offer.link.document.chainSeq,
+          options: {
+            challenge: offer.link.challenge,
+            rpId: offer.rp.rpId,
+            credentials: offer.credentials,
+          },
+          error: linkError,
+        };
   return {
     html: cliConfirmPage({
       action: path,
       approve: { decision: "approve" },
+      link,
       stepUp,
       deny: { decision: "deny" },
       deviceName: sanitizeDeviceName(details.params.device_name),
@@ -279,12 +319,18 @@ export function cliBrowserConfirmation(
   };
 }
 
-/** The `decision` field of a small urlencoded form post, or null. */
-export async function readDecision(req: IncomingMessage): Promise<string | null> {
+/**
+ * The fields of a small urlencoded form post (`decision`, and the passkey assertion of
+ * 核准並加入簽名裝置), or null when it is too large.
+ */
+export async function readDecisionForm(
+  req: IncomingMessage,
+): Promise<{ decision: string | null; credential: string | null } | null> {
   let body = "";
   for await (const chunk of req) {
     body += String(chunk);
-    if (body.length > 1024) return null;
+    if (body.length > 16_384) return null;
   }
-  return new URLSearchParams(body).get("decision");
+  const form = new URLSearchParams(body);
+  return { decision: form.get("decision"), credential: form.get("credential") };
 }

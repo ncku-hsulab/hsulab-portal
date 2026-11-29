@@ -1,0 +1,270 @@
+# HsuLab Connect bridge (Portal side, S2)
+
+Portal's half of the contract with HsuLab Connect (`hsulab-connect`, design doc rev. 4 §4.3 and
+PROTOCOL.md §6, §12.1). Code: `apps/api/src/features/connect-bridge/`. Connect calls only the
+endpoints below; Portal never calls Connect and never waits on it.
+
+| # | Endpoint | Caller and auth |
+|---|---|---|
+| P1 | `GET /api/v1/connect-bridge/stream` | connect-api, bridge credential, scope `stream:read` |
+| P2 | `GET /api/v1/connect-bridge/stream-keys` | public |
+| P3 | `POST /api/v1/connect-bridge/notify` | connect-api, scope `notify:write` |
+| P4 | `POST /api/v1/connect-bridge/leases/renew` | connect-api, scope `leases:write` |
+| P5 | `POST /api/v1/connect-bridge/machine-events` | connect-api, scope `routes:write` |
+| P6 | `POST /api/v1/me/connect-token` | dashboard (session cookie, same-origin POST) or CLI (Portal API access token) |
+| P7 | `GET /.well-known/connect-token-keys.json` | public |
+
+The OpenAPI document (`apps/api/openapi.json`, tag `connect-bridge`) lists the same shapes.
+
+## Configuration
+
+Portal:
+
+- `CONNECT_SEALING_KEY` (32+ random characters, e.g. `openssl rand -base64 32`). It seals Portal's
+  two Connect signing keys (STREAM Ed25519, TOKEN ES256) and the forwarded push tokens. Unset:
+  every endpoint above answers `503 {"error":"connect_bridge_not_configured"}` and nothing else in
+  Portal changes. Changing it makes the sealed keys unusable: Portal creates new keys at once,
+  and Connect picks them up through P2/P7 (an unknown `kid` triggers a refetch).
+- `CONNECT_AUDIENCE` (default `https://connect.hsulab.net`). The Connect origin: the only allowed
+  P6 `resource`, the JWT `aud`, and the origin of the only push action target.
+
+Connect (connect-api):
+
+- `HSULAB_PORTAL_BRIDGE_TOKEN`: the bridge credential, from a Kubernetes Secret.
+- Portal's internal origin for P1–P5, and `https://portal.hsulab.net` for P2/P7 and as JWT `iss`.
+
+## Bridge credential lifecycle (decided 2026-11-29)
+
+- **Type.** `hcb_` + 43 base64url characters (256 bits). Portal stores only its SHA-256
+  (`BridgeCredential.tokenHash`) and the first 12 characters for recognition. Scopes are fixed:
+  `stream:read`, `notify:write`, `leases:write`, `routes:write`.
+- **Isolation.** Only `authenticateBridge` accepts it, and only on the connect-bridge endpoints.
+  `authenticateRequest` (session cookie or CLI access token), the gateway agent token check and the
+  gateway's access tokens (`hsl_…`) all refuse it; the bridge refuses everything else (cookies are
+  never read). Covered by `apps/api/test/connect-bridge.integration.ts`.
+- **Create.** An administrator, with a recent verification (the existing 5-minute rule; otherwise
+  `403 recent_login_required`), calls `POST /api/v1/admin/connect-bridge/credentials`. The token is
+  shown once. A second create while one is current answers `409 credential_exists`.
+- **Store.** The operator puts it in connect-api's Secret as `HSULAB_PORTAL_BRIDGE_TOKEN`.
+- **One active credential.** Rotation, `POST /api/v1/admin/connect-bridge/credentials/rotate`
+  `{"overlapMinutes": 0–1440}` (default 60, recent verification), creates a successor; the previous
+  one keeps working until the overlap ends (0 ends it now). A credential rotated earlier and still
+  in its overlap ends at the next rotation, so at most two are ever valid.
+- **Revoke.** `POST /api/v1/admin/connect-bridge/credentials/{id}/revoke` ends it at once (also its
+  long poll).
+- **List.** `GET /api/v1/admin/connect-bridge/credentials` (never the token or hash).
+- **Audit topic** `connect_bridge.*`: `credential_create`, `credential_rotate`, `credential_revoke`,
+  and `auth_failed` (at most one row a minute per API process, with `detail.suppressed` counting
+  the ones not written).
+- **UI.** API only for now (the hsulab CLI can call it with a Portal API token); there is no
+  dashboard screen yet.
+
+## Portal bridge wire format
+
+All bridge requests: `Authorization: Bearer hcb_…`. Errors are JSON `{"error": "<code>"}`.
+Common answers on every P1–P5 endpoint:
+
+| Status | Meaning | Connect should |
+|---|---|---|
+| 401 `invalid_bridge_credential` | missing, unknown, revoked or past its overlap | stop and alert; do not retry in a loop |
+| 403 `insufficient_scope` | the credential lacks the scope | same |
+| 400 `invalid_request` | malformed query or body | drop (it will never succeed) |
+| 413 `body_too_large` | body over 512 KiB | split |
+| 429 `rate_limited` | a limit below; `Retry-After` header (seconds) and `retryAfter` in the body | wait at least `Retry-After` |
+| 503 `connect_bridge_not_configured` | Portal has no `CONNECT_SEALING_KEY` | retry with backoff |
+| 5xx | Portal error | retry with backoff |
+
+Limits are counted in Postgres (shared by all API replicas) in fixed windows.
+
+### P1 `GET /api/v1/connect-bridge/stream?generation=<int>&digest=<hex>`
+
+Query: both or neither. `generation=0&digest=` (empty digest) also means "no state".
+
+Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` allows it:
+
+```json
+{
+  "kind": "snapshot",
+  "generation": 42,
+  "digest": "<64 lowercase hex>",
+  "keyId": "sha256:<64 hex>",
+  "body": "<canonical JSON text>",
+  "signature": "<base64url, no padding>"
+}
+```
+
+- **There are no deltas yet** (`kind` is always `snapshot`); G3 may add `kind: "delta"` later.
+- **`body`** is a JSON *string*: the canonical JSON (keys sorted by UTF-16 code units, no
+  whitespace, integers and strings only, Portal's `canonicalJson` = the PROTOCOL.md §3.2 subset) of
+
+  ```
+  { format: 1, generation, keyId, issuedAt,
+    users:           [{id, username, email, name, picture: null, roles: [roleId…], status: "ACTIVE"|"DISABLED"}],
+    roles:           [{id, name}],
+    revokedSessions: [{sid, exp}],
+    machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
+  ```
+
+  Arrays are sorted by `id` / `sid` / `routeId`. `issuedAt` is an ISO 8601 string with
+  milliseconds (when this copy was signed; one signature is reused for up to 10 s).
+  `users` holds ACTIVE and DISABLED accounts (never PENDING); an account that must recover its
+  sign-in methods is DISABLED. `roles` in a user are role **IDs**; `roles[].name` is the role's
+  label. `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
+  ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
+  attached to a machine; `host` is the full hostname.
+- **Signed bytes:** `signature = Ed25519(STREAM key named by keyId, UTF-8 bytes of body)`. Verify
+  over `body` exactly as received, then parse it.
+- **`digest`** = lowercase hex SHA-256 of the canonical JSON of the content **without**
+  `issuedAt` (that is, `body` with `issuedAt` removed and re-canonicalized). It identifies a
+  generation's content and is the same on every Portal replica. Store `generation` and `digest`
+  from the envelope and send them back.
+- **When a snapshot comes:** the caller has no state; its generation differs from Portal's (newer
+  data, or an older one after a restore); or the generation is the same and the digest differs
+  (sent at once). Otherwise Portal waits up to 25 s for the generation to change, then sends the
+  new snapshot or `204` (no body: keep the state and poll again).
+- **409 `poll_in_progress`:** another long poll holds this credential (one at a time across
+  replicas; a crashed holder frees it after 35 s).
+- **429:** a snapshot the caller did not need (no state, or the same generation again within a
+  minute without a digest mismatch) more than once a minute.
+- What bumps the generation: users (status, username, email, display name, MFA recovery, insert,
+  delete), role assignments, roles, revoking or deleting a revoked session, expired revocations
+  leaving (checked every 10 minutes), the STREAM key changing, and any insert, update of the
+  projected columns or delete of an `AppRoute` with a `machineId` before or after the change (so a
+  detach or delete shows up as the route missing). Lease renewals do not.
+
+### P2 `GET /api/v1/connect-bridge/stream-keys`
+
+Public. `Cache-Control: public, max-age=3600`, `Content-Type: application/jwk-set+json`:
+
+```json
+{"keys":[{"kty":"OKP","crv":"Ed25519","x":"<base64url raw 32 bytes>","kid":"sha256:<hex of SHA-256(raw key)>","alg":"EdDSA","use":"sig"}]}
+```
+
+The signing key, an upcoming one (published 2 h before use) and ones retired in the last 24 h,
+at most 5. `kid` follows the PROTOCOL.md key ID convention. Refetch on an unknown `keyId`.
+
+### P3 `POST /api/v1/connect-bridge/notify`
+
+```json
+{"events":[{
+  "id": "<1–200 of [A-Za-z0-9:._-]>",
+  "topic": "connect.access_request",
+  "recipient": "<Portal user UUID>",
+  "data": { … },
+  "actions": [{"id":"deny","method":"POST","url":"https://connect.hsulab.net/api/v1/requests/<requestId>/deny","token":"<one-time token>"}]
+}]}
+```
+
+Limits: ≤ 1 request per 10 s, 1–200 events per request (more: `400 too_many_events`), ≤ 2,000
+events per hour. A request over a limit gets 429 and nothing is written or counted.
+
+Answer `200`:
+
+```json
+{"accepted":[ids], "duplicates":[ids], "dropped":[{"id","reason"}], "ignoredActions":[ids]}
+```
+
+`reason` ∈ `invalid_event` (bad ID or data), `unknown_topic`, `unknown_recipient`,
+`inactive_recipient` (not ACTIVE, or MFA recovery pending), `muted` (every channel off for that
+person). A 200 is final for every event in it: do not resend dropped ones. Event IDs are
+idempotent for 24 h (and while the notification exists): a repeat is listed in `duplicates`.
+
+Topics (category 「HsuLab Connect」); `data` members beyond these are ignored:
+
+| Topic | `data` | Subject, actor, link |
+|---|---|---|
+| `connect.access_request` | `requestId`, `machineId` (UUIDs), `machineName` (DNS label), `requesterUserId`, `permissions` (1–3 of `VIEW`/`FORWARD`/`SSH`), `sshAccounts?` (≤ 10 POSIX names), `durationSec` (60 s–366 d, or `null` = permanent), `reason?` (≤ 280), `expiresAt` (RFC 3339) | actor = requester; `/connect/requests/<requestId>` |
+| `connect.access_decided` | `requestId`, `machineId`, `machineName?`, `status` (`APPROVED`/`DENIED`/`EXPIRED`/`CANCELLED`), `deciderUserId?`, `until?` (RFC 3339 or null) | actor = decider; `/connect/requests/<requestId>` |
+| `connect.access_expiring` | `grantId`, `machineId`, `machineName?`, `expiresAt` | `/connect/m/<machineName>` or `/connect/shared` |
+| `connect.grant_ended` | `grantId`, `machineId`, `machineName?`, `by?` (`revoke`/`expire`/`end`) or `reason?` (`revoked`/`expired`) | `/connect/shared` |
+| `connect.machine_offline` | `machineId`, `machineName`, `since` | `/connect/m/<machineName>` |
+
+**Push actions (D4), implemented.** Only `connect.access_request` may carry `actions`, and only one:
+`id: "deny"`, `method: "POST"`, `url` exactly `<CONNECT_AUDIENCE>/api/v1/requests/<data.requestId>/deny`,
+`token` 16–2048 of `[A-Za-z0-9._~-]`, while `data.expiresAt` is in the future. Anything else is
+ignored (the notification is kept without that button; its ID is in `ignoredActions`). Portal
+keeps the token sealed until the push is delivered (at most until the request expires, never more
+than 24 h), then deletes it; it is never in the inbox, email or logs. The push shows two buttons:
+「核准」 opens `/connect/requests/<id>` (approval needs a signature) and 「拒絕」 makes the service
+worker `POST` the URL with body `{"actionToken": "<token>"}`, `credentials: "omit"`, no referrer,
+no redirects. The service worker accepts only
+`https://connect.hsulab.net/api/v1/requests/<uuid>/deny`. On a non-2xx answer it opens the page.
+
+### P4 `POST /api/v1/connect-bridge/leases/renew`
+
+Request `{"routeIds": [UUID, … ≤ 1000]}` (an empty list is allowed). One request per 60 s (429).
+Answer `200 {"renewed":[ids], "ignored":[ids], "expiresAt":"<ISO>"}`. Only TEMPORARY routes whose
+lease has not run out are extended, to now + 120 s (`lastSeenAt` = now). Others (SERVICE,
+unleased, expired, unknown) are listed in `ignored` and never touched.
+
+### P5 `POST /api/v1/connect-bridge/machine-events`
+
+One event per request, 60 requests per minute in total (429). Bodies (no other members):
+
+```json
+{"type":"machine.addresses_changed","machineId":"<uuid>","services":[{"service":"jupyter","directCandidate":"10.70.0.20:8888"},{"service":"ssh","directCandidate":null}]}
+{"type":"machine.removed","machineId":"<uuid>"}
+{"type":"service.removed","machineId":"<uuid>","service":"jupyter"}
+```
+
+`directCandidate` is `ip:port` or `[ipv6]:port`, or null when the service has no direct path;
+`services` ≤ 64; service names are DNS labels.
+
+| Status | Body | Meaning |
+|---|---|---|
+| 422 | `{"error":"invalid_direct_candidate","code":"invalid_candidate"\|"not_ip"\|"blocked_target"\|"network_not_approved","service":"…"}` | a candidate failed the route-upstream rules (`targetProblem` with the approved networks and blocked ranges). Nothing changed; drop the event. |
+| 501 | `{"error":"not_implemented"}` | valid, but route changes (RouteChangeService, `source=MACHINE`, gateway v2 G1) are not wired in yet. Keep it queued and retry later. |
+| 200 | `{"routes": n}` | applied (after S2R) |
+| 400 | `invalid_request` | unknown type or malformed; drop |
+
+### P6 `POST /api/v1/me/connect-token`
+
+Request `{"resource":"https://connect.hsulab.net"}`; any other resource is `400 invalid_target`.
+Who may ask: the dashboard with its session cookie (a same-origin POST; Portal's `Origin` check
+refuses cross-site requests, `403 invalid_origin`), or the CLI with its Portal API access token
+(`Authorization: Bearer`), which it keeps fresh with its existing OAuth refresh. Disabled, pending
+or MFA-restricted accounts, recovery sessions and revoked sessions get 401/403 and no token.
+30 per minute per session (429).
+
+Answer `200`, `Cache-Control: no-store`:
+
+```json
+{"access_token":"<JWS>","token_type":"Bearer","expires_in":300,"expires_at":"<ISO>","resource":"https://connect.hsulab.net"}
+```
+
+JWT header `{"alg":"ES256","kid":"<RFC 7638 thumbprint>","typ":"JWT"}`. Claims, exactly these:
+`iss` (the Portal origin, `https://portal.hsulab.net`), `aud` (the resource, a string), `sub` (user
+UUID), `username`, `roles` (role **keys**, sorted), `admin` (has the `admin` role at issuance),
+`sid` (the Portal session UUID: the browser session, or the CLI's own session), `iat`, `exp`
+(`exp − iat = 300`). No `nbf`, no `jti`. Signed with Portal's TOKEN key, never the gateway's keys.
+
+### P7 `GET /.well-known/connect-token-keys.json`
+
+Public. `Cache-Control: public, max-age=3600`, `Access-Control-Allow-Origin: *`,
+`Content-Type: application/jwk-set+json`:
+
+```json
+{"keys":[{"kty":"EC","crv":"P-256","x":"…","y":"…","kid":"<thumbprint>","alg":"ES256","use":"sig"}]}
+```
+
+Same rotation as P2: a successor is published 2 h before it signs; retired keys stay 24 h.
+
+## Device links on the CLI confirm page (D6)
+
+`hsulab auth login` may add `connect_link=<base64url of the canonical hsulab.device-link/1 payload>`
+to its authorization request. The payload must be canonical, `chainSeq ≥ 1`, `userId` = the
+signed-in person, `newKey` an Ed25519 key whose `keyId` matches, with its `noiseKey`, and no other
+members. The confirm page then shows the new key's label and fingerprint (the first 16 hex digits
+of its key ID) and 「核准並加入簽名裝置」 next to 「只登入」. The button asks one of this account's
+passkeys for an assertion over `challenge = base64url(SHA-256(payload bytes))`, RP ID
+`portal.hsulab.net`, `userVerification: "required"`. Portal verifies it (challenge, origin
+`https://portal.hsulab.net`, RP ID, UP and UV, not cross-origin, this account's passkey) before
+it approves the sign-in. On the code redemption, the token response carries
+
+```json
+"hsulab_device_link": {"payload":"<the same base64url>","signature":{"type":"webauthn","keyId":"sha256:<hex of the COSE key>","authenticatorData":"…","clientDataJSON":"…","signature":"…"}}
+```
+
+and the CLI posts `{payload, signatures: [signature]}` to Connect `POST /device-keys`. Portal keeps
+nothing after that. A loopback development Portal uses its own host and page origin; other hosts
+(staging) do not offer the button. The device-code flow (`--device`) does not offer it.

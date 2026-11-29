@@ -625,7 +625,7 @@ try {
   const prefs = await (await call("/me/notification-preferences", { token: member.token })).json();
   assert.deepEqual(
     prefs.categories.map((row: { category: string }) => row.category),
-    ["account", "security", "membership", "mailbox"],
+    ["account", "security", "membership", "mailbox", "connect"],
   );
   const mailboxRow = prefs.categories.find(
     (row: { category: string }) => row.category === "mailbox",

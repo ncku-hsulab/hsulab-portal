@@ -1,0 +1,363 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import test from "node:test";
+import { verifyAuthenticationResponse } from "@simplewebauthn/server";
+import { cliConfirmPage } from "../src/features/cli-access/pages.ts";
+import { AuthFailureLog } from "../src/features/connect-bridge/credentials.ts";
+import {
+  CONNECT_RP_ORIGIN,
+  deviceLinkChallenge,
+  deviceLinkRp,
+  keyFingerprint,
+  parseDeviceLink,
+  passkeyKeyId,
+} from "../src/features/connect-bridge/device-link.ts";
+import { canonicalize, isCanonical } from "../src/features/connect-bridge/jcs.ts";
+import { parseCandidate } from "../src/features/connect-bridge/machine-events.ts";
+import { allowedForwards } from "../src/features/connect-bridge/notify.ts";
+import { ServedSnapshots } from "../src/features/connect-bridge/stream-routes.ts";
+import { connectAccessRequest } from "../src/features/notifications/catalog.ts";
+
+// The shared vectors are read in place from the hsulab-connect checkout (never copied here):
+// HSULAB_CONNECT_DIR, or a sibling `hsulab-connect` of a parent directory.
+function vectorsDir(): URL {
+  if (process.env.HSULAB_CONNECT_DIR)
+    return new URL(`file://${process.env.HSULAB_CONNECT_DIR.replace(/\/$/, "")}/testdata/vectors/`);
+  let dir = new URL("./", import.meta.url);
+  for (let depth = 0; depth < 8; depth++) {
+    const candidate = new URL("hsulab-connect/testdata/vectors/", dir);
+    if (existsSync(new URL("jcs.json", candidate))) return candidate;
+    dir = new URL("../", dir);
+  }
+  return new URL("hsulab-connect/testdata/vectors/", dir);
+}
+const VECTORS = vectorsDir();
+const vectorsPresent = existsSync(new URL("jcs.json", VECTORS));
+const vectors = <T>(name: string): T =>
+  JSON.parse(readFileSync(new URL(name, VECTORS), "utf8")) as T;
+const skip = vectorsPresent ? false : "hsulab-connect checkout not found next to the worktrees";
+
+test("JCS vectors: canonical output and rejections", { skip }, () => {
+  const suite = vectors<{
+    cases: { name: string; input: string; canonical: string }[];
+    rejects: { name: string; input: string }[];
+  }>("jcs.json");
+  for (const item of suite.cases) assert.equal(canonicalize(item.input), item.canonical, item.name);
+  for (const item of suite.rejects) assert.throws(() => canonicalize(item.input), item.name);
+});
+
+type Step = {
+  name: string;
+  envelope: {
+    payload: string;
+    signatures: {
+      type: string;
+      keyId: string;
+      authenticatorData?: string;
+      clientDataJSON?: string;
+      signature: string;
+    }[];
+  };
+  expect: { accept?: boolean; headHash?: string; reject?: string };
+};
+type Chain = {
+  cases: {
+    name: string;
+    verifier: { rpId: string; origins: string[] };
+    initial: { keys: { keyId: string; type: string; publicKey: string }[] };
+    steps: Step[];
+  }[];
+};
+
+test("device-chain vectors: payloads, challenges and head hashes", { skip }, () => {
+  const chain = vectors<Chain>("device-chain.json");
+  for (const item of chain.cases)
+    for (const step of item.steps) {
+      const bytes = Buffer.from(step.envelope.payload, "base64url");
+      assert.ok(isCanonical(bytes), `${item.name}: canonical`);
+      // headHash and the WebAuthn challenge are the same function of the payload bytes.
+      if (step.expect.headHash) assert.equal(deviceLinkChallenge(bytes), step.expect.headHash);
+      for (const signature of step.envelope.signatures.filter((sig) => sig.type === "webauthn")) {
+        const client = JSON.parse(Buffer.from(signature.clientDataJSON!, "base64url").toString());
+        assert.equal(client.challenge, deviceLinkChallenge(bytes), `${item.name}: challenge`);
+        assert.equal(client.origin, CONNECT_RP_ORIGIN);
+      }
+      // Portal offers to sign only later links that add a CLI key with its Noise key.
+      const document = JSON.parse(bytes.toString()) as {
+        chainSeq: number;
+        newKey: { type: string };
+        noiseKey?: string;
+      };
+      const signable =
+        document.chainSeq >= 1 && document.newKey.type === "ed25519" && Boolean(document.noiseKey);
+      assert.equal(
+        parseDeviceLink(step.envelope.payload) !== null,
+        signable,
+        `${item.name}: parse`,
+      );
+    }
+});
+
+test(
+  "device-chain vectors: the passkey assertion verifies as Portal checks it",
+  { skip },
+  async () => {
+    const chain = vectors<Chain>("device-chain.json");
+    const item = chain.cases.find((entry) =>
+      entry.steps.some(
+        (step) =>
+          step.envelope.signatures.some((sig) => sig.type === "webauthn") && step.expect.accept,
+      ),
+    )!;
+    const step = item.steps.find((entry) =>
+      entry.envelope.signatures.some((sig) => sig.type === "webauthn"),
+    )!;
+    const signature = step.envelope.signatures.find((sig) => sig.type === "webauthn")!;
+    const key = item.initial.keys.find((entry) => entry.keyId === signature.keyId)!;
+    const cose = Buffer.from(key.publicKey, "base64url");
+    assert.equal(
+      passkeyKeyId(new Uint8Array(cose)),
+      signature.keyId,
+      "keyId is sha256 of the COSE bytes",
+    );
+    const rp = deviceLinkRp("https://portal.hsulab.net", "https://portal.hsulab.net")!;
+    const id = "dmVjdG9yLWNyZWRlbnRpYWw";
+    const result = await verifyAuthenticationResponse({
+      response: {
+        id,
+        rawId: id,
+        type: "public-key",
+        clientExtensionResults: {},
+        response: {
+          authenticatorData: signature.authenticatorData!,
+          clientDataJSON: signature.clientDataJSON!,
+          signature: signature.signature,
+        },
+      },
+      expectedChallenge: deviceLinkChallenge(Buffer.from(step.envelope.payload, "base64url")),
+      expectedOrigin: rp.origin,
+      expectedRPID: rp.rpId,
+      requireUserVerification: true,
+      credential: { id, publicKey: new Uint8Array(cose), counter: 0 },
+    });
+    assert.ok(result.verified);
+    assert.ok(result.authenticationInfo.userVerified);
+    // A wrong challenge (another document) fails.
+    await assert.rejects(
+      verifyAuthenticationResponse({
+        response: {
+          id,
+          rawId: id,
+          type: "public-key",
+          clientExtensionResults: {},
+          response: {
+            authenticatorData: signature.authenticatorData!,
+            clientDataJSON: signature.clientDataJSON!,
+            signature: signature.signature,
+          },
+        },
+        expectedChallenge: deviceLinkChallenge(Buffer.from("{}")),
+        expectedOrigin: rp.origin,
+        expectedRPID: rp.rpId,
+        requireUserVerification: true,
+        credential: { id, publicKey: new Uint8Array(cose), counter: 0 },
+      }),
+    );
+  },
+);
+
+test("device link: RP and origin are portal.hsulab.net, loopback only in development", () => {
+  assert.deepEqual(deviceLinkRp("https://portal.hsulab.net", "https://portal.hsulab.net"), {
+    rpId: "portal.hsulab.net",
+    origin: "https://portal.hsulab.net",
+  });
+  assert.equal(deviceLinkRp("https://staging.hsulab.net", "https://staging.hsulab.net"), null);
+  assert.equal(deviceLinkRp("https://portal.hsulab.net", "https://evil.example"), null);
+  assert.deepEqual(deviceLinkRp("http://localhost:5173", "http://localhost:3002"), {
+    rpId: "localhost",
+    origin: "http://localhost:3002",
+  });
+  assert.equal(keyFingerprint(`sha256:${"ab12".repeat(16)}`), "ab12 ab12 ab12 ab12");
+});
+
+test("device link: only canonical, well-formed CLI links", () => {
+  const key = Buffer.alloc(32, 7);
+  const keyId = `sha256:${createHash("sha256").update(key).digest("hex")}`;
+  const doc = {
+    chainSeq: 1,
+    label: "MacBook",
+    newKey: { keyId, label: "MacBook", publicKey: key.toString("base64url"), type: "ed25519" },
+    noiseKey: Buffer.alloc(32, 9).toString("base64url"),
+    prevHash: "A".repeat(43),
+    type: "hsulab.device-link/1",
+    userId: "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60",
+  };
+  const encode = (value: string) => Buffer.from(value).toString("base64url");
+  const canonical = canonicalize(JSON.stringify(doc));
+  const link = parseDeviceLink(encode(canonical));
+  assert.ok(link);
+  assert.equal(link.challenge, deviceLinkChallenge(Buffer.from(canonical)));
+  assert.equal(parseDeviceLink(encode(JSON.stringify(doc, null, 1))), null, "not canonical");
+  assert.equal(parseDeviceLink(encode(canonicalize(JSON.stringify({ ...doc, extra: 1 })))), null);
+  assert.equal(
+    parseDeviceLink(
+      encode(
+        canonicalize(
+          JSON.stringify({ ...doc, newKey: { ...doc.newKey, keyId: `sha256:${"0".repeat(64)}` } }),
+        ),
+      ),
+    ),
+    null,
+    "keyId must match the key",
+  );
+  assert.equal(parseDeviceLink(`${encode(canonical)}=`), null, "padded base64");
+  assert.equal(parseDeviceLink(123), null);
+});
+
+test("confirm page: the link button is offered only with a usable link", () => {
+  const base = {
+    action: "/interaction/x",
+    approve: { decision: "approve" },
+    deny: { decision: "deny" },
+    deviceName: "MacBook",
+    ipAddress: "10.0.0.1",
+    requestedAt: new Date(0),
+    username: "ming",
+    nonce: "bm9uY2U=",
+  };
+  const plain = cliConfirmPage(base);
+  assert.ok(plain.includes(">核准</button>"));
+  assert.ok(!plain.includes("data-link"));
+  const offered = cliConfirmPage({
+    ...base,
+    link: {
+      kind: "offer",
+      fields: { decision: "link" },
+      label: "MacBook <b>",
+      fingerprint: "ab12 cd34 ef56 7890",
+      chainSeq: 2,
+      options: {
+        challenge: "Y2hhbGxlbmdl",
+        rpId: "portal.hsulab.net",
+        credentials: [{ id: "abc", transports: ["internal"] }],
+      },
+    },
+  });
+  assert.ok(offered.includes("data-link hidden>核准並加入簽名裝置"));
+  assert.ok(offered.includes('class="btn" data-login type="submit">只登入</button>'));
+  // The two scripts run as one block: the second must not be parsed as a call of the first.
+  assert.ok(offered.includes("})();(()=>{const btn="));
+  assert.ok(offered.includes("MacBook &lt;b&gt;"), "escaped");
+  assert.ok(offered.includes('"rpId":"portal.hsulab.net"'));
+  assert.ok(offered.includes('userVerification:"required"'));
+  assert.ok(
+    !/<script(?![^>]*(nonce|application\/json))/.test(offered),
+    "every script is nonce'd or data",
+  );
+  const unavailable = cliConfirmPage({
+    ...base,
+    link: { kind: "unavailable", reason: "no_passkey" },
+  });
+  assert.ok(unavailable.includes("還沒有 Passkey"));
+  assert.ok(!unavailable.includes("data-link"));
+});
+
+test("machine events: direct candidates parse strictly", () => {
+  assert.deepEqual(parseCandidate("10.70.0.20:8888"), { host: "10.70.0.20", port: 8888 });
+  assert.deepEqual(parseCandidate("[fd00::1]:22"), { host: "fd00::1", port: 22 });
+  for (const bad of [
+    "10.70.0.20",
+    "10.70.0.20:0",
+    "10.70.0.20:70000",
+    "host:80",
+    "999.1.1.1:80",
+    "[::1",
+  ])
+    assert.equal(parseCandidate(bad), null, bad);
+});
+
+test("notify: only the exact deny target is forwarded", () => {
+  const requestId = "11111111-2222-4333-8444-555555555501";
+  const now = new Date("2026-11-29T12:00:00Z");
+  const data = { requestId, expiresAt: "2026-11-30T00:00:00Z" };
+  const event = (actions: unknown) =>
+    ({ id: "e", topic: "connect.access_request", recipient: "x", data, actions }) as never;
+  const url = `https://connect.hsulab.net/api/v1/requests/${requestId}/deny`;
+  const good = allowedForwards(
+    "https://connect.hsulab.net",
+    event([{ id: "deny", method: "POST", url, token: "t".repeat(20) }]),
+    data,
+    now,
+  );
+  assert.equal(good.forwards.length, 1);
+  assert.equal(good.forwards[0]!.expiresAt.toISOString(), "2026-11-30T00:00:00.000Z");
+  for (const action of [
+    { id: "deny", method: "GET", url, token: "t".repeat(20) },
+    { id: "approve", method: "POST", url, token: "t".repeat(20) },
+    { id: "deny", method: "POST", url: `${url}?x=1`, token: "t".repeat(20) },
+    { id: "deny", method: "POST", url: url.replace("connect.", "evil."), token: "t".repeat(20) },
+    { id: "deny", method: "POST", url, token: "short" },
+  ]) {
+    const result = allowedForwards("https://connect.hsulab.net", event([action]), data, now);
+    assert.equal(result.forwards.length, 0, JSON.stringify(action));
+    assert.ok(result.ignored);
+  }
+  assert.equal(
+    allowedForwards(
+      "https://connect.hsulab.net",
+      event([{ id: "deny", method: "POST", url, token: "t".repeat(20) }]),
+      data,
+      new Date("2026-12-01T00:00:00Z"),
+    ).forwards.length,
+    0,
+    "an expired request forwards nothing",
+  );
+});
+
+test("notify: the access request renders with the requester as actor", () => {
+  const data = connectAccessRequest.data.parse({
+    requestId: "11111111-2222-4333-8444-555555555501",
+    machineId: "7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10",
+    machineName: "gpu1",
+    requesterUserId: "9c3d7e10-6b2a-4d8f-a4c1-2e3f4a5b6c70",
+    permissions: ["SSH"],
+    sshAccounts: ["xiaoming"],
+    durationSec: 14_400,
+    reason: "thesis",
+    expiresAt: "2026-11-30T12:00:00.123456789Z",
+  });
+  const text = connectAccessRequest.render(data, { actorName: "王小明", timeZone: "Asia/Taipei" });
+  assert.equal(text.title, "王小明要求使用 gpu1");
+  assert.ok(text.body.startsWith("SSH（xiaoming） · 4 小時"));
+  assert.equal(
+    connectAccessRequest.url({ type: "connect_request", id: "x" }, data),
+    `/connect/requests/${data.requestId}`,
+  );
+  assert.throws(() => connectAccessRequest.data.parse({ ...data, machineName: "../admin" }));
+});
+
+test("stream: a repeat of the same generation within a minute is unprompted", () => {
+  const served = new ServedSnapshots();
+  served.served("c", 5, 0);
+  assert.equal(served.repeat("c", 5, 30_000), true);
+  assert.equal(served.repeat("c", 6, 30_000), false);
+  assert.equal(served.repeat("c", 5, 61_000), false);
+});
+
+test("bridge auth failures: written once a minute with the rest counted", async () => {
+  const rows: unknown[] = [];
+  const log = new AuthFailureLog({
+    auditEvent: { create: async (args: unknown) => rows.push(args) } as never,
+  });
+  log.record("malformed", 0);
+  log.record("malformed", 10);
+  log.record("malformed", 20);
+  log.record("malformed", 61_000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(rows.length, 2);
+  assert.deepEqual((rows[1] as { data: { detail: unknown } }).data.detail, {
+    reason: "malformed",
+    suppressed: 2,
+  });
+});

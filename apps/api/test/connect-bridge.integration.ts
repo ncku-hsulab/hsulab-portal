@@ -1,0 +1,900 @@
+import assert from "node:assert/strict";
+import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
+import { createApp } from "../src/app.ts";
+import { canonicalJson } from "../src/features/app-routes/gateway-config.ts";
+import {
+  BRIDGE_TOKEN_PREFIX,
+  bridgeTokenDigest,
+} from "../src/features/connect-bridge/credentials.ts";
+import {
+  advanceRevokedCutoff,
+  directoryGeneration,
+} from "../src/features/connect-bridge/directory.ts";
+import { processBatch } from "../src/features/connect-bridge/notify.ts";
+import { catalog } from "../src/features/notifications/catalog.ts";
+import type { ChannelAdapter, OutgoingMessage } from "../src/features/notifications/channels.ts";
+import { deliverNotifications } from "../src/features/notifications/delivery.ts";
+import { readConfig } from "../src/lib/config.ts";
+import { createDb } from "../src/lib/db.ts";
+import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
+
+// Its own database: run with DATABASE_URL pointing at a migrated, empty portal_s2_test.
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432" || databaseUrl.pathname !== "/portal_s2_test")
+  throw new Error("This integration check runs only against the local portal_s2_test database");
+const db = createDb(databaseUrl.href);
+if ((await db.user.count()) !== 0) throw new Error("portal_s2_test must be empty");
+
+const agentToken = "test-only-gateway-agent-token".padEnd(40, "x");
+const base = {
+  ...process.env,
+  DATABASE_URL: databaseUrl.href,
+  PUBLIC_ORIGIN: "http://localhost:5173",
+  APP_ROUTE_SUFFIX: "apps.hsulab.test",
+  GATEWAY_AGENT_TOKEN: agentToken,
+};
+delete (base as Record<string, unknown>).OIDC_ISSUER;
+const config = readConfig({
+  ...base,
+  CONNECT_SEALING_KEY: "test-only-connect-sealing-key".padEnd(40, "k"),
+});
+const absent = readConfig({ ...base, CONNECT_SEALING_KEY: undefined });
+const origin = config.PUBLIC_ORIGIN;
+const cookieName = sessionCookieName(origin);
+const mailer = { async sendCode() {}, async sendNotice() {} };
+
+// A fake CLI resolver: this value stands for a Portal API access token bound to a CLI session.
+const cliTokens = new Map<string, { sessionId: string; userId: string }>();
+const api = createApp({
+  db,
+  config,
+  mailer,
+  accessTokens: async (value) => cliTokens.get(value) ?? null,
+});
+const off = createApp({ db, config: absent, mailer });
+const hour = 3_600_000;
+
+async function person(name: string, roles: string[], verifiedAgoMs = 0) {
+  for (const key of roles)
+    await db.role.upsert({ where: { key }, create: { key, label: key }, update: {} });
+  const user = await db.user.create({
+    data: {
+      username: name,
+      email: `${name}@hsulab.test`,
+      displayName: name,
+      status: "ACTIVE",
+      emailVerifiedAt: new Date(),
+      roles: { create: roles.map((key) => ({ role: { connect: { key } } })) },
+    },
+  });
+  const token = sessionToken();
+  const session = await db.session.create({
+    data: {
+      userId: user.id,
+      tokenHash: sessionDigest(token),
+      authMethod: "PASSKEY",
+      verifiedAt: new Date(Date.now() - verifiedAgoMs),
+      expiresAt: new Date(Date.now() + 24 * hour),
+    },
+  });
+  return { user, session, cookie: `${cookieName}=${token}` };
+}
+
+const asPerson = (who: { cookie: string }, init: RequestInit = {}) => ({
+  ...init,
+  headers: {
+    cookie: who.cookie,
+    origin,
+    "content-type": "application/json",
+    ...(init.headers as Record<string, string>),
+  },
+});
+const asBridge = (token: string, init: RequestInit = {}) => ({
+  ...init,
+  headers: {
+    authorization: `Bearer ${token}`,
+    "content-type": "application/json",
+    ...(init.headers as Record<string, string>),
+  },
+});
+const resetLimits = () => db.connectBridgeRate.deleteMany({});
+
+const admin = await person("admin1", ["member", "admin"]);
+const staleAdmin = await person("admin2", ["member", "admin"], 10 * 60_000);
+const member = await person("member1", ["member"]);
+
+// ── BridgeCredential lifecycle ───────────────────────────────────────────────
+
+{
+  const stale = await api.request(
+    "/api/v1/admin/connect-bridge/credentials",
+    asPerson(staleAdmin, { method: "POST" }),
+  );
+  assert.equal(stale.status, 403);
+  assert.equal((await stale.json()).error, "recent_login_required");
+  const notAdmin = await api.request(
+    "/api/v1/admin/connect-bridge/credentials",
+    asPerson(member, { method: "POST" }),
+  );
+  assert.equal(notAdmin.status, 403);
+}
+const created = await api.request(
+  "/api/v1/admin/connect-bridge/credentials",
+  asPerson(admin, { method: "POST" }),
+);
+assert.equal(created.status, 200);
+const first = (await created.json()) as { token: string; item: { id: string; prefix: string } };
+assert.ok(first.token.startsWith(BRIDGE_TOKEN_PREFIX));
+const stored = await db.bridgeCredential.findUniqueOrThrow({ where: { id: first.item.id } });
+assert.equal(stored.tokenHash, bridgeTokenDigest(first.token), "only the hash is kept");
+assert.ok(!JSON.stringify(stored).includes(first.token));
+assert.deepEqual(stored.scopes, ["stream:read", "notify:write", "leases:write", "routes:write"]);
+assert.equal(
+  (
+    await api.request(
+      "/api/v1/admin/connect-bridge/credentials",
+      asPerson(admin, { method: "POST" }),
+    )
+  ).status,
+  409,
+  "one current credential: rotate instead",
+);
+assert.equal(
+  await db.auditEvent.count({ where: { action: "connect_bridge.credential_create" } }),
+  1,
+);
+
+// ── Isolation in both directions ─────────────────────────────────────────────
+
+{
+  // The bridge credential is not a Portal API token, a gateway agent token or a session.
+  const me = await api.request("/api/v1/me", asBridge(first.token));
+  assert.equal(me.status, 401);
+  assert.equal((await me.json()).error, "invalid_token");
+  const tokenExchange = await api.request(
+    "/api/v1/me/connect-token",
+    asBridge(first.token, {
+      method: "POST",
+      body: JSON.stringify({ resource: config.CONNECT_AUDIENCE }),
+    }),
+  );
+  assert.equal(tokenExchange.status, 401);
+  const agent = await api.request(
+    "/api/v1/gateway-agent/usage",
+    asBridge(first.token, { method: "POST", body: JSON.stringify({ items: [] }) }),
+  );
+  assert.equal(agent.status, 401);
+  const adminApi = await api.request(
+    "/api/v1/admin/connect-bridge/credentials",
+    asBridge(first.token),
+  );
+  assert.equal(adminApi.status, 401);
+  const cookieAsBearer = await api.request("/api/v1/me", asBridge(admin.cookie.split("=")[1]!));
+  assert.equal(cookieAsBearer.status, 401);
+
+  // And the bridge accepts nothing else.
+  const cliValue = "cli-access-token-value";
+  cliTokens.set(cliValue, { sessionId: admin.session.id, userId: admin.user.id });
+  for (const [label, init] of [
+    ["session cookie", { headers: { cookie: admin.cookie } }],
+    ["CLI access token", asBridge(cliValue)],
+    ["gateway agent token", asBridge(agentToken)],
+    ["access token", asBridge(`hsl_${"a".repeat(43)}`)],
+    ["bridge-shaped unknown", asBridge(`${BRIDGE_TOKEN_PREFIX}${"b".repeat(43)}`)],
+    ["no credential", {}],
+  ] as const) {
+    const response = await api.request("/api/v1/connect-bridge/stream", init);
+    assert.equal(response.status, 401, label);
+    assert.equal((await response.json()).error, "invalid_bridge_credential", label);
+  }
+  // A credential without the scope.
+  const narrow = `${BRIDGE_TOKEN_PREFIX}${"n".repeat(43)}`;
+  await db.bridgeCredential.create({
+    data: {
+      tokenHash: bridgeTokenDigest(narrow),
+      prefix: narrow.slice(0, 12),
+      scopes: ["notify:write"],
+    },
+  });
+  const scoped = await api.request("/api/v1/connect-bridge/stream", asBridge(narrow));
+  assert.equal(scoped.status, 403);
+  await db.bridgeCredential.updateMany({
+    where: { tokenHash: bridgeTokenDigest(narrow) },
+    data: { revokedAt: new Date() },
+  });
+  // Failures reach the audit log, rate-limited (one row, the rest counted as suppressed).
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await db.auditEvent.count({ where: { action: "connect_bridge.auth_failed" } }), 1);
+}
+
+// ── P1 / P2: the signed directory ────────────────────────────────────────────
+
+type Snapshot = {
+  kind: "snapshot";
+  generation: number;
+  digest: string;
+  keyId: string;
+  body: string;
+  signature: string;
+};
+const streamKeys = async () => {
+  const response = await api.request("/api/v1/connect-bridge/stream-keys");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "public, max-age=3600");
+  return (await response.json()) as {
+    keys: { kid: string; x: string; kty: string; crv: string }[];
+  };
+};
+async function checkSnapshot(snapshot: Snapshot) {
+  const { keys } = await streamKeys();
+  const jwk = keys.find((key) => key.kid === snapshot.keyId);
+  assert.ok(jwk, "P2 publishes the signing key");
+  assert.equal(jwk.kty, "OKP");
+  assert.equal(jwk.crv, "Ed25519");
+  const raw = Buffer.from(jwk.x, "base64url");
+  assert.equal(jwk.kid, `sha256:${createHash("sha256").update(raw).digest("hex")}`);
+  const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: jwk.x }, format: "jwk" });
+  assert.ok(
+    verify(null, Buffer.from(snapshot.body), key, Buffer.from(snapshot.signature, "base64url")),
+  );
+  const content = JSON.parse(snapshot.body) as Record<string, unknown>;
+  assert.equal(canonicalJson(content), snapshot.body, "the body is canonical");
+  delete content.issuedAt;
+  assert.equal(snapshot.digest, createHash("sha256").update(canonicalJson(content)).digest("hex"));
+  assert.equal(content.generation, snapshot.generation);
+  assert.equal(content.keyId, snapshot.keyId);
+  return content as {
+    users: { id: string; status: string; roles: string[] }[];
+    roles: { id: string; name: string }[];
+    revokedSessions: { sid: string; exp: number }[];
+    machineRoutes: { routeId: string; machineId: string; mode: string; lease: string | null }[];
+  };
+}
+const poll = (query = "", init: RequestInit = {}) =>
+  api.request(`/api/v1/connect-bridge/stream${query}`, asBridge(first.token, init));
+
+await resetLimits();
+const boot = await poll("", { headers: { "accept-encoding": "gzip" } });
+assert.equal(boot.status, 200);
+assert.equal(boot.headers.get("content-encoding"), "gzip");
+const bootSnapshot = JSON.parse(
+  gunzipSync(Buffer.from(await boot.arrayBuffer())).toString(),
+) as Snapshot;
+let content = await checkSnapshot(bootSnapshot);
+assert.deepEqual(
+  content.users.map((user) => user.id).sort(),
+  [admin.user.id, staleAdmin.user.id, member.user.id].sort(),
+);
+assert.ok(content.users.find((user) => user.id === admin.user.id)!.roles.length === 2, "role IDs");
+assert.equal(content.machineRoutes.length, 0);
+{
+  // An unprompted snapshot again within the minute is refused.
+  const again = await poll();
+  assert.equal(again.status, 429);
+  assert.ok(Number(again.headers.get("retry-after")) > 0);
+  // `generation=0&digest=` is "no state" too.
+  assert.equal((await poll("?generation=0&digest=")).status, 429);
+  // A digest mismatch is always answered at once.
+  const mismatch = await poll(`?generation=${bootSnapshot.generation}&digest=${"0".repeat(64)}`);
+  assert.equal(mismatch.status, 200);
+  assert.equal(((await mismatch.json()) as Snapshot).digest, bootSnapshot.digest);
+  assert.equal((await poll("?generation=abc&digest=x")).status, 400);
+}
+
+// Long poll: a second one on the same credential gets 409; a change wakes the first.
+const application = await db.application.create({
+  data: {
+    slug: "jupyter-gpu1",
+    name: "Jupyter",
+    category: "lab",
+    type: "FORWARD_AUTH",
+    url: "https://jupyter.apps.hsulab.test",
+  },
+});
+const machineId = randomUUID();
+let current = bootSnapshot;
+async function changeAndPoll(change: () => Promise<unknown>, expectBump = true) {
+  const before = await directoryGeneration(db);
+  const abort = new AbortController();
+  const waiting = poll(`?generation=${current.generation}&digest=${current.digest}`, {
+    signal: abort.signal,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  await change();
+  const after = await directoryGeneration(db);
+  assert.equal(after > before, expectBump, `generation ${before} → ${after}`);
+  if (!expectBump) {
+    // Nothing to wake it: end the poll (the client went away), which frees the credential.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    abort.abort();
+    assert.equal((await waiting).status, 204);
+    return null;
+  }
+  const response = await waiting;
+  assert.equal(response.status, 200);
+  current = (await response.json()) as Snapshot;
+  return checkSnapshot(current);
+}
+{
+  const waiting = poll(`?generation=${current.generation}&digest=${current.digest}`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const second = await poll(`?generation=${current.generation}&digest=${current.digest}`);
+  assert.equal(second.status, 409);
+  await db.appRoute.create({
+    data: {
+      id: randomUUID(),
+      hostnameLabel: "jupyter-gpu1",
+      upstreamScheme: "http",
+      upstreamHost: "10.70.0.20",
+      upstreamPort: 8888,
+      applicationId: application.id,
+      machineId,
+      machineService: "jupyter",
+      machineMode: "AUTO",
+      leaseKind: "TEMPORARY",
+      leaseExpiresAt: new Date(Date.now() + 120_000),
+    },
+  });
+  const woke = await waiting;
+  assert.equal(woke.status, 200);
+  current = (await woke.json()) as Snapshot;
+  content = await checkSnapshot(current);
+  assert.deepEqual(
+    content.machineRoutes.map((route) => [route.machineId, route.mode, route.lease]),
+    [[machineId, "AUTO", "TEMPORARY"]],
+  );
+  assert.equal(
+    (content.machineRoutes[0] as unknown as { host: string }).host,
+    "jupyter-gpu1.apps.hsulab.test",
+  );
+}
+const route = await db.appRoute.findUniqueOrThrow({ where: { hostnameLabel: "jupyter-gpu1" } });
+// Trigger coverage.
+content = (await changeAndPoll(() =>
+  db.appRoute.update({ where: { id: route.id }, data: { machineMode: "TUNNEL" } }),
+))!;
+assert.equal(content.machineRoutes[0]!.mode, "TUNNEL");
+// A lease renewal is not a directory change.
+await changeAndPoll(
+  () =>
+    db.appRoute.update({
+      where: { id: route.id },
+      data: { leaseExpiresAt: new Date(Date.now() + 120_000), lastSeenAt: new Date() },
+    }),
+  false,
+);
+content = (await changeAndPoll(() =>
+  db.appRoute.update({
+    where: { id: route.id },
+    data: { machineId: null, machineService: null, machineMode: null },
+  }),
+))!;
+assert.equal(content.machineRoutes.length, 0, "a detach shows as removed");
+await db.appRoute.update({
+  where: { id: route.id },
+  data: { machineId, machineService: "jupyter", machineMode: "DIRECT" },
+});
+current = (await (
+  await poll(`?generation=${current.generation}&digest=${current.digest}`)
+).json()) as Snapshot;
+assert.equal((await checkSnapshot(current)).machineRoutes.length, 1, "attached again");
+content = (await changeAndPoll(() => db.appRoute.delete({ where: { id: route.id } })))!;
+assert.equal(content.machineRoutes.length, 0, "a delete (old row) bumps and removes it");
+content = (await changeAndPoll(() =>
+  db.user.update({ where: { id: member.user.id }, data: { status: "DISABLED" } }),
+))!;
+assert.equal(content.users.find((user) => user.id === member.user.id)!.status, "DISABLED");
+content = (await changeAndPoll(() =>
+  db.session.update({ where: { id: staleAdmin.session.id }, data: { revokedAt: new Date() } }),
+))!;
+assert.deepEqual(
+  content.revokedSessions.map((row) => row.sid),
+  [staleAdmin.session.id],
+);
+assert.equal(typeof content.revokedSessions[0]!.exp, "number");
+// Revoked sessions leave once expired (housekeeping moves the cutoff).
+await db.session.update({
+  where: { id: staleAdmin.session.id },
+  data: { expiresAt: new Date(Date.now() - 1000) },
+});
+assert.equal(await advanceRevokedCutoff(db), true);
+assert.equal(await advanceRevokedCutoff(db), false, "nothing more to move");
+{
+  const response = await poll(`?generation=${current.generation}&digest=${current.digest}`);
+  current = (await response.json()) as Snapshot;
+  content = await checkSnapshot(current);
+  assert.equal(content.revokedSessions.length, 0);
+}
+await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" } });
+
+// ── Rotation and revoke ──────────────────────────────────────────────────────
+
+const rotated = await api.request(
+  "/api/v1/admin/connect-bridge/credentials/rotate",
+  asPerson(admin, { method: "POST", body: JSON.stringify({ overlapMinutes: 60 }) }),
+);
+assert.equal(rotated.status, 200);
+const second = (await rotated.json()) as {
+  token: string;
+  item: { id: string };
+  previousValidUntil: string;
+};
+assert.ok(new Date(second.previousValidUntil).getTime() > Date.now() + 59 * 60_000);
+const keysCall = (token: string) =>
+  api.request(
+    "/api/v1/connect-bridge/leases/renew",
+    asBridge(token, { method: "POST", body: JSON.stringify({ routeIds: [] }) }),
+  );
+await resetLimits();
+assert.equal((await keysCall(first.token)).status, 200, "old one works during the overlap");
+await resetLimits();
+assert.equal((await keysCall(second.token)).status, 200);
+const third = (await (
+  await api.request(
+    "/api/v1/admin/connect-bridge/credentials/rotate",
+    asPerson(admin, { method: "POST", body: "{}" }),
+  )
+).json()) as { token: string; item: { id: string } };
+await resetLimits();
+assert.equal(
+  (await keysCall(first.token)).status,
+  401,
+  "an older predecessor ends at the next rotation",
+);
+await resetLimits();
+assert.equal((await keysCall(second.token)).status, 200);
+const zero = (await (
+  await api.request(
+    "/api/v1/admin/connect-bridge/credentials/rotate",
+    asPerson(admin, { method: "POST", body: JSON.stringify({ overlapMinutes: 0 }) }),
+  )
+).json()) as { token: string; item: { id: string } };
+await resetLimits();
+assert.equal((await keysCall(third.token)).status, 401, "overlap 0 ends it at once");
+assert.equal(
+  (
+    await api.request(
+      `/api/v1/admin/connect-bridge/credentials/${zero.item.id}/revoke`,
+      asPerson(admin, { method: "POST" }),
+    )
+  ).status,
+  200,
+);
+await resetLimits();
+assert.equal((await keysCall(zero.token)).status, 401, "revoke is immediate");
+const live = (await (
+  await api.request("/api/v1/admin/connect-bridge/credentials", asPerson(admin, { method: "POST" }))
+).json()) as { token: string };
+const bridge = live.token;
+assert.equal(
+  await db.auditEvent.count({ where: { action: "connect_bridge.credential_rotate" } }),
+  3,
+);
+assert.equal(
+  await db.auditEvent.count({ where: { action: "connect_bridge.credential_revoke" } }),
+  1,
+);
+
+// ── P3 notify ────────────────────────────────────────────────────────────────
+
+const disabled = await person("gone1", ["member"]);
+await db.user.update({ where: { id: disabled.user.id }, data: { status: "DISABLED" } });
+const requestId = randomUUID();
+const requestData = {
+  requestId,
+  machineId,
+  machineName: "gpu1",
+  requesterUserId: member.user.id,
+  permissions: ["SSH", "FORWARD"],
+  sshAccounts: ["xiaoming"],
+  durationSec: 4 * 3600,
+  reason: "thesis run",
+  expiresAt: new Date(Date.now() + 24 * hour).toISOString(),
+};
+const denyUrl = `${config.CONNECT_AUDIENCE}/api/v1/requests/${requestId}/deny`;
+const events = [
+  {
+    id: `connect.access_request:${requestId}:${admin.user.id}`,
+    topic: "connect.access_request",
+    recipient: admin.user.id,
+    data: requestData,
+    actions: [
+      { id: "deny", method: "POST", url: denyUrl, token: "eyJhbGciOiJFUzI1NiJ9.test-only.sig" },
+    ],
+  },
+  {
+    id: "evt-wrong-target",
+    topic: "connect.access_request",
+    recipient: staleAdmin.user.id,
+    data: requestData,
+    actions: [
+      { id: "deny", method: "POST", url: "https://evil.example/deny", token: "x".repeat(20) },
+    ],
+  },
+  {
+    id: "evt-disabled",
+    topic: "connect.grant_ended",
+    recipient: disabled.user.id,
+    data: { grantId: randomUUID(), machineId, by: "revoke" },
+  },
+  {
+    id: "evt-unknown",
+    topic: "connect.grant_ended",
+    recipient: randomUUID(),
+    data: { grantId: randomUUID(), machineId },
+  },
+  { id: "evt-topic", topic: "security.new_sign_in", recipient: admin.user.id, data: {} },
+  {
+    id: "evt-data",
+    topic: "connect.access_decided",
+    recipient: member.user.id,
+    data: { requestId },
+  },
+];
+await resetLimits();
+const notified = await api.request(
+  "/api/v1/connect-bridge/notify",
+  asBridge(bridge, { method: "POST", body: JSON.stringify({ events }) }),
+);
+assert.equal(notified.status, 200);
+const outcome = (await notified.json()) as {
+  accepted: string[];
+  duplicates: string[];
+  dropped: { id: string; reason: string }[];
+  ignoredActions: string[];
+};
+assert.deepEqual(outcome.accepted, [events[0]!.id, "evt-wrong-target"]);
+assert.deepEqual(Object.fromEntries(outcome.dropped.map((row) => [row.id, row.reason])), {
+  "evt-disabled": "inactive_recipient",
+  "evt-unknown": "unknown_recipient",
+  "evt-topic": "unknown_topic",
+  "evt-data": "invalid_event",
+});
+assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
+{
+  const row = await db.notification.findFirstOrThrow({
+    where: { recipientId: admin.user.id, topic: "connect.access_request" },
+    include: { forwards: true },
+  });
+  assert.equal(row.category, "connect");
+  assert.equal(row.url, `/connect/requests/${requestId}`);
+  assert.equal(row.actorId, member.user.id, "the requester is the actor");
+  assert.equal(row.forwards.length, 1);
+  assert.equal(row.forwards[0]!.url, denyUrl);
+  assert.ok(!row.forwards[0]!.sealed.includes("test-only"), "the token is sealed");
+  assert.equal(
+    await db.notificationForward.count({
+      where: { notification: { recipientId: staleAdmin.user.id } },
+    }),
+    0,
+  );
+}
+{
+  // ≤ 1 request per 10 s.
+  const soon = await api.request(
+    "/api/v1/connect-bridge/notify",
+    asBridge(bridge, { method: "POST", body: JSON.stringify({ events: events.slice(0, 1) }) }),
+  );
+  assert.equal(soon.status, 429);
+  assert.ok(Number(soon.headers.get("retry-after")) >= 1);
+  // Idempotent by event ID.
+  await resetLimits();
+  const again = await api.request(
+    "/api/v1/connect-bridge/notify",
+    asBridge(bridge, { method: "POST", body: JSON.stringify({ events: events.slice(0, 2) }) }),
+  );
+  const repeat = (await again.json()) as { accepted: string[]; duplicates: string[] };
+  assert.deepEqual(repeat.accepted, []);
+  assert.deepEqual(repeat.duplicates, [events[0]!.id, "evt-wrong-target"]);
+  assert.equal(await db.notification.count({ where: { topic: "connect.access_request" } }), 2);
+  // ≤ 200 events per request.
+  await resetLimits();
+  const tooMany = await api.request(
+    "/api/v1/connect-bridge/notify",
+    asBridge(bridge, {
+      method: "POST",
+      body: JSON.stringify({
+        events: Array.from({ length: 201 }, (_, index) => ({ ...events[2]!, id: `bulk-${index}` })),
+      }),
+    }),
+  );
+  assert.equal(tooMany.status, 400);
+  assert.equal((await tooMany.json()).error, "too_many_events");
+  // ≤ 2,000 events per hour; a refused batch writes and counts nothing.
+  await resetLimits();
+  await db.connectBridgeRate.create({
+    data: { key: "notify:events", windowStart: new Date(), count: 1990 },
+  });
+  const batch = Array.from({ length: 20 }, (_, index) => ({
+    ...events[2]!,
+    id: `hourly-${index}`,
+  }));
+  const hourly = await processBatch(db, { config }, batch);
+  assert.ok("retryAfterSeconds" in hourly && hourly.retryAfterSeconds > 60);
+  assert.equal(await db.connectNotifyEvent.count({ where: { id: { startsWith: "hourly-" } } }), 0);
+  const rate = await db.connectBridgeRate.findUniqueOrThrow({ where: { key: "notify:events" } });
+  assert.equal(rate.count, 1990);
+}
+
+// D4: the push carries 核准 (opens) and 拒絕 (forwarded to Connect), and the token goes after delivery.
+{
+  await db.pushSubscription.create({
+    data: {
+      userId: admin.user.id,
+      endpoint: "https://push.example.test/1",
+      p256dh: "p",
+      auth: "a",
+      label: "test",
+    },
+  });
+  const sent: OutgoingMessage[] = [];
+  const push: ChannelAdapter = {
+    respectsQuietHours: false,
+    async send(recipient, message) {
+      if (recipient.id === admin.user.id) sent.push(message);
+      return { status: "sent" };
+    },
+  };
+  const email: ChannelAdapter = {
+    respectsQuietHours: false,
+    async send() {
+      return { status: "sent" };
+    },
+  };
+  await deliverNotifications(db, {
+    channels: { EMAIL: email, PUSH: push },
+    topics: catalog,
+    origin,
+    forwardSecret: config.CONNECT_SEALING_KEY,
+  });
+  const message = sent.find((item) => item.path === `/connect/requests/${requestId}`);
+  assert.ok(message);
+  assert.deepEqual(message.actions, [
+    { action: "approve", title: "核准", kind: "open" },
+    { action: "deny", title: "拒絕", kind: "forward" },
+  ]);
+  assert.equal(message.token, undefined, "no Portal action token");
+  assert.deepEqual(message.forward, [
+    { action: "deny", url: denyUrl, token: "eyJhbGciOiJFUzI1NiJ9.test-only.sig", done: "已拒絕" },
+  ]);
+  assert.equal(await db.notificationForward.count(), 0, "removed once the push settled");
+}
+
+// ── P4 leases ────────────────────────────────────────────────────────────────
+
+{
+  const make = async (
+    label: string,
+    lease: "TEMPORARY" | "SERVICE" | null,
+    expiresAt: Date | null,
+  ) => {
+    const app = await db.application.create({
+      data: {
+        slug: label,
+        name: label,
+        category: "lab",
+        type: "FORWARD_AUTH",
+        url: `https://${label}.apps.hsulab.test`,
+      },
+    });
+    return db.appRoute.create({
+      data: {
+        hostnameLabel: label,
+        upstreamScheme: "http",
+        upstreamHost: "10.70.0.21",
+        upstreamPort: 80,
+        applicationId: app.id,
+        leaseKind: lease,
+        leaseExpiresAt: expiresAt,
+      },
+    });
+  };
+  const temporary = await make("temp1", "TEMPORARY", new Date(Date.now() + 30_000));
+  const service = await make("svc1", "SERVICE", null);
+  const expired = await make("old1", "TEMPORARY", new Date(Date.now() - 1000));
+  const plain = await make("plain1", null, null);
+  await resetLimits();
+  const renew = await api.request(
+    "/api/v1/connect-bridge/leases/renew",
+    asBridge(bridge, {
+      method: "POST",
+      body: JSON.stringify({
+        routeIds: [temporary.id, service.id, expired.id, plain.id, randomUUID()],
+      }),
+    }),
+  );
+  assert.equal(renew.status, 200);
+  const result = (await renew.json()) as { renewed: string[]; ignored: string[] };
+  assert.deepEqual(result.renewed, [temporary.id]);
+  assert.equal(result.ignored.length, 4);
+  const after = await db.appRoute.findUniqueOrThrow({ where: { id: temporary.id } });
+  assert.ok(after.leaseExpiresAt!.getTime() > Date.now() + 100_000);
+  assert.equal(
+    (await db.appRoute.findUniqueOrThrow({ where: { id: expired.id } })).leaseExpiresAt!.getTime() <
+      Date.now(),
+    true,
+  );
+  const soon = await api.request(
+    "/api/v1/connect-bridge/leases/renew",
+    asBridge(bridge, { method: "POST", body: JSON.stringify({ routeIds: [] }) }),
+  );
+  assert.equal(soon.status, 429);
+  await resetLimits();
+  const tooMany = await api.request(
+    "/api/v1/connect-bridge/leases/renew",
+    asBridge(bridge, {
+      method: "POST",
+      body: JSON.stringify({ routeIds: Array.from({ length: 1001 }, () => randomUUID()) }),
+    }),
+  );
+  assert.equal(tooMany.status, 400);
+}
+
+// ── P5 machine events ────────────────────────────────────────────────────────
+
+{
+  await db.upstreamNetwork.create({ data: { cidr: "10.70.0.0/16", label: "lab" } });
+  const send = (event: unknown) =>
+    api.request(
+      "/api/v1/connect-bridge/machine-events",
+      asBridge(bridge, { method: "POST", body: JSON.stringify(event) }),
+    );
+  const outside = await send({
+    type: "machine.addresses_changed",
+    machineId,
+    services: [{ service: "jupyter", directCandidate: "192.168.9.9:8888" }],
+  });
+  assert.equal(outside.status, 422);
+  assert.deepEqual(await outside.json(), {
+    error: "invalid_direct_candidate",
+    code: "network_not_approved",
+    service: "jupyter",
+  });
+  const loopback = await send({
+    type: "machine.addresses_changed",
+    machineId,
+    services: [{ service: "ssh", directCandidate: "127.0.0.1:22" }],
+  });
+  assert.equal((await loopback.json()).code, "blocked_target");
+  const malformed = await send({
+    type: "machine.addresses_changed",
+    machineId,
+    services: [{ service: "web", directCandidate: "gpu1.local:80" }],
+  });
+  assert.equal((await malformed.json()).code, "invalid_candidate");
+  const valid = await send({
+    type: "machine.addresses_changed",
+    machineId,
+    services: [
+      { service: "jupyter", directCandidate: "10.70.0.20:8888" },
+      { service: "ssh", directCandidate: null },
+    ],
+  });
+  assert.equal(valid.status, 501, "validated; route changes arrive with G1");
+  assert.equal((await send({ type: "machine.removed", machineId })).status, 501);
+  assert.equal(
+    (await send({ type: "service.removed", machineId, service: "jupyter" })).status,
+    501,
+  );
+  assert.equal((await send({ type: "machine.renamed", machineId })).status, 400);
+}
+
+// ── P6 / P7 tokens ───────────────────────────────────────────────────────────
+
+const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
+  api.request("/api/v1/me/connect-token", {
+    ...init,
+    method: "POST",
+    body: JSON.stringify({ resource }),
+  });
+{
+  const response = await exchange(asPerson(admin));
+  assert.equal(response.status, 200);
+  const issued = (await response.json()) as { access_token: string; expires_in: number };
+  assert.equal(issued.expires_in, 300);
+  const keySet = await api.request("/.well-known/connect-token-keys.json");
+  assert.equal(keySet.status, 200);
+  assert.equal(keySet.headers.get("cache-control"), "public, max-age=3600");
+  assert.equal(keySet.headers.get("content-type"), "application/jwk-set+json");
+  const jwks = (await keySet.json()) as {
+    keys: { kty: string; crv: string; alg: string; use: string; kid: string }[];
+  };
+  assert.ok(
+    jwks.keys.every(
+      (key) => key.kty === "EC" && key.crv === "P-256" && key.alg === "ES256" && key.use === "sig",
+    ),
+  );
+  const header = decodeProtectedHeader(issued.access_token);
+  assert.deepEqual(header, { alg: "ES256", kid: header.kid, typ: "JWT" });
+  assert.ok(jwks.keys.some((key) => key.kid === header.kid));
+  const { payload } = await jwtVerify(issued.access_token, createLocalJWKSet(jwks as never), {
+    issuer: origin,
+    audience: config.CONNECT_AUDIENCE,
+    algorithms: ["ES256"],
+  });
+  assert.deepEqual(Object.keys(payload).sort(), [
+    "admin",
+    "aud",
+    "exp",
+    "iat",
+    "iss",
+    "roles",
+    "sid",
+    "sub",
+    "username",
+  ]);
+  assert.equal(payload.sub, admin.user.id);
+  assert.equal(payload.sid, admin.session.id);
+  assert.equal(payload.admin, true);
+  assert.deepEqual(payload.roles, ["admin", "member"]);
+  assert.equal(payload.exp! - payload.iat!, 300);
+  // The gateway identity keys are a different set.
+  const gatewayKeys = await api.request("/.well-known/hsulab-gateway-keys.json");
+  const gatewayKids = ((await gatewayKeys.json()) as { keys: { kid: string }[] }).keys.map(
+    (key) => key.kid,
+  );
+  assert.ok(!gatewayKids.includes(String(header.kid)));
+
+  // The CLI path: its Portal API access token (kept fresh by the existing OAuth refresh).
+  const cli = "cli-member-token";
+  cliTokens.set(cli, { sessionId: member.session.id, userId: member.user.id });
+  const viaCli = await exchange(asBridge(cli));
+  assert.equal(viaCli.status, 200);
+  const cliClaims = (
+    await jwtVerify(
+      ((await viaCli.json()) as { access_token: string }).access_token,
+      createLocalJWKSet(jwks as never),
+    )
+  ).payload;
+  assert.equal(cliClaims.admin, false);
+  assert.equal(cliClaims.sid, member.session.id);
+
+  // Rejections.
+  assert.equal((await exchange(asPerson(admin), "https://evil.example")).status, 400);
+  const noOrigin = await api.request("/api/v1/me/connect-token", {
+    method: "POST",
+    headers: { cookie: admin.cookie, "content-type": "application/json" },
+    body: JSON.stringify({ resource: config.CONNECT_AUDIENCE }),
+  });
+  assert.equal(noOrigin.status, 403, "CSRF: a cross-site POST is refused");
+  assert.equal(
+    (await exchange({ headers: { origin, "content-type": "application/json" } })).status,
+    401,
+    "not signed in",
+  );
+  await db.user.update({ where: { id: member.user.id }, data: { mfaRecoveryRequired: true } });
+  assert.equal((await exchange(asPerson(member))).status, 401, "MFA-restricted: no token");
+  await db.user.update({
+    where: { id: member.user.id },
+    data: { mfaRecoveryRequired: false, status: "DISABLED" },
+  });
+  assert.equal((await exchange(asPerson(member))).status, 401, "disabled: no token");
+  await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" } });
+  await db.session.update({ where: { id: admin.session.id }, data: { revokedAt: new Date() } });
+  assert.equal((await exchange(asPerson(admin))).status, 401, "revoked session: no token");
+}
+
+// ── Connect absent ───────────────────────────────────────────────────────────
+
+{
+  assert.equal((await off.request("/api/v1/connect-bridge/stream", asBridge(bridge))).status, 503);
+  assert.equal((await off.request("/api/v1/connect-bridge/stream-keys")).status, 503);
+  assert.equal((await off.request("/.well-known/connect-token-keys.json")).status, 503);
+  const fresh = await person("member2", ["member"]);
+  const response = await off.request("/api/v1/me/connect-token", {
+    ...asPerson(fresh),
+    method: "POST",
+    body: JSON.stringify({ resource: absent.CONNECT_AUDIENCE }),
+  });
+  assert.equal(response.status, 503);
+  assert.equal(
+    (await off.request("/api/v1/me", asPerson(fresh))).status,
+    200,
+    "the rest of Portal is unaffected",
+  );
+}
+
+await db.$disconnect();
+process.stdout.write("Connect bridge integration checks passed.\n");
