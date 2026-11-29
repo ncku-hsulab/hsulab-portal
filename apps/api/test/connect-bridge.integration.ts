@@ -44,7 +44,14 @@ const config = readConfig({
 const absent = readConfig({ ...base, CONNECT_SEALING_KEY: undefined });
 const origin = config.PUBLIC_ORIGIN;
 const cookieName = sessionCookieName(origin);
-const mailer = { async sendCode() {}, async sendNotice() {} };
+/** The last email code sent (re-verification by email in the auth_time test). */
+const sentCodes: string[] = [];
+const mailer = {
+  async sendCode(_to: string, code: string) {
+    sentCodes.push(code);
+  },
+  async sendNotice() {},
+};
 
 // A fake CLI resolver: this value stands for a Portal API access token bound to a CLI session.
 const cliTokens = new Map<string, { sessionId: string; userId: string }>();
@@ -932,6 +939,7 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   assert.deepEqual(Object.keys(payload).sort(), [
     "admin",
     "aud",
+    "auth_time",
     "exp",
     "iat",
     "iss",
@@ -943,6 +951,7 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   assert.equal(payload.sub, admin.user.id);
   assert.equal(payload.sid, admin.session.id);
   assert.equal(payload.admin, true);
+  assert.equal(payload.auth_time, Math.floor(admin.session.verifiedAt.getTime() / 1000));
   assert.deepEqual(payload.roles, ["admin", "member"]);
   assert.equal(payload.exp! - payload.iat!, 300);
   // The gateway identity keys are a different set.
@@ -989,6 +998,66 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" } });
   await db.session.update({ where: { id: admin.session.id }, data: { revokedAt: new Date() } });
   assert.equal((await exchange(asPerson(admin))).status, 401, "revoked session: no token");
+}
+
+// ── auth_time: moves only with a real verification ─────────────────────────────
+
+{
+  const claimsOf = async (init: RequestInit) => {
+    const response = await exchange(init);
+    assert.equal(response.status, 200);
+    const token = ((await response.json()) as { access_token: string }).access_token;
+    return JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()) as {
+      auth_time: number;
+      iat: number;
+      sid: string;
+    };
+  };
+  const timed = await person("timed1", ["member"], 20 * 60_000);
+  const signedInAt = Math.floor(timed.session.verifiedAt.getTime() / 1000);
+  // A CLI session: approved by that browser sign-in, so it carries the same verification time.
+  const cliSession = await db.session.create({
+    data: {
+      userId: timed.user.id,
+      tokenHash: sessionDigest(sessionToken()),
+      authMethod: "PASSKEY",
+      verifiedAt: timed.session.verifiedAt,
+      expiresAt: new Date(Date.now() + 24 * hour),
+      userAgent: "HsuLab CLI (test)",
+    },
+  });
+  cliTokens.set("cli-timed-1", { sessionId: cliSession.id, userId: timed.user.id });
+
+  const first = await claimsOf(asPerson(timed));
+  assert.equal(first.auth_time, signedInAt, "dashboard: the session's verification time");
+  const firstCli = await claimsOf(asBridge("cli-timed-1"));
+  assert.equal(firstCli.auth_time, signedInAt, "CLI: the approving sign-in's time");
+  assert.equal(firstCli.sid, cliSession.id);
+
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  // A plain reissue keeps it; so does a refreshed CLI token (a new access token, same session).
+  const reissued = await claimsOf(asPerson(timed));
+  assert.ok(reissued.iat > first.iat);
+  assert.equal(reissued.auth_time, signedInAt, "a reissue never advances auth_time");
+  cliTokens.set("cli-timed-2", { sessionId: cliSession.id, userId: timed.user.id });
+  const refreshed = await claimsOf(asBridge("cli-timed-2"));
+  assert.equal(refreshed.auth_time, signedInAt, "a refresh is not a re-authentication");
+
+  // 確認是你本人 by email code advances it, for that browser session only.
+  const start = await api.request(
+    "/api/v1/me/reauth/email/start",
+    asPerson(timed, { method: "POST" }),
+  );
+  assert.equal(start.status, 200);
+  const verified = await api.request(
+    "/api/v1/me/reauth/email/verify",
+    asPerson(timed, { method: "POST", body: JSON.stringify({ code: sentCodes.at(-1) }) }),
+  );
+  assert.equal(verified.status, 200);
+  const after = await claimsOf(asPerson(timed));
+  assert.ok(after.auth_time > signedInAt);
+  assert.ok(Math.abs(after.auth_time - Math.floor(Date.now() / 1000)) <= 2, "now, not later");
+  assert.equal((await claimsOf(asBridge("cli-timed-2"))).auth_time, signedInAt, "the CLI's stays");
 }
 
 // ── STREAM key rotation: endorsements in the signed snapshot ──────────────────

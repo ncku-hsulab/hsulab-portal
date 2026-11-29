@@ -430,11 +430,21 @@ test("connect admin: one rule for the JWT claim and the directory", () => {
   assert.equal(connectAdmin(["member", "admin"]), true);
   assert.equal(connectAdmin(["member", "website:admin"]), false);
   const claims = connectClaims(
-    { user: { id: "u", username: "a" } as never, roles: ["admin"], sessionId: "s" },
+    {
+      user: { id: "u", username: "a" } as never,
+      roles: ["admin"],
+      sessionId: "s",
+      verifiedAt: new Date("2026-11-29T12:00:00.900Z"),
+    },
     "https://portal.hsulab.net",
     "https://connect.hsulab.net",
   );
   assert.equal(claims.admin, connectAdmin(["admin"]));
+  assert.equal(
+    claims.auth_time,
+    Date.parse("2026-11-29T12:00:00Z") / 1000,
+    "whole seconds, floored",
+  );
 });
 
 test("stream keys: the chain is bounded and ordered, retired ends kept", async () => {

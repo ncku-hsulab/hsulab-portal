@@ -276,8 +276,23 @@ Answer `200`, `Cache-Control: no-store`:
 JWT header `{"alg":"ES256","kid":"<RFC 7638 thumbprint>","typ":"JWT"}`. Claims, exactly these:
 `iss` (the Portal origin, `https://portal.hsulab.net`), `aud` (the resource, a string), `sub` (user
 UUID), `username`, `roles` (role **keys**, sorted), `admin` (has the `admin` role at issuance),
-`sid` (the Portal session UUID: the browser session, or the CLI's own session), `iat`, `exp`
-(`exp − iat = 300`). No `nbf`, no `jti`. Signed with Portal's TOKEN key, never the gateway's keys.
+`sid` (the Portal session UUID: the browser session, or the CLI's own session), `auth_time`,
+`iat`, `exp` (`exp − iat = 300`). No `nbf`, no `jti`.
+
+`auth_time` (Unix seconds, floored) is that session's `verifiedAt`, the same value Portal's
+five-minute recent-verification rule reads. It moves only with a real verification:
+
+- **Dashboard (cookie session):** set at sign-in, and moved to "now" by 確認是你本人 (passkey,
+  or email code plus the authenticator when one is enabled). Issuing another token does not
+  change it.
+- **CLI (Portal API access token):** the CLI's own session, created when the code was redeemed,
+  carries the `verifiedAt` of the browser sign-in that approved it (for `hsulab auth login` with
+  `max_age=0`, a verification at most 5 minutes before the approval). OAuth refresh issues new
+  access tokens bound to the same session and never moves it; re-verifying in the browser does
+  not move it either. A fresher value needs a new CLI sign-in.
+
+Connect may use it for sensitive operations, e.g. `POST /device-keys/reset` only while
+`now − auth_time < 300`. Signed with Portal's TOKEN key, never the gateway's keys.
 
 ### P7 `GET /.well-known/connect-token-keys.json`
 

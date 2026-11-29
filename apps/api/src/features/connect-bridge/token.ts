@@ -27,13 +27,21 @@ export type ConnectClaims = {
   roles: string[];
   admin: boolean;
   sid: string;
+  /**
+   * Unix seconds of the session's last real verification: `Session.verifiedAt`, the value the
+   * five-minute recent-verification rule reads. A browser session moves it on sign-in and on
+   * 確認是你本人 (passkey, or email code with the authenticator); a CLI session carries the
+   * verification time of the browser sign-in that approved it and never moves. Token reissue
+   * and OAuth refresh leave it as is.
+   */
+  auth_time: number;
   iat: number;
   exp: number;
 };
 
 /** The claims, exactly the ones Connect accepts (it rejects unknown members). */
 export function connectClaims(
-  auth: Pick<Authenticated, "user" | "roles" | "sessionId">,
+  auth: Pick<Authenticated, "user" | "roles" | "sessionId" | "verifiedAt">,
   issuer: string,
   audience: string,
   now = new Date(),
@@ -47,6 +55,7 @@ export function connectClaims(
     roles: [...auth.roles].sort(),
     admin: connectAdmin(auth.roles),
     sid: auth.sessionId,
+    auth_time: Math.floor(auth.verifiedAt.getTime() / 1000),
     iat,
     exp: iat + CONNECT_TOKEN_SECONDS,
   };
@@ -89,7 +98,7 @@ export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDe
       path: CONNECT_TOKEN_PATH,
       tags: ["connect-bridge"],
       description:
-        "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, iat, exp.",
+        "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.",
       request: { body: json(tokenRequestSchema) },
       responses: {
         200: json(tokenSchema),
