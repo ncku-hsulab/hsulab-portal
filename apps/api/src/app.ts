@@ -53,6 +53,7 @@ import {
   BRIDGE_PATH,
   registerConnectBridge,
 } from "./features/connect-bridge/routes.ts";
+import { registerApiDocsRoutes } from "./features/api-docs/routes.ts";
 import type { AccessTokenResolver } from "./features/cli-access/tokens.ts";
 import { okSchema } from "./http/contracts.ts";
 import {
@@ -216,6 +217,7 @@ export function createApp({
     openapi: "3.1.0",
     info: { title: "HsuLab Portal API", version: "1.0.0" },
   });
+  registerApiDocsRoutes(app);
   registerGateway(app, config, db);
   app.onError((error) =>
     error instanceof InvalidBearerToken

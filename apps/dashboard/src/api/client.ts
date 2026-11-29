@@ -282,6 +282,12 @@ function parsePasskeyOptions(value: unknown): { challengeId: string; options: un
   return { challengeId: value.challengeId, options: value.options };
 }
 
+/** Where the website API lives (from the CLI bootstrap); null when no website is configured. */
+export async function getWebsiteApiBase(signal?: AbortSignal): Promise<string | null> {
+  const base = record(await request("/cli/config", { signal })).websiteApiBase;
+  return base === null || base === undefined ? null : text(base);
+}
+
 export async function getMe(signal?: AbortSignal): Promise<Me> {
   return parseMe(await request("/me", { signal }));
 }

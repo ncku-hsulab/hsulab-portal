@@ -1,10 +1,12 @@
-import { ArrowUpRight, BookOpen, Check, Copy, FileText, ListTree } from "lucide-react";
+import { ArrowUpRight, BookOpen, Braces, Check, Copy, FileText, ListTree } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { getWebsiteApiBase } from "@/api/client";
 import { InsetSelect } from "@/components/choice-rows";
 import { EditSheet } from "@/components/edit-sheet";
 import { FieldRow, InsetGroup, Row } from "@/components/inset-group";
 import { CopyButton } from "@/features/nas/copy-button";
+import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
 import { CLI_VERSION, install, type Platform } from "./session";
 
@@ -12,6 +14,7 @@ const REPO = "https://github.com/ncku-hsulab/hsulab-cli";
 const COMMANDS = `${REPO}/blob/main/docs/commands/hsulab.md`;
 
 const noSubscribe = () => () => {};
+const websiteApiKey = ["cli-config", "website-api-base"] as const;
 
 /** The prompt without its trailing "My task:" line, which the sheet shows with a placeholder. */
 const promptBody = AGENT_PROMPT.replace(/\n?My task:\s*$/, "").trimEnd();
@@ -102,6 +105,7 @@ const external = <ArrowUpRight className="size-4 shrink-0 text-muted-foreground"
  * one tap; the why sits behind each group's ⓘ.
  */
 export function CliPage() {
+  const [websiteApi] = useResource(getWebsiteApiBase, websiteApiKey);
   const [chosenPlatform, setPlatform] = useState<Platform | null>(null);
   const [promptOpen, setPromptOpen] = useState(false);
   const detected = useSyncExternalStore(
@@ -158,6 +162,16 @@ export function CliPage() {
       <InsetGroup caption="更多">
         <Row icon={BookOpen} label="說明文件" href={REPO} external trailing={external} />
         <Row icon={ListTree} label="指令參考" href={COMMANDS} external trailing={external} />
+        <Row icon={Braces} label="Portal API 文件" href="/api/docs" external trailing={external} />
+        {websiteApi.status === "ready" && websiteApi.value ? (
+          <Row
+            icon={Braces}
+            label="網站 API 文件"
+            href={`${websiteApi.value}/docs`}
+            external
+            trailing={external}
+          />
+        ) : null}
       </InsetGroup>
 
       <PromptSheet open={promptOpen} onOpenChange={setPromptOpen} />

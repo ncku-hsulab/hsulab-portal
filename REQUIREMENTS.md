@@ -127,6 +127,8 @@ flowchart LR
 
 2026-11-29 閘道 v2 第一階段（自動套用，本地實作，尚未部署；計畫見 `docs/GATEWAY-ACCESS-V2-PLAN.md` §3）：取消「套用」。每次儲存、復原、刪除與租約到期都在同一個交易內寫入路由、`AppRouteRevision` 並編譯、簽署新的閘道設定版本（advisory lock 序列化多副本）；回應附 receipt（revision、設定版本、存取 generation），`GET /app-routes/sync` 長輪詢 agent 回報，路由頁顯示「已生效／同步中／閘道尚未同步／閘道離線／這個閘道無法提供此路由」及 10 秒「復原」，變更紀錄保留 50 版、180 天並可「還原成這個版本」（只還原之後改過的欄位，重新驗證）。過期 revision 的儲存若欄位不重疊即合併，否則 409 註明欄位與修改者。擴大存取的變更（改為免登入、內網改 WAN、取消角色限制、移除或放寬來源 IP、路徑改免登入、改網址）儲存前確認；改目的服務先由閘道測試連線，失敗只警告。新路由預設 WAN，WAN 未啟用時由 agent 隔離該路由而不拒絕其他設定；他人路由因後來的封鎖而不合規時，編譯略過該路由並在同步狀態標示，不凍結其他變更。`POST /app-routes/publish` 保留為回傳目前版本的 no-op（舊 CLI 相容），`removals.ts` 移除。上線前以 `node apps/api/src/scripts/gateway-pending-check.ts` 確認沒有未發布的草稿（有則 exit 1）。
 
+2026-11-29 使用者核定 API 文件頁：`/api/docs` 以自行提供的 Scalar（固定版本、單一 bundle，執行時不載入其他網域）呈現 `/api/openapi.json`，與規格一樣公開、`noindex`；頁面只有自己的兩支 script，CSP `script-src 'self'`、`connect-src 'self'`、`frame-ancestors 'none'`（Scalar 執行時加入樣式，故 `style-src` 含 `'unsafe-inline'`）。介面為繁體中文並套用 HsuLab 配色，僅供閱讀：不提供「送出請求」、Scalar agent、MCP、遙測或開發者工具。CLI 頁「更多」連到 Portal 與網站的 API 文件。
+
 ## 5. 第一版 SSO 協定
 
 自製平台同時具備「向 GitHub／Discord 登入的 client」與「供其他網站登入的 Identity Provider」兩種角色。OIDC 登入、API access token、SSO session、SAML assertion 不能混用。
