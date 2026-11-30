@@ -33,19 +33,29 @@ export function MailHtmlFrame({ html, title }: { html: string; title: string }) 
     const element = frame.current;
     if (!element) return;
     let observer: ResizeObserver | null = null;
-    const measure = () => {
-      const body = element.contentDocument?.body;
-      if (!body) return;
-      setHeight(Math.ceil(body.scrollHeight) + 2);
-      if (!observer) {
-        observer = new ResizeObserver(() => setHeight(Math.ceil(body.scrollHeight) + 2));
-        observer.observe(body);
-      }
+    // Only the message document counts. Before it loads the frame holds a blank page, and that
+    // page's body is detached when the message replaces it; measuring it (or keeping an observer
+    // on it) collapsed the frame to 2px.
+    const messageBody = () => {
+      const doc = element.contentDocument;
+      return doc?.URL === "about:srcdoc" && doc.body ? doc.body : null;
     };
-    element.addEventListener("load", measure);
-    measure();
+    const update = () => {
+      const body = messageBody();
+      if (body) setHeight(Math.ceil(body.scrollHeight) + 2);
+    };
+    const attach = () => {
+      const body = messageBody();
+      if (!body) return;
+      observer?.disconnect();
+      observer = new ResizeObserver(update);
+      observer.observe(body);
+      update();
+    };
+    element.addEventListener("load", attach);
+    attach();
     return () => {
-      element.removeEventListener("load", measure);
+      element.removeEventListener("load", attach);
       observer?.disconnect();
     };
   }, [html]);

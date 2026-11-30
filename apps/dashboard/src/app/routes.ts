@@ -65,7 +65,6 @@ export const memberNav: NavItem[] = [
 export const serviceNav: NavItem[] = [
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
-  { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
   // Last, so it can appear once Connect answers without moving the entries above it.
   { path: "/connect", label: "HsuLab Connect", short: "Connect", icon: Cable },
 ];
@@ -77,13 +76,30 @@ export const serviceNav: NavItem[] = [
 export const visibleServiceNav = (connect: "unknown" | "up" | "down"): NavItem[] =>
   connect === "up" ? serviceNav : serviceNav.filter((item) => item.path !== "/connect");
 
-/** Members (and admins) may use 實驗室服務 (including 服務狀態); every other /admin page is for admins. */
+/**
+ * 服務狀態 sits in the bottom group: last under 管理 for admins, on its own for members, who may
+ * still open it (2026-11-30).
+ */
+export const statusNav: NavItem = {
+  path: "/status",
+  label: "服務狀態",
+  short: "狀態",
+  icon: Activity,
+};
+
+/** The bottom nav group: 管理 for admins (服務狀態 last), 其他 with 服務狀態 for members. */
+export const bottomNav = (isAdmin: boolean): { title: string; items: NavItem[] } =>
+  isAdmin
+    ? { title: "管理", items: [...adminNav, statusNav] }
+    : { title: "其他", items: [statusNav] };
+
+/** Members (and admins) may use 實驗室服務 and 服務狀態; every other /admin page is for admins. */
 export const canUseServices = (roles: readonly string[]) =>
   roles.includes("admin") || roles.includes("member");
 export function canOpenRoute(route: RoutePath, roles: readonly string[]): boolean {
   if (roles.includes("admin")) return true;
   // 應用整合 is part of 應用路由: whoever may use the routes may read how to integrate.
-  if (route === "/docs/gateway") return canUseServices(roles);
+  if (route === "/docs/gateway" || route === "/status") return canUseServices(roles);
   if (serviceNav.some((item) => item.path === route)) return canUseServices(roles);
   return !route.startsWith("/admin/");
 }

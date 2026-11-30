@@ -30,7 +30,7 @@ import {
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import {
-  adminNav,
+  bottomNav,
   canOpenRoute,
   canUseServices,
   memberNav,
@@ -302,6 +302,7 @@ export function AppShell({
   const isAdmin = me.roles.includes("admin");
   const services = canUseServices(me.roles);
   const serviceItems = visibleServiceNav(useConnectAvailability());
+  const bottomGroup = bottomNav(isAdmin);
   // A confirmation or binding step (ceremony) fills the screen: no bars, no sidebar.
   const [focus, withFocus] = useFocusLayoutState();
   const reduced = useReducedMotion();
@@ -358,7 +359,14 @@ export function AppShell({
           {services && (
             <SidebarGroup title="實驗室服務" items={serviceItems} route={route} goTo={navigate} />
           )}
-          {isAdmin && <SidebarGroup title="管理" items={adminNav} route={route} goTo={navigate} />}
+          {services && (
+            <SidebarGroup
+              title={bottomGroup.title}
+              items={bottomGroup.items}
+              route={route}
+              goTo={navigate}
+            />
+          )}
         </nav>
         <div className="border-t border-sidebar-border p-3">
           <AccountMenu
@@ -481,10 +489,7 @@ export function AppShell({
             <SheetDescription className="sr-only">
               {isAdmin ? "實驗室服務與入口管理頁面" : "管理你建立的應用與路由"}
             </SheetDescription>
-            {[
-              { title: "實驗室服務", items: serviceItems },
-              ...(isAdmin ? [{ title: "管理", items: adminNav }] : []),
-            ].map((group) => (
+            {[{ title: "實驗室服務", items: serviceItems }, bottomGroup].map((group) => (
               <section
                 key={group.title}
                 aria-label={group.title}
