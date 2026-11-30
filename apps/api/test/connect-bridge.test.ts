@@ -14,7 +14,7 @@ import {
   passkeyKeyId,
 } from "../src/features/connect-bridge/device-link.ts";
 import { canonicalize, isCanonical } from "../src/features/connect-bridge/jcs.ts";
-import { parseCandidate } from "../src/features/connect-bridge/machine-events.ts";
+import { parseCandidate } from "../src/features/app-routes/gateway-config.ts";
 import { allowedForwards } from "../src/features/connect-bridge/notify.ts";
 import { ServedSnapshots } from "../src/features/connect-bridge/stream-routes.ts";
 import { connectAdmin } from "../src/features/connect-bridge/admin.ts";

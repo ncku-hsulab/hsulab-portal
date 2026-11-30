@@ -1,8 +1,14 @@
-import { isIP } from "node:net";
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { parseCidr, parseCidrList, targetProblem } from "../app-routes/gateway-config.ts";
+import {
+  candidateProblem as upstreamCandidateProblem,
+  parseCidr,
+  parseCidrList,
+  type CandidateProblem,
+} from "../app-routes/gateway-config.ts";
+import type { MachineRouteEvent } from "../app-routes/machine-target.ts";
+import type { RouteChanges } from "../app-routes/route-changes.ts";
 import {
   bridgeCaller,
   bridgeErrorSchema,
@@ -14,12 +20,11 @@ import {
 import { bridgeLimits, take } from "./rate.ts";
 
 /**
- * P5: what Connect learns about machines that routes may point at. Each request carries one
- * event. Addresses are validated like any route upstream (`targetProblem` with the approved
- * networks and blocked ranges): a bad one is refused with 422 and its problem code, and
- * nothing changes. Applying an event to routes goes through RouteChangeService
- * (`source=MACHINE`, revisions and audit), which arrives with gateway v2 G1; until then
- * `pendingRouteChanges` answers 501, which Connect keeps queued and retries.
+ * P5: what Connect learns about machines that routes point at. Each request carries one event.
+ * Addresses are validated like any route upstream (`targetProblem` with the approved networks
+ * and blocked ranges): a bad one is refused with 422 and its problem code, and nothing
+ * changes. Valid events go through RouteChangeService (`source=MACHINE`: audit, compile, the
+ * normal delete), batched per machine over 250 ms on top of Connect's own coalescing.
  */
 
 export const MACHINE_EVENTS_PATH = "/api/v1/connect-bridge/machine-events";
@@ -51,37 +56,80 @@ export type MachineEvent = z.infer<typeof machineEventSchema>;
 
 /** Applies a validated event to the routes attached to the machine. */
 export interface MachineRouteChanges {
-  apply(
-    event: MachineEvent,
-  ): Promise<{ status: "applied"; routes: number } | { status: "not_implemented" }>;
+  apply(event: MachineEvent): Promise<{ routes: number }>;
+}
+
+/** The route-side meaning of a bridge event. */
+export function routeEvent(event: MachineEvent): MachineRouteEvent {
+  switch (event.type) {
+    case "machine.addresses_changed":
+      return { type: "addresses_changed", services: event.services };
+    case "machine.removed":
+      return { type: "machine_removed" };
+    case "service.removed":
+      return { type: "service_removed", service: event.service };
+  }
+}
+
+/** How long events for one machine are gathered into one change. */
+export const MACHINE_EVENT_WINDOW_MS = 250;
+
+/**
+ * Adds an event to the machine's pending batch: consecutive address changes merge (the newest
+ * candidate per service wins), anything else keeps its order. Pure (unit-tested).
+ */
+export function mergeInto(batch: MachineRouteEvent[], event: MachineRouteEvent): void {
+  const last = batch.at(-1);
+  if (event.type === "addresses_changed" && last?.type === "addresses_changed") {
+    const services = new Map(last.services.map((item) => [item.service, item]));
+    for (const item of event.services) services.set(item.service, item);
+    batch[batch.length - 1] = { type: "addresses_changed", services: [...services.values()] };
+    return;
+  }
+  // A machine removal makes everything before it moot.
+  if (event.type === "machine_removed") batch.length = 0;
+  batch.push(event);
 }
 
 /**
- * Until G1's RouteChangeService lands. TODO(S2R): replace with an implementation that calls
- * RouteChangeService with `source: "MACHINE"`; wiring it in is the one line in routes.ts.
+ * RouteChangeService behind P5. Events for the same machine that arrive within the window are
+ * applied together in one transaction (one compile); every request in the batch gets its
+ * outcome. Per API process; Connect already sends at most one event a minute per machine.
  */
-export const pendingRouteChanges: MachineRouteChanges = {
-  async apply() {
-    return { status: "not_implemented" };
-  },
-};
-
-/** `ip:port` or `[ipv6]:port`; null when it is neither. */
-export function parseCandidate(value: string): { host: string; port: number } | null {
-  const match = /^(?:\[([0-9A-Fa-f:.]+)\]|(\d{1,3}(?:\.\d{1,3}){3})):(\d{1,5})$/.exec(value);
-  if (!match) return null;
-  const host = match[1] ?? match[2]!;
-  const port = Number(match[3]);
-  if (port < 1 || port > 65535) return null;
-  if ((match[1] && isIP(host) !== 6) || (match[2] && isIP(host) !== 4)) return null;
-  return { host, port };
+export function machineRouteChanges(
+  changes: Pick<RouteChanges, "applyMachineEvents">,
+  windowMs = MACHINE_EVENT_WINDOW_MS,
+): MachineRouteChanges {
+  type Waiter = { resolve: (value: { routes: number }) => void; reject: (error: unknown) => void };
+  const pending = new Map<string, { events: MachineRouteEvent[]; waiters: Waiter[] }>();
+  async function flush(machineId: string) {
+    const batch = pending.get(machineId);
+    pending.delete(machineId);
+    if (!batch) return;
+    try {
+      const applied = await changes.applyMachineEvents(machineId, batch.events);
+      for (const waiter of batch.waiters) waiter.resolve({ routes: applied.routes });
+    } catch (error) {
+      for (const waiter of batch.waiters) waiter.reject(error);
+    }
+  }
+  return {
+    apply(event) {
+      return new Promise((resolve, reject) => {
+        let batch = pending.get(event.machineId);
+        if (!batch) {
+          batch = { events: [], waiters: [] };
+          pending.set(event.machineId, batch);
+          setTimeout(() => void flush(event.machineId), windowMs);
+        }
+        mergeInto(batch.events, routeEvent(event));
+        batch.waiters.push({ resolve, reject });
+      });
+    },
+  };
 }
 
-export type CandidateProblem =
-  | "invalid_candidate"
-  | "not_ip"
-  | "blocked_target"
-  | "network_not_approved";
+export type { CandidateProblem };
 
 /** The first problem among the event's direct candidates, with the service it belongs to. */
 export async function candidateProblem(
@@ -97,10 +145,8 @@ export async function candidateProblem(
     .filter((network) => network !== null);
   const blocked = parseCidrList(config.GATEWAY_BLOCKED_CIDRS);
   for (const item of candidates) {
-    const parsed = parseCandidate(item.directCandidate!);
-    if (!parsed) return { code: "invalid_candidate", service: item.service };
-    const problem = targetProblem(
-      parsed.host,
+    const problem = upstreamCandidateProblem(
+      item.directCandidate!,
       networks,
       blocked,
       config.GATEWAY_ALLOW_ANY_UPSTREAM,
@@ -130,7 +176,7 @@ export function registerMachineEventRoute(
       tags: ["connect-bridge"],
       security: bridgeSecurity,
       description:
-        "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. Until RouteChangeService (gateway v2 G1) is wired in, a valid event answers 501: keep it queued and retry later.",
+        "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes. `routes` counts the routes changed or deleted.",
       request: { body: { content: { "application/json": { schema: machineEventSchema } } } },
       responses: {
         200: {
@@ -157,10 +203,6 @@ export function registerMachineEventRoute(
           description: "Limit reached",
           content: { "application/json": { schema: bridgeRateLimitedSchema } },
         },
-        501: {
-          description: "Validated, but route changes are not available yet",
-          content: { "application/json": { schema: bridgeErrorSchema } },
-        },
         503: {
           description: "Bridge not configured",
           content: { "application/json": { schema: bridgeErrorSchema } },
@@ -182,7 +224,6 @@ export function registerMachineEventRoute(
         422,
       );
     const applied = await changes.apply(parsed.data);
-    if (applied.status === "not_implemented") return c.json({ error: "not_implemented" }, 501);
     return c.json({ routes: applied.routes }, 200);
   });
 }

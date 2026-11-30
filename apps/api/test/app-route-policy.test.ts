@@ -24,11 +24,13 @@ const db = {
     },
   },
 } as unknown as Db;
+const address = { scheme: "http", host: "8.8.8.8", port: 80, insecure: false } as const;
 const input: RouteInput = {
   name: "Example",
   ingress: "INTERNAL",
   hostnameLabel: "example",
   upstream: { scheme: "http", host: "8.8.8.8", port: 80, insecure: false },
+  machine: null,
   enabled: false,
   access: "PUBLIC",
   accessRoles: [],
@@ -46,7 +48,7 @@ const options = {
 test("server input validation allows unregistered IPs only in the enabled mode, retaining all denials", async () => {
   for (const host of ["8.8.8.8", "10.71.0.5", "2001:4860:4860::8888", "fd12:3456::5"]) {
     for (const access of ["PUBLIC", "SSO"] as const) {
-      const route = { ...input, access, upstream: { ...input.upstream, host } };
+      const route = { ...input, access, upstream: { ...address, host } };
       assert.deepEqual(await checkRouteInput(db, route, options), {
         problem: "network_not_approved",
       });
@@ -71,7 +73,7 @@ test("server input validation allows unregistered IPs only in the enabled mode, 
       assert.deepEqual(
         await checkRouteInput(
           db,
-          { ...input, upstream: { ...input.upstream, host } },
+          { ...input, upstream: { ...address, host } },
           { ...options, allowAnyUpstream },
         ),
         { problem: "blocked_target" },
@@ -79,7 +81,7 @@ test("server input validation allows unregistered IPs only in the enabled mode, 
     assert.deepEqual(
       await checkRouteInput(
         db,
-        { ...input, upstream: { ...input.upstream, host: "example.test" } },
+        { ...input, upstream: { ...address, host: "example.test" } },
         { ...options, allowAnyUpstream },
       ),
       { problem: "not_ip" },
@@ -89,7 +91,7 @@ test("server input validation allows unregistered IPs only in the enabled mode, 
 
 test("server allows ordinary Pod/Service IPs in any-mode, preserving restricted cluster denial", async () => {
   for (const host of ["10.42.1.2", "10.43.4.5"]) {
-    const route = { ...input, upstream: { ...input.upstream, host } };
+    const route = { ...input, upstream: { ...address, host } };
     assert.deepEqual(await checkRouteInput(db, route, options), { problem: "blocked_target" });
     assert.deepEqual(await checkRouteInput(db, route, { ...options, allowAnyUpstream: true }), {
       sourceAllowlist: [],
@@ -115,7 +117,7 @@ test("restricted-mode route validation permits only explicitly registered public
     },
   } as unknown as Db;
   for (const host of ["140.116.1.2", "2001:4860::8888"]) {
-    const route = { ...input, upstream: { ...input.upstream, host } };
+    const route = { ...input, upstream: { ...address, host } };
     assert.deepEqual(await checkRouteInput(approvedDb, route, options), { sourceAllowlist: [] });
     assert.deepEqual(await checkRouteInput(db, route, options), {
       problem: "network_not_approved",
@@ -131,11 +133,7 @@ test("restricted-mode route validation permits only explicitly registered public
     "10.70.50.2",
   ])
     assert.deepEqual(
-      await checkRouteInput(
-        approvedDb,
-        { ...input, upstream: { ...input.upstream, host } },
-        options,
-      ),
+      await checkRouteInput(approvedDb, { ...input, upstream: { ...address, host } }, options),
       { problem: "blocked_target" },
     );
 });

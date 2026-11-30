@@ -34,6 +34,7 @@ import {
   accessText,
   Group,
   routeErrorMessage,
+  machinePath,
   upstreamText,
 } from "./shared";
 
@@ -142,6 +143,11 @@ export function RouteSummary({
           <p className="mt-1 font-mono text-[15px] [overflow-wrap:anywhere]">
             <Breakable text={upstreamText(route)} />
           </p>
+          {route.machine && (
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              目前路徑：訪客 → 閘道 → {machinePath(route.machine)}
+            </p>
+          )}
         </div>
         <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="px-5 pb-3" />
         {!save && status.tone === "warn" && (

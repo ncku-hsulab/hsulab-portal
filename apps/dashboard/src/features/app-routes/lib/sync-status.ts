@@ -36,8 +36,12 @@ export const latestTarget = (sync: GatewaySync, now: number): SyncTarget => ({
 
 const unservedCodes: Record<string, string> = {
   wan_disabled: "這個閘道尚未啟用 WAN 入口，路由會在啟用後生效。",
+  relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法經由 tunnel 提供這條路由。",
   invalid_config: "這條路由目前不符合閘道規則（例如目的位址後來被封鎖），閘道沒有提供它。",
 };
+
+/** Served, but not the way it was set: the gateway uses the tunnel instead of the direct path. */
+const DEGRADED = "direct_unavailable";
 
 const status = (state: SyncState, label: string, hint: string, tone: Tone): SyncStatus => ({
   state,
@@ -65,11 +69,13 @@ export function syncStatus(
   const online = sync.agents.filter((agent) => agent.online);
   if (!online.length)
     return status("offline", "閘道離線", "沒有連線中的閘道，無法確認變更是否生效。", "warn");
+  const errorsHere = (agent: GatewaySync["agents"][number]) =>
+    agent.routeErrors.filter((error) => error.routeId === routeId);
   const refusing = routeId
-    ? online.find((agent) => agent.routeErrors.some((error) => error.routeId === routeId))
+    ? online.find((agent) => errorsHere(agent).some((error) => error.code !== DEGRADED))
     : undefined;
   if (refusing) {
-    const code = refusing.routeErrors.find((error) => error.routeId === routeId)!.code;
+    const code = errorsHere(refusing).find((error) => error.code !== DEGRADED)!.code;
     return status(
       "unserved",
       "這個閘道無法提供此路由",
@@ -82,6 +88,16 @@ export function syncStatus(
       (agent.appliedVersion ?? 0) < target.configVersion! ||
       (target.generation !== null && (agent.accessGeneration ?? -1) < target.generation),
   );
+  const tunnelled = routeId
+    ? online.find((agent) => errorsHere(agent).some((error) => error.code === DEGRADED))
+    : undefined;
+  if (!behind.length && tunnelled)
+    return status(
+      "applied",
+      "已生效 · 經由 tunnel",
+      `${tunnelled.agentId} 連不到機器的直連位址（或它不在可轉送網段），暫時經由 tunnel。`,
+      "neutral",
+    );
   if (!behind.length)
     return status("applied", "已生效", "所有連線中的閘道都已載入這項變更。", "good");
   if (now - target.since < SYNC_GRACE_MS)

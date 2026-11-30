@@ -22,6 +22,13 @@ import {
   routeRoutingHash,
   routingProjection,
 } from "../src/features/app-routes/gateway-routing.ts";
+import type { GatewayRoute } from "../src/features/app-routes/gateway-config.ts";
+
+/** The route's address upstream (these fixtures use address upstreams only). */
+function addressOf(route: { upstream: GatewayRoute["upstream"] }) {
+  if (route.upstream.kind !== "address") throw new Error("expected an address upstream");
+  return route.upstream;
+}
 
 const approved = [parseCidr("10.70.0.0/16")!, parseCidr("fd12:3456::/32")!];
 
@@ -202,7 +209,7 @@ test("configuration invariants are checked on both sides", () => {
       {
         ...config.routes[0]!,
         id: "4f2c1f2e-8d7f-4b4b-9f1e-2a6b0f6f1a03",
-        upstream: { ...config.routes[0]!.upstream, host: "10.43.0.10" },
+        upstream: { ...addressOf(config.routes[0]!), host: "10.43.0.10" },
       },
     ],
   };
@@ -326,7 +333,7 @@ test("Traefik rendering: one checked router per route plus the reserved paths, o
   );
   // The hash follows the route's routing fields only.
   const moved = structuredClone(config.routes[0]!);
-  moved.upstream.port = 9999;
+  addressOf(moved).port = 9999;
   assert.notEqual(routeRoutingHash(moved), routeRoutingHash(config.routes[0]!));
   const policyOnly = structuredClone(config.routes[0]!);
   policyOnly.access.mode = "PUBLIC";
@@ -364,7 +371,7 @@ test("the routing projection ignores policy and changes with routing", () => {
     assert.equal(projectionHash(routingProjection(draft)), base, edit.toString());
   }
   const routingEdits: ((draft: GatewayConfig) => void)[] = [
-    (draft) => (draft.routes[0]!.upstream.port = 8889),
+    (draft) => (addressOf(draft.routes[0]!).port = 8889),
     (draft) => (draft.routes[0]!.host = "lab.apps.hsulab.net"),
     (draft) => (draft.routes[0]!.ingress = "WAN"),
     (draft) => (draft.routes[0]!.sourceAllowlist = []),
@@ -411,7 +418,7 @@ test("format 1 and format 2 describe the same gateway; format 2 cannot be weaken
 test("route issues name the route and a code; only network problems are global", () => {
   const bad = structuredClone(config);
   bad.routes[1]!.host = bad.routes[0]!.host;
-  bad.routes[0]!.upstream.host = "127.0.0.1";
+  addressOf(bad.routes[0]!).host = "127.0.0.1";
   const issues = configIssues(bad);
   assert.deepEqual(issues.global, []);
   assert.deepEqual(

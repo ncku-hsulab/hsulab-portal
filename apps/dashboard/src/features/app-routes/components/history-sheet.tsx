@@ -26,6 +26,7 @@ const sourceLabel: Record<RouteRevision["source"], string> = {
   REVERT: "復原",
   SYSTEM: "系統",
   MIGRATION: "升級",
+  MACHINE: "HsuLab Connect",
 };
 
 export const snapshotFieldLabel: Record<string, string> = {
@@ -33,6 +34,7 @@ export const snapshotFieldLabel: Record<string, string> = {
   hostnameLabel: "網址",
   ingress: "入口方式",
   upstream: "目的服務",
+  machine: "目的服務（機器）",
   enabled: "狀態",
   access: "誰可以開啟",
   accessRoles: "可開啟的角色",
@@ -56,6 +58,7 @@ function fieldText(
     case "ingress":
       return ingressLabel[snapshot.ingress];
     case "upstream":
+    case "machine":
       return upstreamText(snapshot);
     case "enabled":
       return snapshot.enabled ? "啟用" : "停用";

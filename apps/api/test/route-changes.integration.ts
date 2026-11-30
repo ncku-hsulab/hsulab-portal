@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
-import { latestPublished } from "../src/features/app-routes/store.ts";
+import { latestPublished, type RouteInput } from "../src/features/app-routes/store.ts";
+import { deleteExpiredLeases } from "../src/features/app-routes/leases.ts";
+import { createRouteChanges } from "../src/features/app-routes/route-changes.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
+import type { GatewayRoute } from "../src/features/app-routes/gateway-config.ts";
+
+/** The route's address upstream (these fixtures use address upstreams only). */
+function addressOf(route: { upstream: GatewayRoute["upstream"] }) {
+  if (route.upstream.kind !== "address") throw new Error("expected an address upstream");
+  return route.upstream;
+}
 
 // The auto-apply write path against a real database: each change signs its configuration in
 // its own transaction, concurrent saves serialize (advisory lock) without losing a change,
@@ -178,7 +187,7 @@ try {
   });
   assert.equal(back.status, 400);
   assert.deepEqual(back.body, { error: "network_not_approved" });
-  assert.equal((await served()).routes[0]!.upstream.host, "10.71.0.9", "nothing changed");
+  assert.equal(addressOf((await served()).routes[0]!).host, "10.71.0.9", "nothing changed");
   const missing = await call(`/admin/app-routes/${route.id}/revert`, {
     toRevision: 999,
     expectedRevision: current + 1,
@@ -198,8 +207,114 @@ try {
   assert.ok(history.revisions.every((item) => item.snapshot !== null));
   assert.equal(history.nextCursor, null);
 
+  // ── Machine routes: format 2 upstream, P5 events (source MACHINE), lease safety ──
+  {
+    const machineId = randomUUID();
+    const changes = createRouteChanges(db, config, {
+      async allowsPublicRoute() {
+        return true;
+      },
+    });
+    const actor = { id: admin.id, source: "WEB" as const };
+    const machineInput = (label: string, mode: "AUTO" | "DIRECT" | "TUNNEL"): RouteInput => ({
+      name: label,
+      hostnameLabel: `${label}-${suffix}`,
+      ingress: "INTERNAL",
+      upstream: null,
+      machine: { machineId, service: "jupyter", mode },
+      enabled: true,
+      access: "SSO",
+      accessRoles: [],
+      sourceAllowlist: [],
+      listed: false,
+      directoryRoles: [],
+      category: "lab",
+    });
+    const created = await changes.create(actor, admin.id, machineInput("nb", "AUTO"));
+    assert.ok(created.ok);
+    const signedRoute = async (id: string) =>
+      (await served()).routes.find((item) => item.id === id)?.upstream;
+    assert.deepEqual(await signedRoute(created.route.id), {
+      kind: "machine",
+      machineId,
+      service: "jupyter",
+      mode: "auto",
+    });
+    const before = (await latestPublished(db))!.version;
+    const moved = await changes.applyMachineEvents(machineId, [
+      {
+        type: "addresses_changed",
+        services: [{ service: "jupyter", directCandidate: "10.71.20.9:8888" }],
+      },
+    ]);
+    assert.equal(moved.routes, 1);
+    assert.equal(moved.configVersion, before + 1, "a candidate is routing: a new version");
+    assert.deepEqual(await signedRoute(created.route.id), {
+      kind: "machine",
+      machineId,
+      service: "jupyter",
+      mode: "auto",
+      directCandidate: "10.71.20.9:8888",
+    });
+    // A second route on the same service starts with the candidate Connect already reported.
+    const second = await changes.create(actor, admin.id, machineInput("nb-direct", "DIRECT"));
+    assert.ok(second.ok);
+    assert.equal(second.route.machineDirectCandidate, "10.71.20.9:8888");
+    // The network goes away: the candidate is no longer signed, the route stays (relay).
+    const network = await db.upstreamNetwork.findFirstOrThrow({ where: { cidr: "10.71.0.0/16" } });
+    await db.upstreamNetwork.update({ where: { id: network.id }, data: { cidr: "10.80.0.0/16" } });
+    const renamed = await changes.patch(actor, created.route.id, created.route.revision, {
+      name: "Notebook",
+    });
+    assert.ok(renamed.ok, JSON.stringify(renamed));
+    assert.deepEqual(await signedRoute(created.route.id), {
+      kind: "machine",
+      machineId,
+      service: "jupyter",
+      mode: "auto",
+    });
+    await db.upstreamNetwork.update({ where: { id: network.id }, data: { cidr: "10.71.0.0/16" } });
+
+    // Persistent machine routes never expire from a missed renew; TEMPORARY ones do.
+    const longAgo = new Date(Date.now() - 86_400_000);
+    await db.appRoute.update({
+      where: { id: created.route.id },
+      data: { leaseKind: "SERVICE", lastSeenAt: longAgo, leaseExpiresAt: null },
+    });
+    await db.appRoute.update({
+      where: { id: second.route.id },
+      data: { leaseKind: null, lastSeenAt: longAgo },
+    });
+    const temporary = await changes.create(actor, admin.id, {
+      ...machineInput("nb-temp", "TUNNEL"),
+      lease: "temporary",
+    });
+    assert.ok(temporary.ok);
+    await db.appRoute.update({
+      where: { id: temporary.route.id },
+      data: { leaseExpiresAt: longAgo },
+    });
+    assert.deepEqual(await deleteExpiredLeases(db, config), [temporary.route.id]);
+    assert.equal(
+      await db.appRoute.count({ where: { id: { in: [created.route.id, second.route.id] } } }),
+      2,
+      "persistent machine routes stay",
+    );
+
+    // machine.removed deletes through the normal path: audit with source MACHINE, compiled.
+    const removed = await changes.applyMachineEvents(machineId, [{ type: "machine_removed" }]);
+    assert.equal(removed.routes, 2);
+    assert.equal(await db.appRoute.count({ where: { machineId } }), 0);
+    assert.ok(!(await served()).routes.some((item) => item.upstream.kind === "machine"));
+    const audits = await db.auditEvent.findMany({
+      where: { action: "app_route.delete", targetId: { in: [created.route.id, second.route.id] } },
+    });
+    assert.equal(audits.length, 2);
+    assert.ok(audits.every((row) => (row.detail as { source?: string }).source === "MACHINE"));
+  }
+
   process.stdout.write(
-    "Route changes: version per change in the same transaction, 10 concurrent creates without loss, concurrent field merge and 409 naming the editor, CLI source, revert revalidated, history.\n",
+    "Route changes: version per change in the same transaction, 10 concurrent creates without loss, concurrent field merge and 409 naming the editor, CLI source, revert revalidated, history, machine routes (P5, leases).\n",
   );
 } finally {
   const routes = await db.appRoute.findMany({ select: { id: true, applicationId: true } });

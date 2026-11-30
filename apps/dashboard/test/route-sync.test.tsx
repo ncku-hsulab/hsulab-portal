@@ -10,6 +10,7 @@ import {
   syncStatus,
 } from "../src/features/app-routes/lib/sync-status";
 import { widening } from "../src/features/app-routes/lib/widening";
+import { machinePath, upstreamText } from "../src/features/app-routes/components/shared";
 
 const now = Date.parse("2026-11-29T00:00:00Z");
 const routeId = "00000000-0000-4000-8000-000000000001";
@@ -72,6 +73,43 @@ test("routes a gateway cannot serve say so, whatever the versions", () => {
   expect(
     syncStatus(sync(), { configVersion: null, generation: null, since: now }, routeId, now).state,
   ).toBe("unconfigured");
+});
+
+test("machine routes: no relay is unserved, a dropped direct path is served through the tunnel", () => {
+  const relay = syncStatus(
+    sync({ agents: [agent({ routeErrors: [{ routeId, code: "relay_not_configured" }] })] }),
+    receiptTarget(receipt, now),
+    routeId,
+    now,
+  );
+  expect(relay.state).toBe("unserved");
+  expect(relay.hint).toContain("中繼");
+  const tunnel = syncStatus(
+    sync({ agents: [agent({ routeErrors: [{ routeId, code: "direct_unavailable" }] })] }),
+    receiptTarget(receipt, now),
+    routeId,
+    now,
+  );
+  expect(tunnel.state).toBe("applied");
+  expect(tunnel.label).toBe("已生效 · 經由 tunnel");
+  expect(tunnel.hint).toContain("gw-a");
+});
+
+test("machine targets read as one line and show the current path", () => {
+  const machine = {
+    machineId: "7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10",
+    service: "jupyter",
+    mode: "AUTO" as const,
+    directCandidate: "10.70.20.5:8888",
+  };
+  expect(upstreamText({ upstream: null, machine })).toBe("機器 7d1f4c52 · jupyter · 自動");
+  expect(machinePath(machine)).toBe("直連 10.70.20.5:8888，連不到時經由 tunnel");
+  expect(machinePath({ ...machine, mode: "DIRECT" })).toBe("直連 10.70.20.5:8888");
+  expect(machinePath({ ...machine, directCandidate: null })).toContain("tunnel");
+  expect(machinePath({ ...machine, mode: "TUNNEL" })).toContain("tunnel");
+  expect(
+    upstreamText({ upstream: { scheme: "http", host: "10.0.0.1", port: 80, insecure: false } }),
+  ).toBe("http://10.0.0.1:80");
 });
 
 test("without a save only the configuration version counts", () => {

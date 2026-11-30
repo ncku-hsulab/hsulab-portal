@@ -1,6 +1,6 @@
 import type { z } from "@hono/zod-openapi";
 import { routeSnapshotSchema } from "./contracts.ts";
-import type { RouteInput, RouteRecord } from "./store.ts";
+import { storedMachine, storedUpstream, type RouteInput, type RouteRecord } from "./store.ts";
 
 /**
  * A route as its editor sees it, at one revision: what history shows, what a stale save is
@@ -13,6 +13,7 @@ export const SNAPSHOT_FIELDS = [
   "hostnameLabel",
   "ingress",
   "upstream",
+  "machine",
   "enabled",
   "access",
   "accessRoles",
@@ -36,12 +37,21 @@ export function snapshotOfInput(input: RouteInput): RouteSnapshot {
     name: input.name,
     hostnameLabel: input.hostnameLabel,
     ingress: input.ingress,
-    upstream: {
-      scheme: input.upstream.scheme,
-      host: input.upstream.host,
-      port: input.upstream.port,
-      insecure: input.upstream.scheme === "https" && input.upstream.insecure,
-    },
+    upstream: input.upstream
+      ? {
+          scheme: input.upstream.scheme,
+          host: input.upstream.host,
+          port: input.upstream.port,
+          insecure: input.upstream.scheme === "https" && input.upstream.insecure,
+        }
+      : null,
+    machine: input.machine
+      ? {
+          machineId: input.machine.machineId,
+          service: input.machine.service,
+          mode: input.machine.mode,
+        }
+      : null,
     enabled: input.enabled,
     access: input.access,
     accessRoles: sorted(input.accessRoles),
@@ -64,12 +74,8 @@ export function snapshotOf(record: RouteRecord): RouteSnapshot {
     name: record.application.name,
     hostnameLabel: record.hostnameLabel,
     ingress: record.ingress,
-    upstream: {
-      scheme: record.upstreamScheme as "http" | "https",
-      host: record.upstreamHost,
-      port: record.upstreamPort,
-      insecure: record.upstreamInsecure,
-    },
+    upstream: storedUpstream(record),
+    machine: storedMachine(record),
     enabled: record.enabled,
     access: record.access,
     accessRoles: record.application.roles.map((row) => row.role.key),

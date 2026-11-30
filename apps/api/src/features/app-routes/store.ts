@@ -28,6 +28,46 @@ export const routeInclude = {
 } as const;
 export type RouteRecord = Prisma.AppRouteGetPayload<{ include: typeof routeInclude }>;
 
+type UpstreamColumns = Pick<
+  RouteRecord,
+  "upstreamScheme" | "upstreamHost" | "upstreamPort" | "upstreamInsecure"
+>;
+
+/** The stored IP upstream; null for a machine route. */
+export function storedUpstream(record: UpstreamColumns) {
+  return record.upstreamScheme && record.upstreamHost && record.upstreamPort
+    ? {
+        scheme: record.upstreamScheme as "http" | "https",
+        host: record.upstreamHost,
+        port: record.upstreamPort,
+        insecure: record.upstreamInsecure,
+      }
+    : null;
+}
+
+/** The stored machine target; null for an IP route. */
+export function storedMachine(
+  record: Pick<RouteRecord, "machineId" | "machineService" | "machineMode">,
+) {
+  return record.machineId && record.machineService && record.machineMode
+    ? { machineId: record.machineId, service: record.machineService, mode: record.machineMode }
+    : null;
+}
+
+/** Columns for a route's target: the IP upstream or the machine service, the other cleared. */
+export function targetColumns(input: Pick<RouteInput, "upstream" | "machine">) {
+  const machine = input.machine ?? null;
+  return {
+    upstreamScheme: input.upstream?.scheme ?? null,
+    upstreamHost: input.upstream?.host ?? null,
+    upstreamPort: input.upstream?.port ?? null,
+    upstreamInsecure: input.upstream?.scheme === "https" && input.upstream.insecure,
+    machineId: machine?.machineId ?? null,
+    machineService: machine?.service ?? null,
+    machineMode: machine?.mode ?? null,
+  };
+}
+
 export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
   return {
     id: record.id,
@@ -39,12 +79,16 @@ export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
     hostname: suffixes
       ? routeHost(suffixes, record.hostnameLabel, record.ingress)
       : record.hostnameLabel,
-    upstream: {
-      scheme: record.upstreamScheme as "http" | "https",
-      host: record.upstreamHost,
-      port: record.upstreamPort,
-      insecure: record.upstreamInsecure,
-    },
+    upstream: storedUpstream(record),
+    machine:
+      record.machineId && record.machineService && record.machineMode
+        ? {
+            machineId: record.machineId,
+            service: record.machineService,
+            mode: record.machineMode,
+            directCandidate: record.machineDirectCandidate,
+          }
+        : null,
     enabled: record.enabled,
     access: record.access,
     accessRoles: record.application.roles.map((row) => row.role.key),
@@ -74,6 +118,8 @@ export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
 export type InputProblem =
   | "invalid_hostname"
   | "reserved_hostname"
+  | "invalid_target"
+  | "service_not_public"
   | "not_ip"
   | "blocked_target"
   | "network_not_approved"
@@ -103,16 +149,21 @@ export async function checkRouteInput(
     return { problem: "invalid_hostname" };
   if (RESERVED_LABELS.has(input.hostnameLabel) || host === options.portalHost)
     return { problem: "reserved_hostname" };
-  const networks = (await db.upstreamNetwork.findMany({ select: { cidr: true } }))
-    .map((network) => parseCidr(network.cidr))
-    .filter((network) => network !== null);
-  const target = targetProblem(
-    input.upstream.host,
-    networks,
-    parseCidrList(options.blocked),
-    options.allowAnyUpstream,
-  );
-  if (target) return { problem: target };
+  // Exactly one target: an IP upstream or a machine service.
+  if ((input.upstream === null) === ((input.machine ?? null) === null))
+    return { problem: "invalid_target" };
+  if (input.upstream) {
+    const networks = (await db.upstreamNetwork.findMany({ select: { cidr: true } }))
+      .map((network) => parseCidr(network.cidr))
+      .filter((network) => network !== null);
+    const target = targetProblem(
+      input.upstream.host,
+      networks,
+      parseCidrList(options.blocked),
+      options.allowAnyUpstream,
+    );
+    if (target) return { problem: target };
+  }
   const sourceAllowlist: string[] = [];
   for (const value of input.sourceAllowlist) {
     const parsed = parseCidr(

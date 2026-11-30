@@ -238,14 +238,65 @@ export const gatewayConfigV1Schema = z
   .strict();
 export type GatewayConfigV1 = z.infer<typeof gatewayConfigV1Schema>;
 
+/** A Connect machine service name (a DNS label, as in the machine policy). */
+export const MACHINE_SERVICE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+export const MACHINE_MODES = ["auto", "direct", "tunnel"] as const;
+export type MachineMode = (typeof MACHINE_MODES)[number];
+
 /**
- * Where a route sends its traffic. Only a fixed address exists today; `kind` keeps room for
- * other targets (such as a registered machine) without another format.
+ * Where a route sends its traffic: a fixed address, or a service on a HsuLab Connect machine.
+ * A machine upstream names the machine and service; the gateway reaches it through the relay
+ * (whose address is the agent's own setting, never signed config), directly at
+ * `directCandidate` (validated like an address upstream, here and again at the agent), or
+ * directly with the relay as fallback (`auto`).
  */
 const upstreamSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("address"), ...addressFields }).strict(),
+  z
+    .object({
+      kind: z.literal("machine"),
+      machineId: z.uuid(),
+      service: z.string().regex(MACHINE_SERVICE),
+      mode: z.enum(MACHINE_MODES),
+      /** `ip:port` or `[ipv6]:port`; absent when there is no direct path. */
+      directCandidate: z.string().max(60).optional(),
+    })
+    .strict(),
 ]);
 export type GatewayUpstream = z.infer<typeof upstreamSchema>;
+export type MachineUpstream = Extract<GatewayUpstream, { kind: "machine" }>;
+
+/** `ip:port` or `[ipv6]:port`; null when it is neither. */
+export function parseCandidate(value: string): { host: string; port: number } | null {
+  const match = /^(?:\[([0-9A-Fa-f:.]+)\]|(\d{1,3}(?:\.\d{1,3}){3})):(\d{1,5})$/.exec(value);
+  if (!match) return null;
+  const host = match[1] ?? match[2]!;
+  const port = Number(match[3]);
+  if (port < 1 || port > 65535) return null;
+  if ((match[1] && isIP(host) !== 6) || (match[2] && isIP(host) !== 4)) return null;
+  return { host, port };
+}
+
+export type CandidateProblem = "invalid_candidate" | TargetProblem;
+
+/** Why a machine's direct candidate may not be used: the same rules as an address upstream. */
+export function candidateProblem(
+  candidate: string,
+  approved: readonly Cidr[],
+  blocked: readonly Cidr[] = [],
+  allowAnyUpstream = false,
+): CandidateProblem | null {
+  const parsed = parseCandidate(candidate);
+  if (!parsed) return "invalid_candidate";
+  return targetProblem(parsed.host, approved, blocked, allowAnyUpstream);
+}
+
+/** The IP a route's traffic goes to directly, if any (the relay hop is not one). */
+export function directHost(upstream: GatewayUpstream): string | null {
+  if (upstream.kind === "address") return upstream.host;
+  if (upstream.mode === "tunnel" || !upstream.directCandidate) return null;
+  return parseCandidate(upstream.directCandidate)?.host ?? null;
+}
 
 const ruleSchema = z
   .object({
@@ -365,6 +416,7 @@ const LEGACY_MODES = {
 export function legacyConfig(config: GatewayConfig): GatewayConfigV1 | null {
   const expressible = config.routes.every(
     (route) =>
+      route.upstream.kind === "address" &&
       route.access.members &&
       !route.access.externals &&
       route.rules.every((rule) => rule.audience === "ANY"),
@@ -376,7 +428,11 @@ export function legacyConfig(config: GatewayConfig): GatewayConfigV1 | null {
     ...(internalSuffix !== undefined ? { internalSuffix } : {}),
     format: 1,
     routes: config.routes.map((route) => {
-      const { kind: _kind, ...upstream } = route.upstream;
+      // Only address upstreams get here (checked above).
+      const { kind: _kind, ...upstream } = route.upstream as Extract<
+        GatewayUpstream,
+        { kind: "address" }
+      >;
       return {
         id: route.id,
         host: route.host,
@@ -442,8 +498,12 @@ export function configIssues(
       issue("host_invalid", `host must be one label under ${suffix}`);
     if (hosts.has(route.host)) issue("duplicate_host", "duplicate host");
     hosts.add(route.host);
-    const target = targetProblem(route.upstream.host, approved, blocked, config.allowAnyUpstream);
-    if (target) issue(target);
+    // A machine's direct candidate never fails the route: without it the relay still serves
+    // it (Portal leaves a failing candidate out; the agent re-checks and falls back).
+    if (route.upstream.kind === "address") {
+      const target = targetProblem(route.upstream.host, approved, blocked, config.allowAnyUpstream);
+      if (target) issue(target);
+    }
     if (route.sourceAllowlist.some((value) => !parseCidr(value)))
       issue("source_allowlist_invalid", "invalid source allowlist");
     const keys = route.rules.map((rule) => `${rule.prefix} ${[...rule.methods].sort().join(",")}`);

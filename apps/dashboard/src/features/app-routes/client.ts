@@ -20,9 +20,33 @@ export const ruleMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OP
 const nullableText = (value: unknown) => (value === null ? null : text(value));
 const strings = (value: unknown) => items(value, text);
 
+export type MachineMode = NonNullable<AppRoute["machine"]>["mode"];
+const machineModes = ["AUTO", "DIRECT", "TUNNEL"] as const;
+
+function parseUpstream(value: unknown): AppRoute["upstream"] {
+  if (value == null) return null;
+  const upstream = record(value);
+  return {
+    scheme: choice(upstream.scheme, ["http", "https"]),
+    host: text(upstream.host),
+    port: integer(upstream.port),
+    insecure: flag(upstream.insecure),
+  };
+}
+
+function parseMachine(value: unknown) {
+  if (value == null) return null;
+  const machine = record(value);
+  return {
+    machineId: text(machine.machineId),
+    service: text(machine.service),
+    mode: choice(machine.mode, machineModes),
+  };
+}
+
 function parseRoute(value: unknown): AppRoute {
   const data = record(value);
-  const upstream = record(data.upstream);
+  const machine = parseMachine(data.machine);
   return {
     id: text(data.id),
     revision: integer(data.revision),
@@ -31,11 +55,10 @@ function parseRoute(value: unknown): AppRoute {
     hostnameLabel: text(data.hostnameLabel),
     hostname: text(data.hostname),
     ingress: choice(data.ingress, ["INTERNAL", "WAN"]),
-    upstream: {
-      scheme: choice(upstream.scheme, ["http", "https"]),
-      host: text(upstream.host),
-      port: integer(upstream.port),
-      insecure: flag(upstream.insecure),
+    upstream: parseUpstream(data.upstream),
+    machine: machine && {
+      ...machine,
+      directCandidate: nullableText(record(data.machine).directCandidate ?? null),
     },
     enabled: flag(data.enabled),
     access: choice(data.access, ["PUBLIC", "SSO", "SSO_ROLES"]),
@@ -216,7 +239,15 @@ export async function loadRouteHistory(
       return {
         revision: integer(row.revision),
         changed: strings(row.changed),
-        source: choice(row.source, ["WEB", "CLI", "LEASE", "REVERT", "SYSTEM", "MIGRATION"]),
+        source: choice(row.source, [
+          "WEB",
+          "CLI",
+          "LEASE",
+          "REVERT",
+          "SYSTEM",
+          "MIGRATION",
+          "MACHINE",
+        ]),
         actor: actor && { id: text(actor.id), name: text(actor.name) },
         createdAt: text(row.createdAt),
         snapshot: row.snapshot == null ? null : parseSnapshot(row.snapshot),
@@ -228,18 +259,13 @@ export async function loadRouteHistory(
 
 function parseSnapshot(value: unknown): RouteSnapshot {
   const data = record(value);
-  const upstream = record(data.upstream);
   return {
     v: 1,
     name: text(data.name),
     hostnameLabel: text(data.hostnameLabel),
     ingress: choice(data.ingress, ["INTERNAL", "WAN"]),
-    upstream: {
-      scheme: choice(upstream.scheme, ["http", "https"]),
-      host: text(upstream.host),
-      port: integer(upstream.port),
-      insecure: flag(upstream.insecure),
-    },
+    upstream: parseUpstream(data.upstream),
+    machine: parseMachine(data.machine),
     enabled: flag(data.enabled),
     access: choice(data.access, ["PUBLIC", "SSO", "SSO_ROLES"]),
     accessRoles: strings(data.accessRoles),
@@ -278,7 +304,7 @@ const tcpReasons: Record<string, string> = {
  * probe limit, or the check itself failed; a save is never blocked by it.
  */
 export async function probeUpstream(
-  upstream: AppRoute["upstream"],
+  upstream: NonNullable<AppRoute["upstream"]>,
   timeoutMs = 8_000,
 ): Promise<ProbeResult> {
   try {
@@ -389,6 +415,8 @@ export const routeErrors: Record<string, string> = {
   sso_already_linked: "這個單一登入已經附加在另一條路由上。",
   route_has_sso: "這條路由已經有單一登入，先解除再換。",
   sso_not_manageable: "附加的單一登入不是你管理的，只能刪除路由並保留它。",
+  invalid_target: "請選一種目的服務：IP 位址或機器上的服務。",
+  service_not_public: "這個服務還沒在機器政策開放公開路由",
   invalid_token_header:
     "自訂標頭需以 X- 開頭，例如 X-Api-Key（不能用 X-Forwarded-、X-Auth-Request-、X-HsuLab-）。",
 };

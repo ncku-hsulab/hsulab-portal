@@ -51,6 +51,7 @@ import {
   type ChangeResult,
 } from "./route-changes.ts";
 import { answerChange } from "./change-response.ts";
+import type { MachineServicePolicy } from "./machine-target.ts";
 import { registerRevisionRoutes } from "./revision-routes.ts";
 import { gatewaySync } from "./sync.ts";
 import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
@@ -69,12 +70,15 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
  * (public, any account, roles), client allowlist and Portal listing. Every saved change compiles
  * a new signed configuration in its own transaction; the gateway agents follow it at once.
  */
-export function registerAppRouteRoutes(context: RouteContext): void {
+export function registerAppRouteRoutes(
+  context: RouteContext,
+  machineServices?: MachineServicePolicy,
+): void {
   const { app, db, config, authenticateRequest } = context;
   const suffixes = routeSuffixes(config);
   const publishable = compilable(config);
   const wanConfigured = Boolean(config.GATEWAY_WAN_ENABLED && config.GATEWAY_WAN_ADDRESS);
-  const changes = createRouteChanges(db, config);
+  const changes = createRouteChanges(db, config, machineServices);
 
   async function admin(c: Context) {
     const auth = await authenticateRequest(c);
@@ -170,7 +174,7 @@ export function registerAppRouteRoutes(context: RouteContext): void {
             label: network.label,
             routes: routes.filter((route) => {
               const parsed = parseCidr(network.cidr);
-              return parsed ? cidrHas(parsed, route.upstreamHost) : false;
+              return parsed && route.upstreamHost ? cidrHas(parsed, route.upstreamHost) : false;
             }).length,
           })),
           routes: routes.map((route) => routeView(route, suffixes)),
@@ -471,9 +475,16 @@ export function registerAppRouteRoutes(context: RouteContext): void {
             const network = await tx.upstreamNetwork.findUnique({ where: { id } });
             if (!network) return "not_found" as const;
             const parsed = parseCidr(network.cidr);
-            const routes = await tx.appRoute.findMany({ select: { upstreamHost: true } });
-            // A route must never point outside the approved networks, even briefly.
-            if (parsed && routes.some((route) => cidrHas(parsed, route.upstreamHost)))
+            const routes = await tx.appRoute.findMany({
+              where: { upstreamHost: { not: null } },
+              select: { upstreamHost: true },
+            });
+            // A route must never point outside the approved networks, even briefly. Machine
+            // routes' direct candidates do not hold a network: without it they use the relay.
+            if (
+              parsed &&
+              routes.some((route) => route.upstreamHost && cidrHas(parsed, route.upstreamHost))
+            )
               return "network_in_use" as const;
             await tx.upstreamNetwork.delete({ where: { id } });
             await tx.auditEvent.create({

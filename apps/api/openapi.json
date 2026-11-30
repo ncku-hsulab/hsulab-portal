@@ -819,6 +819,16 @@
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -900,6 +910,7 @@
           "hostname",
           "ingress",
           "upstream",
+          "machine",
           "enabled",
           "access",
           "accessRoles",
@@ -914,7 +925,10 @@
         ]
       },
       "AppRouteUpstream": {
-        "type": "object",
+        "type": [
+          "object",
+          "null"
+        ],
         "properties": {
           "scheme": {
             "type": "string",
@@ -942,6 +956,55 @@
           "host",
           "port",
           "insecure"
+        ],
+        "additionalProperties": false
+      },
+      "AppRouteMachine": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppRouteMachineTarget"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "directCandidate": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "directCandidate"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AppRouteMachineTarget": {
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "DIRECT",
+              "TUNNEL"
+            ]
+          }
+        },
+        "required": [
+          "machineId",
+          "service",
+          "mode"
         ],
         "additionalProperties": false
       },
@@ -1278,6 +1341,16 @@
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachineTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -1430,6 +1503,16 @@
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachineTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "enabled": {
             "type": "boolean"
@@ -1943,7 +2026,8 @@
               "LEASE",
               "REVERT",
               "SYSTEM",
-              "MIGRATION"
+              "MIGRATION",
+              "MACHINE"
             ]
           },
           "actor": {
@@ -2009,6 +2093,17 @@
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachineTarget"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "enabled": {
             "type": "boolean"
@@ -17933,7 +18028,7 @@
             "connectBridge": []
           }
         ],
-        "description": "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. Until RouteChangeService (gateway v2 G1) is wired in, a valid event answers 501: keep it queued and retry later.",
+        "description": "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes. `routes` counts the routes changed or deleted.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -18008,16 +18103,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConnectBridgeRateLimited"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Validated, but route changes are not available yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectBridgeError"
                 }
               }
             }

@@ -1,5 +1,17 @@
+import { useState } from "react";
 import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
-import { Globe, Network, Lock, LockOpen } from "lucide-react";
+import {
+  Cable,
+  Globe,
+  Laptop,
+  Network,
+  Lock,
+  LockOpen,
+  Route as RouteIcon,
+  Server,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import { suffixOf } from "../client";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -155,12 +167,133 @@ function inNetworks(host: string, networks: UpstreamNetwork[]) {
   });
 }
 
-export function TargetFields({ draft, set, networks, allowAnyUpstream }: Props) {
-  const upstream = draft.upstream;
-  const setUpstream = (patch: Partial<Draft["upstream"]>) =>
-    set({ upstream: { ...upstream, ...patch } });
+type Address = NonNullable<Draft["upstream"]>;
+type Machine = NonNullable<Draft["machine"]>;
+const emptyAddress: Address = { scheme: "http", host: "", port: 80, insecure: false };
+const emptyMachine: Machine = { machineId: "", service: "", mode: "AUTO" };
+
+/** The route's target: an IP address, or a service on a HsuLab Connect machine. */
+export function TargetFields(props: Props) {
+  const { draft, set } = props;
+  // Switching back and forth keeps what was typed for the other kind.
+  const [lastAddress, setLastAddress] = useState<Address>(draft.upstream ?? emptyAddress);
+  const [lastMachine, setLastMachine] = useState<Machine>(draft.machine ?? emptyMachine);
+  const kind = draft.machine ? "machine" : "address";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      <ChoiceList
+        name="route-target-kind"
+        value={kind}
+        onChange={(next) => {
+          if (next === kind) return;
+          if (next === "machine") {
+            if (draft.upstream) setLastAddress(draft.upstream);
+            set({ upstream: null, machine: lastMachine });
+          } else {
+            if (draft.machine) setLastMachine(draft.machine);
+            set({ machine: null, upstream: lastAddress });
+          }
+        }}
+        options={[
+          { value: "address", label: "IP 位址", hint: "可轉送網段內的固定位址", icon: Server },
+          {
+            value: "machine",
+            label: "機器上的服務",
+            hint: "經 HsuLab Connect 連到登錄的機器",
+            icon: Laptop,
+          },
+        ]}
+      />
+      {draft.upstream && <AddressFields {...props} upstream={draft.upstream} />}
+      {draft.machine && <MachineFields machine={draft.machine} set={set} />}
+    </div>
+  );
+}
+
+const machineModes: { value: Machine["mode"]; label: string; hint: string; icon: LucideIcon }[] = [
+  { value: "AUTO", label: "自動", hint: "閘道連得到時直連，否則走 tunnel", icon: Workflow },
+  {
+    value: "DIRECT",
+    label: "直連",
+    hint: "直接連到機器；應用要自己驗證 X-HsuLab-Identity",
+    icon: Cable,
+  },
+  { value: "TUNNEL", label: "tunnel", hint: "一律經由 HsuLab Connect 中繼", icon: RouteIcon },
+];
+
+const SERVICE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function MachineFields({ machine, set }: { machine: Machine; set: Props["set"] }) {
+  const update = (patch: Partial<Machine>) => set({ machine: { ...machine, ...patch } });
+  const badId = machine.machineId !== "" && !MACHINE_ID.test(machine.machineId);
+  const badService = machine.service !== "" && !SERVICE_NAME.test(machine.service);
+  return (
+    <>
+      <Field
+        id="route-machine"
+        label="機器 ID"
+        info="機器列表要等 HsuLab Connect 頁面上線後才能直接挑選；目前請貼上機器的 ID。"
+      >
+        <Input
+          id="route-machine"
+          value={machine.machineId}
+          onChange={(event) => update({ machineId: event.target.value.trim().toLowerCase() })}
+          required
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10"
+          aria-invalid={badId}
+          className={`${inputClass} font-mono`}
+        />
+        {badId && <p className="text-[12px] text-destructive">機器 ID 的格式不正確</p>}
+      </Field>
+      <Field
+        id="route-service"
+        label="服務"
+        info="機器政策裡的服務名稱。只有政策開放公開路由的服務可以附加。"
+      >
+        <Input
+          id="route-service"
+          value={machine.service}
+          onChange={(event) =>
+            update({ service: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })
+          }
+          required
+          maxLength={40}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="jupyter"
+          aria-invalid={badService}
+          className={`${inputClass} font-mono`}
+        />
+        {badService && (
+          <p className="text-[12px] text-destructive">小寫英數與連字號，不能以連字號開頭或結尾</p>
+        )}
+      </Field>
+      <Field label="連線方式">
+        <ChoiceList
+          name="route-machine-mode"
+          value={machine.mode}
+          onChange={(mode) => update({ mode })}
+          options={machineModes}
+        />
+      </Field>
+    </>
+  );
+}
+
+function AddressFields({
+  set,
+  networks,
+  allowAnyUpstream,
+  upstream,
+}: Props & { upstream: Address }) {
+  const setUpstream = (patch: Partial<Address>) => set({ upstream: { ...upstream, ...patch } });
+  return (
+    <>
       <Field
         label="通訊協定"
         info="目的服務本身是否有 TLS。入口一律使用 HTTPS；選擇 HTTP 時，到目的服務的連線不加密。"
@@ -235,7 +368,7 @@ export function TargetFields({ draft, set, networks, allowAnyUpstream }: Props) 
           />
         </label>
       )}
-    </div>
+    </>
   );
 }
 
@@ -348,9 +481,9 @@ export const sectionMeta: Record<
   },
   target: {
     title: "目的服務",
-    info: "網址的請求會轉給這個服務。儲存前會先從閘道測試連線。",
+    info: "網址的請求會轉給這個服務。IP 位址會在儲存前先從閘道測試連線。",
     Fields: TargetFields,
-    keys: ["upstream"],
+    keys: ["upstream", "machine"],
   },
   access: {
     title: "誰可以開啟",

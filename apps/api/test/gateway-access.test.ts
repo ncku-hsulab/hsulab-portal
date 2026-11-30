@@ -12,6 +12,13 @@ import {
 import { PolicyTable } from "../src/features/app-routes/access-policy.ts";
 import { routeRoutingHash } from "../src/features/app-routes/gateway-routing.ts";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
+import type { GatewayRoute } from "../src/features/app-routes/gateway-config.ts";
+
+/** The route's address upstream (these fixtures use address upstreams only). */
+function addressOf(route: { upstream: GatewayRoute["upstream"] }) {
+  if (route.upstream.kind !== "address") throw new Error("expected an address upstream");
+  return route.upstream;
+}
 
 test("memory access enforces roles, expiry, revocation, limits and credential isolation", () => {
   const routeId = randomUUID(),
@@ -166,7 +173,7 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   assert.equal(check().status, 503, "a router without a hash is not trusted either");
   request.routingHash = routeRoutingHash(config.routes[0]!);
   config.routes[0]!.access.mode = "PUBLIC";
-  config.routes[0]!.upstream.port = 5001;
+  addressOf(config.routes[0]!).port = 5001;
   assert.equal(check().status, 503, "becoming public with a new upstream waits for Traefik");
   request.routingHash = routeRoutingHash(config.routes[0]!);
   assert.equal(check().status, 200);

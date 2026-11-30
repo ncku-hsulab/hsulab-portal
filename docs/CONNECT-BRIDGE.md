@@ -275,9 +275,17 @@ One event per request, 60 requests per minute in total (429). Bodies (no other m
 | Status | Body | Meaning |
 |---|---|---|
 | 422 | `{"error":"invalid_direct_candidate","code":"invalid_candidate"\|"not_ip"\|"blocked_target"\|"network_not_approved","service":"…"}` | a candidate failed the route-upstream rules (`targetProblem` with the approved networks and blocked ranges). Nothing changed; drop the event. |
-| 501 | `{"error":"not_implemented"}` | valid, but route changes (RouteChangeService, `source=MACHINE`, gateway v2 G1) are not wired in yet. Keep it queued and retry later. |
-| 200 | `{"routes": n}` | applied (after S2R) |
+| 200 | `{"routes": n}` | applied through RouteChangeService (`source=MACHINE`); `n` = routes changed or deleted |
 | 400 | `invalid_request` | unknown type or malformed; drop |
+
+Applying (S2R): `machine.addresses_changed` sets `AppRoute.machineDirectCandidate` on the routes of
+each listed service (services not listed are left alone; the same value again changes nothing, so
+`n` is 0); `machine.removed` and `service.removed` delete the attached routes through the normal
+delete (`app_route.delete` audit with `source: "MACHINE"` and `reason`, the Portal entry goes with
+the route, the configuration is compiled; deleting is never refused). Events for one machine that
+arrive within 250 ms (per API process) are applied together in one transaction; consecutive
+address changes merge (newest candidate per service), and every request in the batch gets the
+same `n`. The old 501 answer is gone.
 
 ### P6 `POST /api/v1/me/connect-token`
 
@@ -353,3 +361,32 @@ nothing after that. A loopback development Portal uses its own host and page ori
 bytes exactly as stored, base64url). `sha256:` + hex SHA-256 of the decoded `publicKey` is the key
 ID the signing chain uses for that passkey (PROTOCOL.md §2).
 
+
+## Machine routes (S2R)
+
+A route points either at an IP upstream or at a service on a Connect machine (exactly one; the
+database check `AppRoute_target_check`). API: `upstream: null` plus
+`machine: {machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL"}`; route views add
+`machine.directCandidate`. Choosing one target in a PATCH clears the other.
+
+- **Signed config (format 2):** `upstream: {kind: "machine", machineId, service, mode:
+  "auto"|"direct"|"tunnel", directCandidate?}`. Portal leaves out a candidate that no longer
+  passes `targetProblem` with the approved networks and blocks (the route keeps working through
+  the relay). Old agents (format 1, `/config`) never get machine routes. Address upstreams keep
+  `kind: "address"` and the unchanged `targetProblem`.
+- **Agent:** the relay is the agent setting `GATEWAY_RELAY_URL` only. Unset: routes that need the
+  relay (`tunnel`, `auto`, `direct` without a usable candidate) are quarantined with
+  `relay_not_configured`. The agent re-checks the candidate against the signed networks and its
+  own blocks; on failure the route is served through the relay and reported as
+  `direct_unavailable` (not quarantined). Rendering: `auto` = Traefik `failover` (direct with a
+  health check on `/` every 10 s, timeout 3 s; fallback the relay), `tunnel` = relay, `direct` = the
+  candidate. Routes through the relay get `X-HsuLab-Route: <routeId>` from a `headers` middleware
+  after the access check; a visitor's copy is removed by forwardAuth (`IDENTITY_HEADERS`).
+- **D12:** attaching (create, or a PATCH/revert that changes machine or service) asks a
+  `MachineServicePolicy` port whether the signed policy has `publicRoute: true`. Connect does not
+  expose that flag to Portal yet, so the default refuses with `400 service_not_public`
+  (「這個服務還沒在機器政策開放公開路由」). A mode change on the same service is not a new
+  attachment. hsulabd and the relay enforce the signed flag regardless.
+- **Leases:** persistent machine routes (no lease, or `SERVICE`) never expire; only `TEMPORARY`
+  routes do, renewed by P4. `POST /admin/app-routes/{id}/heartbeat` stays for the released CLI
+  (it still sends it) until the CLI's S8 change ships.

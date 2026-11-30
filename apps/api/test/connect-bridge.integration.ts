@@ -334,9 +334,6 @@ async function changeAndPoll(change: () => Promise<unknown>, expectBump = true) 
     data: {
       id: randomUUID(),
       hostnameLabel: "jupyter-gpu1",
-      upstreamScheme: "http",
-      upstreamHost: "10.70.0.20",
-      upstreamPort: 8888,
       applicationId: application.id,
       machineId,
       machineService: "jupyter",
@@ -376,13 +373,27 @@ await changeAndPoll(
 content = (await changeAndPoll(() =>
   db.appRoute.update({
     where: { id: route.id },
-    data: { machineId: null, machineService: null, machineMode: null },
+    data: {
+      machineId: null,
+      machineService: null,
+      machineMode: null,
+      upstreamScheme: "http",
+      upstreamHost: "10.70.0.20",
+      upstreamPort: 8888,
+    },
   }),
 ))!;
 assert.equal(content.machineRoutes.length, 0, "a detach shows as removed");
 await db.appRoute.update({
   where: { id: route.id },
-  data: { machineId, machineService: "jupyter", machineMode: "DIRECT" },
+  data: {
+    machineId,
+    machineService: "jupyter",
+    machineMode: "DIRECT",
+    upstreamScheme: null,
+    upstreamHost: null,
+    upstreamPort: null,
+  },
 });
 current = (await (
   await poll(`?generation=${current.generation}&digest=${current.digest}`)
@@ -926,21 +937,258 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
     services: [{ service: "web", directCandidate: "gpu1.local:80" }],
   });
   assert.equal((await malformed.json()).code, "invalid_candidate");
-  const valid = await send({
+  const unchanged = await db.auditEvent.count({ where: { action: "app_route.machine_address" } });
+  assert.equal(unchanged, 0, "a refused event changes nothing");
+
+  // Routes attached to the machine (two services) and one to another machine.
+  const attach = async (label: string, service: string, machine = machineId) => {
+    const app = await db.application.create({
+      data: {
+        slug: `route-${label}`,
+        name: label,
+        category: "lab",
+        type: "FORWARD_AUTH",
+        url: `https://${label}.apps.hsulab.test/`,
+        ownerId: member.user.id,
+      },
+    });
+    return db.appRoute.create({
+      data: {
+        hostnameLabel: label,
+        applicationId: app.id,
+        machineId: machine,
+        machineService: service,
+        machineMode: "AUTO",
+      },
+    });
+  };
+  const nb = await attach("nb", "jupyter");
+  const nb2 = await attach("nb2", "jupyter");
+  const tb = await attach("tb", "tensorboard");
+  const elsewhere = await attach("elsewhere", "jupyter", randomUUID());
+  const candidates = async () =>
+    Object.fromEntries(
+      (
+        await db.appRoute.findMany({
+          where: { machineId: { not: null } },
+          select: { hostnameLabel: true, machineDirectCandidate: true },
+        })
+      ).map((row) => [row.hostnameLabel, row.machineDirectCandidate]),
+    );
+
+  await resetLimits();
+  // Two events inside the 250 ms window: one change for both requests.
+  const firstSent = send({
     type: "machine.addresses_changed",
     machineId,
-    services: [
-      { service: "jupyter", directCandidate: "10.70.0.20:8888" },
-      { service: "ssh", directCandidate: null },
-    ],
+    services: [{ service: "jupyter", directCandidate: "10.70.0.21:8888" }],
   });
-  assert.equal(valid.status, 501, "validated; route changes arrive with G1");
-  assert.equal((await send({ type: "machine.removed", machineId })).status, 501);
-  assert.equal(
-    (await send({ type: "service.removed", machineId, service: "jupyter" })).status,
-    501,
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const [first5, second5] = await Promise.all([
+    firstSent,
+    send({
+      type: "machine.addresses_changed",
+      machineId,
+      services: [
+        { service: "jupyter", directCandidate: "10.70.0.20:8888" },
+        { service: "ssh", directCandidate: null },
+      ],
+    }),
+  ]);
+  assert.equal(first5.status, 200);
+  assert.deepEqual(await first5.json(), { routes: 2 });
+  assert.deepEqual(await second5.json(), { routes: 2 }, "the same batch");
+  assert.deepEqual(await candidates(), {
+    nb: "10.70.0.20:8888",
+    nb2: "10.70.0.20:8888",
+    tb: null,
+    elsewhere: null,
+  });
+  const addressAudits = await db.auditEvent.findMany({
+    where: { action: "app_route.machine_address" },
+  });
+  assert.equal(addressAudits.length, 2, "merged: the newest candidate only");
+  assert.ok(addressAudits.every((row) => (row.detail as { source?: string }).source === "MACHINE"));
+  // The same addresses again change nothing.
+  assert.deepEqual(
+    await (
+      await send({
+        type: "machine.addresses_changed",
+        machineId,
+        services: [{ service: "jupyter", directCandidate: "10.70.0.20:8888" }],
+      })
+    ).json(),
+    { routes: 0 },
   );
+
+  // service.removed deletes that service's routes through the normal delete.
+  const removedService = await send({ type: "service.removed", machineId, service: "jupyter" });
+  assert.equal(removedService.status, 200);
+  assert.deepEqual(await removedService.json(), { routes: 2 });
+  assert.equal(await db.appRoute.count({ where: { id: { in: [nb.id, nb2.id] } } }), 0);
+  assert.equal(
+    await db.application.count({ where: { slug: { in: ["route-nb", "route-nb2"] } } }),
+    0,
+    "their Portal entries go with them",
+  );
+  const deleted = await db.auditEvent.findFirstOrThrow({
+    where: { action: "app_route.delete", targetId: nb.id },
+  });
+  assert.deepEqual(
+    [
+      (deleted.detail as { source?: string }).source,
+      (deleted.detail as { reason?: string }).reason,
+      (deleted.detail as { ownerId?: string }).ownerId,
+    ],
+    ["MACHINE", "service_removed", member.user.id],
+  );
+
+  // machine.removed deletes the rest of that machine's routes, and only those; P1 follows.
+  const beforeRemoval = await directoryGeneration(db);
+  const removedMachine = await send({ type: "machine.removed", machineId });
+  assert.deepEqual(await removedMachine.json(), { routes: 1 });
+  assert.equal(await db.appRoute.count({ where: { id: tb.id } }), 0);
+  assert.equal(await db.appRoute.count({ where: { id: elsewhere.id } }), 1);
+  assert.ok((await directoryGeneration(db)) > beforeRemoval, "the stream learns of it");
+  assert.deepEqual(await (await send({ type: "machine.removed", machineId })).json(), {
+    routes: 0,
+  });
   assert.equal((await send({ type: "machine.renamed", machineId })).status, 400);
+  await db.appRoute.delete({ where: { id: elsewhere.id } });
+}
+
+// ── Attaching routes to machines (D12) and the P1 stream ────────────────────
+
+{
+  const routeBody = (machine: unknown) =>
+    JSON.stringify({
+      name: "Notebook",
+      hostnameLabel: "notebook",
+      ingress: "INTERNAL",
+      upstream: null,
+      machine,
+      enabled: true,
+      access: "SSO",
+      accessRoles: [],
+      sourceAllowlist: [],
+      listed: false,
+      directoryRoles: [],
+    });
+  const target = { machineId, service: "jupyter", mode: "AUTO" };
+  // Default: Connect does not tell Portal which services allow public routes yet.
+  const refused = await api.request(
+    "/api/v1/admin/app-routes",
+    asPerson(admin, { method: "POST", body: routeBody(target) }),
+  );
+  assert.equal(refused.status, 400);
+  assert.deepEqual(await refused.json(), { error: "service_not_public" });
+  assert.equal(await db.appRoute.count({ where: { hostnameLabel: "notebook" } }), 0);
+  const both = await api.request(
+    "/api/v1/admin/app-routes",
+    asPerson(admin, {
+      method: "POST",
+      body: routeBody(target).replace(
+        '"upstream":null',
+        '"upstream":{"scheme":"http","host":"10.70.0.9","port":80,"insecure":false}',
+      ),
+    }),
+  );
+  assert.deepEqual(await both.json(), { error: "invalid_target" }, "exactly one target");
+
+  const asked: unknown[] = [];
+  const attaching = createApp({
+    db,
+    config,
+    mailer,
+    machineServices: {
+      async allowsPublicRoute(item) {
+        asked.push(item);
+        return item.service === "jupyter";
+      },
+    },
+  });
+  const latest = async () => {
+    const response = await api.request(
+      `/api/v1/connect-bridge/stream?generation=${current.generation}&digest=${current.digest}`,
+      asBridge(bridge),
+    );
+    assert.equal(response.status, 200);
+    current = (await response.json()) as Snapshot;
+    return (await checkSnapshot(current)).machineRoutes;
+  };
+  const created = await attaching.request(
+    "/api/v1/admin/app-routes",
+    asPerson(admin, { method: "POST", body: routeBody(target) }),
+  );
+  assert.equal(created.status, 200);
+  const route = (await created.json()) as {
+    id: string;
+    upstream: unknown;
+    machine: { machineId: string; mode: string; directCandidate: string | null };
+    receipt: { revision: number };
+  };
+  assert.equal(route.upstream, null);
+  assert.deepEqual(route.machine, { ...target, directCandidate: null });
+  assert.deepEqual(asked, [{ machineId, service: "jupyter", actorId: admin.user.id }]);
+  assert.deepEqual(
+    (await latest()).map((item) => [item.routeId, item.machineId, item.mode]),
+    [[route.id, machineId, "AUTO"]],
+    "attach reaches the stream",
+  );
+  const other = await attaching.request(
+    `/api/v1/admin/app-routes/${route.id}`,
+    asPerson(admin, {
+      method: "PATCH",
+      body: JSON.stringify({
+        expectedRevision: route.receipt.revision,
+        machine: { ...target, service: "ssh" },
+      }),
+    }),
+  );
+  assert.deepEqual(await other.json(), { error: "service_not_public" });
+  // A mode change on the same service is not a new attachment.
+  const tunnel = await attaching.request(
+    `/api/v1/admin/app-routes/${route.id}`,
+    asPerson(admin, {
+      method: "PATCH",
+      body: JSON.stringify({
+        expectedRevision: route.receipt.revision,
+        machine: { ...target, mode: "TUNNEL" },
+      }),
+    }),
+  );
+  assert.equal(tunnel.status, 200);
+  assert.equal(asked.length, 2);
+  assert.equal((await latest())[0]!.mode, "TUNNEL");
+  // Detach: an IP upstream instead (the machine target is cleared with it).
+  const detached = await attaching.request(
+    `/api/v1/admin/app-routes/${route.id}`,
+    asPerson(admin, {
+      method: "PATCH",
+      body: JSON.stringify({
+        expectedRevision: route.receipt.revision + 1,
+        upstream: { scheme: "http", host: "10.70.0.9", port: 80, insecure: false },
+      }),
+    }),
+  );
+  assert.equal(detached.status, 200);
+  assert.equal(((await detached.json()) as { machine: unknown }).machine, null);
+  assert.deepEqual(await latest(), [], "detach reaches the stream");
+  const reattached = await attaching.request(
+    `/api/v1/admin/app-routes/${route.id}`,
+    asPerson(admin, {
+      method: "PATCH",
+      body: JSON.stringify({ expectedRevision: route.receipt.revision + 2, machine: target }),
+    }),
+  );
+  assert.equal(reattached.status, 200);
+  assert.equal((await latest()).length, 1);
+  const removed = await attaching.request(
+    `/api/v1/admin/app-routes/${route.id}/delete`,
+    asPerson(admin, { method: "POST", body: "{}" }),
+  );
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await latest(), [], "delete reaches the stream");
 }
 
 // ── P6 / P7 tokens ───────────────────────────────────────────────────────────

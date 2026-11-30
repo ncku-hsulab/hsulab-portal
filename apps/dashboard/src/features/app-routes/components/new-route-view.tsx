@@ -35,13 +35,15 @@ const stepOf: Record<string, number> = {
   not_ip: 1,
   blocked_target: 1,
   network_not_approved: 1,
+  invalid_target: 1,
+  service_not_public: 1,
   roles_required: 2,
   unknown_role: 2,
 };
 
 const steps = [
   { title: "名稱與網址", info: null, Fields: GeneralFields },
-  { title: "目的服務", info: "實際提供服務的 IP 位址。", Fields: TargetFields },
+  { title: "目的服務", info: "實際提供服務的 IP 位址，或機器上的服務。", Fields: TargetFields },
   { title: "誰可以開啟", info: "之後隨時能改。", Fields: AccessFields },
   { title: "確認", info: "建立後網址立即開始運作；10 秒內可以復原。", Fields: null },
 ] as const;
@@ -94,6 +96,7 @@ export function NewRouteView({
     // New routes are public by default (the CLI's `--ingress wan` too).
     ingress: "WAN",
     upstream: { scheme: "http", host: "", port: 80, insecure: false },
+    machine: null,
     enabled: true,
     access: "SSO",
     accessRoles: member,
@@ -149,10 +152,13 @@ export function NewRouteView({
     if (step < steps.length - 1) return moveTo(step + 1);
     if (busy || checking) return;
     // The gateways try the service first; a failure warns but never blocks the save.
-    setChecking(true);
-    const probe = await probeUpstream(toInput(draft).upstream);
-    setChecking(false);
-    if (probe.status === "failed") return setUnreachable(probe.reason ?? "無法連線");
+    const upstream = toInput(draft).upstream;
+    if (upstream) {
+      setChecking(true);
+      const probe = await probeUpstream(upstream);
+      setChecking(false);
+      if (probe.status === "failed") return setUnreachable(probe.reason ?? "無法連線");
+    }
     confirmThenCreate();
   }
 

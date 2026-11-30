@@ -3,7 +3,8 @@ import type { RouteContext } from "../../http/context.ts";
 import { registerBridgeAdminRoutes } from "./admin-routes.ts";
 import { bridgeDeps, bridgeErrorSchema } from "./context.ts";
 import { registerLeaseRoute } from "./leases.ts";
-import { pendingRouteChanges, registerMachineEventRoute } from "./machine-events.ts";
+import { createRouteChanges } from "../app-routes/route-changes.ts";
+import { machineRouteChanges, registerMachineEventRoute } from "./machine-events.ts";
 import { registerNotifyRoute } from "./notify.ts";
 import { registerStreamRoutes } from "./stream-routes.ts";
 import { CONNECT_KEYS_PATH, registerConnectKeySet, registerConnectTokenRoutes } from "./token.ts";
@@ -32,8 +33,7 @@ export function registerConnectBridge(context: RouteContext): void {
   registerStreamRoutes(app, deps);
   registerNotifyRoute(app, deps);
   registerLeaseRoute(app, deps);
-  // TODO(S2R): pass the RouteChangeService adapter (source=MACHINE) instead.
-  registerMachineEventRoute(app, deps, pendingRouteChanges);
+  registerMachineEventRoute(app, deps, machineRouteChanges(createRouteChanges(db, config)));
   app.openAPIRegistry.registerPath(
     createRoute({
       method: "get",

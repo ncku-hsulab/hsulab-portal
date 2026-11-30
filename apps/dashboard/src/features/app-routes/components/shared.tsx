@@ -18,10 +18,33 @@ export const accessMeta: Record<RouteAccess, { label: string; hint: string; icon
   SSO_ROLES: { label: "需登入＋角色", hint: "限指定角色", icon: ShieldCheck },
 };
 
-export const upstreamText = (route: Pick<AppRoute, "upstream">) => {
+type MachineTarget = Pick<NonNullable<AppRoute["machine"]>, "machineId" | "service" | "mode">;
+
+export const machineModeLabel: Record<MachineTarget["mode"], string> = {
+  AUTO: "自動",
+  DIRECT: "直連",
+  TUNNEL: "tunnel",
+};
+
+/** The route's target in one line: its address, or the machine service and how it is reached. */
+export const upstreamText = (route: {
+  upstream: AppRoute["upstream"];
+  machine?: MachineTarget | null;
+}) => {
+  if (route.machine)
+    return `機器 ${route.machine.machineId.slice(0, 8) || "…"} · ${route.machine.service || "…"} · ${machineModeLabel[route.machine.mode]}`;
+  if (!route.upstream) return "未設定";
   const { scheme, host, port, insecure } = route.upstream;
   return `${scheme}://${host.includes(":") ? `[${host}]` : host}:${port}${insecure ? "（接受自簽）" : ""}`;
 };
+
+/** How the gateway reaches a machine route right now, e.g. 「直連 10.70.20.5:8888」. */
+export function machinePath(machine: NonNullable<AppRoute["machine"]>): string {
+  const direct = machine.directCandidate;
+  if (machine.mode === "TUNNEL" || !direct) return "經由 tunnel（HsuLab Connect 中繼）";
+  if (machine.mode === "DIRECT") return `直連 ${direct}`;
+  return `直連 ${direct}，連不到時經由 tunnel`;
+}
 
 export function accessText(route: Pick<AppRoute, "access" | "accessRoles">, roles: Role[]) {
   if (route.access !== "SSO_ROLES") return accessMeta[route.access].label;
@@ -38,6 +61,7 @@ const conflictFieldLabel: Record<string, string> = {
   hostnameLabel: "網址",
   ingress: "入口方式",
   upstream: "目的服務",
+  machine: "目的服務",
   enabled: "狀態",
   access: "誰可以開啟",
   accessRoles: "角色",

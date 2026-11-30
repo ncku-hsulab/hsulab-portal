@@ -5,6 +5,7 @@ import { registerAccountIdentityRoutes } from "./features/account/identity-route
 import { registerAccountMfaRoutes } from "./features/account/mfa-routes.ts";
 import { registerReauthRoutes } from "./features/account/reauth-routes.ts";
 import { registerAppRouteRoutes } from "./features/app-routes/routes.ts";
+import type { MachineServicePolicy } from "./features/app-routes/machine-target.ts";
 import { registerRouteSsoRoutes } from "./features/app-routes/sso-link.ts";
 import { registerAccountPasskeyRoutes } from "./features/account/passkey-routes.ts";
 import { registerAccountRoutes } from "./features/account/routes.ts";
@@ -72,6 +73,8 @@ type Dependencies = {
   iconStorage?: IconStorage | null;
   /** In-process CLI access-token lookup (from the OIDC provider); without it Bearer is refused. */
   accessTokens?: AccessTokenResolver;
+  /** D12: which machine services may be route targets; by default none (see machine-target.ts). */
+  machineServices?: MachineServicePolicy;
 };
 
 /** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
@@ -88,6 +91,7 @@ export function createApp({
   oauthProviders,
   iconStorage,
   accessTokens,
+  machineServices,
 }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono();
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
@@ -175,7 +179,7 @@ export function createApp({
   registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
   registerReauthRoutes(context);
-  registerAppRouteRoutes(context);
+  registerAppRouteRoutes(context, machineServices);
   registerAppDeletionRoutes(context);
   registerRouteSsoRoutes(context);
   registerDirectoryRoutes(context);

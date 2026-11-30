@@ -11169,7 +11169,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. Until RouteChangeService (gateway v2 G1) is wired in, a valid event answers 501: keep it queued and retry later. */
+        /** @description P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes. `routes` counts the routes changed or deleted. */
         post: {
             parameters: {
                 query?: never;
@@ -11237,15 +11237,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ConnectBridgeRateLimited"];
-                    };
-                };
-                /** @description Validated, but route changes are not available yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ConnectBridgeError"];
                     };
                 };
                 /** @description Bridge not configured */
@@ -11530,6 +11521,7 @@ export interface components {
             /** @enum {string} */
             ingress: "INTERNAL" | "WAN";
             upstream: components["schemas"]["AppRouteUpstream"];
+            machine: components["schemas"]["AppRouteMachine"] | null;
             enabled: boolean;
             /** @enum {string} */
             access: "PUBLIC" | "SSO" | "SSO_ROLES";
@@ -11553,6 +11545,16 @@ export interface components {
             host: string;
             port: number;
             insecure: boolean;
+        } | null;
+        AppRouteMachine: components["schemas"]["AppRouteMachineTarget"] & {
+            directCandidate: string | null;
+        };
+        AppRouteMachineTarget: {
+            /** Format: uuid */
+            machineId: string;
+            service: string;
+            /** @enum {string} */
+            mode: "AUTO" | "DIRECT" | "TUNNEL";
         };
         AppRouteRule: {
             prefix: string;
@@ -11629,6 +11631,7 @@ export interface components {
              */
             ingress: "INTERNAL" | "WAN";
             upstream: components["schemas"]["AppRouteUpstream"];
+            machine?: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled: boolean;
             /** @enum {string} */
             access: "PUBLIC" | "SSO" | "SSO_ROLES";
@@ -11660,6 +11663,7 @@ export interface components {
             /** @enum {string} */
             ingress?: "INTERNAL" | "WAN";
             upstream?: components["schemas"]["AppRouteUpstream"];
+            machine?: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled?: boolean;
             /** @enum {string} */
             access?: "PUBLIC" | "SSO" | "SSO_ROLES";
@@ -11773,7 +11777,7 @@ export interface components {
             revision: number;
             changed: string[];
             /** @enum {string} */
-            source: "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MIGRATION";
+            source: "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MIGRATION" | "MACHINE";
             actor: {
                 /** Format: uuid */
                 id: string;
@@ -11791,6 +11795,8 @@ export interface components {
             /** @enum {string} */
             ingress: "INTERNAL" | "WAN";
             upstream: components["schemas"]["AppRouteUpstream"];
+            /** @default null */
+            machine: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled: boolean;
             /** @enum {string} */
             access: "PUBLIC" | "SSO" | "SSO_ROLES";

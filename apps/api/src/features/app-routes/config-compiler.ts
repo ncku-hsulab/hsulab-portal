@@ -1,15 +1,21 @@
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
+import type { MachineRouteMode } from "../../generated/prisma/enums.ts";
 import {
+  candidateProblem,
   canonicalJson,
   configIssues,
+  parseCidr,
   gatewayConfigSchema,
   parseCidrList,
   parseGatewayConfig,
   signConfig,
+  type Cidr,
   type GatewayConfig,
   type GatewayRoute,
+  type GatewayUpstream,
+  type MachineMode,
   type Requirement,
 } from "./gateway-config.ts";
 import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
@@ -29,6 +35,46 @@ const RULE_REQUIREMENTS = {
   SSO_OR_TOKEN: "SIGN_IN_OR_TOKEN",
   TOKEN: "TOKEN",
 } as const satisfies Record<"PUBLIC" | "SSO" | "SSO_OR_TOKEN" | "TOKEN", Requirement>;
+
+const MACHINE_MODES = {
+  AUTO: "auto",
+  DIRECT: "direct",
+  TUNNEL: "tunnel",
+} as const satisfies Record<MachineRouteMode, MachineMode>;
+
+type TargetColumns = {
+  id: string;
+  upstreamScheme: string | null;
+  upstreamHost: string | null;
+  upstreamPort: number | null;
+  upstreamInsecure: boolean;
+  machineId: string | null;
+  machineService: string | null;
+  machineMode: MachineRouteMode | null;
+  machineDirectCandidate: string | null;
+};
+
+/** A stored route's target as signed: its address, or its machine service. */
+export function routeUpstream(route: TargetColumns): GatewayUpstream {
+  if (route.machineId && route.machineService && route.machineMode)
+    return {
+      kind: "machine",
+      machineId: route.machineId,
+      service: route.machineService,
+      mode: MACHINE_MODES[route.machineMode],
+      ...(route.machineDirectCandidate ? { directCandidate: route.machineDirectCandidate } : {}),
+    };
+  if (route.upstreamScheme && route.upstreamHost && route.upstreamPort)
+    return {
+      kind: "address",
+      scheme: route.upstreamScheme as "http" | "https",
+      host: route.upstreamHost,
+      port: route.upstreamPort,
+      insecure: route.upstreamInsecure,
+    };
+  // The database check (AppRoute_target_check) keeps exactly one target.
+  throw new Error(`Route ${route.id} has no target`);
+}
 
 /** What the gateway should serve right now, without version or time. */
 export async function desiredConfig(
@@ -54,13 +100,7 @@ export async function desiredConfig(
       host: routeHost(suffixes, route.hostnameLabel, route.ingress),
       enabled: route.enabled,
       ingress: route.ingress,
-      upstream: {
-        kind: "address",
-        scheme: route.upstreamScheme as "http" | "https",
-        host: route.upstreamHost,
-        port: route.upstreamPort,
-        insecure: route.upstreamInsecure,
-      },
+      upstream: routeUpstream(route),
       // Roles (SSO_ROLES) travel in the access state; the configuration only says "sign in".
       access: {
         mode: route.access === "PUBLIC" ? "PUBLIC" : "SIGN_IN",
@@ -117,7 +157,9 @@ export function settle(
   blocked: string | undefined,
   touched: readonly string[],
 ): { config: Desired; skipped: Compiled["skipped"] } {
-  const issues = configIssues(desired, parseCidrList(blocked));
+  const blocks = parseCidrList(blocked);
+  desired = withoutRefusedCandidates(desired, blocks);
+  const issues = configIssues(desired, blocks);
   if (issues.global.length) throw new ConfigInvalidError(issues.global[0]!, null);
   const own = issues.routes.find((issue) => touched.includes(issue.routeId));
   if (own) throw new ConfigInvalidError(own.code, own.routeId);
@@ -127,6 +169,31 @@ export function settle(
   return {
     config: { ...desired, routes: desired.routes.filter((route) => !skipped.has(route.id)) },
     skipped: [...skipped].map(([routeId, code]) => ({ routeId, code })),
+  };
+}
+
+/**
+ * Machine routes whose direct candidate no longer passes the upstream rules (a network was
+ * removed or blocked after Connect reported it) are signed without it: they keep working
+ * through the relay, and Portal never signs an address it would refuse.
+ */
+export function withoutRefusedCandidates(desired: Desired, blocked: readonly Cidr[]): Desired {
+  const approved = desired.networks
+    .map(parseCidr)
+    .filter((network): network is Cidr => network !== null);
+  return {
+    ...desired,
+    routes: desired.routes.map((route) => {
+      const upstream = route.upstream;
+      if (
+        upstream.kind !== "machine" ||
+        upstream.directCandidate === undefined ||
+        !candidateProblem(upstream.directCandidate, approved, blocked, desired.allowAnyUpstream)
+      )
+        return route;
+      const { directCandidate: _refused, ...rest } = upstream;
+      return { ...route, upstream: rest };
+    }),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   IDENTITY_HEADERS,
   type GatewayConfig,
   type GatewayRoute,
+  parseCandidate,
   type GatewayUpstream,
 } from "./gateway-config.ts";
 
@@ -64,20 +65,45 @@ export type RenderOptions = {
   /** The gateway agent's access check/callback endpoint, local or a private Service. */
   authUrl: string;
   certResolver: string;
+  /**
+   * The HsuLab Connect relay's HTTP listener (agent setting `GATEWAY_RELAY_URL`). Never taken
+   * from signed configuration, so the cluster-range block stays intact for address upstreams.
+   */
+  relayUrl?: string | undefined;
 };
+
+/** The header the relay reads to pick the route; the gateway sets it, a visitor's is removed. */
+export const ROUTE_HEADER = "X-HsuLab-Route";
+
+/**
+ * How a route reaches its upstream: a direct URL, the relay, or both (direct first, relay when
+ * the direct one fails its health check). Address upstreams are always direct. A machine
+ * upstream uses its direct candidate unless the mode is `tunnel`; `direct` never uses the relay
+ * and `auto` without a candidate is the relay alone.
+ */
+export function upstreamHops(upstream: GatewayUpstream): { direct: string | null; relay: boolean } {
+  if (upstream.kind === "address") {
+    const host = upstream.host.includes(":") ? `[${upstream.host}]` : upstream.host;
+    return { direct: `${upstream.scheme}://${host}:${upstream.port}`, relay: false };
+  }
+  const candidate =
+    upstream.mode !== "tunnel" && upstream.directCandidate
+      ? parseCandidate(upstream.directCandidate)
+      : null;
+  const direct = candidate
+    ? `http://${candidate.host.includes(":") ? `[${candidate.host}]` : candidate.host}:${candidate.port}`
+    : null;
+  if (upstream.mode === "direct") return { direct, relay: !direct };
+  return { direct, relay: true };
+}
+
+/** How long the direct hop of an `auto` route may fail before the relay takes over. */
+const DIRECT_HEALTH_CHECK = { path: "/", interval: "10s", timeout: "3s" } as const;
 
 /** Reserved paths on every routed host, answered by the agent itself (sign-in callback). */
 export const RESERVED_PREFIX = "/_hsulab/";
 
 const hostRule = (host: string) => `Host(\`${host}\`)`;
-function upstreamUrl(upstream: GatewayUpstream): string {
-  switch (upstream.kind) {
-    case "address": {
-      const host = upstream.host.includes(":") ? `[${upstream.host}]` : upstream.host;
-      return `${upstream.scheme}://${host}:${upstream.port}`;
-    }
-  }
-}
 
 /**
  * Traefik dynamic configuration (JSON is valid YAML for the file provider). Each route gets one
@@ -105,15 +131,38 @@ export function renderTraefik(projection: RoutingProjection, options: RenderOpti
       middlewares[`${name}-allow`] = { ipAllowList: { sourceRange: route.sourceAllowlist } };
       allow.push(`${name}-allow`);
     }
-    services[name] = {
+    const hops = upstreamHops(route.upstream);
+    // The agent quarantines such a route first; never render a route without its relay.
+    if (hops.relay && !options.relayUrl) continue;
+    const direct = (url: string) => ({
       loadBalancer: {
-        servers: [{ url: upstreamUrl(route.upstream) }],
+        servers: [{ url }],
         passHostHeader: true,
-        ...(route.upstream.scheme === "https" && route.upstream.insecure
+        ...(route.upstream.kind === "address" &&
+        route.upstream.scheme === "https" &&
+        route.upstream.insecure
           ? { serversTransport: "insecure" }
           : {}),
       },
-    };
+    });
+    const relay = () => ({
+      loadBalancer: { servers: [{ url: options.relayUrl! }], passHostHeader: true },
+    });
+    if (hops.direct && hops.relay) {
+      services[name] = { failover: { service: `${name}-direct`, fallback: `${name}-relay` } };
+      services[`${name}-direct`] = {
+        loadBalancer: { ...direct(hops.direct).loadBalancer, healthCheck: DIRECT_HEALTH_CHECK },
+      };
+      services[`${name}-relay`] = relay();
+    } else services[name] = hops.direct ? direct(hops.direct) : relay();
+    // After the access check, which removes any copy a visitor sent (IDENTITY_HEADERS).
+    const routeHeader: string[] = [];
+    if (hops.relay) {
+      middlewares[`${name}-route`] = {
+        headers: { customRequestHeaders: { [ROUTE_HEADER]: route.id } },
+      };
+      routeHeader.push(`${name}-route`);
+    }
     middlewares[`${name}-check`] = {
       forwardAuth: {
         address: `${options.authUrl}/check?route=${route.id}&r=${routeRoutingHash(route)}`,
@@ -139,7 +188,7 @@ export function renderTraefik(projection: RoutingProjection, options: RenderOpti
       rule: hostRule(route.host),
       entryPoints,
       service: name,
-      middlewares: [...allow, `${name}-check`],
+      middlewares: [...allow, `${name}-check`, ...routeHeader],
       tls: tlsFor(route),
       priority: 10,
     };

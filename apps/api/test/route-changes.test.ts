@@ -32,7 +32,7 @@ const edit = (patch: Partial<RouteSnapshot>): RouteSnapshot => ({ ...base, ...pa
 test("snapshots normalize what does not change behavior", () => {
   assert.deepEqual(base.accessRoles, ["admin", "member"]);
   assert.deepEqual(base.rules[0]!.methods, ["GET", "POST"]);
-  assert.equal(base.upstream.insecure, false, "insecure only means something for https");
+  assert.equal(base.upstream?.insecure, false, "insecure only means something for https");
   assert.deepEqual(changedFields(base, base), []);
   assert.deepEqual(changedFields(base, edit({ enabled: false, name: "X" })), ["name", "enabled"]);
   assert.deepEqual(parseSnapshot(JSON.parse(JSON.stringify(base))), base);
@@ -75,13 +75,13 @@ test("a stale save that changes the same field conflicts, unless it sets the sam
 
 test("revert puts back only the fields changed since, and reports what it changed", () => {
   const current = edit({
-    upstream: { ...base.upstream, port: 9999 },
+    upstream: { ...base.upstream!, port: 9999 },
     rules: [],
     // Changed outside the route editor (no revision says so): left alone.
     category: "工具",
   });
   const { next, changed } = revertTo(base, current, new Set(["upstream", "rules"]));
-  assert.equal(next.upstream.port, 8888);
+  assert.equal(next.upstream?.port, 8888);
   assert.deepEqual(next.rules, base.rules);
   assert.equal(next.category, "工具");
   assert.deepEqual(changed, ["upstream", "rules"]);

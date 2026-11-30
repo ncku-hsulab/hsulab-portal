@@ -38,12 +38,17 @@ import {
   type ProbeOutcome,
 } from "./probe-check.ts";
 import {
+  candidateProblem,
   configIssues,
+  directHost,
+  parseCidr,
   parseCidrList,
   parseGatewayConfig,
   targetProblem,
   verifyConfig,
+  type Cidr,
   type GatewayConfig,
+  type GatewayRoute,
 } from "./gateway-config.ts";
 
 /**
@@ -89,6 +94,12 @@ const settingsSchema = z.object({
   GATEWAY_BLOCKED_CIDRS: z.string().optional(),
   /** Approved headless Service selecting every shared ingress pod, including unready pods. */
   GATEWAY_INGRESS_POD_HOST: z.hostname().optional(),
+  /**
+   * The HsuLab Connect relay's HTTP listener for machine routes (tunnel, and the fallback of
+   * `auto`). Only this setting names it; signed configuration never does. Unset: those routes
+   * are quarantined here (`relay_not_configured`).
+   */
+  GATEWAY_RELAY_URL: z.url({ protocol: /^https?$/ }).optional(),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
@@ -175,10 +186,51 @@ export async function discoverIngressCidrs(
 export type RouteError = { routeId: string; code: string };
 
 /**
+ * Machine upstreams as this agent can serve them. A direct candidate is checked again against
+ * the signed networks and the local blocks; one that fails is dropped, so the route falls back
+ * to the relay (`direct_unavailable`, reported but still served). A route that needs the relay
+ * where none is configured is quarantined (`relay_not_configured`).
+ */
+export function resolveMachineRoutes(
+  config: GatewayConfig,
+  blocked: readonly Cidr[],
+  relayConfigured: boolean,
+): { config: GatewayConfig; quarantined: RouteError[]; degraded: RouteError[] } {
+  const approved = config.networks
+    .map(parseCidr)
+    .filter((network): network is Cidr => network !== null);
+  const quarantined: RouteError[] = [];
+  const degraded: RouteError[] = [];
+  const routes = config.routes.map((route): GatewayRoute => {
+    const upstream = route.upstream;
+    if (upstream.kind !== "machine") return route;
+    let next = upstream;
+    const refused =
+      upstream.mode !== "tunnel" &&
+      upstream.directCandidate !== undefined &&
+      candidateProblem(upstream.directCandidate, approved, blocked, config.allowAnyUpstream);
+    if (refused) {
+      const { directCandidate: _dropped, ...rest } = upstream;
+      next = rest;
+    }
+    const direct = next.mode !== "tunnel" && next.directCandidate !== undefined;
+    const needsRelay = next.mode !== "direct" || !direct;
+    if (needsRelay && !relayConfigured)
+      quarantined.push({ routeId: route.id, code: "relay_not_configured" });
+    else if (upstream.mode === "direct" && !direct)
+      degraded.push({ routeId: route.id, code: "direct_unavailable" });
+    else if (refused) degraded.push({ routeId: route.id, code: "direct_unavailable" });
+    return next === upstream ? route : { ...route, upstream: next };
+  });
+  return { config: { ...config, routes }, quarantined, degraded };
+}
+
+/**
  * Decides whether a signed configuration may replace what is applied. Returns the configuration
- * (format 2, whichever format was signed) with the routes this agent cannot serve, or why it
- * was refused as a whole (the applied one then stays in place). A route-level problem, local
- * or not, only quarantines that route: one bad route never freezes every other change.
+ * (format 2, whichever format was signed, with machine upstreams as served here) with the
+ * routes this agent cannot serve, or why it was refused as a whole (the applied one then stays
+ * in place). A route-level problem, local or not, only quarantines that route: one bad route
+ * never freezes every other change. `degraded` routes are served, with a reported problem.
  */
 export function acceptConfig(
   signed: Signed,
@@ -186,7 +238,10 @@ export function acceptConfig(
   publicKey: string,
   blocked: string | undefined,
   wanEnabled = false,
-): { config: GatewayConfig; quarantined: RouteError[] } | { refused: string } {
+  relayConfigured = false,
+):
+  | { config: GatewayConfig; quarantined: RouteError[]; degraded: RouteError[] }
+  | { refused: string } {
   if (!verifyConfig(signed.body, signed.signature, publicKey)) return { refused: "bad_signature" };
   let parsed: GatewayConfig;
   try {
@@ -198,7 +253,8 @@ export function acceptConfig(
   // A replayed or restored older version never replaces a newer one.
   if (appliedVersion !== null && parsed.version < appliedVersion)
     return { refused: "older_version" };
-  const issues = configIssues(parsed, parseCidrList(blocked));
+  const blocks = parseCidrList(blocked);
+  const issues = configIssues(parsed, blocks);
   if (issues.global.length) return { refused: `invalid: ${issues.global[0]}` };
   const quarantined = new Map<string, string>();
   for (const issue of issues.routes)
@@ -207,11 +263,14 @@ export function acceptConfig(
     for (const route of parsed.routes)
       if (route.ingress === "WAN" && !quarantined.has(route.id))
         quarantined.set(route.id, "wan_disabled");
+  const machines = resolveMachineRoutes(parsed, blocks, relayConfigured);
+  for (const error of machines.quarantined)
+    if (!quarantined.has(error.routeId)) quarantined.set(error.routeId, error.code);
+  const byRoute = (a: RouteError, b: RouteError) => (a.routeId < b.routeId ? -1 : 1);
   return {
-    config: parsed,
-    quarantined: [...quarantined]
-      .map(([routeId, code]) => ({ routeId, code }))
-      .sort((a, b) => (a.routeId < b.routeId ? -1 : 1)),
+    config: machines.config,
+    quarantined: [...quarantined].map(([routeId, code]) => ({ routeId, code })).sort(byRoute),
+    degraded: machines.degraded.filter((error) => !quarantined.has(error.routeId)).sort(byRoute),
   };
 }
 
@@ -412,7 +471,11 @@ export async function runAgent(settings: Settings) {
   ).replace(/\/$/, "");
   const maintenanceUrl =
     settings.GATEWAY_MAINTENANCE_URL ?? `http://127.0.0.1:${settings.GATEWAY_MAINTENANCE_PORT}`;
-  const options: RenderOptions = { authUrl, certResolver: settings.GATEWAY_CERT_RESOLVER };
+  const options: RenderOptions = {
+    authUrl,
+    certResolver: settings.GATEWAY_CERT_RESOLVER,
+    relayUrl: settings.GATEWAY_RELAY_URL?.replace(/\/$/, ""),
+  };
   const writer = new TraefikWriter({
     path: settings.GATEWAY_DYNAMIC_FILE,
     render: (projection) => `${JSON.stringify(renderTraefik(projection, options), null, 2)}\n`,
@@ -425,8 +488,9 @@ export async function runAgent(settings: Settings) {
   let policy: PolicyTable | null = null;
   /** The newest signed configuration received (applied or refused), re-checked every tick. */
   let received: Signed | null = null;
-  /** Quarantined routes of `applied`. */
+  /** Quarantined routes of `applied`, and served routes with a problem (no direct path). */
   let quarantined: RouteError[] = [];
+  let degraded: RouteError[] = [];
   /** What `applied` asks Traefik to route, and the newest version whose routing it does. */
   let desiredRouting: RoutingProjection | null = null;
   let routedVersion: number | null = null;
@@ -448,7 +512,9 @@ export async function runAgent(settings: Settings) {
         if (file.get(route.id) !== routeRoutingHash(route))
           unrouted.push({ routeId: route.id, code: "routing_not_applied" });
     }
-    const next = [...quarantined, ...unrouted].sort((a, b) => (a.routeId < b.routeId ? -1 : 1));
+    const next = [...quarantined, ...degraded, ...unrouted].sort((a, b) =>
+      a.routeId < b.routeId ? -1 : 1,
+    );
     const changed = routeErrorsKey(next) !== routeErrorsKey(routeErrors);
     routeErrors = next;
     if (changed && started) void report();
@@ -510,6 +576,7 @@ export async function runAgent(settings: Settings) {
         .filter(Boolean)
         .join(","),
       settings.GATEWAY_WAN_ENABLED,
+      Boolean(settings.GATEWAY_RELAY_URL),
     );
     if ("refused" in decision) {
       lastError = `${source === "disk" ? "disk" : "portal"}: ${decision.refused}`;
@@ -525,6 +592,7 @@ export async function runAgent(settings: Settings) {
     desiredRouting = routingProjection(decision.config, new Set(quarantine.keys()));
     writer.update(desiredRouting);
     quarantined = decision.quarantined;
+    degraded = decision.degraded;
     settleRouting();
     if (isNew) {
       if (source === "portal") await writeAtomically(lastGood, JSON.stringify(signed));
@@ -604,10 +672,8 @@ export async function runAgent(settings: Settings) {
     const routeId = url.searchParams.get("route") ?? "";
     if (settings.GATEWAY_INGRESS_POD_HOST) {
       const route = policy?.routes.get(routeId)?.route;
-      if (
-        !ingressBlocks ||
-        (route && targetProblem(route.upstream.host, [], ingressBlocks, true))
-      ) {
+      const direct = route ? directHost(route.upstream) : null;
+      if (!ingressBlocks || (direct && targetProblem(direct, [], ingressBlocks, true))) {
         response.writeHead(503, {
           "content-type": "application/json",
           "cache-control": "no-store",

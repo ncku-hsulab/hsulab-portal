@@ -733,47 +733,51 @@ enum AppRouteLeaseKind {
 
 /// `<label>.<suffix>` served by the apps gateway and forwarded to one approved private IP.
 model AppRoute {
-  id               String             @id @default(uuid()) @db.Uuid
-  hostnameLabel    String             @unique @db.VarChar(63)
-  ingress          AppRouteIngress    @default(INTERNAL)
-  upstreamScheme   String             @db.VarChar(5)
+  id                     String             @id @default(uuid()) @db.Uuid
+  hostnameLabel          String             @unique @db.VarChar(63)
+  ingress                AppRouteIngress    @default(INTERNAL)
+  /// The IP upstream; null exactly when the route points at a HsuLab Connect machine.
+  upstreamScheme         String?            @db.VarChar(5)
   /// An IP literal only (no names), so DNS cannot redirect the route elsewhere.
-  upstreamHost     String             @db.VarChar(45)
-  upstreamPort     Int
+  upstreamHost           String?            @db.VarChar(45)
+  upstreamPort           Int?
   /// HTTPS upstreams with self-signed certificates; plaintext stays inside the lab network.
-  upstreamInsecure Boolean            @default(false)
-  enabled          Boolean            @default(true)
-  access           AppRouteAccess     @default(SSO_ROLES)
+  upstreamInsecure       Boolean            @default(false)
+  enabled                Boolean            @default(true)
+  access                 AppRouteAccess     @default(SSO_ROLES)
   /// Client CIDRs allowed to connect; empty means anywhere.
-  sourceAllowlist  String[]
-  applicationId    String             @unique @db.Uuid
-  application      Application        @relation("RouteApplication", fields: [applicationId], references: [id], onDelete: Restrict)
+  sourceAllowlist        String[]
+  applicationId          String             @unique @db.Uuid
+  application            Application        @relation("RouteApplication", fields: [applicationId], references: [id], onDelete: Restrict)
   /// The OIDC/SAML app the service behind the route signs people in with; shown as one entry.
-  ssoApplicationId String?            @unique @db.Uuid
-  ssoApplication   Application?       @relation("RouteSso", fields: [ssoApplicationId], references: [id], onDelete: SetNull)
+  ssoApplicationId       String?            @unique @db.Uuid
+  ssoApplication         Application?       @relation("RouteSso", fields: [ssoApplicationId], references: [id], onDelete: SetNull)
   /// Where access tokens are read: null for `Authorization: Bearer`, otherwise this header.
-  tokenHeader      String?            @db.VarChar(64)
+  tokenHeader            String?            @db.VarChar(64)
   /// Null for routes managed by hand; set when `hsulab expose` created the route.
-  leaseKind        AppRouteLeaseKind?
+  leaseKind              AppRouteLeaseKind?
   /// TEMPORARY only: the route is deleted after this, unless a heartbeat extends it.
-  leaseExpiresAt   DateTime?
+  leaseExpiresAt         DateTime?
   /// The last heartbeat from the computer that exposes the service.
-  lastSeenAt       DateTime?
+  lastSeenAt             DateTime?
   /// The computer that created the lease, as the CLI named it (its host name).
-  leaseDevice      String?            @db.VarChar(120)
+  leaseDevice            String?            @db.VarChar(120)
   /// HsuLab Connect machine upstream (S2; routing uses it from S2R on). Machines live in
   /// Connect's own database, so this is a plain UUID, not a foreign key. All three or none.
-  machineId        String?            @db.Uuid
-  machineService   String?            @db.VarChar(40)
-  machineMode      MachineRouteMode?
-  rules            AppRouteRule[]
-  gatewaySessions  GatewaySession[]
-  accessTokens     AccessTokenRoute[]
-  revisions        AppRouteRevision[]
+  machineId              String?            @db.Uuid
+  machineService         String?            @db.VarChar(40)
+  machineMode            MachineRouteMode?
+  /// Where the gateway can reach the machine's service directly (`ip:port` or `[ipv6]:port`),
+  /// as Connect last reported it (P5) and Portal validated it; null for tunnel only.
+  machineDirectCandidate String?            @db.VarChar(60)
+  rules                  AppRouteRule[]
+  gatewaySessions        GatewaySession[]
+  accessTokens           AccessTokenRoute[]
+  revisions              AppRouteRevision[]
   /// The newest AppRouteRevision; every saved change increments it.
-  revision         Int                @default(1)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  revision               Int                @default(1)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
 
   @@index([leaseExpiresAt])
 }
@@ -786,6 +790,8 @@ enum RouteChangeSource {
   REVERT
   SYSTEM
   MIGRATION
+  /// HsuLab Connect machine events (P5): address changes, machine or service removal.
+  MACHINE
 }
 
 /// One saved state of a route (its RouteSnapshot), for history, field merges and revert.

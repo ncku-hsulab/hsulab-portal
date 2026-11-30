@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { DEFAULT_CATEGORY } from "../admin/app-categories.ts";
+import { MACHINE_SERVICE } from "./gateway-config.ts";
 import { PROBE_PATH, TCP_CODES, TLS_CODES, WEBSOCKET_CODES } from "./probe-check.ts";
 
 const roleKeys = z.array(z.string().min(1).max(64)).max(32);
@@ -16,6 +17,29 @@ export const upstreamSchema = z
   })
   .strict()
   .openapi("AppRouteUpstream");
+
+/**
+ * A service on a HsuLab Connect machine as the route's target. `AUTO`: directly when the
+ * gateway reaches the machine, otherwise through the relay; `DIRECT`: directly only (the relay
+ * only when there is no usable direct address); `TUNNEL`: always through the relay. Only
+ * services whose signed machine policy allows public routes can be attached.
+ */
+export const machineTargetSchema = z
+  .object({
+    machineId: z.uuid(),
+    service: z.string().trim().regex(MACHINE_SERVICE),
+    mode: z.enum(["AUTO", "DIRECT", "TUNNEL"]),
+  })
+  .strict()
+  .openapi("AppRouteMachineTarget");
+
+/** A route's machine target as stored, with the direct address Connect last reported. */
+export const appRouteMachineSchema = machineTargetSchema
+  .extend({
+    /** Where Connect last said the gateway can reach the service directly; null: relay only. */
+    directCandidate: z.string().nullable(),
+  })
+  .openapi("AppRouteMachine");
 
 export const appRouteRuleSchema = z
   .object({
@@ -35,7 +59,10 @@ export const routeSnapshotSchema = z
     name: z.string(),
     hostnameLabel: z.string(),
     ingress: z.enum(["INTERNAL", "WAN"]),
-    upstream: upstreamSchema,
+    /** Null when the route points at a machine. */
+    upstream: upstreamSchema.nullable(),
+    /** Added with machine routes; older revisions read as null. */
+    machine: z.union([machineTargetSchema, z.null()]).default(null),
     enabled: z.boolean(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
     accessRoles: z.array(z.string()),
@@ -54,7 +81,10 @@ export const appRouteInputSchema = z
     hostnameLabel: z.string().trim().toLowerCase().min(1).max(63),
     /** New routes are public (WAN) unless asked otherwise; existing routes keep theirs. */
     ingress: z.enum(["INTERNAL", "WAN"]).default("WAN"),
-    upstream: upstreamSchema,
+    /** The IP upstream; null when `machine` is set (exactly one of the two). */
+    upstream: upstreamSchema.nullable(),
+    /** A HsuLab Connect machine service instead of an IP upstream. */
+    machine: z.union([machineTargetSchema, z.null()]).optional(),
     enabled: z.boolean(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
     /** Who may open it, when access is SSO_ROLES. */
@@ -119,7 +149,9 @@ export const appRouteSchema = z
     hostnameLabel: z.string(),
     hostname: z.string(),
     ingress: z.enum(["INTERNAL", "WAN"]),
-    upstream: upstreamSchema,
+    /** Null when the route points at a machine. */
+    upstream: upstreamSchema.nullable(),
+    machine: z.union([appRouteMachineSchema, z.null()]),
     enabled: z.boolean(),
     access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
     accessRoles: z.array(z.string()),
@@ -239,7 +271,7 @@ export const routeRevisionSchema = z
     revision: z.number().int().positive(),
     /** Fields this revision changed; empty for the first one. */
     changed: z.array(z.string()),
-    source: z.enum(["WEB", "CLI", "LEASE", "REVERT", "SYSTEM", "MIGRATION"]),
+    source: z.enum(["WEB", "CLI", "LEASE", "REVERT", "SYSTEM", "MIGRATION", "MACHINE"]),
     actor: z.object({ id: z.uuid(), name: z.string() }).nullable(),
     createdAt: z.iso.datetime(),
     /** The route as it was saved; null when it cannot be read any more. */

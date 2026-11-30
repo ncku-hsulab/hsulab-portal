@@ -8,6 +8,13 @@ import test from "node:test";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
 import { renderTraefik, routingProjection } from "../src/features/app-routes/gateway-routing.ts";
 import { TraefikWriter } from "../src/features/app-routes/traefik-writer.ts";
+import type { GatewayRoute } from "../src/features/app-routes/gateway-config.ts";
+
+/** The route's address upstream (these fixtures use address upstreams only). */
+function addressOf(route: { upstream: GatewayRoute["upstream"] }) {
+  if (route.upstream.kind !== "address") throw new Error("expected an address upstream");
+  return route.upstream;
+}
 
 const config: GatewayConfig = {
   format: 2,
@@ -81,7 +88,7 @@ test("policy edits never rewrite the Traefik file; routing edits do, coalesced",
     const ports = [81, 82, 83];
     for (const port of ports) {
       const draft = structuredClone(config);
-      draft.routes[0]!.upstream.port = port;
+      addressOf(draft.routes[0]!).port = port;
       h.writer.update(routingProjection(draft));
       await pause(5);
     }
@@ -91,10 +98,10 @@ test("policy edits never rewrite the Traefik file; routing edits do, coalesced",
     assert.equal(h.writer.writes, 2);
     // Back and forth within one window ends where it started: nothing to write.
     const away = structuredClone(config);
-    away.routes[0]!.upstream.port = 84;
+    addressOf(away.routes[0]!).port = 84;
     h.writer.update(routingProjection(away));
     const back = structuredClone(config);
-    back.routes[0]!.upstream.port = 83;
+    addressOf(back.routes[0]!).port = 83;
     h.writer.update(routingProjection(back));
     await pause(80);
     assert.equal(h.writes.length, 2);
@@ -143,7 +150,7 @@ test("a change back during a write is still written", async () => {
   try {
     const a = routingProjection(config);
     const draft = structuredClone(config);
-    draft.routes[0]!.upstream.port = 99;
+    addressOf(draft.routes[0]!).port = 99;
     const b = routingProjection(draft);
     writer.update(a);
     await writer.flush();

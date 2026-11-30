@@ -10,6 +10,12 @@ import {
 } from "./config-compiler.ts";
 import { leaseColumns } from "./leases.ts";
 import {
+  noPublicRouteSource,
+  type MachineRouteEvent,
+  type MachineServicePolicy,
+} from "./machine-target.ts";
+import { deleteApplicationRecord } from "./sso-link.ts";
+import {
   changedFields,
   mergePatch,
   parseSnapshot,
@@ -26,6 +32,8 @@ import {
   checkRouteInput,
   routeInclude,
   ruleRows,
+  storedMachine,
+  targetColumns,
   type InputProblem,
   type RouteInput,
   type RouteRecord,
@@ -42,7 +50,7 @@ import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 /** Revisions kept per route (older ones go with the next change; retention removes old ones). */
 export const KEPT_REVISIONS = 50;
 
-export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM";
+export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MACHINE";
 export type Actor = { id: string | null; source: Source };
 export type Receipt = { revision: number; configVersion: number | null; generation: number };
 
@@ -81,7 +89,11 @@ class Refused extends Error {
   }
 }
 
-export function createRouteChanges(db: Db, config: Config) {
+export function createRouteChanges(
+  db: Db,
+  config: Config,
+  machines: MachineServicePolicy = noPublicRouteSource,
+) {
   const suffixes = routeSuffixes(config);
   const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
   const checkOptions = (s: RouteSuffixes) => ({
@@ -122,6 +134,44 @@ export function createRouteChanges(db: Db, config: Config) {
         return { ok: false, kind: "hostname_exists" };
       throw error;
     }
+  }
+
+  /**
+   * The direct candidate a route gets when it is attached to `machine`: kept when the machine
+   * service stays the same, otherwise the one another route of that service already has
+   * (Connect reports addresses per service), or none until Connect reports one.
+   */
+  async function candidateFor(
+    tx: Tx,
+    machine: { machineId: string; service: string } | null,
+    current: Pick<
+      RouteRecord,
+      "id" | "machineId" | "machineService" | "machineDirectCandidate"
+    > | null,
+    actor: Actor,
+  ): Promise<string | null> {
+    if (!machine) return null;
+    if (current?.machineId === machine.machineId && current.machineService === machine.service)
+      return current.machineDirectCandidate;
+    // D12: only a service whose signed policy allows public routes may be attached.
+    if (
+      !(await machines.allowsPublicRoute({
+        machineId: machine.machineId,
+        service: machine.service,
+        actorId: actor.id,
+      }))
+    )
+      throw new Refused({ kind: "invalid", problem: "service_not_public" });
+    const sibling = await tx.appRoute.findFirst({
+      where: {
+        machineId: machine.machineId,
+        machineService: machine.service,
+        machineDirectCandidate: { not: null },
+        ...(current ? { id: { not: current.id } } : {}),
+      },
+      select: { machineDirectCandidate: true },
+    });
+    return sibling?.machineDirectCandidate ?? null;
   }
 
   const compile = (tx: Tx, actor: Actor, touched: string[]) =>
@@ -204,15 +254,14 @@ export function createRouteChanges(db: Db, config: Config) {
     const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
     if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
     const revision = route.revision + 1;
+    const machineDirectCandidate = await candidateFor(tx, input.machine ?? null, route, actor);
     await tx.appRoute.update({
       where: { id: route.id },
       data: {
         hostnameLabel: input.hostnameLabel,
         ingress: input.ingress,
-        upstreamScheme: input.upstream.scheme,
-        upstreamHost: input.upstream.host,
-        upstreamPort: input.upstream.port,
-        upstreamInsecure: input.upstream.scheme === "https" && input.upstream.insecure,
+        ...targetColumns(input),
+        machineDirectCandidate,
         enabled: input.enabled,
         access: input.access,
         sourceAllowlist: checked.sourceAllowlist,
@@ -279,14 +328,13 @@ export function createRouteChanges(db: Db, config: Config) {
             directoryRoles: roleLinks(input.directoryRoles),
           },
         });
+        const machineDirectCandidate = await candidateFor(tx, input.machine ?? null, null, actor);
         const route = await tx.appRoute.create({
           data: {
             hostnameLabel: input.hostnameLabel,
             ingress: input.ingress,
-            upstreamScheme: input.upstream.scheme,
-            upstreamHost: input.upstream.host,
-            upstreamPort: input.upstream.port,
-            upstreamInsecure: input.upstream.scheme === "https" && input.upstream.insecure,
+            ...targetColumns(input),
+            machineDirectCandidate,
             enabled: input.enabled,
             access: input.access,
             sourceAllowlist: checked.sourceAllowlist,
@@ -305,6 +353,7 @@ export function createRouteChanges(db: Db, config: Config) {
           source: actor.source,
           configVersion: compiled.version,
           ...(route.leaseKind ? { lease: route.leaseKind, device: route.leaseDevice } : {}),
+          ...(storedMachine(route) ? { machine: storedMachine(route) } : {}),
         });
         return { route, revision: 1, compiled };
       });
@@ -320,6 +369,9 @@ export function createRouteChanges(db: Db, config: Config) {
       expectedRevision: number,
       patch: RoutePatch,
     ): Promise<ChangeResult> {
+      // Choosing one target clears the other (a route has exactly one).
+      if (patch.machine && patch.upstream === undefined) patch = { ...patch, upstream: null };
+      if (patch.upstream && patch.machine === undefined) patch = { ...patch, machine: null };
       return run(async (tx) => {
         const route = await lockRoute(tx, id);
         const current = snapshotOf(route);
@@ -411,6 +463,79 @@ export function createRouteChanges(db: Db, config: Config) {
         });
         return { route: written.record, revision: written.revision, compiled };
       });
+    },
+
+    /**
+     * Connect's machine events (P5, source MACHINE), applied in one transaction in order:
+     * a machine or service removal deletes its routes through the normal delete (audit,
+     * compile; deleting is never refused), an address change sets the direct candidate of
+     * each service's routes (already validated by the caller). Returns how many routes changed.
+     */
+    async applyMachineEvents(
+      machineId: string,
+      events: readonly MachineRouteEvent[],
+    ): Promise<{ routes: number; configVersion: number | null; generation: number }> {
+      const actor: Actor = { id: null, source: "MACHINE" };
+      const removal = await commitRemoval(db, config, null, async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "AppRoute" WHERE "machineId" = ${machineId}::uuid FOR UPDATE`;
+        const touched = new Set<string>();
+        for (const event of events) {
+          if (event.type === "addresses_changed") {
+            for (const item of event.services) {
+              const routes = await tx.appRoute.findMany({
+                where: { machineId, machineService: item.service },
+                select: { id: true, machineDirectCandidate: true },
+              });
+              for (const route of routes) {
+                if (route.machineDirectCandidate === item.directCandidate) continue;
+                await tx.appRoute.update({
+                  where: { id: route.id },
+                  data: { machineDirectCandidate: item.directCandidate },
+                });
+                await audit(tx, actor, "app_route.machine_address", route.id, {
+                  machineId,
+                  service: item.service,
+                  directCandidate: item.directCandidate,
+                  previous: route.machineDirectCandidate,
+                  source: "MACHINE",
+                });
+                touched.add(route.id);
+              }
+            }
+            continue;
+          }
+          const routes = await tx.appRoute.findMany({
+            where: {
+              machineId,
+              ...(event.type === "service_removed" ? { machineService: event.service } : {}),
+            },
+            include: { application: true },
+          });
+          for (const route of routes) {
+            await tx.appRoute.delete({ where: { id: route.id } });
+            await deleteApplicationRecord(tx, route.application);
+            // The owner is kept so a later heartbeat from the owner learns why it is gone.
+            await audit(tx, actor, "app_route.delete", route.id, {
+              hostname: route.hostnameLabel,
+              ownerId: route.application.ownerId,
+              revision: route.revision,
+              source: "MACHINE",
+              reason: event.type,
+              machineId,
+              service: route.machineService,
+              ...(route.ssoApplicationId ? { ssoApplicationId: route.ssoApplicationId } : {}),
+              ...(route.leaseKind ? { lease: route.leaseKind } : {}),
+            });
+            touched.add(route.id);
+          }
+        }
+        return touched.size;
+      });
+      return {
+        routes: removal.result,
+        configVersion: removal.configVersion,
+        generation: removal.generation,
+      };
     },
   };
 }

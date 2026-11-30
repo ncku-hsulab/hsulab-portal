@@ -21,6 +21,11 @@ export const draftOf = (route: AppRoute): Draft => ({
   hostnameLabel: route.hostnameLabel,
   ingress: route.ingress,
   upstream: route.upstream,
+  machine: route.machine && {
+    machineId: route.machine.machineId,
+    service: route.machine.service,
+    mode: route.machine.mode,
+  },
   enabled: route.enabled,
   access: route.access,
   accessRoles: route.accessRoles,
@@ -95,7 +100,8 @@ export function SectionSheet({
   }
 
   async function submit() {
-    if (changed.includes("upstream")) {
+    // Machine services are reached through Connect: there is no address to try from here.
+    if (changed.includes("upstream") && input.upstream) {
       setChecking(true);
       const probe = await probeUpstream(input.upstream);
       setChecking(false);
