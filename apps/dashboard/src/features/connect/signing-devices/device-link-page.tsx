@@ -1,8 +1,7 @@
-import { Check } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import { DataState, Notice } from "@/components/page-layout";
+import { DataState } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { getDeviceChain, getDeviceLinkRequest, linkPendingDevice } from "../api/client";
 import type { DeviceChain, DeviceLinkRequest } from "../api/types";
@@ -10,6 +9,7 @@ import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
+import { AddPasskeyStep, linkablePasskey, rootCandidate } from "./chain-bootstrap";
 import { Terminal, Words } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -61,7 +61,7 @@ export function DeviceLinkPage({ code, onBack }: { code: string; onBack: () => v
     { refreshMs: 15_000 },
   );
   const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
-  const [passkeys] = useResource(getPasskeys, ["account", "passkeys"]);
+  const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
@@ -161,6 +161,7 @@ export function DeviceLinkPage({ code, onBack }: { code: string; onBack: () => v
       passkeys={passkeys.status === "ready" ? passkeys.value : null}
       now={now}
       onLinked={reload}
+      onPasskeyAdded={reloadPasskeys}
       onBack={onBack}
     />
   );
@@ -174,6 +175,7 @@ function Pending({
   passkeys,
   now,
   onLinked,
+  onPasskeyAdded,
   onBack,
 }: {
   eyebrow: string;
@@ -184,9 +186,10 @@ function Pending({
   passkeys: Passkey[] | null;
   now: number;
   onLinked: () => void;
+  onPasskeyAdded: () => void;
 }) {
   const [words, setWords] = useState<string[] | null>(null);
-  const [compared, setCompared] = useState<"no" | "same" | "different">("no");
+  const [different, setDifferent] = useState(false);
   const refresh = useConnectRefresh();
   // The words are computed here from the key itself, never taken from the server alone.
   useEffect(() => {
@@ -201,8 +204,9 @@ function Pending({
   const emptyChain = draft?.emptyChain === true;
   const chainHasPasskey = chain.keys.some((key) => key.kind === "PASSKEY" && !key.revokedAt);
   const agree = words !== null && words.join(" ") === request.words.join(" ");
+  const root = emptyChain ? rootCandidate(passkeys ?? []) : undefined;
 
-  if (compared === "different")
+  if (different)
     return (
       <Ceremony
         phase="done"
@@ -232,98 +236,112 @@ function Pending({
         }}
       />
     );
-
-  const blocked = !draft
-    ? "HsuLab Connect 沒有提供這個請求的簽署內容，請重新整理。"
-    : emptyChain && passkeys !== null && passkeys.length === 0
-      ? "你的帳號還沒有 Passkey，無法在網頁上加入。請先在 帳號安全 › Passkey 新增一把。"
-      : null;
-
-  if (compared === "same" && draft)
+  // An empty chain and no Passkey at all: add one here, then this page goes on.
+  if (emptyChain && passkeys !== null && passkeys.length === 0)
     return (
-      <SignStage
+      <AddPasskeyStep
+        stepKey="passkey"
         eyebrow={eyebrow}
-        machine={request.label}
-        hero={hero}
-        signLabel="加入"
-        showResult={false}
-        backLabel="返回比對"
-        onBack={() => setCompared("no")}
-        prepare={async () => {
-          const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
-          const head = emptyChain ? null : (await ownerChain(chain.userId, links)).head;
-          const link = await openDeviceLinkDraft(draft, {
-            userId: chain.userId,
-            publicKey: request.publicKey,
-            head,
-          });
-          const [input, signers] = await Promise.all([
-            signingInput(link),
-            // An empty chain is rooted by whichever Portal passkey signs (implicit root).
-            emptyChain ? portalChainPasskeys(passkeys ?? []) : chainPasskeys(chain.keys),
-          ]);
-          return {
-            input,
-            chain: signers,
-            review: describeDeviceLink(request.label, emptyChain, draft.chainSeq),
-          };
-        }}
-        submit={async (envelope) => {
-          // Connect takes the link only byte for byte as drafted (`request_used` if raced).
-          const root = emptyChain
-            ? (await portalChainPasskeys(passkeys ?? [])).find(
-                (passkey) => passkey.keyId === envelope.signatures[0]?.keyId,
-              )
-            : undefined;
-          await linkPendingDevice(
-            request.code,
-            { payload: envelope.payload, signatures: envelope.signatures },
-            root && { credentialId: root.credentialId!, publicKey: root.publicKey },
-          );
-        }}
-        onFinish={() => {
-          void refresh();
-          onLinked();
-        }}
+        hero={hero()}
+        purpose={`把「${request.label}」加入簽名裝置`}
+        onAdded={onPasskeyAdded}
+        onCancel={onBack}
       />
     );
 
-  return (
-    <Ceremony
-      phase="idle"
-      stepKey="compare"
-      eyebrow={`${eyebrow} · ${inTime(request.expiresAt, now)}失效`}
-      hero={hero()}
-      title={`比對「${request.label}」終端機上的 6 個字`}
-      lead="執行 hsulab device link 的電腦會顯示同樣的字，一個一個對過再繼續。"
-      notice={blocked && <Notice tone="warning">{blocked}</Notice>}
-      action={{
-        label: "一樣，繼續",
-        icon: <Check aria-hidden />,
-        disabled: !agree || Boolean(blocked) || (!emptyChain && !chainHasPasskey),
-        onClick: () => setCompared("same"),
-      }}
-      quiet={[{ label: "不一樣，取消", onClick: () => setCompared("different") }]}
-      exit={() => setCompared("different")}
-    >
-      {words ? (
-        <div className="justify-self-center">
-          <Words words={words} label="這台電腦的金鑰指紋" />
-        </div>
-      ) : (
-        <DataState status="loading" rows={1} onRetry={() => undefined} />
-      )}
-      {!blocked && !emptyChain && !chainHasPasskey && (
-        <div className="grid gap-3 text-left">
-          <Notice tone="info">
-            你的簽名裝置裡沒有 Passkey，網頁無法簽署。改在已加入的電腦上核准：
-          </Notice>
+  const wordsBlock = words ? (
+    <div className="justify-self-center">
+      <Words words={words} label="這台電腦的金鑰指紋" />
+    </div>
+  ) : (
+    <DataState status="loading" rows={1} onRetry={() => undefined} />
+  );
+  const title = `比對「${request.label}」終端機上的 6 個字`;
+
+  // The chain has keys but none of them is a Passkey: the browser cannot sign; the computer can.
+  if (!draft || (!emptyChain && !chainHasPasskey))
+    return (
+      <Ceremony
+        phase="idle"
+        stepKey="compare"
+        eyebrow={`${eyebrow} · ${inTime(request.expiresAt, now)}失效`}
+        hero={hero()}
+        title={title}
+        lead={
+          !draft
+            ? "HsuLab Connect 沒有提供這個請求的簽署內容。重新整理後再試一次。"
+            : "你的簽名裝置裡沒有 Passkey，網頁無法簽署。在已加入的電腦上執行下面的指令核准。"
+        }
+        action={{ label: "完成", onClick: onBack }}
+        quiet={[{ label: "不一樣，取消", onClick: () => setDifferent(true) }]}
+        exit={() => setDifferent(true)}
+      >
+        {wordsBlock}
+        {draft && (
           <Terminal
             lines={[`hsulab device approve ${request.code}`]}
             copy={`hsulab device approve ${request.code}`}
           />
-        </div>
-      )}
-    </Ceremony>
+        )}
+      </Ceremony>
+    );
+
+  // One passkey ceremony: compare, then 「核准並加入簽名裝置」. On an empty chain the same
+  // signature also makes the Passkey the chain root (`passkeyRoot`, PROTOCOL.md 12.1a PK-1).
+  return (
+    <SignStage
+      stepKey="compare"
+      eyebrow={`${eyebrow} · ${inTime(request.expiresAt, now)}失效`}
+      machine={request.label}
+      hero={hero}
+      title={title}
+      lead={
+        emptyChain && root
+          ? `一樣才核准。這台電腦和 Passkey「${linkablePasskey(root).label}」會一起成為你的簽名裝置。`
+          : "執行 hsulab device link 的電腦會顯示同樣的字。一樣才核准。"
+      }
+      actionLabel="核准並加入簽名裝置"
+      showResult={false}
+      backLabel="不一樣，取消"
+      onBack={() => setDifferent(true)}
+      prepare={async () => {
+        const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
+        const head = emptyChain ? null : (await ownerChain(chain.userId, links)).head;
+        const link = await openDeviceLinkDraft(draft, {
+          userId: chain.userId,
+          publicKey: request.publicKey,
+          head,
+        });
+        const [input, signers] = await Promise.all([
+          signingInput(link),
+          // An empty chain is rooted by the Portal passkey that signs (implicit root).
+          emptyChain ? portalChainPasskeys(passkeys ?? []) : chainPasskeys(chain.keys),
+        ]);
+        return {
+          input,
+          chain: signers,
+          review: describeDeviceLink(request.label, emptyChain, draft.chainSeq),
+        };
+      }}
+      submit={async (envelope) => {
+        // Connect takes the link only byte for byte as drafted (`request_used` if raced).
+        const signer = emptyChain
+          ? (await portalChainPasskeys(passkeys ?? [])).find(
+              (passkey) => passkey.keyId === envelope.signatures[0]?.keyId,
+            )
+          : undefined;
+        await linkPendingDevice(
+          request.code,
+          { payload: envelope.payload, signatures: envelope.signatures },
+          signer && { credentialId: signer.credentialId!, publicKey: signer.publicKey },
+        );
+      }}
+      onFinish={() => {
+        void refresh();
+        onLinked();
+      }}
+    >
+      {wordsBlock}
+    </SignStage>
   );
 }

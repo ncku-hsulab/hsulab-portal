@@ -12,7 +12,11 @@ import {
   removalLines,
   removedMessage,
 } from "../src/features/connect/deletion/remove-machine";
-import { describeGenesis } from "../src/features/connect/enroll/enroll-page";
+import { describeGenesis, previewState } from "../src/features/connect/enroll/enroll-page";
+import {
+  hasSigningChain,
+  rootCandidate,
+} from "../src/features/connect/signing-devices/chain-bootstrap";
 import { grantEnd, left, presence } from "../src/features/connect/lib/format";
 import { outcome } from "../src/features/connect/requests/request-page";
 import {
@@ -556,5 +560,45 @@ describe("approval ceremony (v2)", () => {
     expect(passkeyName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("Touch ID");
     expect(passkeyName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe("Touch ID");
     expect(passkeyName("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("Passkey");
+  });
+});
+
+describe("first run: no signing chain is a step, not an error", () => {
+  const error = (httpStatus: number, code?: string, unreachable = false) =>
+    ({ status: "error", message: "x", unreachable, httpStatus, code }) as const;
+
+  test("the enrollment preview's states map truthfully", () => {
+    expect(previewState({ status: "loading" }, null)).toBe("loading");
+    expect(previewState(error(422, "no_signer_chain"), null)).toBe("needs-chain");
+    expect(previewState(error(404, "not_found"), null)).toBe("not-found");
+    expect(previewState(error(422, "no_admin_signers"), "LAB")).toBe("no-admin-signers");
+    expect(previewState(error(403, "admin_required"), "LAB")).toBe("lab-admin");
+    expect(previewState(error(500, "internal", true), null)).toBe("failed");
+  });
+
+  test("a chain counts only with a signing key (machine keys do not sign)", () => {
+    const key = (kind: "CLI" | "PASSKEY" | "MACHINE", revokedAt: string | null = null) => ({
+      kind,
+      revokedAt,
+    });
+    expect(hasSigningChain({ keys: [] } as never)).toBe(false);
+    expect(hasSigningChain({ keys: [key("MACHINE")] } as never)).toBe(false);
+    expect(hasSigningChain({ keys: [key("PASSKEY", "2026-11-01T00:00:00Z")] } as never)).toBe(
+      false,
+    );
+    expect(hasSigningChain({ keys: [key("PASSKEY")] } as never)).toBe(true);
+  });
+
+  test("the most recently used Passkey roots the chain", () => {
+    const passkey = (id: string, createdAt: string, lastUsedAt: string | null) =>
+      ({ id, createdAt, lastUsedAt }) as never;
+    expect(
+      rootCandidate([
+        passkey("old", "2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"),
+        passkey("used", "2026-09-01T00:00:00Z", "2026-11-29T00:00:00Z"),
+        passkey("new", "2026-11-20T00:00:00Z", null),
+      ])?.id,
+    ).toBe("used");
+    expect(rootCandidate([])).toBeUndefined();
   });
 });

@@ -48,7 +48,7 @@ const messages: Record<string, string> = {
   enrollment_consumed: "這台機器已經加入了。",
   device_code_mismatch: "代碼不正確，請比對終端機上的代碼。",
   machine_name_taken: "這個名稱已被使用，請換一個。",
-  no_signer_chain: "你還沒有簽名裝置。先在電腦上執行 hsulab auth login。",
+  no_signer_chain: "你還沒有簽名裝置。先建立一把，再繼續。",
   signer_not_in_previous_set: "這把 Passkey 還不是這台機器的簽名裝置。",
   signer_revoked: "這把簽名裝置已移除，請改用其他裝置。",
   webauthn_user_verification_missing: "Passkey 沒有驗證你的身分（指紋、臉部或 PIN），請再試一次。",

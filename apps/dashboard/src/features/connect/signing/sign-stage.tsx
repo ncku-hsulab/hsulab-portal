@@ -69,6 +69,11 @@ export function SignStage({
   onFinish,
   onBusy,
   exitRef,
+  title,
+  lead,
+  actionLabel,
+  stepKey = "sign",
+  enterFrom,
   children,
 }: {
   eyebrow?: ReactNode;
@@ -88,6 +93,13 @@ export function SignStage({
   onBusy?: (busy: boolean) => void;
   /** For an overlay host: what Esc does now (the exit, or 完成 on the result). */
   exitRef?: { current: () => void };
+  /** The host's own heading (a bootstrap or compare step); the document's sentence moves to the lead. */
+  title?: ReactNode;
+  lead?: ReactNode;
+  /** The primary action's whole label, instead of 「用 Touch ID …」. */
+  actionLabel?: string;
+  stepKey?: string;
+  enterFrom?: "right" | "left";
   /** Extra details of the host (above the document's own). */
   children?: ReactNode;
 }) {
@@ -155,14 +167,19 @@ export function SignStage({
   return (
     <Ceremony
       phase={phase}
-      stepKey="sign"
+      stepKey={stepKey}
+      enterFrom={enterFrom}
       eyebrow={eyebrow}
       hero={hero(phase)}
-      title={sentence}
+      title={title ?? sentence}
+      lead={title ? (lead ?? (review ? plain : undefined)) : lead}
       technical={prepared && <SignedFingerprint words={prepared.words} />}
       notice={notice}
       action={{
-        label: state.phase === "error" ? "重新準備" : `用 ${sensor} ${signVerb(signLabel)}`,
+        label:
+          state.phase === "error"
+            ? "重新準備"
+            : (actionLabel ?? `用 ${sensor} ${signVerb(signLabel)}`),
         icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
         disabled: state.phase !== "ready" && state.phase !== "error",
         onClick: state.phase === "error" ? signing.retry : signing.sign,

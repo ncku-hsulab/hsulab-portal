@@ -5,7 +5,14 @@ import { isConnectError } from "../api/request";
 export type ConnectResource<T> =
   | { status: "loading" }
   | { status: "ready"; value: T; refreshing: boolean }
-  | { status: "error"; message: string; unreachable: boolean; httpStatus?: number };
+  | {
+      status: "error";
+      message: string;
+      unreachable: boolean;
+      httpStatus?: number;
+      /** Connect's problem code (`no_signer_chain`, …), to map states rather than show text. */
+      code?: string;
+    };
 
 /**
  * A Connect read in Portal's session cache. Errors keep their Connect meaning (unreachable,
@@ -33,6 +40,7 @@ export function useConnect<T>(
             message: errorMessage(query.error, "資料暫時無法載入。"),
             unreachable: isConnectError(query.error) && query.error.unreachable,
             httpStatus: isConnectError(query.error) ? query.error.httpStatus : undefined,
+            code: isConnectError(query.error) ? query.error.code : undefined,
           }
         : { status: "loading" };
   return [resource, () => void query.refetch()];

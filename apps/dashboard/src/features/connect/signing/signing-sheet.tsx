@@ -5,6 +5,10 @@ import { CeremonyOverlay } from "../lib/ceremony";
 import { FlowHero, type HeroNode } from "../lib/ceremony-stage";
 import type { Envelope } from "./ceremony";
 import { SignStage } from "./sign-stage";
+import { getDeviceChain } from "../api/client";
+import { Ceremony } from "../lib/ceremony-stage";
+import { useConnect } from "../lib/query";
+import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
 import type { Prepared } from "./use-signing";
 
 /**
@@ -30,6 +34,7 @@ export function SigningSheet({
   prepare,
   submit,
   onDone,
+  needsChain = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -54,6 +59,8 @@ export function SigningSheet({
   prepare: () => () => Promise<Prepared>;
   submit: (envelope: Envelope) => Promise<Applied | void>;
   onDone: (applied: Applied | void) => void;
+  /** false for the document that creates the chain itself (建立簽名鏈). */
+  needsChain?: boolean;
 }) {
   const [step, setStep] = useState<"form" | "review">(form ? "form" : "review");
   const [round, setRound] = useState(0);
@@ -68,6 +75,12 @@ export function SigningSheet({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only on opening
   }, [open]);
   const close = () => onOpenChange(false);
+  // Every signature needs the person's chain; checked up front, never discovered by an error.
+  const [chain, retryChain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
+    enabled: open && step === "review" && needsChain,
+  });
+  const chainMissing = needsChain && chain.status === "ready" && !hasSigningChain(chain.value);
+  const chainKnown = !needsChain || chain.status === "ready";
   const back = form ? () => setStep("form") : close;
   const exitRef = useRef<() => void>(close);
   const ends = hero ?? {
@@ -98,7 +111,16 @@ export function SigningSheet({
         busy={busy}
         onCancel={() => exitRef.current()}
       >
-        {open && step === "review" && (
+        {open && step === "review" && chainMissing ? (
+          // No chain yet: create it first, then this signature continues.
+          <ChainBootstrap
+            eyebrow={title}
+            purpose={`${title}`}
+            cancelLabel={form ? "返回修改" : "取消"}
+            onReady={() => undefined}
+            onCancel={back}
+          />
+        ) : open && step === "review" && chainKnown ? (
           <SignStage
             key={round}
             eyebrow={title}
@@ -124,8 +146,39 @@ export function SigningSheet({
               <p className="text-[14px] text-pretty text-muted-foreground">{description}</p>
             )}
           </SignStage>
-        )}
+        ) : open && step === "review" ? (
+          <ChainCheck
+            title={title}
+            failed={chain.status === "error"}
+            onRetry={retryChain}
+            onBack={back}
+          />
+        ) : null}
       </CeremonyOverlay>
     </>
+  );
+}
+
+/** While the chain is read (or when it cannot be): never a blank overlay. */
+function ChainCheck({
+  title,
+  failed,
+  onRetry,
+  onBack,
+}: {
+  title: string;
+  failed: boolean;
+  onRetry: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <Ceremony
+      phase="idle"
+      eyebrow={title}
+      title={failed ? "暫時無法讀取你的簽名裝置" : "正在確認你的簽名裝置…"}
+      lead={failed ? "沒有任何變更。再試一次，或稍後再簽署。" : undefined}
+      action={{ label: "再試一次", disabled: !failed, onClick: onRetry }}
+      quiet={[{ label: "返回", onClick: onBack }]}
+    />
   );
 }

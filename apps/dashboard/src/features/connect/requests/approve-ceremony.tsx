@@ -39,6 +39,7 @@ import {
   type CheckedDevice,
 } from "../signing/requester-device";
 import { policyPreparer, useSigning } from "../signing/use-signing";
+import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
 
 /*
  * 核准存取請求 (v2 ceremony, 2026-11-30): who gets what on which machine as one sentence, the
@@ -140,26 +141,16 @@ export function ApproveCeremony({
   const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
     enabled: !settled,
   });
-  const noChain =
-    chain.status === "ready" &&
-    !chain.value.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
+  const noChain = chain.status === "ready" && !hasSigningChain(chain.value);
   const ssh = request.permissions.includes("SSH");
   const noAccounts = ssh && request.sshAccounts.length > 0 && accounts.length === 0;
-  const blocked: ReactNode = !request.requesterDevice ? (
-    "這個請求沒有裝置資訊，無法綁定到對方的電腦。可以拒絕，請對方從 hsulab 重新請求。"
-  ) : noChain ? (
-    <>
-      你還沒有簽名鏈，所以還不能核准。先到{" "}
-      <a href="/security/signing" className="underline underline-offset-4">
-        帳號安全 › 簽名裝置
-      </a>{" "}
-      建立，再回來核准。
-    </>
-  ) : !request.requesterChainRootKeyId ? (
-    `${who} 還沒有簽名裝置，所以還不能核准。可以先拒絕，請對方執行 hsulab auth login 後重新請求。`
-  ) : device && !device.ok ? (
-    deviceMismatchMessage
-  ) : null;
+  const blocked: ReactNode = !request.requesterDevice
+    ? "這個請求沒有裝置資訊，無法綁定到對方的電腦。可以拒絕，請對方從 hsulab 重新請求。"
+    : !request.requesterChainRootKeyId
+      ? `${who} 還沒有簽名裝置，所以還不能核准。可以先拒絕，請對方執行 hsulab auth login 後重新請求。`
+      : device && !device.ok
+        ? deviceMismatchMessage
+        : null;
 
   // The document follows the choices: a new draft whenever the time or the accounts change.
   const accountsKey = accounts.join(",");
@@ -288,6 +279,18 @@ export function ApproveCeremony({
       {machineName} 的設定剛被更新。下面已換成最新的內容，請再確認一次。
     </Notice>
   ) : undefined;
+
+  // No chain yet: create it here, then this approval continues (never a dead end).
+  if (noChain && phase === "idle")
+    return (
+      <ChainBootstrap
+        eyebrow={`存取請求 · ${inTime(request.expiresAt, now)}失效`}
+        purpose={`核准 ${who} 的請求`}
+        cancelLabel="稍後再說"
+        onReady={() => undefined}
+        onCancel={onClose}
+      />
+    );
 
   return (
     <Ceremony

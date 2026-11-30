@@ -1626,6 +1626,10 @@ createServer(async (req, res) => {
     const code = decodeURIComponent(parts[2]).replace(/-/g, "").toUpperCase();
     if (code !== enrollment.userCode || enrollment.approved) return problem(res, 404, "not_found");
     const kind = (url.searchParams.get("kind") ?? enrollment.kind) as "PERSONAL" | "LAB";
+    // As Connect: a personal genesis pins the approver's chain root, so without one it is 422.
+    if (kind === "PERSONAL" && !chainState.keys.length) return problem(res, 422, "no_signer_chain");
+    // MOCK_PREVIEW_FAIL=1: a real read failure, for the 「暫時無法讀取這台機器」 state.
+    if (process.env.MOCK_PREVIEW_FAIL === "1") return problem(res, 500, "internal");
     const signers = signersFor(kind);
     const lines = signers.map((signer) => `${signer.userId} ${signer.chainRootKeyId}`).sort();
     const genesis = {

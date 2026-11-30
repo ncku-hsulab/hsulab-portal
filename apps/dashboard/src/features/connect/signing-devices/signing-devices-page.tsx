@@ -42,14 +42,8 @@ import { chainRootDocument, LINK_TYPE, openSignable, signingInput } from "../sig
 import { SigningSheet } from "../signing/signing-sheet";
 import { DeviceLinkPage } from "./device-link-page";
 
-/** A Portal passkey as Connect's link draft takes it: its COSE public key and credential ID. */
-export function linkablePasskey(passkey: Passkey): PasskeyToLink {
-  return {
-    label: passkey.nickname ?? passkey.provider?.name ?? "Passkey",
-    publicKey: passkey.publicKey,
-    credentialId: passkey.credentialId,
-  };
-}
+export { linkablePasskey } from "./chain-bootstrap";
+import { linkablePasskey } from "./chain-bootstrap";
 
 type SigningView = { name: "list" } | { name: "link"; code: string };
 const BASE = "/security/signing";
@@ -298,6 +292,7 @@ function SigningDevicesList() {
           machine="你的帳號"
           signLabel="用 Passkey 簽署並建立"
           doneTitle="已建立簽名鏈"
+          needsChain={false}
           link="建立"
           hero={{
             from: { kind: "passkey", label: linkablePasskey(rootPasskey).label },

@@ -280,7 +280,8 @@ function Dashboard({
                 event.preventDefault();
                 goTo(parent);
               }}
-              className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex"
+              // A ceremony page (the shell's focus layout) has no way back but its own exits.
+              className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex [[data-focus-layout]_&]:!hidden"
             >
               <ChevronLeft
                 className="size-4 transition-transform group-hover:-translate-x-0.5"

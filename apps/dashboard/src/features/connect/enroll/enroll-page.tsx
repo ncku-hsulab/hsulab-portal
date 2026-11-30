@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice } from "@/components/page-layout";
@@ -10,9 +11,10 @@ import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } f
 import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { inTime } from "../lib/format";
-import { useConnect, useConnectRefresh } from "../lib/query";
+import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
 import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
+import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
 import { Facts, Words } from "../lib/ui";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -100,8 +102,26 @@ export async function prepareApproval(
   return { genesis, input: await signingInput(approvalBundle(genesis, opened.machineLink)) };
 }
 
-const steps = ["code", "confirm", "settings", "sign", "done"] as const;
-type Step = (typeof steps)[number];
+const allSteps = ["code", "chain", "confirm", "settings", "sign", "done"] as const;
+type Step = (typeof allSteps)[number];
+
+/**
+ * What the preview read means for the person (first run, 2026-11-30). Connect answers
+ * `GET /enrollments/by-code/{code}` with 422 `no_signer_chain` for an approver without a chain
+ * root: that is a step to take (create the chain), not an error. Pure, for tests.
+ */
+export function previewState(
+  preview: ConnectResource<unknown>,
+  kind: MachineKind | null,
+): "ready" | "loading" | "needs-chain" | "not-found" | "lab-admin" | "no-admin-signers" | "failed" {
+  if (preview.status === "ready") return "ready";
+  if (preview.status === "loading") return "loading";
+  if (preview.code === "no_signer_chain") return "needs-chain";
+  if (preview.httpStatus === 404) return "not-found";
+  if (preview.code === "no_admin_signers") return "no-admin-signers";
+  if (preview.httpStatus === 403 && kind === "LAB") return "lab-admin";
+  return "failed";
+}
 type Finished = { name: string; machineWords: string; chainWords: string; same: boolean };
 
 /** /connect/enroll (method A): approve a machine that showed a code, phone first. */
@@ -129,11 +149,20 @@ export function EnrollPage({
   const [finished, setFinished] = useState<Finished | null>(null);
   const refresh = useConnectRefresh();
   const client = useQueryClient();
+  const reduced = Boolean(useReducedMotion());
   const userCode = submitted ? `${submitted.slice(0, 4)}-${submitted.slice(4)}` : "";
+  // The chain first: without one Connect cannot draft the approval, and the person creates it here.
+  const [chain, retryChain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
+    enabled: Boolean(userCode) && step !== "done",
+  });
+  const [bootstrapped, setBootstrapped] = useState(false);
+  const chainMissing = chain.status === "ready" && !hasSigningChain(chain.value);
   const [preview, retry] = useConnect(
     ["enrollment", userCode, kind ?? "requested"],
     (signal) => previewEnrollment(userCode, kind ?? undefined, signal),
-    { enabled: Boolean(userCode) && step !== "done" },
+    {
+      enabled: Boolean(userCode) && step !== "done" && chain.status === "ready" && !chainMissing,
+    },
   );
   // The words of the machine key, computed here from the key in the approval draft.
   const ready = preview.status === "ready" ? preview.value : null;
@@ -164,7 +193,12 @@ export function EnrollPage({
 
   const toList = () => nav.back({ name: "machines", scope: "mine" });
   const lab = ready?.kind === "LAB";
-  const index = steps.indexOf(step);
+  const state = previewState(preview, kind);
+  const needsChain = chainMissing || state === "needs-chain";
+  // The chain step is shown in the bar only when this person needs (or needed) it.
+  const steps = allSteps.filter((name) => name !== "chain" || needsChain || bootstrapped);
+  const shown: Step = step === "confirm" && needsChain ? "chain" : step;
+  const index = steps.indexOf(shown);
   const eyebrow = (
     <div className="grid justify-items-center gap-3">
       <span>
@@ -178,8 +212,16 @@ export function EnrollPage({
           <li
             key={name}
             aria-current={position === index ? "step" : undefined}
-            className={`h-1 flex-1 rounded-full ${position <= index ? "bg-primary" : "bg-foreground/10"}`}
+            className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/10"
           >
+            {/* Fills in step with the slide of the next step (same duration and easing). */}
+            <motion.span
+              aria-hidden
+              className="block h-full origin-left rounded-full bg-primary"
+              initial={false}
+              animate={{ scaleX: position <= index ? 1 : 0 }}
+              transition={{ duration: reduced ? 0 : 0.36, ease: [0.22, 1, 0.36, 1] }}
+            />
             <span className="sr-only">
               第 {position + 1} 步{position === index ? "（目前）" : ""}
             </span>
@@ -217,6 +259,7 @@ export function EnrollPage({
       <Ceremony
         phase="done"
         stepKey="done"
+        enterFrom="right"
         eyebrow={eyebrow}
         title={`${finished.name} 已加入`}
         done={{
@@ -239,6 +282,7 @@ export function EnrollPage({
       <Ceremony
         phase="idle"
         stepKey="code"
+        enterFrom="right"
         eyebrow={eyebrow}
         hero={hero()}
         title="輸入機器上的代碼"
@@ -270,25 +314,75 @@ export function EnrollPage({
         </form>
       </Ceremony>
     );
+  if (chain.status === "error")
+    return (
+      <Ceremony
+        phase="idle"
+        stepKey="chain-error"
+        enterFrom="right"
+        eyebrow={eyebrow}
+        hero={hero()}
+        title="暫時無法讀取你的簽名裝置"
+        lead={
+          chain.unreachable
+            ? "HsuLab Connect 暫時無法連線。我們會自動重試，你也可以現在再試一次。"
+            : chain.message
+        }
+        action={{ label: "再試一次", onClick: retryChain }}
+        quiet={[{ label: "取消", onClick: back }]}
+        exit={back}
+      />
+    );
+  if (needsChain && step === "confirm")
+    return (
+      <ChainBootstrap
+        stepKey="chain"
+        enterFrom="right"
+        eyebrow={eyebrow}
+        purpose="核准新機器加入"
+        onReady={() => {
+          setBootstrapped(true);
+          retry();
+        }}
+        onCancel={back}
+      />
+    );
   if (preview.status !== "ready") {
-    const notFound = preview.status === "error" && preview.httpStatus === 404;
-    const labOnly = preview.status === "error" && preview.httpStatus === 403 && kind === "LAB";
+    const notFound = state === "not-found";
+    const labOnly = state === "lab-admin" || state === "no-admin-signers";
     return (
       <Ceremony
         phase="idle"
         stepKey="preview"
+        enterFrom="right"
         eyebrow={eyebrow}
         hero={hero()}
         title={
           notFound
             ? "找不到這組代碼"
-            : labOnly
-              ? "只有管理員可以加入實驗室機器"
-              : preview.status === "error"
-                ? "暫時無法讀取這台機器"
-                : "正在讀取這台機器…"
+            : state === "no-admin-signers"
+              ? "目前沒有可以簽署的管理員"
+              : labOnly
+                ? "只有管理員可以加入實驗室機器"
+                : preview.status === "error"
+                  ? "暫時無法讀取這台機器"
+                  : chain.status === "loading"
+                    ? "正在確認你的簽名裝置…"
+                    : "正在讀取這台機器…"
         }
-        lead={notFound ? "代碼可能打錯或已過期。請在機器上重新執行。" : undefined}
+        lead={
+          notFound
+            ? "代碼可能打錯或已過期。請在機器上重新執行 sudo hsulab machine add。"
+            : state === "no-admin-signers"
+              ? "還沒有管理員建立簽名裝置，所以實驗室機器暫時無法加入。可以先改成個人機器。"
+              : labOnly
+                ? "可以改成個人機器，只有你能為它簽署。"
+                : preview.status === "error"
+                  ? preview.unreachable
+                    ? "HsuLab Connect 暫時無法連線。我們會自動重試，你也可以現在再試一次。"
+                    : `${preview.message} 再試一次，或在機器上重新執行。`
+                  : undefined
+        }
         action={
           notFound
             ? {
@@ -304,11 +398,7 @@ export function EnrollPage({
         }
         quiet={[{ label: "取消", onClick: back }]}
         exit={back}
-      >
-        {preview.status === "error" && !notFound && !labOnly && (
-          <p className="text-[14px] text-muted-foreground">{preview.message}</p>
-        )}
-      </Ceremony>
+      />
     );
   }
   if (step === "confirm")
@@ -316,6 +406,7 @@ export function EnrollPage({
       <Ceremony
         phase="idle"
         stepKey="confirm"
+        enterFrom="right"
         eyebrow={eyebrow}
         hero={hero()}
         title={
@@ -347,6 +438,7 @@ export function EnrollPage({
       <Ceremony
         phase="idle"
         stepKey="settings"
+        enterFrom="right"
         eyebrow={eyebrow}
         hero={hero()}
         title={`把 ${preview.value.name} 加入成為${lab ? "實驗室" : "你的個人"}機器`}
@@ -373,6 +465,7 @@ export function EnrollPage({
   if (!ready || !machineWords) return null;
   return (
     <SignStage
+      enterFrom="right"
       eyebrow={eyebrow}
       machine={ready.name}
       hero={hero}
