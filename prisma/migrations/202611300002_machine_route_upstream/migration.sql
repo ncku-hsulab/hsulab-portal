@@ -1,3 +1,5 @@
+-- hsulab:online-safe — only relaxes NOT NULL and adds a CHECK that every existing row and every
+-- write from the previous release (IP upstream, no machineId) already satisfies.
 -- S2R: a route points either at an IP upstream or at a HsuLab Connect machine service.
 ALTER TYPE "RouteChangeSource" ADD VALUE 'MACHINE';
 
