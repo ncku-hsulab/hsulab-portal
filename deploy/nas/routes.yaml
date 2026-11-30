@@ -39,9 +39,10 @@ http:
       middlewares: [tunnel-only, https-origin]
       service: saml
       priority: 20
-    # Gateway identity public keys come from the API, ahead of the OIDC /.well-known/ prefix.
+    # Gateway identity and Connect token public keys come from the API, ahead of the OIDC
+    # /.well-known/ prefix.
     gateway-keys:
-      rule: Host(`portal.hsulab.net`) && Path(`/.well-known/hsulab-gateway-keys.json`)
+      rule: Host(`portal.hsulab.net`) && (Path(`/.well-known/hsulab-gateway-keys.json`) || Path(`/.well-known/connect-token-keys.json`))
       entryPoints: [tunnel]
       middlewares: [tunnel-only, https-origin]
       service: api

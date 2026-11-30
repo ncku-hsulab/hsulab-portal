@@ -62,6 +62,10 @@ try {
     portalRouters["gateway-keys"].rule,
     /Path\(`\/\.well-known\/hsulab-gateway-keys\.json`\)/,
   );
+  assert.match(
+    portalRouters["gateway-keys"].rule,
+    /Path\(`\/\.well-known\/connect-token-keys\.json`\)/,
+  );
   const proxies = items
     .filter((item) => item.kind === "Deployment")
     .flatMap((item) => item.spec.template.spec.containers)
