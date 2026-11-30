@@ -30,7 +30,7 @@ fi
 kubectl -n hsulab-production scale statefulset web-s3 portal-s3 --replicas=1
 kubectl -n hsulab-production rollout status statefulset/web-s3 --timeout=120s
 kubectl -n hsulab-production rollout status statefulset/portal-s3 --timeout=120s
-kubectl -n hsulab-production scale deployment web portal booking-expiry --replicas=1
+kubectl -n hsulab-production scale deployment web portal web-worker --replicas=1
 kubectl -n hsulab-production rollout status deployment/web --timeout=180s
 kubectl -n hsulab-production rollout status deployment/portal --timeout=180s
-kubectl -n hsulab-production rollout status deployment/booking-expiry --timeout=90s
+kubectl -n hsulab-production rollout status deployment/web-worker --timeout=90s

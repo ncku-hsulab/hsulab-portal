@@ -66,18 +66,18 @@ if $online; then
 else
 "$root/bin/tunnel-route.sh" "$project" maintenance
 "${k[@]}" scale deployment "$project" --replicas=0
-if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=0; fi
+if [[ $project == web ]]; then "${k[@]}" scale deployment web-worker --replicas=0; fi
 if [[ -n $("${k[@]}" get pods -l "app=$project" -o name) ]]; then
  "${k[@]}" wait --for=delete pod -l "app=$project" --timeout=90s
 fi
-if [[ $project == web && -n $("${k[@]}" get pods -l app=booking-expiry -o name) ]]; then
- "${k[@]}" wait --for=delete pod -l app=booking-expiry --timeout=90s
+if [[ $project == web && -n $("${k[@]}" get pods -l app=web-worker -o name) ]]; then
+ "${k[@]}" wait --for=delete pod -l app=web-worker --timeout=90s
 fi
 # Not expand-only: freeze this project's writers before its recovery point and migration.
 if ! "$root/bin/run-backup-job.sh" daily; then
  # No migration or image change has begun: safely resume the unchanged release.
  "${k[@]}" scale deployment "$project" --replicas="$replicas"
- if [[ $project == web ]]; then "${k[@]}" scale deployment booking-expiry --replicas=1; fi
+ if [[ $project == web ]]; then "${k[@]}" scale deployment web-worker --replicas=1; fi
  "${k[@]}" rollout status "deployment/$project" --timeout=180s
  "$root/bin/tunnel-route.sh" "$project" k8s
  echo 'Backup was not acknowledged; previous release resumed without migration.' >&2
@@ -103,10 +103,10 @@ fi
 "${k[@]}" logs "job/$job" > "$root/state/$job.log"
 if [[ $project == web ]]; then
  "${k[@]}" set image deployment/web app="$image"
- "${k[@]}" set image deployment/booking-expiry worker="$image"
+ "${k[@]}" set image deployment/web-worker worker="$image"
  "${k[@]}" scale deployment web --replicas="$replicas"
- "${k[@]}" scale deployment booking-expiry --replicas=1
- "${k[@]}" rollout status deployment/booking-expiry --timeout=180s
+ "${k[@]}" scale deployment web-worker --replicas=1
+ "${k[@]}" rollout status deployment/web-worker --timeout=180s
 else
  # Inventory first ships in v0.1.9. Older compatible image rollbacks remove the
  # sidecar, rather than starting a worker entry point absent from those images.
@@ -137,7 +137,7 @@ fi
 if [[ $project == portal ]]; then
  jq --slurpfile patch "$root/state/portal-release-patch.json" --arg image "$image" --arg dashboard "$dashboard" '(.items[]|select(.kind=="Deployment" and .metadata.name=="portal")|.spec.template.spec.containers) |= (map(select(.name!="inventory")) | map(if .name=="api" then .image=$image elif .name=="dashboard" then .image=$dashboard else . end)) + [$patch[0].spec.template.spec.containers[]|select(.name=="inventory" and ."$patch"!="delete")]' "$root/config/workloads.json" > "$root/config/workloads.json.next"
 else
- jq --arg image "$image" '(.items[]|select(.kind=="Deployment" and .metadata.name=="web")|.spec.template.spec.containers[]|select(.name=="app")|.image)=$image | (.items[]|select(.kind=="Deployment" and .metadata.name=="booking-expiry")|.spec.template.spec.containers[0].image)=$image' "$root/config/workloads.json" > "$root/config/workloads.json.next"
+ jq --arg image "$image" '(.items[]|select(.kind=="Deployment" and .metadata.name=="web")|.spec.template.spec.containers[]|select(.name=="app")|.image)=$image | (.items[]|select(.kind=="Deployment" and .metadata.name=="web-worker")|.spec.template.spec.containers[0].image)=$image' "$root/config/workloads.json" > "$root/config/workloads.json.next"
 fi
 mv "$root/config/workloads.json.next" "$root/config/workloads.json"
 # Per-release Job specs and migration logs are history: keep 30 days of them.

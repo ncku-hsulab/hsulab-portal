@@ -368,7 +368,8 @@ const web = {
 deployment("web", [web, proxy("web")], routes("web"));
 highlyAvailable("web");
 service("web", "web", [{ port: 8080, targetPort: 8080 }], sticky);
-deployment("booking-expiry", [
+// The website background worker: invitation expiry, notification delivery, reminders, retention, image GC.
+deployment("web-worker", [
   {
     name: "worker",
     image: images.WEB_IMAGE,
@@ -555,40 +556,8 @@ items.at(-1).spec.template.spec.securityContext = {
   fsGroup: 1000,
   fsGroupChangePolicy: "OnRootMismatch",
 };
-const exportVolume = persistent("backup-export", "backup-export", "64Gi");
-const exportContainer = {
-  name: "export",
-  image: images.PORTAL_IMAGE,
-  imagePullPolicy: "IfNotPresent",
-  command: ["node", "-e", "setInterval(()=>{},3600000)"],
-  env: [
-    sec("WEB_S3_KEY", "S3_ACCESS_KEY_ID"),
-    sec("WEB_S3_SECRET", "S3_SECRET_ACCESS_KEY"),
-    sec("PORTAL_S3_KEY", "PORTAL_S3_ACCESS_KEY_ID"),
-    sec("PORTAL_S3_SECRET", "PORTAL_S3_SECRET_ACCESS_KEY"),
-  ],
-  resources: limits("512Mi"),
-  volumeMounts: [
-    { name: "data", mountPath: "/exports" },
-    { name: "export-script", mountPath: "/backup", readOnly: true },
-  ],
-  securityContext: security,
-};
-add(
-  "ConfigMap",
-  "backup-export-script",
-  { data: { "export-s3.mjs": readFileSync(new URL("./export-s3.mjs", import.meta.url), "utf8") } },
-  "v1",
-);
-deployment(
-  "backup-export",
-  [exportContainer],
-  [exportVolume, { name: "export-script", configMap: { name: "backup-export-script" } }],
-);
-items.at(-1).spec.template.spec.securityContext = {
-  fsGroup: 1000,
-  fsGroupChangePolicy: "OnRootMismatch",
-};
+// The backup CronJobs (backup.mjs) stage archives on this volume; no pod keeps it mounted.
+persistent("backup-export", "backup-export", "64Gi");
 deployment(
   "cloudflared",
   [
@@ -717,7 +686,7 @@ for (const project of ["web", "portal"]) {
                 { podSelector: { matchLabels: { app: project } } },
                 {
                   podSelector: {
-                    matchLabels: { app: project === "web" ? "booking-expiry" : "portal" },
+                    matchLabels: { app: project === "web" ? "web-worker" : "portal" },
                   },
                 },
                 { podSelector: { matchLabels: { app: "backup-export" } } },
@@ -796,10 +765,10 @@ add(
 );
 add(
   "NetworkPolicy",
-  "booking-expiry",
+  "web-worker",
   {
     spec: {
-      podSelector: { matchLabels: { app: "booking-expiry" } },
+      podSelector: { matchLabels: { app: "web-worker" } },
       policyTypes: ["Egress"],
       egress: [
         dns,

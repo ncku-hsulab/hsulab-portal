@@ -54,7 +54,7 @@ try {
       },
       {
         kind: "Deployment",
-        metadata: { name: "booking-expiry" },
+        metadata: { name: "web-worker" },
         spec: { template: { spec: { containers: [{ name: "worker", image: "old" }] } } },
       },
     ],
