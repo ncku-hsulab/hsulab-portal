@@ -9,8 +9,9 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useFocusLayout } from "@/app/focus-layout";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Button } from "@/components/ui/button";
@@ -146,7 +147,7 @@ export function Ceremony({
   const wrap = inOverlay ? dialogTitle : (node: ReactNode) => node;
   const finished = phase === "done" && done;
 
-  return (
+  const body = (
     <div className="relative flex min-h-dvh flex-col">
       <LoginBackdrop />
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[calc(2.5rem+env(safe-area-inset-top))] sm:justify-center sm:py-16">
@@ -266,6 +267,30 @@ export function Ceremony({
         </div>
       </div>
     </div>
+  );
+  return inOverlay ? body : <CeremonyLayer reduced={reduced}>{body}</CeremonyLayer>;
+}
+
+/**
+ * A route ceremony covers the whole window in its own layer instead of reshaping the shell
+ * underneath, so nothing reflows when it opens or closes (the shell used to drop its sidebar
+ * while the previous page was still on screen, which made the page jump). The layer sits in
+ * <body>, out of the page transition's transform, fades in on open, and fades out while the
+ * page that holds it leaves, revealing the shell that never moved.
+ */
+function CeremonyLayer({ reduced, children }: { reduced: boolean; children: ReactNode }) {
+  const present = useIsPresent();
+  return createPortal(
+    <motion.div
+      role="presentation"
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: present ? 1 : 0 }}
+      transition={{ duration: reduced ? 0 : present ? 0.22 : 0.14, ease: [0.22, 1, 0.36, 1] }}
+      className="fixed inset-0 z-40 overflow-x-hidden overflow-y-auto overscroll-contain bg-background"
+    >
+      {children}
+    </motion.div>,
+    document.body,
   );
 }
 

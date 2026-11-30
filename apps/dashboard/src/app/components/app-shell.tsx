@@ -224,6 +224,7 @@ function MobileTabBar({
   services,
   onAdmin,
 }: {
+  /** A ceremony covers the screen: the bar stays in place but is inert underneath it. */
   hidden?: boolean;
   route: RoutePath;
   goTo: Navigate;
@@ -235,8 +236,9 @@ function MobileTabBar({
   return (
     <nav
       aria-label="快速導覽"
-      hidden={hidden}
-      className="relative z-30 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden [&[hidden]]:hidden"
+      inert={hidden}
+      aria-hidden={hidden || undefined}
+      className="relative z-30 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg">
         {memberNav
@@ -330,7 +332,7 @@ export function AppShell({
       data-focus-layout={focus || undefined}
       className={cn(
         "flex h-dvh flex-col overflow-hidden",
-        !focus && "lg:grid lg:grid-cols-[256px_minmax(0,1fr)]",
+        "lg:grid lg:grid-cols-[256px_minmax(0,1fr)]",
       )}
     >
       <a
@@ -342,8 +344,9 @@ export function AppShell({
 
       <aside
         aria-label="入口導覽"
-        hidden={focus}
-        className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex lg:[&[hidden]]:hidden"
+        inert={focus}
+        aria-hidden={focus || undefined}
+        className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
       >
         <div className="flex h-16 items-center justify-between gap-2 pr-2.5 pl-4">
           <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
@@ -384,8 +387,9 @@ export function AppShell({
             treated as the app's own toolbar instead (as on the website workspace). The inset
             padding covers layouts that run under the status bar. */}
         <header
-          hidden={focus}
-          className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden [&[hidden]]:hidden"
+          inert={focus}
+          aria-hidden={focus || undefined}
+          className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
         >
           {/* The brand on first-level pages; on a second-level page, the way back to its parent. */}
           <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
@@ -445,11 +449,7 @@ export function AppShell({
           <main
             id="main-content"
             tabIndex={-1}
-            className={
-              focus
-                ? "min-h-full w-full outline-none"
-                : "mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
-            }
+            className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
           >
             {children}
           </main>
