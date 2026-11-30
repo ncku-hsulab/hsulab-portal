@@ -37,7 +37,7 @@ for (const item of items.filter((i) => i.kind === "Deployment")) {
   assert.ok(!item.spec.template.spec.volumes?.some((v) => v.hostPath), "no hostPath");
 }
 
-// Relay: one replica, replaced in place, bound to the namespace-scoped VIP through kube-vip-connect.
+// Relay: one replica, replaced in place, UDP VIP advertised by kube-vip-public (write limited to this Service).
 const relay = byKind("Deployment", "connect-relay");
 assert.equal(relay.spec.replicas, 1);
 assert.equal(relay.spec.strategy.type, "Recreate");
@@ -50,6 +50,41 @@ assert.deepEqual(udp.spec.externalIPs, [vip]);
 assert.deepEqual(udp.spec.ports.map((p) => [p.protocol, p.port]), [["UDP", 443]]);
 assert.equal(udp.metadata.annotations["kube-vip.io/loadbalancerIPs"], vip);
 assert.equal(udp.spec.externalTrafficPolicy, "Local");
+
+// Relay PROXY trust is the cluster pod CIDR only; a /0 would be refused by the server.
+const relayEnv = (byKind("Deployment", "connect-relay").spec.template.spec.containers[0].env);
+const relayValue = (name) => relayEnv.find((e) => e.name === name)?.value;
+assert.equal(relayValue("HSULAB_RELAY_PROXY_TRUSTED_CIDRS"), "10.42.0.0/16");
+
+// Every env name must be one the server reads (PROTOCOL.md 7.1 and the config loaders); stale
+// names fail here instead of being silently ignored in production.
+const knownApi = new Set([
+  "CONNECT_LOG_LEVEL", "CONNECT_LISTEN_ADDR", "CONNECT_INTERNAL_LISTEN_ADDR", "CONNECT_INTERNAL_TLS_CERT",
+  "CONNECT_INTERNAL_TLS_KEY", "CONNECT_INTERNAL_CLIENT_CA", "CONNECT_RELAY_INTERNAL_URL", "CONNECT_RELAY_CLIENT_CERT",
+  "CONNECT_RELAY_CLIENT_KEY", "CONNECT_RELAY_CA", "CONNECT_PORTAL_ORIGIN", "CONNECT_TOKEN_ISSUER", "CONNECT_AUDIENCE",
+  "CONNECT_PUBLIC_API_BASE", "CONNECT_TRUSTED_PROXY_CIDRS", "CONNECT_MIGRATE", "CONNECT_SSH_CA_CREATE",
+  "CONNECT_DATABASE_URL", "HSULAB_PORTAL_BRIDGE_TOKEN", "CONNECT_ACTION_TOKEN_KEY", "CONNECT_SSH_CA_SEAL_KEY",
+  "HSULAB_PORTAL_BRIDGE_URL",
+]);
+const knownRelay = new Set([
+  "HSULAB_RELAY_LOG_LEVEL", "HSULAB_RELAY_QUIC_ADDR", "HSULAB_RELAY_TLS_ADDR", "HSULAB_RELAY_TRAEFIK_ADDR",
+  "HSULAB_RELAY_INTERNAL_ADDR", "HSULAB_RELAY_METRICS_ADDR", "HSULAB_RELAY_CERT_FILE", "HSULAB_RELAY_KEY_FILE",
+  "HSULAB_RELAY_INTERNAL_CERT_FILE", "HSULAB_RELAY_INTERNAL_KEY_FILE", "HSULAB_RELAY_INTERNAL_CLIENT_CA_FILE",
+  "HSULAB_RELAY_FEED_URL", "HSULAB_RELAY_FEED_CA_FILE", "HSULAB_RELAY_FEED_CERT_FILE", "HSULAB_RELAY_FEED_KEY_FILE",
+  "HSULAB_RELAY_PROXY_TRUSTED_CIDRS",
+]);
+for (const env of byKind("Deployment", "connect-api").spec.template.spec.containers[0].env)
+  assert.ok(knownApi.has(env.name), `unknown api env ${env.name}`);
+for (const env of relayEnv) assert.ok(knownRelay.has(env.name), `unknown relay env ${env.name}`);
+
+// Bridge URL: in-cluster HTTP is allowed only for .svc names (server rule); JWT stays public.
+assert.match(
+  byKind("Deployment", "connect-api").spec.template.spec.containers[0].env.find((e) => e.name === "HSULAB_PORTAL_BRIDGE_URL").value,
+  /^http:\/\/[a-z0-9-]+\.hsulab-production\.svc\.cluster\.local:3001$/,
+);
+
+// Nothing still refers to the retired second kube-vip.
+assert.ok(!/kube-vip-connect|connect-relay-vip/.test(text), "stale kube-vip-connect reference");
 
 // Gateway route listener: ClusterIP only, and only kube-system Traefik may reach it.
 const traefikSvc = byKind("Service", "connect-relay-traefik");

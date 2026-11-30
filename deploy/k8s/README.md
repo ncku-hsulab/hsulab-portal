@@ -213,24 +213,38 @@ inbound connectivity works. Keep WAN disabled until that path is accepted.
 
 ## HsuLab Connect
 
-Project `connect` is a release of the Connect repository (`ghcr.io/ncku-hsulab/hsulab-connect`, one image, roles `api` and `relay`). Resources live in `hsulab-production` (same Flux, receiver and backup model; Postgres reached through NetworkPolicy).
+Project `connect` is a release of the Connect repository (`ghcr.io/ncku-hsulab/hsulab-connect`, one image, roles `api` and `relay`). Production namespace: `hsulab-production` (final). Same Flux, receiver and backup model; Postgres is reached through NetworkPolicy.
 
-Rendering: `CONNECT_IMAGE=ghcr.io/ncku-hsulab/hsulab-connect@sha256:... CONNECT_ACME_EMAIL=... node deploy/k8s/render.mjs` writes `generated/connect.json` only. Checks: `node deploy/k8s/check-connect.mjs`.
+Rendering: `CONNECT_IMAGE=ghcr.io/ncku-hsulab/hsulab-connect@sha256:... CONNECT_ACME_EMAIL=... node deploy/k8s/render.mjs` writes `generated/connect.json` only (no PriorityClass). Checks: `node deploy/k8s/check-connect.mjs`.
+
+Release order (PROTOCOL.md 7.1): **backup, then `hsulab-connect migrate`, then the API and relay update.** `connect-release.sh` follows it. Serving pods never migrate (`CONNECT_MIGRATE=false`).
 
 ### Topology and addresses
 
 | Name | Kind / entry | Target | Notes |
 |---|---|---|---|
 | `connect.hsulab.net` | IngressRoute, entrypoint `apps-wan` (TLS, `letsencrypt`) | `connect-api:8080` | HTTPS API |
-| `relay.hsulab.net` | IngressRouteTCP, `apps-wan`, `HostSNI`, passthrough | `connect-relay-tcp:443`, service `proxyProtocol` v2 | TLS, WS fallback and yamux stay in the relay |
-| `10.70.50.102` UDP 443 | Service `connect-relay-udp` (LoadBalancer, class `kube-vip.io/kube-vip-class`) | `connect-relay:443` | advertised by `kube-vip-connect` (infra-wan `clusters/lab/infrastructure/connect-relay-vip`) |
+| `relay.hsulab.net` | IngressRouteTCP, `apps-wan`, `HostSNI`, passthrough, service `proxyProtocol` v2 | `connect-relay-tcp:443` | TLS, WS fallback and yamux stay in the relay |
+| `10.70.50.102` UDP 443 | Service `connect-relay-udp` (LoadBalancer, class `kube-vip.io/kube-vip-class`, externalIPs, `Local`) | `connect-relay:443` | advertised by **kube-vip-public**, which watches all namespaces and may write only this Service (infra-wan b9c4138) |
 | `connect-relay-traefik:8080` | ClusterIP | relay `X-HsuLab-Route` HTTP listener | kube-system Traefik only (NetworkPolicy) |
 | `connect-relay-internal:8443` | ClusterIP | relay internal API (mTLS) | `connect-api` only |
 | `portal-api:3001` | existing ClusterIP | Portal API | bridge P1–P5; `connect-api` only (`portal-api-connect`) |
 
 The relay runs one replica with Recreate (in-memory control connections and metrics). `connect-api` runs one replica.
 
-**Gateway URL.** For `GATEWAY_RELAY_URL` the gateway Traefik uses `http://connect-relay-traefik.hsulab-production.svc.cluster.local:8080`. Traefik sends the visitor request with `X-HsuLab-Route` after its forwardAuth. The relay has no per-request authentication on this port. Do not expose it outside the kube-system Traefik. Do not change infra-wan `gateway-resources.yaml` from this runbook; the main agent does that.
+**Relay PROXY trust.** `HSULAB_RELAY_PROXY_TRUSTED_CIDRS=10.42.0.0/16`, the cluster pod CIDR (node podCIDRs `10.42.0.0/24` and `10.42.3.0/24`, checked read-only on the cluster). The kube-system Traefik pod is `10.42.0.252`. Other peers are refused, and `/0` is refused by the server. The relay TCP 443 ingress is limited to kube-system Traefik pods.
+
+**Environment (every name checked against the server code).**
+
+| Workload | Variables |
+|---|---|
+| `connect-api` | `CONNECT_LOG_LEVEL`, `CONNECT_LISTEN_ADDR`, `CONNECT_INTERNAL_LISTEN_ADDR`, `CONNECT_INTERNAL_TLS_CERT`, `CONNECT_INTERNAL_TLS_KEY`, `CONNECT_INTERNAL_CLIENT_CA`, `CONNECT_RELAY_INTERNAL_URL`, `CONNECT_RELAY_CLIENT_CERT`, `CONNECT_RELAY_CLIENT_KEY`, `CONNECT_RELAY_CA`, `CONNECT_PORTAL_ORIGIN`, `CONNECT_TOKEN_ISSUER`, `CONNECT_AUDIENCE`, `CONNECT_PUBLIC_API_BASE`, `CONNECT_TRUSTED_PROXY_CIDRS`, `CONNECT_MIGRATE=false`, `CONNECT_SSH_CA_CREATE=false`, `CONNECT_DATABASE_URL`, `HSULAB_PORTAL_BRIDGE_TOKEN`, `CONNECT_ACTION_TOKEN_KEY`, `CONNECT_SSH_CA_SEAL_KEY`, `HSULAB_PORTAL_BRIDGE_URL` |
+| `connect-relay` | `HSULAB_RELAY_LOG_LEVEL`, `HSULAB_RELAY_QUIC_ADDR`, `HSULAB_RELAY_TLS_ADDR`, `HSULAB_RELAY_TRAEFIK_ADDR`, `HSULAB_RELAY_INTERNAL_ADDR`, `HSULAB_RELAY_METRICS_ADDR`, `HSULAB_RELAY_CERT_FILE`, `HSULAB_RELAY_KEY_FILE`, `HSULAB_RELAY_INTERNAL_CERT_FILE`, `HSULAB_RELAY_INTERNAL_KEY_FILE`, `HSULAB_RELAY_INTERNAL_CLIENT_CA_FILE`, `HSULAB_RELAY_FEED_URL`, `HSULAB_RELAY_FEED_CA_FILE`, `HSULAB_RELAY_FEED_CERT_FILE`, `HSULAB_RELAY_FEED_KEY_FILE`, `HSULAB_RELAY_PROXY_TRUSTED_CIDRS` |
+| `connect-migration` (Job) | `CONNECT_DATABASE_URL`, `CONNECT_MIGRATIONS_DIR` (set by `connect-release.sh`) |
+
+The manifest check (`check-connect.mjs`) fails on any variable name outside these lists.
+
+**Gateway URL.** The Portal session sets `GATEWAY_RELAY_URL` to `http://connect-relay-traefik.hsulab-production.svc.cluster.local:8080`. Traefik sends the visitor request with `X-HsuLab-Route` after its forwardAuth. The relay has no per-request authentication on this port, so it must stay reachable only from kube-system Traefik.
 
 **Public DNS (DNS only, proxy off).** `connect.hsulab.net` A and `relay.hsulab.net` A both point to `140.116.167.101`. UniFi already forwards WAN 80/443 to `10.70.50.101`.
 
@@ -240,7 +254,7 @@ The relay runs one replica with Recreate (in-memory control connections and metr
 |---|---|---|
 | `connect-runtime` | `CONNECT_DATABASE_URL` (`postgres://connect:PW@portal-postgres:5432/connect?sslmode=disable`), `CONNECT_DB_PASSWORD`, `CONNECT_ACTION_TOKEN_KEY` (`openssl rand -base64 32`), `CONNECT_SSH_CA_SEAL_KEY` (`openssl rand -base64 32`) | Operator, once |
 | `connect-portal-bridge` | `HSULAB_PORTAL_BRIDGE_TOKEN` | Portal's operator path (referenced only) |
-| `connect-cloudflare-dns` | `api-token` | Copied from `kube-system/traefik-acme-cloudflare` (step 3) |
+| `connect-cloudflare-dns` | `api-token` | Copied from `kube-system/traefik-acme-cloudflare` |
 | `connect-internal-ca`, `connect-internal-tls`, `relay-internal-tls`, `connect-relay-client`, `relay-feed-client` | `tls.crt`, `tls.key`, `ca.crt` | cert-manager (`connect-selfsigned` → `connect-internal-ca-issuer`) |
 | `relay-public-tls` | `tls.crt`, `tls.key` for `relay.hsulab.net` | cert-manager, DNS-01 through `connect-letsencrypt-dns01` |
 | `connect-letsencrypt-account` | ACME account key | cert-manager (automatic) |
@@ -248,46 +262,61 @@ The relay runs one replica with Recreate (in-memory control connections and metr
 
 The daily backup reads `connect-runtime`, `connect-portal-bridge` and `connect-internal-ca`, and includes them in the encrypted NAS archive.
 
-### Ordered apply runbook
+### Decisions (recorded)
 
-Run on the workstation unless marked **agent: ssh** (`ssh hsulab-k3s`, then `sudo -n kubectl`, context unchanged). Never print Secret values, and never apply the full initial manifest.
+- **Namespace:** `hsulab-production` is final.
+- **Plaintext in-cluster bridge:** accepted. `HSULAB_PORTAL_BRIDGE_URL=http://portal-api.hsulab-production.svc.cluster.local:3001` is plain HTTP inside the cluster, protected by the `portal-api-connect` NetworkPolicy and the bridge credential. The P1 snapshot is signed anyway. The server accepts plain HTTP only for `.svc` names. JWT issuer, JWKS and verification links stay on the public origin.
+- **Public TLS and internal CA:** cert-manager v1.21.3, installed by Flux in infra-wan (done).
+- **PROXY v2:** the route's service-level `proxyProtocol: {version: 2}` (decided; a ServersTransportTCP is not needed).
+- **VIP owner:** kube-vip-public, all namespaces, writes only `connect-relay-udp` (infra-wan b9c4138). The second instance was removed because it deleted `.100/.101` as orphaned.
+- **No PriorityClass:** default priority, as portal and web.
+- **Gateway URL:** set by the Portal session.
 
-1. **User: merge and push infra-wan** branch `connect-relay-vip` to `main`. Flux then installs cert-manager `v1.21.3` (HelmRelease in `cert-manager`) and `kube-vip-connect` (DaemonSet in `kube-system`, scoped to `hsulab-production`). Verify: `kubectl -n cert-manager get helmrelease cert-manager` is Ready, `kubectl get crd certificates.cert-manager.io`, `kubectl -n kube-system get ds kube-vip-connect`.
-2. **Agent: ssh** — copy the Cloudflare token into the issuer namespace (key `api-token` only; nothing is printed):
+### Open questions
+
+None open in this section. The earlier open questions (cert-manager path, plaintext bridge, namespace, PROXY route form) are resolved above.
+
+### Ordered runbook (current)
+
+Step 1 is done: infra-wan is pushed, cert-manager v1.21.3 is installed, and kube-vip-public was updated (b9c4138). Check it read-only before continuing: `kubectl -n cert-manager get helmrelease cert-manager` is Ready, `kubectl get crd certificates.cert-manager.io`, and `kubectl -n kube-system get ds kube-vip-public`.
+
+Run from the workstation unless marked **agent: ssh** (`ssh hsulab-k3s`, then `sudo -n kubectl`, context unchanged). Never print Secret values, and never apply the full initial manifest.
+
+1. **User: GitHub** — create `ncku-hsulab/hsulab-connect` (private) and push `main` (includes `74ae3cf`). Make the GHCR packages `hsulab-connect` and `hsulab-connect-release` pullable with `ghcr-pull-secret`. Leave `PRODUCTION_DEPLOY_ENABLED` unset for now.
+2. **User: tag** — tag the verified `main` commit (`./release.sh vX.Y.Z`). The release workflow builds and pushes the image and records its digest. The publish job is skipped while `PRODUCTION_DEPLOY_ENABLED` is unset. Record `CONNECT_IMAGE` (`ghcr.io/ncku-hsulab/hsulab-connect@sha256:…`).
+3. **Agent: ssh** — copy only `api-token` into the issuer namespace:
    ```sh
    ssh hsulab-k3s "sudo -n kubectl -n kube-system get secret traefik-acme-cloudflare -o json" \
     | jq '{apiVersion:"v1",kind:"Secret",type:"Opaque",metadata:{name:"connect-cloudflare-dns",namespace:"hsulab-production"},data:{"api-token":.data["api-token"]}}' \
     | ssh hsulab-k3s "sudo -n kubectl apply -f -"
    ```
-3. **Agent: ssh** — create `connect-runtime`. Generate `CONNECT_DB_PASSWORD`, `CONNECT_ACTION_TOKEN_KEY` and `CONNECT_SSH_CA_SEAL_KEY` locally, build `CONNECT_DATABASE_URL` from the password, and pipe a Secret manifest into `kubectl apply -f -` (`kubectl create secret generic --dry-run=client -o yaml` is acceptable). Then run `deploy/k8s/connect-db-bootstrap.sh`. It creates the `connect` role (connection limit 20, `statement_timeout` 5 s for the app) and database idempotently.
-4. **Agent: ssh** — confirm `connect-portal-bridge` exists (Portal operator path). Stop if it does not.
-5. **Agent: ssh** — pre-create the empty ConfigMap that Flux patches: `sudo -n kubectl -n hsulab-production create configmap hsulab-connect-release`.
-6. **Agent** — apply only the Connect delivery objects from Flux (`ServiceAccount`, `Role`, `RoleBinding`, `OCIRepository`, `Kustomization`; pruning stays off):
+4. **Agent: ssh** — create `connect-runtime` (generate `CONNECT_DB_PASSWORD`, `CONNECT_ACTION_TOKEN_KEY` and `CONNECT_SSH_CA_SEAL_KEY` locally; build `CONNECT_DATABASE_URL`; apply it without printing). Then run `deploy/k8s/connect-db-bootstrap.sh`.
+5. **Agent: ssh** — confirm `connect-portal-bridge` exists (Portal's operator path). Stop if it does not.
+6. **Agent: ssh** — pre-create the empty ConfigMap that Flux patches: `sudo -n kubectl -n hsulab-production create configmap hsulab-connect-release`.
+7. **Agent** — apply only the `hsulab-connect-*` Flux delivery objects (pruning stays off):
    ```sh
    node deploy/k8s/flux.mjs | jq '{apiVersion:"v1",kind:"List",items:[.items[]|select(.metadata.name|startswith("hsulab-connect-"))]}' \
     | ssh hsulab-k3s "sudo -n kubectl apply -f -"
    ```
-7. **Agent** — render with the image published by the Connect release (`CONNECT_IMAGE`) and the ACME contact copied from the Traefik secret (the email is read, not printed):
+8. **Agent** — render with the step-2 digest and apply the namespaced resources at zero replicas, without public routes:
    ```sh
    export CONNECT_ACME_EMAIL="$(ssh hsulab-k3s "sudo -n kubectl -n kube-system get secret traefik-acme-cloudflare -o jsonpath='{.data.email}'" | base64 -d)"
    CONNECT_IMAGE=ghcr.io/ncku-hsulab/hsulab-connect@sha256:... WEB_IMAGE=... PORTAL_IMAGE=... DASHBOARD_IMAGE=... node deploy/k8s/render.mjs
    jq '.items |= map(select(.kind!="IngressRoute" and .kind!="IngressRouteTCP") | if .kind=="Deployment" then .spec.replicas=0 else . end)' \
     deploy/k8s/generated/connect.json | ssh hsulab-k3s "sudo -n kubectl apply -f -"
    ```
-   This applies the Deployments at zero replicas, the Services (including `connect-relay-udp`), the Issuers and Certificates, and the NetworkPolicies. It creates no public routes yet.
-8. **Agent: ssh** — check issuance: `sudo -n kubectl -n hsulab-production get certificate` shows `connect-internal-ca`, the internal certificates and `connect-relay-public` Ready. Check that `connect-relay-udp` shows `10.70.50.102`, now that kube-vip-connect owns it.
-9. **Agent** — rebuild the backup image through `infrastructure.yml` (`backup-job.sh` changed), render `backup.mjs` with its digest, and apply the changed Role and CronJobs. Then run `sudo -n /opt/hsulab/bin/run-backup-job.sh daily` and require the NAS acknowledgement.
-10. **Agent: ssh** — install the host scripts into `/opt/hsulab/bin` (root, mode 0700): `receive-release.sh`, `connect-release.sh`, `poll-release.sh`.
-11. **User: GitHub** — create `ncku-hsulab/hsulab-connect` (private) and push `main`. Make the GHCR packages `hsulab-connect` and `hsulab-connect-release` pullable with `ghcr-pull-secret`. Set `PRODUCTION_DEPLOY_ENABLED=true` in the `production` environment only when ready to release.
-12. **User: UniFi** — confirm WAN UDP 443 is forwarded to `10.70.50.102`. TCP 443 and 80 to `10.70.50.101` are already in place.
+9. **Agent: ssh** — check that the Issuers and Certificates are Ready: `connect-internal-ca`, the internal certificates, and `connect-relay-public` (DNS-01 needs no public DNS record).
+10. **Agent (or user, through `infrastructure.yml`)** — rebuild the backup image (`backup-job.sh` changed), render `backup.mjs` with its digest, apply the changed Role and CronJobs, and run `sudo -n /opt/hsulab/bin/run-backup-job.sh daily`. Require the NAS acknowledgement.
+11. **Agent: ssh** — install `receive-release.sh`, `connect-release.sh` and `poll-release.sh` into `/opt/hsulab/bin` (root, mode 0700).
+12. **User: UniFi** — confirm WAN UDP 443 forwards to `10.70.50.102`. TCP 443 and 80 to `10.70.50.101` are already in place. **Recommended:** exclude `10.70.50.100–102` from the DHCP range (`10.70.50.6–254`), since DHCP currently includes all three VIPs. Do not change DHCP during the release.
 13. **User: Cloudflare DNS** — `connect.hsulab.net` A and `relay.hsulab.net` A to `140.116.167.101`, DNS only.
-14. **Release** — the Connect release (tag, then the receiver) runs: warm image, `connect-release.sh` (both Deployments stopped, backup acknowledged, `hsulab-connect migrate` in a bounded Job, rollout, public check on `connect.hsulab.net`). Do not release an image that lacks `migrate`, PROXY v2 support, the `HSULAB_PORTAL_BRIDGE_URL` client, or the relay's `X-HsuLab-Route` handling. These come from the server build.
-15. **Agent: ssh** — only after the first release is healthy and the relay parses PROXY v2, apply the public routes:
-   ```sh
-   jq '{apiVersion:"v1",kind:"List",items:[.items[]|select(.kind=="IngressRoute" or .kind=="IngressRouteTCP" or .kind=="Middleware")]}' \
-    deploy/k8s/generated/connect.json | ssh hsulab-k3s "sudo -n kubectl apply -f -"
-   ```
-   `connect-relay-tls` (passthrough with PROXY v2) must not be applied before the relay reads the PROXY header. Otherwise every relay TLS connection fails.
+14. **Agent: ssh** — apply the public routes. They have no endpoints until the first release, so they are inert before it:
+    ```sh
+    jq '{apiVersion:"v1",kind:"List",items:[.items[]|select(.kind=="IngressRoute" or .kind=="IngressRouteTCP" or .kind=="Middleware")]}' \
+     deploy/k8s/generated/connect.json | ssh hsulab-k3s "sudo -n kubectl apply -f -"
+    ```
+15. **User: release** — set `PRODUCTION_DEPLOY_ENABLED=true` in the `production` environment, then dispatch `release.yml` for the tag (manual recovery reuses the built image and publishes the `stable` metadata). The receiver then runs: warm image, `connect-release.sh` (both Deployments stopped, daily backup acknowledged, `hsulab-connect migrate` in a bounded Job, both Deployments rolled to the image, public check on `connect.hsulab.net`, receipt recorded). Flux acknowledges the release.
+16. **Agent: ssh** — verify (see below). Confirm that `kube-vip-public` advertises `10.70.50.102` for `connect-relay-udp` once the relay pod is ready.
 
 ### Verification
 
@@ -299,10 +328,11 @@ node deploy/k8s/check-ingress.mjs && node deploy/k8s/check-tunnel-route.mjs && b
 # On the K3s host (agent: ssh):
 sudo -n kubectl -n hsulab-production get deploy connect-api connect-relay -o wide
 sudo -n kubectl -n hsulab-production get svc connect-relay-udp connect-relay-traefik connect-relay-tcp
+sudo -n kubectl -n hsulab-production get svc connect-relay-udp -o jsonpath='{.status.loadBalancer}'; echo
 sudo -n kubectl -n hsulab-production get ocirepository,kustomization hsulab-connect-release
 sudo -n kubectl -n hsulab-production get cm hsulab-connect-release -o jsonpath='{.metadata.annotations}'; echo
 sudo -n kubectl -n hsulab-production get certificate,issuer
-sudo -n kubectl -n kube-system logs ds/kube-vip-connect --tail=50
+sudo -n kubectl -n kube-system logs ds/kube-vip-public --tail=50 | grep -i connect
 sudo -n journalctl -u hsulab-release.service --since today --no-pager | tail -50
 
 # From outside (after DNS and UniFi):
@@ -310,11 +340,11 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://connect.hsulab.net/api/v1/mach
 openssl s_client -connect relay.hsulab.net:443 -servername relay.hsulab.net </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates
 ```
 
-### Open decisions for the user
+### Agent or user steps at a glance
 
-1. The relay public TLS and the internal CA come from cert-manager (installed by GitOps in step 1). Confirm that is the approved path.
-2. **Plaintext in-cluster bridge.** `HSULAB_PORTAL_BRIDGE_URL` is `http://portal-api…:3001`, which is HTTP inside the cluster, with a NetworkPolicy and the bridge credential protecting it. The protocol doc says TLS. Options: accept this, or have Portal serve TLS on 3001.
-3. Confirm `hsulab-production` as the Connect namespace (the protocol doc names `hsulab-connect`).
+- **Agent (ssh):** steps 3–9, 11, 14 and 16.
+- **Agent (workstation):** steps 7 and 8 (render and apply), and step 10 with the backup workflow.
+- **User:** steps 1, 2, 10 (if using the backup workflow), 12, 13 and 15.
 
 ## Current limits
 

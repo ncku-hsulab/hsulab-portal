@@ -6,7 +6,8 @@
 // Topology (docs/PROTOCOL.md sections 7-9):
 //   public HTTPS  connect.hsulab.net -> apps-wan Traefik (HTTP router) -> connect-api:8080
 //   public TLS    relay.hsulab.net   -> apps-wan Traefik (SNI passthrough) -> connect-relay-tcp:443
-//   QUIC          UDP 443 on VIP 10.70.50.102 (kube-vip-connect) -> connect-relay-udp -> connect-relay:443
+//   QUIC          UDP 443 on VIP 10.70.50.102 (kube-vip-public, watching all namespaces; only
+//                 connect-relay-udp may be written) -> connect-relay-udp -> connect-relay:443
 //   gateway       X-HsuLab-Route HTTP -> connect-relay-traefik:8080 (kube-system Traefik only)
 //   internal      connect-api <-> connect-relay over mTLS (feed 8081, relay API 8443)
 //   database      connect-api / connect-migration -> portal-postgres database `connect`
@@ -131,7 +132,7 @@ export function connectResources({ ns, image, acmeEmail }) {
           env("HSULAB_PORTAL_BRIDGE_URL", "http://portal-api.hsulab-production.svc.cluster.local:3001"),
           // apps-wan Traefik runs in the pod network; only its X-Forwarded-For is trusted.
           env("CONNECT_TRUSTED_PROXY_CIDRS", "10.42.0.0/16"),
-          // Migrations run in the receiver's bounded Job, never on serving start.
+          // Migrations run in the receiver's bounded Job (`hsulab-connect migrate`), never on serving start.
           env("CONNECT_MIGRATE", "false"),
           // The SSH CA is created once by an explicit operator step, never by a rollout.
           env("CONNECT_SSH_CA_CREATE", "false"),
@@ -188,6 +189,9 @@ export function connectResources({ ns, image, acmeEmail }) {
           command: ["/usr/local/bin/hsulab-connect", "relay"],
           env: [
             env("HSULAB_RELAY_LOG_LEVEL", "info"),
+            // PROXY v1/v2 from the kube-system Traefik (cluster pod CIDR 10.42.0.0/16; node
+            // podCIDRs 10.42.0.0/24 and 10.42.3.0/24 verified read-only). Other peers are refused.
+            env("HSULAB_RELAY_PROXY_TRUSTED_CIDRS", "10.42.0.0/16"),
             env("HSULAB_RELAY_QUIC_ADDR", ":443"),
             env("HSULAB_RELAY_TLS_ADDR", ":443"),
             // Plain HTTP for gateway routes (X-HsuLab-Route); reached only via connect-relay-traefik.
@@ -248,8 +252,8 @@ export function connectResources({ ns, image, acmeEmail }) {
       ports: [{ name: "internal", port: 8443, targetPort: 8443, protocol: "TCP" }],
     },
   });
-  // UDP 443 only, advertised by the namespace-scoped kube-vip-connect instance
-  // (infra-wan clusters/lab/infrastructure/connect-relay-vip). Local keeps source addresses,
+  // UDP 443 only, advertised by kube-vip-public (infra-wan b9c4138: all namespaces, write limited
+  // to this Service). Local keeps source addresses,
   // which the relay needs for its per-source-IP connection limit.
   service("connect-relay-udp", {
     app: "connect-relay",
