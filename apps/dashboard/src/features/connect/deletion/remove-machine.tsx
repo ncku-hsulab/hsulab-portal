@@ -211,6 +211,7 @@ export function RemoveMachine({
         title={`移除 ${machine.name}`}
         machine={machine.name}
         signLabel="簽署並移除"
+        showResult={false}
         prepare={() =>
           removalPreparer(
             machine,

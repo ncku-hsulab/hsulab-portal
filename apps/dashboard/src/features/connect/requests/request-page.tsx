@@ -2,7 +2,7 @@ import { Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DataState, Notice } from "@/components/page-layout";
-import { Group, SubHeader } from "@/components/settings-page";
+import { Group } from "@/components/settings-page";
 import { Segmented } from "@/components/segmented";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,8 @@ import type { AccessRequest, MachineDetail, RequesterDevice } from "../api/types
 import type { ConnectNav } from "../connect-page";
 import { ago, durations, grantEnd, inTime, permissionLabel } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Quiet, Words } from "../lib/ui";
+import { CeremonyScreen, ceremonyPrimary, ceremonySecondary, ResultMark } from "../lib/ceremony";
+import { Words } from "../lib/ui";
 import { namesFor } from "../machines/machine-screen";
 import { policyTime, versionOf } from "../signing/document";
 import {
@@ -42,24 +43,30 @@ export function RequestPage({ id, nav }: { id: string; nav: ConnectNav }) {
   const [found, reload] = useConnect(["request", id], (signal) => getRequest(id, signal), {
     refreshMs: 30_000,
   });
-  const back = () => nav.back({ name: "requests", box: "incoming" });
+  // Back where the person came from (the inbox, a machine); from a push or an email, /connect.
+  const back = () => nav.back({ name: "machines", scope: "mine" });
   if (found.status !== "ready")
     return (
-      <>
-        <SubHeader title="存取請求" back="存取請求" onBack={back} />
+      <CeremonyScreen eyebrow="存取請求" title="存取請求" exit={{ label: "關閉", onExit: back }}>
         <DataState
           status={found.status}
           message={found.status === "error" ? found.message : undefined}
           onRetry={reload}
         />
-      </>
+      </CeremonyScreen>
     );
   if (!found.value)
     return (
-      <>
-        <SubHeader title="存取請求" back="存取請求" onBack={back} />
-        <Quiet title="找不到這個請求">它可能已過期超過 30 天，或不是給你的。</Quiet>
-      </>
+      <CeremonyScreen
+        eyebrow="存取請求"
+        title="找不到這個請求"
+        lead="它可能已過期超過 30 天，或不是給你的。"
+        actions={
+          <Button className={ceremonyPrimary} onClick={back}>
+            完成
+          </Button>
+        }
+      />
     );
   return (
     <RequestView
@@ -139,21 +146,87 @@ function RequestView({
           ? `${incoming ? who : "你"} 已取消`
           : "已過期";
 
+  const canApprove =
+    machine.status === "ready" &&
+    Boolean(device?.ok) &&
+    Boolean(request.requesterChainRootKeyId) &&
+    !(
+      request.permissions.includes("SSH") &&
+      request.sshAccounts.length > 0 &&
+      accounts.length === 0
+    );
+  const title = !open
+    ? request.status === "APPROVED"
+      ? incoming
+        ? `已核准 ${who} 使用 ${machineName}`
+        : `可以使用 ${machineName} 了`
+      : request.status === "DENIED"
+        ? `沒有核准${incoming ? ` ${who} 的請求` : ""}`
+        : request.status === "CANCELLED"
+          ? "請求已取消"
+          : "請求已過期"
+    : incoming
+      ? `${who} 要求使用 ${machineName}`
+      : `請求使用 ${machineName}`;
+
   return (
-    <>
-      <SubHeader
-        title={incoming ? `${who} 要求使用 ${machineName}` : `請求使用 ${machineName}`}
-        description={<span className="text-[15px] text-foreground">「{request.reason}」</span>}
-        back="存取請求"
-        onBack={onBack}
-      />
-      {!open && (
-        <Notice tone={request.status === "APPROVED" ? "success" : "info"} className="mb-6">
-          {decided}
-        </Notice>
-      )}
+    <CeremonyScreen
+      eyebrow={!open ? "存取請求" : incoming ? "存取請求 · 待你核准" : "存取請求 · 你送出的"}
+      title={
+        open ? (
+          title
+        ) : (
+          <>
+            <ResultMark tone={request.status === "APPROVED" ? "good" : "quiet"} />
+            <span className="block">{title}</span>
+          </>
+        )
+      }
+      lead={<span className="text-foreground">「{request.reason}」</span>}
+      motionKey={open ? "open" : request.status}
+      busy={busy}
+      exit={open ? { label: "稍後再說", onExit: onBack } : undefined}
+      actions={
+        !open ? (
+          <Button className={ceremonyPrimary} onClick={onBack}>
+            完成
+          </Button>
+        ) : incoming ? (
+          <>
+            <Button
+              variant="ghost"
+              className={ceremonySecondary}
+              disabled={busy}
+              onClick={() => void decide("deny")}
+            >
+              拒絕
+            </Button>
+            {request.requesterDevice && (
+              <Button
+                className={ceremonyPrimary}
+                disabled={busy || !canApprove}
+                onClick={() => setSigning(true)}
+              >
+                <Lock aria-hidden />
+                核准並簽署
+              </Button>
+            )}
+          </>
+        ) : (
+          <Button
+            variant="ghost"
+            className={cn(ceremonySecondary, "text-destructive hover:text-destructive")}
+            disabled={busy}
+            onClick={() => void decide("cancel")}
+          >
+            取消請求
+          </Button>
+        )
+      }
+    >
+      {!open && <p className="text-[15px] text-muted-foreground">{decided}</p>}
       <Group title="要求內容">
-        <ul className="grid gap-2 px-1 text-[15px]">
+        <ul className="grid gap-2 px-1 text-[16px]">
           {request.permissions.includes("SSH") && (
             <li>
               SSH{request.sshAccounts.length ? `，以 ${request.sshAccounts.join("、")} 登入` : ""}
@@ -163,7 +236,7 @@ function RequestView({
           {request.permissions.length === 1 && <li>{permissionLabel.VIEW}</li>}
           {request.status === "APPROVED" && <li>{grantEnd(request.grantEndsAt, now)}</li>}
           {open && (
-            <li className="text-[13px] text-muted-foreground">
+            <li className="text-[13.5px] text-muted-foreground">
               {inTime(request.expiresAt, now)}未處理會自動過期
             </li>
           )}
@@ -225,44 +298,17 @@ function RequestView({
             </Group>
           )}
           {!request.requesterDevice ? (
-            <Notice tone="warning" className="mb-4">
+            <Notice tone="warning">
               這個請求沒有裝置資訊，無法綁定到對方的電腦。可以拒絕，請對方從 CLI 重新請求。
             </Notice>
           ) : (
             !request.requesterChainRootKeyId && (
-              <Notice tone="warning" className="mb-4">
+              <Notice tone="warning">
                 {who} 還沒有簽名裝置，無法核准。可以先拒絕，請對方執行 hsulab auth login
                 後重新請求。
               </Notice>
             )
           )}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-            <Button
-              variant="ghost"
-              className="h-11 rounded-full"
-              disabled={busy}
-              onClick={() => void decide("deny")}
-            >
-              拒絕
-            </Button>
-            {request.requesterDevice && (
-              <Button
-                className="h-11 min-w-40 rounded-full"
-                disabled={
-                  machine.status !== "ready" ||
-                  !device?.ok ||
-                  !request.requesterChainRootKeyId ||
-                  (request.permissions.includes("SSH") &&
-                    request.sshAccounts.length > 0 &&
-                    accounts.length === 0)
-                }
-                onClick={() => setSigning(true)}
-              >
-                <Lock aria-hidden />
-                核准並簽署
-              </Button>
-            )}
-          </div>
           {machine.status === "ready" && request.requesterDevice && device?.ok && (
             <ApproveSheet
               open={signing}
@@ -280,17 +326,7 @@ function RequestView({
           )}
         </>
       )}
-      {!incoming && open && (
-        <Button
-          variant="ghost"
-          className="mt-6 h-11 rounded-full"
-          disabled={busy}
-          onClick={() => void decide("cancel")}
-        >
-          取消請求
-        </Button>
-      )}
-    </>
+    </CeremonyScreen>
   );
 }
 
@@ -320,6 +356,7 @@ function ApproveSheet({
       title={`核准 ${who} 的請求`}
       machine={machine.name}
       signLabel="核准並簽署"
+      showResult={false}
       prepare={() => async () => {
         // Recomputed from the requester's public key right before signing; a mismatch stops
         // here, before the Touch ID prompt.
@@ -400,7 +437,7 @@ export function DeviceWords({
 }) {
   const asking = incoming && open;
   return (
-    <section aria-labelledby="request-device" className="mb-8 grid gap-4">
+    <section aria-labelledby="request-device" className="grid gap-4">
       <div className="grid gap-1">
         <h2 id="request-device" className="text-[15px] font-semibold">
           {asking ? `比對 ${who} 電腦上的 6 個字` : "綁定的裝置"}

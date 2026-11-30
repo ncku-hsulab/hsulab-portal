@@ -1,10 +1,8 @@
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
 import { DataState, Notice } from "@/components/page-layout";
-import { SubHeader } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { useResource } from "@/hooks/use-resource";
 import { getDeviceChain, getDeviceLinkRequest, linkPendingDevice } from "../api/client";
@@ -12,7 +10,8 @@ import type { DeviceChain, DeviceLinkRequest } from "../api/types";
 import { ConnectUnavailable } from "../connect-gate";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Facts, Quiet, Terminal, Words } from "../lib/ui";
+import { CeremonyScreen, ceremonyPrimary, ResultMark } from "../lib/ceremony";
+import { Facts, Terminal, Words } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
 import { openDeviceLinkDraft, ownerChain, signingInput } from "../signing/document";
@@ -70,36 +69,34 @@ export function DeviceLinkPage({ code, onBack }: { code: string; onBack: () => v
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-  const header = (
-    <SubHeader
-      title="加入這台電腦"
-      back="簽名裝置"
-      onBack={onBack}
-      description={normalized ? `代碼 ${normalized}` : undefined}
-    />
+  const eyebrow = `簽名裝置${normalized ? ` · 代碼 ${normalized}` : ""}`;
+  const close = { label: "關閉", onExit: onBack };
+  const done = (
+    <Button className={ceremonyPrimary} onClick={onBack}>
+      完成
+    </Button>
   );
 
   if (request.status === "error" && request.unreachable)
     return (
-      <>
-        {header}
+      <CeremonyScreen eyebrow={eyebrow} title="加入這台電腦" exit={close}>
         <ConnectUnavailable onRetry={reload} />
-      </>
+      </CeremonyScreen>
     );
   if (request.status === "error" && request.httpStatus === 404)
     return (
-      <>
-        {header}
-        <Quiet title="找不到這個代碼">
-          代碼可能打錯，或屬於其他帳號。請在電腦上重新執行下面的指令，並用它開啟的網址。
-        </Quiet>
+      <CeremonyScreen
+        eyebrow={eyebrow}
+        title="找不到這個代碼"
+        lead="代碼可能打錯，或屬於其他帳號。請在電腦上重新執行下面的指令，並用它開啟的網址。"
+        actions={done}
+      >
         <Terminal lines={["hsulab device link"]} copy="hsulab device link" />
-      </>
+      </CeremonyScreen>
     );
   if (request.status !== "ready" || chain.status !== "ready")
     return (
-      <>
-        {header}
+      <CeremonyScreen eyebrow={eyebrow} title="加入這台電腦" exit={close}>
         <DataState
           status={request.status === "error" || chain.status === "error" ? "error" : "loading"}
           message={
@@ -111,60 +108,65 @@ export function DeviceLinkPage({ code, onBack }: { code: string; onBack: () => v
           }
           onRetry={reload}
         />
-      </>
+      </CeremonyScreen>
     );
 
   const value = request.value;
   const state = linkState(value, now);
+  if (state === "linked")
+    return (
+      <CeremonyScreen
+        eyebrow={eyebrow}
+        motionKey="linked"
+        title={
+          <>
+            <ResultMark />
+            <span className="block">「{value.label}」已加入你的簽名裝置</span>
+          </>
+        }
+        lead={`${
+          value.linkedAt
+            ? `${new Date(value.linkedAt).toLocaleString("zh-TW", { hour12: false })}。`
+            : ""
+        }電腦上的 hsulab 會自動繼續。`}
+        actions={done}
+      />
+    );
+  if (state === "expired")
+    return (
+      <CeremonyScreen
+        eyebrow={eyebrow}
+        title="這個代碼已過期"
+        lead="代碼只能在 10 分鐘內使用一次。請在電腦上重新執行，取得新的代碼。"
+        actions={done}
+      >
+        <Terminal lines={["hsulab device link"]} copy="hsulab device link" />
+      </CeremonyScreen>
+    );
   return (
-    <>
-      {header}
-      {state === "linked" ? (
-        <Linked request={value} onBack={onBack} />
-      ) : state === "expired" ? (
-        <>
-          <Quiet title="這個代碼已過期">
-            代碼只能在 10 分鐘內使用一次。請在電腦上重新執行，取得新的代碼。
-          </Quiet>
-          <Terminal lines={["hsulab device link"]} copy="hsulab device link" />
-        </>
-      ) : (
-        <Pending
-          request={value}
-          chain={chain.value}
-          passkeys={passkeys.status === "ready" ? passkeys.value : null}
-          now={now}
-          onLinked={reload}
-        />
-      )}
-    </>
-  );
-}
-
-function Linked({ request, onBack }: { request: DeviceLinkRequest; onBack: () => void }) {
-  return (
-    <div className="grid gap-6">
-      <Notice tone="success">
-        「{request.label}」已加入你的簽名裝置
-        {request.linkedAt
-          ? `（${new Date(request.linkedAt).toLocaleString("zh-TW", { hour12: false })}）`
-          : ""}
-        。電腦上的 hsulab 會自動繼續，可以關閉這一頁。
-      </Notice>
-      <Button variant="ghost" className="h-11 justify-self-start rounded-full" onClick={onBack}>
-        查看簽名裝置
-      </Button>
-    </div>
+    <Pending
+      eyebrow={eyebrow}
+      request={value}
+      chain={chain.value}
+      passkeys={passkeys.status === "ready" ? passkeys.value : null}
+      now={now}
+      onLinked={reload}
+      onBack={onBack}
+    />
   );
 }
 
 function Pending({
+  eyebrow,
   request,
   chain,
   passkeys,
   now,
   onLinked,
+  onBack,
 }: {
+  eyebrow: string;
+  onBack: () => void;
   request: DeviceLinkRequest;
   chain: DeviceChain;
   passkeys: Passkey[] | null;
@@ -189,17 +191,29 @@ function Pending({
   const chainHasPasskey = chain.keys.some((key) => key.kind === "PASSKEY" && !key.revokedAt);
   const agree = words !== null && words.join(" ") === request.words.join(" ");
 
+  const done = (
+    <Button className={ceremonyPrimary} onClick={onBack}>
+      完成
+    </Button>
+  );
   if (compared === "different")
     return (
-      <Notice tone="warning">
-        已取消，沒有加入任何裝置。若不是你剛在電腦上執行的，可能有人在嘗試冒用你的帳號：請更改入口密碼，並查看簽名裝置。
-      </Notice>
+      <CeremonyScreen
+        eyebrow={eyebrow}
+        motionKey="different"
+        title="已取消，沒有加入任何裝置"
+        lead="若不是你剛在電腦上執行的，可能有人在嘗試冒用你的帳號：請更改入口密碼，並查看簽名裝置。"
+        actions={done}
+      />
     );
   if (words !== null && !agree)
     return (
-      <Notice tone="error">
-        HsuLab Connect 回報的指紋和這裡算出的不一致，已停止。沒有任何變更，請通知管理員。
-      </Notice>
+      <CeremonyScreen
+        eyebrow={eyebrow}
+        title="指紋不一致，已停止"
+        lead="HsuLab Connect 回報的指紋和這裡算出的不一致。沒有任何變更，請通知管理員。"
+        actions={done}
+      />
     );
 
   const blocked = !draft
@@ -209,26 +223,36 @@ function Pending({
       : null;
 
   return (
-    <div className="grid gap-8">
+    <CeremonyScreen
+      eyebrow={eyebrow}
+      title="比對終端機上的 6 個字"
+      lead={`執行 hsulab device link 的「${request.label}」會顯示同樣的字，一個一個對過再繼續。`}
+      exit={{ label: "不一樣，取消", onExit: () => setCompared("different") }}
+      actions={
+        <Button
+          className={ceremonyPrimary}
+          disabled={!agree || Boolean(blocked) || (!emptyChain && !chainHasPasskey)}
+          onClick={() => {
+            setCompared("same");
+            setSigning(true);
+          }}
+        >
+          <Check aria-hidden />
+          一樣，繼續
+        </Button>
+      }
+    >
+      {words ? (
+        <Words words={words} label="這台電腦的金鑰指紋" />
+      ) : (
+        <DataState status="loading" rows={1} onRetry={() => undefined} />
+      )}
       <Facts
         items={[
           { label: "電腦", value: request.label },
           { label: "失效", value: `${inTime(request.expiresAt, now)}` },
         ]}
       />
-      <section aria-labelledby="link-words" className="grid gap-4">
-        <h2 id="link-words" className="text-[15px] font-semibold">
-          比對終端機上的 6 個字
-        </h2>
-        <p className="-mt-2 text-[13.5px] text-pretty text-muted-foreground">
-          執行 hsulab device link 的終端機會顯示同樣的字，一個一個對過再繼續。
-        </p>
-        {words ? (
-          <Words words={words} label="這台電腦的金鑰指紋" />
-        ) : (
-          <DataState status="loading" rows={1} onRetry={() => undefined} />
-        )}
-      </section>
       {blocked && <Notice tone="warning">{blocked}</Notice>}
       {!blocked && !emptyChain && !chainHasPasskey && (
         <div className="grid gap-3">
@@ -241,26 +265,6 @@ function Pending({
           />
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          variant="ghost"
-          className="h-11 rounded-full"
-          onClick={() => setCompared("different")}
-        >
-          不一樣，取消
-        </Button>
-        <Button
-          className="h-11 min-w-36 rounded-full"
-          disabled={!agree || Boolean(blocked) || (!emptyChain && !chainHasPasskey)}
-          onClick={() => {
-            setCompared("same");
-            setSigning(true);
-          }}
-        >
-          <Check aria-hidden />
-          一樣，繼續
-        </Button>
-      </div>
       {draft && (
         <SigningSheet
           open={signing}
@@ -268,6 +272,7 @@ function Pending({
           title={`加入 ${request.label}`}
           machine={request.label}
           signLabel="用 Passkey 簽署並加入"
+          showResult={false}
           prepare={() => async () => {
             const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
             const head = emptyChain ? null : (await ownerChain(chain.userId, links)).head;
@@ -301,12 +306,11 @@ function Pending({
             );
           }}
           onDone={() => {
-            toast.success(`已加入 ${request.label}`);
             void refresh();
             onLinked();
           }}
         />
       )}
-    </div>
+    </CeremonyScreen>
   );
 }

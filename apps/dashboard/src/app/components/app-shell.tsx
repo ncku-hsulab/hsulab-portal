@@ -48,6 +48,7 @@ import { prepareRouteData } from "../route-data";
 import { prepareRouteComponent } from "../route-components";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
+import { useFocusLayoutState } from "../focus-layout";
 
 type Navigate = (path: RoutePath) => void;
 
@@ -216,12 +217,14 @@ function AccountMenu({
 }
 
 function MobileTabBar({
+  hidden,
   route,
   goTo,
   isAdmin,
   services,
   onAdmin,
 }: {
+  hidden?: boolean;
   route: RoutePath;
   goTo: Navigate;
   isAdmin: boolean;
@@ -232,7 +235,8 @@ function MobileTabBar({
   return (
     <nav
       aria-label="快速導覽"
-      className="relative z-30 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
+      hidden={hidden}
+      className="relative z-30 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden [&[hidden]]:hidden"
     >
       <ul className="mx-auto flex max-w-lg">
         {memberNav
@@ -298,6 +302,8 @@ export function AppShell({
   const isAdmin = me.roles.includes("admin");
   const services = canUseServices(me.roles);
   const serviceItems = visibleServiceNav(useConnectAvailability());
+  // A confirmation or binding step (ceremony) fills the screen: no bars, no sidebar.
+  const [focus, withFocus] = useFocusLayoutState();
   const reduced = useReducedMotion();
   const parent = parentOf[route];
   const [adminOpen, setAdminOpen] = useState(false);
@@ -315,12 +321,16 @@ export function AppShell({
       void prepareRouteComponent(href);
     }
   };
-  return (
+  return withFocus(
     <div
       onPointerOver={warmLink}
       onFocusCapture={warmLink}
       onPointerDown={warmLink}
-      className="flex h-dvh flex-col overflow-hidden lg:grid lg:grid-cols-[256px_minmax(0,1fr)]"
+      data-focus-layout={focus || undefined}
+      className={cn(
+        "flex h-dvh flex-col overflow-hidden",
+        !focus && "lg:grid lg:grid-cols-[256px_minmax(0,1fr)]",
+      )}
     >
       <a
         href="#main-content"
@@ -331,7 +341,8 @@ export function AppShell({
 
       <aside
         aria-label="入口導覽"
-        className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
+        hidden={focus}
+        className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex lg:[&[hidden]]:hidden"
       >
         <div className="flex h-16 items-center justify-between gap-2 pr-2.5 pl-4">
           <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
@@ -364,7 +375,10 @@ export function AppShell({
         {/* iOS 26 blurs plain content at the top edge of an installed app; a sticky bar there is
             treated as the app's own toolbar instead (as on the website workspace). The inset
             padding covers layouts that run under the status bar. */}
-        <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden">
+        <header
+          hidden={focus}
+          className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden [&[hidden]]:hidden"
+        >
           {/* The brand on first-level pages; on a second-level page, the way back to its parent. */}
           <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -423,7 +437,11 @@ export function AppShell({
           <main
             id="main-content"
             tabIndex={-1}
-            className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
+            className={
+              focus
+                ? "min-h-full w-full outline-none"
+                : "mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
+            }
           >
             {children}
           </main>
@@ -431,6 +449,7 @@ export function AppShell({
       </div>
 
       <MobileTabBar
+        hidden={focus}
         route={route}
         goTo={navigate}
         isAdmin={isAdmin}
@@ -496,6 +515,6 @@ export function AppShell({
           </SheetContent>
         </Sheet>
       )}
-    </div>
+    </div>,
   );
 }

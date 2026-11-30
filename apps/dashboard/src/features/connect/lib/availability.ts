@@ -7,10 +7,9 @@ import { CONNECT_ORIGIN } from "../api/token";
  * unannounced internal testing, so members never see an "unavailable" section). /connect/** itself
  * keeps its own unavailable state for direct visits.
  *
- * One unauthenticated request per app lifetime. Connect has no health route, so the probe is
- * `GET /api/v1/machines` without a token: any answer below 500 (the expected 401 included) means
- * Connect is up; a network error, a timeout or a 5xx means it is not. No token exchange happens,
- * so a down Connect costs Portal nothing. A positive answer is kept for the browser session, so
+ * One unauthenticated request per app lifetime: Connect's `GET /healthz` (200 `{"ok":true}`,
+ * CORS for the dashboard origin). Any 2xx means up; a network error, a timeout or any other
+ * status means down. No token exchange happens, so a down Connect costs Portal nothing. A positive answer is kept for the browser session, so
  * later loads show the entry at once; a negative one only until the app reloads.
  */
 
@@ -24,14 +23,14 @@ export async function probeConnect(
   origin: string = CONNECT_ORIGIN,
 ): Promise<boolean> {
   try {
-    const response = await fetcher(`${origin}/api/v1/machines`, {
+    const response = await fetcher(`${origin}/healthz`, {
       method: "GET",
       credentials: "omit",
       cache: "no-store",
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    return response.status < 500;
+    return response.ok;
   } catch {
     return false;
   }

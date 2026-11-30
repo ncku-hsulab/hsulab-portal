@@ -1,12 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { toast } from "sonner";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
-import { Group, SubHeader, SwitchRow } from "@/components/settings-page";
+import { Group, SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
@@ -14,6 +12,7 @@ import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api
 import type { ConnectNav, Viewer } from "../connect-page";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
+import { CeremonyScreen, ceremonyPrimary, ceremonySecondary, ResultMark } from "../lib/ceremony";
 import { Facts, Words } from "../lib/ui";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -165,120 +164,207 @@ export function EnrollPage({
     setStep("confirm");
   }
 
-  let body: ReactNode;
+  const toList = () => nav.back({ name: "machines", scope: "mine" });
+  const cancel = { label: "取消", onExit: back };
+  const done = (label = "完成", onClick = toList) => (
+    <Button className={ceremonyPrimary} onClick={onClick}>
+      {label}
+    </Button>
+  );
+  const lab = ready?.kind === "LAB";
+  let frame: {
+    title: ReactNode;
+    lead?: ReactNode;
+    body?: ReactNode;
+    exit?: { label: string; onExit: () => void };
+    actions?: ReactNode;
+  };
   if (mismatch)
-    body = (
-      <Notice tone="warning">已取消。若你沒有在機器上執行加入，可能有人在嘗試冒用你的帳號。</Notice>
-    );
-  else if (step === "done" && finished) body = <Done finished={finished} nav={nav} />;
+    frame = {
+      title: "已取消，沒有加入",
+      lead: "若你沒有在機器上執行加入，可能有人在嘗試冒用你的帳號。",
+      actions: done(),
+    };
+  else if (step === "done" && finished)
+    frame = {
+      title: (
+        <>
+          <ResultMark />
+          <span className="block">{finished.name} 已加入</span>
+        </>
+      ),
+      lead: "終端機接著會顯示簽署者指紋。和下面相同才在終端機按 Enter。",
+      body: <Done finished={finished} />,
+      actions: (
+        <>
+          <Button
+            variant="ghost"
+            className={ceremonySecondary}
+            onClick={() =>
+              nav.replace({ name: "machine", machine: finished.name, page: "overview" })
+            }
+          >
+            前往 {finished.name}
+          </Button>
+          {done()}
+        </>
+      ),
+    };
   else if (step === "code")
-    body = (
-      <form onSubmit={submit} className="max-w-md" noValidate>
-        <label htmlFor="enroll-code-input" className="mb-2 block text-[13px] text-muted-foreground">
-          機器終端機上的代碼
-        </label>
-        <OtpInput
-          id="enroll-code-input"
-          value={typed}
-          onChange={setTyped}
-          length={CODE_LENGTH}
-          kind="alphanumeric"
-          name="enrollment-code"
-          label="8 個英數字的加入代碼"
-        />
+    frame = {
+      title: "加入機器",
+      lead: "輸入機器終端機上顯示的 8 個字代碼。",
+      body: (
+        <form id="enroll-code" onSubmit={submit} className="max-w-md" noValidate>
+          <label
+            htmlFor="enroll-code-input"
+            className="mb-2 block text-[13px] text-muted-foreground"
+          >
+            機器終端機上的代碼
+          </label>
+          <OtpInput
+            id="enroll-code-input"
+            value={typed}
+            onChange={setTyped}
+            length={CODE_LENGTH}
+            kind="alphanumeric"
+            name="enrollment-code"
+            label="8 個英數字的加入代碼"
+          />
+        </form>
+      ),
+      exit: cancel,
+      actions: (
         <Button
           type="submit"
-          className="mt-5 h-11 w-full rounded-full"
+          form="enroll-code"
+          className={ceremonyPrimary}
           disabled={typed.length !== CODE_LENGTH}
         >
           繼續
         </Button>
-      </form>
-    );
+      ),
+    };
   else if (preview.status !== "ready")
-    body =
-      preview.status === "error" && preview.httpStatus === 404 ? (
-        <div className="grid gap-4">
-          <Notice tone="warning">找不到這組代碼，或已過期。請在機器上重新執行。</Notice>
-          <Button
-            variant="ghost"
-            className="justify-self-start rounded-full"
-            onClick={() => {
-              setKind(null);
-              setStep("code");
-            }}
-          >
-            重新輸入
-          </Button>
-        </div>
-      ) : preview.status === "error" && preview.httpStatus === 403 && kind === "LAB" ? (
-        <div className="grid gap-4">
-          <Notice tone="warning">只有管理員可以加入實驗室機器。</Notice>
-          <Button
-            variant="ghost"
-            className="justify-self-start rounded-full"
-            onClick={() => setKind("PERSONAL")}
-          >
-            改成個人機器
-          </Button>
-        </div>
-      ) : (
-        <DataState
-          status={preview.status}
-          message={preview.status === "error" ? preview.message : undefined}
-          onRetry={retry}
-        />
-      );
+    frame =
+      preview.status === "error" && preview.httpStatus === 404
+        ? {
+            title: "找不到這組代碼",
+            lead: "代碼可能打錯或已過期。請在機器上重新執行。",
+            exit: cancel,
+            actions: (
+              <Button
+                className={ceremonyPrimary}
+                onClick={() => {
+                  setKind(null);
+                  setStep("code");
+                }}
+              >
+                重新輸入
+              </Button>
+            ),
+          }
+        : preview.status === "error" && preview.httpStatus === 403 && kind === "LAB"
+          ? {
+              title: "只有管理員可以加入實驗室機器",
+              exit: cancel,
+              actions: (
+                <Button className={ceremonyPrimary} onClick={() => setKind("PERSONAL")}>
+                  改成個人機器
+                </Button>
+              ),
+            }
+          : {
+              title: "加入機器",
+              body: (
+                <DataState
+                  status={preview.status}
+                  message={preview.status === "error" ? preview.message : undefined}
+                  onRetry={retry}
+                />
+              ),
+              exit: cancel,
+            };
   else if (step === "confirm")
-    body = (
-      <Confirm
-        preview={preview.value}
-        words={machineWords}
-        broken={draftBroken}
-        onSame={() => setStep("settings")}
-        onDifferent={() => setMismatch(true)}
-      />
-    );
+    frame = {
+      title: draftBroken ? "加入內容不一致，已停止" : "比對終端機上的 6 個字",
+      lead: draftBroken
+        ? "入口收到的加入內容和機器的金鑰對不上。沒有任何變更。"
+        : `${preview.value.name} 的終端機會顯示同樣的字，一個一個對過再繼續。`,
+      body: <Confirm preview={preview.value} words={machineWords} broken={draftBroken} />,
+      exit: { label: draftBroken ? "關閉" : "不一樣，取消", onExit: () => setMismatch(true) },
+      actions: draftBroken ? undefined : (
+        <Button
+          className={ceremonyPrimary}
+          disabled={!machineWords}
+          onClick={() => setStep("settings")}
+        >
+          <Check aria-hidden />
+          一樣，繼續
+        </Button>
+      ),
+    };
   else
-    body = (
-      <Settings
-        preview={preview.value}
-        viewer={viewer}
-        refreshing={preview.refreshing}
-        defaults={defaults}
-        onChange={setDefaults}
-        onKind={setKind}
-        onSign={() => setSigning(true)}
-      />
-    );
+    frame = {
+      title: `加入 ${preview.value.name}`,
+      lead: "選擇類型與一開始的設定，接著用 Passkey 簽署。",
+      body: (
+        <Settings
+          preview={preview.value}
+          viewer={viewer}
+          refreshing={preview.refreshing}
+          defaults={defaults}
+          onChange={setDefaults}
+          onKind={setKind}
+        />
+      ),
+      exit: cancel,
+      actions: (
+        <Button
+          className={ceremonyPrimary}
+          disabled={
+            preview.refreshing || (lab && !viewer.isAdmin && !preview.value.joinTokenFixesKind)
+          }
+          onClick={() => setSigning(true)}
+        >
+          檢視並簽署
+        </Button>
+      ),
+    };
 
   const index = steps.indexOf(step);
   return (
-    <>
-      <SubHeader
-        title={step === "done" ? "已加入" : "加入機器"}
-        back="加入機器"
-        onBack={back}
-        description={
-          ready && step !== "done"
-            ? `代碼 ${userCode}${ready.expiresAt ? ` · ${inTime(ready.expiresAt)}失效` : ""}`
-            : undefined
-        }
-      />
-      <ol aria-label="步驟" className="mb-6 flex gap-1.5">
-        {steps.map((name, position) => (
-          <li
-            key={name}
-            aria-current={position === index ? "step" : undefined}
-            className={`h-1 flex-1 rounded-full ${position <= index ? "bg-primary" : "bg-muted"}`}
-          >
-            <span className="sr-only">
-              第 {position + 1} 步{position === index ? "（目前）" : ""}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <StepSlide step={mismatch ? "mismatch" : step}>{body}</StepSlide>
+    <CeremonyScreen
+      motionKey={mismatch ? "mismatch" : step}
+      eyebrow={
+        <div className="grid gap-3">
+          <span>
+            加入機器
+            {ready && step !== "done" && !mismatch
+              ? ` · 代碼 ${userCode}${ready.expiresAt ? ` · ${inTime(ready.expiresAt)}失效` : ""}`
+              : ""}
+          </span>
+          <ol aria-label="步驟" className="flex max-w-48 gap-1.5">
+            {steps.map((name, position) => (
+              <li
+                key={name}
+                aria-current={position === index ? "step" : undefined}
+                className={`h-1 flex-1 rounded-full ${position <= index ? "bg-primary" : "bg-muted"}`}
+              >
+                <span className="sr-only">
+                  第 {position + 1} 步{position === index ? "（目前）" : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      }
+      title={frame.title}
+      lead={frame.lead}
+      exit={frame.exit}
+      actions={frame.actions}
+    >
+      {frame.body}
       {ready && machineWords && (
         <SigningSheet
           open={signing}
@@ -286,6 +372,7 @@ export function EnrollPage({
           title={`加入 ${ready.name}`}
           machine={ready.name}
           signLabel="用 Passkey 簽署並加入"
+          showResult={false}
           prepare={() => async () => {
             const chain = await getDeviceChain();
             const [{ genesis, input }, passkeys, chains] = await Promise.all([
@@ -323,30 +410,10 @@ export function EnrollPage({
             client.removeQueries({ queryKey: ["connect", "enrollment"] });
             setStep("done");
             void refresh();
-            toast.success(`${ready.name} 已加入`);
           }}
         />
       )}
-    </>
-  );
-}
-
-function StepSlide({ step, children }: { step: string; children: ReactNode }) {
-  const reduced = useReducedMotion();
-  return (
-    <div className="overflow-x-hidden">
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={step}
-          initial={reduced ? { opacity: 0 } : { opacity: 0, x: 24 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={reduced ? { opacity: 0 } : { opacity: 0, x: -24 }}
-          transition={{ duration: reduced ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {children}
-        </motion.div>
-      </AnimatePresence>
-    </div>
+    </CeremonyScreen>
   );
 }
 
@@ -354,14 +421,10 @@ function Confirm({
   preview,
   words,
   broken,
-  onSame,
-  onDifferent,
 }: {
   preview: EnrollmentPreview;
   words: string[] | null;
   broken: boolean;
-  onSame: () => void;
-  onDifferent: () => void;
 }) {
   const facts = [
     { label: "名稱", value: preview.name },
@@ -378,32 +441,15 @@ function Confirm({
       : []),
   ];
   return (
-    <div className="grid gap-8">
+    <>
+      {!broken &&
+        (words ? (
+          <Words words={words} label="機器金鑰指紋" />
+        ) : (
+          <DataState status="loading" rows={1} onRetry={() => undefined} />
+        ))}
       <Facts items={facts} />
-      {broken ? (
-        <Notice tone="error">入口收到的加入內容不一致，已停止。沒有任何變更。</Notice>
-      ) : (
-        <section aria-labelledby="enroll-fingerprint" className="grid gap-4">
-          <h2 id="enroll-fingerprint" className="text-[15px] font-semibold">
-            比對終端機上的 6 個字
-          </h2>
-          {words ? (
-            <Words words={words} label="機器金鑰指紋" />
-          ) : (
-            <DataState status="loading" rows={1} onRetry={() => undefined} />
-          )}
-        </section>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" className="h-11 rounded-full" onClick={onDifferent}>
-          不一樣，取消
-        </Button>
-        <Button className="h-11 min-w-36 rounded-full" disabled={!words || broken} onClick={onSame}>
-          <Check aria-hidden />
-          一樣，繼續
-        </Button>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -414,7 +460,6 @@ function Settings({
   defaults,
   onChange,
   onKind,
-  onSign,
 }: {
   preview: EnrollmentPreview;
   viewer: Viewer;
@@ -422,7 +467,6 @@ function Settings({
   defaults: Defaults;
   onChange: (value: Defaults) => void;
   onKind: (kind: MachineKind) => void;
-  onSign: () => void;
 }) {
   const set = (patch: Partial<Defaults>) => onChange({ ...defaults, ...patch });
   const lab = preview.kind === "LAB";
@@ -510,38 +554,19 @@ function Settings({
           />
         </div>
       </Group>
-      <Button
-        className="mt-2 h-11 justify-self-end rounded-full"
-        disabled={refreshing || (lab && !viewer.isAdmin && !fixed)}
-        onClick={onSign}
-      >
-        檢視並簽署
-      </Button>
     </div>
   );
 }
 
-function Done({ finished, nav }: { finished: Finished; nav: ConnectNav }) {
+function Done({ finished }: { finished: Finished }) {
   return (
-    <div className="grid gap-6">
-      <p className="text-[17px]">{finished.name} 已加入。</p>
+    <>
       {!finished.same && (
         <Notice tone="error">
           HsuLab Connect 回報的指紋和這裡算出的不一致。在終端機選「否」，並通知管理員。
         </Notice>
       )}
-      <section aria-labelledby="chain-fingerprint" className="grid gap-4">
-        <h2 id="chain-fingerprint" className="text-[15px] text-pretty">
-          終端機接著會顯示簽署者指紋。和下面相同才在終端機按 Enter：
-        </h2>
-        <Words words={finished.chainWords.split(" ")} label="簽署者指紋" />
-      </section>
-      <Button
-        className="h-11 justify-self-start rounded-full"
-        onClick={() => nav.replace({ name: "machine", machine: finished.name, page: "overview" })}
-      >
-        前往 {finished.name}
-      </Button>
-    </div>
+      <Words words={finished.chainWords.split(" ")} label="簽署者指紋" />
+    </>
   );
 }

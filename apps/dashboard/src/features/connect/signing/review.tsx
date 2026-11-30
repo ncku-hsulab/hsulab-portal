@@ -182,7 +182,6 @@ export function SignFooter({
   backLabel?: string;
 }) {
   const busy = state.phase === "waiting" || state.phase === "uploading";
-  const text = buttonLabel(state, label);
   return (
     <div className="grid gap-1.5">
       <div className="flex items-center justify-end gap-2">
@@ -195,27 +194,46 @@ export function SignFooter({
         >
           {backLabel}
         </Button>
-        <Button
-          type="button"
-          className="h-11 min-w-36 rounded-full"
-          disabled={state.phase !== "ready"}
-          aria-describedby="signing-sentence"
-          onClick={onSign}
-        >
-          {busy ? (
-            <Loader2 className="animate-spin" aria-hidden />
-          ) : state.phase === "done" ? (
-            <Check aria-hidden />
-          ) : (
-            <Lock aria-hidden />
-          )}
-          <MorphLabel text={text} />
-        </Button>
+        <SignButton state={state} label={label} onSign={onSign} />
       </div>
-      <p className="text-right text-[12px] text-muted-foreground">
-        會要求 Touch ID、Windows Hello 或安全金鑰
-      </p>
+      <p className="text-right text-[12px] text-muted-foreground">{passkeyHint}</p>
     </div>
+  );
+}
+
+export const passkeyHint = "會要求 Touch ID、Windows Hello 或安全金鑰";
+
+/** The signing button: its label follows the state (等待 Passkey…, 上傳中…, 已生效). */
+export function SignButton({
+  state,
+  label = "簽署並生效",
+  onSign,
+  className = "h-11 min-w-36 rounded-full",
+}: {
+  state: SignState;
+  label?: string;
+  onSign: () => void;
+  className?: string;
+}) {
+  const busy = state.phase === "waiting" || state.phase === "uploading";
+  return (
+    <Button
+      type="button"
+      className={className}
+      disabled={state.phase !== "ready"}
+      aria-describedby="signing-sentence"
+      aria-busy={busy || undefined}
+      onClick={onSign}
+    >
+      {busy ? (
+        <Loader2 className="animate-spin" aria-hidden />
+      ) : state.phase === "done" ? (
+        <Check aria-hidden />
+      ) : (
+        <Lock aria-hidden />
+      )}
+      <MorphLabel text={buttonLabel(state, label)} />
+    </Button>
   );
 }
 

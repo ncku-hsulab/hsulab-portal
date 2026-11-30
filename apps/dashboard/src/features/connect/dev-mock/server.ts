@@ -1069,6 +1069,7 @@ createServer(async (req, res) => {
   }
   // Connect down (MOCK_CONNECT_DOWN=1, or POST /__mock/connect?state=down): every route 503s.
   if (connectDown) return problem(res, 503, "unavailable");
+  if (path === "/healthz") return send(res, 200, { ok: true });
   if (!req.headers.authorization?.startsWith("Bearer ")) return problem(res, 401, "unauthorized");
   const parts = path.split("/").filter(Boolean);
   const byId = (id: string | undefined) => machines.find((m) => m.id === id);

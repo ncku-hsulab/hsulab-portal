@@ -5,9 +5,11 @@ import { createAvailability, probeConnect } from "../src/features/connect/lib/av
 const answer = (status: number) => (async () => new Response(null, { status })) as typeof fetch;
 
 describe("Connect availability probe", () => {
-  test("any answer below 500 means up, the unauthenticated 401 included", async () => {
-    expect(await probeConnect(answer(401), "https://c")).toBe(true);
+  test("only a 2xx from /healthz means up", async () => {
     expect(await probeConnect(answer(200), "https://c")).toBe(true);
+    expect(await probeConnect(answer(204), "https://c")).toBe(true);
+    expect(await probeConnect(answer(401), "https://c")).toBe(false);
+    expect(await probeConnect(answer(404), "https://c")).toBe(false);
     expect(await probeConnect(answer(503), "https://c")).toBe(false);
     const offline = (async () => {
       throw new TypeError("Failed to fetch");
@@ -19,11 +21,11 @@ describe("Connect availability probe", () => {
     const seen: { url: string; init?: RequestInit }[] = [];
     const recording = (async (url: string, init?: RequestInit) => {
       seen.push({ url, init });
-      return new Response(null, { status: 401 });
+      return Response.json({ ok: true });
     }) as unknown as typeof fetch;
-    await probeConnect(recording, "https://connect.example.test");
+    expect(await probeConnect(recording, "https://connect.example.test")).toBe(true);
     expect(seen).toHaveLength(1);
-    expect(seen[0]!.url).toBe("https://connect.example.test/api/v1/machines");
+    expect(seen[0]!.url).toBe("https://connect.example.test/healthz");
     expect(seen[0]!.init?.credentials).toBe("omit");
     expect(JSON.stringify(seen[0]!.init?.headers)).not.toContain("Authorization");
   });

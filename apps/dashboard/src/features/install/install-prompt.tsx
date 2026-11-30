@@ -23,7 +23,7 @@ type InstallEvent = Event & {
  * Suggests adding the portal to the home screen, on phones and tablets only: Chromium's own
  * install sheet when the browser offers one, two short steps on iOS. Gone once installed or
  * closed (remembered on this device), and it waits while `hidden` (the tour is offered or
- * running) or a menu or sheet is open.
+ * running), a menu or sheet is open, or a ceremony step fills the screen.
  */
 export function InstallPrompt({ hidden }: { hidden: boolean }) {
   const reduced = useReducedMotion();
@@ -83,6 +83,8 @@ export function InstallPrompt({ hidden }: { hidden: boolean }) {
           className={cn(
             "fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex items-start gap-3.5 rounded-3xl bg-card py-4 pr-3 pl-4 shadow-float sm:right-4 sm:left-auto sm:w-[22rem] lg:bottom-6",
             "[body:has([role=dialog][data-state=open])_&]:hidden [body:has([role=menu][data-state=open])_&]:hidden",
+            // Not over a confirmation or binding step (the shell's focus layout).
+            "[body:has([data-focus-layout])_&]:hidden",
           )}
         >
           <img src="/app/icon-192.png" alt="" className="size-11 shrink-0 rounded-[12px]" />

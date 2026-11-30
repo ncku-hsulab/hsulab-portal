@@ -1,9 +1,10 @@
 import { Fingerprint, Laptop, Server, Trash2 } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import { DeletionReview } from "@/components/deletion-review";
+import { HoldButton } from "@/components/hold-button";
 import { EditSheet } from "@/components/edit-sheet";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
 import { ChoiceList, Group, SwitchRow } from "@/components/settings-page";
@@ -32,6 +33,7 @@ import { grantWordsFor, left } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { ensureRecentVerification } from "../lib/recent-verification";
 import { afterRelease } from "../lib/release";
+import { CeremonyFrame, CeremonyOverlay, ceremonyPrimary, ResultMark } from "../lib/ceremony";
 import { Quiet, Terminal, code } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -249,6 +251,7 @@ function SigningDevicesList() {
         title="加入簽名裝置"
         machine="你的帳號"
         signLabel="簽署並加入"
+        doneTitle="已加入簽名裝置"
         prepare={() => async () => {
           const passkey = linking!;
           const [draft, current] = await Promise.all([
@@ -279,10 +282,7 @@ function SigningDevicesList() {
         submit={async (envelope) => {
           await addDeviceKey(linking!, envelope);
         }}
-        onDone={() => {
-          toast.success("已加入簽名裝置");
-          void refresh();
-        }}
+        onDone={() => void refresh()}
       />
       {rootPasskey && chain.status === "ready" && (
         <SigningSheet
@@ -291,6 +291,7 @@ function SigningDevicesList() {
           title="建立簽名鏈"
           machine="你的帳號"
           signLabel="用 Passkey 簽署並建立"
+          doneTitle="已建立簽名鏈"
           prepare={() => async () => {
             const passkey = linkablePasskey(rootPasskey);
             const document = chainRootDocument(chain.value.userId, passkey);
@@ -303,16 +304,12 @@ function SigningDevicesList() {
           submit={async (envelope) => {
             await createChainRoot(envelope);
           }}
-          onDone={() => {
-            toast.success("已建立簽名鏈");
-            void refresh();
-          }}
+          onDone={() => void refresh()}
         />
       )}
-      <DeletionReview
+      <ResetCeremony
         open={resetting}
-        onOpenChange={setResetting}
-        title="重設簽名裝置？"
+        onClose={() => setResetting(false)}
         removed={[
           `目前的 ${signers.length} 把簽名裝置${machines.length ? `與 ${machines.length} 個機器金鑰` : ""}`,
           "它們簽署或綁定的存取，分享給你的需要重新核准",
@@ -321,10 +318,7 @@ function SigningDevicesList() {
           "你的入口帳號、Passkey 與登入方式",
           "你的機器：在每台機器上執行 sudo hsulab machine reset-lock，換成新的簽署者",
         ]}
-        hold
-        confirmLabel="重設"
-        summary="需要先確認是你本人；接著在電腦上建立新的第一把金鑰。"
-        onDelete={async () => {
+        onConfirm={async () => {
           try {
             await afterRelease();
             await ensureRecentVerification(reauth);
@@ -419,6 +413,147 @@ function ResetNextStep({ onDone }: { onDone: () => void }) {
         先不要重設
       </Button>
     </div>
+  );
+}
+
+/**
+ * 重設簽名裝置 as a ceremony: what goes and what stays, press and hold, 確認是你本人 (a passkey),
+ * then the one step left on the computer. Nothing changes before the CLI finishes it.
+ */
+function ResetCeremony({
+  open,
+  onClose,
+  removed,
+  kept,
+  onConfirm,
+}: {
+  open: boolean;
+  onClose: () => void;
+  removed: string[];
+  kept: string[];
+  onConfirm: () => Promise<boolean>;
+}) {
+  const reduced = Boolean(useReducedMotion());
+  const [stage, setStage] = useState<"review" | "hold" | "next">("review");
+  const [phase, setPhase] = useState<"idle" | "working" | "done">("idle");
+  const [early, setEarly] = useState(false);
+  const busy = phase === "working";
+  const close = () => {
+    onClose();
+    setStage("review");
+    setPhase("idle");
+    setEarly(false);
+  };
+  const exit =
+    stage === "review"
+      ? { label: "取消", onExit: close }
+      : stage === "hold"
+        ? { label: "返回", onExit: () => setStage("review") }
+        : undefined;
+  return (
+    <CeremonyOverlay open={open} busy={busy} onCancel={() => (exit ? exit.onExit() : close())}>
+      {stage === "next" ? (
+        <CeremonyFrame
+          motionKey="next"
+          eyebrow="簽名裝置"
+          title={
+            <>
+              <ResultMark />
+              <span className="block">已確認是你本人</span>
+            </>
+          }
+          lead="5 分鐘內在你的電腦上執行下面的指令。它會建立新的第一把金鑰並完成重設；在那之前沒有任何變更。"
+          actions={
+            <Button className={ceremonyPrimary} onClick={close}>
+              完成
+            </Button>
+          }
+        >
+          <Terminal lines={["hsulab auth login"]} copy="hsulab auth login" />
+        </CeremonyFrame>
+      ) : (
+        <CeremonyFrame
+          motionKey={stage}
+          eyebrow="簽名裝置"
+          title="重設簽名裝置？"
+          lead={
+            stage === "review"
+              ? "所有裝置與 Passkey 都遺失時使用。重設後無法復原。"
+              : "需要先確認是你本人；接著在電腦上建立新的第一把金鑰。"
+          }
+          busy={busy}
+          exit={exit}
+          actions={
+            stage === "review" ? (
+              <Button
+                variant="destructive"
+                className={ceremonyPrimary}
+                onClick={() => setStage("hold")}
+              >
+                繼續重設
+              </Button>
+            ) : (
+              <HoldButton
+                label="按住重設"
+                status={phase}
+                describedBy="reset-hold-hint"
+                reduced={reduced}
+                onEarlyRelease={() => setEarly(true)}
+                onConfirm={() => {
+                  setPhase("working");
+                  void onConfirm().then((ok) => {
+                    setPhase("idle");
+                    if (ok) setStage("next");
+                  });
+                }}
+              />
+            )
+          }
+        >
+          {stage === "review" ? (
+            <>
+              <ResetLines heading="一起移除" lines={removed} dot="bg-destructive" />
+              <ResetLines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
+            </>
+          ) : (
+            <p id="reset-hold-hint" className="text-[16px] leading-relaxed">
+              按住按鈕約 1 秒重設，放開就取消。鍵盤可按住空白鍵或 Enter。
+              {early && (
+                <output className="mt-2 block text-[14px] text-destructive">
+                  放開了，沒有重設。要按住到填滿。
+                </output>
+              )}
+            </p>
+          )}
+        </CeremonyFrame>
+      )}
+    </CeremonyOverlay>
+  );
+}
+
+function ResetLines({
+  heading,
+  lines,
+  dot,
+  muted,
+}: {
+  heading: string;
+  lines: string[];
+  dot: string;
+  muted?: boolean;
+}) {
+  return (
+    <section className="grid gap-2" aria-label={heading}>
+      <h2 className="text-[13px] font-medium text-muted-foreground">{heading}</h2>
+      <ul className="grid gap-2 text-[16px] leading-relaxed">
+        {lines.map((line) => (
+          <li key={line} className={muted ? "flex gap-3 text-muted-foreground" : "flex gap-3"}>
+            <span aria-hidden className={`mt-[0.65em] size-1.5 shrink-0 rounded-full ${dot}`} />
+            <span className="min-w-0">{line}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
