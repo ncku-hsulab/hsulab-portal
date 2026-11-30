@@ -6,7 +6,8 @@
 // Topology (docs/PROTOCOL.md sections 7-9):
 //   public HTTPS  connect.hsulab.net -> apps-wan Traefik (HTTP router) -> connect-api:8080
 //   public TLS    relay.hsulab.net   -> apps-wan Traefik (SNI passthrough) -> connect-relay-tcp:443
-//   QUIC          UDP 443 on VIP 10.70.50.102 -> connect-relay-quic -> connect-relay:443
+//   QUIC          UDP 443 on VIP 10.70.50.102 (kube-vip-connect) -> connect-relay-udp -> connect-relay:443
+//   gateway       X-HsuLab-Route HTTP -> connect-relay-traefik:8080 (kube-system Traefik only)
 //   internal      connect-api <-> connect-relay over mTLS (feed 8081, relay API 8443)
 //   database      connect-api / connect-migration -> portal-postgres database `connect`
 //
@@ -125,6 +126,9 @@ export function connectResources({ ns, image, acmeEmail }) {
           env("CONNECT_TOKEN_ISSUER", "https://portal.hsulab.net"),
           env("CONNECT_AUDIENCE", "https://connect.hsulab.net"),
           env("CONNECT_PUBLIC_API_BASE", "https://connect.hsulab.net/api/v1"),
+          // Bridge calls (P1-P5) stay inside the cluster: Portal's API port 3001, reachable only
+          // from connect-api by the portal-api-connect NetworkPolicy. Falls back to the public origin.
+          env("HSULAB_PORTAL_BRIDGE_URL", "http://portal-api.hsulab-production.svc.cluster.local:3001"),
           // apps-wan Traefik runs in the pod network; only its X-Forwarded-For is trusted.
           env("CONNECT_TRUSTED_PROXY_CIDRS", "10.42.0.0/16"),
           // Migrations run in the receiver's bounded Job, never on serving start.
@@ -176,7 +180,6 @@ export function connectResources({ ns, image, acmeEmail }) {
   deployment(
     "connect-relay",
     {
-      priorityClassName: "hsulab-connect",
       containers: [
         {
           name: "relay",
@@ -187,7 +190,7 @@ export function connectResources({ ns, image, acmeEmail }) {
             env("HSULAB_RELAY_LOG_LEVEL", "info"),
             env("HSULAB_RELAY_QUIC_ADDR", ":443"),
             env("HSULAB_RELAY_TLS_ADDR", ":443"),
-            // Traefik-facing listener is not published by any Service in this release.
+            // Plain HTTP for gateway routes (X-HsuLab-Route); reached only via connect-relay-traefik.
             env("HSULAB_RELAY_TRAEFIK_ADDR", ":8080"),
             env("HSULAB_RELAY_INTERNAL_ADDR", ":8443"),
             env("HSULAB_RELAY_METRICS_ADDR", ":9100"),
@@ -205,6 +208,7 @@ export function connectResources({ ns, image, acmeEmail }) {
             { name: "quic", containerPort: 443, protocol: "UDP" },
             { name: "tls", containerPort: 443, protocol: "TCP" },
             { name: "internal", containerPort: 8443, protocol: "TCP" },
+            { name: "traefik", containerPort: 8080, protocol: "TCP" },
           ],
           resources: {
             requests: { cpu: "100m", memory: "128Mi" },
@@ -244,23 +248,30 @@ export function connectResources({ ns, image, acmeEmail }) {
       ports: [{ name: "internal", port: 8443, targetPort: 8443, protocol: "TCP" }],
     },
   });
-  // UDP 443 only. Clients keep their source address (Local) because the relay rate-limits
-  // new connections per source IP. kube-vip owns the VIP through these annotations.
-  service("connect-relay-quic", {
+  // UDP 443 only, advertised by the namespace-scoped kube-vip-connect instance
+  // (infra-wan clusters/lab/infrastructure/connect-relay-vip). Local keeps source addresses,
+  // which the relay needs for its per-source-IP connection limit.
+  service("connect-relay-udp", {
     app: "connect-relay",
     body: {
       type: "LoadBalancer",
+      loadBalancerClass: "kube-vip.io/kube-vip-class",
       ports: [{ name: "quic", port: 443, targetPort: 443, protocol: "UDP" }],
       externalTrafficPolicy: "Local",
       allocateLoadBalancerNodePorts: false,
+      // Static VIP in externalIPs keeps kube-proxy routing even before the status is set.
+      externalIPs: [vip],
     },
   });
-  // Annotations are applied after creation (see service helper below).
-  const quic = items.at(-1);
-  quic.metadata.annotations = {
-    "kube-vip.io/loadbalancerIPs": vip,
-    "kube-vip.io/vipHost": node,
-  };
+  items.at(-1).metadata.annotations = { "kube-vip.io/loadbalancerIPs": vip };
+  // Gateway routes: ClusterIP only, reached by the kube-system Traefik (see NetworkPolicy).
+  service("connect-relay-traefik", {
+    app: "connect-relay",
+    body: {
+      type: "ClusterIP",
+      ports: [{ name: "traefik", port: 8080, targetPort: 8080, protocol: "TCP" }],
+    },
+  });
 
   // ---- Traefik (apps-wan) ------------------------------------------------------------------
   add("traefik.io/v1alpha1", "Middleware", "connect-security", {
@@ -298,7 +309,10 @@ export function connectResources({ ns, image, acmeEmail }) {
       routes: [
         {
           match: `HostSNI(\`${relayHost}\`)`,
-          services: [{ name: "connect-relay-tcp", port: 443 }],
+          // The relay trusts PROXY v2 only from the Traefik pod network and needs the client
+          // address for its per-source-IP limit. Do not apply this route before the relay build
+          // that parses PROXY headers is deployed (runbook).
+          services: [{ name: "connect-relay-tcp", port: 443, proxyProtocol: { version: 2 } }],
         },
       ],
       tls: { passthrough: true },
@@ -391,6 +405,8 @@ export function connectResources({ ns, image, acmeEmail }) {
       dns,
       { to: [{ podSelector: { matchLabels: { app: "connect-relay" } } }], ports: [{ protocol: "TCP", port: 8443 }] },
       { to: [{ podSelector: { matchLabels: { app: "portal-postgres" } } }], ports: [{ protocol: "TCP", port: 5432 }] },
+      // Bridge calls to Portal's API port only (see portal-api-connect).
+      { to: [{ podSelector: { matchLabels: { app: "portal" } } }], ports: [{ protocol: "TCP", port: 3001 }] },
       publicHttps,
     ],
   });
@@ -400,9 +416,22 @@ export function connectResources({ ns, image, acmeEmail }) {
         from: [{ ipBlock: { cidr: "0.0.0.0/0" } }, { ipBlock: { cidr: "::/0" } }],
         ports: [{ protocol: "UDP", port: 443 }],
       },
-      { from: [traefikSource], ports: [{ protocol: "TCP", port: 443 }] },
+      { from: [traefikSource], ports: [{ protocol: "TCP", port: 443 }, { protocol: "TCP", port: 8080 }] },
       { from: [{ podSelector: { matchLabels: { app: "connect-api" } } }], ports: [{ protocol: "TCP", port: 8443 }] },
     ],
+  });
+  // Portal's API accepts bridge calls from connect-api only (additive to portal-app).
+  add("networking.k8s.io/v1", "NetworkPolicy", "portal-api-connect", {
+    spec: {
+      podSelector: { matchLabels: { app: "portal" } },
+      policyTypes: ["Ingress"],
+      ingress: [
+        {
+          from: [{ podSelector: { matchLabels: { app: "connect-api" } } }],
+          ports: [{ protocol: "TCP", port: 3001 }],
+        },
+      ],
+    },
   });
   policy("connect-relay-egress", { app: "connect-relay" }, ["Egress"], {
     egress: [
@@ -432,16 +461,6 @@ export function connectResources({ ns, image, acmeEmail }) {
     },
   });
 
-  // Cluster-scoped: apply once, separately from the namespaced resources.
-  const cluster = [
-    {
-      apiVersion: "scheduling.k8s.io/v1",
-      kind: "PriorityClass",
-      metadata: { name: "hsulab-connect", labels },
-      value: -10,
-      globalDefault: false,
-      description: "HsuLab Connect relay: below Portal and Traefik (default priority 0).",
-    },
-  ];
-  return { items, cluster };
+  // No PriorityClass: Connect pods use the default priority, as Portal and web do.
+  return { items };
 }

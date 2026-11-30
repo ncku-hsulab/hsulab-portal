@@ -952,11 +952,5 @@ if (process.env.CONNECT_IMAGE) {
     "deploy/k8s/generated/connect.json",
     JSON.stringify({ apiVersion: "v1", kind: "List", items: connect.items }, null, 2) + "\n",
   );
-  writeFileSync(
-    "deploy/k8s/generated/connect-cluster.json",
-    JSON.stringify({ apiVersion: "v1", kind: "List", items: connect.cluster }, null, 2) + "\n",
-  );
-  console.log(
-    `Rendered ${connect.items.length} HsuLab Connect resources and ${connect.cluster.length} cluster-scoped resource.`,
-  );
+  console.log(`Rendered ${connect.items.length} HsuLab Connect resources.`);
 }
