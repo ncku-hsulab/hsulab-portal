@@ -29,6 +29,7 @@ import {
   normalizeLinkCode,
 } from "../src/features/connect/signing-devices/device-link-page";
 import { describeChainRoot } from "../src/features/connect/signing-devices/signing-devices-page";
+import { signingRow } from "../src/features/connect/signing-devices/signing-row";
 import { toSlots } from "../src/features/connect/machines/usage";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
 import { SignFooter, SigningReview } from "../src/features/connect/signing/review";
@@ -507,5 +508,41 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
       bytesOut: 0,
     });
     expect(text).toBe("王小明 · SSH · 從 MacBook Air · 10 分鐘");
+  });
+});
+
+describe("帳號安全 › 簽名裝置 row", () => {
+  const ready = <T,>(value: T) => ({ status: "ready" as const, value, refreshing: false });
+  const loading = { status: "loading" as const };
+  const empty = ready({ userId: "u", chainRootKeyId: "", keys: [] });
+  const none = ready({ items: [] as never[] });
+  const noRequests = ready([] as never[]);
+
+  test("a chain shows the count; no chain and no Connect use hides it", () => {
+    const chain = ready({
+      userId: "u",
+      chainRootKeyId: "sha256:00",
+      keys: [{ kind: "PASSKEY", revokedAt: null }] as never[],
+    });
+    expect(signingRow(chain, loading, loading, loading)?.summary).toContain("1 把");
+    expect(signingRow(empty, none, noRequests, noRequests)).toBeNull();
+    expect(signingRow(loading, none, noRequests, noRequests)).toBeNull();
+  });
+
+  test("no chain, but Connect was used: the row leads to 建立簽名鏈", () => {
+    const shared = ready({ items: [{ mine: false, permissions: ["VIEW"] }] as never[] });
+    const requestOnly = ready({ items: [{ mine: false, permissions: [] }] as never[] });
+    expect(signingRow(empty, shared, noRequests, noRequests)?.summary).toContain("還沒有簽名鏈");
+    expect(signingRow(empty, requestOnly, noRequests, noRequests)).toBeNull();
+    expect(signingRow(empty, none, noRequests, ready([{}] as never[]))).not.toBeNull();
+    expect(signingRow(empty, shared, loading, noRequests)).toBeNull();
+    expect(
+      signingRow(
+        empty,
+        { status: "error", message: "x", unreachable: true },
+        noRequests,
+        noRequests,
+      ),
+    ).toBeNull();
   });
 });
