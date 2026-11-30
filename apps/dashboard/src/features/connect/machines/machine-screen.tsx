@@ -29,9 +29,10 @@ export type Role = {
 };
 
 export function roleOf(machine: MachineDetail, viewer: Viewer): Role {
-  // A pinned signer chain belongs to the viewer (lab machines pin every admin's chain).
+  // Connect says whether the viewer's chain is pinned; else read it from the signer list
+  // (lab machines pin every admin's chain).
   const pinned = machine.policy?.signers.some((signer) => signer.userId === viewer.id);
-  const sign = pinned ?? machine.canSign ?? machine.mine;
+  const sign = machine.canSign ?? pinned ?? machine.mine;
   return {
     sign,
     manage: sign || machine.mine || viewer.isAdmin,
@@ -45,7 +46,8 @@ export function namesFor(machine: MachineDetail): Names {
   return {
     machine: machine.name,
     person: (grantee: Grantee) => personName(machine, grantee),
-    device: (keyId) => machine.grants.find((grant) => grant.deviceKeyId === keyId)?.deviceLabel,
+    device: (keyId) =>
+      machine.grants.find((grant) => grant.deviceKeyId === keyId)?.deviceLabel ?? undefined,
   };
 }
 
@@ -54,7 +56,7 @@ export function personName(machine: MachineDetail, grantee: Grantee): string {
     (item) => item.grantee.id === grantee.id && item.grantee.type === grantee.type,
   );
   if (grant?.granteeName) return grant.granteeName;
-  if (machine.owner?.id === grantee.id) return machine.owner.name;
+  if (machine.ownerName && machine.ownerUserId === grantee.id) return machine.ownerName;
   const signer = machine.policy?.signers.find((item) => item.userId === grantee.id);
   if (signer?.name) return signer.name;
   return grantee.type === "role"

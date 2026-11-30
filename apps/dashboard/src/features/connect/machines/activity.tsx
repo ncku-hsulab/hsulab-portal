@@ -43,7 +43,7 @@ export function line(event: ActivityEvent) {
   return [
     event.person,
     what,
-    // TODO(contract): `device` is the key ID only; a label would read better.
+    event.deviceLabel ? `從 ${event.deviceLabel}` : null,
     event.durationSec ? spanText(event.durationSec) : event.durationSec === null ? "連線中" : null,
     bytes > 0 ? bytesText(bytes) : null,
   ]

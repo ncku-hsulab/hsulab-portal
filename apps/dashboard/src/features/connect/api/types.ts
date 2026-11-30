@@ -10,9 +10,6 @@ export type Permission = "VIEW" | "FORWARD" | "SSH";
 export type MachineKind = "PERSONAL" | "LAB";
 export type Transport = "quic" | "tcp" | "ws";
 
-/** GAP: display names from Connect's directory copy (P1), so the UI needs no Portal lookup. */
-export type PersonRef = { id: string; username: string; name: string };
-
 export type Machine = {
   id: string;
   name: string;
@@ -31,23 +28,24 @@ export type Machine = {
   permissions: Permission[];
   /** `GET /machines/by-name` when the name is an old alias (D9). */
   redirectedFrom?: string;
-  /** GAP */
-  owner?: PersonRef;
-  /** GAP: the caller is a pinned signer (the detail derives it from `policy.signers`). */
+  /** Full views only (absent on the request-only lab listing, D3): the owner's display name. */
+  ownerName?: string;
+  /** Full views only: the caller's chain is a pinned signer of the current policy. */
   canSign?: boolean;
   /** GAP (D3): a lab machine listed to every member, shown with name and 請求存取 only. */
   discoverable?: boolean;
   /** In MachineDetail; GAP on the list. */
   latestVersion?: string | null;
-  /** GAP: the caller's own grant, for 「剩 3 小時」 in 分享給我. */
+  /** Full views only: expiry of the grant the caller uses; null when permanent or none. */
   myGrantExpiresAt?: string | null;
-  /** GAP: pending requests the caller may decide. */
-  pendingRequests?: number;
-  /** GAP: after an emergency Portal key rotation, the daemon reports it needs a re-pin. */
-  portalKeyPin?: PortalKeyPinState;
+  /** Full views only: pending, unexpired requests the caller may decide. */
+  pendingRequestCount?: number;
+  /**
+   * Full views only: the daemon's latest `directory_status` does not trust Portal's signing kid
+   * (an emergency rotation broke the endorsement chain), so a signer must re-pin.
+   */
+  needsPortalKeyRepin?: boolean;
 };
-
-export type PortalKeyPinState = { needed: boolean; since?: string };
 
 export type Grantee = { type: "user" | "role"; id: string; chainRootKeyId?: string };
 
@@ -62,10 +60,10 @@ export type Grant = {
   requestId: string | null;
   revokedAt: string | null;
   createdAt: string;
-  /** GAP */
+  /** The person's display name, or the role's name. */
   granteeName?: string;
-  /** GAP: label of the bound device (「MacBook Air」). */
-  deviceLabel?: string;
+  /** Label of the bound device (「MacBook Air」); null for grants without a device. */
+  deviceLabel: string | null;
 };
 
 export type Service = {
@@ -73,12 +71,16 @@ export type Service = {
   protocol: "TCP" | "HTTP" | "UDP";
   port: number;
   publicRoute: boolean;
-  /** GAP: app routes attached to this service (from P1 machineRoutes). */
-  routes?: { routeId: string; host: string }[];
-  /** GAP (D10): the caller's mount preference; `PUT /me/mounts/…` sets it, nothing reads it. */
-  mounted?: boolean;
-  /** GAP: how many people may use it. */
-  users?: number;
+};
+
+/** `ServiceView` (MachineDetail): a service with its routes, users and the caller's mount. */
+export type ServiceView = Service & {
+  /** Public app routes attached to it. */
+  routes: { routeId: string; host: string }[];
+  /** People with an active grant on the machine (per machine in v1: grants are not per service). */
+  users: number;
+  /** The caller's mount preference (D10, `PUT /me/mounts`); null when never set. */
+  mounted: boolean | null;
 };
 
 export type Inventory = {
@@ -130,7 +132,7 @@ export type RouteHealth = {
 export type MachineDetail = Machine & {
   inventory: Inventory | null;
   addresses: string[];
-  services: Service[];
+  services: ServiceView[];
   grants: Grant[];
   pendingCommand: { id: string; kind: CommandKind; createdAt?: string } | null;
   /** Null while no policy is stored. */
@@ -148,8 +150,8 @@ export type MachineDetail = Machine & {
   /** `owner`, `admin`, the caller's grant ID, or null. */
   grantId: string | null;
   routeHealth: RouteHealth[];
-  /** GAP: active reductions; the policy summary is the signed document without them. */
-  reductions?: Reduction[];
+  /** Active reductions, oldest first; the policy summary is the signed document without them. */
+  reductions: Reduction[];
   /** GAP: Windows OpenSSH lacks AuthorizedPrincipalsCommand (O4). */
   portalCertSupported?: boolean;
   /** GAP: when the relay last saw the control connection come up. */
@@ -173,6 +175,10 @@ export type DeletionPreview = {
   routes: { routeId: string; host: string; service: string }[];
   grants: Grant[];
   localAccounts: { username: string; homeBytes: number | null }[];
+  /** The daemon is connected now; an offline machine can only queue its account removal. */
+  online: boolean;
+  /** Last time the machine was seen online; null when never. */
+  lastSeenAt: string | null;
   /** GAP: open sessions that the deletion cuts. */
   openSessions?: number;
 };
@@ -195,16 +201,13 @@ export type AccessRequest = {
   decidedAt: string | null;
   grantId: string | null;
   createdAt: string;
-  /** GAP */
-  requester?: PersonRef;
-  /** GAP: the requester's chain root, which the grant must pin (S6). */
-  requesterChainRootKeyId?: string;
-  /** GAP */
+  /** The requester's display name (username when none). */
+  requesterName?: string;
+  /** The requester's chain root: the grant the approval adds pins it (S6). */
+  requesterChainRootKeyId: string | null;
   machineName?: string;
-  /** GAP */
-  decidedBy?: PersonRef;
-  /** GAP: the grant's end time once approved. */
-  grantExpiresAt?: string | null;
+  /** The approver's or denier's display name, once decided. */
+  decidedByName: string | null;
 };
 
 export type DeviceKey = {
@@ -251,10 +254,8 @@ export type EnrollmentPreview = {
   signers: Signer[];
   signerChainFingerprint: string;
   signerChainWords: string;
-  genesisDraft: { payload: string; challenge: string };
-  /** GAP: the machine keys, so the page can show the machine words and sign the MACHINE link. */
-  machineKey?: string;
-  noiseKey?: string;
+  /** The unsigned `hsulab.enrollment-approval/1` bundle (genesis and MACHINE link), T-B5. */
+  approvalDraft: { payload: string; challenge: string };
   /** GAP: when the code stops working, and where the machine asked from. */
   expiresAt?: string;
   hostname?: string;
@@ -281,6 +282,8 @@ export type ActivityEvent = {
   service: string | null;
   /** The device key ID. */
   device: string | null;
+  /** Label of the device the session used. */
+  deviceLabel: string | null;
   grantId: string | null;
   durationSec: number | null;
   bytesIn: number;
@@ -339,3 +342,26 @@ export type Person = {
   chainRootKeyId: string | null;
 };
 export type RoleHit = { id: string; name: string };
+
+/** `DeleteMachineRequest` options when the machine has local accounts (T-B6). */
+export type DeleteOptions = { accountRemovalId?: string; accounts?: "keep" | "queue" };
+
+/** `GET /device-link-requests/{code}`: a CLI key waiting for a signature (PK-1). */
+export type DeviceLinkRequest = {
+  code: string;
+  label: string;
+  words: string[];
+  publicKey: string;
+  status: "PENDING" | "LINKED" | "EXPIRED";
+  expiresAt: string;
+  linkedAt: string | null;
+  /** While pending: the link to sign, byte for byte. */
+  draft: {
+    payload: string;
+    challenge: string;
+    chainSeq: number;
+    prevHash: string;
+    userId: string;
+    emptyChain: boolean;
+  } | null;
+};

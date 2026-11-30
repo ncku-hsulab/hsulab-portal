@@ -7,6 +7,7 @@ import {
   parseConfirmation,
   parseDeletionPreview,
   parseDeviceKey,
+  parseDeviceLinkRequest,
   parseEnrollmentApproval,
   parseEnrollmentPreview,
   parseKeyGrant,
@@ -25,6 +26,7 @@ import { connectRequest } from "./request";
 import type {
   AccessRequest,
   CommandKind,
+  DeleteOptions,
   DeviceChain,
   Machine,
   MachineKind,
@@ -175,11 +177,23 @@ export async function getDeletionPreview(machineId: string, signal?: AbortSignal
   );
 }
 
-export async function deleteMachine(machineId: string, confirmName: string) {
-  await connectRequest(`/machines/${id(machineId)}/delete`, {
-    method: "POST",
-    body: { confirmName },
-  });
+/**
+ * Removes the machine. With local accounts (T-B6): after the removal succeeded, pass its
+ * `accountRemovalId`; an offline machine either queues it (`accounts: "queue"`, a tombstone keeps
+ * the daemon admitted until it reports) or keeps the accounts (`accounts: "keep"`).
+ */
+export async function deleteMachine(
+  machineId: string,
+  confirmName: string,
+  options: DeleteOptions = {},
+) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/delete`, {
+      method: "POST",
+      body: { confirmName, ...options },
+    }),
+  );
+  return { accountsQueued: data.accountsQueued === true };
 }
 
 export async function listRequests(role: "incoming" | "outgoing", signal?: AbortSignal) {
@@ -299,6 +313,37 @@ export async function getPasskeyLinkDraft(passkey: PasskeyToLink) {
   };
 }
 
+/** `{chainRoot}`: a passkey roots an empty chain with a signed `hsulab.chain-root/1`. */
+export async function createChainRoot(chainRoot: Envelope) {
+  return parseDeviceKey(
+    await connectRequest("/device-keys", { method: "POST", body: { chainRoot } }),
+  );
+}
+
+/** A CLI key waiting to be linked (PK-1); only its owner sees it, anyone else gets 404. */
+export async function getDeviceLinkRequest(code: string, signal?: AbortSignal) {
+  return parseDeviceLinkRequest(
+    await connectRequest(`/device-link-requests/${id(code)}`, { signal }),
+  );
+}
+
+/**
+ * Links the pending key: the draft payload signed once. On an empty chain `passkeyRoot` is the
+ * Portal passkey that signed, which becomes the implicit root.
+ */
+export async function linkPendingDevice(
+  code: string,
+  link: Envelope,
+  passkeyRoot?: { credentialId: string; publicKey: string },
+) {
+  return parseDeviceKey(
+    await connectRequest(`/device-keys/pending/${id(code)}/link`, {
+      method: "POST",
+      body: passkeyRoot ? { link, passkeyRoot } : { link },
+    }),
+  );
+}
+
 export async function addDeviceKey(passkey: PasskeyToLink, link: Envelope) {
   return parseDeviceKey(
     await connectRequest("/device-keys", {
@@ -329,9 +374,9 @@ export async function addMachineLink(machineId: string, link: Envelope) {
   return { machineId: str(data.machineId), keyId: str(data.keyId) };
 }
 
-/** Members for the share sheet and signer pickers; `roles` is a GAP (the contract has none). */
+/** Members and directory roles for the share sheet and signer pickers (`include=roles`). */
 export async function searchPeople(query: string, signal?: AbortSignal) {
-  const data = obj(await connectRequest(`/people?q=${id(query)}`, { signal }));
+  const data = obj(await connectRequest(`/people?q=${id(query)}&include=roles`, { signal }));
   return {
     people: list(data.items, parsePerson),
     roles: Array.isArray(data.roles)
@@ -358,7 +403,7 @@ export async function previewEnrollment(
 
 export async function approveEnrollment(
   enrollmentId: string,
-  body: { userCode: string; kind: MachineKind; genesisPolicy: Envelope; machineLink: Envelope },
+  body: { userCode: string; kind: MachineKind; approval: Envelope },
 ) {
   return parseEnrollmentApproval(
     await connectRequest(`/enrollments/${id(enrollmentId)}/approve`, { method: "POST", body }),

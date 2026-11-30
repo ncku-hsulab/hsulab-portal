@@ -2,9 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   appliedState,
   approveAccountConfirmation,
+  approveEnrollment,
   awaitAccountRemoval,
   cancelCommand,
+  createChainRoot,
+  deleteMachine,
   getDeviceChain,
+  getDeviceLinkRequest,
+  linkPendingDevice,
   getMachine,
   getPolicyDraft,
   getRequest,
@@ -346,7 +351,7 @@ describe("final contract paths (openapi.yaml)", () => {
       method: "PUT",
       body: { enabled: false },
     });
-    expect(sent(2).url).toBe("/people?q=chen");
+    expect(sent(2).url).toBe("/people?q=chen&include=roles");
     expect(people.people[0]!.chainRootKeyId).toBeNull();
     expect(sent(3).url).toBe(`/machines/${machine.id}/policy/history`);
     expect(history[0]!.source).toBe("local_reset");
@@ -388,12 +393,149 @@ describe("final contract paths (openapi.yaml)", () => {
         signers: [{ userId: "u", name: "林小華", chainRootKeyId: "sha256:00" }],
         signerChainFingerprint: "sha256:ff",
         signerChainWords: "a b c d e f",
-        genesisDraft: { payload: "e30", challenge: "x" },
+        approvalDraft: { payload: "e30", challenge: "x" },
       }),
     );
     const preview = await previewEnrollment("WDJB-MJHT", "LAB");
     expect(sent().url).toBe("/enrollments/by-code/WDJB-MJHT?kind=LAB");
     expect(preview.signers[0]!.name).toBe("林小華");
+  });
+
+  test("T-B6 fields: owner, signer, pending count, repin, service view, labels", async () => {
+    answers.push(() =>
+      json(200, {
+        ...detail,
+        ownerName: "李老師",
+        canSign: true,
+        pendingRequestCount: 2,
+        myGrantExpiresAt: null,
+        needsPortalKeyRepin: true,
+        services: [
+          {
+            name: "jupyter",
+            protocol: "HTTP",
+            port: 8888,
+            publicRoute: true,
+            routes: [{ routeId: "r", host: "jupyter.hsulab.net" }],
+            users: 3,
+            mounted: null,
+          },
+        ],
+        reductions: [
+          {
+            id: "x",
+            machineId: machine.id,
+            kind: "disable_ssh",
+            serverTime: "2026-11-29T12:00:00Z",
+            seq: 1,
+          },
+        ],
+      }),
+    );
+    const read = await getMachine(machine.id);
+    expect(read.ownerName).toBe("李老師");
+    expect(read.canSign).toBe(true);
+    expect(read.pendingRequestCount).toBe(2);
+    expect(read.needsPortalKeyRepin).toBe(true);
+    expect(read.services[0]).toMatchObject({ users: 3, mounted: null });
+    expect(read.services[0]!.routes[0]!.host).toBe("jupyter.hsulab.net");
+    expect(read.reductions[0]!.kind).toBe("disable_ssh");
+  });
+
+  test("removal options and the tombstone flag travel with the delete", async () => {
+    answers.push(() =>
+      json(200, {
+        machineId: machine.id,
+        removedRoutes: 0,
+        revokedGrants: 1,
+        accountsQueued: true,
+      }),
+    );
+    const result = await deleteMachine(machine.id, "gpu1", {
+      accountRemovalId: "r",
+      accounts: "queue",
+    });
+    expect(sent()).toEqual({
+      url: `/machines/${machine.id}/delete`,
+      method: "POST",
+      body: { confirmName: "gpu1", accountRemovalId: "r", accounts: "queue" },
+    });
+    expect(result.accountsQueued).toBe(true);
+  });
+
+  test("enrollment approval is one envelope under `approval`", async () => {
+    answers.push(() =>
+      json(201, {
+        ...detail,
+        machineId: machine.id,
+        machineWords: "a b c d e f",
+        signers: [],
+        signerChainFingerprint: "sha256:00",
+        signerChainWords: "a b c d e f",
+      }),
+    );
+    const approval = { payload: "e30", signatures: [] };
+    await approveEnrollment(machine.id, { userCode: "WDJB-MJHT", kind: "PERSONAL", approval });
+    expect(sent().body).toEqual({ userCode: "WDJB-MJHT", kind: "PERSONAL", approval });
+  });
+
+  test("pending device links: status, draft, and the link with its passkey root", async () => {
+    const draft = {
+      payload: "e30",
+      challenge: "x",
+      chainSeq: 1,
+      prevHash: "",
+      userId: "u",
+      emptyChain: true,
+    };
+    answers.push(() =>
+      json(200, {
+        code: "K7QM-3XPD",
+        label: "iMac",
+        words: ["a", "b", "c", "d", "e", "f"],
+        publicKey: "AA",
+        status: "PENDING",
+        expiresAt: "2026-11-30T12:10:00Z",
+        draft,
+      }),
+    );
+    const request = await getDeviceLinkRequest("K7QM-3XPD");
+    expect(sent().url).toBe("/device-link-requests/K7QM-3XPD");
+    expect(request.draft).toEqual(draft);
+    expect(request.linkedAt).toBeNull();
+    answers.push(() =>
+      json(200, {
+        code: "K7QM-3XPD",
+        label: "iMac",
+        words: [],
+        publicKey: "AA",
+        status: "LINKED",
+        expiresAt: "2026-11-30T12:10:00Z",
+        linkedAt: "2026-11-30T12:02:00Z",
+      }),
+    );
+    expect((await getDeviceLinkRequest("K7QM-3XPD")).draft).toBeNull();
+    const key = {
+      id: "k",
+      kind: "CLI",
+      label: "iMac",
+      chainSeq: 1,
+      publicKey: "AA",
+      createdAt: "2026-11-30T12:02:00Z",
+    };
+    answers.push(
+      () => json(201, key),
+      () => json(201, { ...key, kind: "PASSKEY", chainSeq: 0 }),
+    );
+    const link = { payload: "e30", signatures: [] };
+    await linkPendingDevice("K7QM-3XPD", link, { credentialId: "c", publicKey: "p" });
+    expect(sent(2)).toEqual({
+      url: "/device-keys/pending/K7QM-3XPD/link",
+      method: "POST",
+      body: { link, passkeyRoot: { credentialId: "c", publicKey: "p" } },
+    });
+    await createChainRoot(link);
+    expect(sent(3)).toEqual({ url: "/device-keys", method: "POST", body: { chainRoot: link } });
   });
 
   test("a removal is polled until the daemon reports", async () => {

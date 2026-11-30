@@ -6,6 +6,7 @@ import type {
   ActivityEvent,
   DeletionPreview,
   DeviceKey,
+  DeviceLinkRequest,
   EnrollmentApproval,
   EnrollmentPreview,
   Grant,
@@ -18,12 +19,11 @@ import type {
   MetricsSample,
   Permission,
   Person,
-  PersonRef,
   PolicySettings,
   PolicyVersion,
   Reduction,
   ReductionKind,
-  Service,
+  ServiceView,
   Signer,
 } from "./types";
 
@@ -73,10 +73,6 @@ const oneOf =
   };
 
 const permission = oneOf<Permission>(["VIEW", "FORWARD", "SSH"]);
-const person = (value: unknown): PersonRef => {
-  const data = obj(value);
-  return { id: str(data.id), username: str(data.username), name: str(data.name) };
-};
 const grantee = (value: unknown): Grantee => {
   const data = obj(value);
   return {
@@ -113,16 +109,13 @@ export function parseMachine(value: unknown): Machine {
     mine: bool(data.mine),
     permissions: list(data.permissions, permission),
     redirectedFrom: optional(data.redirectedFrom, str),
-    owner: optional(data.owner, person),
+    ownerName: optional(data.ownerName, str),
     canSign: optional(data.canSign, bool),
     discoverable: optional(data.discoverable, bool),
     latestVersion: optional(data.latestVersion, str),
     myGrantExpiresAt: optional(data.myGrantExpiresAt, str),
-    pendingRequests: optional(data.pendingRequests, num),
-    portalKeyPin: optional(data.portalKeyPin, (pin) => {
-      const item = obj(pin);
-      return { needed: bool(item.needed), since: optional(item.since, str) };
-    }),
+    pendingRequestCount: optional(data.pendingRequestCount, num),
+    needsPortalKeyRepin: optional(data.needsPortalKeyRepin, bool),
   };
 }
 
@@ -140,25 +133,23 @@ export function parseGrant(value: unknown): Grant {
     revokedAt: nullable(data.revokedAt, str),
     createdAt: str(data.createdAt),
     granteeName: optional(data.granteeName, str),
-    deviceLabel: optional(data.deviceLabel, str),
+    deviceLabel: nullable(data.deviceLabel, str),
   };
 }
 
-const service = (value: unknown): Service => {
+const service = (value: unknown): ServiceView => {
   const data = obj(value);
   return {
     name: str(data.name),
     protocol: oneOf(["TCP", "HTTP", "UDP"] as const)(data.protocol),
     port: num(data.port),
     publicRoute: bool(data.publicRoute),
-    routes: optional(data.routes, (routes) =>
-      list(routes, (route) => {
-        const item = obj(route);
-        return { routeId: str(item.routeId), host: str(item.host) };
-      }),
-    ),
-    mounted: optional(data.mounted, bool),
-    users: optional(data.users, num),
+    routes: list(data.routes, (route) => {
+      const item = obj(route);
+      return { routeId: str(item.routeId), host: str(item.host) };
+    }),
+    users: num(data.users),
+    mounted: nullable(data.mounted, bool),
   };
 };
 
@@ -271,7 +262,7 @@ export function parseMachineDetail(value: unknown): MachineDetail {
           };
         }),
       ) ?? [],
-    reductions: optional(data.reductions, (items) => list(items, parseReduction)),
+    reductions: optional(data.reductions, (items) => list(items, parseReduction)) ?? [],
     portalCertSupported: optional(data.portalCertSupported, bool),
     connectedAt: optional(data.connectedAt, str),
   };
@@ -320,6 +311,8 @@ export function parseDeletionPreview(value: unknown): DeletionPreview {
       const item = obj(account);
       return { username: str(item.username), homeBytes: nullable(item.homeBytes, num) };
     }),
+    online: bool(data.online),
+    lastSeenAt: nullable(data.lastSeenAt, str),
     openSessions: optional(data.openSessions, num),
   };
 }
@@ -342,11 +335,10 @@ export function parseRequest(value: unknown): AccessRequest {
     decidedAt: nullable(data.decidedAt, str),
     grantId: nullable(data.grantId, str),
     createdAt: str(data.createdAt),
-    requester: optional(data.requester, person),
-    requesterChainRootKeyId: optional(data.requesterChainRootKeyId, str),
+    requesterName: optional(data.requesterName, str),
+    requesterChainRootKeyId: nullable(data.requesterChainRootKeyId, str),
     machineName: optional(data.machineName, str),
-    decidedBy: optional(data.decidedBy, person),
-    grantExpiresAt: optional(data.grantExpiresAt, str),
+    decidedByName: nullable(data.decidedByName, str),
   };
 }
 
@@ -395,9 +387,7 @@ export function parseEnrollmentPreview(value: unknown): EnrollmentPreview {
     signers: list(data.signers, signer),
     signerChainFingerprint: str(data.signerChainFingerprint),
     signerChainWords: str(data.signerChainWords),
-    genesisDraft: signable(data.genesisDraft),
-    machineKey: optional(data.machineKey, str),
-    noiseKey: optional(data.noiseKey, str),
+    approvalDraft: signable(data.approvalDraft),
     expiresAt: optional(data.expiresAt, str),
     hostname: optional(data.hostname, str),
     os: optional(data.os, str),
@@ -427,6 +417,7 @@ export function parseActivity(value: unknown): ActivityEvent {
     person: str(data.person),
     service: nullable(data.service, str),
     device: nullable(data.device, str),
+    deviceLabel: nullable(data.deviceLabel, str),
     grantId: nullable(data.grantId, str),
     durationSec: nullable(data.durationSec, num),
     bytesIn: num(data.bytesIn),
@@ -493,5 +484,27 @@ export function parsePerson(value: unknown): Person {
     name: str(data.name),
     avatar: nullable(data.avatar, str),
     chainRootKeyId: nullable(data.chainRootKeyId, str),
+  };
+}
+
+export function parseDeviceLinkRequest(value: unknown): DeviceLinkRequest {
+  const data = obj(value);
+  const status = oneOf(["PENDING", "LINKED", "EXPIRED"] as const)(data.status);
+  const draft = status === "PENDING" ? obj(data.draft) : null;
+  return {
+    code: str(data.code),
+    label: str(data.label),
+    words: list(data.words, str),
+    publicKey: str(data.publicKey),
+    status,
+    expiresAt: str(data.expiresAt),
+    linkedAt: nullable(data.linkedAt, str),
+    draft: draft && {
+      ...signable(draft),
+      chainSeq: num(draft.chainSeq),
+      prevHash: str(draft.prevHash),
+      userId: str(draft.userId),
+      emptyChain: bool(draft.emptyChain),
+    },
   };
 }

@@ -22,7 +22,6 @@ import { ago, durations, inTime, permissionLabel } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { Quiet } from "../lib/ui";
 import { namesFor } from "../machines/machine-screen";
-import { absoluteTime } from "../signing/describe";
 import { policyTime, versionOf } from "../signing/document";
 import { announceApplied } from "../signing/review";
 import { SigningSheet } from "../signing/signing-sheet";
@@ -85,7 +84,7 @@ function RequestView({
   }, []);
   const status = requestStatus(request, now);
   const open = request.status === "PENDING" && Date.parse(request.expiresAt) > now;
-  const who = request.requester?.name ?? "成員";
+  const who = request.requesterName ?? "成員";
   const machineName = request.machineName ?? "機器";
   const [machine] = useConnect(
     ["machine", request.machineId],
@@ -126,9 +125,9 @@ function RequestView({
   const seconds = allowed.find((option) => option.value === duration)?.seconds ?? null;
   const decided =
     request.status === "APPROVED"
-      ? `已由 ${request.decidedBy?.name ?? "簽署者"} 核准${request.decidedAt ? ` · ${ago(request.decidedAt, now)}` : ""}${request.grantExpiresAt ? ` · 到 ${absoluteTime(request.grantExpiresAt)}` : ""}`
+      ? `已由 ${request.decidedByName ?? "簽署者"} 核准${request.decidedAt ? ` · ${ago(request.decidedAt, now)}` : ""}`
       : request.status === "DENIED"
-        ? `已由 ${request.decidedBy?.name ?? "簽署者"} 拒絕`
+        ? `已由 ${request.decidedByName ?? "簽署者"} 拒絕`
         : request.status === "CANCELLED"
           ? `${incoming ? who : "你"} 已取消`
           : "已過期";
@@ -218,9 +217,9 @@ function RequestView({
             </Notice>
           ) : (
             !request.requesterChainRootKeyId && (
-              // TODO(contract): AccessRequest does not carry the requester's chain root yet.
               <Notice tone="warning" className="mb-4">
-                HsuLab Connect 沒有提供對方的簽名鏈，暫時無法核准。可以先拒絕。
+                {who} 還沒有簽名裝置，無法核准。可以先拒絕，請對方執行 hsulab auth login
+                後重新請求。
               </Notice>
             )
           )}
@@ -317,7 +316,7 @@ function ApproveSheet({
               grantee: {
                 type: "user",
                 id: request.requesterUserId,
-                chainRootKeyId: request.requesterChainRootKeyId,
+                chainRootKeyId: request.requesterChainRootKeyId ?? undefined,
               },
               permissions: request.permissions,
               sshAccounts: request.permissions.includes("SSH") ? accounts : [],

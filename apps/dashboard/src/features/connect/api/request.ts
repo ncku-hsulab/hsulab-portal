@@ -65,6 +65,16 @@ const messages: Record<string, string> = {
   confirmation_expired: "這個建立請求已過期，請在終端機重新連線。",
   portal_key_pin_rollback: "這台機器已經信任較新的入口金鑰，不需要再確認。",
   portal_key_pin_invalid: "入口金鑰清單格式不符，已停止。",
+  enrollment_approval_invalid: "加入內容沒有通過檢查，請重新載入後再簽署。",
+  device_chain_seq_mismatch: "你的簽名裝置剛有變動，請重新載入後再簽署。",
+  device_prev_hash_mismatch: "你的簽名裝置剛有變動，請重新載入後再簽署。",
+  device_key_duplicate: "這把金鑰已經在你的簽名裝置裡。",
+  request_used: "這個代碼已經使用過了。",
+  passkey_not_registered: "這把 Passkey 不在你的入口帳號裡。",
+  chain_exists: "你已經有簽名鏈了，請重新整理。",
+  account_removal_pending: "帳號刪除還在等機器回報，請稍後再移除。",
+  account_removal_not_done: "機器沒有刪除帳號，所以沒有移除機器。",
+  account_removal_required: "缺少帳號刪除，請重新簽署。",
 };
 
 function messageFor(status: number, problem: Problem): string {

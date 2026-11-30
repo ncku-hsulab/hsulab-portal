@@ -5,7 +5,7 @@ import { StatusText, type StatusTone } from "@/components/status-text";
 import { listRequests } from "../api/client";
 import type { AccessRequest } from "../api/types";
 import type { ConnectNav } from "../connect-page";
-import { durationLabel, inTime, left, permissionLabel } from "../lib/format";
+import { durationLabel, inTime, permissionLabel } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { LinkRowItem, LinkTabs, Quiet, Rows } from "../lib/ui";
 import { connectPath } from "../views";
@@ -20,10 +20,7 @@ export function requestStatus(
     case "PENDING":
       return { label: "待核准", tone: "pending" };
     case "APPROVED":
-      return {
-        label: request.grantExpiresAt ? `已核准 · ${left(request.grantExpiresAt, now)}` : "已核准",
-        tone: "good",
-      };
+      return { label: "已核准", tone: "good" };
     case "DENIED":
       return { label: "已拒絕", tone: "quiet" };
     case "EXPIRED":
@@ -44,7 +41,7 @@ export function requestTitle(request: AccessRequest, incoming: boolean): string 
     )
     .join("、");
   const machine = request.machineName ?? "機器";
-  const who = incoming ? `${request.requester?.name ?? "成員"} 要求 ` : "";
+  const who = incoming ? `${request.requesterName ?? "成員"} 要求 ` : "";
   return `${who}${machine} 的 ${what} · ${durationLabel(request.durationSec)}`;
 }
 

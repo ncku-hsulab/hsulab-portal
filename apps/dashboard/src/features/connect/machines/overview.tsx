@@ -23,14 +23,14 @@ import { RequestSheet } from "../requests/request-sheet";
 import { connectPath, type MachinePage } from "../views";
 import type { MachineProps } from "./machine-screen";
 import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
-import { effectivePolicy } from "./reductions";
+import { effectivePolicy, reductionLabel } from "./reductions";
 import { UsagePanel } from "./usage";
 
 /** 概覽 (proposal §2.2): what the machine is and how it is doing; everything else one tap down. */
 export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
   const [requesting, setRequesting] = useState(false);
   // The re-pin applies to all of this person's affected machines, so the banner lists them.
-  const pinNeeded = role.sign && machine.portalKeyPin?.needed === true;
+  const pinNeeded = role.sign && machine.needsPortalKeyRepin === true;
   const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal), {
     enabled: pinNeeded,
   });
@@ -39,7 +39,7 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
   const open = (page: MachinePage) => nav.go({ name: "machine", machine: machine.name, page });
   const href = (page: MachinePage) => connectPath({ name: "machine", machine: machine.name, page });
   const back = () => nav.back({ name: "machines", scope: machine.mine ? "mine" : "shared" });
-  const owner = machine.mine ? "你" : (machine.owner?.name ?? "其他成員");
+  const owner = machine.mine ? "你" : (machine.ownerName ?? "其他成員");
 
   // D3: a lab machine the viewer has no access to shows only its name and 請求存取.
   if (!role.manage && !role.grantee)
@@ -85,7 +85,7 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
             title: "存取與分享",
             summary: [
               activeGrants.length ? `${activeGrants.length} 項存取` : "只有你",
-              machine.pendingRequests ? `${machine.pendingRequests} 個請求待核准` : null,
+              machine.pendingRequestCount ? `${machine.pendingRequestCount} 個請求待核准` : null,
             ]
               .filter(Boolean)
               .join(" · "),
@@ -207,6 +207,12 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
       <Group title={role.manage ? "管理" : "你可以使用"}>
         <DrillList items={items} onOpen={(next) => nav.go(viewFromHref(next, machine.name))} />
       </Group>
+      {role.manage && effective.reductions.length > 0 && (
+        <p className="mt-2 px-1 text-[13px] text-pretty text-muted-foreground">
+          已生效、尚未簽入政策：{[...new Set(effective.reductions.map(reductionLabel))].join("、")}
+          。{role.sign ? "下次簽署時會一併寫入。" : "擁有者下次簽署時會一併寫入。"}
+        </p>
+      )}
     </>
   );
 }

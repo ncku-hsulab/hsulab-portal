@@ -21,25 +21,18 @@ import {
 } from "./document";
 import { isObject, type JsonObject } from "./jcs";
 
-/** A further document signed in the same review, after its own click (one per ceremony). */
-export type FollowUp = {
-  input: SigningInput;
-  label: string;
-  chainsFor?: (keyId: string) => unknown[];
-};
-
 /** Everything the click needs, computed before it (WebKit user activation). */
 export type Prepared = {
   input: SigningInput;
   review: Review;
   chain: ChainPasskey[];
-  /** The chain proof from the server's draft, kept exactly as sent. */
+  /**
+   * The chain proof: the server draft's, kept exactly as sent, or the complete owner chain for
+   * documents the dashboard assembles (`ownerChainProof`).
+   */
   chains?: unknown[];
-  /** Or, for documents the dashboard writes, the proof of whichever key signed. */
-  chainsFor?: (keyId: string) => unknown[];
   /** The six words shown under the review; by default those of the payload. */
   words?: string[];
-  more?: FollowUp[];
 };
 
 export type SignState =
@@ -47,16 +40,10 @@ export type SignState =
   | {
       phase: "ready";
       prepared: Prepared & { words: string[] };
-      note?: "cancelled" | "conflict" | "next";
+      note?: "cancelled" | "conflict";
       fresh?: Set<string>;
-      /** Envelopes already signed in this review (before the follow-ups). */
-      signed?: Envelope[];
     }
-  | {
-      phase: "waiting" | "uploading";
-      prepared: Prepared & { words: string[] };
-      signed?: Envelope[];
-    }
+  | { phase: "waiting" | "uploading"; prepared: Prepared & { words: string[] } }
   | { phase: "done"; prepared: Prepared & { words: string[] }; applied: Applied | void }
   | {
       phase: "error";
@@ -102,13 +89,13 @@ const lines = (review: Review) => [
 ];
 
 /**
- * One signature from review to upload. `prepare` runs when the review opens and again after a
+ * One signature from review to upload: one Touch ID signs one document. `prepare` runs when the review opens and again after a
  * 409 (never re-signed silently: the person signs the new version). `submit` uploads the
  * envelope; it is the policy upload, a request approval, an enrollment, and so on.
  */
 export function useSigning(
   prepare: (() => Promise<Prepared>) | null,
-  submit: (envelope: Envelope, more: Envelope[]) => Promise<Applied | void>,
+  submit: (envelope: Envelope) => Promise<Applied | void>,
 ) {
   const [state, setState] = useState<SignState>({ phase: "preparing" });
   const round = useRef(0);
@@ -159,30 +146,22 @@ export function useSigning(
   function sign() {
     if (state.phase !== "ready") return;
     const { prepared } = state;
-    const signed = state.signed ?? [];
-    const step = signed.length === 0 ? prepared : prepared.more![signed.length - 1]!;
-    const pending = requestSignature(step.input.challengeBytes, prepared.chain);
-    setState({ phase: "waiting", prepared, signed });
+    const pending = requestSignature(prepared.input.challengeBytes, prepared.chain);
+    setState({ phase: "waiting", prepared });
     void pending
       .then(async (signature) => {
-        const chains =
-          "chains" in step && step.chains ? step.chains : step.chainsFor?.(signature.keyId);
         const envelope: Envelope = {
-          payload: step.input.payload,
+          payload: prepared.input.payload,
           signatures: [signature],
-          ...(chains && chains.length ? { chains } : {}),
+          ...(prepared.chains?.length ? { chains: prepared.chains } : {}),
         };
-        const all = [...signed, envelope];
-        // One ceremony signs one challenge: each further document needs its own click.
-        if (all.length < 1 + (prepared.more?.length ?? 0))
-          return setState({ phase: "ready", prepared, note: "next", signed: all });
-        setState({ phase: "uploading", prepared, signed: all });
-        const applied = await submitRef.current(all[0]!, all.slice(1));
+        setState({ phase: "uploading", prepared });
+        const applied = await submitRef.current(envelope);
         setState({ phase: "done", prepared, applied });
       })
       .catch((failure: unknown) => {
         if (failure instanceof CeremonyCancelled)
-          return setState({ phase: "ready", prepared, note: "cancelled", signed });
+          return setState({ phase: "ready", prepared, note: "cancelled" });
         // A version conflict carries the current head; other 409s (already decided) do not.
         if (
           isConnectError(failure) &&

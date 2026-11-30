@@ -1,6 +1,6 @@
 import { awaitAccountRemoval, getDeviceChain, submitAccountRemoval } from "../api/client";
 import type { AccountRemovalStatus, MachineDetail } from "../api/types";
-import { chainPasskeys, chainProofs, type Envelope } from "../signing/ceremony";
+import { chainPasskeys, ownerChainProof, type Envelope } from "../signing/ceremony";
 import { accountRemovalDocument, signingInput } from "../signing/document";
 import type { Review } from "../signing/describe";
 import type { Prepared } from "../signing/use-signing";
@@ -21,19 +21,19 @@ export function removalPreparer(
       machine.id,
       usernames.map((username) => ({ username, removeHome: true })),
     );
-    const [input, passkeys, chainsFor] = await Promise.all([
+    const [input, passkeys, chains] = await Promise.all([
       signingInput(document),
       chainPasskeys(chain.keys),
-      chainProofs(chain.keys),
+      ownerChainProof(chain),
     ]);
-    return { input, chain: passkeys, chainsFor, review: review(usernames) };
+    return { input, chain: passkeys, chains, review: review(usernames) };
   };
 }
 
 export type RemovalOutcome =
-  | { state: "done" }
-  | { state: "queued"; expiresAt: string }
-  | { state: "failed"; code: string | null };
+  | { state: "done"; removalId: string }
+  | { state: "queued"; removalId: string; expiresAt: string }
+  | { state: "failed"; removalId: string; code: string | null };
 
 /**
  * Queues the signed removal and, while the machine is online, waits for the daemon's result
@@ -41,11 +41,17 @@ export type RemovalOutcome =
  */
 export async function runRemoval(machineId: string, envelope: Envelope): Promise<RemovalOutcome> {
   const accepted = await submitAccountRemoval(machineId, envelope);
-  if (!accepted.online) return { state: "queued", expiresAt: accepted.expiresAt };
-  const status: AccountRemovalStatus = await awaitAccountRemoval(machineId, accepted.removalId);
-  if (status.status === "succeeded") return { state: "done" };
-  if (status.status === "queued") return { state: "queued", expiresAt: status.expiresAt };
-  return { state: "failed", code: status.status === "expired" ? "expired" : status.errorCode };
+  const removalId = accepted.removalId;
+  if (!accepted.online) return { state: "queued", removalId, expiresAt: accepted.expiresAt };
+  const status: AccountRemovalStatus = await awaitAccountRemoval(machineId, removalId);
+  if (status.status === "succeeded") return { state: "done", removalId };
+  if (status.status === "queued")
+    return { state: "queued", removalId, expiresAt: status.expiresAt };
+  return {
+    state: "failed",
+    removalId,
+    code: status.status === "expired" ? "expired" : status.errorCode,
+  };
 }
 
 /** 「刪除失敗（code）」 in words people can act on. */

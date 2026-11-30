@@ -6,16 +6,19 @@ import type { Passkey } from "@/api/contract";
 import { DeletionReview } from "@/components/deletion-review";
 import { EditSheet } from "@/components/edit-sheet";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { Group, SwitchRow } from "@/components/settings-page";
+import { ChoiceList, Group, SwitchRow } from "@/components/settings-page";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { ReauthCancelled } from "@/features/account/reauth/reauth-context";
 import { useReauth } from "@/features/account/reauth/reauth-context";
+import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
+import { useNestedPages } from "@/lib/nested-pages";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import {
   addDeviceKey,
+  createChainRoot,
   getDeviceChain,
   getKeyGrants,
   getPasskeyLinkDraft,
@@ -30,34 +33,59 @@ import { useConnect, useConnectRefresh } from "../lib/query";
 import { ensureRecentVerification } from "../lib/recent-verification";
 import { afterRelease } from "../lib/release";
 import { Quiet, Terminal, code } from "../lib/ui";
-import { chainPasskeys } from "../signing/ceremony";
-import { LINK_TYPE, openSignable, signingInput } from "../signing/document";
+import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
+import type { Review } from "../signing/describe";
+import { chainRootDocument, LINK_TYPE, openSignable, signingInput } from "../signing/document";
 import { SigningSheet } from "../signing/signing-sheet";
+import { DeviceLinkPage } from "./device-link-page";
 
-/**
- * A Portal passkey that can join the chain: Connect's link draft needs its COSE public key and
- * credential ID. TODO(portal contract): `GET /me/passkeys` does not return them yet, so only
- * passkeys that carry both are offered.
- */
-export function linkablePasskey(passkey: Passkey): PasskeyToLink | null {
-  const extra = passkey as Passkey & { credentialId?: unknown; publicKey?: unknown };
-  if (typeof extra.credentialId !== "string" || typeof extra.publicKey !== "string") return null;
+/** A Portal passkey as Connect's link draft takes it: its COSE public key and credential ID. */
+export function linkablePasskey(passkey: Passkey): PasskeyToLink {
   return {
     label: passkey.nickname ?? passkey.provider?.name ?? "Passkey",
-    publicKey: extra.publicKey,
-    credentialId: extra.credentialId,
+    publicKey: passkey.publicKey,
+    credentialId: passkey.credentialId,
   };
 }
 
+type SigningView = { name: "list" } | { name: "link"; code: string };
+const BASE = "/security/signing";
+const parseSigningView = (pathname: string): SigningView => {
+  const match = pathname.match(/^\/security\/signing\/link\/([A-Za-z0-9-]{1,16})\/?$/);
+  return match ? { name: "link", code: match[1]! } : { name: "list" };
+};
+const signingPath = (view: SigningView) =>
+  view.name === "link" ? `${BASE}/link/${view.code}` : BASE;
+
 /**
- * 帳號安全 › 簽名裝置 (proposal §2.11): the keys in the person's signer chain, in chain order.
- * Shown once a chain exists (D7); removing a key reduces access, so it needs no signature.
+ * 帳號安全 › 簽名裝置, and the pending-link page `/security/signing/link/<code>` that
+ * `hsulab device link` opens (PK-1).
  */
 export function SigningDevicesPage() {
+  const { view, back } = useNestedPages(parseSigningView, signingPath);
+  return (
+    <ViewTransition viewKey={signingPath(view)} depth={view.name === "link" ? 1 : 0}>
+      {view.name === "link" ? (
+        <DeviceLinkPage code={view.code} onBack={() => back({ name: "list" })} />
+      ) : (
+        <SigningDevicesList />
+      )}
+    </ViewTransition>
+  );
+}
+
+/**
+ * The keys in the person's signer chain, in chain order (proposal §2.11). Shown once a chain
+ * exists (D7); removing a key reduces access, so it needs no signature. With no chain and a
+ * Portal passkey, the passkey can root the chain here (「有 passkey 就用」).
+ */
+function SigningDevicesList() {
   const [chain, reload] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
   const [passkeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [removing, setRemoving] = useState<DeviceKey | null>(null);
   const [linking, setLinking] = useState<PasskeyToLink | null>(null);
+  const [rooting, setRooting] = useState(false);
+  const [rootChoice, setRootChoice] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [resetReady, setResetReady] = useState(false);
   const reauth = useReauth();
@@ -75,13 +103,16 @@ export function SigningDevicesPage() {
   const machines = keys.filter((key) => key.kind === "MACHINE");
   const byId = new Map(keys.map((key) => [key.id, key]));
   const linked = new Set(signers.map((key) => key.credentialId).filter(Boolean));
-  const joinable =
-    passkeys.status === "ready"
-      ? passkeys.value
-          .map(linkablePasskey)
-          .filter((passkey): passkey is PasskeyToLink => passkey !== null)
-          .filter((passkey) => !linked.has(passkey.credentialId))
-      : [];
+  const portalPasskeys = passkeys.status === "ready" ? passkeys.value : [];
+  const joinable = portalPasskeys
+    .map(linkablePasskey)
+    .filter((passkey) => !linked.has(passkey.credentialId));
+  // The passkey that roots a new chain: the one picked, else the most recently used.
+  const rootPasskey =
+    portalPasskeys.find((passkey) => passkey.id === rootChoice) ??
+    [...portalPasskeys].sort((a, b) =>
+      (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt),
+    )[0];
 
   return (
     <>
@@ -94,6 +125,13 @@ export function SigningDevicesPage() {
           status={chain.status}
           message={chain.status === "error" ? chain.message : undefined}
           onRetry={reload}
+        />
+      ) : signers.length === 0 && passkeys.status === "ready" && rootPasskey ? (
+        <CreateChain
+          passkeys={portalPasskeys}
+          value={rootPasskey.id}
+          onChange={setRootChoice}
+          onCreate={() => setRooting(true)}
         />
       ) : signers.length === 0 ? (
         <Quiet title="還沒有簽名裝置">
@@ -246,6 +284,31 @@ export function SigningDevicesPage() {
           void refresh();
         }}
       />
+      {rootPasskey && chain.status === "ready" && (
+        <SigningSheet
+          open={rooting}
+          onOpenChange={setRooting}
+          title="建立簽名鏈"
+          machine="你的帳號"
+          signLabel="用 Passkey 簽署並建立"
+          prepare={() => async () => {
+            const passkey = linkablePasskey(rootPasskey);
+            const document = chainRootDocument(chain.value.userId, passkey);
+            const [input, signers] = await Promise.all([
+              signingInput(document),
+              portalChainPasskeys([rootPasskey]),
+            ]);
+            return { input, chain: signers, review: describeChainRoot(passkey.label) };
+          }}
+          submit={async (envelope) => {
+            await createChainRoot(envelope);
+          }}
+          onDone={() => {
+            toast.success("已建立簽名鏈");
+            void refresh();
+          }}
+        />
+      )}
       <DeletionReview
         open={resetting}
         onOpenChange={setResetting}
@@ -275,6 +338,67 @@ export function SigningDevicesPage() {
         }}
       />
     </>
+  );
+}
+
+/** The review of a chain root: one passkey, first in the chain. */
+export function describeChainRoot(label: string): Review {
+  return {
+    sentence: [{ text: `用 Passkey「${label}」建立你的簽名鏈。` }],
+    rows: [
+      { label: "Passkey", value: label },
+      { label: "位置", value: "第一把" },
+    ],
+    also: [],
+    risks: ["之後加入的電腦與 Passkey，都要由簽名鏈裡的裝置核准。HsuLab Connect 會寄通知給你。"],
+    from: 0,
+    to: 0,
+  };
+}
+
+/** No chain yet, and a Portal passkey: offer to root the chain with it (PK-1, user rule). */
+function CreateChain({
+  passkeys,
+  value,
+  onChange,
+  onCreate,
+}: {
+  passkeys: Passkey[];
+  value: string;
+  onChange: (id: string) => void;
+  onCreate: () => void;
+}) {
+  return (
+    <section aria-labelledby="create-chain" className="grid max-w-xl gap-4 py-4">
+      <h2 id="create-chain" className="text-[17px] font-semibold">
+        建立簽名鏈
+      </h2>
+      <p className="text-[14px] text-pretty text-muted-foreground">
+        簽名鏈讓你能為 HsuLab Connect 的機器簽署變更，並核准新電腦加入。用一把 Passkey
+        建立，之後在電腦上執行 <code className={code}>hsulab auth login</code> 就會加入同一條鏈。
+      </p>
+      {passkeys.length > 1 && (
+        <ChoiceList
+          name="chain-root"
+          value={value}
+          onChange={onChange}
+          options={passkeys.map((passkey) => ({
+            value: passkey.id,
+            label: linkablePasskey(passkey).label,
+            hint: passkey.lastUsedAt
+              ? `上次使用 ${formatShortDate(passkey.lastUsedAt)}`
+              : `${formatShortDate(passkey.createdAt)} 新增`,
+            icon: Fingerprint,
+          }))}
+        />
+      )}
+      <Button className="h-11 justify-self-start rounded-full" onClick={onCreate}>
+        <Fingerprint aria-hidden />
+        {passkeys.length > 1
+          ? "用這把建立簽名鏈"
+          : `用「${linkablePasskey(passkeys[0]!).label}」建立簽名鏈`}
+      </Button>
+    </section>
   );
 }
 

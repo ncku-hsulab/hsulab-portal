@@ -61,6 +61,26 @@ export function effectivePolicy(machine: MachineDetail) {
 
 export type Effective = ReturnType<typeof effectivePolicy>;
 
+/** One active reduction in words, for the overview's 「已生效、尚未簽入」 line. */
+export function reductionLabel(reduction: Pick<Reduction, "kind" | "target">): string {
+  switch (reduction.kind) {
+    case "disable_ssh":
+      return "關閉 SSH";
+    case "disable_portal_cert":
+      return "關閉入口憑證登入";
+    case "remove_service":
+      return `移除服務 ${reduction.target}`;
+    case "unpublish_route":
+      return `停止 ${reduction.target} 的應用路由`;
+    case "disable_admins":
+      return "不允許管理員連線";
+    case "disable_shared_server":
+      return "關閉共用伺服器";
+    case "remove_grantee_account":
+      return `移除帳號 ${reduction.target.split(":").pop() ?? ""} 的對應`;
+  }
+}
+
 /** `remove_grantee_account` target: `<grantee UUID>:<account>` (T-B1 follow-ups). */
 export const granteeAccount = (granteeId: string, account: string) => `${granteeId}:${account}`;
 

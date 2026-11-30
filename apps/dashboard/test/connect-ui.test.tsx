@@ -3,10 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type {
   AccessRequest,
   DeletionPreview,
+  DeviceLinkRequest,
   MachineDetail,
   PolicyVersion,
 } from "../src/features/connect/api/types";
-import { removalLines, removedMessage } from "../src/features/connect/deletion/remove-machine";
+import {
+  deleteOptionsFor,
+  removalLines,
+  removedMessage,
+} from "../src/features/connect/deletion/remove-machine";
 import { describeGenesis } from "../src/features/connect/enroll/enroll-page";
 import { left, presence } from "../src/features/connect/lib/format";
 import {
@@ -15,7 +20,15 @@ import {
 } from "../src/features/connect/machines/account-confirm";
 import { signedBy } from "../src/features/connect/machines/history";
 import { kidWords, needsPin } from "../src/features/connect/machines/portal-key-pin";
-import { effectivePolicy } from "../src/features/connect/machines/reductions";
+import { effectivePolicy, reductionLabel } from "../src/features/connect/machines/reductions";
+import { line } from "../src/features/connect/machines/activity";
+import { sharedDetail } from "../src/features/connect/machines/list";
+import {
+  describeDeviceLink,
+  linkState,
+  normalizeLinkCode,
+} from "../src/features/connect/signing-devices/device-link-page";
+import { describeChainRoot } from "../src/features/connect/signing-devices/signing-devices-page";
 import { toSlots } from "../src/features/connect/machines/usage";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
 import { SignFooter, SigningReview } from "../src/features/connect/signing/review";
@@ -126,23 +139,6 @@ describe("signing review", () => {
     expect(ready).toContain("Touch ID");
   });
 
-  test("a second document in the same review asks for its own click", () => {
-    const withLink = {
-      ...prepared,
-      more: [{ input: prepared.input, label: "再簽一次：機器連結" }],
-    };
-    const signed = [{ payload: "e30", signatures: [] }];
-    const state: SignState = { phase: "ready", prepared: withLink, note: "next", signed };
-    const footer = renderToStaticMarkup(
-      <SignFooter state={state} onBack={() => undefined} onSign={() => undefined} />,
-    );
-    expect(footer).toContain("再簽一次：機器連結");
-    const review = renderToStaticMarkup(
-      <SigningReview state={state} fingerprint={[]} machine="gpu3" onRetry={() => undefined} />,
-    );
-    expect(review).toContain("一次只能簽一份");
-  });
-
   test("a version the machine has not acknowledged says 已簽署, not 已生效", () => {
     const sent = renderToStaticMarkup(
       <SignFooter
@@ -185,11 +181,15 @@ describe("machine removal cascade (U4)", () => {
       { username: "xiaoming", homeBytes: 1024 ** 3 },
       { username: "chen", homeBytes: 2 * 1024 ** 3 },
     ],
+    online: true,
+    lastSeenAt: "2026-11-29T12:00:00Z",
     openSessions: 2,
   };
+  const offline = { ...preview, online: false, lastSeenAt: "2026-11-29T09:00:00Z" };
+  const noon = Date.parse("2026-11-29T12:00:00Z");
 
   test("accounts stay listed under 保留 unless chosen", () => {
-    const lines = removalLines({ name: "gpu1", online: true }, preview, false, true);
+    const lines = removalLines({ name: "gpu1" }, preview, false, true);
     expect(lines.removed).toEqual([
       "機器 gpu1，hsulabd 停止並解除安裝",
       "公開路由 jupyter.hsulab.net，立即停止",
@@ -199,23 +199,44 @@ describe("machine removal cascade (U4)", () => {
   });
 
   test("choosing them moves them to 一起刪除", () => {
-    const lines = removalLines({ name: "gpu1", online: true }, preview, true, true);
+    const lines = removalLines({ name: "gpu1" }, preview, true, true);
     expect(lines.removed.at(-1)).toContain("本機帳號與家目錄");
     expect(lines.kept).toEqual([]);
   });
 
+  test("offline, the accounts are queued or stay, with when it was last seen", () => {
+    const queued = removalLines({ name: "gpu1" }, offline, true, true, noon);
+    expect(queued.removed.at(-1)).toContain("24 小時內上線時刪除");
+    expect(queued.kept).toEqual(["機器離線（3 小時前上線）：入口立即移除，機器上線後自動清除。"]);
+    const kept = removalLines({ name: "gpu1" }, offline, false, true, noon);
+    expect(kept.kept[0]).toContain("留在電腦上");
+  });
+
+  test("the delete call follows the removal's result (T-B6)", () => {
+    expect(deleteOptionsFor(null, false)).toEqual({});
+    expect(deleteOptionsFor(null, true)).toEqual({ accounts: "keep" });
+    expect(deleteOptionsFor({ state: "done", removalId: "r" }, true)).toEqual({
+      accountRemovalId: "r",
+    });
+    expect(deleteOptionsFor({ state: "queued", removalId: "r", expiresAt: "x" }, true)).toEqual({
+      accountRemovalId: "r",
+      accounts: "queue",
+    });
+    expect(deleteOptionsFor({ state: "failed", removalId: "r", code: null }, true)).toBeNull();
+  });
+
   test("the toast after removal says what happened to the accounts", () => {
     expect(removedMessage("gpu1", null)).toEqual({ ok: true, text: "已移除 gpu1" });
-    expect(removedMessage("gpu1", { state: "queued", expiresAt: "x" }).text).toContain(
-      "上線後刪除",
-    );
-    const failed = removedMessage("gpu1", { state: "failed", code: "expired" });
+    expect(
+      removedMessage("gpu1", { state: "queued", removalId: "r", expiresAt: "x" }).text,
+    ).toContain("上線後刪除");
+    const failed = removedMessage("gpu1", { state: "failed", removalId: "r", code: "expired" });
     expect(failed.ok).toBe(false);
     expect(failed.text).toContain("24 小時內沒有連線");
   });
 
   test("a non-signer is told why, offline machines say when it happens", () => {
-    const lines = removalLines({ name: "gpu1", online: false }, preview, false, false);
+    const lines = removalLines({ name: "gpu1" }, offline, false, false);
     expect(lines.kept[0]).toContain("刪除本機帳號需要擁有者簽署");
     expect(lines.kept[1]).toContain("機器上線後自動清除");
   });
@@ -235,7 +256,9 @@ describe("requests, enrollment and wording", () => {
     decidedAt: null,
     grantId: null,
     createdAt: "2026-11-30T00:00:00Z",
-    requester: { id: "u", username: "xiaoming", name: "王小明" },
+    requesterName: "王小明",
+    requesterChainRootKeyId: null,
+    decidedByName: null,
     machineName: "gpu1",
   };
 
@@ -405,10 +428,10 @@ describe("reductions, history, confirmations and re-pin", () => {
 
   test("re-pin lists only machines that need it and that the person can sign for", () => {
     const machines = [
-      { name: "a", kind: "PERSONAL", mine: true, portalKeyPin: { needed: true } },
-      { name: "b", kind: "PERSONAL", mine: true, portalKeyPin: { needed: false } },
-      { name: "c", kind: "LAB", mine: false, canSign: false, portalKeyPin: { needed: true } },
-      { name: "d", kind: "LAB", mine: false, portalKeyPin: { needed: true } },
+      { name: "a", kind: "PERSONAL", mine: true, needsPortalKeyRepin: true },
+      { name: "b", kind: "PERSONAL", mine: true, needsPortalKeyRepin: false },
+      { name: "c", kind: "LAB", mine: false, canSign: false, needsPortalKeyRepin: true },
+      { name: "d", kind: "LAB", mine: false, needsPortalKeyRepin: true },
     ] as never[];
     expect(
       needsPin(machines, { id: "u", username: "u", isAdmin: true }).map(
@@ -416,5 +439,73 @@ describe("reductions, history, confirmations and re-pin", () => {
       ),
     ).toEqual(["a", "d"]);
     expect(kidWords(`sha256:${"00".repeat(32)}`).split(" ")).toHaveLength(6);
+  });
+});
+
+describe("update pass 3: device links, chain roots and contract fields", () => {
+  const pending: DeviceLinkRequest = {
+    code: "K7QM-3XPD",
+    label: "實驗室 iMac",
+    words: [],
+    publicKey: "AA",
+    status: "PENDING",
+    expiresAt: "2026-11-30T12:10:00Z",
+    linkedAt: null,
+    draft: null,
+  };
+
+  test("a link code reads as XXXX-XXXX whatever was typed", () => {
+    expect(normalizeLinkCode("k7qm3xpd")).toBe("K7QM-3XPD");
+    expect(normalizeLinkCode("K7QM-3XPD")).toBe("K7QM-3XPD");
+  });
+
+  test("a pending link past its time reads as expired; linked and expired are final", () => {
+    expect(linkState(pending, Date.parse("2026-11-30T12:00:00Z"))).toBe("pending");
+    expect(linkState(pending, Date.parse("2026-11-30T12:11:00Z"))).toBe("expired");
+    expect(linkState({ ...pending, status: "LINKED" })).toBe("linked");
+    expect(linkState({ ...pending, status: "EXPIRED" })).toBe("expired");
+  });
+
+  test("the link review says where the computer goes, and roots an empty chain", () => {
+    expect(describeDeviceLink("iMac", true, 1).rows[1]!.value).toContain("建立簽名鏈");
+    expect(describeDeviceLink("iMac", false, 3).rows[1]!.value).toBe("第 4 把");
+    expect(describeChainRoot("iCloud 鑰匙圈").sentence[0]!.text).toContain("iCloud 鑰匙圈");
+  });
+
+  test("分享給我 shows owner, permissions, signer and the grant's time left", () => {
+    const detail = sharedDetail({
+      ownerName: "李老師",
+      permissions: ["VIEW", "SSH"],
+      canSign: true,
+      myGrantExpiresAt: new Date(Date.now() + 2.5 * 3_600_000).toISOString(),
+    } as never);
+    expect(detail).toContain("李老師");
+    expect(detail).toContain("你是簽署者");
+    expect(detail).toContain("剩 3 小時");
+  });
+
+  test("active reductions read as words", () => {
+    expect(reductionLabel({ kind: "disable_ssh", target: "" })).toBe("關閉 SSH");
+    expect(reductionLabel({ kind: "remove_service", target: "jupyter" })).toBe("移除服務 jupyter");
+    expect(reductionLabel({ kind: "remove_grantee_account", target: "u-1:chen" })).toContain(
+      "chen",
+    );
+  });
+
+  test("activity names the device by its label", () => {
+    const text = line({
+      id: "a",
+      at: "2026-11-30T00:00:00Z",
+      kind: "SSH",
+      person: "王小明",
+      service: null,
+      device: "sha256:00",
+      deviceLabel: "MacBook Air",
+      grantId: null,
+      durationSec: 600,
+      bytesIn: 0,
+      bytesOut: 0,
+    });
+    expect(text).toBe("王小明 · SSH · 從 MacBook Air · 10 分鐘");
   });
 });

@@ -209,3 +209,17 @@ export function Quiet({
 }
 
 export const code = "font-mono text-[0.92em] text-foreground";
+
+/** Six numbered words, large enough to compare with a terminal across a desk. */
+export function Words({ words, label }: { words: string[]; label: string }) {
+  return (
+    <ol aria-label={label} className="grid grid-cols-2 gap-x-6 gap-y-3 text-[20px] sm:grid-cols-3">
+      {words.map((word, position) => (
+        <li key={position} className="flex items-baseline gap-2">
+          <span className="text-[12px] text-muted-foreground tabular-nums">{position + 1}</span>
+          <span className="font-mono">{word}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}

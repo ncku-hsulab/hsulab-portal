@@ -38,7 +38,7 @@ export function SigningSheet({
   signLabel?: string;
   /** Builds the signing input from the current form values; called when the review opens. */
   prepare: () => () => Promise<Prepared>;
-  submit: (envelope: Envelope, more: Envelope[]) => Promise<Applied | void>;
+  submit: (envelope: Envelope) => Promise<Applied | void>;
   onDone: (applied: Applied | void) => void;
 }) {
   const [step, setStep] = useState<"form" | "review">(form ? "form" : "review");
@@ -140,7 +140,7 @@ function ReviewStep({
 }: {
   machine: string;
   prepare: () => () => Promise<Prepared>;
-  submit: (envelope: Envelope, more: Envelope[]) => Promise<Applied | void>;
+  submit: (envelope: Envelope) => Promise<Applied | void>;
   signLabel?: string;
   onBack: () => void;
   backLabel: string;

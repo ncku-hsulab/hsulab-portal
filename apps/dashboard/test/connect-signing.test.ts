@@ -2,10 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fromBase64Url, keyIdOf } from "../src/features/connect/signing/bytes";
+import type { DeviceKey } from "../src/features/connect/api/types";
+import { ownerChainProof } from "../src/features/connect/signing/ceremony";
 import {
   accountRemovalDocument,
   applyChange,
+  approvalBundle,
   chainHead,
+  chainRootDocument,
+  genesisHeadHash,
+  openApprovalDraft,
+  openDeviceLinkDraft,
+  ownerChain,
   challengeOf,
   machineLinkDocument,
   openPolicyDraft,
@@ -407,5 +415,165 @@ describe("Connect drafts", () => {
     expect(describeChange(base, next, names).sentence[0]!.text).toBe(
       "允許應用路由指向 gpu1 的 jupyter 服務。",
     );
+  });
+});
+
+/*
+ * T-B5 / PK-1: the documents the dashboard signs once. The dashboard does not verify signatures
+ * (Connect and the daemon do); it checks every rule a draft can break before the person signs,
+ * and it rebuilds the exact bytes and chain proofs the Go verifier accepts.
+ */
+describe.skipIf(!vectors)("one-signature documents (vectors)", () => {
+  const MACHINE_ID = "7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10";
+  type ApprovalCase = {
+    name: string;
+    pins: { userId: string; chainRootKeyId: string }[];
+    envelope: Envelope & { chains: { links: Envelope[] }[] };
+    expect: JsonObject;
+  };
+  const approvals = () =>
+    (load("enrollment-approval.json").cases as unknown as ApprovalCase[]) ?? [];
+  // Rules a draft can break without any signature; the others are the verifier's alone.
+  const draftRejects = [
+    "genesis is not version 1",
+    "noiseKeyId is another machine's",
+    "genesis owner is another user",
+    "genesis signers differ from the pinned set",
+    "MACHINE link chainSeq is not the chain length",
+    "MACHINE link prevHash is not the chain head",
+    "embedded link is not a MACHINE link",
+    "machine key is already in the chain",
+    "payload is not canonical JCS",
+  ];
+
+  async function open(entry: ApprovalCase) {
+    const userId = entry.pins[0]!.userId;
+    const chain = await ownerChain(userId, entry.envelope.chains[0]!.links);
+    const draft = {
+      payload: entry.envelope.payload,
+      challenge: await challengeOf(fromBase64Url(entry.envelope.payload)),
+    };
+    return openApprovalDraft(draft, {
+      machineId: MACHINE_ID,
+      ownerId: userId,
+      kind: "PERSONAL",
+      signers: entry.pins,
+      chain,
+    });
+  }
+
+  test("enrollment approval: accepted bundles open, rebuild byte for byte, head = genesis hash", async () => {
+    let accepted = 0;
+    for (const entry of approvals()) {
+      if (entry.expect.accept !== true) continue;
+      const opened = await open(entry);
+      const rebuilt = await signingInput(approvalBundle(opened.genesis, opened.machineLink));
+      expect(rebuilt.payload, entry.name).toBe(entry.envelope.payload);
+      expect(await genesisHeadHash(opened.genesis), entry.name).toBe(String(entry.expect.headHash));
+      expect(entry.envelope.signatures, entry.name).toHaveLength(1);
+      accepted++;
+    }
+    expect(accepted).toBeGreaterThanOrEqual(2);
+  });
+
+  test("enrollment approval: drafts that break a document rule are refused before signing", async () => {
+    let refused = 0;
+    for (const entry of approvals()) {
+      if (!draftRejects.some((fragment) => entry.name.includes(fragment))) continue;
+      await expect(open(entry), entry.name).rejects.toThrow();
+      refused++;
+    }
+    expect(refused).toBe(draftRejects.length);
+  });
+
+  test("enrollment approval: `chains` is the whole owner chain sorted by chainSeq (T-B6)", async () => {
+    for (const entry of approvals().filter((item) => item.expect.accept === true)) {
+      const links = entry.envelope.chains[0]!.links;
+      // Connect returns each key with its links from the root; order them any way.
+      const keys = links
+        .map((_, index) => ({ links: links.slice(0, index + 1) }))
+        .reverse() as unknown as DeviceKey[];
+      const proof = await ownerChainProof({
+        userId: entry.pins[0]!.userId,
+        chainRootKeyId: entry.pins[0]!.chainRootKeyId,
+        keys,
+      });
+      expect(proof, entry.name).toEqual(entry.envelope.chains);
+    }
+  });
+
+  type RootCase = {
+    name: string;
+    userId: string;
+    links: Envelope[];
+    expect: { accept?: boolean; reject?: string; length?: number; headHash?: string };
+  };
+  const roots = () => load("passkey-root.json").cases as unknown as RootCase[];
+
+  test("passkey roots: the chain head after an implicit or a signed root", async () => {
+    let checked = 0;
+    for (const entry of roots()) {
+      if (entry.expect.accept !== true) continue;
+      const { head } = await ownerChain(entry.userId, entry.links);
+      expect(head.chainSeq, entry.name).toBe(entry.expect.length!);
+      expect(head.prevHash, entry.name).toBe(entry.expect.headHash!);
+      checked++;
+    }
+    expect(checked).toBe(3);
+  });
+
+  test("passkey roots: a broken position is refused (prevHash after an implicit root)", async () => {
+    for (const entry of roots().filter(
+      (item) =>
+        item.expect.reject === "device_prev_hash_mismatch" ||
+        item.name.includes("unsigned implicit root that carries issuedAt"),
+    ))
+      await expect(ownerChain(entry.userId, entry.links), entry.name).rejects.toThrow();
+  });
+
+  test("chain root: the dashboard writes the same canonical hsulab.chain-root/1", async () => {
+    const entry = roots().find((item) => item.name.includes("signed passkey root document alone"))!;
+    const signed = parseStrict(decode(entry.links[0]!.payload)) as JsonObject;
+    const document = chainRootDocument(
+      String(signed.userId),
+      { credentialId: String(signed.credentialId), publicKey: String(signed.publicKey) },
+      new Date(String(signed.issuedAt)),
+    );
+    expect((await signingInput(document)).payload).toBe(entry.links[0]!.payload);
+  });
+
+  test("pending device link: link 1 after an implicit root opens only for an empty chain", async () => {
+    const entry = roots().find((item) => item.name.startsWith("accepted: implicit passkey root"))!;
+    const link = entry.links[1]!;
+    const document = parseStrict(decode(link.payload)) as JsonObject;
+    const publicKey = String((document.newKey as JsonObject).publicKey);
+    const draft = {
+      payload: link.payload,
+      challenge: await challengeOf(fromBase64Url(link.payload)),
+      chainSeq: 1,
+      prevHash: "",
+      userId: entry.userId,
+      emptyChain: true,
+    };
+    expect(
+      (await openDeviceLinkDraft(draft, { userId: entry.userId, publicKey, head: null })).chainSeq,
+    ).toBe(1);
+    // Another key than the one compared, another person, or a chain that exists: refused.
+    const other = String(
+      ((parseStrict(decode(entry.links[0]!.payload)) as JsonObject).publicKey as string) ?? "",
+    );
+    await expect(
+      openDeviceLinkDraft(draft, { userId: entry.userId, publicKey: other, head: null }),
+    ).rejects.toThrow();
+    await expect(
+      openDeviceLinkDraft(draft, { userId: MACHINE_ID, publicKey, head: null }),
+    ).rejects.toThrow();
+    await expect(
+      openDeviceLinkDraft(draft, {
+        userId: entry.userId,
+        publicKey,
+        head: { userId: entry.userId, chainSeq: 1, prevHash: "" },
+      }),
+    ).rejects.toThrow();
   });
 });

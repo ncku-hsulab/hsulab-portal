@@ -167,6 +167,9 @@ function MachineRow({
       title={machine.name}
       trailing={
         <>
+          {(machine.pendingRequestCount ?? 0) > 0 && (
+            <Chip label={`${machine.pendingRequestCount} 個請求`} tone="warn" />
+          )}
           {machine.kind === "LAB" && <Chip label="實驗室" tone="info" />}
           <StatusText label={state.label} tone={state.tone} />
         </>
@@ -200,10 +203,12 @@ function Mine({ machines, nav }: { machines: Machine[]; nav: ConnectNav }) {
   );
 }
 
-const sharedDetail = (machine: Machine) =>
+/** 分享給我: whose it is, what you may do, and until when (from the full list view). */
+export const sharedDetail = (machine: Machine) =>
   [
-    machine.owner?.name,
+    machine.ownerName,
     machine.permissions.length ? `可${grantWordsFor(machine.permissions)}` : null,
+    machine.canSign ? "你是簽署者" : null,
     machine.myGrantExpiresAt ? left(machine.myGrantExpiresAt) : null,
   ]
     .filter(Boolean)
@@ -268,7 +273,7 @@ function ByOwner({ machines, nav }: { machines: Machine[]; nav: ConnectNav }) {
   if (!machines.length) return <Quiet title="還沒有任何機器" />;
   const groups = new Map<string, Machine[]>();
   for (const machine of machines) {
-    const owner = machine.owner?.name ?? "其他成員";
+    const owner = machine.mine ? "你" : (machine.ownerName ?? "其他成員");
     groups.set(owner, [...(groups.get(owner) ?? []), machine]);
   }
   return (

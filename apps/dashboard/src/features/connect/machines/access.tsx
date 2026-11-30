@@ -83,7 +83,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
                   href={connectPath(view)}
                   onOpen={() => nav.go(view)}
                   icon={Share2}
-                  title={`${request.requester?.name ?? "成員"} 要求 ${
+                  title={`${request.requesterName ?? "成員"} 要求 ${
                     request.permissions
                       .filter((value) => value !== "VIEW")
                       .map((value) => permissionLabel[value])
@@ -212,7 +212,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
             <p className="px-1 text-[14px]">
               {machine.mine
                 ? "你"
-                : machine.policy.signers[0]?.name || machine.owner?.name || "擁有者"}
+                : machine.policy.signers[0]?.name || machine.ownerName || "擁有者"}
               {machine.mine && (
                 <a
                   href="/security/signing"

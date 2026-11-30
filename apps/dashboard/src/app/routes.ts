@@ -152,6 +152,7 @@ const nestedSections: RoutePath[] = [
   "/admin/tokens",
   "/status",
   "/connect",
+  "/security/signing",
 ];
 
 export function currentRoute(): RoutePath {

@@ -8,7 +8,13 @@
  *     bunx vite --config src/features/connect/dev-mock/vite.config.ts --port 5181
  *
  * Ports default to 3011 (Portal) and 3012 (Connect) so a real local API on 3001 keeps running;
- * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them.
+ * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them. MOCK_CHAIN=empty starts
+ * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link);
+ * `curl -X POST localhost:3012/__mock/chain?mode=empty|default` switches while running and puts
+ * the pending link K7QM-3XPD back to waiting.
+ *
+ * Pending device links (PK-1): /security/signing/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
+ * M2CE-8VBA (expired). Method A enrollment code: WDJB-MJHT.
  *
  * All names and machines below are made up for the review; passkey signatures are accepted
  * without verification (the real Connect verifies them, PROTOCOL.md §3.4).
@@ -85,8 +91,7 @@ type MockMachine = {
     port: number;
     publicRoute: boolean;
     routes?: { routeId: string; host: string }[];
-    users?: number;
-    mounted?: boolean;
+    mounted?: boolean | null;
   }[];
   grants: Grant[];
   ssh: {
@@ -101,7 +106,8 @@ type MockMachine = {
   pendingCommand: { id: string; kind: string; createdAt: string } | null;
   appliedPolicyVersion: number;
   reductions: { id: string; kind: string; target: string; serverTime: string; seq: number }[];
-  portalKeyPin: { needed: boolean; since?: string };
+  /** The daemon's latest directory_status says it does not trust Portal's kid. */
+  needsPortalKeyRepin: boolean;
   localAccounts: {
     username: string;
     createdFor: string;
@@ -123,6 +129,8 @@ type MockKey = {
   revokedAt: string | null;
   createdAt: string;
   payload: string;
+  /** The head after this entry: the link's hash, a bundle's MACHINE link hash, "" for an implicit root. */
+  hash: string;
 };
 
 /** A real device-link chain (canonical payloads, prevHash continuity); signatures are fake. */
@@ -144,7 +152,7 @@ function appendLink(
     type: "hsulab.device-link/1",
     userId: me.id,
     chainSeq: keys.length,
-    prevHash: previous ? b64(sha(Buffer.from(previous.payload, "base64url"))) : "",
+    prevHash: previous?.hash ?? "",
     newKey: {
       keyId: keyIdOf(publicKey),
       type: kind === "PASSKEY" ? "webauthn" : "ed25519",
@@ -166,6 +174,27 @@ function appendLink(
     revokedAt: null,
     createdAt: iso(-(extra.ageMs ?? 0)),
     payload: b64(Buffer.from(canonicalize(link))),
+    hash: b64(sha(Buffer.from(canonicalize(link)))),
+  };
+  keys.push(key);
+  return key;
+}
+const headHash = () => chainState.keys[chainState.keys.length - 1]?.hash ?? "";
+
+/** A chain entry stored as given (a chain root, a bundle, a pending link), like Connect's rows. */
+function appendEntry(
+  entry: Pick<MockKey, "kind" | "label" | "publicKey" | "payload" | "hash"> &
+    Partial<Pick<MockKey, "credentialId" | "signedById">>,
+) {
+  const keys = chainState.keys;
+  const key: MockKey = {
+    id: randomUUID(),
+    chainSeq: keys.length,
+    credentialId: null,
+    signedById: keys[keys.length - 1]?.id ?? null,
+    revokedAt: null,
+    createdAt: iso(),
+    ...entry,
   };
   keys.push(key);
   return key;
@@ -183,12 +212,22 @@ appendLink("CLI", "實驗室桌機", b64(sha("cli-2")), {
   ageMs: 3 * 24 * HOUR,
 });
 appendLink("MACHINE", "lin-mbp", b64(sha("lin-mbp machine")), { ageMs: 20 * 24 * HOUR });
-const myRoot = () => keyIdOf(chainState.keys[0]?.publicKey ?? rootKey.publicKey);
+const defaultChain = [...chainState.keys];
+if (process.env.MOCK_CHAIN === "empty") chainState.keys = [];
+const myRoot = () => (chainState.keys[0] ? keyIdOf(chainState.keys[0].publicKey) : "");
 const linksTo = (key: MockKey) =>
   chainState.keys.slice(0, key.chainSeq + 1).map((item) => ({
     payload: item.payload,
-    signatures: [{ type: "ed25519", keyId: keyIdOf(item.publicKey), signature: "bW9jaw" }],
+    signatures:
+      item.hash === "" && item.chainSeq === 0
+        ? []
+        : [{ type: "ed25519", keyId: keyIdOf(item.publicKey), signature: "bW9jaw" }],
   }));
+/** The whole chain, sorted by chainSeq, as approvals carry it (T-B6). */
+const wholeChain = () => {
+  const last = chainState.keys[chainState.keys.length - 1];
+  return last ? [{ links: linksTo(last) }] : [];
+};
 function keyJson(key: MockKey) {
   const { payload: _payload, ...rest } = key;
   return { ...rest, links: linksTo(key) };
@@ -198,7 +237,7 @@ const roots: Record<string, string | null> = {
   [people.li.id]: keyId("root-li"),
   [people.chen.id]: null,
 };
-const rootOf = (userId: string) => (userId === me.id ? myRoot() : (roots[userId] ?? null));
+const rootOf = (userId: string) => (userId === me.id ? myRoot() || null : (roots[userId] ?? null));
 
 function machine(partial: Partial<MockMachine> & Pick<MockMachine, "id" | "name">): MockMachine {
   return {
@@ -231,7 +270,7 @@ function machine(partial: Partial<MockMachine> & Pick<MockMachine, "id" | "name"
     pendingCommand: null,
     localAccounts: [],
     reductions: [],
-    portalKeyPin: { needed: false },
+    needsPortalKeyRepin: false,
     ...partial,
     appliedPolicyVersion: partial.appliedPolicyVersion ?? partial.policyVersion ?? 3,
   };
@@ -263,9 +302,8 @@ const machines: MockMachine[] = [
         port: 8888,
         publicRoute: true,
         routes: [{ routeId: randomUUID(), host: "jupyter.hsulab.net" }],
-        users: 4,
       },
-      { name: "tensorboard", protocol: "HTTP", port: 6006, publicRoute: false, users: 2 },
+      { name: "tensorboard", protocol: "HTTP", port: 6006, publicRoute: false },
     ],
     grants: [
       {
@@ -303,7 +341,7 @@ const machines: MockMachine[] = [
       { userId: me.id, name: "林小華" },
       { userId: people.li.id, name: "李老師" },
     ],
-    portalKeyPin: { needed: true, since: iso(-2 * HOUR) },
+    needsPortalKeyRepin: true,
     localAccounts: [
       {
         username: "xiaoming",
@@ -346,7 +384,17 @@ const machines: MockMachine[] = [
     daemonVersion: "0.9.1",
     latestVersion: "0.9.4",
     pendingCommand: { id: randomUUID(), kind: "restart", createdAt: iso(-HOUR) },
-    portalKeyPin: { needed: true, since: iso(-2 * HOUR) },
+    needsPortalKeyRepin: true,
+    localAccounts: [
+      {
+        username: "backup",
+        createdFor: "陳同學",
+        createdForUserId: people.chen.id,
+        createdAt: iso(-40 * 24 * HOUR),
+        homeBytes: Math.round(3.2 * GB),
+        groups: [],
+      },
+    ],
     inventory: {
       cpu: { model: "Intel N100", cores: 4 },
       memoryBytes: 16 * GB,
@@ -421,19 +469,22 @@ function machineJson(m: MockMachine) {
     disabled: false,
     mine,
     permissions,
-    // GAP fields (not in openapi.yaml), so the pages can be reviewed with names and states.
-    owner: m.owner,
+    ownerName: m.owner.name,
     canSign,
+    myGrantExpiresAt: myGrant?.expiresAt ?? null,
+    pendingRequestCount: canSign
+      ? requests.filter((r) => r.machineId === m.id && r.status === "PENDING").length
+      : 0,
+    needsPortalKeyRepin: m.needsPortalKeyRepin,
+    // GAP fields (not in openapi.yaml).
     discoverable: m.kind === "LAB",
     latestVersion: m.latestVersion,
-    myGrantExpiresAt: myGrant?.expiresAt ?? null,
-    pendingRequests: requests.filter((r) => r.machineId === m.id && r.status === "PENDING").length,
-    portalKeyPin: m.portalKeyPin,
   };
 }
 
 const grantJson = (g: Grant) => ({
   ...g,
+  deviceLabel: g.deviceLabel ?? null,
   grantee:
     g.grantee.type === "user" ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) } : g.grantee,
   deviceKeyId: g.deviceKey ?? null,
@@ -464,7 +515,12 @@ function detailJson(m: MockMachine) {
     },
     inventory: m.inventory,
     addresses: m.addresses,
-    services: m.services,
+    services: m.services.map((service) => ({
+      ...service,
+      routes: service.routes ?? [],
+      users: m.grants.filter((g) => !g.revokedAt).length,
+      mounted: service.mounted ?? null,
+    })),
     grants: m.grants.filter((g) => !g.revokedAt).map(grantJson),
     pendingCommand: m.pendingCommand,
     routeHealth: m.services.flatMap((service) =>
@@ -474,8 +530,8 @@ function detailJson(m: MockMachine) {
         reportedAt: iso(-60_000),
       })),
     ),
-    // GAP
     reductions: m.reductions.map((r) => ({ ...r, machineId: m.id })),
+    // GAP
     portalCertSupported: !m.os.toLowerCase().includes("windows"),
     connectedAt: m.online ? iso(-2 * HOUR) : null,
   };
@@ -614,7 +670,6 @@ type Req = {
   decidedAt: string | null;
   decidedBy?: typeof people.me;
   grantId: string | null;
-  grantExpiresAt?: string | null;
   createdAt: string;
   incoming: boolean;
 };
@@ -655,7 +710,6 @@ const requests: Req[] = [
     decidedAt: iso(-HOUR),
     decidedBy: people.me,
     grantId: machines[0]!.grants[0]!.id,
-    grantExpiresAt: iso(3 * HOUR),
     createdAt: iso(-2 * HOUR),
     incoming: true,
   },
@@ -679,10 +733,11 @@ const requests: Req[] = [
     incoming: false,
   },
 ];
-const requestJson = ({ incoming: _incoming, ...rest }: Req) => ({
+const requestJson = ({ incoming: _incoming, requester, decidedBy, ...rest }: Req) => ({
   ...rest,
-  // GAP: the requester's chain root, which the grant must pin.
-  requesterChainRootKeyId: rootOf(rest.requesterUserId) ?? undefined,
+  requesterName: requester.id === me.id ? me.displayName : requester.name,
+  requesterChainRootKeyId: rootOf(rest.requesterUserId),
+  decidedByName: decidedBy ? (decidedBy.id === me.id ? me.displayName : decidedBy.name) : null,
 });
 
 const enrollment = {
@@ -727,6 +782,67 @@ const removals = new Map<
   string,
   { removalId: string; documentHash: string; status: string; queuedAt: string; expiresAt: string }
 >();
+// Pending device links (PK-1): one waiting, one already linked, one expired.
+type PendingLink = {
+  code: string;
+  label: string;
+  publicKey: string;
+  noiseKey: string;
+  status: "PENDING" | "LINKED" | "EXPIRED";
+  expiresAt: string;
+  linkedAt: string | null;
+};
+const seedLinks = () =>
+  [
+    {
+      code: "K7QM-3XPD",
+      label: "實驗室 iMac",
+      status: "PENDING" as const,
+      expiresAt: iso(9 * 60_000),
+    },
+    {
+      code: "R4TW-9HZN",
+      label: "ThinkPad T14",
+      status: "LINKED" as const,
+      expiresAt: iso(-60_000),
+    },
+    { code: "M2CE-8VBA", label: "舊筆電", status: "EXPIRED" as const, expiresAt: iso(-5 * 60_000) },
+  ].map((item): [string, PendingLink] => [
+    item.code,
+    {
+      ...item,
+      publicKey: b64(sha(`${item.code} cli`)),
+      noiseKey: b64(sha(`${item.code} noise`)),
+      linkedAt: item.status === "LINKED" ? iso(-3 * 60_000) : null,
+    } satisfies PendingLink,
+  ]);
+const pendingLinks = new Map<string, PendingLink>(seedLinks());
+/** The link Connect drafts for a pending key, at the current head (implicit root when empty). */
+function pendingDraft(pending: PendingLink) {
+  const emptyChain = chainState.keys.length === 0;
+  const chainSeq = emptyChain ? 1 : chainState.keys.length;
+  const prevHash = emptyChain ? "" : headHash();
+  return {
+    ...signable({
+      type: "hsulab.device-link/1",
+      userId: me.id,
+      chainSeq,
+      prevHash,
+      newKey: {
+        keyId: keyIdOf(pending.publicKey),
+        type: "ed25519",
+        publicKey: pending.publicKey,
+        label: pending.label,
+      },
+      noiseKey: pending.noiseKey,
+      label: pending.label,
+    }),
+    chainSeq,
+    prevHash,
+    userId: me.id,
+    emptyChain,
+  };
+}
 let seq = 100;
 let verifiedAt = Math.floor(Date.now() / 1000) - 2 * 3600;
 
@@ -780,6 +896,31 @@ const streamKids = [
   `sha256:${sha("portal stream key next").toString("hex")}`,
 ];
 
+const portalPasskeys = [
+  {
+    id: randomUUID(),
+    nickname: "iCloud 鑰匙圈",
+    provider: { name: "iCloud 鑰匙圈", kind: "platform" },
+    deviceType: "multiDevice",
+    backedUp: true,
+    createdAt: iso(-60 * 24 * HOUR),
+    lastUsedAt: iso(-HOUR),
+    credentialId: passkey.credentialId!,
+    publicKey: passkey.publicKey,
+  },
+  {
+    id: randomUUID(),
+    nickname: "YubiKey 5C",
+    provider: null,
+    deviceType: "singleDevice",
+    backedUp: false,
+    createdAt: iso(-10 * 24 * HOUR),
+    lastUsedAt: null,
+    credentialId: b64(sha("credential-yubikey")),
+    publicKey: b64(sha("yubikey")),
+  },
+];
+
 // Portal ----------------------------------------------------------------------------------------
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -824,32 +965,7 @@ createServer(async (req, res) => {
       appRouteSuffix: null,
       appRouteInternalSuffix: null,
     });
-  if (path === "/me/passkeys")
-    return send(res, 200, [
-      {
-        id: randomUUID(),
-        nickname: "iCloud 鑰匙圈",
-        provider: { name: "iCloud 鑰匙圈", kind: "platform" },
-        deviceType: "multiDevice",
-        backedUp: true,
-        createdAt: iso(-60 * 24 * HOUR),
-        lastUsedAt: iso(-HOUR),
-        // GAP (Portal contract): what Connect's link draft needs.
-        credentialId: passkey.credentialId,
-        publicKey: passkey.publicKey,
-      },
-      {
-        id: randomUUID(),
-        nickname: "YubiKey 5C",
-        provider: null,
-        deviceType: "singleDevice",
-        backedUp: false,
-        createdAt: iso(-10 * 24 * HOUR),
-        lastUsedAt: null,
-        credentialId: b64(sha("credential-yubikey")),
-        publicKey: b64(sha("yubikey")),
-      },
-    ]);
+  if (path === "/me/passkeys") return send(res, 200, portalPasskeys);
   if (path === "/me/mfa")
     return send(res, 200, {
       available: true,
@@ -903,6 +1019,14 @@ createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send(res, 204, undefined);
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname.replace(/^\/api\/v1/, "");
+  if (path === "/__mock/chain" && req.method === "POST") {
+    chainState.keys = url.searchParams.get("mode") === "empty" ? [] : [...defaultChain];
+    for (const [code, link] of seedLinks()) pendingLinks.set(code, link);
+    enrollment.approved = false;
+    const created = machines.findIndex((item) => item.id === enrollment.id);
+    if (created >= 0) machines.splice(created, 1);
+    return send(res, 200, { keys: chainState.keys.length });
+  }
   if (!req.headers.authorization?.startsWith("Bearer ")) return problem(res, 401, "unauthorized");
   const parts = path.split("/").filter(Boolean);
   const byId = (id: string | undefined) => machines.find((m) => m.id === id);
@@ -953,7 +1077,7 @@ createServer(async (req, res) => {
         prevHash: m.headHash,
         ...signable(doc),
         signers: (doc.signers as JsonObject[]) ?? [],
-        chains: [{ links: linksTo(passkey) }],
+        chains: wholeChain(),
       });
     }
     if (rest === "policy" && post) {
@@ -1015,6 +1139,10 @@ createServer(async (req, res) => {
         serverTime: policyTime(new Date()),
         seq: ++seq,
       };
+      const same = m.reductions.find(
+        (r) => r.kind === reduction.kind && r.target === reduction.target,
+      );
+      if (same) return send(res, 201, { ...same, machineId: m.id });
       m.reductions.push(reduction);
       return send(res, 201, { ...reduction, machineId: m.id });
     }
@@ -1056,11 +1184,31 @@ createServer(async (req, res) => {
         routes: m.services.flatMap((s) => (s.routes ?? []).map((r) => ({ ...r, service: s.name }))),
         grants: m.grants.filter((g) => !g.revokedAt).map(grantJson),
         localAccounts: m.localAccounts.map(({ username, homeBytes }) => ({ username, homeBytes })),
+        online: m.online,
+        lastSeenAt: m.lastOnlineAt,
+        // GAP
         openSessions: m.grants.length ? 2 : 0,
       });
     if (rest === "delete" && post) {
+      const input = await body(req);
+      if (input.confirmName !== m.name) return problem(res, 422, "confirm_mismatch");
+      const removal = input.accountRemovalId
+        ? removals.get(String(input.accountRemovalId))
+        : undefined;
+      if (input.accountRemovalId && !removal) return problem(res, 409, "account_removal_unknown");
+      if (input.accounts === "queue" && !removal)
+        return problem(res, 422, "account_removal_required");
+      if (removal?.status === "queued" && input.accounts !== "queue")
+        return problem(res, 409, "account_removal_pending");
+      if (removal && removal.status !== "queued" && removal.status !== "succeeded")
+        return problem(res, 409, "account_removal_not_done");
       machines.splice(machines.indexOf(m), 1);
-      return send(res, 200, { machineId: m.id, removedRoutes: 1, revokedGrants: m.grants.length });
+      return send(res, 200, {
+        machineId: m.id,
+        removedRoutes: m.services.flatMap((service) => service.routes ?? []).length,
+        revokedGrants: m.grants.length,
+        accountsQueued: removal?.status === "queued",
+      });
     }
     if (rest === "accounts") return send(res, 200, { items: m.localAccounts });
     if (rest === "account-removals" && post) {
@@ -1129,7 +1277,7 @@ createServer(async (req, res) => {
         kids: string[];
         issuedAt: string;
       };
-      m.portalKeyPin = { needed: false };
+      m.needsPortalKeyRepin = false;
       return send(res, 202, { issuedAt: doc.issuedAt, kids: doc.kids, online: m.online });
     }
     if (rest === "activity") {
@@ -1141,6 +1289,7 @@ createServer(async (req, res) => {
         person: index % 2 ? "王小明" : "陳同學",
         service: index % 3 === 1 ? "jupyter" : index % 3 === 2 ? "jupyter.hsulab.net" : null,
         device: keyId(index % 2 ? "wang-mba" : "chen-x1"),
+        deviceLabel: index % 2 ? "MacBook Air" : "ThinkPad X1",
         grantId: null,
         durationSec: index === 0 ? null : 600 + index * 300,
         bytesIn: 12_000_000 + index * 3_000_000,
@@ -1205,7 +1354,6 @@ createServer(async (req, res) => {
         decidedAt: iso(),
         decidedBy: people.me,
         grantId: grant.id,
-        grantExpiresAt: grant.expiresAt,
       });
     } else
       Object.assign(request, {
@@ -1246,9 +1394,90 @@ createServer(async (req, res) => {
   }
   if (path === "/device-keys" && post) {
     const input = await body(req);
+    if (input.chainRoot) {
+      if (chainState.keys.length) return problem(res, 409, "chain_exists");
+      const payload = String((input.chainRoot as { payload: string }).payload);
+      const doc = JSON.parse(Buffer.from(payload, "base64url").toString()) as {
+        userId: string;
+        credentialId: string;
+        publicKey: string;
+      };
+      if (doc.userId !== me.id) return problem(res, 422, "document_invalid");
+      const label =
+        portalPasskeys.find((item) => item.credentialId === doc.credentialId)?.nickname ??
+        "Passkey";
+      const key = appendEntry({
+        kind: "PASSKEY",
+        label,
+        publicKey: doc.publicKey,
+        credentialId: doc.credentialId,
+        payload,
+        hash: b64(sha(Buffer.from(payload, "base64url"))),
+      });
+      return send(res, 201, keyJson(key));
+    }
     const key = appendLink("PASSKEY", String(input.label), String(input.publicKey), {
       credentialId: String(input.credentialId),
     });
+    return send(res, 201, keyJson(key));
+  }
+  if (parts[0] === "device-link-requests" && parts[1] && !post) {
+    const pending = pendingLinks.get(decodeURIComponent(parts[1]).toUpperCase());
+    if (!pending) return problem(res, 404, "not_found");
+    const status =
+      pending.status === "PENDING" && Date.parse(pending.expiresAt) <= Date.now()
+        ? "EXPIRED"
+        : pending.status;
+    return send(res, 200, {
+      code: pending.code,
+      label: pending.label,
+      words: await keyWords(pending.publicKey),
+      publicKey: pending.publicKey,
+      status,
+      expiresAt: pending.expiresAt,
+      ...(pending.linkedAt ? { linkedAt: pending.linkedAt } : {}),
+      ...(status === "PENDING" ? { draft: pendingDraft(pending) } : {}),
+    });
+  }
+  if (parts[0] === "device-keys" && parts[1] === "pending" && parts[3] === "link" && post) {
+    const pending = pendingLinks.get(decodeURIComponent(parts[2] ?? "").toUpperCase());
+    if (!pending) return problem(res, 404, "not_found");
+    if (pending.status === "LINKED") return problem(res, 409, "request_used");
+    if (pending.status === "EXPIRED" || Date.parse(pending.expiresAt) <= Date.now())
+      return problem(res, 410, "request_expired");
+    const input = await body(req);
+    const link = input.link as { payload: string };
+    const draft = pendingDraft(pending);
+    if (link.payload !== draft.payload) return problem(res, 422, "draft_mismatch");
+    if (draft.emptyChain) {
+      const root = input.passkeyRoot as { credentialId: string; publicKey: string } | undefined;
+      if (!root) return problem(res, 422, "passkey_root_required");
+      const implicit = canonicalize({
+        type: "hsulab.chain-root/1",
+        userId: me.id,
+        credentialId: root.credentialId,
+        publicKey: root.publicKey,
+      });
+      appendEntry({
+        kind: "PASSKEY",
+        label:
+          portalPasskeys.find((item) => item.credentialId === root.credentialId)?.nickname ??
+          "Passkey",
+        publicKey: root.publicKey,
+        credentialId: root.credentialId,
+        payload: b64(Buffer.from(implicit)),
+        hash: "",
+      });
+    }
+    const key = appendEntry({
+      kind: "CLI",
+      label: pending.label,
+      publicKey: pending.publicKey,
+      payload: link.payload,
+      hash: b64(sha(Buffer.from(link.payload, "base64url"))),
+    });
+    pending.status = "LINKED";
+    pending.linkedAt = iso();
     return send(res, 201, keyJson(key));
   }
   if (path === "/device-keys/reset" && post) {
@@ -1311,8 +1540,9 @@ createServer(async (req, res) => {
     );
     return send(res, 200, {
       items: hits.map((p) => ({ ...p, avatar: null, chainRootKeyId: rootOf(p.id) })),
-      // GAP: roles are not in the contract's people search.
-      roles: "member".includes(q) ? [memberRole] : [],
+      ...(url.searchParams.get("include") === "roles"
+        ? { roles: memberRole.name.includes(q) ? [memberRole] : [] }
+        : {}),
     });
   }
   if (parts[0] === "enrollments" && parts[1] === "by-code" && parts[2]) {
@@ -1321,7 +1551,7 @@ createServer(async (req, res) => {
     const kind = (url.searchParams.get("kind") ?? enrollment.kind) as "PERSONAL" | "LAB";
     const signers = signersFor(kind);
     const lines = signers.map((signer) => `${signer.userId} ${signer.chainRootKeyId}`).sort();
-    const genesis = signable({
+    const genesis = {
       type: "hsulab.machine-policy/1",
       machineId: enrollment.id,
       machineKeyId: keyIdOf(enrollment.machineKey),
@@ -1342,7 +1572,23 @@ createServer(async (req, res) => {
       ownerAnyPort: false,
       grants: [],
       issuedAt: policyTime(new Date()),
-    });
+    };
+    // The MACHINE link sits at the approver's chain head (T-B5).
+    const machineLink = {
+      type: "hsulab.device-link/1",
+      kind: "MACHINE",
+      userId: me.id,
+      chainSeq: chainState.keys.length,
+      prevHash: headHash(),
+      newKey: {
+        keyId: keyIdOf(enrollment.machineKey),
+        type: "ed25519",
+        publicKey: enrollment.machineKey,
+        label: enrollment.name,
+      },
+      noiseKey: enrollment.noiseKey,
+      label: enrollment.name,
+    };
     return send(res, 200, {
       machineId: enrollment.id,
       name: enrollment.name,
@@ -1351,10 +1597,12 @@ createServer(async (req, res) => {
       signers,
       signerChainFingerprint: `sha256:${sha(lines.join("\n")).toString("hex")}`,
       signerChainWords: (await signerChainWords(signers)).join(" "),
-      genesisDraft: genesis,
+      approvalDraft: signable({
+        type: "hsulab.enrollment-approval/1",
+        genesis,
+        machineLink,
+      } as unknown as JsonObject),
       // GAP
-      machineKey: enrollment.machineKey,
-      noiseKey: enrollment.noiseKey,
       expiresAt: iso(9 * 60_000),
       hostname: "gpu3.lab",
       os: "Ubuntu 24.04",
@@ -1364,11 +1612,26 @@ createServer(async (req, res) => {
   }
   if (parts[0] === "enrollments" && parts[2] === "approve" && post) {
     const input = await body(req);
-    const genesis = input.genesisPolicy as { payload: string };
-    const doc = JSON.parse(Buffer.from(genesis.payload, "base64url").toString()) as {
-      kind: "PERSONAL" | "LAB";
+    const approval = input.approval as { payload: string; signatures: unknown[] } | undefined;
+    if (!approval || approval.signatures?.length !== 1)
+      return problem(res, 422, "enrollment_approval_invalid");
+    const bundle = JSON.parse(Buffer.from(approval.payload, "base64url").toString()) as {
+      genesis: { kind: "PERSONAL" | "LAB" };
+      machineLink: JsonObject & { chainSeq: number; prevHash: string };
     };
-    if (!input.machineLink) return problem(res, 422, "machine_link_required");
+    const doc = bundle.genesis;
+    if (bundle.machineLink.chainSeq !== chainState.keys.length)
+      return problem(res, 422, "device_chain_seq_mismatch");
+    if (bundle.machineLink.prevHash !== headHash())
+      return problem(res, 422, "device_prev_hash_mismatch");
+    // Connect stores the bundle as the MACHINE row's link; its head is the embedded link's hash.
+    appendEntry({
+      kind: "MACHINE",
+      label: enrollment.name,
+      publicKey: enrollment.machineKey,
+      payload: approval.payload,
+      hash: b64(sha(Buffer.from(canonicalize(bundle.machineLink)))),
+    });
     enrollment.approved = true;
     const created = machine({
       id: enrollment.id,

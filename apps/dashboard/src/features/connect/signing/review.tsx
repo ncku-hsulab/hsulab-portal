@@ -112,12 +112,6 @@ export function SigningReview({
       {state.phase === "ready" && state.note === "cancelled" && (
         <output className="text-[14px] text-muted-foreground">已取消，沒有任何變更。</output>
       )}
-      {state.phase === "ready" && state.note === "next" && (
-        <output className="text-[14px]">
-          已簽署 {state.signed?.length ?? 1} 份。一次只能簽一份，再按一次「
-          {prepared.more?.[(state.signed?.length ?? 1) - 1]?.label}」。
-        </output>
-      )}
       {state.phase === "error" && (
         <Notice tone="error">
           {state.message}
@@ -144,17 +138,15 @@ function FreshMark() {
 }
 
 const buttonLabel = (state: SignState, label: string) =>
-  state.phase === "ready" && state.signed?.length
-    ? (state.prepared.more?.[state.signed.length - 1]?.label ?? label)
-    : state.phase === "waiting"
-      ? "等待 Passkey…"
-      : state.phase === "uploading"
-        ? "上傳中…"
-        : state.phase === "done"
-          ? state.applied && state.applied.applied !== "machine"
-            ? "已簽署"
-            : "已生效"
-          : label;
+  state.phase === "waiting"
+    ? "等待 Passkey…"
+    : state.phase === "uploading"
+      ? "上傳中…"
+      : state.phase === "done"
+        ? state.applied && state.applied.applied !== "machine"
+          ? "已簽署"
+          : "已生效"
+        : label;
 
 /** The label changes in place; under reduced motion it simply swaps. */
 function MorphLabel({ text }: { text: string }) {

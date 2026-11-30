@@ -54,20 +54,25 @@ export async function challengeOf(bytes: Uint8Array): Promise<string> {
  * the server computed is SHA-256 of exactly those bytes.
  */
 export async function openSignable(signable: Signable, type: string): Promise<JsonObject> {
+  const { bytes, document } = openPayload(signable.payload);
+  if ((await challengeOf(bytes)) !== signable.challenge) throw tampered("挑戰值不符");
+  if (document.type !== type) throw tampered("文件類型不符");
+  return document;
+}
+
+/** A base64url payload that must be one canonical JSON object. */
+function openPayload(payload: string): { bytes: Uint8Array; document: JsonObject } {
   let bytes: Uint8Array;
-  let text: string;
   let document: Json;
   try {
-    bytes = fromBase64Url(signable.payload);
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    document = parseStrict(text);
+    bytes = fromBase64Url(payload);
+    document = parseStrict(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw tampered("無法解讀");
   }
   if (!sameBytes(canonicalBytes(document), bytes)) throw tampered("不是標準格式");
-  if ((await challengeOf(bytes)) !== signable.challenge) throw tampered("挑戰值不符");
-  if (!isObject(document) || document.type !== type) throw tampered("文件類型不符");
-  return document;
+  if (!isObject(document)) throw tampered("文件類型不符");
+  return { bytes, document };
 }
 
 /** Opens a policy draft and checks it continues the chain the server named. */
@@ -253,32 +258,236 @@ export function portalKeyPinDocument(kids: string[], now = new Date()): JsonObje
   return { type: KEY_PIN_TYPE, kids: unique, issuedAt: policyTime(now) };
 }
 
-/** Where the next link of a chain goes: its length and the hash of its last link. */
+export const APPROVAL_TYPE = "hsulab.enrollment-approval/1";
+export const CHAIN_ROOT_TYPE = "hsulab.chain-root/1";
+
+/** Where the next link of a chain goes: its length and the hash of its last entry. */
 export type ChainHead = { userId: string; chainSeq: number; prevHash: string };
 
+/** A stored chain envelope, as Connect returns it with each key (`links`). */
+type StoredEnvelope = { payload: string; signatures?: unknown[] };
+
 /**
- * The head of a chain from the link envelopes Connect returns with each key (root to key).
- * Every link is checked to continue the one before it, so a gap or a fork stops here.
+ * One entry of a device chain, read from its stored envelope (PROTOCOL.md 12.1a):
+ * - `hsulab.chain-root/1` at position 0, a passkey root. The implicit form (no `issuedAt`, no
+ *   signature) leaves the head empty; the signed form's head is the hash of its payload.
+ * - `hsulab.device-link/1`, whose head is the hash of its payload.
+ * - `hsulab.enrollment-approval/1`, a MACHINE entry: the head is the hash of the embedded
+ *   MACHINE link (JCS), not of the bundle.
  */
-export async function chainHead(userId: string, links: { payload: string }[]): Promise<ChainHead> {
-  const bySeq = new Map<number, { payload: string; link: JsonObject }>();
+async function chainEntry(userId: string, envelope: StoredEnvelope) {
+  const { bytes, document } = openPayload(envelope.payload);
+  if (document.type === CHAIN_ROOT_TYPE) {
+    if (document.userId !== userId) throw tampered("鏈不符");
+    const signed = typeof document.issuedAt === "string";
+    return {
+      chainSeq: 0,
+      prevHash: "",
+      hash: signed ? await challengeOf(bytes) : "",
+      keyId: await keyIdOfDocument(document.publicKey),
+    };
+  }
+  const link =
+    document.type === APPROVAL_TYPE && isObject(document.machineLink)
+      ? document.machineLink
+      : document.type === LINK_TYPE
+        ? document
+        : null;
+  if (!link || link.type !== LINK_TYPE) throw tampered("文件類型不符");
+  if (link.userId !== userId || typeof link.chainSeq !== "number") throw tampered("鏈不符");
+  if (document.type === APPROVAL_TYPE && link.kind !== "MACHINE") throw tampered("鏈不符");
+  const newKey = isObject(link.newKey) ? link.newKey : {};
+  return {
+    chainSeq: link.chainSeq,
+    prevHash: typeof link.prevHash === "string" ? link.prevHash : null,
+    hash: await challengeOf(link === document ? bytes : canonicalBytes(link)),
+    keyId: typeof newKey.keyId === "string" ? newKey.keyId : "",
+  };
+}
+
+async function keyIdOfDocument(publicKey: Json | undefined) {
+  if (typeof publicKey !== "string") throw tampered("鏈不符");
+  try {
+    return `sha256:${hex(await sha256(fromBase64Url(publicKey)))}`;
+  } catch {
+    throw tampered("鏈不符");
+  }
+}
+
+const byteLength = (value: Json | undefined) => {
+  try {
+    return typeof value === "string" ? fromBase64Url(value).length : -1;
+  } catch {
+    return -1;
+  }
+};
+
+/** The whole chain, replayed: its head, its key IDs, and its envelopes in `chainSeq` order. */
+export type OwnerChain = { head: ChainHead; keyIds: Set<string>; links: StoredEnvelope[] };
+
+/**
+ * Replays a person's chain from the envelopes Connect returns with each key (root to key).
+ * Every entry must continue the one before it, so a gap or a fork stops here. The envelopes are
+ * what approvals carry in `chains`: the complete owner chain, sorted by `chainSeq` (T-B6).
+ */
+export async function ownerChain(userId: string, links: StoredEnvelope[]): Promise<OwnerChain> {
+  const bySeq = new Map<number, StoredEnvelope & Awaited<ReturnType<typeof chainEntry>>>();
   for (const envelope of links) {
-    const link = await openSignable(
-      { payload: envelope.payload, challenge: await challengeOf(fromBase64Url(envelope.payload)) },
-      LINK_TYPE,
-    );
-    if (link.userId !== userId || typeof link.chainSeq !== "number") throw tampered("鏈不符");
-    const known = bySeq.get(link.chainSeq);
+    const entry = await chainEntry(userId, envelope);
+    const known = bySeq.get(entry.chainSeq);
     if (known && known.payload !== envelope.payload) throw tampered("鏈分岔");
-    bySeq.set(link.chainSeq, { payload: envelope.payload, link });
+    bySeq.set(entry.chainSeq, { ...entry, ...envelope });
   }
   let prevHash = "";
+  const ordered: StoredEnvelope[] = [];
+  const keyIds = new Set<string>();
   for (let seq = 0; seq < bySeq.size; seq++) {
     const entry = bySeq.get(seq);
-    if (!entry || entry.link.prevHash !== prevHash) throw tampered("鏈不連續");
-    prevHash = await challengeOf(fromBase64Url(entry.payload));
+    // A passkey root has no predecessor; every other entry names the head before it.
+    if (!entry || (entry.prevHash !== null && entry.prevHash !== prevHash))
+      throw tampered("鏈不連續");
+    if (entry.prevHash === null && seq !== 0) throw tampered("鏈不連續");
+    prevHash = entry.hash;
+    keyIds.add(entry.keyId);
+    ordered.push({ payload: entry.payload, signatures: entry.signatures ?? [] });
   }
-  return { userId, chainSeq: bySeq.size, prevHash };
+  return { head: { userId, chainSeq: bySeq.size, prevHash }, keyIds, links: ordered };
+}
+
+export async function chainHead(userId: string, links: StoredEnvelope[]): Promise<ChainHead> {
+  return (await ownerChain(userId, links)).head;
+}
+
+/** What the person compares and signs at a method-A approval (T-B5). */
+export type OpenedApproval = { genesis: JsonObject; machineLink: JsonObject; machineKey: string };
+
+/**
+ * Opens the server's `approvalDraft` (an unsigned `hsulab.enrollment-approval/1`) and checks
+ * every rule the verifier applies that does not need the signature: the genesis is version 1 of
+ * this machine, owned by the approver, pinning exactly the signers shown, and naming the machine
+ * and Noise keys of the embedded MACHINE link; that link sits at the approver's chain head.
+ */
+export async function openApprovalDraft(
+  draft: Signable,
+  expected: {
+    machineId: string;
+    ownerId: string;
+    kind: string;
+    signers: { userId: string; chainRootKeyId: string }[];
+    chain: Pick<OwnerChain, "head" | "keyIds">;
+  },
+): Promise<OpenedApproval> {
+  const bundle = await openSignable(draft, APPROVAL_TYPE);
+  const { genesis, machineLink: link } = bundle;
+  if (Object.keys(bundle).length !== 3 || !isObject(genesis) || !isObject(link))
+    throw tampered("加入內容不完整");
+  const newKey = isObject(link.newKey) ? link.newKey : {};
+  const machineKey = typeof newKey.publicKey === "string" ? newKey.publicKey : "";
+  const noiseKey = typeof link.noiseKey === "string" ? link.noiseKey : "";
+  const [machineKeyId, noiseKeyId] = await Promise.all([
+    keyIdOfDocument(machineKey),
+    keyIdOfDocument(noiseKey),
+  ]);
+  const { head } = expected.chain;
+  if (
+    link.type !== LINK_TYPE ||
+    link.kind !== "MACHINE" ||
+    link.userId !== expected.ownerId ||
+    link.chainSeq !== head.chainSeq ||
+    link.prevHash !== head.prevHash ||
+    newKey.type !== "ed25519" ||
+    newKey.keyId !== machineKeyId ||
+    byteLength(noiseKey) !== 32 ||
+    expected.chain.keyIds.has(machineKeyId)
+  )
+    throw tampered("機器連結不符");
+  const pinned = Array.isArray(genesis.signers) ? genesis.signers.filter(isObject) : [];
+  const lines = new Set(pinned.map((signer) => `${signer.userId} ${signer.chainRootKeyId}`));
+  const shown = new Set(expected.signers.map((s) => `${s.userId} ${s.chainRootKeyId}`));
+  if (
+    genesis.type !== POLICY_TYPE ||
+    genesis.version !== 1 ||
+    genesis.prevHash !== "" ||
+    genesis.machineId !== expected.machineId ||
+    genesis.ownerUserId !== expected.ownerId ||
+    genesis.kind !== expected.kind ||
+    genesis.machineKeyId !== machineKeyId ||
+    genesis.noiseKeyId !== noiseKeyId ||
+    lines.size !== pinned.length ||
+    lines.size !== shown.size ||
+    [...lines].some((line) => !shown.has(line))
+  )
+    throw tampered("加入內容不一致");
+  return { genesis, machineLink: link, machineKey };
+}
+
+/** The bundle signed once: the (adjusted) genesis and the MACHINE link, embedded as objects. */
+export const approvalBundle = (genesis: JsonObject, machineLink: JsonObject): JsonObject => ({
+  type: APPROVAL_TYPE,
+  genesis,
+  machineLink,
+});
+
+/** The head of version 1: the hash of the embedded genesis (JCS), as later versions name it. */
+export const genesisHeadHash = (genesis: JsonObject) => challengeOf(canonicalBytes(genesis));
+
+/** `GET /device-link-requests/{code}` draft: the link Connect computed for a pending key. */
+export type DeviceLinkDraft = Signable & {
+  chainSeq: number;
+  prevHash: string;
+  userId: string;
+  emptyChain: boolean;
+};
+
+/**
+ * The pending device link is exactly what the request names (PK-1): this person, the key whose
+ * words were compared, a CLI key with its Noise key, at the chain head. On an empty chain it is
+ * link 1 after an implicit passkey root, with an empty `prevHash`.
+ */
+export async function openDeviceLinkDraft(
+  draft: DeviceLinkDraft,
+  expected: { userId: string; publicKey: string; head: ChainHead | null },
+): Promise<JsonObject> {
+  const link = await openSignable(draft, LINK_TYPE);
+  const newKey = isObject(link.newKey) ? link.newKey : {};
+  const position = expected.head
+    ? { chainSeq: expected.head.chainSeq, prevHash: expected.head.prevHash }
+    : { chainSeq: 1, prevHash: "" };
+  if (
+    draft.emptyChain !== (expected.head === null) ||
+    draft.userId !== expected.userId ||
+    link.userId !== expected.userId ||
+    link.chainSeq !== draft.chainSeq ||
+    link.prevHash !== draft.prevHash ||
+    link.chainSeq !== position.chainSeq ||
+    link.prevHash !== position.prevHash ||
+    (link.kind !== undefined && link.kind !== "CLI") ||
+    newKey.type !== "ed25519" ||
+    newKey.publicKey !== expected.publicKey ||
+    newKey.keyId !== (await keyIdOfDocument(expected.publicKey)) ||
+    byteLength(link.noiseKey) !== 32
+  )
+    throw tampered("裝置連結不符");
+  return link;
+}
+
+/**
+ * `hsulab.chain-root/1`, signed by the passkey it names: the root of a new chain from 簽名裝置.
+ * It names its user so a captured root cannot root another account (PK-1 follow-ups); Connect
+ * accepts it within five minutes of `issuedAt`.
+ */
+export function chainRootDocument(
+  userId: string,
+  passkey: { credentialId: string; publicKey: string },
+  now = new Date(),
+): JsonObject {
+  return {
+    type: CHAIN_ROOT_TYPE,
+    userId,
+    credentialId: passkey.credentialId,
+    publicKey: passkey.publicKey,
+    issuedAt: policyTime(now),
+  };
 }
 
 /** `hsulab.device-link/1` of kind MACHINE: the machine key and its Noise key, in the owner's chain. */

@@ -10,21 +10,21 @@ import { Group, SubHeader, SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
-import type { EnrollmentPreview, MachineKind, Signer } from "../api/types";
+import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Facts } from "../lib/ui";
-import { chainPasskeys, chainProofs } from "../signing/ceremony";
+import { Facts, Words } from "../lib/ui";
+import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
 import {
   applyChange,
-  chainHead,
-  machineLinkDocument,
+  APPROVAL_TYPE,
+  approvalBundle,
+  openApprovalDraft,
   openSignable,
-  POLICY_TYPE,
+  ownerChain,
   signingInput,
-  SigningError,
 } from "../signing/document";
 import { keyWords, signerChainWords } from "../signing/fingerprint";
 import { isObject, type JsonObject } from "../signing/jcs";
@@ -63,25 +63,43 @@ export function describeGenesis(document: JsonObject, name: string, signers: Sig
   };
 }
 
-/** The genesis draft is what the preview said it is: version 1, this machine, this owner. */
-export async function openGenesis(preview: EnrollmentPreview, ownerId: string, kind: MachineKind) {
-  const document = await openSignable(preview.genesisDraft, POLICY_TYPE);
-  const signers = Array.isArray(document.signers) ? document.signers.filter(isObject) : [];
-  const pinned = new Set(signers.map((signer) => `${signer.userId} ${signer.chainRootKeyId}`));
-  const shown = new Set(
-    preview.signers.map((signer) => `${signer.userId} ${signer.chainRootKeyId}`),
-  );
-  if (
-    document.version !== 1 ||
-    document.prevHash !== "" ||
-    document.machineId !== preview.machineId ||
-    document.ownerUserId !== ownerId ||
-    document.kind !== kind ||
-    pinned.size !== shown.size ||
-    [...pinned].some((line) => !shown.has(line))
-  )
-    throw new SigningError("draft_rejected", "入口收到的加入內容不一致，已停止。沒有任何變更。");
-  return document;
+/**
+ * The machine key of the approval draft, for the words compared on the confirm step. The full
+ * check (`openApprovalDraft`, against the approver's chain) runs before signing.
+ */
+export async function draftMachineKey(preview: EnrollmentPreview): Promise<string | null> {
+  const bundle = await openSignable(preview.approvalDraft, APPROVAL_TYPE);
+  const link = isObject(bundle.machineLink) ? bundle.machineLink : {};
+  const newKey = isObject(link.newKey) ? link.newKey : {};
+  return typeof newKey.publicKey === "string" ? newKey.publicKey : null;
+}
+
+/**
+ * The one document a method-A approval signs (T-B5): the server's bundle, checked against the
+ * approver's chain, with the person's starting settings applied to the genesis. One Touch ID.
+ */
+export async function prepareApproval(
+  preview: EnrollmentPreview,
+  viewer: Pick<Viewer, "id">,
+  defaults: Pick<Defaults, "ssh" | "portalCert" | "admins">,
+  chain: DeviceChain,
+) {
+  const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
+  const replayed = await ownerChain(chain.userId, links);
+  const opened = await openApprovalDraft(preview.approvalDraft, {
+    machineId: preview.machineId,
+    ownerId: viewer.id,
+    kind: preview.kind,
+    signers: preview.signers,
+    chain: replayed,
+  });
+  let genesis = applyChange(opened.genesis, { kind: "set-ssh", enabled: defaults.ssh });
+  genesis = applyChange(genesis, {
+    kind: "set-portal-cert",
+    enabled: defaults.ssh && defaults.portalCert,
+  });
+  genesis = applyChange(genesis, { kind: "set-admins", tunnel: defaults.admins, sshAccounts: [] });
+  return { genesis, input: await signingInput(approvalBundle(genesis, opened.machineLink)) };
 }
 
 const steps = ["code", "confirm", "settings", "done"] as const;
@@ -120,14 +138,24 @@ export function EnrollPage({
     (signal) => previewEnrollment(userCode, kind ?? undefined, signal),
     { enabled: Boolean(userCode) && step !== "done" },
   );
-  // The words of the machine key, computed here from the key the machine sent.
-  const machineKey = preview.status === "ready" ? preview.value.machineKey : undefined;
+  // The words of the machine key, computed here from the key in the approval draft.
+  const ready = preview.status === "ready" ? preview.value : null;
   const [machineWords, setMachineWords] = useState<string[] | null>(null);
+  const [draftBroken, setDraftBroken] = useState(false);
   useEffect(() => {
     let live = true;
-    if (machineKey) void keyWords(machineKey).then((words) => live && setMachineWords(words));
+    if (ready)
+      void draftMachineKey(ready)
+        .then(async (key) => {
+          if (!key) throw new Error("no machine key");
+          const words = await keyWords(key);
+          if (!live) return;
+          setMachineWords(words);
+          setDraftBroken(false);
+        })
+        .catch(() => live && setDraftBroken(true));
     return () => void (live = false);
-  }, [machineKey]);
+  }, [ready]);
   const back = () => nav.back({ name: "add" });
 
   function submit(event: FormEvent) {
@@ -206,6 +234,7 @@ export function EnrollPage({
       <Confirm
         preview={preview.value}
         words={machineWords}
+        broken={draftBroken}
         onSame={() => setStep("settings")}
         onDifferent={() => setMismatch(true)}
       />
@@ -224,7 +253,6 @@ export function EnrollPage({
     );
 
   const index = steps.indexOf(step);
-  const ready = preview.status === "ready" ? preview.value : null;
   return (
     <>
       <SubHeader
@@ -251,7 +279,7 @@ export function EnrollPage({
         ))}
       </ol>
       <StepSlide step={mismatch ? "mismatch" : step}>{body}</StepSlide>
-      {ready && ready.machineKey && ready.noiseKey && (
+      {ready && machineWords && (
         <SigningSheet
           open={signing}
           onOpenChange={setSigning}
@@ -259,48 +287,24 @@ export function EnrollPage({
           machine={ready.name}
           signLabel="用 Passkey 簽署並加入"
           prepare={() => async () => {
-            const [base, chain] = await Promise.all([
-              openGenesis(ready, viewer.id, ready.kind),
-              getDeviceChain(),
-            ]);
-            let next = applyChange(base, { kind: "set-ssh", enabled: defaults.ssh });
-            next = applyChange(next, {
-              kind: "set-portal-cert",
-              enabled: defaults.ssh && defaults.portalCert,
-            });
-            next = applyChange(next, {
-              kind: "set-admins",
-              tunnel: defaults.admins,
-              sshAccounts: [],
-            });
-            const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
-            const head = await chainHead(chain.userId, links);
-            const link = await machineLinkDocument(head, {
-              name: ready.name,
-              publicKey: ready.machineKey!,
-              noiseKey: ready.noiseKey!,
-            });
-            const [input, linkInput, passkeys, chainsFor] = await Promise.all([
-              signingInput(next),
-              signingInput(link),
+            const chain = await getDeviceChain();
+            const [{ genesis, input }, passkeys, chains] = await Promise.all([
+              prepareApproval(ready, viewer, defaults, chain),
               chainPasskeys(chain.keys),
-              chainProofs(chain.keys),
+              ownerChainProof(chain),
             ]);
             return {
               input,
               chain: passkeys,
-              chainsFor,
-              review: describeGenesis(next, ready.name, ready.signers),
-              // One ceremony signs one document: the machine link is the second click.
-              more: [{ input: linkInput, label: "簽署機器連結" }],
+              chains,
+              review: describeGenesis(genesis, ready.name, ready.signers),
             };
           }}
-          submit={async (genesis, [machineLink]) => {
+          submit={async (envelope) => {
             const approval = await approveEnrollment(ready.machineId, {
               userCode,
               kind: ready.kind,
-              genesisPolicy: genesis,
-              machineLink: machineLink!,
+              approval: envelope,
             });
             if (!defaults.autoUpdate)
               await setAutoUpdate(approval.machineId, false).catch(() => undefined);
@@ -311,7 +315,7 @@ export function EnrollPage({
               chainWords: local,
               same:
                 local === approval.signerChainWords &&
-                approval.machineWords === (machineWords ?? []).join(" "),
+                approval.machineWords === machineWords.join(" "),
             });
           }}
           onDone={() => {
@@ -346,28 +350,16 @@ function StepSlide({ step, children }: { step: string; children: ReactNode }) {
   );
 }
 
-/** Six numbered words, large enough to compare with a terminal across a desk. */
-export function Words({ words, label }: { words: string[]; label: string }) {
-  return (
-    <ol aria-label={label} className="grid grid-cols-2 gap-x-6 gap-y-3 text-[20px] sm:grid-cols-3">
-      {words.map((word, position) => (
-        <li key={position} className="flex items-baseline gap-2">
-          <span className="text-[12px] text-muted-foreground tabular-nums">{position + 1}</span>
-          <span className="font-mono">{word}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 function Confirm({
   preview,
   words,
+  broken,
   onSame,
   onDifferent,
 }: {
   preview: EnrollmentPreview;
   words: string[] | null;
+  broken: boolean;
   onSame: () => void;
   onDifferent: () => void;
 }) {
@@ -388,13 +380,8 @@ function Confirm({
   return (
     <div className="grid gap-8">
       <Facts items={facts} />
-      {!preview.machineKey || !preview.noiseKey ? (
-        // TODO(contract): `GET /enrollments/by-code` does not return the machine keys yet, so
-        // the words cannot be shown and the MACHINE link (required at approval) cannot be signed.
-        <Notice tone="warning">
-          HsuLab Connect 還沒有提供這台機器的金鑰，暫時無法在網頁比對與核准。請改用 SSH 加入：
-          hsulab machine add --ssh。
-        </Notice>
+      {broken ? (
+        <Notice tone="error">入口收到的加入內容不一致，已停止。沒有任何變更。</Notice>
       ) : (
         <section aria-labelledby="enroll-fingerprint" className="grid gap-4">
           <h2 id="enroll-fingerprint" className="text-[15px] font-semibold">
@@ -411,11 +398,7 @@ function Confirm({
         <Button variant="ghost" className="h-11 rounded-full" onClick={onDifferent}>
           不一樣，取消
         </Button>
-        <Button
-          className="h-11 min-w-36 rounded-full"
-          disabled={!words || !preview.noiseKey}
-          onClick={onSame}
-        >
+        <Button className="h-11 min-w-36 rounded-full" disabled={!words || broken} onClick={onSame}>
           <Check aria-hidden />
           一樣，繼續
         </Button>

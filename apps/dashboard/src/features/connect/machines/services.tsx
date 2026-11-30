@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { CopyButton } from "@/features/nas/copy-button";
 import { errorMessage } from "@/lib/errors";
 import { setServiceMount, uploadPolicy } from "../api/client";
-import type { Service } from "../api/types";
+import type { ServiceView } from "../api/types";
 import { isDnsLabel, serviceAddress } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { Quiet, Terminal, code } from "../lib/ui";
@@ -25,7 +25,7 @@ import { effectivePolicy, useReductions } from "./reductions";
 /** 服務 (proposal §2.3): which ports are reachable through Connect, and by whom. */
 export function ServicesPage({ machine, role, nav }: MachineProps) {
   const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<Service | null>(null);
+  const [removing, setRemoving] = useState<ServiceView | null>(null);
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
   const refresh = useConnectRefresh();
@@ -65,7 +65,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[15px] font-medium">{service.name}</span>
                   <Chip label={service.protocol} />
-                  {service.users !== undefined && role.manage && (
+                  {role.manage && (
                     <span className="text-[13px] text-muted-foreground">
                       {service.users} 人可使用
                     </span>
@@ -88,9 +88,9 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
                   </code>
                   <CopyButton value={address} label={`${service.name} 的位址`} />
                 </div>
-                {(service.routes ?? []).length > 0 && (
+                {service.routes.length > 0 && (
                   <p className="text-[13px] text-muted-foreground">
-                    應用路由 {service.routes!.map((route) => route.host).join("、")}
+                    應用路由 {service.routes.map((route) => route.host).join("、")}
                   </p>
                 )}
                 {role.manage && service.protocol === "HTTP" && (
@@ -167,7 +167,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
           title={`移除 ${removing.name}？`}
           removed={[
             `服務 ${removing.name}（${removing.protocol} ${removing.port}）`,
-            ...(removing.routes ?? []).map((route) => `應用路由 ${route.host}，立即停止`),
+            ...removing.routes.map((route) => `應用路由 ${route.host}，立即停止`),
             ...(removing.users ? [`${removing.users} 人無法再使用`] : []),
           ]}
           kept={[`${machine.name} 上的程式本身，與其他服務`]}
@@ -190,7 +190,7 @@ function MountSwitch({
   onChanged,
 }: {
   machineId: string;
-  service: Service;
+  service: ServiceView;
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);

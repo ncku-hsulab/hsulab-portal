@@ -1,6 +1,6 @@
-import type { DeviceKey } from "../api/types";
+import type { DeviceChain, DeviceKey } from "../api/types";
 import { fromBase64Url, keyIdOf, toBase64Url } from "./bytes";
-import { SigningError } from "./document";
+import { ownerChain, SigningError } from "./document";
 
 /** The signature object of PROTOCOL.md §3.1 for a passkey. */
 export type WebAuthnSignature = {
@@ -13,7 +13,7 @@ export type WebAuthnSignature = {
 export type Envelope = {
   payload: string;
   signatures: WebAuthnSignature[];
-  /** Device-link chains (chain pinning), passed through from the draft when present. */
+  /** Device-link chains: the draft's proof as sent, or the complete owner chain. */
   chains?: unknown[];
 };
 
@@ -32,21 +32,31 @@ export async function chainPasskeys(keys: DeviceKey[]): Promise<ChainPasskey[]> 
 }
 
 /**
- * For documents with no server draft (account removal, Portal key pin): the chain proof of
- * whichever key signs, from the links Connect returns with each key (root to that key).
+ * The `chains` member of an approval the dashboard assembles: the complete owner chain, sorted
+ * by `chainSeq` (T-B6). A verifier replays it from the root to the signer, so a partial proof
+ * would fail. Revoked keys' entries stay: the chain is append-only.
  */
-export async function chainProofs(keys: DeviceKey[]): Promise<(keyId: string) => unknown[]> {
-  const byKeyId = new Map(
-    await Promise.all(
-      keys
-        .filter((key) => !key.revokedAt && key.links.length > 0)
-        .map(async (key) => [await keyIdOf(key.publicKey), key.links] as const),
-    ),
+export async function ownerChainProof(chain: DeviceChain): Promise<unknown[]> {
+  const links = chain.keys.flatMap((key) => key.links as { payload: string }[]);
+  if (links.length === 0) return [];
+  return [{ links: (await ownerChain(chain.userId, links)).links }];
+}
+
+/**
+ * A person's Portal passkeys, for a signature on an empty chain (a chain root, or the first
+ * device link): the key ID is `sha256:` of the COSE key Portal stores (CONNECT-BRIDGE.md).
+ */
+export async function portalChainPasskeys(
+  passkeys: { credentialId: string; publicKey: string; nickname: string | null }[],
+): Promise<(ChainPasskey & { publicKey: string })[]> {
+  return Promise.all(
+    passkeys.map(async (passkey) => ({
+      keyId: await keyIdOf(passkey.publicKey),
+      credentialId: passkey.credentialId,
+      publicKey: passkey.publicKey,
+      label: passkey.nickname ?? "Passkey",
+    })),
   );
-  return (keyId) => {
-    const links = byKeyId.get(keyId);
-    return links ? [{ links }] : [];
-  };
 }
 
 export class CeremonyCancelled extends Error {}
@@ -103,10 +113,7 @@ function toSignature(credential: Credential | null, chain: ChainPasskey[]): WebA
       "Passkey 沒有驗證你的身分（指紋、臉部或 PIN），請再試一次。",
     );
   const rawId = toBase64Url(credential.rawId);
-  // Without credential IDs in the contract, a single chain passkey is the only safe guess.
-  const key =
-    chain.find((entry) => entry.credentialId === rawId) ??
-    (chain.length === 1 && !chain[0]!.credentialId ? chain[0] : undefined);
+  const key = chain.find((entry) => entry.credentialId === rawId);
   if (!key) throw new SigningError("not_in_chain", "這把 Passkey 還不是簽名裝置。");
   return {
     type: "webauthn",

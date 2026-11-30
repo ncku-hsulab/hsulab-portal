@@ -9,7 +9,7 @@ import { list, obj, str } from "../api/parse";
 import type { Machine } from "../api/types";
 import type { Viewer } from "../connect-page";
 import { useConnectRefresh } from "../lib/query";
-import { chainPasskeys, chainProofs } from "../signing/ceremony";
+import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import { digestWords } from "../signing/fingerprint";
 import { portalKeyPinDocument, signingInput } from "../signing/document";
 import { SigningSheet } from "../signing/signing-sheet";
@@ -22,11 +22,14 @@ import { SigningSheet } from "../signing/signing-sheet";
  * sent to each of their affected machines, and daemons accept it from any pinned signer.
  */
 
-/** Machines that report they need a re-pin and that this person may sign for. */
+/**
+ * Machines whose daemon reported it no longer trusts Portal's signing kid
+ * (`needsPortalKeyRepin`, from its `directory_status`) and that this person may sign for.
+ */
 export function needsPin(machines: Machine[], viewer: Viewer): Machine[] {
   return machines.filter(
     (machine) =>
-      machine.portalKeyPin?.needed === true &&
+      machine.needsPortalKeyRepin === true &&
       (machine.canSign ?? (machine.mine || (machine.kind === "LAB" && viewer.isAdmin))),
   );
 }
@@ -80,16 +83,16 @@ export function PortalKeyPinBanner({
         prepare={() => async () => {
           const [kids, chain] = await Promise.all([portalStreamKids(), getDeviceChain()]);
           const document = portalKeyPinDocument(kids);
-          const [input, passkeys, chainsFor] = await Promise.all([
+          const [input, passkeys, chains] = await Promise.all([
             signingInput(document),
             chainPasskeys(chain.keys),
-            chainProofs(chain.keys),
+            ownerChainProof(chain),
           ]);
           const pinned = (document.kids as string[]) ?? [];
           return {
             input,
             chain: passkeys,
-            chainsFor,
+            chains,
             review: {
               sentence: [
                 { text: "從現在起，" },
