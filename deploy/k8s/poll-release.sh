@@ -7,7 +7,7 @@ flock -n 7 || exit 0
 k=(kubectl -n hsulab-production)
 # Flux preserves runtime acknowledgements owned by this documented field manager.
 ack=("${k[@]}" annotate --field-manager=flux-client-side-apply)
-for repo in hsulab-web hsulab-portal; do
+for repo in hsulab-web hsulab-portal hsulab-connect; do
  request=$("${k[@]}" get configmap "$repo-release" --ignore-not-found -o json)
  [[ -n $request ]] || continue
  if ! jq -e --arg repo "$repo" '.data | .repo == $repo and
@@ -16,7 +16,7 @@ for repo in hsulab-web hsulab-portal; do
    (.actor | test("^[a-zA-Z0-9-]{1,39}$")) and
    (.releaseID | test("^[a-f0-9]{64}$")) and
    (.revision | test("^[a-f0-9]{40}$")) and
-   (if $repo == "hsulab-web" then .dashboard == "" else
+   (if $repo == "hsulab-web" or $repo == "hsulab-connect" then .dashboard == "" else
      (.dashboard | test("^ghcr.io/ncku-hsulab/hsulab-portal-dashboard@sha256:[a-f0-9]{64}$")) end)' <<< "$request" >/dev/null; then
   echo "Rejected invalid release metadata: $repo" >&2
   continue

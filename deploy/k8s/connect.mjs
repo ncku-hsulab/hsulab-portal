@@ -1,0 +1,447 @@
+// HsuLab Connect resources for the hsulab-production namespace (project `connect`).
+//
+// Non-secret manifests only. Every Secret is referenced by name and created by the operator
+// (see the "HsuLab Connect" runbook in README.md). Nothing here contains key material.
+//
+// Topology (docs/PROTOCOL.md sections 7-9):
+//   public HTTPS  connect.hsulab.net -> apps-wan Traefik (HTTP router) -> connect-api:8080
+//   public TLS    relay.hsulab.net   -> apps-wan Traefik (SNI passthrough) -> connect-relay-tcp:443
+//   QUIC          UDP 443 on VIP 10.70.50.102 -> connect-relay-quic -> connect-relay:443
+//   internal      connect-api <-> connect-relay over mTLS (feed 8081, relay API 8443)
+//   database      connect-api / connect-migration -> portal-postgres database `connect`
+//
+// The relay keeps control connections and a 24 h metrics ring in memory, so it runs as exactly
+// one replica with Recreate. connect-api runs one replica until its multi-replica behaviour is
+// verified.
+
+const node = "k8s-control-plane";
+const traefikNamespace = "kube-system";
+const vip = "10.70.50.102";
+const acmeServer = "https://acme-v02.api.letsencrypt.org/directory";
+const relayHost = "relay.hsulab.net";
+const apiHost = "connect.hsulab.net";
+
+const labels = { "app.kubernetes.io/part-of": "hsulab" };
+const env = (name, value) => ({ name, value });
+const secretEnv = (name, secret, key) => ({
+  name,
+  valueFrom: { secretKeyRef: { name: secret, key } },
+});
+const restricted = {
+  runAsNonRoot: true,
+  runAsUser: 65532,
+  runAsGroup: 65532,
+  allowPrivilegeEscalation: false,
+  readOnlyRootFilesystem: true,
+  capabilities: { drop: ["ALL"] },
+};
+const tlsVolume = (name, secret) => ({ name, secret: { secretName: secret, defaultMode: 0o400 } });
+const tlsMount = (name, path) => ({ name, mountPath: path, readOnly: true });
+const traefikSource = {
+  namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": traefikNamespace } },
+  podSelector: {
+    matchLabels: {
+      "app.kubernetes.io/name": "traefik",
+      "app.kubernetes.io/instance": "traefik-kube-system",
+    },
+  },
+};
+const dns = {
+  to: [
+    {
+      namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": "kube-system" } },
+      podSelector: { matchLabels: { "k8s-app": "kube-dns" } },
+    },
+  ],
+  ports: [
+    { protocol: "UDP", port: 53 },
+    { protocol: "TCP", port: 53 },
+  ],
+};
+const publicHttps = {
+  to: [
+    {
+      ipBlock: {
+        cidr: "0.0.0.0/0",
+        except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+      },
+    },
+  ],
+  ports: [{ protocol: "TCP", port: 443 }],
+};
+
+export function connectResources({ ns, image, acmeEmail }) {
+  if (!/^ghcr\.io\/ncku-hsulab\/hsulab-connect@sha256:[a-f0-9]{64}$/.test(image ?? ""))
+    throw new Error("Immutable CONNECT_IMAGE required");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(acmeEmail ?? ""))
+    throw new Error("CONNECT_ACME_EMAIL required (Let's Encrypt account contact)");
+
+  const items = [];
+  const add = (apiVersion, kind, name, body) =>
+    items.push({ apiVersion, kind, metadata: { name, namespace: ns, labels }, ...body });
+  const deployment = (name, podSpec, extra = {}) =>
+    add("apps/v1", "Deployment", name, {
+      spec: {
+        replicas: 1,
+        revisionHistoryLimit: 3,
+        selector: { matchLabels: { app: name } },
+        template: {
+          metadata: { labels: { app: name, ...labels } },
+          spec: {
+            nodeSelector: { "kubernetes.io/hostname": node },
+            imagePullSecrets: [{ name: "ghcr-pull-secret" }],
+            automountServiceAccountToken: false,
+            terminationGracePeriodSeconds: 30,
+            securityContext: { seccompProfile: { type: "RuntimeDefault" } },
+            ...podSpec,
+          },
+        },
+        ...extra,
+      },
+    });
+  const service = (name, spec) => add("v1", "Service", name, { spec: { selector: { app: spec.app }, ...spec.body } });
+
+  // ---- connect-api -------------------------------------------------------------------------
+  deployment("connect-api", {
+    containers: [
+      {
+        name: "api",
+        image,
+        imagePullPolicy: "IfNotPresent",
+        command: ["/usr/local/bin/hsulab-connect", "api"],
+        env: [
+          env("CONNECT_LOG_LEVEL", "info"),
+          env("CONNECT_LISTEN_ADDR", ":8080"),
+          env("CONNECT_INTERNAL_LISTEN_ADDR", ":8081"),
+          env("CONNECT_INTERNAL_TLS_CERT", "/tls/internal/tls.crt"),
+          env("CONNECT_INTERNAL_TLS_KEY", "/tls/internal/tls.key"),
+          env("CONNECT_INTERNAL_CLIENT_CA", "/tls/ca/ca.crt"),
+          env("CONNECT_RELAY_INTERNAL_URL", "https://connect-relay-internal:8443"),
+          env("CONNECT_RELAY_CLIENT_CERT", "/tls/relay/tls.crt"),
+          env("CONNECT_RELAY_CLIENT_KEY", "/tls/relay/tls.key"),
+          env("CONNECT_RELAY_CA", "/tls/ca/ca.crt"),
+          // One Portal origin serves the bridge (P1-P5), JWKS (P2/P7) and JWT issuer.
+          env("CONNECT_PORTAL_ORIGIN", "https://portal.hsulab.net"),
+          env("CONNECT_TOKEN_ISSUER", "https://portal.hsulab.net"),
+          env("CONNECT_AUDIENCE", "https://connect.hsulab.net"),
+          env("CONNECT_PUBLIC_API_BASE", "https://connect.hsulab.net/api/v1"),
+          // apps-wan Traefik runs in the pod network; only its X-Forwarded-For is trusted.
+          env("CONNECT_TRUSTED_PROXY_CIDRS", "10.42.0.0/16"),
+          // Migrations run in the receiver's bounded Job, never on serving start.
+          env("CONNECT_MIGRATE", "false"),
+          // The SSH CA is created once by an explicit operator step, never by a rollout.
+          env("CONNECT_SSH_CA_CREATE", "false"),
+          secretEnv("CONNECT_DATABASE_URL", "connect-runtime", "CONNECT_DATABASE_URL"),
+          // Created by Portal's operator path; this release only references it.
+          secretEnv("HSULAB_PORTAL_BRIDGE_TOKEN", "connect-portal-bridge", "HSULAB_PORTAL_BRIDGE_TOKEN"),
+          secretEnv("CONNECT_ACTION_TOKEN_KEY", "connect-runtime", "CONNECT_ACTION_TOKEN_KEY"),
+          secretEnv("CONNECT_SSH_CA_SEAL_KEY", "connect-runtime", "CONNECT_SSH_CA_SEAL_KEY"),
+        ],
+        ports: [
+          { name: "http", containerPort: 8080 },
+          { name: "internal", containerPort: 8081 },
+        ],
+        resources: {
+          requests: { cpu: "50m", memory: "128Mi" },
+          limits: { cpu: "1", memory: "512Mi" },
+        },
+        securityContext: restricted,
+        readinessProbe: { tcpSocket: { port: 8080 }, periodSeconds: 10 },
+        livenessProbe: { tcpSocket: { port: 8080 }, periodSeconds: 20, failureThreshold: 6 },
+        volumeMounts: [
+          tlsMount("internal-tls", "/tls/internal"),
+          tlsMount("relay-client", "/tls/relay"),
+          tlsMount("internal-ca", "/tls/ca"),
+        ],
+      },
+    ],
+    volumes: [
+      tlsVolume("internal-tls", "connect-internal-tls"),
+      tlsVolume("relay-client", "connect-relay-client"),
+      tlsVolume("internal-ca", "connect-internal-ca"),
+    ],
+  });
+  service("connect-api", {
+    app: "connect-api",
+    body: {
+      type: "ClusterIP",
+      ports: [
+        { name: "http", port: 8080, targetPort: 8080, protocol: "TCP" },
+        { name: "internal", port: 8081, targetPort: 8081, protocol: "TCP" },
+      ],
+    },
+  });
+
+  // ---- connect-relay -----------------------------------------------------------------------
+  deployment(
+    "connect-relay",
+    {
+      priorityClassName: "hsulab-connect",
+      containers: [
+        {
+          name: "relay",
+          image,
+          imagePullPolicy: "IfNotPresent",
+          command: ["/usr/local/bin/hsulab-connect", "relay"],
+          env: [
+            env("HSULAB_RELAY_LOG_LEVEL", "info"),
+            env("HSULAB_RELAY_QUIC_ADDR", ":443"),
+            env("HSULAB_RELAY_TLS_ADDR", ":443"),
+            // Traefik-facing listener is not published by any Service in this release.
+            env("HSULAB_RELAY_TRAEFIK_ADDR", ":8080"),
+            env("HSULAB_RELAY_INTERNAL_ADDR", ":8443"),
+            env("HSULAB_RELAY_METRICS_ADDR", ":9100"),
+            env("HSULAB_RELAY_CERT_FILE", "/tls/public/tls.crt"),
+            env("HSULAB_RELAY_KEY_FILE", "/tls/public/tls.key"),
+            env("HSULAB_RELAY_INTERNAL_CERT_FILE", "/tls/internal/tls.crt"),
+            env("HSULAB_RELAY_INTERNAL_KEY_FILE", "/tls/internal/tls.key"),
+            env("HSULAB_RELAY_INTERNAL_CLIENT_CA_FILE", "/tls/ca/ca.crt"),
+            env("HSULAB_RELAY_FEED_URL", "https://connect-api:8081"),
+            env("HSULAB_RELAY_FEED_CA_FILE", "/tls/ca/ca.crt"),
+            env("HSULAB_RELAY_FEED_CERT_FILE", "/tls/feed/tls.crt"),
+            env("HSULAB_RELAY_FEED_KEY_FILE", "/tls/feed/tls.key"),
+          ],
+          ports: [
+            { name: "quic", containerPort: 443, protocol: "UDP" },
+            { name: "tls", containerPort: 443, protocol: "TCP" },
+            { name: "internal", containerPort: 8443, protocol: "TCP" },
+          ],
+          resources: {
+            requests: { cpu: "100m", memory: "128Mi" },
+            limits: { cpu: "2", memory: "1Gi" },
+          },
+          // Binding 443 as non-root needs only NET_BIND_SERVICE.
+          securityContext: { ...restricted, capabilities: { drop: ["ALL"], add: ["NET_BIND_SERVICE"] } },
+          readinessProbe: { tcpSocket: { port: 443 }, periodSeconds: 10 },
+          livenessProbe: { tcpSocket: { port: 443 }, periodSeconds: 20, failureThreshold: 6 },
+          volumeMounts: [
+            tlsMount("public-tls", "/tls/public"),
+            tlsMount("internal-tls", "/tls/internal"),
+            tlsMount("feed-client", "/tls/feed"),
+            tlsMount("internal-ca", "/tls/ca"),
+          ],
+        },
+      ],
+      volumes: [
+        tlsVolume("public-tls", "relay-public-tls"),
+        tlsVolume("internal-tls", "relay-internal-tls"),
+        tlsVolume("feed-client", "relay-feed-client"),
+        tlsVolume("internal-ca", "connect-internal-ca"),
+      ],
+    },
+    // A second replica would split in-memory control connections; replace in place instead.
+    { strategy: { type: "Recreate" } },
+  );
+  // Traefik SNI passthrough (TCP 443 carries TLS and yamux; the relay sees the client certificate).
+  service("connect-relay-tcp", {
+    app: "connect-relay",
+    body: { type: "ClusterIP", ports: [{ name: "tls", port: 443, targetPort: 443, protocol: "TCP" }] },
+  });
+  service("connect-relay-internal", {
+    app: "connect-relay",
+    body: {
+      type: "ClusterIP",
+      ports: [{ name: "internal", port: 8443, targetPort: 8443, protocol: "TCP" }],
+    },
+  });
+  // UDP 443 only. Clients keep their source address (Local) because the relay rate-limits
+  // new connections per source IP. kube-vip owns the VIP through these annotations.
+  service("connect-relay-quic", {
+    app: "connect-relay",
+    body: {
+      type: "LoadBalancer",
+      ports: [{ name: "quic", port: 443, targetPort: 443, protocol: "UDP" }],
+      externalTrafficPolicy: "Local",
+      allocateLoadBalancerNodePorts: false,
+    },
+  });
+  // Annotations are applied after creation (see service helper below).
+  const quic = items.at(-1);
+  quic.metadata.annotations = {
+    "kube-vip.io/loadbalancerIPs": vip,
+    "kube-vip.io/vipHost": node,
+  };
+
+  // ---- Traefik (apps-wan) ------------------------------------------------------------------
+  add("traefik.io/v1alpha1", "Middleware", "connect-security", {
+    spec: {
+      headers: {
+        customRequestHeaders: { "X-Forwarded-Proto": "https" },
+        contentTypeNosniff: true,
+        frameDeny: true,
+        referrerPolicy: "no-referrer",
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()",
+        stsSeconds: 86400,
+        forceSTSHeader: true,
+        contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        customResponseHeaders: { "X-Robots-Tag": "noindex, nofollow, noarchive" },
+      },
+    },
+  });
+  add("traefik.io/v1alpha1", "IngressRoute", "connect-api", {
+    spec: {
+      entryPoints: ["apps-wan"],
+      routes: [
+        {
+          kind: "Rule",
+          match: `Host(\`${apiHost}\`)`,
+          services: [{ name: "connect-api", port: 8080 }],
+          middlewares: [{ name: "connect-security" }],
+        },
+      ],
+      tls: { certResolver: "letsencrypt" },
+    },
+  });
+  add("traefik.io/v1alpha1", "IngressRouteTCP", "connect-relay-tls", {
+    spec: {
+      entryPoints: ["apps-wan"],
+      routes: [
+        {
+          match: `HostSNI(\`${relayHost}\`)`,
+          services: [{ name: "connect-relay-tcp", port: 443 }],
+        },
+      ],
+      tls: { passthrough: true },
+    },
+  });
+
+  // ---- cert-manager ------------------------------------------------------------------------
+  const issuer = (name, spec) => add("cert-manager.io/v1", "Issuer", name, { spec });
+  const certificate = (name, spec) => add("cert-manager.io/v1", "Certificate", name, { spec });
+  issuer("connect-letsencrypt-dns01", {
+    acme: {
+      email: acmeEmail,
+      server: acmeServer,
+      privateKeySecretRef: { name: "connect-letsencrypt-account" },
+      solvers: [
+        {
+          dns01: {
+            cloudflare: { apiTokenSecretRef: { name: "connect-cloudflare-dns", key: "api-token" } },
+          },
+        },
+      ],
+    },
+  });
+  issuer("connect-selfsigned", { selfSigned: {} });
+  certificate("connect-internal-ca", {
+    isCA: true,
+    commonName: "HsuLab Connect internal CA",
+    secretName: "connect-internal-ca",
+    duration: "43800h",
+    renewBefore: "720h",
+    privateKey: { algorithm: "ECDSA", size: 256 },
+    issuerRef: { name: "connect-selfsigned", kind: "Issuer" },
+  });
+  issuer("connect-internal-ca-issuer", { ca: { secretName: "connect-internal-ca" } });
+  const internalCert = (name, secretName, dnsNames, usage) =>
+    certificate(name, {
+      secretName,
+      ...(dnsNames.length ? { dnsNames } : {}),
+      commonName: dnsNames[0] ?? name,
+      duration: "2160h",
+      renewBefore: "720h",
+      privateKey: { algorithm: "ECDSA", size: 256, rotationPolicy: "Always" },
+      usages: usage,
+      issuerRef: { name: "connect-internal-ca-issuer", kind: "Issuer" },
+    });
+  const svcNames = (svc) => [svc, `${svc}.${ns}`, `${svc}.${ns}.svc.cluster.local`];
+  internalCert("connect-internal-tls", "connect-internal-tls", svcNames("connect-api"), [
+    "server auth",
+    "digital signature",
+    "key encipherment",
+  ]);
+  internalCert("relay-internal-tls", "relay-internal-tls", svcNames("connect-relay-internal"), [
+    "server auth",
+    "digital signature",
+    "key encipherment",
+  ]);
+  internalCert("connect-relay-client", "connect-relay-client", [], [
+    "client auth",
+    "digital signature",
+    "key encipherment",
+  ]);
+  internalCert("relay-feed-client", "relay-feed-client", [], [
+    "client auth",
+    "digital signature",
+    "key encipherment",
+  ]);
+  certificate("connect-relay-public", {
+    secretName: "relay-public-tls",
+    commonName: relayHost,
+    dnsNames: [relayHost],
+    duration: "2160h",
+    renewBefore: "720h",
+    privateKey: { algorithm: "ECDSA", size: 256, rotationPolicy: "Always" },
+    issuerRef: { name: "connect-letsencrypt-dns01", kind: "Issuer" },
+  });
+
+  // ---- NetworkPolicies (additive to default-deny in this namespace) ------------------------
+  const policy = (name, podLabel, policyTypes, rules) =>
+    add("networking.k8s.io/v1", "NetworkPolicy", name, {
+      spec: { podSelector: { matchLabels: podLabel }, policyTypes, ...rules },
+    });
+  policy("connect-api-ingress", { app: "connect-api" }, ["Ingress"], {
+    ingress: [
+      { from: [traefikSource], ports: [{ protocol: "TCP", port: 8080 }] },
+      { from: [{ podSelector: { matchLabels: { app: "connect-relay" } } }], ports: [{ protocol: "TCP", port: 8081 }] },
+    ],
+  });
+  policy("connect-api-egress", { app: "connect-api" }, ["Egress"], {
+    egress: [
+      dns,
+      { to: [{ podSelector: { matchLabels: { app: "connect-relay" } } }], ports: [{ protocol: "TCP", port: 8443 }] },
+      { to: [{ podSelector: { matchLabels: { app: "portal-postgres" } } }], ports: [{ protocol: "TCP", port: 5432 }] },
+      publicHttps,
+    ],
+  });
+  policy("connect-relay-ingress", { app: "connect-relay" }, ["Ingress"], {
+    ingress: [
+      {
+        from: [{ ipBlock: { cidr: "0.0.0.0/0" } }, { ipBlock: { cidr: "::/0" } }],
+        ports: [{ protocol: "UDP", port: 443 }],
+      },
+      { from: [traefikSource], ports: [{ protocol: "TCP", port: 443 }] },
+      { from: [{ podSelector: { matchLabels: { app: "connect-api" } } }], ports: [{ protocol: "TCP", port: 8443 }] },
+    ],
+  });
+  policy("connect-relay-egress", { app: "connect-relay" }, ["Egress"], {
+    egress: [
+      dns,
+      { to: [{ podSelector: { matchLabels: { app: "connect-api" } } }], ports: [{ protocol: "TCP", port: 8081 }] },
+    ],
+  });
+  policy("connect-migration-egress", { app: "connect-migration" }, ["Egress"], {
+    egress: [
+      dns,
+      { to: [{ podSelector: { matchLabels: { app: "portal-postgres" } } }], ports: [{ protocol: "TCP", port: 5432 }] },
+    ],
+  });
+  add("networking.k8s.io/v1", "NetworkPolicy", "portal-postgres-connect", {
+    spec: {
+      podSelector: { matchLabels: { app: "portal-postgres" } },
+      policyTypes: ["Ingress"],
+      ingress: [
+        {
+          from: [
+            { podSelector: { matchLabels: { app: "connect-api" } } },
+            { podSelector: { matchLabels: { app: "connect-migration" } } },
+          ],
+          ports: [{ protocol: "TCP", port: 5432 }],
+        },
+      ],
+    },
+  });
+
+  // Cluster-scoped: apply once, separately from the namespaced resources.
+  const cluster = [
+    {
+      apiVersion: "scheduling.k8s.io/v1",
+      kind: "PriorityClass",
+      metadata: { name: "hsulab-connect", labels },
+      value: -10,
+      globalDefault: false,
+      description: "HsuLab Connect relay: below Portal and Traefik (default priority 0).",
+    },
+  ];
+  return { items, cluster };
+}

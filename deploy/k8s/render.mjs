@@ -1,4 +1,5 @@
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { connectResources } from "./connect.mjs";
 const ns = "hsulab-production";
 const node = "k8s-control-plane";
 const images = Object.fromEntries(
@@ -939,3 +940,23 @@ writeFileSync(
   JSON.stringify({ apiVersion: "v1", kind: "List", items }, null, 2) + "\n",
 );
 console.log(`Rendered ${items.length} resources for ${ns}; ingress remains off until cutover.`);
+// HsuLab Connect is a separate release project. It is rendered only when its immutable image is
+// supplied, so the initial web/Portal manifest above never changes shape because of it.
+if (process.env.CONNECT_IMAGE) {
+  const connect = connectResources({
+    ns,
+    image: process.env.CONNECT_IMAGE,
+    acmeEmail: process.env.CONNECT_ACME_EMAIL,
+  });
+  writeFileSync(
+    "deploy/k8s/generated/connect.json",
+    JSON.stringify({ apiVersion: "v1", kind: "List", items: connect.items }, null, 2) + "\n",
+  );
+  writeFileSync(
+    "deploy/k8s/generated/connect-cluster.json",
+    JSON.stringify({ apiVersion: "v1", kind: "List", items: connect.cluster }, null, 2) + "\n",
+  );
+  console.log(
+    `Rendered ${connect.items.length} HsuLab Connect resources and ${connect.cluster.length} cluster-scoped resource.`,
+  );
+}

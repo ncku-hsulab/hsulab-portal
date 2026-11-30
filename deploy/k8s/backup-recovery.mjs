@@ -97,6 +97,9 @@ for (const name of [
   "tunnel-token",
   "ghcr-pull-secret",
   "backup-target",
+  "connect-runtime",
+  "connect-portal-bridge",
+  "connect-internal-ca",
 ]) {
   const secret = await get(
     `/api/v1/namespaces/${namespace}/secrets/${name}`,

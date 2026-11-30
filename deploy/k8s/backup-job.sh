@@ -8,14 +8,20 @@ flock -w 600 8
 stage=$(mktemp -d /exports/.partial.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-for project in web portal; do
- if [[ $project == web ]]; then db=hsulab_web; password=$WEB_DB_PASSWORD; else db=hsulab_portal; password=$PORTAL_DB_PASSWORD; fi
+for project in web portal connect; do
+ host="$project-postgres"
+ case $project in
+  web) db=hsulab_web; password=$WEB_DB_PASSWORD ;;
+  portal) db=hsulab_portal; password=$PORTAL_DB_PASSWORD ;;
+  # HsuLab Connect has its own database and role on the Portal PostgreSQL instance.
+  connect) db=connect; password=$CONNECT_DB_PASSWORD; host=portal-postgres ;;
+ esac
  # Wait for fresh-pod CNI readiness, then create the database snapshot once.
  for ((attempt=0; attempt<30; attempt++)); do
-  pg_isready -q -h "$project-postgres" -U "$db" -d "$db" && break
+  pg_isready -q -h "$host" -U "$db" -d "$db" && break
   sleep 1
  done
- PGCONNECT_TIMEOUT=5 PGPASSWORD=$password pg_dump -h "$project-postgres" -U "$db" -d "$db" -Fc > "$stage/$project.dump"
+ PGCONNECT_TIMEOUT=5 PGPASSWORD=$password pg_dump -h "$host" -U "$db" -d "$db" -Fc > "$stage/$project.dump"
  test -s "$stage/$project.dump"
  pg_restore --list "$stage/$project.dump" > "$stage/$project.contents"
 done

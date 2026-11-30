@@ -67,6 +67,7 @@ jobs:
       - run: node deploy/k8s/check-delivery.mjs
       - run: node deploy/k8s/check-tunnel-route.mjs
       - run: node deploy/k8s/check-ingress.mjs
+      - run: node deploy/k8s/check-connect.mjs
       - name: Check email login transactions and failed-send quotas
         run: |
           node --input-type=module <<'NODE'

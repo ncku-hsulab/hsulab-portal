@@ -20,6 +20,9 @@ const items = [
           "tunnel-token",
           "ghcr-pull-secret",
           "backup-target",
+          "connect-runtime",
+          "connect-portal-bridge",
+          "connect-internal-ca",
         ],
         verbs: ["get"],
       },
@@ -118,6 +121,7 @@ for (const [mode, schedule] of [
                   env: [
                     secretEnv("WEB_DB_PASSWORD", "WEB_DB_PASSWORD"),
                     secretEnv("PORTAL_DB_PASSWORD", "PORTAL_DB_PASSWORD"),
+                    secretEnv("CONNECT_DB_PASSWORD", "CONNECT_DB_PASSWORD", "connect-runtime"),
                     secretEnv("WEB_S3_KEY", "S3_ACCESS_KEY_ID"),
                     secretEnv("WEB_S3_SECRET", "S3_SECRET_ACCESS_KEY"),
                     secretEnv("PORTAL_S3_KEY", "PORTAL_S3_ACCESS_KEY_ID"),

@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 repo=${1:-}
-[[ $repo == hsulab-web || $repo == hsulab-portal ]] || exit 2
+[[ $repo == hsulab-web || $repo == hsulab-portal || $repo == hsulab-connect ]] || exit 2
 IFS= read -r -n 100 version
 if [[ $version == check ]]; then echo "K8s deployment receiver ready: $repo"; exit 0; fi
 IFS= read -r -n 200 image
@@ -15,6 +15,10 @@ if IFS= read -r -n 1 extra || [[ -n $extra ]]; then exit 2; fi
 if [[ $repo == hsulab-portal ]]; then
  [[ $dashboard =~ ^ghcr.io/ncku-hsulab/hsulab-portal-dashboard@sha256:[a-f0-9]{64}$ ]] || exit 2
  project=portal; migrate=db:deploy; secret=portal-runtime
+elif [[ $repo == hsulab-connect ]]; then
+ # Connect has one image for both roles and no dashboard. Its migrations are Go/goose.
+ [[ -z $dashboard ]] || exit 2
+ project=connect; migrate=hsulab-connect:migrate; secret=connect-runtime
 else
  [[ -z $dashboard ]] || exit 2
  project=web; migrate=db:migrate; secret=web-runtime
@@ -30,10 +34,12 @@ k=(kubectl -n hsulab-production)
 # migration deadline or take a healthy application offline.
 warm_digest=$(printf '%s\n%s\n' "$image" "$dashboard" | sha256sum | cut -c1-32)
 warm="warm-$project-$warm_digest"
-jq -n --arg warm "$warm" --arg project "$project" --arg image "$image" --arg dashboard "$dashboard" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$warm,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:1800,ttlSecondsAfterFinished:3600,template:{metadata:{labels:{app:($project+"-image-warm")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:([$image,$dashboard]|map(select(length>0))|to_entries|map({name:("image-"+(.key|tostring)),image:.value,imagePullPolicy:"IfNotPresent",command:["/bin/sh","-c","exit 0"],resources:{requests:{cpu:"10m",memory:"16Mi"},limits:{cpu:"100m",memory:"64Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}))}}}}' > "$root/state/$warm.json"
+jq -n --arg warm "$warm" --arg project "$project" --arg image "$image" --arg dashboard "$dashboard" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$warm,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:1800,ttlSecondsAfterFinished:3600,template:{metadata:{labels:{app:($project+"-image-warm")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:([$image,$dashboard]|map(select(length>0))|to_entries|map({name:("image-"+(.key|tostring)),image:.value,imagePullPolicy:"IfNotPresent",command:(if $project == "connect" then ["/usr/local/bin/hsulab-connect","help"] else ["/bin/sh","-c","exit 0"] end),resources:{requests:{cpu:"10m",memory:"16Mi"},limits:{cpu:"100m",memory:"64Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}))}}}}' > "$root/state/$warm.json"
 "${k[@]}" delete job "$warm" --ignore-not-found --wait=true
 "${k[@]}" create -f "$root/state/$warm.json"
 "${k[@]}" wait --for=condition=complete "job/$warm" --timeout=1830s || { echo 'Image preparation failed; the running release was not changed.' >&2; exit 1; }
+# HsuLab Connect has its own stopped-writer sequence (two Deployments, Go migrations, no tunnel route).
+if [[ $project == connect ]]; then exec "$root/bin/connect-release.sh" "$version" "$image" "$actor"; fi
 # Two replicas serve each application; releases roll them one at a time.
 replicas=2
 # Read-only: are the new image's pending migrations expand-only? Then the previous

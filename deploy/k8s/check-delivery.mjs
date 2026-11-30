@@ -136,6 +136,7 @@ try {
         PATH: `${root}/fake-bin:${process.env.PATH}`,
         WEB_DB_PASSWORD: "fixture",
         PORTAL_DB_PASSWORD: "fixture",
+        CONNECT_DB_PASSWORD: "fixture",
         BACKUP_USER: "fixture",
         BACKUP_HOST: "invalid.test",
         BACKUP_STAMP: stamp,
