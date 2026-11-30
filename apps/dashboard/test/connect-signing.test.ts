@@ -44,14 +44,14 @@ import {
 
 /*
  * The dashboard must produce exactly the bytes and challenges hsulab-connect's Go verifier
- * expects. The vectors live in the sibling repo (testdata/vectors); set HSULAB_CONNECT_VECTORS
- * to point elsewhere. Only structure that both formats share is assumed, so the signer-format
+ * expects. The vectors live in the public hsulab-connect-protocol repo (testdata/vectors), checked
+ * out as a sibling; set HSULAB_CONNECT_VECTORS to point elsewhere. Only structure that both formats share is assumed, so the signer-format
  * change (chain pins) keeps these checks meaningful.
  */
 const candidates = [
   process.env.HSULAB_CONNECT_VECTORS,
-  resolve(import.meta.dir, "../../../../hsulab-connect/testdata/vectors"),
-  resolve(import.meta.dir, "../../../../../hsulab-connect/testdata/vectors"),
+  resolve(import.meta.dir, "../../../../hsulab-connect-protocol/testdata/vectors"),
+  resolve(import.meta.dir, "../../../../../hsulab-connect-protocol/testdata/vectors"),
 ].filter((path): path is string => Boolean(path));
 const vectors = candidates.find((path) => existsSync(join(path, "jcs.json")));
 const load = (name: string): JsonObject =>
