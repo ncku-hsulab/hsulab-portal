@@ -7,7 +7,7 @@ import { getDeviceChain, getDeviceLinkRequest, linkPendingDevice } from "../api/
 import type { DeviceChain, DeviceLinkRequest } from "../api/types";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
+import { Ceremony, CeremonyRoute, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
 import { AddPasskeyStep, linkablePasskey, rootCandidate } from "./chain-bootstrap";
 import { Terminal, Words } from "../lib/ui";
@@ -53,7 +53,15 @@ export function describeDeviceLink(label: string, emptyChain: boolean, position:
  * page. Compare the six words, then one Touch ID signs the device link Connect drafted. On an
  * empty chain the same passkey becomes the chain root.
  */
-export function DeviceLinkPage({ code, onBack }: { code: string; onBack: () => void }) {
+export function DeviceLinkPage(props: { code: string; onBack: () => void }) {
+  return (
+    <CeremonyRoute>
+      <DeviceLinkFlow {...props} />
+    </CeremonyRoute>
+  );
+}
+
+function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) {
   const normalized = normalizeLinkCode(code);
   const [request, reload] = useConnect(
     ["device-link", normalized],

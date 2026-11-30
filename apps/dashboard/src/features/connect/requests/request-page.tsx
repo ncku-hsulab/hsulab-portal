@@ -6,7 +6,7 @@ import { cancelRequest, getRequest } from "../api/client";
 import type { AccessRequest, RequesterDevice } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { ago, durationLabel, grantEnd, inTime } from "../lib/format";
-import { Ceremony, FlowHero } from "../lib/ceremony-stage";
+import { Ceremony, CeremonyRoute, FlowHero } from "../lib/ceremony-stage";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { checkRequesterDevice, type CheckedDevice } from "../signing/requester-device";
 import { ApproveCeremony, DeviceCompare, linkLabel, requestSentence } from "./approve-ceremony";
@@ -17,7 +17,15 @@ import { ApproveCeremony, DeviceCompare, linkLabel, requestSentence } from "./ap
  * 拒絕 with 復原); the rest are calm read-only endings, and the requester's own pending
  * request shows the six words to read to the approver.
  */
-export function RequestPage({ id, nav }: { id: string; nav: ConnectNav }) {
+export function RequestPage(props: { id: string; nav: ConnectNav }) {
+  return (
+    <CeremonyRoute>
+      <RequestFlow {...props} />
+    </CeremonyRoute>
+  );
+}
+
+function RequestFlow({ id, nav }: { id: string; nav: ConnectNav }) {
   const [found, reload] = useConnect(["request", id], (signal) => getRequest(id, signal), {
     refreshMs: 30_000,
   });

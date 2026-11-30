@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
@@ -12,7 +12,13 @@ import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api
 import type { ConnectNav, Viewer } from "../connect-page";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh, type ConnectResource } from "../lib/query";
-import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
+import {
+  Ceremony,
+  CeremonyHeader,
+  CeremonyRoute,
+  FlowHero,
+  type StagePhase,
+} from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
 import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
 import { Facts, Words } from "../lib/ui";
@@ -124,16 +130,19 @@ export function previewState(
 }
 type Finished = { name: string; machineWords: string; chainWords: string; same: boolean };
 
-/** /connect/enroll (method A): approve a machine that showed a code, phone first. */
-export function EnrollPage({
-  code,
-  viewer,
-  nav,
-}: {
-  code: string;
-  viewer: Viewer;
-  nav: ConnectNav;
-}) {
+/**
+ * /connect/enroll (method A): approve a machine that showed a code, phone first. Every step,
+ * the inserted 「先建立你的簽名裝置」 included, swaps inside one ceremony layer.
+ */
+export function EnrollPage(props: { code: string; viewer: Viewer; nav: ConnectNav }) {
+  return (
+    <CeremonyRoute>
+      <EnrollFlow {...props} />
+    </CeremonyRoute>
+  );
+}
+
+function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: ConnectNav }) {
   const normalized = code.replace(/[-\s]/g, "").toUpperCase();
   const [typed, setTyped] = useState(normalized);
   const [submitted, setSubmitted] = useState(normalized.length === CODE_LENGTH ? normalized : "");
@@ -199,6 +208,13 @@ export function EnrollPage({
   const steps = allSteps.filter((name) => name !== "chain" || needsChain || bootstrapped);
   const shown: Step = step === "confirm" && needsChain ? "chain" : step;
   const index = steps.indexOf(shown);
+  // Each step mounts its own bar (in the layer's fixed header slot): it fills from where the
+  // previous step left it, in step with the slide.
+  const lastIndex = useRef(index);
+  useEffect(() => {
+    lastIndex.current = index;
+  });
+  const from = lastIndex.current;
   const eyebrow = (
     <div className="grid justify-items-center gap-3">
       <span>
@@ -207,27 +223,29 @@ export function EnrollPage({
           ? ` · 代碼 ${userCode}${ready.expiresAt ? ` · ${inTime(ready.expiresAt)}失效` : ""}`
           : ""}
       </span>
-      <ol aria-label="步驟" className="flex w-40 gap-1.5">
-        {steps.map((name, position) => (
-          <li
-            key={name}
-            aria-current={position === index ? "step" : undefined}
-            className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/10"
-          >
-            {/* Fills in step with the slide of the next step (same duration and easing). */}
-            <motion.span
-              aria-hidden
-              className="block h-full origin-left rounded-full bg-primary"
-              initial={false}
-              animate={{ scaleX: position <= index ? 1 : 0 }}
-              transition={{ duration: reduced ? 0 : 0.36, ease: [0.22, 1, 0.36, 1] }}
-            />
-            <span className="sr-only">
-              第 {position + 1} 步{position === index ? "（目前）" : ""}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <CeremonyHeader>
+        <ol aria-label="步驟" className="flex w-40 gap-1.5">
+          {steps.map((name, position) => (
+            <li
+              key={name}
+              aria-current={position === index ? "step" : undefined}
+              className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/10"
+            >
+              {/* Fills in step with the slide of the next step (same duration and easing). */}
+              <motion.span
+                aria-hidden
+                className="block h-full origin-left rounded-full bg-primary"
+                initial={{ scaleX: position <= from ? 1 : 0 }}
+                animate={{ scaleX: position <= index ? 1 : 0 }}
+                transition={{ duration: reduced ? 0 : 0.36, ease: [0.22, 1, 0.36, 1] }}
+              />
+              <span className="sr-only">
+                第 {position + 1} 步{position === index ? "（目前）" : ""}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </CeremonyHeader>
     </div>
   );
   const hero = (phase: StagePhase = "idle") => (

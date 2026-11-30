@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
-import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFocusLayout } from "@/app/focus-layout";
 import { InitialAvatar } from "@/components/initial-avatar";
@@ -165,6 +165,8 @@ export function Ceremony({
   };
 }) {
   const inOverlay = useContext(OverlayContext);
+  const inRoute = useContext(RouteContext) !== null;
+  const route = !inOverlay && inRoute;
   useFocusLayout(!inOverlay);
   useCeremonyEscape(phase === "done" ? done?.onDone : exit, !inOverlay && phase !== "waiting");
   const reduced = Boolean(useReducedMotion());
@@ -178,9 +180,9 @@ export function Ceremony({
   const finished = phase === "done" && done;
 
   const body = (
-    <div className="relative flex min-h-dvh flex-col">
-      <LoginBackdrop />
-      <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[calc(2.5rem+env(safe-area-inset-top))] sm:justify-center sm:py-16">
+    <div className={cn("relative flex flex-col", route ? "flex-1" : "min-h-dvh")}>
+      {!route && <LoginBackdrop />}
+      <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[var(--ceremony-top,calc(2.5rem+env(safe-area-inset-top)))] sm:justify-center sm:py-16">
         {finished ? (
           <motion.section
             key={`done-${stepKey}`}
@@ -330,7 +332,42 @@ export function Ceremony({
       </div>
     </div>
   );
-  return inOverlay ? body : <CeremonyLayer reduced={reduced}>{body}</CeremonyLayer>;
+  return inOverlay || route ? body : <CeremonyLayer reduced={reduced}>{body}</CeremonyLayer>;
+}
+
+/** Inside a `CeremonyRoute`: where its persistent header (a step bar) is drawn. */
+const RouteContext = createContext<{ header: HTMLElement | null } | null>(null);
+
+/**
+ * A route made of several ceremony steps (enroll, a device link, a request): one layer for the
+ * whole route, so moving between steps, or into an inserted step like 「先建立你的簽名裝置」,
+ * swaps the column inside it instead of closing one layer and fading in another. The layer
+ * holds the backdrop and a header slot (`CeremonyHeader`) that stays put while steps slide.
+ */
+export function CeremonyRoute({ children }: { children: ReactNode }) {
+  const reduced = Boolean(useReducedMotion());
+  useFocusLayout();
+  const [header, setHeader] = useState<HTMLElement | null>(null);
+  return (
+    <CeremonyLayer reduced={reduced}>
+      <div className="relative flex min-h-full flex-col">
+        <LoginBackdrop />
+        <div
+          ref={setHeader}
+          className="peer flex justify-center px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] empty:hidden"
+        />
+        <div className="flex flex-1 flex-col peer-[:not(:empty)]:[--ceremony-top:1.75rem]">
+          <RouteContext.Provider value={{ header }}>{children}</RouteContext.Provider>
+        </div>
+      </div>
+    </CeremonyLayer>
+  );
+}
+
+/** Content for the route's header slot; it stays mounted (and still) across step changes. */
+export function CeremonyHeader({ children }: { children: ReactNode }) {
+  const header = useContext(RouteContext)?.header;
+  return header ? createPortal(children, header) : null;
 }
 
 /**
