@@ -101,10 +101,9 @@ for (const name of [
   "connect-portal-bridge",
   "connect-internal-ca",
 ]) {
-  const secret = await get(
-    `/api/v1/namespaces/${namespace}/secrets/${name}`,
-    name === "tunnel-token" && !usesTunnelToken,
-  );
+  // tunnel-token and the Connect Secrets are optional: their absence is recorded, not fatal.
+  const optional = (name === "tunnel-token" && !usesTunnelToken) || name.startsWith("connect-");
+  const secret = await get(`/api/v1/namespaces/${namespace}/secrets/${name}`, optional);
   if (secret) secrets.push(clean(secret));
 }
 await writeFile(

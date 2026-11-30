@@ -14,8 +14,14 @@ for project in web portal connect; do
   web) db=hsulab_web; password=$WEB_DB_PASSWORD ;;
   portal) db=hsulab_portal; password=$PORTAL_DB_PASSWORD ;;
   # HsuLab Connect has its own database and role on the Portal PostgreSQL instance.
-  connect) db=connect; password=$CONNECT_DB_PASSWORD; host=portal-postgres ;;
+  connect) db=connect; password=${CONNECT_DB_PASSWORD:-}; host=portal-postgres ;;
  esac
+ # Connect is optional: without its Secret there is nothing to dump. A set password that fails
+ # or yields an empty dump still fails the run below.
+ if [[ $project == connect && -z $password ]]; then
+  echo "connect: database dump skipped (CONNECT_DB_PASSWORD is not set)"
+  continue
+ fi
  # Wait for fresh-pod CNI readiness, then create the database snapshot once.
  for ((attempt=0; attempt<30; attempt++)); do
   pg_isready -q -h "$host" -U "$db" -d "$db" && break
