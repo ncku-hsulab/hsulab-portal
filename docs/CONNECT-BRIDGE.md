@@ -46,6 +46,18 @@ Connect (connect-api):
   `403 recent_login_required`), calls `POST /api/v1/admin/connect-bridge/credentials`. The token is
   shown once. A second create while one is current answers `409 credential_exists`.
 - **Store.** The operator puts it in connect-api's Secret as `HSULAB_PORTAL_BRIDGE_TOKEN`.
+- **Operator path (no display).** On the cluster host, create or rotate it straight into the
+  Secret `connect-portal-bridge` in `hsulab-production`; the script refuses to write the token to a
+  terminal and records the named administrator in the audit log:
+
+  ```bash
+  sudo kubectl -n hsulab-production exec deploy/portal -c api -- \
+    node apps/api/src/scripts/connect-bridge-credential.ts --actor <admin username> [--rotate <overlap minutes>] |
+  sudo kubectl -n hsulab-production create secret generic connect-portal-bridge \
+    --from-file=HSULAB_PORTAL_BRIDGE_TOKEN=/dev/stdin --dry-run=client -o yaml | sudo kubectl apply -f -
+  ```
+
+  Restart connect-api afterwards so it reads the new value.
 - **One active credential.** Rotation, `POST /api/v1/admin/connect-bridge/credentials/rotate`
   `{"overlapMinutes": 0–1440}` (default 60, recent verification), creates a successor; the previous
   one keeps working until the overlap ends (0 ends it now). A credential rotated earlier and still
