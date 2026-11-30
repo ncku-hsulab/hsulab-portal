@@ -63,6 +63,8 @@ import {
   SyncPage,
   StatusPage,
   AuditPage,
+  ConnectPage,
+  SigningDevicesPage,
   prepareRouteComponent,
 } from "./route-components";
 
@@ -171,6 +173,10 @@ function Screen({
       return <AuditPage />;
     case "/docs/gateway":
       return <GatewayDocsPage />;
+    case "/connect":
+      return <ConnectPage me={me} />;
+    case "/security/signing":
+      return <SigningDevicesPage />;
     default:
       return <AppsPage />;
   }

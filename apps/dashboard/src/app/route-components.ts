@@ -124,6 +124,15 @@ const loadGatewayDocsPage = () =>
   }));
 export const GatewayDocsPage = lazy(loadGatewayDocsPage);
 
+const loadConnectPage = () =>
+  import("@/features/connect/connect-page").then((module) => ({ default: module.ConnectPage }));
+export const ConnectPage = lazy(loadConnectPage);
+const loadSigningDevicesPage = () =>
+  import("@/features/connect/signing-devices/signing-devices-page").then((module) => ({
+    default: module.SigningDevicesPage,
+  }));
+export const SigningDevicesPage = lazy(loadSigningDevicesPage);
+
 const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/apps": loadAppsPage,
   "/mailbox": loadMailboxLivePage,
@@ -150,6 +159,8 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/status": loadStatusPage,
   "/admin/audit": loadAuditPage,
   "/docs/gateway": loadGatewayDocsPage,
+  "/connect": loadConnectPage,
+  "/security/signing": loadSigningDevicesPage,
 };
 
 /** Native module caching shares pointer preparation with React.lazy's import. */

@@ -1,0 +1,1393 @@
+/**
+ * DEV ONLY. A local stand-in for Portal (port 3001, behind Vite's /api proxy) and the HsuLab
+ * Connect API (port 3002), so the Connect pages can be reviewed without either backend.
+ * Nothing in the app imports this file, so it never reaches a production bundle.
+ *
+ *   bun src/features/connect/dev-mock/server.ts
+ *   VITE_CONNECT_ORIGIN=http://localhost:3012 \
+ *     bunx vite --config src/features/connect/dev-mock/vite.config.ts --port 5181
+ *
+ * Ports default to 3011 (Portal) and 3012 (Connect) so a real local API on 3001 keeps running;
+ * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them.
+ *
+ * All names and machines below are made up for the review; passkey signatures are accepted
+ * without verification (the real Connect verifies them, PROTOCOL.md §3.4).
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { keyWords, signerChainWords } from "../signing/fingerprint";
+import { canonicalize, type JsonObject } from "../signing/jcs";
+
+const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
+const CONNECT_PORT = Number(process.env.MOCK_CONNECT_PORT ?? 3012);
+const ALLOWED_ORIGIN = process.env.MOCK_ORIGIN ?? "http://localhost:5181";
+
+const b64 = (bytes: Buffer) => bytes.toString("base64url");
+const sha = (value: string | Buffer) => createHash("sha256").update(value).digest();
+const keyId = (label: string) => `sha256:${sha(`mock ${label}`).toString("hex")}`;
+const keyIdOf = (publicKey: string) =>
+  `sha256:${sha(Buffer.from(publicKey, "base64url")).toString("hex")}`;
+const iso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
+const policyTime = (date: Date) => `${date.toISOString().slice(0, 19)}Z`;
+const HOUR = 3_600_000;
+const GB = 1024 ** 3;
+
+const me = {
+  id: "0f4c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+  username: "lin",
+  displayName: "林小華",
+  email: "lin@example.test",
+  status: "ACTIVE",
+  roles: ["member", "admin"],
+};
+const people = {
+  wang: { id: "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60", username: "xiaoming", name: "王小明" },
+  li: { id: "9c3d7e10-6b2a-4d8f-a4c1-2e3f4a5b6c70", username: "li", name: "李老師" },
+  chen: { id: "3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d", username: "chen", name: "陳同學" },
+  me: { id: me.id, username: me.username, name: me.displayName },
+};
+const memberRole = { id: "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928", name: "member" };
+
+type Grant = {
+  id: string;
+  grantee: { type: "user" | "role"; id: string };
+  granteeName: string;
+  permissions: string[];
+  sshAccounts: string[];
+  deviceKey?: string;
+  deviceLabel?: string;
+  expiresAt: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+  policyVersion: number;
+};
+type MockMachine = {
+  id: string;
+  name: string;
+  kind: "PERSONAL" | "LAB";
+  owner: typeof people.me;
+  online: boolean;
+  transport: "quic" | "tcp" | null;
+  lastOnlineAt: string | null;
+  os: string;
+  arch: string;
+  hostname: string;
+  daemonVersion: string;
+  latestVersion: string;
+  permissions: string[];
+  policyVersion: number;
+  headHash: string;
+  inventory: JsonObject;
+  addresses: string[];
+  services: {
+    name: string;
+    protocol: string;
+    port: number;
+    publicRoute: boolean;
+    routes?: { routeId: string; host: string }[];
+    users?: number;
+    mounted?: boolean;
+  }[];
+  grants: Grant[];
+  ssh: {
+    enabled: boolean;
+    portalCert: boolean;
+    accountMap: { grantee: { type: string; id: string }; accounts: string[] }[];
+    sharedServer: { enabled: boolean; groups: string[] };
+  };
+  adminsAllowed: { tunnel: boolean; sshAccounts: string[] };
+  signers: { userId: string; name: string }[];
+  autoUpdate: boolean;
+  pendingCommand: { id: string; kind: string; createdAt: string } | null;
+  appliedPolicyVersion: number;
+  reductions: { id: string; kind: string; target: string; serverTime: string; seq: number }[];
+  portalKeyPin: { needed: boolean; since?: string };
+  localAccounts: {
+    username: string;
+    createdFor: string;
+    createdForUserId: string;
+    createdAt: string;
+    homeBytes: number | null;
+    groups: string[];
+  }[];
+};
+
+type MockKey = {
+  id: string;
+  kind: "CLI" | "PASSKEY" | "MACHINE";
+  label: string;
+  chainSeq: number;
+  publicKey: string;
+  credentialId: string | null;
+  signedById: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  payload: string;
+};
+
+/** A real device-link chain (canonical payloads, prevHash continuity); signatures are fake. */
+const chainState = { generation: 0, keys: [] as MockKey[] };
+function appendLink(
+  kind: MockKey["kind"],
+  label: string,
+  publicKey: string,
+  extra: {
+    credentialId?: string;
+    signedById?: string | null;
+    noiseKey?: string;
+    ageMs?: number;
+  } = {},
+) {
+  const keys = chainState.keys;
+  const previous = keys[keys.length - 1];
+  const link: JsonObject = {
+    type: "hsulab.device-link/1",
+    userId: me.id,
+    chainSeq: keys.length,
+    prevHash: previous ? b64(sha(Buffer.from(previous.payload, "base64url"))) : "",
+    newKey: {
+      keyId: keyIdOf(publicKey),
+      type: kind === "PASSKEY" ? "webauthn" : "ed25519",
+      publicKey,
+      label,
+    },
+    label,
+  };
+  if (kind !== "PASSKEY") link.noiseKey = extra.noiseKey ?? b64(sha(`${label} noise`));
+  if (kind === "MACHINE") link.kind = "MACHINE";
+  const key: MockKey = {
+    id: randomUUID(),
+    kind,
+    label,
+    chainSeq: keys.length,
+    publicKey,
+    credentialId: extra.credentialId ?? null,
+    signedById: extra.signedById === undefined ? (previous?.id ?? null) : extra.signedById,
+    revokedAt: null,
+    createdAt: iso(-(extra.ageMs ?? 0)),
+    payload: b64(Buffer.from(canonicalize(link))),
+  };
+  keys.push(key);
+  return key;
+}
+const rootKey = appendLink("CLI", "MacBook Pro", b64(sha("cli-1")), {
+  signedById: null,
+  ageMs: 30 * 24 * HOUR,
+});
+const passkey = appendLink("PASSKEY", "iCloud 鑰匙圈", b64(sha("passkey-1")), {
+  credentialId: b64(sha("credential-1")),
+  ageMs: 28 * 24 * HOUR,
+});
+appendLink("CLI", "實驗室桌機", b64(sha("cli-2")), {
+  signedById: passkey.id,
+  ageMs: 3 * 24 * HOUR,
+});
+appendLink("MACHINE", "lin-mbp", b64(sha("lin-mbp machine")), { ageMs: 20 * 24 * HOUR });
+const myRoot = () => keyIdOf(chainState.keys[0]?.publicKey ?? rootKey.publicKey);
+const linksTo = (key: MockKey) =>
+  chainState.keys.slice(0, key.chainSeq + 1).map((item) => ({
+    payload: item.payload,
+    signatures: [{ type: "ed25519", keyId: keyIdOf(item.publicKey), signature: "bW9jaw" }],
+  }));
+function keyJson(key: MockKey) {
+  const { payload: _payload, ...rest } = key;
+  return { ...rest, links: linksTo(key) };
+}
+const roots: Record<string, string | null> = {
+  [people.wang.id]: keyId("root-wang"),
+  [people.li.id]: keyId("root-li"),
+  [people.chen.id]: null,
+};
+const rootOf = (userId: string) => (userId === me.id ? myRoot() : (roots[userId] ?? null));
+
+function machine(partial: Partial<MockMachine> & Pick<MockMachine, "id" | "name">): MockMachine {
+  return {
+    kind: "PERSONAL",
+    owner: people.me,
+    online: true,
+    transport: "quic",
+    lastOnlineAt: iso(),
+    os: "Ubuntu 24.04",
+    arch: "x86_64",
+    hostname: `${partial.name}.lab`,
+    daemonVersion: "0.9.3",
+    latestVersion: "0.9.3",
+    permissions: ["VIEW", "FORWARD", "SSH"],
+    policyVersion: 3,
+    headHash: b64(sha(partial.name)),
+    inventory: {},
+    addresses: [],
+    services: [],
+    grants: [],
+    ssh: {
+      enabled: true,
+      portalCert: false,
+      accountMap: [],
+      sharedServer: { enabled: false, groups: [] },
+    },
+    adminsAllowed: { tunnel: false, sshAccounts: [] },
+    signers: [{ userId: me.id, name: me.displayName }],
+    autoUpdate: true,
+    pendingCommand: null,
+    localAccounts: [],
+    reductions: [],
+    portalKeyPin: { needed: false },
+    ...partial,
+    appliedPolicyVersion: partial.appliedPolicyVersion ?? partial.policyVersion ?? 3,
+  };
+}
+
+const machines: MockMachine[] = [
+  machine({
+    id: "7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10",
+    name: "gpu1",
+    kind: "LAB",
+    policyVersion: 13,
+    inventory: {
+      cpu: { model: "AMD EPYC 7543", cores: 32 },
+      memoryBytes: 128 * GB,
+      gpus: [
+        { name: "RTX 4090", memoryBytes: 24 * GB },
+        { name: "RTX 4090", memoryBytes: 24 * GB },
+      ],
+      disks: [
+        { mount: "/", totalBytes: 2000 * GB },
+        { mount: "/data", totalBytes: 8000 * GB },
+      ],
+    },
+    addresses: ["10.70.20.5", "140.116.0.5"],
+    services: [
+      {
+        name: "jupyter",
+        protocol: "HTTP",
+        port: 8888,
+        publicRoute: true,
+        routes: [{ routeId: randomUUID(), host: "jupyter.hsulab.net" }],
+        users: 4,
+      },
+      { name: "tensorboard", protocol: "HTTP", port: 6006, publicRoute: false, users: 2 },
+    ],
+    grants: [
+      {
+        id: "11111111-2222-4333-8444-555555555501",
+        grantee: { type: "user", id: people.wang.id },
+        granteeName: people.wang.name,
+        permissions: ["VIEW", "SSH"],
+        sshAccounts: ["xiaoming"],
+        deviceKey: keyId("wang-mba"),
+        deviceLabel: "MacBook Air",
+        expiresAt: iso(3 * HOUR),
+        createdAt: iso(-HOUR),
+        revokedAt: null,
+        policyVersion: 12,
+      },
+      {
+        id: "11111111-2222-4333-8444-555555555502",
+        grantee: { type: "user", id: people.li.id },
+        granteeName: people.li.name,
+        permissions: ["VIEW", "FORWARD"],
+        sshAccounts: [],
+        expiresAt: null,
+        createdAt: iso(-20 * 24 * HOUR),
+        revokedAt: null,
+        policyVersion: 4,
+      },
+    ],
+    ssh: {
+      enabled: true,
+      portalCert: true,
+      accountMap: [],
+      sharedServer: { enabled: true, groups: ["docker", "gpu"] },
+    },
+    signers: [
+      { userId: me.id, name: "林小華" },
+      { userId: people.li.id, name: "李老師" },
+    ],
+    portalKeyPin: { needed: true, since: iso(-2 * HOUR) },
+    localAccounts: [
+      {
+        username: "xiaoming",
+        createdFor: "王小明",
+        createdForUserId: people.wang.id,
+        createdAt: iso(-26 * 24 * HOUR),
+        homeBytes: Math.round(12.4 * GB),
+        groups: ["docker", "gpu"],
+      },
+      {
+        username: "chen",
+        createdFor: "陳同學",
+        createdForUserId: people.chen.id,
+        createdAt: iso(-9 * 24 * HOUR),
+        homeBytes: Math.round(28.6 * GB),
+        groups: ["gpu"],
+      },
+    ],
+  }),
+  machine({
+    id: "8e2a5d63-4b9f-4c7e-8d32-6f1b9a3c0e21",
+    name: "lin-mbp",
+    transport: "tcp",
+    os: "macOS 26.1",
+    arch: "arm64",
+    inventory: {
+      cpu: { model: "Apple M4 Pro", cores: 14 },
+      memoryBytes: 48 * GB,
+      disks: [{ mount: "/", totalBytes: 1000 * GB }],
+    },
+    addresses: ["192.168.1.23"],
+  }),
+  machine({
+    id: "9f3b6e74-5c0a-4d8f-9e43-7a2c0b4d1f32",
+    name: "nas-backup",
+    online: false,
+    transport: null,
+    lastOnlineAt: iso(-3 * HOUR),
+    os: "Debian 13",
+    daemonVersion: "0.9.1",
+    latestVersion: "0.9.4",
+    pendingCommand: { id: randomUUID(), kind: "restart", createdAt: iso(-HOUR) },
+    portalKeyPin: { needed: true, since: iso(-2 * HOUR) },
+    inventory: {
+      cpu: { model: "Intel N100", cores: 4 },
+      memoryBytes: 16 * GB,
+      disks: [{ mount: "/", totalBytes: 500 * GB }],
+    },
+  }),
+  machine({
+    id: "a04c7f85-6d1b-4e90-8f54-8b3d1c5e2a43",
+    name: "lab-a100",
+    kind: "LAB",
+    owner: people.li as typeof people.me,
+    transport: "quic",
+    signers: [
+      { userId: me.id, name: "林小華" },
+      { userId: people.li.id, name: "李老師" },
+    ],
+    inventory: {
+      cpu: { model: "Intel Xeon Gold 6338", cores: 64 },
+      memoryBytes: 512 * GB,
+      gpus: [{ name: "A100", memoryBytes: 80 * GB }],
+    },
+    services: [
+      { name: "jupyter", protocol: "HTTP", port: 8888, publicRoute: false, mounted: true },
+    ],
+    grants: [
+      {
+        id: randomUUID(),
+        grantee: { type: "user", id: me.id },
+        granteeName: "你",
+        permissions: ["VIEW", "FORWARD", "SSH"],
+        sshAccounts: ["lin"],
+        expiresAt: iso(3 * HOUR),
+        createdAt: iso(-HOUR),
+        revokedAt: null,
+        policyVersion: 7,
+      },
+    ],
+  }),
+  machine({
+    id: "b15d8096-7e2c-4fa1-9065-9c4e2d6f3b54",
+    name: "gpu2",
+    kind: "LAB",
+    owner: people.li as typeof people.me,
+    permissions: [],
+    signers: [{ userId: people.li.id, name: "李老師" }],
+  }),
+];
+const aliases: Record<string, string> = { "old-gpu": "gpu1" };
+
+function relation(m: MockMachine) {
+  const mine = m.owner.id === me.id;
+  return { mine, canSign: m.signers.some((signer) => signer.userId === me.id) };
+}
+
+function machineJson(m: MockMachine) {
+  const { mine, canSign } = relation(m);
+  const permissions = mine ? [] : m.permissions;
+  const myGrant = m.grants.find((g) => g.grantee.id === me.id && !g.revokedAt);
+  return {
+    id: m.id,
+    name: m.name,
+    kind: m.kind,
+    ownerUserId: m.owner.id,
+    hostname: m.hostname,
+    os: m.os,
+    arch: m.arch,
+    daemonVersion: m.daemonVersion,
+    online: m.online,
+    transport: m.transport,
+    lastOnlineAt: m.lastOnlineAt,
+    policyVersion: m.policyVersion,
+    disabled: false,
+    mine,
+    permissions,
+    // GAP fields (not in openapi.yaml), so the pages can be reviewed with names and states.
+    owner: m.owner,
+    canSign,
+    discoverable: m.kind === "LAB",
+    latestVersion: m.latestVersion,
+    myGrantExpiresAt: myGrant?.expiresAt ?? null,
+    pendingRequests: requests.filter((r) => r.machineId === m.id && r.status === "PENDING").length,
+    portalKeyPin: m.portalKeyPin,
+  };
+}
+
+const grantJson = (g: Grant) => ({
+  ...g,
+  grantee:
+    g.grantee.type === "user" ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) } : g.grantee,
+  deviceKeyId: g.deviceKey ?? null,
+  requestId: null,
+});
+
+function detailJson(m: MockMachine) {
+  const last = sample(m, Date.now());
+  return {
+    ...machineJson(m),
+    machineKey: b64(sha(`${m.name} machine`)),
+    machineKeyId: keyIdOf(b64(sha(`${m.name} machine`))),
+    noiseKey: b64(sha(`${m.name} noise`)),
+    autoUpdate: m.autoUpdate,
+    latestVersion: m.latestVersion,
+    appliedPolicyVersion: m.appliedPolicyVersion,
+    relayHealthy: true,
+    networkRxBytesPerSec: m.online ? last.networkRxBytesPerSec : null,
+    networkTxBytesPerSec: m.online ? last.networkTxBytesPerSec : null,
+    grantId: relation(m).mine
+      ? "owner"
+      : (m.grants.find((g) => g.grantee.id === me.id)?.id ?? null),
+    policy: {
+      ssh: m.ssh,
+      adminsAllowed: m.adminsAllowed,
+      ownerAnyPort: true,
+      signers: m.signers.map((signer) => ({ ...signer, chainRootKeyId: rootOf(signer.userId) })),
+    },
+    inventory: m.inventory,
+    addresses: m.addresses,
+    services: m.services,
+    grants: m.grants.filter((g) => !g.revokedAt).map(grantJson),
+    pendingCommand: m.pendingCommand,
+    routeHealth: m.services.flatMap((service) =>
+      (service.routes ?? []).map((route) => ({
+        routeId: route.routeId,
+        health: "OK",
+        reportedAt: iso(-60_000),
+      })),
+    ),
+    // GAP
+    reductions: m.reductions.map((r) => ({ ...r, machineId: m.id })),
+    portalCertSupported: !m.os.toLowerCase().includes("windows"),
+    connectedAt: m.online ? iso(-2 * HOUR) : null,
+  };
+}
+
+/** The next version, with active reductions folded in (as the real draft does). */
+function policyDocument(m: MockMachine): JsonObject {
+  const has = (kind: string) => m.reductions.some((r) => r.kind === kind);
+  const targets = (kind: string) =>
+    new Set(m.reductions.filter((r) => r.kind === kind).map((r) => r.target));
+  const removed = targets("remove_service");
+  const unpublished = targets("unpublish_route");
+  return {
+    type: "hsulab.machine-policy/1",
+    machineId: m.id,
+    machineKeyId: keyIdOf(b64(sha(`${m.name} machine`))),
+    noiseKeyId: keyIdOf(b64(sha(`${m.name} noise`))),
+    ownerUserId: m.owner.id,
+    version: m.policyVersion + 1,
+    prevHash: m.headHash,
+    kind: m.kind,
+    signers: m.signers.map((s) => ({ userId: s.userId, chainRootKeyId: rootOf(s.userId) ?? "" })),
+    adminsAllowed: has("disable_admins") ? { tunnel: false, sshAccounts: [] } : m.adminsAllowed,
+    ssh: {
+      ...m.ssh,
+      enabled: m.ssh.enabled && !has("disable_ssh"),
+      portalCert: m.ssh.portalCert && !has("disable_portal_cert"),
+      sharedServer: has("disable_shared_server")
+        ? { ...m.ssh.sharedServer, enabled: false }
+        : m.ssh.sharedServer,
+    },
+    services: m.services
+      .filter((s) => !removed.has(s.name))
+      .map((s) => ({
+        name: s.name,
+        protocol: s.protocol,
+        port: s.port,
+        publicRoute: s.publicRoute && !unpublished.has(s.name),
+      })),
+    ownerAnyPort: true,
+    grants: m.grants
+      .filter((g) => !g.revokedAt)
+      .map((g) => {
+        const out: JsonObject = {
+          id: g.id,
+          grantee: (g.grantee.type === "user"
+            ? { ...g.grantee, chainRootKeyId: rootOf(g.grantee.id) ?? "" }
+            : g.grantee) as JsonObject,
+          permissions: g.permissions,
+          sshAccounts: g.sshAccounts,
+        };
+        if (g.deviceKey) out.deviceKey = g.deviceKey;
+        if (g.expiresAt) out.expiresAt = policyTime(new Date(g.expiresAt));
+        return out;
+      }),
+    issuedAt: policyTime(new Date()),
+  } as unknown as JsonObject;
+}
+
+function signable(document: JsonObject) {
+  const bytes = Buffer.from(canonicalize(document));
+  return { payload: b64(bytes), challenge: b64(sha(bytes)) };
+}
+
+const nameOf = (id: string) =>
+  Object.values(people).find((p) => p.id === id)?.name ??
+  (id === memberRole.id ? "角色 member" : "成員");
+
+/** The daemon acknowledges an online machine's new version a moment later (PolicyResult). */
+function acknowledge(m: MockMachine) {
+  if (m.online) setTimeout(() => (m.appliedPolicyVersion = m.policyVersion), 1500);
+}
+
+const history: Record<string, { version: number; summary: string; source: string; at: string }[]> =
+  {};
+
+function acceptPolicy(m: MockMachine, payload: string, summary = "設定變更") {
+  const doc = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+    version: number;
+    services: MockMachine["services"];
+    grants: {
+      id: string;
+      grantee: { type: "user" | "role"; id: string };
+      permissions: string[];
+      sshAccounts: string[];
+      deviceKey?: string;
+      expiresAt?: string;
+    }[];
+    ssh: MockMachine["ssh"];
+    adminsAllowed: MockMachine["adminsAllowed"];
+  };
+  if (doc.version !== m.policyVersion + 1) return false;
+  m.policyVersion = doc.version;
+  m.headHash = b64(sha(Buffer.from(payload, "base64url")));
+  m.services = doc.services.map((s) => ({
+    ...m.services.find((old) => old.name === s.name),
+    ...s,
+  }));
+  const known = new Map(m.grants.map((g) => [g.id, g]));
+  m.grants = doc.grants.map(
+    (g) =>
+      known.get(g.id) ?? {
+        ...g,
+        grantee: { type: g.grantee.type, id: g.grantee.id },
+        granteeName: nameOf(g.grantee.id),
+        deviceLabel: g.deviceKey ? "MacBook Air" : undefined,
+        expiresAt: g.expiresAt ?? null,
+        createdAt: iso(),
+        revokedAt: null,
+        policyVersion: doc.version,
+      },
+  );
+  m.ssh = doc.ssh;
+  m.adminsAllowed = doc.adminsAllowed;
+  // A version signed after the reductions clears them.
+  m.reductions = [];
+  (history[m.id] ??= []).unshift({ version: doc.version, summary, source: "signed", at: iso() });
+  acknowledge(m);
+  return true;
+}
+
+type Req = {
+  id: string;
+  machineId: string;
+  requesterUserId: string;
+  requester: typeof people.me;
+  machineName: string;
+  deviceKeyId: string;
+  requesterDevice: { keyId: string; label: string };
+  permissions: string[];
+  sshAccounts: string[];
+  durationSec: number | null;
+  reason: string;
+  status: string;
+  expiresAt: string;
+  decidedAt: string | null;
+  decidedBy?: typeof people.me;
+  grantId: string | null;
+  grantExpiresAt?: string | null;
+  createdAt: string;
+  incoming: boolean;
+};
+const requests: Req[] = [
+  {
+    id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e51",
+    machineId: machines[0]!.id,
+    machineName: "gpu1",
+    requesterUserId: people.wang.id,
+    requester: people.wang,
+    deviceKeyId: randomUUID(),
+    requesterDevice: { keyId: keyId("wang-x1"), label: "ThinkPad X1" },
+    permissions: ["VIEW", "SSH"],
+    sshAccounts: ["xiaoming", "shared"],
+    durationSec: 14_400,
+    reason: "跑 thesis 實驗，需要 GPU 1",
+    status: "PENDING",
+    expiresAt: iso(23 * HOUR),
+    decidedAt: null,
+    grantId: null,
+    createdAt: iso(-HOUR),
+    incoming: true,
+  },
+  {
+    id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e52",
+    machineId: machines[0]!.id,
+    machineName: "gpu1",
+    requesterUserId: people.wang.id,
+    requester: people.wang,
+    deviceKeyId: randomUUID(),
+    requesterDevice: { keyId: keyId("wang-mba"), label: "MacBook Air" },
+    permissions: ["VIEW", "SSH"],
+    sshAccounts: ["xiaoming"],
+    durationSec: 14_400,
+    reason: "debug 訓練腳本",
+    status: "APPROVED",
+    expiresAt: iso(20 * HOUR),
+    decidedAt: iso(-HOUR),
+    decidedBy: people.me,
+    grantId: machines[0]!.grants[0]!.id,
+    grantExpiresAt: iso(3 * HOUR),
+    createdAt: iso(-2 * HOUR),
+    incoming: true,
+  },
+  {
+    id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e53",
+    machineId: machines[4]!.id,
+    machineName: "gpu2",
+    requesterUserId: me.id,
+    requester: people.me,
+    deviceKeyId: rootKey.id,
+    requesterDevice: { keyId: keyIdOf(rootKey.publicKey), label: "MacBook Pro" },
+    permissions: ["VIEW", "FORWARD"],
+    sshAccounts: [],
+    durationSec: 86_400,
+    reason: "用 jupyter 看資料集",
+    status: "PENDING",
+    expiresAt: iso(22 * HOUR),
+    decidedAt: null,
+    grantId: null,
+    createdAt: iso(-2 * HOUR),
+    incoming: false,
+  },
+];
+const requestJson = ({ incoming: _incoming, ...rest }: Req) => ({
+  ...rest,
+  // GAP: the requester's chain root, which the grant must pin.
+  requesterChainRootKeyId: rootOf(rest.requesterUserId) ?? undefined,
+});
+
+const enrollment = {
+  id: "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a81",
+  userCode: "WDJBMJHT",
+  name: "gpu3",
+  kind: "PERSONAL" as "PERSONAL" | "LAB",
+  machineKey: b64(sha("gpu3 machine")),
+  noiseKey: b64(sha("gpu3 noise")),
+  approved: false,
+};
+const signersFor = (kind: "PERSONAL" | "LAB") =>
+  (kind === "LAB" ? [people.me, people.li] : [people.me]).map((person) => ({
+    userId: person.id,
+    name: person.id === me.id ? me.displayName : person.name,
+    chainRootKeyId: rootOf(person.id) ?? "",
+  }));
+
+// Shared-server account creations waiting for the person (I4). Expiry is 2 min on the real
+// server; the mock keeps the pending one alive longer so the page can be reviewed.
+const confirmations = [
+  {
+    id: "a0c0ffee-0000-4000-8000-000000000001",
+    machineId: machines[0]!.id,
+    account: "lin",
+    status: "pending",
+    code: null as string | null,
+    expiresAt: iso(30 * 60_000),
+    resultAt: null as string | null,
+  },
+  {
+    id: "a0c0ffee-0000-4000-8000-000000000002",
+    machineId: machines[0]!.id,
+    account: "lin",
+    status: "expired",
+    code: null as string | null,
+    expiresAt: iso(-60_000),
+    resultAt: null as string | null,
+  },
+];
+const removals = new Map<
+  string,
+  { removalId: string; documentHash: string; status: string; queuedAt: string; expiresAt: string }
+>();
+let seq = 100;
+let verifiedAt = Math.floor(Date.now() / 1000) - 2 * 3600;
+
+// ---------------------------------------------------------------------------------------------
+
+function send(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+) {
+  res.writeHead(status, {
+    "Content-Type": status >= 400 ? "application/problem+json" : "application/json",
+    ...headers,
+  });
+  res.end(body === undefined ? "" : JSON.stringify(body));
+}
+const problem = (res: ServerResponse, status: number, code: string, extra: object = {}) =>
+  send(res, status, { type: "about:blank", title: code, status, code, ...extra });
+
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  const text = Buffer.concat(chunks).toString("utf8");
+  return text ? (JSON.parse(text) as Record<string, unknown>) : {};
+}
+
+/** A JWT-shaped token (unsigned) so the dashboard can read `auth_time` as with the real P6. */
+function token() {
+  const now = Math.floor(Date.now() / 1000);
+  const part = (value: object) => b64(Buffer.from(JSON.stringify(value)));
+  return `${part({ alg: "ES256", kid: "mock" })}.${part({
+    sub: me.id,
+    aud: "https://connect.hsulab.net",
+    auth_time: verifiedAt,
+    iat: now,
+    exp: now + 300,
+  })}.bW9jaw`;
+}
+const authTimeOf = (req: IncomingMessage) => {
+  try {
+    const payload = (req.headers.authorization ?? "").split(".")[1] ?? "";
+    return Number(JSON.parse(Buffer.from(payload, "base64url").toString()).auth_time);
+  } catch {
+    return 0;
+  }
+};
+
+const streamKids = [
+  `sha256:${sha("portal stream key 2026-11-29 emergency").toString("hex")}`,
+  `sha256:${sha("portal stream key next").toString("hex")}`,
+];
+
+// Portal ----------------------------------------------------------------------------------------
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const path = url.pathname.replace(/^\/api\/v1/, "");
+  if (path === "/me") return send(res, 200, me);
+  if (path === "/me/connect-token" && req.method === "POST")
+    return send(res, 200, {
+      access_token: token(),
+      token_type: "Bearer",
+      expires_in: 300,
+      expires_at: iso(300_000),
+      resource: "https://connect.hsulab.net",
+    });
+  if (path === "/me/reauth")
+    return send(res, 200, {
+      recentUntil: Date.now() / 1000 - verifiedAt < 300 ? iso(60_000) : null,
+      passkey: false,
+      email: me.email,
+      mfa: true,
+    });
+  if (path === "/me/reauth/mfa/verify" && req.method === "POST") {
+    verifiedAt = Math.floor(Date.now() / 1000);
+    return send(res, 200, { userId: me.id, recentUntil: iso(5 * 60_000) });
+  }
+  if (path === "/connect-bridge/stream-keys")
+    return send(res, 200, {
+      keys: streamKids.map((kid) => ({
+        kty: "OKP",
+        crv: "Ed25519",
+        x: "AA",
+        kid,
+        alg: "EdDSA",
+        use: "sig",
+      })),
+    });
+  if (path === "/me/onboarding")
+    return send(res, 200, {
+      version: 1,
+      show: false,
+      outcome: "dismissed",
+      github: { organization: "example", invites: false },
+      appRouteSuffix: null,
+      appRouteInternalSuffix: null,
+    });
+  if (path === "/me/passkeys")
+    return send(res, 200, [
+      {
+        id: randomUUID(),
+        nickname: "iCloud 鑰匙圈",
+        provider: { name: "iCloud 鑰匙圈", kind: "platform" },
+        deviceType: "multiDevice",
+        backedUp: true,
+        createdAt: iso(-60 * 24 * HOUR),
+        lastUsedAt: iso(-HOUR),
+        // GAP (Portal contract): what Connect's link draft needs.
+        credentialId: passkey.credentialId,
+        publicKey: passkey.publicKey,
+      },
+      {
+        id: randomUUID(),
+        nickname: "YubiKey 5C",
+        provider: null,
+        deviceType: "singleDevice",
+        backedUp: false,
+        createdAt: iso(-10 * 24 * HOUR),
+        lastUsedAt: null,
+        credentialId: b64(sha("credential-yubikey")),
+        publicKey: b64(sha("yubikey")),
+      },
+    ]);
+  if (path === "/me/mfa")
+    return send(res, 200, {
+      available: true,
+      totpEnabled: true,
+      confirmedAt: iso(-HOUR),
+      recoveryCodesRemaining: 8,
+    });
+  if (path === "/me/identities") return send(res, 200, []);
+  if (path === "/me/sessions") return send(res, 200, []);
+  if (path === "/notifications/unread-count") return send(res, 200, { unread: 1 });
+  if (path === "/notifications") return send(res, 200, { items: [], nextCursor: null, unread: 0 });
+  if (path === "/me/client-errors") return send(res, 204, undefined);
+  return send(res, 404, { error: "not_found" });
+}).listen(PORTAL_PORT, "127.0.0.1", () => console.log(`mock Portal on :${PORTAL_PORT}`));
+
+// Connect ---------------------------------------------------------------------------------------
+function sample(m: MockMachine, at: number) {
+  const phase = at / 60_000;
+  const wave = (offset: number, amplitude: number, base: number) =>
+    Math.max(
+      0,
+      Math.min(
+        100,
+        base + amplitude * Math.sin(phase / 7 + offset) + 4 * Math.sin(phase * 1.7 + offset),
+      ),
+    );
+  const memory = Number(m.inventory.memoryBytes ?? 32 * GB);
+  return {
+    t: new Date(at).toISOString(),
+    cpuPercent: wave(0, 18, 37),
+    memoryUsedBytes: Math.round(memory * (wave(1, 6, 41) / 100)),
+    gpus: ((m.inventory.gpus as JsonObject[] | undefined) ?? []).map((gpu, index) => ({
+      utilizationPercent: index === 0 ? wave(2, 6, 90) : wave(3, 3, 4),
+      memoryUsedBytes: Math.round(Number(gpu.memoryBytes) * (index === 0 ? 0.9 : 0.02)),
+    })),
+    disks: ((m.inventory.disks as JsonObject[] | undefined) ?? []).map((disk, index) => ({
+      mount: disk.mount,
+      totalBytes: disk.totalBytes,
+      usedBytes: Math.round(Number(disk.totalBytes) * (index === 0 ? 0.71 : 0.38)),
+    })),
+    networkRxBytesPerSec: Math.round(wave(4, 30, 45) * 260_000),
+    networkTxBytesPerSec: Math.round(wave(5, 20, 25) * 45_000),
+  };
+}
+
+createServer(async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Last-Event-ID");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT");
+  res.setHeader("Access-Control-Max-Age", "600");
+  if (req.method === "OPTIONS") return send(res, 204, undefined);
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const path = url.pathname.replace(/^\/api\/v1/, "");
+  if (!req.headers.authorization?.startsWith("Bearer ")) return problem(res, 401, "unauthorized");
+  const parts = path.split("/").filter(Boolean);
+  const byId = (id: string | undefined) => machines.find((m) => m.id === id);
+  const post = req.method === "POST";
+
+  if (path === "/machines") return send(res, 200, { items: machines.map(machineJson) });
+  if (path === "/machines/by-name") {
+    const asked = url.searchParams.get("name") ?? "";
+    const current = aliases[asked] ?? asked;
+    const m = machines.find((item) => item.name === current);
+    return m
+      ? send(res, 200, { ...machineJson(m), redirectedFrom: current !== asked ? asked : null })
+      : problem(res, 404, "not_found");
+  }
+  if (parts[0] === "machines" && parts[1]) {
+    const m = byId(parts[1]);
+    if (!m) return problem(res, 404, "not_found");
+    const rest = parts.slice(2).join("/");
+    if (rest === "") return send(res, 200, detailJson(m));
+    if (rest === "live") {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      let id = Number(req.headers["last-event-id"] ?? 0);
+      const now = Date.now();
+      for (let back = 149; back > 0; back--)
+        res.write(`id: ${++id}\ndata: ${JSON.stringify(sample(m, now - back * 2000))}\n\n`);
+      const timer = setInterval(
+        () => res.write(`id: ${++id}\ndata: ${JSON.stringify(sample(m, Date.now()))}\n\n`),
+        2000,
+      );
+      req.on("close", () => clearInterval(timer));
+      return;
+    }
+    if (rest === "metrics") {
+      const end = m.online ? Date.now() : Date.parse(m.lastOnlineAt ?? iso());
+      return send(res, 200, {
+        range: "24h",
+        samples: Array.from({ length: 1440 }, (_, index) =>
+          sample(m, end - (1439 - index) * 60_000),
+        ),
+      });
+    }
+    if (rest === "policy/draft") {
+      if (!relation(m).canSign) return problem(res, 403, "not_a_signer");
+      const doc = policyDocument(m);
+      return send(res, 200, {
+        machineId: m.id,
+        version: doc.version,
+        prevHash: m.headHash,
+        ...signable(doc),
+        signers: (doc.signers as JsonObject[]) ?? [],
+        chains: [{ links: linksTo(passkey) }],
+      });
+    }
+    if (rest === "policy" && post) {
+      const envelope = await body(req);
+      if (!acceptPolicy(m, String(envelope.payload)))
+        return problem(res, 409, "policy_version_conflict", {
+          currentVersion: m.policyVersion,
+          currentHeadHash: m.headHash,
+        });
+      return send(res, 201, { machineId: m.id, version: m.policyVersion, headHash: m.headHash });
+    }
+    if (rest === "policy/history")
+      return send(res, 200, {
+        items: [
+          ...(history[m.id] ?? []).map((entry) => ({
+            version: entry.version,
+            signedAt: entry.at,
+            signerName: me.displayName,
+            signerDevice: "iCloud 鑰匙圈 Passkey",
+            source: entry.source,
+            summary: entry.summary,
+            headHash: m.headHash,
+          })),
+          {
+            version: m.policyVersion - (history[m.id]?.length ?? 0),
+            signedAt: iso(-HOUR),
+            signerName: "林小華",
+            signerDevice: "iCloud 鑰匙圈 Passkey",
+            source: "signed",
+            summary: "新增 SSH 給 王小明（4 小時）",
+            headHash: b64(sha("v-0")),
+          },
+          {
+            version: m.policyVersion - (history[m.id]?.length ?? 0) - 1,
+            signedAt: iso(-5 * 24 * HOUR),
+            signerName: "",
+            signerDevice: "",
+            source: "local_reset",
+            summary: "",
+            headHash: b64(sha("v-1")),
+          },
+          {
+            version: m.policyVersion - (history[m.id]?.length ?? 0) - 2,
+            signedAt: iso(-9 * 24 * HOUR),
+            signerName: "李老師",
+            signerDevice: "實驗室桌機",
+            source: "signed",
+            summary: "開啟入口憑證登入",
+            headHash: b64(sha("v-2")),
+          },
+        ],
+      });
+    if (rest === "reductions" && post) {
+      const input = await body(req);
+      const reduction = {
+        id: randomUUID(),
+        kind: String(input.kind),
+        target: String(input.target ?? ""),
+        serverTime: policyTime(new Date()),
+        seq: ++seq,
+      };
+      m.reductions.push(reduction);
+      return send(res, 201, { ...reduction, machineId: m.id });
+    }
+    if (parts[2] === "grants" && parts[4] === "revoke" && post) {
+      const grant = m.grants.find((g) => g.id === parts[3]);
+      if (!grant) return problem(res, 404, "not_found");
+      grant.revokedAt = iso();
+      return send(res, 200, grantJson(grant));
+    }
+    if (rest === "commands" && post) {
+      const command = await body(req);
+      if (m.pendingCommand) return problem(res, 409, "command_pending");
+      m.pendingCommand = m.online
+        ? null
+        : { id: randomUUID(), kind: String(command.kind), createdAt: iso() };
+      return send(res, 202, { id: randomUUID(), kind: command.kind, queued: !m.online });
+    }
+    if (parts[2] === "commands" && parts[4] === "cancel" && post) {
+      if (m.online) return problem(res, 409, "command_in_flight");
+      m.pendingCommand = null;
+      return send(res, 200, { id: parts[3], canceled: true });
+    }
+    if (rest === "settings" && req.method === "PATCH") {
+      m.autoUpdate = (await body(req)).autoUpdate === true;
+      return send(res, 200, { autoUpdate: m.autoUpdate });
+    }
+    if (rest === "rename" && post) {
+      const next = String((await body(req)).name);
+      if (machines.some((item) => item.name === next))
+        return problem(res, 409, "machine_name_taken");
+      aliases[m.name] = next;
+      const previousName = m.name;
+      m.name = next;
+      return send(res, 200, { id: m.id, name: next, previousName });
+    }
+    if (rest === "deletion")
+      return send(res, 200, {
+        machineId: m.id,
+        routes: m.services.flatMap((s) => (s.routes ?? []).map((r) => ({ ...r, service: s.name }))),
+        grants: m.grants.filter((g) => !g.revokedAt).map(grantJson),
+        localAccounts: m.localAccounts.map(({ username, homeBytes }) => ({ username, homeBytes })),
+        openSessions: m.grants.length ? 2 : 0,
+      });
+    if (rest === "delete" && post) {
+      machines.splice(machines.indexOf(m), 1);
+      return send(res, 200, { machineId: m.id, removedRoutes: 1, revokedGrants: m.grants.length });
+    }
+    if (rest === "accounts") return send(res, 200, { items: m.localAccounts });
+    if (rest === "account-removals" && post) {
+      const envelope = await body(req);
+      const doc = JSON.parse(Buffer.from(String(envelope.payload), "base64url").toString()) as {
+        removalId: string;
+        accounts: { username: string }[];
+      };
+      if (removals.has(doc.removalId)) return problem(res, 409, "removal_replayed");
+      const removal = {
+        removalId: doc.removalId,
+        documentHash: b64(sha(Buffer.from(String(envelope.payload), "base64url"))),
+        status: "queued",
+        queuedAt: iso(),
+        expiresAt: iso(24 * HOUR),
+      };
+      removals.set(doc.removalId, removal);
+      if (m.online)
+        setTimeout(() => {
+          removal.status = "succeeded";
+          const gone = new Set(doc.accounts.map((account) => account.username));
+          m.localAccounts = m.localAccounts.filter((account) => !gone.has(account.username));
+        }, 2500);
+      return send(res, 202, { ...removal, online: m.online });
+    }
+    if (parts[2] === "account-removals" && parts[3]) {
+      const removal = removals.get(parts[3]);
+      if (!removal) return problem(res, 404, "not_found");
+      return send(res, 200, {
+        ...removal,
+        errorCode: null,
+        resultAt: removal.status === "queued" ? null : iso(),
+      });
+    }
+    if (parts[2] === "account-confirmations" && parts[3]) {
+      const confirmation = confirmations.find((c) => c.id === parts[3] && c.machineId === m.id);
+      if (!confirmation) return problem(res, 404, "not_found");
+      if (parts[4] === "approve" && post) {
+        if (confirmation.status === "expired") return problem(res, 409, "confirmation_expired");
+        if (confirmation.status !== "pending") return problem(res, 409, "confirmation_not_pending");
+        confirmation.status = "approved";
+        setTimeout(() => {
+          confirmation.status = "created";
+          confirmation.resultAt = iso();
+        }, 2500);
+        return send(res, 202, {
+          id: confirmation.id,
+          status: "approved",
+          expiresAt: confirmation.expiresAt,
+          online: m.online,
+        });
+      }
+      const { machineId: _machine, ...rest } = confirmation;
+      return send(res, 200, rest);
+    }
+    if (rest === "machine-links" && post) {
+      const link = await body(req);
+      const doc = JSON.parse(Buffer.from(String(link.payload), "base64url").toString()) as {
+        newKey: { keyId: string };
+      };
+      return send(res, 201, { machineId: m.id, keyId: doc.newKey.keyId });
+    }
+    if (rest === "portal-key-pins" && post) {
+      const pin = await body(req);
+      const doc = JSON.parse(Buffer.from(String(pin.payload), "base64url").toString()) as {
+        kids: string[];
+        issuedAt: string;
+      };
+      m.portalKeyPin = { needed: false };
+      return send(res, 202, { issuedAt: doc.issuedAt, kids: doc.kids, online: m.online });
+    }
+    if (rest === "activity") {
+      const kinds = ["SSH", "FORWARD", "ROUTE"] as const;
+      const items = Array.from({ length: 24 }, (_, index) => ({
+        id: `act-${index}`,
+        at: iso(-(index * 5 + 1) * HOUR),
+        kind: kinds[index % 3],
+        person: index % 2 ? "王小明" : "陳同學",
+        service: index % 3 === 1 ? "jupyter" : index % 3 === 2 ? "jupyter.hsulab.net" : null,
+        device: keyId(index % 2 ? "wang-mba" : "chen-x1"),
+        grantId: null,
+        durationSec: index === 0 ? null : 600 + index * 300,
+        bytesIn: 12_000_000 + index * 3_000_000,
+        bytesOut: 2_000_000 + index * 500_000,
+      }));
+      return send(res, 200, { items, next: null });
+    }
+  }
+  if (parts[0] === "me" && parts[1] === "mounts" && req.method === "PUT") {
+    const m = byId(parts[2]);
+    const service = m?.services.find((s) => s.name === parts[3]);
+    if (!m || !service) return problem(res, 404, "not_found");
+    service.mounted = (await body(req)).enabled === true;
+    return send(res, 200, { machineId: m.id, service: service.name, enabled: service.mounted });
+  }
+  if (path === "/requests" && !post) {
+    const incoming = url.searchParams.get("role") === "incoming";
+    return send(res, 200, {
+      items: requests.filter((r) => r.incoming === incoming).map(requestJson),
+    });
+  }
+  if (path === "/requests" && post) {
+    const input = await body(req);
+    const m = byId(String(input.machineId));
+    const created: Req = {
+      id: randomUUID(),
+      machineId: String(input.machineId),
+      machineName: m?.name ?? "",
+      requesterUserId: me.id,
+      requester: people.me,
+      deviceKeyId: String(input.deviceKeyId),
+      requesterDevice: { keyId: keyIdOf(rootKey.publicKey), label: "MacBook Pro" },
+      permissions: input.permissions as string[],
+      sshAccounts: (input.sshAccounts as string[]) ?? [],
+      durationSec: (input.durationSec as number | null) ?? null,
+      reason: String(input.reason),
+      status: "PENDING",
+      expiresAt: iso(24 * HOUR),
+      decidedAt: null,
+      grantId: null,
+      createdAt: iso(),
+      incoming: false,
+    };
+    requests.unshift(created);
+    return send(res, 201, requestJson(created));
+  }
+  if (parts[0] === "requests" && parts[1] && post) {
+    const request = requests.find((r) => r.id === parts[1]);
+    if (!request) return problem(res, 404, "not_found");
+    if (request.status !== "PENDING") return problem(res, 409, "request_not_pending");
+    if (parts[2] === "approve") {
+      const policy = (await body(req)).policy as { payload: string };
+      const m = byId(request.machineId)!;
+      if (!acceptPolicy(m, policy.payload, `核准 ${request.requester.name} 的請求`))
+        return problem(res, 409, "policy_version_conflict", {
+          currentVersion: m.policyVersion,
+          currentHeadHash: m.headHash,
+        });
+      const grant = m.grants[m.grants.length - 1]!;
+      Object.assign(request, {
+        status: "APPROVED",
+        decidedAt: iso(),
+        decidedBy: people.me,
+        grantId: grant.id,
+        grantExpiresAt: grant.expiresAt,
+      });
+    } else
+      Object.assign(request, {
+        status: parts[2] === "deny" ? "DENIED" : "CANCELLED",
+        decidedAt: iso(),
+        decidedBy: people.me,
+      });
+    return send(res, 200, requestJson(request));
+  }
+  if (path === "/device-keys" && !post)
+    return send(res, 200, {
+      userId: me.id,
+      chainRootKeyId: myRoot(),
+      items: chainState.keys.map(keyJson),
+    });
+  if (path === "/device-keys/link-draft" && post) {
+    const input = await body(req);
+    const keys = chainState.keys;
+    const head = keys[keys.length - 1]!;
+    const prevHash = b64(sha(Buffer.from(head.payload, "base64url")));
+    return send(res, 200, {
+      ...signable({
+        type: "hsulab.device-link/1",
+        userId: me.id,
+        chainSeq: keys.length,
+        prevHash,
+        newKey: {
+          keyId: keyIdOf(String(input.publicKey)),
+          type: "webauthn",
+          publicKey: String(input.publicKey),
+          label: String(input.label),
+        },
+        label: String(input.label),
+      }),
+      chainSeq: keys.length,
+      prevHash,
+    });
+  }
+  if (path === "/device-keys" && post) {
+    const input = await body(req);
+    const key = appendLink("PASSKEY", String(input.label), String(input.publicKey), {
+      credentialId: String(input.credentialId),
+    });
+    return send(res, 201, keyJson(key));
+  }
+  if (path === "/device-keys/reset" && post) {
+    if (Date.now() / 1000 - authTimeOf(req) > 300)
+      return problem(res, 403, "recent_verification_required");
+    return problem(res, 422, "root_invalid");
+  }
+  if (parts[0] === "device-keys" && parts[2] === "grants")
+    return send(res, 200, {
+      items: [
+        {
+          grantId: machines[0]!.grants[0]!.id,
+          machineId: machines[0]!.id,
+          machineName: "gpu1",
+          granteeName: "王小明",
+          permissions: ["VIEW", "SSH"],
+          sshAccounts: ["xiaoming"],
+          expiresAt: iso(3 * HOUR),
+          relation: "signed",
+        },
+        {
+          grantId: randomUUID(),
+          machineId: machines[3]!.id,
+          machineName: "lab-a100",
+          granteeName: "你",
+          permissions: ["VIEW", "FORWARD", "SSH"],
+          sshAccounts: ["lin"],
+          expiresAt: iso(3 * HOUR),
+          relation: "bound",
+        },
+      ],
+    });
+  if (parts[0] === "device-keys" && parts[2] === "revoke-preview") {
+    const key = chainState.keys.find((k) => k.id === parts[1]);
+    const approved = chainState.keys.filter((k) => k.signedById === key?.id && !k.revokedAt);
+    return send(res, 200, {
+      keyId: key ? keyIdOf(key.publicKey) : "",
+      approvedDevices: approved.map(keyJson),
+      grants: [],
+    });
+  }
+  if (parts[0] === "device-keys" && parts[2] === "revoke" && post) {
+    const input = await body(req);
+    const key = chainState.keys.find((k) => k.id === parts[1]);
+    if (!key) return problem(res, 404, "not_found");
+    const revoked = [
+      key,
+      ...(input.alsoRemoveApproved ? chainState.keys.filter((k) => k.signedById === key.id) : []),
+    ];
+    for (const item of revoked) item.revokedAt = iso();
+    return send(res, 200, {
+      revokedDeviceKeyIds: revoked.map((item) => item.id),
+      revokedGrants: input.alsoRevokeGrants ? 1 : 0,
+    });
+  }
+  if (path === "/people") {
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const hits = Object.values(people).filter(
+      (p) => p.id !== me.id && (p.name.includes(q) || p.username.includes(q)),
+    );
+    return send(res, 200, {
+      items: hits.map((p) => ({ ...p, avatar: null, chainRootKeyId: rootOf(p.id) })),
+      // GAP: roles are not in the contract's people search.
+      roles: "member".includes(q) ? [memberRole] : [],
+    });
+  }
+  if (parts[0] === "enrollments" && parts[1] === "by-code" && parts[2]) {
+    const code = decodeURIComponent(parts[2]).replace(/-/g, "").toUpperCase();
+    if (code !== enrollment.userCode || enrollment.approved) return problem(res, 404, "not_found");
+    const kind = (url.searchParams.get("kind") ?? enrollment.kind) as "PERSONAL" | "LAB";
+    const signers = signersFor(kind);
+    const lines = signers.map((signer) => `${signer.userId} ${signer.chainRootKeyId}`).sort();
+    const genesis = signable({
+      type: "hsulab.machine-policy/1",
+      machineId: enrollment.id,
+      machineKeyId: keyIdOf(enrollment.machineKey),
+      noiseKeyId: keyIdOf(enrollment.noiseKey),
+      ownerUserId: me.id,
+      version: 1,
+      prevHash: "",
+      kind,
+      signers: signers.map(({ userId, chainRootKeyId }) => ({ userId, chainRootKeyId })),
+      adminsAllowed: { tunnel: false, sshAccounts: [] },
+      ssh: {
+        enabled: false,
+        portalCert: false,
+        accountMap: [],
+        sharedServer: { enabled: false, groups: [] },
+      },
+      services: [],
+      ownerAnyPort: false,
+      grants: [],
+      issuedAt: policyTime(new Date()),
+    });
+    return send(res, 200, {
+      machineId: enrollment.id,
+      name: enrollment.name,
+      kind,
+      joinTokenFixesKind: false,
+      signers,
+      signerChainFingerprint: `sha256:${sha(lines.join("\n")).toString("hex")}`,
+      signerChainWords: (await signerChainWords(signers)).join(" "),
+      genesisDraft: genesis,
+      // GAP
+      machineKey: enrollment.machineKey,
+      noiseKey: enrollment.noiseKey,
+      expiresAt: iso(9 * 60_000),
+      hostname: "gpu3.lab",
+      os: "Ubuntu 24.04",
+      requestIp: "10.70.20.9",
+      createdAt: iso(-60_000),
+    });
+  }
+  if (parts[0] === "enrollments" && parts[2] === "approve" && post) {
+    const input = await body(req);
+    const genesis = input.genesisPolicy as { payload: string };
+    const doc = JSON.parse(Buffer.from(genesis.payload, "base64url").toString()) as {
+      kind: "PERSONAL" | "LAB";
+    };
+    if (!input.machineLink) return problem(res, 422, "machine_link_required");
+    enrollment.approved = true;
+    const created = machine({
+      id: enrollment.id,
+      name: enrollment.name,
+      kind: doc.kind,
+      policyVersion: 1,
+      signers: signersFor(doc.kind).map(({ userId, name }) => ({ userId, name })),
+      inventory: { cpu: { model: "AMD Ryzen 9 7950X", cores: 16 }, memoryBytes: 64 * GB },
+    });
+    machines.push(created);
+    const signers = signersFor(doc.kind);
+    return send(res, 201, {
+      ...detailJson(created),
+      machineId: created.id,
+      machineWords: (await keyWords(enrollment.machineKey)).join(" "),
+      signers,
+      signerChainFingerprint: "sha256:00",
+      signerChainWords: (await signerChainWords(signers)).join(" "),
+    });
+  }
+  return problem(res, 404, "not_found");
+}).listen(CONNECT_PORT, "127.0.0.1", () => console.log(`mock Connect on :${CONNECT_PORT}`));

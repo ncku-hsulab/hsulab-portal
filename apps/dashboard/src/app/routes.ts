@@ -1,6 +1,7 @@
 import {
   Activity,
   AppWindow,
+  Cable,
   LayoutGrid,
   Mail,
   Mails,
@@ -38,7 +39,9 @@ export type RoutePath =
   | "/admin/tokens"
   | "/admin/sync"
   | "/admin/audit"
-  | "/docs/gateway";
+  | "/docs/gateway"
+  | "/connect"
+  | "/security/signing";
 
 export type NavItem = {
   path: RoutePath;
@@ -60,6 +63,7 @@ export const memberNav: NavItem[] = [
 
 /** The lab's shared services: members manage their own apps here, admins every app. */
 export const serviceNav: NavItem[] = [
+  { path: "/connect", label: "HsuLab Connect", short: "Connect", icon: Cable },
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
   { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
@@ -97,6 +101,7 @@ export const parentOf: Partial<Record<RoutePath, RoutePath>> = {
   "/admin/sync": "/admin/system",
   "/admin/audit": "/admin/system",
   "/docs/gateway": "/admin/routes",
+  "/security/signing": "/security",
 };
 
 const labels: Record<RoutePath, string> = {
@@ -125,6 +130,8 @@ const labels: Record<RoutePath, string> = {
   "/admin/sync": "同步中心",
   "/admin/audit": "稽核紀錄",
   "/docs/gateway": "應用整合",
+  "/connect": "HsuLab Connect",
+  "/security/signing": "簽名裝置",
 };
 
 const allPaths = Object.keys(labels) as RoutePath[];
@@ -144,6 +151,7 @@ const nestedSections: RoutePath[] = [
   "/security/tokens",
   "/admin/tokens",
   "/status",
+  "/connect",
 ];
 
 export function currentRoute(): RoutePath {

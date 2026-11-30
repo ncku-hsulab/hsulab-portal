@@ -1,0 +1,148 @@
+import { UserFacingError } from "@/lib/errors";
+import { CONNECT_ORIGIN, getConnectToken, invalidateConnectToken } from "./token";
+
+/**
+ * Connect's own request function (proposal finding 1). Unlike Portal's `request()`, a 401 from
+ * Connect never ends the Portal session: the token is refreshed once and the call retried, then
+ * it fails as a Connect error. The HTTP status is kept as `httpStatus`, not `status`, so Portal's
+ * query cache (which signs out on any error with `status: 401`) leaves it alone.
+ */
+
+export type Problem = {
+  code?: string;
+  title?: string;
+  detail?: string;
+  currentVersion?: number;
+};
+
+export class ConnectError extends UserFacingError {
+  constructor(
+    message: string,
+    public readonly httpStatus: number,
+    public readonly code?: string,
+    /** No answer, or a 5xx: the section shows 「暫時無法連線」 instead of an error. */
+    public readonly unreachable = false,
+    public readonly problem: Problem = {},
+    /** Seconds from `Retry-After` on a 429. */
+    public readonly retryAfter?: number,
+  ) {
+    super(message);
+  }
+}
+
+export const isConnectError = (error: unknown): error is ConnectError =>
+  error instanceof ConnectError;
+
+const messages: Record<string, string> = {
+  not_a_signer: "只有擁有者或簽署者可以變更。",
+  admin_required: "只有管理員可以這麼做。",
+  request_not_pending: "這個請求已經處理過了。",
+  request_expired: "這個請求已過期。",
+  enrollment_expired: "這組代碼已過期，請在機器上重新執行。",
+  enrollment_consumed: "這台機器已經加入了。",
+  device_code_mismatch: "代碼不正確，請比對終端機上的代碼。",
+  machine_name_taken: "這個名稱已被使用，請換一個。",
+  no_signer_chain: "你還沒有簽名裝置。先在電腦上執行 hsulab auth login。",
+  signer_not_in_previous_set: "這把 Passkey 還不是這台機器的簽名裝置。",
+  signer_revoked: "這把簽名裝置已移除，請改用其他裝置。",
+  webauthn_user_verification_missing: "Passkey 沒有驗證你的身分（指紋、臉部或 PIN），請再試一次。",
+  grant_resurrected: "已撤銷的存取不能重新加入。請重新分享。",
+  command_pending: "已有指令等待中。",
+  command_in_flight: "機器已經收到這個指令，無法取消。",
+  kind_fixed: "這組代碼來自實驗室加入權杖，類型不能變更。",
+  kind_mismatch: "類型和簽署內容不一致，請重新簽署。",
+  no_admin_signers: "目前沒有可以簽署的管理員，無法加入實驗室機器。",
+  genesis_signers: "實驗室的簽署者剛有變動，請重新載入後再簽署。",
+  machine_link_required: "缺少機器連結，請重新載入後再簽署。",
+  machine_link_mismatch: "機器金鑰和終端機上的不一致，已停止。",
+  recent_verification_required: "需要先確認是你本人。",
+  removal_replayed: "這份刪除已經送出過了。",
+  account_removal_stale: "這份刪除已過期，請重新簽署。",
+  account_not_mapped: "你的存取沒有對應這個帳號。",
+  shared_server_disabled: "這台機器沒有開啟共用伺服器模式。",
+  account_invalid: "帳號名稱不正確。",
+  confirmation_not_pending: "這個建立請求已經處理過了。",
+  confirmation_expired: "這個建立請求已過期，請在終端機重新連線。",
+  portal_key_pin_rollback: "這台機器已經信任較新的入口金鑰，不需要再確認。",
+  portal_key_pin_invalid: "入口金鑰清單格式不符，已停止。",
+};
+
+function messageFor(status: number, problem: Problem): string {
+  if (problem.code && messages[problem.code]) return messages[problem.code]!;
+  if (status === 401) return "HsuLab Connect 不接受目前的登入，請重新整理頁面。";
+  if (status === 403) return "目前帳號沒有執行此操作的權限。";
+  if (status === 404) return "找不到，或你沒有權限查看。";
+  if (status === 409) return "狀態已經變更，請重新整理後再試。";
+  if (status === 422) return "內容沒有通過檢查，沒有任何變更。";
+  if (status === 429) return "操作太頻繁，請稍後再試。";
+  return "HsuLab Connect 暫時無法處理，請稍後再試。";
+}
+
+export const unreachable = () =>
+  new ConnectError("HsuLab Connect 暫時無法連線。", 0, "unreachable", true);
+
+export type ConnectInit = {
+  method?: "GET" | "POST" | "PATCH" | "PUT";
+  body?: unknown;
+  signal?: AbortSignal;
+};
+
+async function send(path: string, init: ConnectInit, token: string): Promise<Response> {
+  return fetch(`${CONNECT_ORIGIN}/api/v1${path}`, {
+    method: init.method ?? "GET",
+    // Bearer in the header only; Connect never reads cookies (design §4.3).
+    credentials: "omit",
+    cache: "no-store",
+    signal: init.signal,
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+}
+
+export async function connectRequest(path: string, init: ConnectInit = {}): Promise<unknown> {
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let token: string;
+    try {
+      token = (await getConnectToken()).accessToken;
+    } catch (failure) {
+      // The Portal exchange itself failed; Portal's own errors (e.g. a sign-out) already ran.
+      if (failure instanceof UserFacingError && "status" in failure && failure.status === 401)
+        throw failure;
+      throw unreachable();
+    }
+    try {
+      response = await send(path, init, token);
+    } catch (failure) {
+      if (init.signal?.aborted) throw failure;
+      throw unreachable();
+    }
+    if (response.status !== 401) break;
+    invalidateConnectToken();
+  }
+  if (!response) throw unreachable();
+  if (response.status === 204) return null;
+  if (response.ok) return response.json();
+  const body: unknown = await response.json().catch(() => undefined);
+  const problem: Problem = typeof body === "object" && body !== null ? (body as Problem) : {};
+  if (response.status >= 500)
+    throw new ConnectError(
+      messageFor(response.status, problem),
+      response.status,
+      problem.code,
+      true,
+    );
+  const retry = Number(response.headers.get("Retry-After"));
+  throw new ConnectError(
+    messageFor(response.status, problem),
+    response.status,
+    problem.code,
+    false,
+    problem,
+    Number.isFinite(retry) && retry > 0 ? retry : undefined,
+  );
+}

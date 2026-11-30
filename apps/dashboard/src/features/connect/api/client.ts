@@ -1,0 +1,468 @@
+import type { Envelope } from "../signing/ceremony";
+import type { Signable } from "../signing/document";
+import {
+  list,
+  obj,
+  parseActivity,
+  parseConfirmation,
+  parseDeletionPreview,
+  parseDeviceKey,
+  parseEnrollmentApproval,
+  parseEnrollmentPreview,
+  parseKeyGrant,
+  parseLocalAccount,
+  parseMachine,
+  parseMachineDetail,
+  parsePerson,
+  parsePolicyVersion,
+  parseReduction,
+  parseRemovalStatus,
+  parseRequest,
+  parseSample,
+  str,
+} from "./parse";
+import { connectRequest } from "./request";
+import type {
+  AccessRequest,
+  CommandKind,
+  DeviceChain,
+  Machine,
+  MachineKind,
+  Permission,
+  ReductionKind,
+  RoleHit,
+} from "./types";
+
+/**
+ * Connect endpoints the dashboard uses, at the paths of `hsulab-connect/api/openapi.yaml`.
+ * GAP marks a field the dashboard reads that the contract does not have yet (see types.ts).
+ */
+
+const id = encodeURIComponent;
+
+export async function listMachines(scope: "mine" | "all", signal?: AbortSignal) {
+  const data = obj(await connectRequest(`/machines?scope=${scope}`, { signal }));
+  return {
+    items: list(data.items, parseMachine),
+    /** GAP: the list has no relay flag (it is on MachineDetail); absent reads as healthy. */
+    relayHealthy: data.relayHealthy !== false,
+  };
+}
+
+/** By current name or a name used in the last 30 days (D9). */
+export async function getMachineByName(name: string, signal?: AbortSignal): Promise<Machine> {
+  return parseMachine(await connectRequest(`/machines/by-name?name=${id(name)}`, { signal }));
+}
+
+export async function getMachine(machineId: string, signal?: AbortSignal) {
+  return parseMachineDetail(await connectRequest(`/machines/${id(machineId)}`, { signal }));
+}
+
+export async function getMetrics(machineId: string, range: "1h" | "24h", signal?: AbortSignal) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/metrics?range=${range}`, { signal }),
+  );
+  return list(data.samples, parseSample);
+}
+
+export type DraftResponse = Signable & {
+  machineId: string;
+  version: number;
+  prevHash: string;
+  /** The caller's chain proof the envelope travels with; kept exactly as sent. */
+  chains?: unknown[];
+};
+
+export async function getPolicyDraft(machineId: string): Promise<DraftResponse> {
+  const data = obj(await connectRequest(`/machines/${id(machineId)}/policy/draft`));
+  return {
+    machineId: str(data.machineId),
+    version: Number(data.version),
+    prevHash: str(data.prevHash),
+    payload: str(data.payload),
+    challenge: str(data.challenge),
+    chains: Array.isArray(data.chains) ? data.chains : undefined,
+  };
+}
+
+/**
+ * Where a signed version stands: the daemon acknowledged it (`appliedPolicyVersion`, from
+ * PolicyResult), the machine is offline so it waits, or it was sent and not acknowledged yet.
+ */
+export type Applied = { version: number; applied: "machine" | "queued" | "sent" };
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Reads the machine until the daemon acknowledges `version`, for up to about 6 s. */
+export async function appliedState(
+  machineId: string,
+  version: number,
+  { tries = 6, intervalMs = 1000 } = {},
+): Promise<Applied> {
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const machine = await getMachine(machineId).catch(() => null);
+    if (machine && (machine.appliedPolicyVersion ?? 0) >= version)
+      return { version, applied: "machine" };
+    if (machine && !machine.online) return { version, applied: "queued" };
+    await wait(intervalMs);
+  }
+  return { version, applied: "sent" };
+}
+
+export async function uploadPolicy(machineId: string, envelope: Envelope): Promise<Applied> {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/policy`, { method: "POST", body: envelope }),
+  );
+  return appliedState(machineId, Number(data.version));
+}
+
+/** A reduction takes effect in Connect at once; no signature (U1–U4 follow-ups). */
+export async function reduceAccess(machineId: string, kind: ReductionKind, target = "") {
+  return parseReduction(
+    await connectRequest(`/machines/${id(machineId)}/reductions`, {
+      method: "POST",
+      body: target ? { kind, target } : { kind },
+    }),
+  );
+}
+
+export async function revokeGrant(machineId: string, grantId: string) {
+  await connectRequest(`/machines/${id(machineId)}/grants/${id(grantId)}/revoke`, {
+    method: "POST",
+  });
+}
+
+export async function sendCommand(machineId: string, kind: CommandKind, version?: string) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/commands`, {
+      method: "POST",
+      body: version ? { kind, version } : { kind },
+    }),
+  );
+  return { id: str(data.id), queued: data.queued === true };
+}
+
+/** Only while the command is queued for an offline machine (409 `command_in_flight` after). */
+export async function cancelCommand(machineId: string, commandId: string) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/commands/${id(commandId)}/cancel`, {
+      method: "POST",
+    }),
+  );
+  return { canceled: data.canceled === true };
+}
+
+export async function setAutoUpdate(machineId: string, autoUpdate: boolean) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/settings`, {
+      method: "PATCH",
+      body: { autoUpdate },
+    }),
+  );
+  return { autoUpdate: data.autoUpdate === true };
+}
+
+export async function renameMachine(machineId: string, name: string) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/rename`, { method: "POST", body: { name } }),
+  );
+  return { name: str(data.name), previousName: str(data.previousName) };
+}
+
+export async function getDeletionPreview(machineId: string, signal?: AbortSignal) {
+  return parseDeletionPreview(
+    await connectRequest(`/machines/${id(machineId)}/deletion`, { signal }),
+  );
+}
+
+export async function deleteMachine(machineId: string, confirmName: string) {
+  await connectRequest(`/machines/${id(machineId)}/delete`, {
+    method: "POST",
+    body: { confirmName },
+  });
+}
+
+export async function listRequests(role: "incoming" | "outgoing", signal?: AbortSignal) {
+  const data = obj(await connectRequest(`/requests?role=${role}`, { signal }));
+  return list(data.items, parseRequest);
+}
+
+/**
+ * One request. The contract has no `GET /requests/{id}`, so it is found in the caller's two
+ * lists (the server already filters them by visibility).
+ */
+export async function getRequest(requestId: string, signal?: AbortSignal) {
+  const [incoming, outgoing] = await Promise.all([
+    listRequests("incoming", signal),
+    listRequests("outgoing", signal),
+  ]);
+  const incomingMatch = incoming.find((request) => request.id === requestId);
+  if (incomingMatch) return { request: incomingMatch, incoming: true };
+  const outgoingMatch = outgoing.find((request) => request.id === requestId);
+  return outgoingMatch ? { request: outgoingMatch, incoming: false } : null;
+}
+
+export type NewRequest = {
+  machineId: string;
+  permissions: Permission[];
+  sshAccounts: string[];
+  durationSec: number | null;
+  reason: string;
+  deviceKeyId: string;
+};
+
+export async function createRequest(body: NewRequest): Promise<AccessRequest> {
+  return parseRequest(await connectRequest("/requests", { method: "POST", body }));
+}
+
+export async function approveRequest(requestId: string, policy: Envelope) {
+  return parseRequest(
+    await connectRequest(`/requests/${id(requestId)}/approve`, {
+      method: "POST",
+      body: { policy },
+    }),
+  );
+}
+
+export async function denyRequest(requestId: string) {
+  return parseRequest(await connectRequest(`/requests/${id(requestId)}/deny`, { method: "POST" }));
+}
+
+export async function cancelRequest(requestId: string) {
+  return parseRequest(
+    await connectRequest(`/requests/${id(requestId)}/cancel`, { method: "POST" }),
+  );
+}
+
+export async function getDeviceChain(signal?: AbortSignal): Promise<DeviceChain> {
+  const data = obj(await connectRequest("/device-keys", { signal }));
+  return {
+    userId: str(data.userId),
+    chainRootKeyId: str(data.chainRootKeyId),
+    keys: list(data.items, parseDeviceKey),
+  };
+}
+
+export async function listDeviceKeys(signal?: AbortSignal) {
+  return (await getDeviceChain(signal)).keys;
+}
+
+export type RevokeOptions = {
+  lost: boolean;
+  alsoRemoveApproved: boolean;
+  alsoRevokeGrants: boolean;
+};
+
+export async function revokeDeviceKey(keyId: string, options: RevokeOptions) {
+  const data = obj(
+    await connectRequest(`/device-keys/${id(keyId)}/revoke`, { method: "POST", body: options }),
+  );
+  return {
+    revokedDeviceKeyIds: list(data.revokedDeviceKeyIds, str),
+    revokedGrants: Number(data.revokedGrants),
+  };
+}
+
+/** Devices this key approved (transitively) and the grants they introduced. */
+export async function getRevokePreview(keyId: string, signal?: AbortSignal) {
+  const data = obj(await connectRequest(`/device-keys/${id(keyId)}/revoke-preview`, { signal }));
+  return {
+    keyId: str(data.keyId),
+    approvedDevices: list(data.approvedDevices, parseDeviceKey),
+    grantCount: list(data.grants, obj).length,
+  };
+}
+
+/** Still-active grants bound to the key or introduced by it, with names. */
+export async function getKeyGrants(keyId: string, signal?: AbortSignal) {
+  return list(
+    obj(await connectRequest(`/device-keys/${id(keyId)}/grants`, { signal })).items,
+    parseKeyGrant,
+  );
+}
+
+export type PasskeyToLink = { label: string; publicKey: string; credentialId: string };
+
+/** The unsigned device link that adds a passkey (COSE public key) to the caller's chain. */
+export async function getPasskeyLinkDraft(passkey: PasskeyToLink) {
+  const data = obj(
+    await connectRequest("/device-keys/link-draft", {
+      method: "POST",
+      body: { kind: "PASSKEY", ...passkey },
+    }),
+  );
+  return {
+    payload: str(data.payload),
+    challenge: str(data.challenge),
+    chainSeq: Number(data.chainSeq),
+    prevHash: str(data.prevHash),
+  };
+}
+
+export async function addDeviceKey(passkey: PasskeyToLink, link: Envelope) {
+  return parseDeviceKey(
+    await connectRequest("/device-keys", {
+      method: "POST",
+      body: { kind: "PASSKEY", ...passkey, link },
+    }),
+  );
+}
+
+/**
+ * Starts a new chain generation with a new self-signed CLI root. Needs a verification within
+ * 5 minutes (403 `recent_verification_required`).
+ */
+export async function resetChain(root: Envelope) {
+  return parseDeviceKey(
+    await connectRequest("/device-keys/reset", { method: "POST", body: { root } }),
+  );
+}
+
+/** Stores a MACHINE device link under the owner's live chain (owner only). */
+export async function addMachineLink(machineId: string, link: Envelope) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/machine-links`, {
+      method: "POST",
+      body: link,
+    }),
+  );
+  return { machineId: str(data.machineId), keyId: str(data.keyId) };
+}
+
+/** Members for the share sheet and signer pickers; `roles` is a GAP (the contract has none). */
+export async function searchPeople(query: string, signal?: AbortSignal) {
+  const data = obj(await connectRequest(`/people?q=${id(query)}`, { signal }));
+  return {
+    people: list(data.items, parsePerson),
+    roles: Array.isArray(data.roles)
+      ? list(data.roles, (role): RoleHit => {
+          const item = obj(role);
+          return { id: str(item.id), name: str(item.name) };
+        })
+      : [],
+  };
+}
+
+/** Method A: the pending enrollment by the code the machine shows, for the chosen kind. */
+export async function previewEnrollment(
+  userCode: string,
+  kind?: MachineKind,
+  signal?: AbortSignal,
+) {
+  return parseEnrollmentPreview(
+    await connectRequest(`/enrollments/by-code/${id(userCode)}${kind ? `?kind=${kind}` : ""}`, {
+      signal,
+    }),
+  );
+}
+
+export async function approveEnrollment(
+  enrollmentId: string,
+  body: { userCode: string; kind: MachineKind; genesisPolicy: Envelope; machineLink: Envelope },
+) {
+  return parseEnrollmentApproval(
+    await connectRequest(`/enrollments/${id(enrollmentId)}/approve`, { method: "POST", body }),
+  );
+}
+
+/** Audited sessions, newest first, 50 per page. */
+export async function listActivity(machineId: string, before: string | null, signal?: AbortSignal) {
+  const data = obj(
+    await connectRequest(
+      `/machines/${id(machineId)}/activity${before ? `?before=${id(before)}` : ""}`,
+      { signal },
+    ),
+  );
+  return {
+    items: list(data.items, parseActivity),
+    next: typeof data.next === "string" ? data.next : null,
+  };
+}
+
+/** Accounts hsulabd created (shared-server ledger). */
+export async function listLocalAccounts(machineId: string, signal?: AbortSignal) {
+  return list(
+    obj(await connectRequest(`/machines/${id(machineId)}/accounts`, { signal })).items,
+    parseLocalAccount,
+  );
+}
+
+/** Queues a signed `hsulab.account-removal/1` for up to 24 h until the daemon reports. */
+export async function submitAccountRemoval(machineId: string, document: Envelope) {
+  return parseRemovalStatus(
+    await connectRequest(`/machines/${id(machineId)}/account-removals`, {
+      method: "POST",
+      body: document,
+    }),
+  );
+}
+
+export async function getAccountRemoval(machineId: string, removalId: string) {
+  return parseRemovalStatus(
+    await connectRequest(`/machines/${id(machineId)}/account-removals/${id(removalId)}`),
+  );
+}
+
+/** Polls a removal while it is queued and the machine is online, for up to about 20 s. */
+export async function awaitAccountRemoval(
+  machineId: string,
+  removalId: string,
+  { tries = 10, intervalMs = 2000 } = {},
+) {
+  let status = await getAccountRemoval(machineId, removalId);
+  for (let attempt = 1; attempt < tries && status.status === "queued"; attempt++) {
+    await wait(intervalMs);
+    status = await getAccountRemoval(machineId, removalId);
+  }
+  return status;
+}
+
+export async function getAccountConfirmation(
+  machineId: string,
+  confirmationId: string,
+  signal?: AbortSignal,
+) {
+  return parseConfirmation(
+    await connectRequest(`/machines/${id(machineId)}/account-confirmations/${id(confirmationId)}`, {
+      signal,
+    }),
+  );
+}
+
+/** The same person approves the creation the CLI asked for without a TTY (I4). */
+export async function approveAccountConfirmation(machineId: string, confirmationId: string) {
+  const data = obj(
+    await connectRequest(
+      `/machines/${id(machineId)}/account-confirmations/${id(confirmationId)}/approve`,
+      { method: "POST" },
+    ),
+  );
+  return { status: str(data.status), online: data.online === true, expiresAt: str(data.expiresAt) };
+}
+
+/** A signed `hsulab.portal-key-pin/1` for one machine; the same envelope serves every machine. */
+export async function pinPortalKeys(machineId: string, pin: Envelope) {
+  const data = obj(
+    await connectRequest(`/machines/${id(machineId)}/portal-key-pins`, {
+      method: "POST",
+      body: pin,
+    }),
+  );
+  return { issuedAt: str(data.issuedAt), kids: list(data.kids, str), online: data.online === true };
+}
+
+/** Signed policy versions (簽署紀錄), newest first. */
+export async function listPolicyVersions(machineId: string, signal?: AbortSignal) {
+  return list(
+    obj(await connectRequest(`/machines/${id(machineId)}/policy/history`, { signal })).items,
+    parsePolicyVersion,
+  );
+}
+
+/** D10: mount a service in this person's hosts block on all their devices. */
+export async function setServiceMount(machineId: string, service: string, enabled: boolean) {
+  await connectRequest(`/me/mounts/${id(machineId)}/${id(service)}`, {
+    method: "PUT",
+    body: { enabled },
+  });
+}

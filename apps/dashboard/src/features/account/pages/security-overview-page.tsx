@@ -4,6 +4,7 @@ import type { RoutePath } from "@/app/routes";
 import { DrillList } from "@/components/drill-list";
 import { PageHeader } from "@/components/page-layout";
 import { providerLabel } from "@/components/provider-icons";
+import { useSigningDevicesRow } from "@/features/connect/signing-devices/signing-row";
 import { useResource } from "@/hooks/use-resource";
 
 type Loaded<T> = ReturnType<typeof useResource<T>>[0];
@@ -22,6 +23,7 @@ export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void
   const [mfa] = useResource(getMfaStatus, ["account", "mfa"]);
   const [identities] = useResource(getIdentities, ["account", "identities"]);
   const [sessions] = useResource(getSessions, ["account", "sessions"]);
+  const signing = useSigningDevicesRow();
   const open = (href: string) => goTo(href as RoutePath);
 
   return (
@@ -87,6 +89,7 @@ export function SecurityOverviewPage({ goTo }: { goTo: (path: RoutePath) => void
             title: "存取權杖",
             summary: "讓工具與腳本不經登入呼叫應用的 API",
           },
+          ...(signing ? [signing] : []),
         ]}
       />
     </>

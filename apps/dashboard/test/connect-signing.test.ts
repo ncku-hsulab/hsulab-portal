@@ -1,0 +1,411 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fromBase64Url, keyIdOf } from "../src/features/connect/signing/bytes";
+import {
+  accountRemovalDocument,
+  applyChange,
+  chainHead,
+  challengeOf,
+  machineLinkDocument,
+  openPolicyDraft,
+  openSignable,
+  portalKeyPinDocument,
+  signingInput,
+} from "../src/features/connect/signing/document";
+import { describeChange } from "../src/features/connect/signing/describe";
+import {
+  fingerprintIndexes,
+  fingerprintWords,
+  headHashWords,
+  payloadWords,
+  signerChainWords,
+} from "../src/features/connect/signing/fingerprint";
+import { WORDS } from "../src/features/connect/signing/wordlist";
+import {
+  canonicalize,
+  parseStrict,
+  type Json,
+  type JsonObject,
+} from "../src/features/connect/signing/jcs";
+
+/*
+ * The dashboard must produce exactly the bytes and challenges hsulab-connect's Go verifier
+ * expects. The vectors live in the sibling repo (testdata/vectors); set HSULAB_CONNECT_VECTORS
+ * to point elsewhere. Only structure that both formats share is assumed, so the signer-format
+ * change (chain pins) keeps these checks meaningful.
+ */
+const candidates = [
+  process.env.HSULAB_CONNECT_VECTORS,
+  resolve(import.meta.dir, "../../../../hsulab-connect/testdata/vectors"),
+  resolve(import.meta.dir, "../../../../../hsulab-connect/testdata/vectors"),
+].filter((path): path is string => Boolean(path));
+const vectors = candidates.find((path) => existsSync(join(path, "jcs.json")));
+const load = (name: string): JsonObject =>
+  JSON.parse(readFileSync(join(vectors!, name), "utf8")) as JsonObject;
+
+type Envelope = { payload: string; signatures: JsonObject[] };
+type Step = { name: string; envelope: Envelope; expect: JsonObject; signer?: JsonObject };
+
+function steps(file: string): Step[] {
+  const suite = load(file);
+  const cases = (suite.cases as JsonObject[]) ?? [];
+  return cases.flatMap((entry) =>
+    Array.isArray(entry.steps)
+      ? (entry.steps as unknown as Step[]).map((step) => ({
+          ...step,
+          name: `${String(entry.name)} › ${step.name}`,
+        }))
+      : [
+          {
+            name: String(entry.name),
+            envelope: entry.envelope as unknown as Envelope,
+            expect: entry.expect as JsonObject,
+            signer: entry.signer as JsonObject,
+          },
+        ],
+  );
+}
+
+const decode = (payload: string) => new TextDecoder().decode(fromBase64Url(payload));
+
+/** Every envelope anywhere in a vector file, including device links carried in `chains`. */
+function envelopes(value: Json, out: Envelope[] = []): Envelope[] {
+  if (Array.isArray(value)) value.forEach((item) => envelopes(item, out));
+  else if (value && typeof value === "object") {
+    if (typeof value.payload === "string" && Array.isArray(value.signatures))
+      out.push(value as unknown as Envelope);
+    Object.values(value).forEach((item) => envelopes(item, out));
+  }
+  return out;
+}
+
+/** Every `{keyId, publicKey}` pair in a vector file or inside its signed payloads. */
+function keyPairs(value: Json, out: { keyId: string; publicKey: string }[] = []) {
+  if (Array.isArray(value)) value.forEach((item) => keyPairs(item, out));
+  else if (value && typeof value === "object") {
+    if (typeof value.keyId === "string" && typeof value.publicKey === "string")
+      out.push({ keyId: value.keyId, publicKey: value.publicKey });
+    if (typeof value.payload === "string" && Array.isArray(value.signatures)) {
+      const inner = parseStrict(decode(value.payload));
+      keyPairs(inner, out);
+    }
+    Object.values(value).forEach((item) => keyPairs(item, out));
+  }
+  return out;
+}
+
+describe.skipIf(!vectors)("Connect signing vectors", () => {
+  test("JCS: canonical outputs", () => {
+    const suite = load("jcs.json");
+    for (const entry of suite.cases as JsonObject[])
+      expect(canonicalize(parseStrict(String(entry.input)))).toBe(String(entry.canonical));
+  });
+
+  test("JCS: rejected inputs", () => {
+    const suite = load("jcs.json");
+    for (const entry of suite.rejects as JsonObject[])
+      expect(() => canonicalize(parseStrict(String(entry.input)))).toThrow();
+  });
+
+  const files = [
+    "policy-chain.json",
+    "device-chain.json",
+    "single-signer.json",
+    "account-removal.json",
+    "portal-key-pin.json",
+  ];
+
+  test("fingerprint words: the full-digest base-1296 encoding of pkg/wordlist", async () => {
+    const suite = load("wordlist.json");
+    expect(WORDS).toHaveLength(1296);
+    for (const entry of suite.cases as JsonObject[]) {
+      const input = fromBase64Url(String(entry.input));
+      expect(await fingerprintIndexes(input), String(entry.name)).toEqual(
+        entry.indexes as number[],
+      );
+      expect(await fingerprintWords(input), String(entry.name)).toEqual(entry.words as string[]);
+    }
+  });
+
+  test("words beyond index 1023 are reachable (the old 10-bit rule never chose them)", async () => {
+    const seen = new Set<number>();
+    for (let index = 0; index < 400; index++)
+      for (const digit of await fingerprintIndexes(new TextEncoder().encode(`probe ${index}`)))
+        seen.add(digit);
+    expect([...seen].some((digit) => digit >= 1024)).toBe(true);
+  });
+
+  test("account removal: the dashboard writes the same canonical bytes", async () => {
+    for (const step of steps("account-removal.json")) {
+      if (step.expect.accept !== true) continue;
+      const signed = parseStrict(decode(step.envelope.payload)) as JsonObject;
+      const accounts = (signed.accounts as JsonObject[]).map((account) => ({
+        username: String(account.username),
+        removeHome: account.removeHome === true,
+      }));
+      const document = accountRemovalDocument(String(signed.machineId), accounts, {
+        removalId: String(signed.removalId),
+        now: new Date(String(signed.issuedAt)),
+      });
+      expect((await signingInput(document)).payload, step.name).toBe(step.envelope.payload);
+    }
+  });
+
+  test("Portal key pin: the dashboard writes the same canonical bytes", async () => {
+    for (const step of steps("portal-key-pin.json")) {
+      if (step.expect.accept !== true) continue;
+      const signed = parseStrict(decode(step.envelope.payload)) as JsonObject;
+      const document = portalKeyPinDocument(
+        signed.kids as string[],
+        new Date(String(signed.issuedAt)),
+      );
+      expect((await signingInput(document)).payload, step.name).toBe(step.envelope.payload);
+    }
+  });
+
+  test("a MACHINE link built from the chain head matches the vector's link", async () => {
+    // Accepted links by position, replayed from the root (the vector cases continue one chain).
+    const accepted = new Map<number, Envelope>();
+    const userId = String(
+      ((load("device-chain.json").cases as JsonObject[])[0]!.initial as JsonObject).userId,
+    );
+    let checked = 0;
+    for (const entry of load("device-chain.json").cases as JsonObject[]) {
+      const length = Number((entry.initial as JsonObject).length);
+      for (const [index, step] of (entry.steps as unknown as Step[]).entries()) {
+        if (step.expect.accept !== true) break;
+        const link = parseStrict(decode(step.envelope.payload)) as JsonObject;
+        if (link.kind === "MACHINE") {
+          const before = Array.from({ length }, (_, seq) => accepted.get(seq)!);
+          const head = await chainHead(userId, before);
+          const newKey = link.newKey as JsonObject;
+          const built = await machineLinkDocument(head, {
+            name: String(link.label),
+            publicKey: String(newKey.publicKey),
+            noiseKey: String(link.noiseKey),
+          });
+          expect((await signingInput(built)).payload, step.name).toBe(step.envelope.payload);
+          checked++;
+        } else if (!accepted.has(length + index)) accepted.set(length + index, step.envelope);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  test("signer-chain words follow the sorted `userId root` lines", async () => {
+    const a = { userId: "b", chainRootKeyId: "sha256:2" };
+    const b = { userId: "a", chainRootKeyId: "sha256:1" };
+    expect(await signerChainWords([a, b])).toEqual(await signerChainWords([b, a]));
+    expect(await signerChainWords([b, a])).toEqual(
+      await fingerprintWords(new TextEncoder().encode("a sha256:1\nb sha256:2")),
+    );
+  });
+
+  test("payloads are canonical, except the vector that says otherwise", () => {
+    for (const file of files)
+      for (const step of steps(file)) {
+        const bytes = fromBase64Url(step.envelope.payload);
+        const text = new TextDecoder().decode(bytes);
+        const recanonical = canonicalize(parseStrict(text));
+        if (step.expect.reject === "payload_not_canonical") expect(recanonical).not.toBe(text);
+        else expect(recanonical, step.name).toBe(text);
+      }
+  });
+
+  test("head hashes are base64url(SHA-256(payload))", async () => {
+    for (const file of ["policy-chain.json", "device-chain.json"])
+      for (const step of steps(file))
+        if (step.expect.accept === true && typeof step.expect.headHash === "string")
+          expect(await challengeOf(fromBase64Url(step.envelope.payload)), step.name).toBe(
+            step.expect.headHash,
+          );
+  });
+
+  test("WebAuthn challenges match the payload", async () => {
+    for (const file of files)
+      for (const step of steps(file)) {
+        if (step.expect.reject === "payload_not_canonical") continue;
+        const challenge = await challengeOf(fromBase64Url(step.envelope.payload));
+        for (const signature of step.envelope.signatures) {
+          if (signature.type !== "webauthn") continue;
+          const client = JSON.parse(
+            new TextDecoder().decode(fromBase64Url(String(signature.clientDataJSON))),
+          ) as { challenge: string };
+          expect(client.challenge, step.name).toBe(challenge);
+        }
+      }
+  });
+
+  test("the client recomputes the same payload and challenge from the document", async () => {
+    for (const step of steps("policy-chain.json")) {
+      if (step.expect.accept !== true) continue;
+      const bytes = fromBase64Url(step.envelope.payload);
+      const document = parseStrict(new TextDecoder().decode(bytes)) as JsonObject;
+      const draft = {
+        machineId: String(document.machineId),
+        version: Number(document.version),
+        prevHash: String(document.prevHash),
+        payload: step.envelope.payload,
+        challenge: await challengeOf(bytes),
+      };
+      const opened = await openPolicyDraft(draft);
+      const input = await signingInput(opened);
+      expect(input.payload, step.name).toBe(step.envelope.payload);
+      expect(input.challenge, step.name).toBe(draft.challenge);
+      // The review's words and 簽署紀錄's words (from the head hash) are the same six.
+      expect(headHashWords(input.challenge)).toEqual(await payloadWords(input.payload));
+    }
+  });
+
+  test("key IDs are sha256 of the public key bytes", async () => {
+    let checked = 0;
+    for (const file of files)
+      for (const pair of keyPairs(load(file))) {
+        expect(await keyIdOf(pair.publicKey)).toBe(pair.keyId);
+        checked++;
+      }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  test("device links carried with a policy (chain pinning) are canonical too", () => {
+    for (const file of files)
+      for (const envelope of envelopes(load(file))) {
+        const text = decode(envelope.payload);
+        const document = parseStrict(text) as JsonObject;
+        if (document.type === "hsulab.device-link/1") expect(canonicalize(document)).toBe(text);
+      }
+  });
+
+  test("Ed25519 signatures verify over the payload bytes (tampered ones do not)", async () => {
+    for (const file of files) {
+      const keys = new Map(keyPairs(load(file)).map((pair) => [pair.keyId, pair.publicKey]));
+      for (const step of steps(file))
+        for (const signature of step.envelope.signatures) {
+          if (signature.type !== "ed25519") continue;
+          const publicKey = keys.get(String(signature.keyId));
+          if (!publicKey) continue;
+          const key = await crypto.subtle.importKey(
+            "raw",
+            fromBase64Url(publicKey) as BufferSource,
+            { name: "Ed25519" },
+            false,
+            ["verify"],
+          );
+          const valid = await crypto.subtle.verify(
+            { name: "Ed25519" },
+            key,
+            fromBase64Url(String(signature.signature)) as BufferSource,
+            fromBase64Url(step.envelope.payload) as BufferSource,
+          );
+          if (step.expect.accept === true) expect(valid, step.name).toBe(true);
+          if (step.expect.reject === "signature_invalid") expect(valid, step.name).toBe(false);
+        }
+    }
+  });
+});
+
+describe("Connect drafts", () => {
+  const base: JsonObject = {
+    type: "hsulab.machine-policy/1",
+    machineId: "7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10",
+    version: 14,
+    prevHash: "jeHydBw9plwLTacGuDgYlgSrAyxEkLJg0rTLwyVIjtA",
+    kind: "LAB",
+    signers: [{ userId: "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60", chainRootKeyId: "sha256:00" }],
+    adminsAllowed: { tunnel: false, sshAccounts: [] },
+    ssh: {
+      enabled: true,
+      portalCert: false,
+      accountMap: [],
+      sharedServer: { enabled: false, groups: [] },
+    },
+    services: [{ name: "jupyter", protocol: "HTTP", port: 8888, publicRoute: false }],
+    ownerAnyPort: true,
+    grants: [],
+    issuedAt: "2026-12-01T10:00:00Z",
+  };
+  const names = {
+    machine: "gpu1",
+    person: (grantee: { id: string }) => (grantee.id === "u1" ? "王小明" : grantee.id),
+  };
+
+  async function draftOf(document: JsonObject) {
+    const input = await signingInput(document);
+    return {
+      machineId: String(document.machineId),
+      version: Number(document.version),
+      prevHash: String(document.prevHash),
+      payload: input.payload,
+      challenge: input.challenge,
+    };
+  }
+
+  test("a tampered challenge or payload is refused", async () => {
+    const draft = await draftOf(base);
+    await expect(openPolicyDraft({ ...draft, challenge: "A".repeat(43) })).rejects.toThrow(
+      "挑戰值不符",
+    );
+    await expect(openPolicyDraft({ ...draft, version: 15 })).rejects.toThrow("版本不符");
+    const spaced = btoa(JSON.stringify(base, null, 1)).replace(/=+$/, "");
+    await expect(
+      openSignable({ payload: spaced, challenge: draft.challenge }, "x"),
+    ).rejects.toThrow();
+  });
+
+  test("unknown fields pass through and are named in the review", async () => {
+    const opened = await openPolicyDraft(await draftOf({ ...base, futureField: [1] }));
+    const next = applyChange(opened, { kind: "set-ssh", enabled: false });
+    expect(next.futureField).toEqual([1]);
+    const review = describeChange(opened, { ...next, futureField: [2] }, names);
+    expect(review.sentence.map((phrase) => phrase.text).join("")).toBe("關閉 gpu1 的 SSH 服務。");
+    expect(review.also).toContain("其他變更：futureField");
+  });
+
+  test("a temporary SSH grant reads as one sentence with its end time", () => {
+    const next = applyChange(base, {
+      kind: "add-grant",
+      grant: {
+        id: "11111111-2222-4333-8444-555555555501",
+        grantee: { type: "user", id: "u1", chainRootKeyId: `sha256:${"0".repeat(64)}` },
+        permissions: ["VIEW", "SSH"],
+        sshAccounts: ["xiaoming"],
+        deviceKey: `sha256:${"ab".repeat(32)}`,
+        expiresAt: "2026-12-01T14:00:00Z",
+      },
+    });
+    const review = describeChange(base, next, names);
+    const sentence = review.sentence.map((phrase) => phrase.text).join("");
+    expect(sentence).toStartWith("讓 王小明 在 gpu1 上用 SSH 登入 xiaoming 帳號，到 12 月 1 日");
+    expect(review.risks).toEqual([]);
+    expect(review.rows.find((row) => row.label === "有效期間")?.value).toStartWith("4 小時");
+    expect(review.to).toBe(14);
+    expect(review.from).toBe(13);
+  });
+
+  test("permanent root grants carry both warnings and bold words", () => {
+    const next = applyChange(base, {
+      kind: "add-grant",
+      grant: {
+        id: "g2",
+        grantee: { type: "user", id: "u1", chainRootKeyId: `sha256:${"0".repeat(64)}` },
+        permissions: ["SSH"],
+        sshAccounts: ["root"],
+      },
+    });
+    const review = describeChange(base, next, names);
+    expect(review.risks).toHaveLength(2);
+    expect(review.sentence.filter((phrase) => phrase.strong).map((phrase) => phrase.text)).toEqual([
+      "root",
+      "永久",
+    ]);
+  });
+
+  test("publicRoute is a signed flag per service (D12)", () => {
+    const next = applyChange(base, { kind: "set-public-route", name: "jupyter", value: true });
+    expect((next.services as JsonObject[])[0]!.publicRoute).toBe(true);
+    expect(describeChange(base, next, names).sentence[0]!.text).toBe(
+      "允許應用路由指向 gpu1 的 jupyter 服務。",
+    );
+  });
+});
