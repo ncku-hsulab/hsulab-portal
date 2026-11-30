@@ -30,24 +30,27 @@ import {
 } from "../src/features/notifications/catalog.ts";
 import { categories, channelEnabled } from "../src/features/notifications/topics.ts";
 
-// The shared vectors are read in place from the hsulab-connect checkout (never copied here):
-// HSULAB_CONNECT_DIR, or a sibling `hsulab-connect` of a parent directory.
+// The shared vectors are read in place from the public hsulab-connect-protocol checkout (never
+// copied here): HSULAB_CONNECT_VECTORS (the vectors directory itself), or a sibling
+// `hsulab-connect-protocol` of a parent directory, as the dashboard's signing tests find them.
 function vectorsDir(): URL {
-  if (process.env.HSULAB_CONNECT_DIR)
-    return new URL(`file://${process.env.HSULAB_CONNECT_DIR.replace(/\/$/, "")}/testdata/vectors/`);
+  if (process.env.HSULAB_CONNECT_VECTORS)
+    return new URL(`file://${process.env.HSULAB_CONNECT_VECTORS.replace(/\/$/, "")}/`);
   let dir = new URL("./", import.meta.url);
   for (let depth = 0; depth < 8; depth++) {
-    const candidate = new URL("hsulab-connect/testdata/vectors/", dir);
+    const candidate = new URL("hsulab-connect-protocol/testdata/vectors/", dir);
     if (existsSync(new URL("jcs.json", candidate))) return candidate;
     dir = new URL("../", dir);
   }
-  return new URL("hsulab-connect/testdata/vectors/", dir);
+  return new URL("hsulab-connect-protocol/testdata/vectors/", dir);
 }
 const VECTORS = vectorsDir();
 const vectorsPresent = existsSync(new URL("jcs.json", VECTORS));
 const vectors = <T>(name: string): T =>
   JSON.parse(readFileSync(new URL(name, VECTORS), "utf8")) as T;
-const skip = vectorsPresent ? false : "hsulab-connect checkout not found next to the worktrees";
+const skip = vectorsPresent
+  ? false
+  : "hsulab-connect-protocol checkout not found next to the worktrees";
 
 test("JCS vectors: canonical output and rejections", { skip }, () => {
   const suite = vectors<{

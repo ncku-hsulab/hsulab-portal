@@ -20,3 +20,4 @@ deploy/k8s/generated/
 apps/api/src/generated/
 # Non-secret local defaults for the dashboard dev server
 !apps/dashboard/.env.development
+hsulab-connect-protocol/
