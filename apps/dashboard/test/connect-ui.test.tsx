@@ -15,6 +15,8 @@ import {
 import { describeGenesis } from "../src/features/connect/enroll/enroll-page";
 import { grantEnd, left, presence } from "../src/features/connect/lib/format";
 import { DeviceWords } from "../src/features/connect/requests/request-page";
+import { grantSentence, untilLabel } from "../src/features/connect/requests/approve-ceremony";
+import { passkeyName } from "../src/features/connect/lib/ceremony-stage";
 import { deviceMismatchMessage } from "../src/features/connect/signing/requester-device";
 import {
   accountOperations,
@@ -591,5 +593,28 @@ describe("帳號安全 › 簽名裝置 row", () => {
         noRequests,
       ),
     ).toBeNull();
+  });
+});
+
+describe("approval ceremony (v2)", () => {
+  test("the grant reads as one sentence", () => {
+    expect(grantSentence("王小明", "gpu1", ["VIEW", "SSH"])).toBe("王小明 可以用 SSH 登入 gpu1");
+    expect(grantSentence("王小明", "gpu1", ["VIEW", "FORWARD"])).toBe(
+      "王小明 可以使用 gpu1 的服務",
+    );
+    expect(grantSentence("王小明", "gpu1", ["VIEW"])).toBe("王小明 可以查看 gpu1");
+  });
+
+  test("the end time is short today and carries the date otherwise", () => {
+    const now = new Date(2026, 10, 30, 16, 0).getTime();
+    expect(untilLabel(new Date(2026, 10, 30, 20, 12).getTime(), now)).toBe("到 20:12");
+    expect(untilLabel(new Date(2026, 11, 3, 9, 5).getTime(), now)).toBe("到 12/3 09:05");
+    expect(untilLabel(null, now)).toBe("不會自動結束");
+  });
+
+  test("Touch ID on Apple devices, Passkey elsewhere", () => {
+    expect(passkeyName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("Touch ID");
+    expect(passkeyName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe("Touch ID");
+    expect(passkeyName("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("Passkey");
   });
 });

@@ -33,6 +33,7 @@ import {
 import { announceApplied } from "../signing/review";
 import { SigningSheet } from "../signing/signing-sheet";
 import { policyPreparer } from "../signing/use-signing";
+import { ApproveCeremony } from "./approve-ceremony";
 import { requestStatus } from "./inbox";
 
 /**
@@ -135,6 +136,20 @@ function RequestView({
       setBusy(false);
     }
   }
+
+  // The approver's moment (v2 ceremony): review, passkey, done, on one screen.
+  if (incoming && request.requesterDevice && (open || request.status === "APPROVED"))
+    return (
+      <ApproveCeremony
+        request={request}
+        device={device}
+        now={now}
+        approvedEnd={
+          open ? undefined : { end: request.grantEndsAt ? Date.parse(request.grantEndsAt) : null }
+        }
+        onClose={onBack}
+      />
+    );
 
   const seconds = allowed.find((option) => option.value === duration)?.seconds ?? null;
   const decided =
