@@ -251,6 +251,7 @@ function PublishSheet({
       title="公開服務"
       description={`讓你分享的人連到 ${machine.name} 上的一個連接埠。`}
       machine={machine.name}
+      link="服務"
       canContinue={valid}
       form={
         <div className="grid gap-5">

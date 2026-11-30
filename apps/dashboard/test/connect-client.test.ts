@@ -13,6 +13,8 @@ import {
   getMachine,
   getPolicyDraft,
   getRequest,
+  denyRequest,
+  undoDenyRequest,
   listRequests,
   listMachines,
   listPolicyVersions,
@@ -131,6 +133,48 @@ describe("Connect requests", () => {
     )) as ConnectError;
     expect(failure.httpStatus).toBe(409);
     expect(failure.problem.currentVersion).toBe(14);
+  });
+
+  test("拒絕 carries undoUntil; 復原 answers the Connect c68f726 codes", async () => {
+    const base = {
+      id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e51",
+      machineId: "11111111-2222-4333-8444-555555555555",
+      requesterUserId: "u",
+      permissions: ["VIEW"],
+      sshAccounts: [],
+      durationSec: 14400,
+      reason: "r",
+      expiresAt: "2026-12-01T00:00:00Z",
+      grantId: null,
+      createdAt: "2026-11-30T00:00:00Z",
+    };
+    answers.push(() =>
+      json(200, {
+        ...base,
+        status: "DENIED",
+        decidedAt: "2026-11-30T01:00:00Z",
+        undoUntil: "2026-11-30T01:00:10Z",
+      }),
+    );
+    const denied = await denyRequest(base.id);
+    expect(denied.request.status).toBe("DENIED");
+    expect(denied.undoUntil).toBe("2026-11-30T01:00:10Z");
+
+    answers.push(() => json(200, { ...base, status: "PENDING", decidedAt: null, undoUntil: null }));
+    expect((await undoDenyRequest(base.id)).status).toBe("PENDING");
+
+    for (const [status, code] of [
+      [409, "undo_expired"],
+      [409, "request_not_denied"],
+      [403, "not_the_decider"],
+    ] as const) {
+      answers.push(() => json(status, { code }));
+      const failure = (await undoDenyRequest(base.id).catch(
+        (error: unknown) => error,
+      )) as ConnectError;
+      expect(failure.httpStatus).toBe(status);
+      expect(failure.code).toBe(code);
+    }
   });
 
   test("429 carries Retry-After", async () => {

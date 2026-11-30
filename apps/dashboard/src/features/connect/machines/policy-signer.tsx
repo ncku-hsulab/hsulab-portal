@@ -23,6 +23,7 @@ export function usePolicySigner(machine: MachineDetail) {
       onOpenChange={(open) => !open && setPending(null)}
       title={pending?.title ?? ""}
       machine={machine.name}
+      link="設定"
       signLabel={pending?.signLabel}
       prepare={() => policyPreparer(machine.id, pending!.change, namesFor(machine))}
       submit={(envelope) => uploadPolicy(machine.id, envelope)}

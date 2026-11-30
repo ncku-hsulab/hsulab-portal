@@ -33,7 +33,8 @@ test.skipIf(!chrome)(
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { useFocusLayoutState } from ${JSON.stringify(join(dashboard, "src/app/focus-layout.tsx"))};
-import { CeremonyFrame, CeremonyOverlay, CeremonyScreen } from ${JSON.stringify(join(dashboard, "src/features/connect/lib/ceremony.tsx"))};
+import { CeremonyOverlay } from ${JSON.stringify(join(dashboard, "src/features/connect/lib/ceremony.tsx"))};
+import { Ceremony } from ${JSON.stringify(join(dashboard, "src/features/connect/lib/ceremony-stage.tsx"))};
 const log = { exits: 0, cancels: 0 };
 const control = {};
 function Host() {
@@ -47,20 +48,21 @@ function Host() {
       <nav id="chrome" hidden={focus}>導覽</nav>
       <div id="scroll" style={{ flex: 1, overflowY: "auto" }}>
         {page ? (
-          <CeremonyScreen
-            title="王小明 要求使用 gpu1"
-            busy={busy}
-            exit={{ label: "稍後再說", onExit: () => log.exits++ }}
-            actions={<button>核准並簽署</button>}
+          <Ceremony
+            phase={busy ? "waiting" : "idle"}
+            title="王小明 可以用 SSH 登入 gpu1"
+            action={{ label: "用 Touch ID 核准", onClick: () => {} }}
+            quiet={[{ label: "稍後再說", onClick: () => log.exits++ }]}
+            exit={() => log.exits++}
           >
             {Array.from({ length: 60 }, (_, index) => <p key={index}>第 {index} 行</p>)}
-          </CeremonyScreen>
+          </Ceremony>
         ) : (
           <p>清單</p>
         )}
       </div>
       <CeremonyOverlay open={overlay} busy={busy} onCancel={() => { log.cancels++; setOverlay(false); }}>
-        <CeremonyFrame title="簽署" busy={busy} exit={{ label: "取消", onExit: () => { log.cancels++; setOverlay(false); } }} />
+        <Ceremony phase={busy ? "waiting" : "idle"} title="簽署" action={{ label: "用 Touch ID 簽署", onClick: () => {} }} quiet={[{ label: "取消", onClick: () => { log.cancels++; setOverlay(false); } }]} />
       </CeremonyOverlay>
     </div>,
   );
@@ -76,7 +78,7 @@ try {
   esc();
   check(log.exits === 1, "Esc does what the exit does");
   control.setBusy(true);
-  await wait(() => button("稍後再說").disabled);
+  await wait(() => document.querySelector("section[aria-busy]"));
   esc();
   check(log.exits === 1, "Esc does nothing while signing");
   control.setBusy(false);
@@ -90,7 +92,7 @@ try {
   control.setOverlay(true);
   await wait(() => document.querySelector('[role="dialog"]'));
   control.setBusy(true);
-  await wait(() => button("取消").disabled);
+  await wait(() => !button("取消"));
   esc();
   await new Promise((resolve) => setTimeout(resolve, 50));
   check(document.querySelector('[role="dialog"]') && log.cancels === 1, "a signing overlay cannot be dismissed");

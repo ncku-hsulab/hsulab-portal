@@ -1,0 +1,216 @@
+import { Fingerprint, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { DataState, Notice } from "@/components/page-layout";
+import type { Applied } from "../api/client";
+import {
+  Ceremony,
+  passkeyName,
+  passkeyWaiting,
+  SignedFingerprint,
+  type StagePhase,
+} from "../lib/ceremony-stage";
+import type { Envelope } from "./ceremony";
+import type { Review } from "./describe";
+import { useSigning, type Prepared, type SignState } from "./use-signing";
+
+/*
+ * The signing step of any ceremony: the document as one plain sentence, what else it does, the
+ * fingerprint behind 技術細節, and one 「用 Touch ID …」. Waiting shows the passkey prompt; the
+ * result is the seal and 完成 (or the host's own result screen, `showResult={false}`).
+ */
+
+/** The result's title: whether the machine already applied the signed version. */
+export function resultTitle(applied: Applied | void, machine: string, fallback = "已簽署") {
+  if (!applied) return fallback;
+  if (applied.applied === "queued") return `已簽署，${machine} 上線後生效`;
+  if (applied.applied === "sent") return `已簽署，等待 ${machine} 確認`;
+  return `已生效 · ${machine}`;
+}
+
+/**
+ * The rows worth showing under the sentence: the ones that add something. A row whose value
+ * the sentence already says is left out (the critique's "said twice"). Pure, for tests.
+ */
+export function extraRows(review: Pick<Review, "sentence" | "rows">) {
+  const sentence = review.sentence.map((phrase) => phrase.text).join("");
+  return review.rows.filter((row) => {
+    if (sentence.includes(row.value)) return false;
+    // 「7 天，到 12 月 7 日（週一）18:08 自動結束」 when the sentence already ends 「到 … 為止」.
+    const end = row.value
+      .replace(/^[^，]*，/, "")
+      .replace(/自動結束$/, "")
+      .trim();
+    return !(end.startsWith("到 ") && sentence.includes(end));
+  });
+}
+
+/** 「用 Touch ID 加入」 from the old 「簽署並加入」 labels; plain 「簽署」 by default. */
+export function signVerb(label?: string) {
+  const verb = (label ?? "")
+    .replace(/^用 Passkey /, "")
+    .replace(/^簽署並/, "")
+    .trim();
+  return !verb || verb === "生效" || verb === "簽署並生效" ? "簽署" : verb;
+}
+
+const isBusy = (state: SignState) => state.phase === "waiting" || state.phase === "uploading";
+
+export function SignStage({
+  eyebrow,
+  machine,
+  hero,
+  prepare,
+  submit,
+  signLabel,
+  doneTitle,
+  showResult = true,
+  backLabel = "取消",
+  onBack,
+  onFinish,
+  onBusy,
+  exitRef,
+  children,
+}: {
+  eyebrow?: ReactNode;
+  /** The machine (or 「你的帳號」) the document is for, for the result line. */
+  machine: string;
+  hero: (phase: StagePhase) => ReactNode;
+  /** Builds the signing input; called once (and again after a 409). */
+  prepare: () => Promise<Prepared>;
+  submit: (envelope: Envelope) => Promise<Applied | void>;
+  signLabel?: string;
+  doneTitle?: string;
+  /** false when the host shows its own result: `onFinish` runs as soon as it is uploaded. */
+  showResult?: boolean;
+  backLabel?: string;
+  onBack: () => void;
+  onFinish: (applied: Applied | void) => void;
+  onBusy?: (busy: boolean) => void;
+  /** For an overlay host: what Esc does now (the exit, or 完成 on the result). */
+  exitRef?: { current: () => void };
+  /** Extra details of the host (above the document's own). */
+  children?: ReactNode;
+}) {
+  // Fixed for this review: the inputs at the moment the step opened.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- built once per step
+  const preparer = useMemo(() => prepare, []);
+  const signing = useSigning(preparer, submit);
+  const { state } = signing;
+  const busy = isBusy(state) || (state.phase === "done" && !showResult);
+  const finishRef = useRef(onFinish);
+  useEffect(() => {
+    finishRef.current = onFinish;
+    if (exitRef)
+      exitRef.current = state.phase === "done" ? () => finishRef.current(state.applied) : onBack;
+  });
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
+  useEffect(() => {
+    if (state.phase === "done" && !showResult) finishRef.current(state.applied);
+  }, [state, showResult]);
+
+  const sensor = passkeyName();
+  const prepared = "prepared" in state ? state.prepared : undefined;
+  const review = prepared?.review;
+  const phase: StagePhase =
+    state.phase === "done" && showResult ? "done" : isBusy(state) ? "waiting" : "idle";
+  // A heading, not a paragraph: no closing 「。」.
+  const phrases = review?.sentence.map((phrase, index, all) =>
+    index === all.length - 1 ? { ...phrase, text: phrase.text.replace(/。$/, "") } : phrase,
+  );
+  const sentence = phrases
+    ? phrases.map((phrase, index) =>
+        phrase.strong ? (
+          <strong key={index} className="font-semibold text-warning">
+            {phrase.text}
+          </strong>
+        ) : (
+          <span key={index}>{phrase.text}</span>
+        ),
+      )
+    : "正在準備簽署內容…";
+  const plain = review?.sentence.map((phrase) => phrase.text).join("");
+  const rows = review ? extraRows(review) : [];
+
+  const notice =
+    state.phase === "error" ? (
+      <Notice tone="error">
+        {state.message}
+        {state.notInChain && (
+          <>
+            {" "}
+            <a href="/security/signing" className="underline underline-offset-4">
+              加入簽名裝置
+            </a>
+          </>
+        )}
+      </Notice>
+    ) : state.phase === "ready" && state.note === "conflict" ? (
+      <Notice tone="warning">
+        {machine} 的設定剛被別人更新。下面已換成包含你這次變更的最新內容，請再確認一次。
+      </Notice>
+    ) : state.phase === "ready" && state.note === "cancelled" ? (
+      <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
+    ) : undefined;
+
+  return (
+    <Ceremony
+      phase={phase}
+      stepKey="sign"
+      eyebrow={eyebrow}
+      hero={hero(phase)}
+      title={sentence}
+      technical={prepared && <SignedFingerprint words={prepared.words} />}
+      notice={notice}
+      action={{
+        label: state.phase === "error" ? "重新準備" : `用 ${sensor} ${signVerb(signLabel)}`,
+        icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
+        disabled: state.phase !== "ready" && state.phase !== "error",
+        onClick: state.phase === "error" ? signing.retry : signing.sign,
+      }}
+      quiet={[{ label: backLabel, onClick: onBack }]}
+      exit={onBack}
+      waiting={passkeyWaiting(state.phase === "uploading", sensor)}
+      done={{
+        title: resultTitle(state.phase === "done" ? state.applied : undefined, machine, doneTitle),
+        line: plain,
+        onDone: () => finishRef.current(state.phase === "done" ? state.applied : undefined),
+      }}
+    >
+      {children}
+      {state.phase === "preparing" && (
+        <DataState status="loading" rows={2} onRetry={signing.retry} />
+      )}
+      {review && review.risks.length > 0 && (
+        <ul aria-label="需要注意" className="grid gap-2 text-left">
+          {review.risks.map((risk) => (
+            <li key={risk} className="flex gap-2.5 text-[14.5px] leading-relaxed text-warning">
+              <TriangleAlert className="mt-[3px] size-4 shrink-0" aria-hidden />
+              <span>{risk}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > 0 && (
+        <dl className="mx-auto grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-left text-[14px]">
+          {rows.map((row) => (
+            <div key={row.label} className="contents">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className={row.tone === "warn" ? "m-0 text-warning" : "m-0"}>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {review && review.also.length > 0 && (
+        <section
+          aria-label="同一次簽署也會"
+          className="grid gap-1 text-[13.5px] text-muted-foreground"
+        >
+          <p>同一次簽署也會：</p>
+          {review.also.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </section>
+      )}
+    </Ceremony>
+  );
+}

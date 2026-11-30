@@ -33,7 +33,8 @@ import { grantWordsFor, left } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { ensureRecentVerification } from "../lib/recent-verification";
 import { afterRelease } from "../lib/release";
-import { CeremonyFrame, CeremonyOverlay, ceremonyPrimary, ResultMark } from "../lib/ceremony";
+import { CeremonyOverlay } from "../lib/ceremony";
+import { Ceremony, FlowHero } from "../lib/ceremony-stage";
 import { Quiet, Terminal, code } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -252,6 +253,11 @@ function SigningDevicesList() {
         machine="你的帳號"
         signLabel="簽署並加入"
         doneTitle="已加入簽名裝置"
+        link="加入"
+        hero={{
+          from: { kind: "chain", label: "你的簽名鏈" },
+          to: { kind: "passkey", label: linking?.label ?? "Passkey" },
+        }}
         prepare={() => async () => {
           const passkey = linking!;
           const [draft, current] = await Promise.all([
@@ -292,6 +298,11 @@ function SigningDevicesList() {
           machine="你的帳號"
           signLabel="用 Passkey 簽署並建立"
           doneTitle="已建立簽名鏈"
+          link="建立"
+          hero={{
+            from: { kind: "passkey", label: linkablePasskey(rootPasskey).label },
+            to: { kind: "chain", label: "你的簽名鏈" },
+          }}
           prepare={() => async () => {
             const passkey = linkablePasskey(rootPasskey);
             const document = chainRootDocument(chain.value.userId, passkey);
@@ -444,55 +455,37 @@ function ResetCeremony({
     setPhase("idle");
     setEarly(false);
   };
-  const exit =
-    stage === "review"
-      ? { label: "取消", onExit: close }
-      : stage === "hold"
-        ? { label: "返回", onExit: () => setStage("review") }
-        : undefined;
+  const exit = stage === "hold" ? () => setStage("review") : close;
+  const hero = (
+    <FlowHero
+      from={{ kind: "chain", label: "目前的簽名鏈" }}
+      to={{ kind: "computer", label: "新的第一把金鑰" }}
+      link="重設"
+      phase="idle"
+      severed
+    />
+  );
   return (
-    <CeremonyOverlay open={open} busy={busy} onCancel={() => (exit ? exit.onExit() : close())}>
-      {stage === "next" ? (
-        <CeremonyFrame
-          motionKey="next"
-          eyebrow="簽名裝置"
-          title={
-            <>
-              <ResultMark />
-              <span className="block">已確認是你本人</span>
-            </>
-          }
-          lead="5 分鐘內在你的電腦上執行下面的指令。它會建立新的第一把金鑰並完成重設；在那之前沒有任何變更。"
-          actions={
-            <Button className={ceremonyPrimary} onClick={close}>
-              完成
-            </Button>
-          }
-        >
-          <Terminal lines={["hsulab auth login"]} copy="hsulab auth login" />
-        </CeremonyFrame>
-      ) : (
-        <CeremonyFrame
-          motionKey={stage}
-          eyebrow="簽名裝置"
-          title="重設簽名裝置？"
-          lead={
-            stage === "review"
-              ? "所有裝置與 Passkey 都遺失時使用。重設後無法復原。"
-              : "需要先確認是你本人；接著在電腦上建立新的第一把金鑰。"
-          }
-          busy={busy}
-          exit={exit}
-          actions={
-            stage === "review" ? (
-              <Button
-                variant="destructive"
-                className={ceremonyPrimary}
-                onClick={() => setStage("hold")}
-              >
-                繼續重設
-              </Button>
-            ) : (
+    <CeremonyOverlay open={open} busy={busy} onCancel={exit}>
+      <Ceremony
+        phase={stage === "next" ? "done" : "idle"}
+        stepKey={stage}
+        eyebrow="簽名裝置"
+        hero={hero}
+        title={stage === "review" ? "重設你的簽名裝置" : "按住按鈕重設"}
+        lead={
+          stage === "review"
+            ? "所有裝置與 Passkey 都遺失時才使用。重設後無法復原。"
+            : "放開就取消。接著會確認是你本人，再到電腦上建立新的第一把金鑰。"
+        }
+        action={
+          stage === "review"
+            ? { label: "繼續", tone: "destructive", onClick: () => setStage("hold") }
+            : undefined
+        }
+        actionNode={
+          stage === "hold" ? (
+            <div className="w-full sm:w-72 [&>button]:h-14 [&>button]:w-full [&>button]:rounded-full [&>button]:text-[16px]">
               <HoldButton
                 label="按住重設"
                 status={phase}
@@ -507,26 +500,37 @@ function ResetCeremony({
                   });
                 }}
               />
-            )
-          }
-        >
-          {stage === "review" ? (
-            <>
-              <ResetLines heading="一起移除" lines={removed} dot="bg-destructive" />
-              <ResetLines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
-            </>
-          ) : (
-            <p id="reset-hold-hint" className="text-[16px] leading-relaxed">
-              按住按鈕約 1 秒重設，放開就取消。鍵盤可按住空白鍵或 Enter。
-              {early && (
-                <output className="mt-2 block text-[14px] text-destructive">
-                  放開了，沒有重設。要按住到填滿。
-                </output>
-              )}
+            </div>
+          ) : undefined
+        }
+        notice={
+          stage === "hold" && early ? (
+            <p id="reset-hold-hint" className="text-center text-[14px] text-destructive">
+              放開了，沒有重設。要按住到填滿。
             </p>
-          )}
-        </CeremonyFrame>
-      )}
+          ) : undefined
+        }
+        quiet={[
+          {
+            label: stage === "hold" ? "返回" : "取消",
+            disabled: busy,
+            onClick: exit,
+          },
+        ]}
+        done={{
+          title: "已確認是你本人",
+          line: "5 分鐘內在你的電腦上執行下面的指令。它會建立新的第一把金鑰並完成重設；在那之前沒有任何變更。",
+          onDone: close,
+          children: <Terminal lines={["hsulab auth login"]} copy="hsulab auth login" />,
+        }}
+      >
+        {stage === "review" && (
+          <div className="grid gap-6 text-left">
+            <ResetLines heading="一起移除" lines={removed} dot="bg-destructive" />
+            <ResetLines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
+          </div>
+        )}
+      </Ceremony>
     </CeremonyOverlay>
   );
 }

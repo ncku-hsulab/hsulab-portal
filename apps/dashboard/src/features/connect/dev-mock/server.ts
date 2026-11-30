@@ -677,6 +677,8 @@ type Req = {
   grantId: string | null;
   createdAt: string;
   incoming: boolean;
+  /** While a denial can still be undone. */
+  undoUntil?: string;
 };
 const device = (publicKey: string, label: string) => ({
   keyId: keyIdOf(publicKey),
@@ -758,7 +760,13 @@ const grantEndOf = (r: Req) =>
     ? (machines.find((m) => m.id === r.machineId)?.grants.find((g) => g.id === r.grantId)
         ?.expiresAt ?? null)
     : null;
-const requestJson = ({ incoming: _incoming, requester, decidedBy, ...rest }: Req) => ({
+const requestJson = ({
+  incoming: _incoming,
+  requester,
+  decidedBy,
+  undoUntil: _undoUntil,
+  ...rest
+}: Req) => ({
   ...rest,
   requesterDevice: {
     ...rest.requesterDevice,
@@ -768,7 +776,7 @@ const requestJson = ({ incoming: _incoming, requester, decidedBy, ...rest }: Req
         ? "acid acorn acre acts afar affix"
         : (deviceWords.get(rest.requesterDevice.publicKey) ?? ""),
   },
-  grantEndsAt: grantEndOf({ incoming: _incoming, requester, decidedBy, ...rest }),
+  grantEndsAt: grantEndOf({ incoming: _incoming, requester, decidedBy, ...rest } as Req),
   requesterName: requester.id === me.id ? me.displayName : requester.name,
   requesterChainRootKeyId: rootOf(rest.requesterUserId),
   decidedByName: decidedBy ? (decidedBy.id === me.id ? me.displayName : decidedBy.name) : null,
@@ -1384,6 +1392,17 @@ createServer(async (req, res) => {
   if (parts[0] === "requests" && parts[1] && post) {
     const request = requests.find((r) => r.id === parts[1]);
     if (!request) return problem(res, 404, "not_found");
+    // 拒絕 with 10 s of 復原 (the requester is told only after the window).
+    if (parts[2] === "undo-deny") {
+      // Connect c68f726: request_not_denied, not_the_decider, undo_expired, then PENDING.
+      if (request.status !== "DENIED") return problem(res, 409, "request_not_denied");
+      if (request.decidedBy?.id !== people.me.id) return problem(res, 403, "not_the_decider");
+      if (!request.undoUntil || Date.parse(request.undoUntil) < Date.now())
+        return problem(res, 409, "undo_expired");
+      Object.assign(request, { status: "PENDING", decidedAt: null, decidedBy: undefined });
+      request.undoUntil = undefined;
+      return send(res, 200, { ...requestJson(request), undoUntil: null });
+    }
     if (request.status !== "PENDING") return problem(res, 409, "request_not_pending");
     if (parts[2] === "approve") {
       const policy = (await body(req)).policy as { payload: string };
@@ -1416,8 +1435,10 @@ createServer(async (req, res) => {
         status: parts[2] === "deny" ? "DENIED" : "CANCELLED",
         decidedAt: iso(),
         decidedBy: people.me,
+        undoUntil: parts[2] === "deny" ? iso(10_000) : undefined,
       });
-    return send(res, 200, requestJson(request));
+    const { undoUntil: _undo, ...shown } = requestJson(request) as Record<string, unknown>;
+    return send(res, 200, parts[2] === "deny" ? { ...shown, undoUntil: request.undoUntil } : shown);
   }
   if (path === "/device-keys" && !post)
     return send(res, 200, {

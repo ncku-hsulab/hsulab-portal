@@ -149,6 +149,11 @@ export function AccountsPage({ machine, role, nav }: MachineProps) {
         title={signing ? `刪除 ${signing.username}` : ""}
         machine={machine.name}
         signLabel="簽署並刪除"
+        link="刪除帳號"
+        hero={{
+          from: { kind: "machine", label: machine.name },
+          to: { kind: "account", label: signing?.username ?? "" },
+        }}
         prepare={() =>
           removalPreparer(machine, [signing!.username], (usernames) => ({
             sentence: [

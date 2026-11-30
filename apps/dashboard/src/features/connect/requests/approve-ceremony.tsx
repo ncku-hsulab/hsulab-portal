@@ -1,8 +1,6 @@
-import { ChevronDown, Fingerprint, Server } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronDown, Fingerprint } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { InitialAvatar } from "@/components/initial-avatar";
 import { Notice } from "@/components/page-layout";
 import {
   DropdownMenu,
@@ -13,9 +11,24 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { appliedState, approveRequest, denyRequest, getMachine } from "../api/client";
-import type { AccessRequest, Permission } from "../api/types";
-import { Ceremony, passkeyName, type StagePhase } from "../lib/ceremony-stage";
+import {
+  appliedState,
+  approveRequest,
+  denyRequest,
+  getDeviceChain,
+  getMachine,
+  undoDenyRequest,
+} from "../api/client";
+import { isConnectError } from "../api/request";
+import type { AccessRequest, Permission, RequesterDevice } from "../api/types";
+import {
+  Ceremony,
+  FlowHero,
+  passkeyName,
+  passkeyWaiting,
+  SignedFingerprint,
+  type StagePhase,
+} from "../lib/ceremony-stage";
 import { durations, inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { namesFor } from "../machines/machine-screen";
@@ -45,8 +58,18 @@ export function grantSentence(who: string, machine: string, permissions: Permiss
   return `${who} 可以查看 ${machine}`;
 }
 
+/** 「請求用 SSH 登入 gpu1」: the requester's own view of the same grant. */
+export function requestSentence(machine: string, permissions: Permission[]) {
+  const ssh = permissions.includes("SSH");
+  const forward = permissions.includes("FORWARD");
+  if (ssh && forward) return `你請求用 SSH 登入 ${machine}，並使用它的服務`;
+  if (ssh) return `你請求用 SSH 登入 ${machine}`;
+  if (forward) return `你請求使用 ${machine} 的服務`;
+  return `你請求查看 ${machine}`;
+}
+
 /** The link's short label in the hero. */
-const linkLabel = (permissions: Permission[]) =>
+export const linkLabel = (permissions: Permission[]) =>
   permissions.includes("SSH") ? "SSH" : permissions.includes("FORWARD") ? "服務" : "查看";
 
 /** 「到 20:12」 today, 「到 12/3 20:12」 on another day, 「不會自動結束」 when permanent. */
@@ -66,15 +89,15 @@ export function ApproveCeremony({
   request,
   device,
   now,
-  approvedEnd,
+  settled,
   onClose,
 }: {
   request: AccessRequest;
   /** The requester's device, checked against its public key; null while computing. */
   device: CheckedDevice | null;
   now: number;
-  /** Set when the request is already approved (a revisit): the done state from the server. */
-  approvedEnd?: { end: number | null };
+  /** Already decided (a revisit): the ending from the server. */
+  settled?: { status: "APPROVED"; end: number | null } | { status: "DENIED" };
   onClose: () => void;
 }) {
   const who = request.requesterName ?? "成員";
@@ -93,20 +116,50 @@ export function ApproveCeremony({
   );
   const [accounts, setAccounts] = useState<string[]>(request.sshAccounts);
   const [denying, setDenying] = useState(false);
-  const [finished, setFinished] = useState<{ end: number | null } | null>(approvedEnd ?? null);
+  const [finished, setFinished] = useState<{ end: number | null } | null>(
+    settled?.status === "APPROVED" ? { end: settled.end } : null,
+  );
+  // 拒絕 acts at once; until `undoUntil` it can be taken back (the requester is told after).
+  const [denied, setDenied] = useState<{ undoUntil: number | null; note?: string } | null>(
+    settled?.status === "DENIED" ? { undoUntil: null } : null,
+  );
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (!denied?.undoUntil) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [denied?.undoUntil]);
+  const undoLeft = denied?.undoUntil ? Math.ceil((denied.undoUntil - clock) / 1000) : 0;
 
   const [machine] = useConnect(
     ["machine", request.machineId],
     (signal) => getMachine(request.machineId, signal),
-    { enabled: !approvedEnd },
+    { enabled: !settled },
   );
+  // The approver's own chain: without one there is nothing to sign with.
+  const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
+    enabled: !settled,
+  });
+  const noChain =
+    chain.status === "ready" &&
+    !chain.value.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
   const ssh = request.permissions.includes("SSH");
   const noAccounts = ssh && request.sshAccounts.length > 0 && accounts.length === 0;
-  const blocked = !request.requesterChainRootKeyId
-    ? `${who} 還沒有簽名裝置，所以還不能核准。可以先拒絕，請對方執行 hsulab auth login 後重新請求。`
-    : device && !device.ok
-      ? deviceMismatchMessage
-      : null;
+  const blocked: ReactNode = !request.requesterDevice ? (
+    "這個請求沒有裝置資訊，無法綁定到對方的電腦。可以拒絕，請對方從 hsulab 重新請求。"
+  ) : noChain ? (
+    <>
+      你還沒有簽名鏈，所以還不能核准。先到{" "}
+      <a href="/security/signing" className="underline underline-offset-4">
+        帳號安全 › 簽名裝置
+      </a>{" "}
+      建立，再回來核准。
+    </>
+  ) : !request.requesterChainRootKeyId ? (
+    `${who} 還沒有簽名裝置，所以還不能核准。可以先拒絕，請對方執行 hsulab auth login 後重新請求。`
+  ) : device && !device.ok ? (
+    deviceMismatchMessage
+  ) : null;
 
   // The document follows the choices: a new draft whenever the time or the accounts change.
   const accountsKey = accounts.join(",");
@@ -178,23 +231,49 @@ export function ApproveCeremony({
   async function deny() {
     setDenying(true);
     try {
-      await denyRequest(request.id);
-      toast.success(`已拒絕 ${who} 的請求`);
+      const { undoUntil } = await denyRequest(request.id);
+      setClock(Date.now());
+      setDenied({ undoUntil: undoUntil ? Date.parse(undoUntil) : null });
       void refresh();
-      onClose();
     } catch (failure) {
       toast.error(errorMessage(failure, "暫時無法拒絕這個請求。"));
+    } finally {
       setDenying(false);
     }
   }
 
-  const phase: StagePhase = finished
-    ? "done"
-    : state.phase === "waiting" || state.phase === "uploading"
-      ? "waiting"
-      : "idle";
+  async function undo() {
+    setDenying(true);
+    try {
+      await undoDenyRequest(request.id);
+      setDenied(null);
+      void refresh();
+    } catch (failure) {
+      // Already pending again (undone from another tab): nothing left to undo.
+      if (isConnectError(failure) && failure.code === "request_not_denied") {
+        setDenied(null);
+        void refresh();
+        return;
+      }
+      const expired = isConnectError(failure) && failure.code === "undo_expired";
+      setDenied({
+        undoUntil: null,
+        note: expired
+          ? `已經無法復原。${who} 可以重新請求。`
+          : errorMessage(failure, "暫時無法復原，請再試一次。"),
+      });
+    } finally {
+      setDenying(false);
+    }
+  }
+
+  const phase: StagePhase =
+    finished || denied
+      ? "done"
+      : state.phase === "waiting" || state.phase === "uploading"
+        ? "waiting"
+        : "idle";
   const ready = state.phase === "ready" && preparedFor === choiceKey && !blocked && !noAccounts;
-  const words = device?.ok ? device.words : null;
   const prepared = "prepared" in state ? state.prepared : undefined;
   const review = prepared?.review;
 
@@ -215,9 +294,9 @@ export function ApproveCeremony({
       phase={phase}
       eyebrow={`存取請求 · ${inTime(request.expiresAt, now)}失效`}
       hero={
-        <AccessHero
-          person={who}
-          machine={machineName}
+        <FlowHero
+          from={{ kind: "person", label: who }}
+          to={{ kind: "machine", label: machineName }}
           link={linkLabel(request.permissions)}
           phase={phase}
         />
@@ -233,20 +312,11 @@ export function ApproveCeremony({
           onChange={setDuration}
         />
       }
-      technical={
-        prepared && (
-          <>
-            <p>這次簽署的指紋，之後會出現在你機器的系統通知：</p>
-            <p className="font-mono text-[13px] tracking-wide text-foreground/70">
-              {prepared.words.join(" ")}
-            </p>
-          </>
-        )
-      }
+      technical={prepared && <SignedFingerprint words={prepared.words} />}
       notice={notice}
       action={{
-        label: state.phase === "error" ? "再試一次" : `用 ${sensor} 核准`,
-        icon: <Fingerprint aria-hidden />,
+        label: state.phase === "error" ? "重新準備" : `用 ${sensor} 核准`,
+        icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
         disabled: state.phase === "error" ? false : !ready || denying,
         onClick: state.phase === "error" ? signing.retry : signing.sign,
       }}
@@ -255,41 +325,53 @@ export function ApproveCeremony({
         { label: "稍後再說", onClick: onClose },
       ]}
       exit={onClose}
-      waiting={{
-        title: state.phase === "uploading" ? "正在送出核准…" : "請在裝置上確認",
-        hint:
-          state.phase === "uploading"
-            ? "請稍候，不要關閉這一頁"
-            : sensor === "Touch ID"
-              ? "把手指放在 Touch ID 上"
-              : "依瀏覽器的提示使用 Passkey",
-      }}
-      done={{
-        title: "已核准",
-        line: `${who} 可以使用 ${machineName}${finished?.end ? ` ${untilLabel(finished.end, now)}` : "，不會自動結束"}`,
-        onDone: onClose,
-      }}
+      waiting={passkeyWaiting(state.phase === "uploading", sensor)}
+      done={
+        denied
+          ? {
+              tone: "stop",
+              title: `已拒絕 ${who} 的請求`,
+              line:
+                undoLeft > 0
+                  ? `${who} 會在 ${undoLeft} 秒後收到通知。`
+                  : denied.note
+                    ? undefined
+                    : `${who} 可以在需要時重新請求。`,
+              notice: denied.note && <Notice tone="info">{denied.note}</Notice>,
+              quiet:
+                undoLeft > 0
+                  ? [
+                      {
+                        label: `復原（${undoLeft} 秒）`,
+                        onClick: () => void undo(),
+                        disabled: denying,
+                      },
+                    ]
+                  : [],
+              onDone: onClose,
+            }
+          : {
+              title: "已核准",
+              line: `${who} 可以使用 ${machineName}${finished?.end ? ` ${untilLabel(finished.end, now)}` : "，不會自動結束"}`,
+              onDone: onClose,
+            }
+      }
     >
       {ssh && request.sshAccounts.length > 0 && (
         <Accounts all={request.sshAccounts} chosen={accounts} onChange={setAccounts} />
       )}
       {request.requesterDevice && (
-        <section aria-labelledby="approve-device" className="grid justify-items-center gap-3">
-          <h2 id="approve-device" className="text-[14px] text-muted-foreground">
-            只限 {who} 的{" "}
-            <span className="font-medium text-foreground">{request.requesterDevice.label}</span>
-          </h2>
-          {words ? (
+        <DeviceCompare
+          device={request.requesterDevice}
+          checked={device}
+          heading={
             <>
-              <p className="-mt-1 text-[13px] text-pretty text-muted-foreground">
-                請 {who} 念出螢幕上的 6 個字，和下面一樣再核准
-              </p>
-              <DeviceWords words={words} label={`${request.requesterDevice.label} 的 6 個字`} />
+              只限 {who} 的{" "}
+              <span className="font-medium text-foreground">{request.requesterDevice.label}</span>
             </>
-          ) : (
-            !device && <p className="text-[13px] text-muted-foreground">正在核對裝置…</p>
-          )}
-        </section>
+          }
+          hint={`請 ${who} 念出螢幕上的 6 個字，和下面一樣再核准`}
+        />
       )}
       {review && review.risks.length > 0 && (
         <ul className="grid gap-1.5 text-left text-[14px] text-warning">
@@ -310,58 +392,6 @@ export function ApproveCeremony({
         </section>
       )}
     </Ceremony>
-  );
-}
-
-/** Who → what: the requester, a quiet link carrying the permission, the machine. */
-function AccessHero({
-  person,
-  machine,
-  link,
-  phase,
-}: {
-  person: string;
-  machine: string;
-  link: string;
-  phase: StagePhase;
-}) {
-  const reduced = Boolean(useReducedMotion());
-  return (
-    <div aria-hidden className="flex w-full max-w-[22rem] items-start justify-center">
-      <figure className="grid w-20 shrink-0 justify-items-center gap-2">
-        <InitialAvatar name={person} className="size-14 text-[20px]" />
-        <figcaption className="max-w-full truncate text-[13px] text-muted-foreground">
-          {person}
-        </figcaption>
-      </figure>
-      <div className="relative mt-7 h-px flex-1">
-        <span
-          className={cn(
-            "absolute inset-0 transition-colors duration-500",
-            phase === "done" ? "bg-success" : "bg-foreground/15",
-          )}
-        />
-        {phase === "waiting" && !reduced && (
-          <motion.span
-            className="absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary"
-            initial={{ left: "0%", opacity: 0 }}
-            animate={{ left: ["0%", "100%"], opacity: [0, 1, 1, 0] }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-          />
-        )}
-        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background px-2.5 py-0.5 text-[12px] font-medium tracking-wide text-foreground/75 ring-1 ring-foreground/10">
-          {link}
-        </span>
-      </div>
-      <figure className="grid w-20 shrink-0 justify-items-center gap-2">
-        <span className="grid size-14 place-items-center rounded-2xl bg-foreground/[0.06] text-foreground/80">
-          <Server className="size-6" strokeWidth={1.6} />
-        </span>
-        <figcaption className="max-w-full truncate font-mono text-[13px] text-muted-foreground">
-          {machine}
-        </figcaption>
-      </figure>
-    </div>
   );
 }
 
@@ -461,16 +491,46 @@ function Accounts({
   );
 }
 
-/** The six words, compact and centred: subordinate to the sentence, still easy to read aloud. */
-function DeviceWords({ words, label }: { words: string[]; label: string }) {
+/**
+ * A device and its six words, compact and centred: subordinate to the sentence, still easy to
+ * read aloud. The words are recomputed from the key; a mismatch shows the refusal instead.
+ */
+export function DeviceCompare({
+  device,
+  checked,
+  heading,
+  hint,
+}: {
+  device: RequesterDevice;
+  checked: CheckedDevice | null;
+  heading: ReactNode;
+  hint: string;
+}) {
   return (
-    <ol aria-label={label} className="grid grid-cols-3 gap-x-5 gap-y-1.5 font-mono text-[17px]">
-      {words.map((word, position) => (
-        <li key={position} className="flex items-baseline gap-1.5">
-          <span className="text-[11px] text-muted-foreground tabular-nums">{position + 1}</span>
-          {word}
-        </li>
-      ))}
-    </ol>
+    <section aria-label={`${device.label} 的 6 個字`} className="grid justify-items-center gap-3">
+      <h2 className="text-[14px] text-muted-foreground">{heading}</h2>
+      {checked === null ? (
+        <p className="text-[13px] text-muted-foreground">正在核對裝置…</p>
+      ) : checked.ok ? (
+        <>
+          <p className="-mt-1 text-[13px] text-pretty text-muted-foreground">{hint}</p>
+          <ol
+            aria-label={`${device.label} 的金鑰指紋`}
+            className="grid grid-cols-3 gap-x-5 gap-y-1.5 font-mono text-[17px]"
+          >
+            {checked.words.map((word, position) => (
+              <li key={position} className="flex items-baseline gap-1.5">
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {position + 1}
+                </span>
+                {word}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : (
+        <p className="text-[13px] text-destructive">裝置指紋對不上，不要核准。</p>
+      )}
+    </section>
   );
 }

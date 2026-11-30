@@ -1,16 +1,20 @@
-import { useEffect, useState } from "react";
+import { useReducedMotion } from "motion/react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { DeletionReview } from "@/components/deletion-review";
+import { HoldButton } from "@/components/hold-button";
 import { ChoiceList, SwitchRow } from "@/components/settings-page";
 import { bytesText } from "@/features/operations/status/model";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { deleteMachine, getDeletionPreview } from "../api/client";
 import type { DeleteOptions, DeletionPreview, MachineDetail } from "../api/types";
-import { ago } from "../lib/format";
+import { ago, grantWordsFor, left } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { afterRelease } from "../lib/release";
 import type { Role } from "../machines/machine-screen";
-import { SigningSheet } from "../signing/signing-sheet";
+import { CeremonyOverlay } from "../lib/ceremony";
+import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
+import { SignStage } from "../signing/sign-stage";
+import { cn } from "@/lib/utils";
 import {
   removalFailure,
   removalPreparer,
@@ -79,10 +83,12 @@ export function removedMessage(name: string, outcome: RemovalOutcome | null) {
 }
 
 /**
- * 移除機器 (U4). Never blocked: the cascade, then the hold with the name already filled in
- * (the CLI asks for it to be typed). When the local accounts go too, the last step is the
- * signature of an `hsulab.account-removal/1` (destroying data needs one, design §1): the removal
- * goes first, and the machine is removed after its result, or with it queued while offline.
+ * 移除機器 (U4) as one full-screen ceremony (2026-11-30). Never blocked: (a) what goes, with the
+ * whole cascade from Connect's preview (public routes, shares, open connections, the local
+ * accounts hsulabd created), (b) press and hold with the name already filled in (the CLI asks
+ * for it to be typed), (c) when the local accounts go too, the signature of an
+ * `hsulab.account-removal/1` (destroying data needs one, design §1), (d) done. The removal goes
+ * first; the machine is removed after its result, or with it queued while offline.
  */
 export function RemoveMachine({
   machine,
@@ -97,38 +103,63 @@ export function RemoveMachine({
   onOpenChange: (open: boolean) => void;
   onRemoved: () => void;
 }) {
-  const [preview] = useConnect(
+  const [preview, retry] = useConnect(
     ["deletion", machine.id],
     (signal) => getDeletionPreview(machine.id, signal),
     { enabled: open },
   );
+  const reduced = Boolean(useReducedMotion());
   const [withAccounts, setWithAccounts] = useState(false);
-  const [signing, setSigning] = useState(false);
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    if (open && preview.status === "error") {
-      toast.error(preview.message);
-      onOpenChange(false);
-    }
-  }, [open, preview, onOpenChange]);
-  if (preview.status !== "ready") return null;
-  const { localAccounts: accounts, online } = preview.value;
-  const { removed, kept } = removalLines(machine, preview.value, withAccounts, role.sign);
+  const [stage, setStage] = useState<"review" | "hold" | "sign">("review");
+  const [phase, setPhase] = useState<"idle" | "working" | "done">("idle");
+  const [early, setEarly] = useState(false);
+  const [signBusy, setSignBusy] = useState(false);
+  const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null);
+  const exitRef = useRef<() => void>(() => undefined);
+  // Closing resets, so every opening starts from the cascade.
+  const close = () => {
+    onOpenChange(false);
+    setStage("review");
+    setPhase("idle");
+    setEarly(false);
+    setResult(null);
+  };
+  const finish = () => {
+    close();
+    if (result?.ok) onRemoved();
+  };
+  const ready = preview.status === "ready" ? preview.value : null;
+  const accounts = ready?.localAccounts ?? [];
+  const online = ready?.online ?? false;
+  const lines = ready ? removalLines(machine, ready, withAccounts, role.sign) : null;
+  const busy = phase === "working" || signBusy;
+  const exit = result
+    ? finish
+    : stage === "review"
+      ? close
+      : stage === "hold"
+        ? () => setStage("review")
+        : () => exitRef.current();
 
+  /** Deletes the machine record after the account removal's result; the message for 完成. */
   async function remove(outcome: RemovalOutcome | null) {
     const options = deleteOptionsFor(outcome, accounts.length > 0);
     const message = removedMessage(machine.name, outcome);
     if (!options) throw new UserFacingError(message.text);
     // The name is filled in for the person; the server still checks it (`confirmName`).
     await deleteMachine(machine.id, machine.name, options);
-    toast.success(message.text);
-    onRemoved();
+    setResult(message);
   }
 
-  const close = (next: boolean) => {
-    if (!next) setRound((value) => value + 1);
-    onOpenChange(next);
-  };
+  const hero = (phase: StagePhase = "idle") => (
+    <FlowHero
+      from={{ kind: "person", label: "你" }}
+      to={{ kind: "machine", label: machine.name }}
+      link="移除"
+      phase={phase}
+      severed
+    />
+  );
   const accountNames = accounts
     .map(
       (account) =>
@@ -136,109 +167,272 @@ export function RemoveMachine({
     )
     .join("、");
 
-  return (
-    <>
-      <DeletionReview
-        key={round}
-        open={open && !signing}
-        onOpenChange={close}
-        title={`移除 ${machine.name}？`}
-        removed={removed}
-        kept={kept}
-        hold
-        summary={`確認名稱：${machine.name}（已自動填入）。${machine.name} 與上面 ${removed.length} 項會一起移除${withAccounts ? "，放開後用 Passkey 簽署刪除帳號" : ""}。`}
-        confirmLabel="移除"
-        onDelete={async () => {
-          if (withAccounts) {
-            await afterRelease();
-            setSigning(true);
-            return false;
-          }
-          try {
-            await remove(null);
-            return true;
-          } catch (failure) {
-            toast.error(errorMessage(failure, "暫時無法移除這台機器。"));
-            return false;
-          }
+  let body: ReactNode;
+  if (result)
+    body = (
+      <Ceremony
+        phase="done"
+        stepKey="done"
+        eyebrow="移除機器"
+        title={result.text}
+        done={{
+          tone: result.ok ? "good" : "stop",
+          title: result.text,
+          line: result.ok
+            ? "公開路由、分享與連線已一起停止。"
+            : "機器還在，沒有其他變更。可以稍後再試。",
+          onDone: finish,
         }}
-      >
-        {role.sign && accounts.length > 0 && online && (
-          <div className="-mx-4">
-            <SwitchRow
-              id="remove-accounts"
-              title="也刪除本機帳號與家目錄"
-              hint={`${accountNames}。需要簽署；刪除完成後才移除機器。`}
-              checked={withAccounts}
-              disabled={false}
-              onChange={setWithAccounts}
-            />
-          </div>
-        )}
-        {role.sign && accounts.length > 0 && !online && (
-          <section aria-label="本機帳號" className="grid gap-2">
-            <p className="text-[13px] text-pretty text-muted-foreground">
-              機器離線，現在無法刪除 {accountNames}。
-            </p>
-            <ChoiceList
-              name="remove-accounts"
-              value={withAccounts ? "queue" : "keep"}
-              onChange={(value) => setWithAccounts(value === "queue")}
-              options={[
-                {
-                  value: "keep",
-                  label: "只移除機器，帳號留在電腦上",
-                  hint: "帳號與家目錄之後可以在電腦上自行刪除。",
-                },
-                {
-                  value: "queue",
-                  label: "等機器上線後一併刪除帳號",
-                  hint: "需要簽署。機器 24 小時內上線時刪除，逾時就取消。",
-                },
-              ]}
-            />
-          </section>
-        )}
-      </DeletionReview>
-      <SigningSheet
-        open={signing}
-        onOpenChange={(next) => {
-          if (!next) {
-            setSigning(false);
-            close(false);
-          }
+      />
+    );
+  else if (!ready || !lines)
+    body = (
+      <Ceremony
+        phase="idle"
+        eyebrow="移除機器"
+        hero={hero()}
+        title={preview.status === "error" ? "暫時無法讀取要移除的內容" : "正在整理要移除的內容…"}
+        lead={preview.status === "error" ? preview.message : undefined}
+        action={{
+          label: "再試一次",
+          disabled: preview.status === "loading",
+          onClick: retry,
         }}
-        title={`移除 ${machine.name}`}
+        quiet={[{ label: "取消", onClick: close }]}
+      />
+    );
+  else if (stage === "sign")
+    body = (
+      <SignStage
+        eyebrow="移除機器"
         machine={machine.name}
-        signLabel="簽署並移除"
+        hero={hero}
+        signLabel="移除"
         showResult={false}
-        prepare={() =>
-          removalPreparer(
-            machine,
-            accounts.map((account) => account.username),
-            (usernames) => ({
-              sentence: [
-                { text: `移除 ${machine.name}，並刪除 ` },
-                { text: `${usernames.length} 個本機帳號與家目錄`, strong: true },
-                { text: online ? "。" : "（機器上線時）。" },
-              ],
-              rows: [
-                { label: "帳號", value: usernames.join("、") },
-                ...removed.map((line, index) => ({ label: `${index + 1}`, value: line })),
-              ],
-              also: [],
-              risks: ["刪除後無法復原：家目錄裡的檔案會一起刪除。"],
-              from: 0,
-              to: 0,
-            }),
-          )
-        }
+        backLabel="返回"
+        onBack={() => setStage("hold")}
+        onBusy={setSignBusy}
+        exitRef={exitRef}
+        prepare={removalPreparer(
+          machine,
+          accounts.map((account) => account.username),
+          (usernames) => ({
+            sentence: [
+              { text: `移除 ${machine.name}，並刪除 ` },
+              { text: `${usernames.length} 個本機帳號與家目錄`, strong: true },
+              { text: online ? "。" : "（機器上線時）。" },
+            ],
+            rows: [{ label: "帳號", value: usernames.join("、") }],
+            also: [],
+            risks: ["刪除後無法復原：家目錄裡的檔案會一起刪除。"],
+            from: 0,
+            to: 0,
+          }),
+        )}
         submit={async (envelope) => {
           // The removal goes first; the machine follows its result (or with it queued).
           await remove(await runRemoval(machine.id, envelope));
         }}
-        onDone={() => setSigning(false)}
+        onFinish={() => undefined}
       />
-    </>
+    );
+  else
+    body = (
+      <Ceremony
+        phase="idle"
+        stepKey={stage}
+        eyebrow="移除機器"
+        hero={hero()}
+        title={stage === "review" ? `移除 ${machine.name}` : `按住按鈕移除 ${machine.name}`}
+        lead={
+          stage === "review"
+            ? "移除後無法復原。下面的項目會一起停止或刪除。"
+            : `按住約 1 秒移除，放開就取消${withAccounts ? "。接著用 Passkey 簽署刪除帳號" : ""}。`
+        }
+        action={
+          stage === "review"
+            ? { label: "繼續移除", tone: "destructive", onClick: () => setStage("hold") }
+            : undefined
+        }
+        actionNode={
+          stage === "hold" ? (
+            <div className="w-full sm:w-72 [&>button]:h-14 [&>button]:w-full [&>button]:rounded-full [&>button]:text-[16px]">
+              <HoldButton
+                label="按住移除"
+                status={phase}
+                reduced={reduced}
+                onEarlyRelease={() => setEarly(true)}
+                onConfirm={() => {
+                  if (withAccounts) {
+                    void afterRelease().then(() => setStage("sign"));
+                    return;
+                  }
+                  setPhase("working");
+                  void remove(null)
+                    .catch((failure) => {
+                      toast.error(errorMessage(failure, "暫時無法移除這台機器。"));
+                    })
+                    .finally(() => setPhase("idle"));
+                }}
+              />
+            </div>
+          ) : undefined
+        }
+        notice={
+          stage === "hold" && early ? (
+            <p className="text-center text-[14px] text-destructive">
+              放開了，沒有移除。要按住到填滿。
+            </p>
+          ) : undefined
+        }
+        quiet={[{ label: stage === "hold" ? "返回" : "取消", disabled: busy, onClick: exit }]}
+      >
+        {stage === "review" && (
+          <Cascade
+            machine={machine}
+            preview={ready}
+            lines={lines}
+            accountNames={accountNames}
+            canSign={role.sign}
+            withAccounts={withAccounts}
+            onAccounts={setWithAccounts}
+          />
+        )}
+      </Ceremony>
+    );
+
+  return (
+    <CeremonyOverlay open={open} busy={busy} onCancel={exit}>
+      {body}
+    </CeremonyOverlay>
+  );
+}
+
+/** (a) The whole cascade, item by item, with the account choice. */
+function Cascade({
+  machine,
+  preview,
+  lines,
+  accountNames,
+  canSign,
+  withAccounts,
+  onAccounts,
+}: {
+  machine: MachineDetail;
+  preview: DeletionPreview;
+  lines: { removed: string[]; kept: string[] };
+  accountNames: string;
+  canSign: boolean;
+  withAccounts: boolean;
+  onAccounts: (value: boolean) => void;
+}) {
+  const grants = preview.grants.filter((grant) => !grant.revokedAt);
+  const accounts = preview.localAccounts;
+  return (
+    <div className="grid gap-7 text-left">
+      {/* Routes and shares are listed one by one below, so their summary lines are left out. */}
+      <CascadeList
+        heading="一起移除"
+        tone="remove"
+        lines={lines.removed.filter(
+          (line) => !line.startsWith("公開路由") && !/^\d+ 項存取/.test(line),
+        )}
+      />
+      {preview.routes.length > 0 && (
+        <CascadeList
+          heading="停止的公開路由"
+          tone="detail"
+          lines={preview.routes.map((route) => `${route.host}（${route.service}）`)}
+        />
+      )}
+      {grants.length > 0 && (
+        <CascadeList
+          heading={`結束的分享${preview.openSessions ? `（${preview.openSessions} 個連線會中斷）` : ""}`}
+          tone="detail"
+          lines={grants.map(
+            (grant) =>
+              `${grant.granteeName ?? (grant.grantee.type === "role" ? "角色" : "成員")} · ${grantWordsFor(grant.permissions)}${grant.deviceLabel ? ` · ${grant.deviceLabel}` : ""}${grant.expiresAt ? ` · ${left(grant.expiresAt)}` : " · 長期"}`,
+          )}
+        />
+      )}
+      {canSign && accounts.length > 0 && preview.online && (
+        <div className="-mx-4 sm:mx-0">
+          <SwitchRow
+            id="remove-accounts"
+            title="也刪除本機帳號與家目錄"
+            hint={`${accountNames}。需要簽署；刪除完成後才移除機器。`}
+            checked={withAccounts}
+            disabled={false}
+            onChange={onAccounts}
+          />
+        </div>
+      )}
+      {canSign && accounts.length > 0 && !preview.online && (
+        <section aria-label="本機帳號" className="grid gap-2">
+          <p className="text-[13.5px] text-pretty text-muted-foreground">
+            {machine.name} 離線，現在無法刪除 {accountNames}。
+          </p>
+          <ChoiceList
+            name="remove-accounts"
+            value={withAccounts ? "queue" : "keep"}
+            onChange={(value) => onAccounts(value === "queue")}
+            options={[
+              {
+                value: "keep",
+                label: "只移除機器，帳號留在電腦上",
+                hint: "帳號與家目錄之後可以在電腦上自行刪除。",
+              },
+              {
+                value: "queue",
+                label: "等機器上線後一併刪除帳號",
+                hint: "需要簽署。機器 24 小時內上線時刪除，逾時就取消。",
+              },
+            ]}
+          />
+        </section>
+      )}
+      <CascadeList heading="保留" tone="keep" lines={lines.kept} />
+    </div>
+  );
+}
+
+function CascadeList({
+  heading,
+  lines,
+  tone,
+}: {
+  heading: string;
+  lines: string[];
+  tone: "remove" | "detail" | "keep";
+}) {
+  if (!lines.length) return null;
+  return (
+    <section aria-label={heading} className="grid gap-2">
+      <h2 className="text-[13px] font-medium text-muted-foreground">{heading}</h2>
+      <ul
+        className={cn(
+          "grid gap-1.5 leading-relaxed",
+          tone === "detail" ? "text-[14px]" : "text-[15.5px]",
+          tone === "keep" && "text-muted-foreground",
+        )}
+      >
+        {lines.map((line) => (
+          <li key={line} className="flex gap-3">
+            <span
+              aria-hidden
+              className={cn(
+                "mt-[0.65em] size-1.5 shrink-0 rounded-full",
+                tone === "remove"
+                  ? "bg-destructive"
+                  : tone === "detail"
+                    ? "bg-destructive/40"
+                    : "bg-muted-foreground/40",
+              )}
+            />
+            <span className="min-w-0 break-words">{line}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

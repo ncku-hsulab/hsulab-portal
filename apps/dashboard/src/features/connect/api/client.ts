@@ -238,8 +238,30 @@ export async function approveRequest(requestId: string, policy: Envelope) {
   );
 }
 
-export async function denyRequest(requestId: string) {
-  return parseRequest(await connectRequest(`/requests/${id(requestId)}/deny`, { method: "POST" }));
+/**
+ * 拒絕 acts at once; for `undoUntil` (about 10 s) it can be taken back with `undoDenyRequest`.
+ * The requester is told only after that window, and not at all when it is undone.
+ */
+export async function denyRequest(
+  requestId: string,
+): Promise<{ request: AccessRequest; undoUntil: string | null }> {
+  const data = await connectRequest(`/requests/${id(requestId)}/deny`, { method: "POST" });
+  const undoUntil = obj(data).undoUntil;
+  return {
+    request: parseRequest(data),
+    undoUntil: typeof undoUntil === "string" ? undoUntil : null,
+  };
+}
+
+/**
+ * Back to PENDING with the same expiry (Connect c68f726). 409 `undo_expired` after the window,
+ * 409 `request_not_denied` when it is not denied (or already undone), 403 `not_the_decider`
+ * for anyone but the person who denied it.
+ */
+export async function undoDenyRequest(requestId: string) {
+  return parseRequest(
+    await connectRequest(`/requests/${id(requestId)}/undo-deny`, { method: "POST" }),
+  );
 }
 
 export async function cancelRequest(requestId: string) {

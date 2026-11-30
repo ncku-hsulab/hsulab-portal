@@ -245,6 +245,14 @@ export function ShareSheet({
       onOpenChange={onOpenChange}
       title={`分享 ${machine.name}`}
       machine={machine.name}
+      link={ssh ? "SSH" : "分享"}
+      hero={{
+        from: { kind: "machine", label: machine.name },
+        to:
+          pick?.grantee.type === "role"
+            ? { kind: "account", label: pick.name }
+            : { kind: "person", label: pick?.name ?? "對方" },
+      }}
       form={form}
       canContinue={valid}
       prepare={() => {

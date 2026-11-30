@@ -14,8 +14,13 @@ import {
 } from "../src/features/connect/deletion/remove-machine";
 import { describeGenesis } from "../src/features/connect/enroll/enroll-page";
 import { grantEnd, left, presence } from "../src/features/connect/lib/format";
-import { DeviceWords } from "../src/features/connect/requests/request-page";
-import { grantSentence, untilLabel } from "../src/features/connect/requests/approve-ceremony";
+import { outcome } from "../src/features/connect/requests/request-page";
+import {
+  DeviceCompare,
+  grantSentence,
+  requestSentence,
+  untilLabel,
+} from "../src/features/connect/requests/approve-ceremony";
 import { passkeyName } from "../src/features/connect/lib/ceremony-stage";
 import { deviceMismatchMessage } from "../src/features/connect/signing/requester-device";
 import {
@@ -36,131 +41,45 @@ import { describeChainRoot } from "../src/features/connect/signing-devices/signi
 import { signingRow } from "../src/features/connect/signing-devices/signing-row";
 import { toSlots } from "../src/features/connect/machines/usage";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
-import { SignFooter, SigningReview } from "../src/features/connect/signing/review";
-import type { SignState } from "../src/features/connect/signing/use-signing";
+import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
 
-const prepared = {
-  input: {
-    document: {},
-    payload: "e30",
-    challenge: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-    challengeBytes: new Uint8Array(32),
-  },
-  chain: [],
-  words: ["dab", "tasty", "verse", "shed", "open", "bunt"],
-  review: {
+describe("signing step", () => {
+  const review = {
     sentence: [
       { text: "讓 王小明 在 gpu1 上用 SSH 登入 " },
       { text: "root", strong: true },
       { text: " 帳號。" },
     ],
-    rows: [{ label: "本機帳號", value: "root", tone: "warn" as const }],
-    also: ["移除 gpu1 的 tensorboard 服務。"],
-    risks: ["root：對方可以完全控制 gpu1，包括讀取所有人的檔案。"],
-    from: 13,
-    to: 14,
-  },
-};
+    rows: [
+      { label: "對象", value: "王小明" },
+      { label: "本機帳號", value: "root", tone: "warn" as const },
+      { label: "有效期間", value: "4 小時，到 20:12 自動結束" },
+    ],
+  };
 
-describe("signing review", () => {
-  test("risk block, sentence, details and fingerprint come from the review", () => {
-    const html = renderToStaticMarkup(
-      <SigningReview
-        state={{ phase: "ready", prepared }}
-        fingerprint={prepared.words}
-        machine="gpu1"
-        onRetry={() => undefined}
-      />,
-    );
-    expect(html).toContain("v13 → v14");
-    expect(html).toContain('aria-label="需要注意"');
-    expect(html).toContain("<strong");
-    expect(html).toContain("同一版也包含");
-    expect(html).toContain("dab tasty verse shed open bunt");
+  test("rows the sentence already says are left out", () => {
+    expect(extraRows(review).map((row) => row.label)).toEqual(["有效期間"]);
   });
 
-  test("a 409 re-review explains the new version and marks new lines", () => {
-    const state: SignState = {
-      phase: "ready",
-      prepared,
-      note: "conflict",
-      fresh: new Set(["移除 gpu1 的 tensorboard 服務。"]),
+  test("an end time the sentence already names is not repeated", () => {
+    const shared = {
+      sentence: [{ text: "讓 李老師 在 gpu1 上使用公開的服務，到 12 月 7 日（週一）18:08 為止。" }],
+      rows: [{ label: "有效期間", value: "7 天，到 12 月 7 日（週一）18:08 自動結束" }],
     };
-    const html = renderToStaticMarkup(
-      <SigningReview state={state} fingerprint={[]} machine="gpu1" onRetry={() => undefined} />,
-    );
-    expect(html).toContain("gpu1 的設定剛被更新（v13）");
-    expect(html).toContain("新</span>");
+    expect(extraRows(shared)).toEqual([]);
   });
 
-  test("cancelling the passkey says nothing changed, quietly", () => {
-    const html = renderToStaticMarkup(
-      <SigningReview
-        state={{ phase: "ready", prepared, note: "cancelled" }}
-        fingerprint={[]}
-        machine="gpu1"
-        onRetry={() => undefined}
-      />,
-    );
-    expect(html).toContain("已取消，沒有任何變更。");
-    expect(html).not.toContain('role="alert"');
+  test("the action names the sensor and the verb, not the signature", () => {
+    expect(signVerb()).toBe("簽署");
+    expect(signVerb("簽署並生效")).toBe("簽署");
+    expect(signVerb("簽署並加入")).toBe("加入");
+    expect(signVerb("用 Passkey 簽署並建立")).toBe("建立");
   });
 
-  test("a key outside the chain links to 簽名裝置", () => {
-    const html = renderToStaticMarkup(
-      <SigningReview
-        state={{
-          phase: "error",
-          prepared,
-          message: "這把 Passkey 還不是簽名裝置。",
-          notInChain: true,
-        }}
-        fingerprint={[]}
-        machine="gpu1"
-        onRetry={() => undefined}
-      />,
-    );
-    expect(html).toContain('href="/security/signing"');
-  });
-
-  test("the button names each step; it is only enabled when ready", () => {
-    const waiting = renderToStaticMarkup(
-      <SignFooter
-        state={{ phase: "waiting", prepared }}
-        onBack={() => undefined}
-        onSign={() => undefined}
-      />,
-    );
-    expect(waiting).toContain("等待 Passkey…");
-    expect(waiting).toContain("disabled");
-    const ready = renderToStaticMarkup(
-      <SignFooter
-        state={{ phase: "ready", prepared }}
-        onBack={() => undefined}
-        onSign={() => undefined}
-      />,
-    );
-    expect(ready).toContain("簽署並生效");
-    expect(ready).toContain("Touch ID");
-  });
-
-  test("a version the machine has not acknowledged says 已簽署, not 已生效", () => {
-    const sent = renderToStaticMarkup(
-      <SignFooter
-        state={{ phase: "done", prepared, applied: { version: 14, applied: "sent" } }}
-        onBack={() => undefined}
-        onSign={() => undefined}
-      />,
-    );
-    expect(sent).toContain("已簽署");
-    const applied = renderToStaticMarkup(
-      <SignFooter
-        state={{ phase: "done", prepared, applied: { version: 14, applied: "machine" } }}
-        onBack={() => undefined}
-        onSign={() => undefined}
-      />,
-    );
-    expect(applied).toContain("已生效");
+  test("the result says whether the machine applied it", () => {
+    expect(resultTitle({ version: 3, applied: "machine" }, "gpu1")).toBe("已生效 · gpu1");
+    expect(resultTitle({ version: 3, applied: "queued" }, "gpu1")).toBe("已簽署，gpu1 上線後生效");
+    expect(resultTitle(undefined, "你的帳號", "已建立簽名鏈")).toBe("已建立簽名鏈");
   });
 });
 
@@ -277,32 +196,53 @@ describe("requests, enrollment and wording", () => {
   test("the approver sees the device name and its six words before signing", () => {
     const device = request.requesterDevice!;
     const html = renderToStaticMarkup(
-      <DeviceWords
+      <DeviceCompare
         device={device}
         checked={{ ok: true, keyId: device.keyId, words: device.words.split(" ") }}
-        incoming
-        open
-        who="王小明"
+        heading="只限 王小明 的 ThinkPad X1"
+        hint="請 王小明 念出螢幕上的 6 個字，和下面一樣再核准"
       />,
     );
-    expect(html).toContain("比對 王小明 電腦上的 6 個字");
-    expect(html).toContain("ThinkPad X1");
-    for (const word of device.words.split(" ")) expect(html).toContain(`>${word}<`);
+    expect(html).toContain("只限 王小明 的 ThinkPad X1");
+    expect(html).toContain("和下面一樣再核准");
+    for (const word of device.words.split(" ")) expect(html).toContain(word);
     expect(html).toContain('aria-label="ThinkPad X1 的金鑰指紋"');
   });
 
   test("words that do not match the key show the refusal, not the words", () => {
     const html = renderToStaticMarkup(
-      <DeviceWords
+      <DeviceCompare
         device={request.requesterDevice!}
         checked={{ ok: false, reason: "mismatch" }}
-        incoming
-        open
-        who="王小明"
+        heading="只限 王小明 的 ThinkPad X1"
+        hint="比對"
       />,
     );
-    expect(html).toContain(deviceMismatchMessage);
-    expect(html).not.toContain(">gut<");
+    expect(html).toContain("裝置指紋對不上，不要核准。");
+    expect(html).not.toContain("gut");
+  });
+
+  test("ended requests read as one title and one line", () => {
+    const base = {
+      decidedAt: null,
+      grantEndsAt: null,
+      expiresAt: "2026-12-01T00:00:00Z",
+    };
+    const names = { who: "王小明", machineName: "gpu1", decider: "林小華" };
+    expect(outcome({ ...base, status: "DENIED" }, { ...names, incoming: false }).title).toBe(
+      "這個請求沒有被核准",
+    );
+    expect(outcome({ ...base, status: "EXPIRED" }, { ...names, incoming: true }).line).toContain(
+      "王小明 可以重新請求",
+    );
+    expect(outcome({ ...base, status: "CANCELLED" }, { ...names, incoming: false }).tone).toBe(
+      "quiet",
+    );
+  });
+
+  test("the requester's own view says what was asked", () => {
+    expect(requestSentence("gpu1", ["VIEW", "SSH"])).toBe("你請求用 SSH 登入 gpu1");
+    expect(requestSentence("gpu1", ["VIEW", "FORWARD"])).toBe("你請求使用 gpu1 的服務");
   });
 
   test("an approved request names when its access ends", () => {

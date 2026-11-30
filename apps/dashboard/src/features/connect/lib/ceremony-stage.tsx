@@ -1,40 +1,78 @@
-import { Check, Fingerprint, Info } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  Check,
+  Fingerprint,
+  Info,
+  KeyRound,
+  Laptop,
+  Minus,
+  Server,
+  UserRound,
+  X,
+} from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
 import { useFocusLayout } from "@/app/focus-layout";
+import { InitialAvatar } from "@/components/initial-avatar";
 import { Button } from "@/components/ui/button";
 import { LoginBackdrop } from "@/features/auth/components/login-backdrop";
 import { cn } from "@/lib/utils";
-import { useCeremonyEscape } from "./ceremony";
+import { dialogTitle, OverlayContext, useCeremonyEscape } from "./ceremony";
 
 /*
- * The ceremony layout (v2, 2026-11-30): one centred column, a hero visual that shows who gets
- * what, one sentence, quiet details, and an action zone with three states:
+ * The ceremony layout (v2, approved 2026-11-30) for every confirmation, binding and signing
+ * step: one centred column, a hero visual that shows who gets what, one plain sentence, quiet
+ * details, 技術細節 for fingerprints, and an action zone with three states:
  *
  * - idle: one large primary action, the exits as quiet text below it;
  * - waiting: the passkey prompt (a softly pulsing fingerprint ring, 「請在裝置上確認」); the
  *   rest dims and the exits are gone, so nothing can be dismissed mid-signature;
- * - done: a seal, one result sentence and a single 完成.
+ * - done: a seal (or a quiet mark), one result sentence, 完成, and any 復原.
  *
  * Vertically centred on wide screens; on phones full-bleed with the action pinned at the
  * bottom (safe-area aware). The sign-in page's slow washes sit behind it. Every motion has a
- * still form under prefers-reduced-motion. The access-request approval is the first user; the
- * other ceremonies move onto it later.
+ * still form under prefers-reduced-motion. As a route page it asks the shell for the focus
+ * layout and handles Esc; inside `CeremonyOverlay` the dialog does both.
  */
 
 export type StagePhase = "idle" | "waiting" | "done";
 
-export type QuietAction = { label: string; onClick: () => void; disabled?: boolean };
+export type QuietAction = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  tone?: "default" | "destructive";
+};
 
-/** 「用 Touch ID 核准」 on Apple devices, 「用 Passkey 核准」 elsewhere. */
+export type StageAction = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  icon?: ReactNode;
+  tone?: "default" | "destructive";
+};
+
+/** 「Touch ID」 on Apple devices, 「Passkey」 elsewhere. */
 export function passkeyName(
   userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent,
 ) {
   return /Macintosh|iPhone|iPad/.test(userAgent) ? "Touch ID" : "Passkey";
 }
 
+/** The waiting copy every signature shares. */
+export function passkeyWaiting(uploading: boolean, sensor = passkeyName()) {
+  return uploading
+    ? { title: "正在送出…", hint: "請稍候，不要關閉這一頁" }
+    : {
+        title: "請在裝置上確認",
+        hint: sensor === "Touch ID" ? "把手指放在 Touch ID 上" : "依瀏覽器的提示使用 Passkey",
+      };
+}
+
+export const primaryClass = "h-14 w-full rounded-full text-[16px] sm:w-72";
+
 export function Ceremony({
   phase,
+  stepKey = "content",
   eyebrow,
   hero,
   title,
@@ -44,19 +82,22 @@ export function Ceremony({
   technical,
   notice,
   action,
+  actionNode,
   quiet = [],
   exit,
-  waiting,
+  waiting = passkeyWaiting(false),
   done,
 }: {
   phase: StagePhase;
-  /** Where this is (「存取請求 · 23 小時後過期」). */
+  /** Changes replay the short enter motion (a new step of the same ceremony). */
+  stepKey?: string;
+  /** Where this is (「存取請求 · 23 小時後失效」). */
   eyebrow?: ReactNode;
-  /** The focal visual: who and what. */
-  hero: ReactNode;
+  /** The focal visual: who and what (usually `FlowHero`). */
+  hero?: ReactNode;
   /** The one sentence of what happens. */
   title: ReactNode;
-  /** A quiet line right under it (the requester's reason). */
+  /** A quiet line right under it. */
   lead?: ReactNode;
   /** Choices that belong to the sentence (the duration chip). */
   meta?: ReactNode;
@@ -66,21 +107,29 @@ export function Ceremony({
   technical?: ReactNode;
   /** A warning or error right above the action. */
   notice?: ReactNode;
-  action: {
-    label: string;
-    onClick: () => void;
-    disabled?: boolean;
-    icon?: ReactNode;
-  };
-  /** Quiet exits below the action (拒絕, 稍後再說). */
+  action?: StageAction;
+  /** A primary control that is not a button (press and hold). */
+  actionNode?: ReactNode;
+  /** Quiet exits and side actions below the primary one (拒絕, 稍後再說). */
   quiet?: QuietAction[];
   /** What Esc does while idle (the side-effect-free exit). */
   exit?: () => void;
-  waiting: { title: string; hint: string };
-  done: { title: ReactNode; line?: ReactNode; label?: string; onDone: () => void };
+  waiting?: { title: string; hint: string };
+  done?: {
+    title: ReactNode;
+    line?: ReactNode;
+    /** good: the seal; quiet: a muted mark for an ending that is not a success. */
+    tone?: "good" | "quiet" | "stop";
+    label?: string;
+    onDone: () => void;
+    quiet?: QuietAction[];
+    notice?: ReactNode;
+    children?: ReactNode;
+  };
 }) {
-  useFocusLayout();
-  useCeremonyEscape(phase === "done" ? done.onDone : exit, phase !== "waiting");
+  const inOverlay = useContext(OverlayContext);
+  useFocusLayout(!inOverlay);
+  useCeremonyEscape(phase === "done" ? done?.onDone : exit, !inOverlay && phase !== "waiting");
   const reduced = Boolean(useReducedMotion());
   const enter = reduced
     ? { initial: false as const }
@@ -90,39 +139,47 @@ export function Ceremony({
         transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] as const },
       };
   const heading = useRef<HTMLHeadingElement>(null);
-  const finished = phase === "done";
+  const focusKey = phase === "done" ? "done" : stepKey;
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
-  }, [finished]);
+  }, [focusKey]);
+  const wrap = inOverlay ? dialogTitle : (node: ReactNode) => node;
+  const finished = phase === "done" && done;
 
   return (
     <div className="relative flex min-h-dvh flex-col">
       <LoginBackdrop />
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[calc(2.5rem+env(safe-area-inset-top))] sm:justify-center sm:py-16">
-        {phase === "done" ? (
+        {finished ? (
           <motion.section
-            key="done"
+            key={`done-${stepKey}`}
             {...enter}
             aria-live="polite"
             className="flex flex-col items-center text-center"
           >
-            <Seal reduced={reduced} />
-            <h1
-              ref={heading}
-              tabIndex={-1}
-              className="mt-8 text-[28px] leading-[1.25] font-semibold tracking-tight text-balance outline-none sm:text-[32px]"
-            >
-              {done.title}
-            </h1>
-            {done.line && (
+            {eyebrow && <div className="mb-8 text-[13px] text-muted-foreground">{eyebrow}</div>}
+            <Seal reduced={reduced} tone={finished.tone ?? "good"} />
+            {wrap(
+              <h1
+                ref={heading}
+                tabIndex={-1}
+                className="mt-8 text-[28px] leading-[1.25] font-semibold tracking-tight text-balance outline-none sm:text-[32px]"
+              >
+                {finished.title}
+              </h1>,
+            )}
+            {finished.line && (
               <p className="mt-3 text-[16px] leading-relaxed text-pretty text-muted-foreground">
-                {done.line}
+                {finished.line}
               </p>
+            )}
+            {finished.children && (
+              <div className="mt-10 grid w-full gap-8">{finished.children}</div>
             )}
           </motion.section>
         ) : (
           <motion.section
-            key="content"
+            key={stepKey}
             {...enter}
             aria-busy={phase === "waiting" || undefined}
             className="flex flex-col items-center text-center"
@@ -134,15 +191,20 @@ export function Ceremony({
                 phase === "waiting" && "pointer-events-none opacity-40 select-none",
               )}
             >
-              {eyebrow && <p className="mb-8 text-[13px] text-muted-foreground">{eyebrow}</p>}
+              {eyebrow && <div className="mb-8 text-[13px] text-muted-foreground">{eyebrow}</div>}
               {hero}
-              <h1
-                ref={heading}
-                tabIndex={-1}
-                className="mt-9 text-[26px] leading-[1.3] font-semibold tracking-tight text-balance outline-none sm:text-[30px]"
-              >
-                {title}
-              </h1>
+              {wrap(
+                <h1
+                  ref={heading}
+                  tabIndex={-1}
+                  className={cn(
+                    "text-[26px] leading-[1.3] font-semibold tracking-tight text-balance outline-none sm:text-[30px]",
+                    hero && "mt-9",
+                  )}
+                >
+                  {title}
+                </h1>,
+              )}
               {lead && (
                 <p className="mt-2 text-[15px] leading-relaxed text-pretty text-muted-foreground">
                   {lead}
@@ -156,72 +218,78 @@ export function Ceremony({
         )}
 
         <div className="sticky bottom-0 z-10 mt-auto -mx-6 bg-linear-to-t from-background from-75% to-transparent px-6 pt-10 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:mt-12 sm:bg-none sm:p-0">
-          <AnimatePresence mode="wait" initial={false}>
-            {phase === "waiting" ? (
-              <motion.output
-                key="waiting"
-                initial={reduced ? false : { opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.22 }}
-                className="flex flex-col items-center gap-3 text-center"
-              >
-                <PasskeyRing reduced={reduced} />
-                <p className="text-[17px] font-semibold">{waiting.title}</p>
-                <p className="text-[14px] text-muted-foreground">{waiting.hint}</p>
-              </motion.output>
-            ) : (
-              <motion.div
-                key={phase}
-                initial={reduced ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                className="flex flex-col items-center gap-3"
-              >
-                {phase === "idle" && notice && (
-                  <div className="mb-2 w-full text-left">{notice}</div>
-                )}
-                {phase === "done" ? (
+          {/* No exit animation: the exits must be gone the moment a signature starts. */}
+          {phase === "waiting" ? (
+            <motion.output
+              key="waiting"
+              initial={reduced ? false : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.22 }}
+              className="flex flex-col items-center gap-3 text-center"
+            >
+              <PasskeyRing reduced={reduced} />
+              <p className="text-[17px] font-semibold">{waiting.title}</p>
+              <p className="text-[14px] text-muted-foreground">{waiting.hint}</p>
+            </motion.output>
+          ) : (
+            <motion.div
+              key={finished ? "done" : "idle"}
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.18 }}
+              className="flex flex-col items-center gap-3"
+            >
+              {(finished ? finished.notice : notice) && (
+                <div className="mb-2 w-full text-left">{finished ? finished.notice : notice}</div>
+              )}
+              {finished ? (
+                <Button className={primaryClass} onClick={finished.onDone}>
+                  {finished.label ?? "完成"}
+                </Button>
+              ) : (
+                (actionNode ??
+                (action && (
                   <Button
-                    className="h-14 w-full rounded-full text-[16px] sm:w-72"
-                    onClick={done.onDone}
+                    className={primaryClass}
+                    variant={action.tone === "destructive" ? "destructive" : "default"}
+                    disabled={action.disabled}
+                    onClick={action.onClick}
                   >
-                    {done.label ?? "完成"}
+                    {action.icon}
+                    {action.label}
                   </Button>
-                ) : (
-                  <>
-                    <Button
-                      className="h-14 w-full rounded-full text-[16px] sm:w-72"
-                      disabled={action.disabled}
-                      onClick={action.onClick}
-                    >
-                      {action.icon}
-                      {action.label}
-                    </Button>
-                    {quiet.length > 0 && (
-                      <div className="flex items-center gap-1">
-                        {quiet.map((item) => (
-                          <Button
-                            key={item.label}
-                            type="button"
-                            variant="ghost"
-                            className="h-11 rounded-full px-4 text-[15px] text-muted-foreground hover:text-foreground"
-                            disabled={item.disabled}
-                            onClick={item.onClick}
-                          >
-                            {item.label}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                )))
+              )}
+              <QuietRow items={finished ? (finished.quiet ?? []) : quiet} />
+            </motion.div>
+          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function QuietRow({ items }: { items: QuietAction[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-1">
+      {items.map((item) => (
+        <Button
+          key={item.label}
+          type="button"
+          variant="ghost"
+          className={cn(
+            "h-11 rounded-full px-4 text-[15px]",
+            item.tone === "destructive"
+              ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          disabled={item.disabled}
+          onClick={item.onClick}
+        >
+          {item.label}
+        </Button>
+      ))}
     </div>
   );
 }
@@ -238,6 +306,108 @@ function Technical({ children }: { children: ReactNode }) {
         {children}
       </div>
     </details>
+  );
+}
+
+/** The fingerprint of a signed document, labelled for what it is. */
+export function SignedFingerprint({ words }: { words: string[] }) {
+  return (
+    <>
+      <p>這次簽署的指紋，之後會出現在你機器的系統通知：</p>
+      <p className="font-mono text-[13px] tracking-wide text-foreground/70">{words.join(" ")}</p>
+    </>
+  );
+}
+
+export type HeroNode =
+  | { kind: "person"; label: string }
+  | { kind: "machine" | "computer" | "passkey" | "account" | "chain"; label: string };
+
+const heroIcon = {
+  machine: Server,
+  computer: Laptop,
+  passkey: Fingerprint,
+  account: UserRound,
+  chain: KeyRound,
+} as const;
+
+/**
+ * Who → what: two nodes and a quiet link carrying a short label (SSH, 分享, 加入). While a
+ * signature is pending a dot travels the link; once done the link turns green; a removal
+ * draws the link broken. Static under reduced motion.
+ */
+export function FlowHero({
+  from,
+  to,
+  link,
+  phase,
+  severed = false,
+}: {
+  from: HeroNode;
+  to: HeroNode;
+  link: string;
+  phase: StagePhase;
+  severed?: boolean;
+}) {
+  const reduced = Boolean(useReducedMotion());
+  return (
+    <div aria-hidden className="flex w-full max-w-[22rem] items-start justify-center">
+      <HeroFigure node={from} />
+      <div className="relative mt-7 h-px flex-1">
+        <span
+          className={cn(
+            "absolute inset-0 transition-colors duration-500",
+            severed
+              ? "bg-[repeating-linear-gradient(90deg,currentColor_0_6px,transparent_6px_12px)] text-destructive/40"
+              : phase === "done"
+                ? "bg-success"
+                : "bg-foreground/15",
+          )}
+        />
+        {phase === "waiting" && !reduced && (
+          <motion.span
+            className="absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary"
+            initial={{ left: "0%", opacity: 0 }}
+            animate={{ left: ["0%", "100%"], opacity: [0, 1, 1, 0] }}
+            transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+          />
+        )}
+        <span
+          className={cn(
+            "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background px-2.5 py-0.5 text-[12px] font-medium tracking-wide whitespace-nowrap ring-1",
+            severed
+              ? "text-destructive ring-destructive/25"
+              : "text-foreground/75 ring-foreground/10",
+          )}
+        >
+          {link}
+        </span>
+      </div>
+      <HeroFigure node={to} />
+    </div>
+  );
+}
+
+function HeroFigure({ node }: { node: HeroNode }) {
+  const Icon = node.kind === "person" ? null : heroIcon[node.kind];
+  return (
+    <figure className="grid w-24 shrink-0 justify-items-center gap-2">
+      {Icon ? (
+        <span className="grid size-14 place-items-center rounded-2xl bg-foreground/[0.06] text-foreground/80">
+          <Icon className="size-6" strokeWidth={1.6} />
+        </span>
+      ) : (
+        <InitialAvatar name={node.label} className="size-14 text-[20px]" />
+      )}
+      <figcaption
+        className={cn(
+          "max-w-full truncate text-[13px] text-muted-foreground",
+          node.kind === "machine" && "font-mono",
+        )}
+      >
+        {node.label}
+      </figcaption>
+    </figure>
   );
 }
 
@@ -259,8 +429,19 @@ function PasskeyRing({ reduced }: { reduced: boolean }) {
   );
 }
 
-/** The done seal: the circle settles and the check draws once. */
-function Seal({ reduced }: { reduced: boolean }) {
+/** The ending mark: the seal draws its check once; quiet and stop endings stay still. */
+function Seal({ reduced, tone }: { reduced: boolean; tone: "good" | "quiet" | "stop" }) {
+  if (tone !== "good") {
+    const Icon = tone === "stop" ? X : Minus;
+    return (
+      <span
+        aria-hidden
+        className="grid size-20 place-items-center rounded-full bg-foreground/[0.06] text-foreground/60"
+      >
+        <Icon className="size-8" strokeWidth={2} />
+      </span>
+    );
+  }
   return (
     <span aria-hidden className="relative grid size-20 place-items-center">
       <motion.span

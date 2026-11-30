@@ -1,18 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
 import { Group, SwitchRow } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
 import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { CeremonyScreen, ceremonyPrimary, ceremonySecondary, ResultMark } from "../lib/ceremony";
+import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
+import { SignStage } from "../signing/sign-stage";
 import { Facts, Words } from "../lib/ui";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -27,7 +27,6 @@ import {
 } from "../signing/document";
 import { keyWords, signerChainWords } from "../signing/fingerprint";
 import { isObject, type JsonObject } from "../signing/jcs";
-import { SigningSheet } from "../signing/signing-sheet";
 import { CODE_LENGTH } from "./add-page";
 
 type Defaults = { ssh: boolean; portalCert: boolean; admins: boolean; autoUpdate: boolean };
@@ -101,7 +100,7 @@ export async function prepareApproval(
   return { genesis, input: await signingInput(approvalBundle(genesis, opened.machineLink)) };
 }
 
-const steps = ["code", "confirm", "settings", "done"] as const;
+const steps = ["code", "confirm", "settings", "sign", "done"] as const;
 type Step = (typeof steps)[number];
 type Finished = { name: string; machineWords: string; chainWords: string; same: boolean };
 
@@ -127,7 +126,6 @@ export function EnrollPage({
     admins: false,
     autoUpdate: true,
   });
-  const [signing, setSigning] = useState(false);
   const [finished, setFinished] = useState<Finished | null>(null);
   const refresh = useConnectRefresh();
   const client = useQueryClient();
@@ -165,61 +163,99 @@ export function EnrollPage({
   }
 
   const toList = () => nav.back({ name: "machines", scope: "mine" });
-  const cancel = { label: "取消", onExit: back };
-  const done = (label = "完成", onClick = toList) => (
-    <Button className={ceremonyPrimary} onClick={onClick}>
-      {label}
-    </Button>
-  );
   const lab = ready?.kind === "LAB";
-  let frame: {
-    title: ReactNode;
-    lead?: ReactNode;
-    body?: ReactNode;
-    exit?: { label: string; onExit: () => void };
-    actions?: ReactNode;
-  };
+  const index = steps.indexOf(step);
+  const eyebrow = (
+    <div className="grid justify-items-center gap-3">
+      <span>
+        加入機器
+        {ready && step !== "done" && !mismatch
+          ? ` · 代碼 ${userCode}${ready.expiresAt ? ` · ${inTime(ready.expiresAt)}失效` : ""}`
+          : ""}
+      </span>
+      <ol aria-label="步驟" className="flex w-40 gap-1.5">
+        {steps.map((name, position) => (
+          <li
+            key={name}
+            aria-current={position === index ? "step" : undefined}
+            className={`h-1 flex-1 rounded-full ${position <= index ? "bg-primary" : "bg-foreground/10"}`}
+          >
+            <span className="sr-only">
+              第 {position + 1} 步{position === index ? "（目前）" : ""}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+  const hero = (phase: StagePhase = "idle") => (
+    <FlowHero
+      from={{ kind: "machine", label: ready?.name ?? "新機器" }}
+      to={{ kind: lab ? "account" : "person", label: lab ? "實驗室" : viewer.username }}
+      link="加入"
+      phase={phase}
+    />
+  );
+
   if (mismatch)
-    frame = {
-      title: "已取消，沒有加入",
-      lead: "若你沒有在機器上執行加入，可能有人在嘗試冒用你的帳號。",
-      actions: done(),
-    };
-  else if (step === "done" && finished)
-    frame = {
-      title: (
-        <>
-          <ResultMark />
-          <span className="block">{finished.name} 已加入</span>
-        </>
-      ),
-      lead: "終端機接著會顯示簽署者指紋。和下面相同才在終端機按 Enter。",
-      body: <Done finished={finished} />,
-      actions: (
-        <>
-          <Button
-            variant="ghost"
-            className={ceremonySecondary}
-            onClick={() =>
-              nav.replace({ name: "machine", machine: finished.name, page: "overview" })
-            }
-          >
-            前往 {finished.name}
-          </Button>
-          {done()}
-        </>
-      ),
-    };
-  else if (step === "code")
-    frame = {
-      title: "加入機器",
-      lead: "輸入機器終端機上顯示的 8 個字代碼。",
-      body: (
-        <form id="enroll-code" onSubmit={submit} className="max-w-md" noValidate>
-          <label
-            htmlFor="enroll-code-input"
-            className="mb-2 block text-[13px] text-muted-foreground"
-          >
+    return (
+      <Ceremony
+        phase="done"
+        stepKey="mismatch"
+        eyebrow={eyebrow}
+        title="已取消，沒有加入"
+        done={{
+          tone: "stop",
+          title: "已取消，沒有加入",
+          line: "若你沒有在機器上執行加入，可能有人在嘗試冒用你的帳號。",
+          onDone: toList,
+        }}
+      />
+    );
+  if (step === "done" && finished)
+    return (
+      <Ceremony
+        phase="done"
+        stepKey="done"
+        eyebrow={eyebrow}
+        title={`${finished.name} 已加入`}
+        done={{
+          title: `${finished.name} 已加入`,
+          line: "終端機接著會顯示簽署者指紋。和下面一樣，才在終端機按 Enter。",
+          quiet: [
+            {
+              label: `前往 ${finished.name}`,
+              onClick: () =>
+                nav.replace({ name: "machine", machine: finished.name, page: "overview" }),
+            },
+          ],
+          onDone: toList,
+          children: <Done finished={finished} />,
+        }}
+      />
+    );
+  if (step === "code")
+    return (
+      <Ceremony
+        phase="idle"
+        stepKey="code"
+        eyebrow={eyebrow}
+        hero={hero()}
+        title="輸入機器上的代碼"
+        lead="在要加入的機器上執行 hsulab machine join，終端機會顯示 8 個字的代碼。"
+        action={{
+          label: "繼續",
+          disabled: typed.length !== CODE_LENGTH,
+          onClick: () => {
+            setSubmitted(typed);
+            setStep("confirm");
+          },
+        }}
+        quiet={[{ label: "取消", onClick: back }]}
+        exit={back}
+      >
+        <form onSubmit={submit} className="mx-auto w-full max-w-sm" noValidate>
+          <label htmlFor="enroll-code-input" className="sr-only">
             機器終端機上的代碼
           </label>
           <OtpInput
@@ -232,83 +268,98 @@ export function EnrollPage({
             label="8 個英數字的加入代碼"
           />
         </form>
-      ),
-      exit: cancel,
-      actions: (
-        <Button
-          type="submit"
-          form="enroll-code"
-          className={ceremonyPrimary}
-          disabled={typed.length !== CODE_LENGTH}
-        >
-          繼續
-        </Button>
-      ),
-    };
-  else if (preview.status !== "ready")
-    frame =
-      preview.status === "error" && preview.httpStatus === 404
-        ? {
-            title: "找不到這組代碼",
-            lead: "代碼可能打錯或已過期。請在機器上重新執行。",
-            exit: cancel,
-            actions: (
-              <Button
-                className={ceremonyPrimary}
-                onClick={() => {
+      </Ceremony>
+    );
+  if (preview.status !== "ready") {
+    const notFound = preview.status === "error" && preview.httpStatus === 404;
+    const labOnly = preview.status === "error" && preview.httpStatus === 403 && kind === "LAB";
+    return (
+      <Ceremony
+        phase="idle"
+        stepKey="preview"
+        eyebrow={eyebrow}
+        hero={hero()}
+        title={
+          notFound
+            ? "找不到這組代碼"
+            : labOnly
+              ? "只有管理員可以加入實驗室機器"
+              : preview.status === "error"
+                ? "暫時無法讀取這台機器"
+                : "正在讀取這台機器…"
+        }
+        lead={notFound ? "代碼可能打錯或已過期。請在機器上重新執行。" : undefined}
+        action={
+          notFound
+            ? {
+                label: "重新輸入",
+                onClick: () => {
                   setKind(null);
                   setStep("code");
-                }}
-              >
-                重新輸入
-              </Button>
-            ),
-          }
-        : preview.status === "error" && preview.httpStatus === 403 && kind === "LAB"
-          ? {
-              title: "只有管理員可以加入實驗室機器",
-              exit: cancel,
-              actions: (
-                <Button className={ceremonyPrimary} onClick={() => setKind("PERSONAL")}>
-                  改成個人機器
-                </Button>
-              ),
-            }
-          : {
-              title: "加入機器",
-              body: (
-                <DataState
-                  status={preview.status}
-                  message={preview.status === "error" ? preview.message : undefined}
-                  onRetry={retry}
-                />
-              ),
-              exit: cancel,
-            };
-  else if (step === "confirm")
-    frame = {
-      title: draftBroken ? "加入內容不一致，已停止" : "比對終端機上的 6 個字",
-      lead: draftBroken
-        ? "入口收到的加入內容和機器的金鑰對不上。沒有任何變更。"
-        : `${preview.value.name} 的終端機會顯示同樣的字，一個一個對過再繼續。`,
-      body: <Confirm preview={preview.value} words={machineWords} broken={draftBroken} />,
-      exit: { label: draftBroken ? "關閉" : "不一樣，取消", onExit: () => setMismatch(true) },
-      actions: draftBroken ? undefined : (
-        <Button
-          className={ceremonyPrimary}
-          disabled={!machineWords}
-          onClick={() => setStep("settings")}
-        >
-          <Check aria-hidden />
-          一樣，繼續
-        </Button>
-      ),
-    };
-  else
-    frame = {
-      title: `加入 ${preview.value.name}`,
-      lead: "選擇類型與一開始的設定，接著用 Passkey 簽署。",
-      body: (
+                },
+              }
+            : labOnly
+              ? { label: "改成個人機器", onClick: () => setKind("PERSONAL") }
+              : { label: "再試一次", disabled: preview.status === "loading", onClick: retry }
+        }
+        quiet={[{ label: "取消", onClick: back }]}
+        exit={back}
+      >
+        {preview.status === "error" && !notFound && !labOnly && (
+          <p className="text-[14px] text-muted-foreground">{preview.message}</p>
+        )}
+      </Ceremony>
+    );
+  }
+  if (step === "confirm")
+    return (
+      <Ceremony
+        phase="idle"
+        stepKey="confirm"
+        eyebrow={eyebrow}
+        hero={hero()}
+        title={
+          draftBroken ? "加入內容對不上，已停止" : `比對 ${preview.value.name} 終端機上的 6 個字`
+        }
+        lead={
+          draftBroken
+            ? "入口收到的加入內容和機器的金鑰對不上。沒有任何變更。"
+            : "一個一個對過，一樣才繼續。"
+        }
+        action={
+          draftBroken
+            ? { label: "完成", onClick: toList }
+            : {
+                label: "一樣，繼續",
+                icon: <Check aria-hidden />,
+                disabled: !machineWords,
+                onClick: () => setStep("settings"),
+              }
+        }
+        quiet={draftBroken ? [] : [{ label: "不一樣，取消", onClick: () => setMismatch(true) }]}
+        exit={draftBroken ? toList : () => setMismatch(true)}
+      >
+        <Confirm preview={preview.value} words={machineWords} broken={draftBroken} />
+      </Ceremony>
+    );
+  if (step === "settings")
+    return (
+      <Ceremony
+        phase="idle"
+        stepKey="settings"
+        eyebrow={eyebrow}
+        hero={hero()}
+        title={`把 ${preview.value.name} 加入成為${lab ? "實驗室" : "你的個人"}機器`}
+        lead="先決定一開始允許什麼，之後都可以在機器設定裡更改。"
+        action={{
+          label: "檢視並簽署",
+          disabled:
+            preview.refreshing || (lab && !viewer.isAdmin && !preview.value.joinTokenFixesKind),
+          onClick: () => setStep("sign"),
+        }}
+        quiet={[{ label: "取消", onClick: back }]}
+        exit={back}
+      >
         <Settings
           preview={preview.value}
           viewer={viewer}
@@ -317,103 +368,56 @@ export function EnrollPage({
           onChange={setDefaults}
           onKind={setKind}
         />
-      ),
-      exit: cancel,
-      actions: (
-        <Button
-          className={ceremonyPrimary}
-          disabled={
-            preview.refreshing || (lab && !viewer.isAdmin && !preview.value.joinTokenFixesKind)
-          }
-          onClick={() => setSigning(true)}
-        >
-          檢視並簽署
-        </Button>
-      ),
-    };
-
-  const index = steps.indexOf(step);
+      </Ceremony>
+    );
+  if (!ready || !machineWords) return null;
   return (
-    <CeremonyScreen
-      motionKey={mismatch ? "mismatch" : step}
-      eyebrow={
-        <div className="grid gap-3">
-          <span>
-            加入機器
-            {ready && step !== "done" && !mismatch
-              ? ` · 代碼 ${userCode}${ready.expiresAt ? ` · ${inTime(ready.expiresAt)}失效` : ""}`
-              : ""}
-          </span>
-          <ol aria-label="步驟" className="flex max-w-48 gap-1.5">
-            {steps.map((name, position) => (
-              <li
-                key={name}
-                aria-current={position === index ? "step" : undefined}
-                className={`h-1 flex-1 rounded-full ${position <= index ? "bg-primary" : "bg-muted"}`}
-              >
-                <span className="sr-only">
-                  第 {position + 1} 步{position === index ? "（目前）" : ""}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      }
-      title={frame.title}
-      lead={frame.lead}
-      exit={frame.exit}
-      actions={frame.actions}
-    >
-      {frame.body}
-      {ready && machineWords && (
-        <SigningSheet
-          open={signing}
-          onOpenChange={setSigning}
-          title={`加入 ${ready.name}`}
-          machine={ready.name}
-          signLabel="用 Passkey 簽署並加入"
-          showResult={false}
-          prepare={() => async () => {
-            const chain = await getDeviceChain();
-            const [{ genesis, input }, passkeys, chains] = await Promise.all([
-              prepareApproval(ready, viewer, defaults, chain),
-              chainPasskeys(chain.keys),
-              ownerChainProof(chain),
-            ]);
-            return {
-              input,
-              chain: passkeys,
-              chains,
-              review: describeGenesis(genesis, ready.name, ready.signers),
-            };
-          }}
-          submit={async (envelope) => {
-            const approval = await approveEnrollment(ready.machineId, {
-              userCode,
-              kind: ready.kind,
-              approval: envelope,
-            });
-            if (!defaults.autoUpdate)
-              await setAutoUpdate(approval.machineId, false).catch(() => undefined);
-            const local = (await signerChainWords(ready.signers)).join(" ");
-            setFinished({
-              name: ready.name,
-              machineWords: approval.machineWords,
-              chainWords: local,
-              same:
-                local === approval.signerChainWords &&
-                approval.machineWords === machineWords.join(" "),
-            });
-          }}
-          onDone={() => {
-            // The code is used up: its preview would now answer 404.
-            client.removeQueries({ queryKey: ["connect", "enrollment"] });
-            setStep("done");
-            void refresh();
-          }}
-        />
-      )}
-    </CeremonyScreen>
+    <SignStage
+      eyebrow={eyebrow}
+      machine={ready.name}
+      hero={hero}
+      signLabel="加入"
+      showResult={false}
+      backLabel="返回設定"
+      onBack={() => setStep("settings")}
+      prepare={async () => {
+        const chain = await getDeviceChain();
+        const [{ genesis, input }, passkeys, chains] = await Promise.all([
+          prepareApproval(ready, viewer, defaults, chain),
+          chainPasskeys(chain.keys),
+          ownerChainProof(chain),
+        ]);
+        return {
+          input,
+          chain: passkeys,
+          chains,
+          review: describeGenesis(genesis, ready.name, ready.signers),
+        };
+      }}
+      submit={async (envelope) => {
+        const approval = await approveEnrollment(ready.machineId, {
+          userCode,
+          kind: ready.kind,
+          approval: envelope,
+        });
+        if (!defaults.autoUpdate)
+          await setAutoUpdate(approval.machineId, false).catch(() => undefined);
+        const local = (await signerChainWords(ready.signers)).join(" ");
+        setFinished({
+          name: ready.name,
+          machineWords: approval.machineWords,
+          chainWords: local,
+          same:
+            local === approval.signerChainWords && approval.machineWords === machineWords.join(" "),
+        });
+      }}
+      onFinish={() => {
+        // The code is used up: its preview would now answer 404.
+        client.removeQueries({ queryKey: ["connect", "enrollment"] });
+        setStep("done");
+        void refresh();
+      }}
+    />
   );
 }
 
@@ -444,11 +448,15 @@ function Confirm({
     <>
       {!broken &&
         (words ? (
-          <Words words={words} label="機器金鑰指紋" />
+          <div className="justify-self-center">
+            <Words words={words} label="機器金鑰指紋" />
+          </div>
         ) : (
           <DataState status="loading" rows={1} onRetry={() => undefined} />
         ))}
-      <Facts items={facts} />
+      <div className="mx-auto w-full max-w-sm text-left">
+        <Facts items={facts} />
+      </div>
     </>
   );
 }
@@ -478,7 +486,7 @@ function Settings({
   }, [preview.signers]);
   const fixed = preview.joinTokenFixesKind;
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 text-left">
       <Group title="類型">
         <Segmented
           label="機器類型"
@@ -566,7 +574,9 @@ function Done({ finished }: { finished: Finished }) {
           HsuLab Connect 回報的指紋和這裡算出的不一致。在終端機選「否」，並通知管理員。
         </Notice>
       )}
-      <Words words={finished.chainWords.split(" ")} label="簽署者指紋" />
+      <div className="justify-self-center">
+        <Words words={finished.chainWords.split(" ")} label="簽署者指紋" />
+      </div>
     </>
   );
 }

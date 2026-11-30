@@ -80,6 +80,7 @@ export function PortalKeyPinBanner({
         description="只有在入口管理員通知你緊急更換金鑰時才確認。"
         machine={names.join("、")}
         signLabel="簽署並套用"
+        link="入口金鑰"
         prepare={() => async () => {
           const [kids, chain] = await Promise.all([portalStreamKids(), getDeviceChain()]);
           const document = portalKeyPinDocument(kids);
