@@ -5,7 +5,7 @@ import { StatusText, type StatusTone } from "@/components/status-text";
 import { listRequests } from "../api/client";
 import type { AccessRequest } from "../api/types";
 import type { ConnectNav } from "../connect-page";
-import { durationLabel, inTime, permissionLabel } from "../lib/format";
+import { durationLabel, grantEnd, inTime, permissionLabel } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { LinkRowItem, LinkTabs, Quiet, Rows } from "../lib/ui";
 import { connectPath } from "../views";
@@ -116,7 +116,9 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
                 meta={
                   <>
                     <span className="line-clamp-1">「{request.reason}」</span>
+                    {request.requesterDevice && <span>{request.requesterDevice.label}</span>}
                     {pending && <span>{inTime(request.expiresAt)}過期</span>}
+                    {request.status === "APPROVED" && <span>{grantEnd(request.grantEndsAt)}</span>}
                   </>
                 }
               />

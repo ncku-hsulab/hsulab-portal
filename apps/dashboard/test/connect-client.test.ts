@@ -13,6 +13,7 @@ import {
   getMachine,
   getPolicyDraft,
   getRequest,
+  listRequests,
   listMachines,
   listPolicyVersions,
   previewEnrollment,
@@ -183,6 +184,48 @@ describe("Connect requests", () => {
     const found = await getRequest(request.id);
     expect(found?.incoming).toBe(false);
     expect(found?.request.reason).toBe("r");
+  });
+
+  test("requests carry the requester's device key and the grant end (BE-1)", async () => {
+    const requesterDevice = {
+      keyId: `sha256:${"66".repeat(32)}`,
+      publicKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      words: "gut jolt salsa tiara uncle rice",
+      label: "ThinkPad X1",
+    };
+    const base = {
+      id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e52",
+      machineId: machine.id,
+      requesterUserId: "u",
+      permissions: ["VIEW"],
+      sshAccounts: [],
+      durationSec: 14400,
+      reason: "r",
+      status: "APPROVED",
+      expiresAt: "2026-12-01T00:00:00Z",
+      decidedAt: "2026-11-30T01:00:00Z",
+      grantId: "g",
+      createdAt: "2026-11-30T00:00:00Z",
+    };
+    answers.push(() =>
+      json(200, {
+        items: [
+          { ...base, requesterDevice, grantEndsAt: "2026-11-30T05:00:00Z" },
+          { ...base, id: "x", requesterDevice: null, grantEndsAt: null },
+        ],
+      }),
+    );
+    const [approved, removed] = await listRequests("incoming");
+    expect(approved?.requesterDevice).toEqual(requesterDevice);
+    expect(approved?.grantEndsAt).toBe("2026-11-30T05:00:00Z");
+    expect(removed?.requesterDevice).toBeNull();
+    expect(removed?.grantEndsAt).toBeNull();
+
+    // A device without its public key cannot be checked, so the response is refused.
+    answers.push(() =>
+      json(200, { items: [{ ...base, requesterDevice: { keyId: "k", label: "x" } }] }),
+    );
+    await expect(listRequests("incoming")).rejects.toThrow("回應格式不符");
   });
 });
 

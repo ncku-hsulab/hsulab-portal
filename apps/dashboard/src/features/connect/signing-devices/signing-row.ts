@@ -2,6 +2,7 @@ import { Signature } from "lucide-react";
 import type { DrillItem } from "@/components/drill-list";
 import { getDeviceChain, listMachines, listRequests } from "../api/client";
 import type { AccessRequest, DeviceChain, Machine } from "../api/types";
+import { useConnectAvailability } from "../lib/availability";
 import { useConnect, type ConnectResource } from "../lib/query";
 
 /**
@@ -41,9 +42,14 @@ export function signingRow(
 }
 
 export function useSigningDevicesRow(): DrillItem | null {
-  const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
+  // Not even the token exchange until Connect has answered the app's one probe.
+  const up = useConnectAvailability() === "up";
+  const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
+    enabled: up,
+  });
   // The Connect-use reads are needed only when there is no chain yet.
   const enabled =
+    up &&
     chain.status === "ready" &&
     !chain.value.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
   const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal), {

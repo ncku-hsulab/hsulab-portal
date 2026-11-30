@@ -63,11 +63,19 @@ export const memberNav: NavItem[] = [
 
 /** The lab's shared services: members manage their own apps here, admins every app. */
 export const serviceNav: NavItem[] = [
-  { path: "/connect", label: "HsuLab Connect", short: "Connect", icon: Cable },
   { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
   { path: "/admin/routes", label: "應用路由", short: "路由", icon: Network },
   { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
+  // Last, so it can appear once Connect answers without moving the entries above it.
+  { path: "/connect", label: "HsuLab Connect", short: "Connect", icon: Cable },
 ];
+
+/**
+ * 實驗室服務 as the nav shows it: HsuLab Connect only once Connect has answered (internal testing,
+ * 2026-11-30). Direct visits to /connect still open the section and its unavailable state.
+ */
+export const visibleServiceNav = (connect: "unknown" | "up" | "down"): NavItem[] =>
+  connect === "up" ? serviceNav : serviceNav.filter((item) => item.path !== "/connect");
 
 /** Members (and admins) may use 實驗室服務 (including 服務狀態); every other /admin page is for admins. */
 export const canUseServices = (roles: readonly string[]) =>

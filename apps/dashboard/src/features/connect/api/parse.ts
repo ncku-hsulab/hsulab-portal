@@ -319,13 +319,21 @@ export function parseDeletionPreview(value: unknown): DeletionPreview {
 
 export function parseRequest(value: unknown): AccessRequest {
   const data = obj(value);
-  const device = optional(data.requesterDevice, obj);
+  const device = nullable(data.requesterDevice, obj);
   return {
     id: str(data.id),
     machineId: str(data.machineId),
     requesterUserId: str(data.requesterUserId),
     deviceKeyId: optional(data.deviceKeyId, str),
-    requesterDevice: device ? { keyId: str(device.keyId), label: str(device.label) } : null,
+    requesterDevice: device
+      ? {
+          keyId: str(device.keyId),
+          publicKey: str(device.publicKey),
+          words: str(device.words),
+          label: str(device.label),
+        }
+      : null,
+    grantEndsAt: nullable(data.grantEndsAt, str),
     permissions: list(data.permissions, permission),
     sshAccounts: list(data.sshAccounts, str),
     durationSec: nullable(data.durationSec, num),

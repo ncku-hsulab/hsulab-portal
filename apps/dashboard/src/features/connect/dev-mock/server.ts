@@ -11,7 +11,10 @@
  * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them. MOCK_CHAIN=empty starts
  * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link);
  * `curl -X POST localhost:3012/__mock/chain?mode=empty|default` switches while running and puts
- * the pending link K7QM-3XPD back to waiting.
+ * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
+ * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
+ * hidden nav entry and the section's unavailable state. MOCK_TAMPER_WORDS=1 serves wrong
+ * requester-device words, for the approver's refusal.
  *
  * Pending device links (PK-1): /security/signing/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
  * M2CE-8VBA (expired). Method A enrollment code: WDJB-MJHT.
@@ -30,9 +33,11 @@ const ALLOWED_ORIGIN = process.env.MOCK_ORIGIN ?? "http://localhost:5181";
 
 const b64 = (bytes: Buffer) => bytes.toString("base64url");
 const sha = (value: string | Buffer) => createHash("sha256").update(value).digest();
-const keyId = (label: string) => `sha256:${sha(`mock ${label}`).toString("hex")}`;
 const keyIdOf = (publicKey: string) =>
   `sha256:${sha(Buffer.from(publicKey, "base64url")).toString("hex")}`;
+/** A stand-in Ed25519 public key (32 bytes) for a named mock device, and its key ID. */
+const publicKeyFor = (label: string) => b64(sha(`mock ${label}`));
+const keyId = (label: string) => keyIdOf(publicKeyFor(label));
 const iso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
 const policyTime = (date: Date) => `${date.toISOString().slice(0, 19)}Z`;
 const HOUR = 3_600_000;
@@ -660,7 +665,7 @@ type Req = {
   requester: typeof people.me;
   machineName: string;
   deviceKeyId: string;
-  requesterDevice: { keyId: string; label: string };
+  requesterDevice: { keyId: string; publicKey: string; label: string };
   permissions: string[];
   sshAccounts: string[];
   durationSec: number | null;
@@ -673,6 +678,11 @@ type Req = {
   createdAt: string;
   incoming: boolean;
 };
+const device = (publicKey: string, label: string) => ({
+  keyId: keyIdOf(publicKey),
+  publicKey,
+  label,
+});
 const requests: Req[] = [
   {
     id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e51",
@@ -681,7 +691,7 @@ const requests: Req[] = [
     requesterUserId: people.wang.id,
     requester: people.wang,
     deviceKeyId: randomUUID(),
-    requesterDevice: { keyId: keyId("wang-x1"), label: "ThinkPad X1" },
+    requesterDevice: device(publicKeyFor("wang-x1"), "ThinkPad X1"),
     permissions: ["VIEW", "SSH"],
     sshAccounts: ["xiaoming", "shared"],
     durationSec: 14_400,
@@ -700,7 +710,7 @@ const requests: Req[] = [
     requesterUserId: people.wang.id,
     requester: people.wang,
     deviceKeyId: randomUUID(),
-    requesterDevice: { keyId: keyId("wang-mba"), label: "MacBook Air" },
+    requesterDevice: device(publicKeyFor("wang-mba"), "MacBook Air"),
     permissions: ["VIEW", "SSH"],
     sshAccounts: ["xiaoming"],
     durationSec: 14_400,
@@ -720,7 +730,7 @@ const requests: Req[] = [
     requesterUserId: me.id,
     requester: people.me,
     deviceKeyId: rootKey.id,
-    requesterDevice: { keyId: keyIdOf(rootKey.publicKey), label: "MacBook Pro" },
+    requesterDevice: device(rootKey.publicKey, "MacBook Pro"),
     permissions: ["VIEW", "FORWARD"],
     sshAccounts: [],
     durationSec: 86_400,
@@ -733,8 +743,32 @@ const requests: Req[] = [
     incoming: false,
   },
 ];
+/** Sync on purpose (list `.map`); words come from the same derivation the dashboard checks. */
+const deviceWords = new Map<string, string>();
+async function warmWords() {
+  for (const r of requests)
+    if (!deviceWords.has(r.requesterDevice.publicKey))
+      deviceWords.set(
+        r.requesterDevice.publicKey,
+        (await keyWords(r.requesterDevice.publicKey)).join(" "),
+      );
+}
+const grantEndOf = (r: Req) =>
+  r.status === "APPROVED"
+    ? (machines.find((m) => m.id === r.machineId)?.grants.find((g) => g.id === r.grantId)
+        ?.expiresAt ?? null)
+    : null;
 const requestJson = ({ incoming: _incoming, requester, decidedBy, ...rest }: Req) => ({
   ...rest,
+  requesterDevice: {
+    ...rest.requesterDevice,
+    // MOCK_TAMPER_WORDS=1 serves wrong words, to see the approver's refusal.
+    words:
+      process.env.MOCK_TAMPER_WORDS === "1"
+        ? "acid acorn acre acts afar affix"
+        : (deviceWords.get(rest.requesterDevice.publicKey) ?? ""),
+  },
+  grantEndsAt: grantEndOf({ incoming: _incoming, requester, decidedBy, ...rest }),
   requesterName: requester.id === me.id ? me.displayName : requester.name,
   requesterChainRootKeyId: rootOf(rest.requesterUserId),
   decidedByName: decidedBy ? (decidedBy.id === me.id ? me.displayName : decidedBy.name) : null,
@@ -1011,6 +1045,8 @@ function sample(m: MockMachine, at: number) {
   };
 }
 
+let connectDown = process.env.MOCK_CONNECT_DOWN === "1";
+
 createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Last-Event-ID");
@@ -1027,6 +1063,12 @@ createServer(async (req, res) => {
     if (created >= 0) machines.splice(created, 1);
     return send(res, 200, { keys: chainState.keys.length });
   }
+  if (path === "/__mock/connect" && req.method === "POST") {
+    connectDown = url.searchParams.get("state") === "down";
+    return send(res, 200, { down: connectDown });
+  }
+  // Connect down (MOCK_CONNECT_DOWN=1, or POST /__mock/connect?state=down): every route 503s.
+  if (connectDown) return problem(res, 503, "unavailable");
   if (!req.headers.authorization?.startsWith("Bearer ")) return problem(res, 401, "unauthorized");
   const parts = path.split("/").filter(Boolean);
   const byId = (id: string | undefined) => machines.find((m) => m.id === id);
@@ -1305,6 +1347,7 @@ createServer(async (req, res) => {
     service.mounted = (await body(req)).enabled === true;
     return send(res, 200, { machineId: m.id, service: service.name, enabled: service.mounted });
   }
+  if (path === "/requests" || parts[0] === "requests") await warmWords();
   if (path === "/requests" && !post) {
     const incoming = url.searchParams.get("role") === "incoming";
     return send(res, 200, {
@@ -1321,7 +1364,7 @@ createServer(async (req, res) => {
       requesterUserId: me.id,
       requester: people.me,
       deviceKeyId: String(input.deviceKeyId),
-      requesterDevice: { keyId: keyIdOf(rootKey.publicKey), label: "MacBook Pro" },
+      requesterDevice: device(rootKey.publicKey, "MacBook Pro"),
       permissions: input.permissions as string[],
       sshAccounts: (input.sshAccounts as string[]) ?? [],
       durationSec: (input.durationSec as number | null) ?? null,
@@ -1334,6 +1377,7 @@ createServer(async (req, res) => {
       incoming: false,
     };
     requests.unshift(created);
+    await warmWords();
     return send(res, 201, requestJson(created));
   }
   if (parts[0] === "requests" && parts[1] && post) {
@@ -1343,6 +1387,17 @@ createServer(async (req, res) => {
     if (parts[2] === "approve") {
       const policy = (await body(req)).policy as { payload: string };
       const m = byId(request.machineId)!;
+      // The real Connect's binding check (BE-1): the new grant must name the requested key.
+      const signed = JSON.parse(Buffer.from(policy.payload, "base64url").toString()) as {
+        grants?: { id: string; grantee: { id: string }; deviceKey?: string }[];
+      };
+      const known = new Set(m.grants.map((g) => g.id));
+      const added = (signed.grants ?? []).filter(
+        (g) => !known.has(g.id) && g.grantee.id === request.requesterUserId,
+      );
+      if (added.length === 0) return problem(res, 422, "grant_missing");
+      if (added.some((g) => g.deviceKey !== request.requesterDevice.keyId))
+        return problem(res, 422, "device_key_mismatch");
       if (!acceptPolicy(m, policy.payload, `核准 ${request.requester.name} 的請求`))
         return problem(res, 409, "policy_version_conflict", {
           currentVersion: m.policyVersion,

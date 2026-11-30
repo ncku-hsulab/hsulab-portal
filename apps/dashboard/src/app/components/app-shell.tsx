@@ -34,7 +34,7 @@ import {
   canOpenRoute,
   canUseServices,
   memberNav,
-  serviceNav,
+  visibleServiceNav,
   parentOf,
   routeLabel,
   sectionOf,
@@ -47,6 +47,7 @@ import { keepOpenForTour, usePanelModal } from "@/features/onboarding/launcher";
 import { prepareRouteData } from "../route-data";
 import { prepareRouteComponent } from "../route-components";
 import { NotificationBell } from "@/features/notifications/notification-bell";
+import { useConnectAvailability } from "@/features/connect/lib/availability";
 
 type Navigate = (path: RoutePath) => void;
 
@@ -296,6 +297,7 @@ export function AppShell({
 }) {
   const isAdmin = me.roles.includes("admin");
   const services = canUseServices(me.roles);
+  const serviceItems = visibleServiceNav(useConnectAvailability());
   const reduced = useReducedMotion();
   const parent = parentOf[route];
   const [adminOpen, setAdminOpen] = useState(false);
@@ -343,7 +345,7 @@ export function AppShell({
         <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
           <SidebarGroup title="個人" items={memberNav} route={route} goTo={navigate} />
           {services && (
-            <SidebarGroup title="實驗室服務" items={serviceNav} route={route} goTo={navigate} />
+            <SidebarGroup title="實驗室服務" items={serviceItems} route={route} goTo={navigate} />
           )}
           {isAdmin && <SidebarGroup title="管理" items={adminNav} route={route} goTo={navigate} />}
         </nav>
@@ -461,7 +463,7 @@ export function AppShell({
               {isAdmin ? "實驗室服務與入口管理頁面" : "管理你建立的應用與路由"}
             </SheetDescription>
             {[
-              { title: "實驗室服務", items: serviceNav },
+              { title: "實驗室服務", items: serviceItems },
               ...(isAdmin ? [{ title: "管理", items: adminNav }] : []),
             ].map((group) => (
               <section

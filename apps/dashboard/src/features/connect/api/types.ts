@@ -185,13 +185,30 @@ export type DeletionPreview = {
 
 export type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "EXPIRED" | "CANCELLED";
 
+/** `AccessRequest.requesterDevice`: the requester's CLI or machine key, as Connect stores it. */
+export type RequesterDevice = {
+  /** `sha256:` + hex of the raw public key: the grant's `deviceKey`. */
+  keyId: string;
+  /** base64url raw Ed25519 public key (32 bytes). */
+  publicKey: string;
+  /** Six EFF words, space separated, over the public key (as machine words). */
+  words: string;
+  /** The device's name. */
+  label: string;
+};
+
 export type AccessRequest = {
   id: string;
   machineId: string;
   requesterUserId: string;
   deviceKeyId?: string;
-  /** The requesting device's key ID and label; the approver binds the grant to it. */
-  requesterDevice: { keyId: string; label: string } | null;
+  /**
+   * The device key the request names (PROTOCOL.md 12.1a BE-1). The approval's grant must bind
+   * exactly this key; null only when the key was removed.
+   */
+  requesterDevice: RequesterDevice | null;
+  /** End of the grant an approved request created; null while undecided and for a permanent grant. */
+  grantEndsAt: string | null;
   permissions: Permission[];
   sshAccounts: string[];
   durationSec: number | null;

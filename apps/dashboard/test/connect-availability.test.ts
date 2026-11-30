@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { serviceNav, visibleServiceNav } from "../src/app/routes";
+import { createAvailability, probeConnect } from "../src/features/connect/lib/availability";
+
+const answer = (status: number) => (async () => new Response(null, { status })) as typeof fetch;
+
+describe("Connect availability probe", () => {
+  test("any answer below 500 means up, the unauthenticated 401 included", async () => {
+    expect(await probeConnect(answer(401), "https://c")).toBe(true);
+    expect(await probeConnect(answer(200), "https://c")).toBe(true);
+    expect(await probeConnect(answer(503), "https://c")).toBe(false);
+    const offline = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    expect(await probeConnect(offline, "https://c")).toBe(false);
+  });
+
+  test("one unauthenticated GET, no credentials, no token", async () => {
+    const seen: { url: string; init?: RequestInit }[] = [];
+    const recording = (async (url: string, init?: RequestInit) => {
+      seen.push({ url, init });
+      return new Response(null, { status: 401 });
+    }) as unknown as typeof fetch;
+    await probeConnect(recording, "https://connect.example.test");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.url).toBe("https://connect.example.test/api/v1/machines");
+    expect(seen[0]!.init?.credentials).toBe("omit");
+    expect(JSON.stringify(seen[0]!.init?.headers)).not.toContain("Authorization");
+  });
+});
+
+describe("availability store", () => {
+  const storage = new Map<string, string>();
+  (globalThis as { sessionStorage?: unknown }).sessionStorage = {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+  };
+  afterEach(() => storage.clear());
+
+  test("probes once for the app's lifetime and notifies subscribers", async () => {
+    let calls = 0;
+    const store = createAvailability(async () => {
+      calls++;
+      return true;
+    });
+    let notified = 0;
+    store.subscribe(() => notified++);
+    expect(store.get()).toBe("unknown");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.get()).toBe("up");
+    store.get();
+    store.subscribe(() => undefined);
+    expect(calls).toBe(1);
+    expect(notified).toBe(1);
+  });
+
+  test("an up answer is remembered for the browser session; a down one is not", async () => {
+    const down = createAvailability(async () => false);
+    down.get();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(down.get()).toBe("down");
+    expect(storage.size).toBe(0);
+
+    createAvailability(async () => true).get();
+    await Promise.resolve();
+    await Promise.resolve();
+    let probed = false;
+    const later = createAvailability(async () => (probed = true));
+    expect(later.get()).toBe("up");
+    expect(probed).toBe(false);
+  });
+});
+
+describe("實驗室服務 nav", () => {
+  test("HsuLab Connect is hidden until Connect answers, without moving the other entries", () => {
+    const others = serviceNav.filter((item) => item.path !== "/connect").map((item) => item.path);
+    for (const state of ["unknown", "down"] as const)
+      expect(visibleServiceNav(state).map((item) => item.path)).toEqual(others);
+    const up = visibleServiceNav("up").map((item) => item.path);
+    expect(up.slice(0, others.length)).toEqual(others);
+    expect(up.at(-1)).toBe("/connect");
+  });
+});

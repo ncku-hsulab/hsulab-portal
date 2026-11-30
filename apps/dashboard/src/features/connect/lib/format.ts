@@ -105,3 +105,20 @@ export const isAccountName = (value: string) => /^[a-z_][a-z0-9_-]{0,31}$/.test(
 export const serviceAddress = (service: string, machine: string) =>
   `${service}.${machine}.hsulab.internal`;
 export const sshAddress = (machine: string) => `${machine}.ssh.hsulab.internal`;
+
+/** 「12月1日 14:30」: an absolute local time, for ends the approver may want to note. */
+export const when = (value: string) =>
+  new Date(value).toLocaleString("zh-TW", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+/** The end of an approved request's grant: 「可使用到 12/1 14:30（剩 3 小時）」. */
+export function grantEnd(grantEndsAt: string | null, now: number = Date.now()): string {
+  if (grantEndsAt === null) return "長期有效，直到被移除";
+  if (Date.parse(grantEndsAt) <= now) return `存取已於 ${when(grantEndsAt)} 結束`;
+  return `可使用到 ${when(grantEndsAt)}（${left(grantEndsAt, now)}）`;
+}

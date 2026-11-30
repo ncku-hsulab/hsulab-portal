@@ -31,6 +31,11 @@ import {
 } from "../src/features/connect/signing/fingerprint";
 import { WORDS } from "../src/features/connect/signing/wordlist";
 import {
+  boundDeviceKey,
+  checkRequesterDevice,
+  deviceMismatchMessage,
+} from "../src/features/connect/signing/requester-device";
+import {
   canonicalize,
   parseStrict,
   type Json,
@@ -575,5 +580,44 @@ describe.skipIf(!vectors)("one-signature documents (vectors)", () => {
         head: { userId: entry.userId, chainSeq: 1, prevHash: "" },
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("requester device (BE-1)", () => {
+  // The 32 zero bytes of the wordlist vector ("all zero bytes"), read as an Ed25519 key; words
+  // from hsulab-connect pkg/wordlist, key ID = sha256 of the same bytes (policy.KeyIDFor).
+  const device = {
+    keyId: "sha256:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925",
+    publicKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    words: "gut jolt salsa tiara uncle rice",
+    label: "ThinkPad X1",
+  };
+
+  test("key ID and words are recomputed from the public key", async () => {
+    expect(await checkRequesterDevice(device)).toEqual({
+      ok: true,
+      keyId: device.keyId,
+      words: device.words.split(" "),
+    });
+    expect(await boundDeviceKey(device)).toBe(device.keyId);
+  });
+
+  test("server words or key ID that do not match the key are refused before signing", async () => {
+    const wrongWords = { ...device, words: "acid acorn acre acts afar affix" };
+    const wrongId = { ...device, keyId: `sha256:${"ab".repeat(32)}` };
+    expect(await checkRequesterDevice(wrongWords)).toEqual({ ok: false, reason: "mismatch" });
+    expect(await checkRequesterDevice(wrongId)).toEqual({ ok: false, reason: "mismatch" });
+    await expect(boundDeviceKey(wrongWords)).rejects.toThrow(deviceMismatchMessage);
+  });
+
+  test("a key that is not 32 raw bytes is refused", async () => {
+    expect(await checkRequesterDevice({ ...device, publicKey: "AAAA" })).toEqual({
+      ok: false,
+      reason: "key",
+    });
+    expect(await checkRequesterDevice({ ...device, publicKey: "not base64!" })).toEqual({
+      ok: false,
+      reason: "key",
+    });
   });
 });

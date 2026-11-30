@@ -16,13 +16,19 @@ import {
   getMachine,
   getRequest,
 } from "../api/client";
-import type { AccessRequest, MachineDetail } from "../api/types";
+import type { AccessRequest, MachineDetail, RequesterDevice } from "../api/types";
 import type { ConnectNav } from "../connect-page";
-import { ago, durations, inTime, permissionLabel } from "../lib/format";
+import { ago, durations, grantEnd, inTime, permissionLabel } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Quiet } from "../lib/ui";
+import { Quiet, Words } from "../lib/ui";
 import { namesFor } from "../machines/machine-screen";
 import { policyTime, versionOf } from "../signing/document";
+import {
+  boundDeviceKey,
+  checkRequesterDevice,
+  deviceMismatchMessage,
+  type CheckedDevice,
+} from "../signing/requester-device";
 import { announceApplied } from "../signing/review";
 import { SigningSheet } from "../signing/signing-sheet";
 import { policyPreparer } from "../signing/use-signing";
@@ -108,6 +114,7 @@ function RequestView({
   const [accounts, setAccounts] = useState<string[]>(request.sshAccounts);
   const [signing, setSigning] = useState(false);
   const [busy, setBusy] = useState(false);
+  const device = useCheckedDevice(request.requesterDevice);
 
   async function decide(action: "deny" | "cancel") {
     setBusy(true);
@@ -154,11 +161,7 @@ function RequestView({
           )}
           {request.permissions.includes("FORWARD") && <li>使用公開的服務</li>}
           {request.permissions.length === 1 && <li>{permissionLabel.VIEW}</li>}
-          {request.requesterDevice && (
-            <li className="text-muted-foreground">
-              從{incoming ? "他的" : "你的"} {request.requesterDevice.label} 使用（綁定這台裝置）
-            </li>
-          )}
+          {request.status === "APPROVED" && <li>{grantEnd(request.grantEndsAt, now)}</li>}
           {open && (
             <li className="text-[13px] text-muted-foreground">
               {inTime(request.expiresAt, now)}未處理會自動過期
@@ -171,6 +174,16 @@ function RequestView({
           )}
         </ul>
       </Group>
+
+      {request.requesterDevice && (
+        <DeviceWords
+          device={request.requesterDevice}
+          checked={device}
+          incoming={incoming}
+          open={open}
+          who={who}
+        />
+      )}
 
       {incoming && open && (
         <>
@@ -237,6 +250,7 @@ function RequestView({
                 className="h-11 min-w-40 rounded-full"
                 disabled={
                   machine.status !== "ready" ||
+                  !device?.ok ||
                   !request.requesterChainRootKeyId ||
                   (request.permissions.includes("SSH") &&
                     request.sshAccounts.length > 0 &&
@@ -249,7 +263,7 @@ function RequestView({
               </Button>
             )}
           </div>
-          {machine.status === "ready" && request.requesterDevice && (
+          {machine.status === "ready" && request.requesterDevice && device?.ok && (
             <ApproveSheet
               open={signing}
               onOpenChange={setSigning}
@@ -306,8 +320,11 @@ function ApproveSheet({
       title={`核准 ${who} 的請求`}
       machine={machine.name}
       signLabel="核准並簽署"
-      prepare={() =>
-        policyPreparer(
+      prepare={() => async () => {
+        // Recomputed from the requester's public key right before signing; a mismatch stops
+        // here, before the Touch ID prompt.
+        const deviceKey = await boundDeviceKey(request.requesterDevice!);
+        return policyPreparer(
           machine.id,
           {
             kind: "add-grant",
@@ -320,7 +337,7 @@ function ApproveSheet({
               },
               permissions: request.permissions,
               sshAccounts: request.permissions.includes("SSH") ? accounts : [],
-              deviceKey: request.requesterDevice!.keyId,
+              deviceKey,
               expiresAt: seconds ? policyTime(new Date(Date.now() + seconds * 1000)) : undefined,
             },
           },
@@ -329,12 +346,10 @@ function ApproveSheet({
             person: (grantee) =>
               grantee.id === request.requesterUserId ? who : namesFor(machine).person(grantee),
             device: (keyId) =>
-              keyId === request.requesterDevice?.keyId
-                ? `他的 ${request.requesterDevice.label}`
-                : undefined,
+              keyId === deviceKey ? `他的 ${request.requesterDevice!.label}` : undefined,
           },
-        )
-      }
+        )();
+      }}
       submit={async (envelope) => {
         await approveRequest(request.id, envelope);
         return appliedState(machine.id, versionOf(envelope.payload));
@@ -344,5 +359,74 @@ function ApproveSheet({
         onDone();
       }}
     />
+  );
+}
+
+/** The requester's device checked against its public key; null while computing. */
+function useCheckedDevice(device: RequesterDevice | null): CheckedDevice | null {
+  const [checked, setChecked] = useState<CheckedDevice | null>(null);
+  const publicKey = device?.publicKey;
+  const keyId = device?.keyId;
+  const words = device?.words;
+  useEffect(() => {
+    if (!device) return;
+    let live = true;
+    void checkRequesterDevice(device).then(
+      (result) => live && setChecked(result),
+      () => live && setChecked({ ok: false, reason: "key" }),
+    );
+    return () => void (live = false);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the object is rebuilt on each refetch
+  }, [publicKey, keyId, words]);
+  return checked;
+}
+
+/**
+ * The device the grant binds: its name and the six words the requester's terminal shows
+ * (`hsulab request`), so the approver compares them before the Touch ID prompt.
+ */
+export function DeviceWords({
+  device,
+  checked,
+  incoming,
+  open,
+  who,
+}: {
+  device: RequesterDevice;
+  checked: CheckedDevice | null;
+  incoming: boolean;
+  open: boolean;
+  who: string;
+}) {
+  const asking = incoming && open;
+  return (
+    <section aria-labelledby="request-device" className="mb-8 grid gap-4">
+      <div className="grid gap-1">
+        <h2 id="request-device" className="text-[15px] font-semibold">
+          {asking ? `比對 ${who} 電腦上的 6 個字` : "綁定的裝置"}
+        </h2>
+        <p className="text-[13.5px] text-pretty text-muted-foreground">
+          {asking ? (
+            <>
+              存取只給 {who} 的 <span className="font-medium text-foreground">{device.label}</span>
+              。請對方念出終端機上的 6 個字，一樣再核准。
+            </>
+          ) : (
+            <>
+              {incoming ? `${who} 的` : "你的"}{" "}
+              <span className="font-medium text-foreground">{device.label}</span>
+              {incoming ? "" : "，簽署者會比對這 6 個字"}
+            </>
+          )}
+        </p>
+      </div>
+      {checked === null ? (
+        <DataState status="loading" rows={1} onRetry={() => undefined} />
+      ) : checked.ok ? (
+        <Words words={checked.words} label={`${device.label} 的金鑰指紋`} />
+      ) : (
+        <Notice tone="error">{deviceMismatchMessage}</Notice>
+      )}
+    </section>
   );
 }

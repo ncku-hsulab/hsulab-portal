@@ -13,7 +13,9 @@ import {
   removedMessage,
 } from "../src/features/connect/deletion/remove-machine";
 import { describeGenesis } from "../src/features/connect/enroll/enroll-page";
-import { left, presence } from "../src/features/connect/lib/format";
+import { grantEnd, left, presence } from "../src/features/connect/lib/format";
+import { DeviceWords } from "../src/features/connect/requests/request-page";
+import { deviceMismatchMessage } from "../src/features/connect/signing/requester-device";
 import {
   accountOperations,
   confirmationState,
@@ -261,7 +263,52 @@ describe("requests, enrollment and wording", () => {
     requesterChainRootKeyId: null,
     decidedByName: null,
     machineName: "gpu1",
+    requesterDevice: {
+      keyId: "sha256:66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925",
+      publicKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      words: "gut jolt salsa tiara uncle rice",
+      label: "ThinkPad X1",
+    },
+    grantEndsAt: null,
   };
+
+  test("the approver sees the device name and its six words before signing", () => {
+    const device = request.requesterDevice!;
+    const html = renderToStaticMarkup(
+      <DeviceWords
+        device={device}
+        checked={{ ok: true, keyId: device.keyId, words: device.words.split(" ") }}
+        incoming
+        open
+        who="王小明"
+      />,
+    );
+    expect(html).toContain("比對 王小明 電腦上的 6 個字");
+    expect(html).toContain("ThinkPad X1");
+    for (const word of device.words.split(" ")) expect(html).toContain(`>${word}<`);
+    expect(html).toContain('aria-label="ThinkPad X1 的金鑰指紋"');
+  });
+
+  test("words that do not match the key show the refusal, not the words", () => {
+    const html = renderToStaticMarkup(
+      <DeviceWords
+        device={request.requesterDevice!}
+        checked={{ ok: false, reason: "mismatch" }}
+        incoming
+        open
+        who="王小明"
+      />,
+    );
+    expect(html).toContain(deviceMismatchMessage);
+    expect(html).not.toContain(">gut<");
+  });
+
+  test("an approved request names when its access ends", () => {
+    const now = Date.parse("2026-11-30T02:00:00Z");
+    expect(grantEnd("2026-11-30T05:00:00Z", now)).toMatch(/^可使用到 .*（剩 3 小時）$/);
+    expect(grantEnd("2026-11-30T01:00:00Z", now)).toMatch(/^存取已於 .* 結束$/);
+    expect(grantEnd(null, now)).toBe("長期有效，直到被移除");
+  });
 
   test("a request reads as one line", () => {
     expect(requestTitle(request, true)).toBe("王小明 要求 gpu1 的 SSH（xiaoming） · 4 小時");
