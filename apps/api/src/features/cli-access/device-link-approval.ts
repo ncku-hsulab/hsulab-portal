@@ -82,7 +82,15 @@ const assertionSchema = z
   .strict();
 
 /** What the CLI receives with its tokens: the payload it sent and the passkey's signature. */
-export type ApprovedLink = { payload: string; signature: WebAuthnSignature };
+export type ApprovedLink = {
+  payload: string;
+  signature: WebAuthnSignature;
+  /**
+   * On an empty chain (link 1, prevHash ""), the passkey that signed becomes the chain's root
+   * (PROTOCOL §12.1a): the CLI posts it with the link to `POST /api/v1/device-keys`.
+   */
+  passkeyRoot?: { credentialId: string; publicKey: string };
+};
 
 /**
  * Checks the posted assertion: this account's passkey, the link's challenge, the RP and
@@ -141,8 +149,15 @@ export async function verifyLinkAssertion(
     data: { counter: verification.authenticationInfo.newCounter, lastUsedAt: new Date() },
   });
   if (used.count !== 1) return null;
+  const startsChain = offer.link.document.chainSeq === 1 && offer.link.document.prevHash === "";
   return {
     payload: offer.link.payload,
+    ...(startsChain && {
+      passkeyRoot: {
+        credentialId: credential.credentialId,
+        publicKey: Buffer.from(credential.publicKey).toString("base64url"),
+      },
+    }),
     signature: {
       type: "webauthn",
       keyId: passkeyKeyId(new Uint8Array(credential.publicKey)),

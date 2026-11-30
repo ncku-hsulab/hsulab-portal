@@ -42,15 +42,20 @@ const documentSchema = z
   .object({
     type: z.literal(DEVICE_LINK_TYPE),
     userId: z.uuid(),
-    // The root (0) signs itself; a passkey only ever approves a later link.
+    // The root (0) signs itself; a passkey only ever approves a later link. On an empty chain
+    // the passkey that signs link 1 becomes the root (PROTOCOL §12.1a): prevHash is then "".
     chainSeq: z.number().int().min(1).max(10_000),
-    prevHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    prevHash: z.union([z.literal(""), z.string().regex(/^[A-Za-z0-9_-]{43}$/)]),
     newKey: newKeySchema,
     /** The X25519 Noise static key of the new CLI device (32 bytes, Q4); required for Ed25519. */
     noiseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
     label: printable,
   })
-  .strict();
+  .strict()
+  .refine(
+    (doc) => doc.prevHash !== "" || doc.chainSeq === 1,
+    "an empty prevHash only starts a chain",
+  );
 export type DeviceLinkDocument = z.infer<typeof documentSchema>;
 
 export type DeviceLink = {

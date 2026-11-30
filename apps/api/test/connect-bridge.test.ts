@@ -226,6 +226,11 @@ test("device link: only canonical, well-formed CLI links", () => {
   );
   assert.equal(parseDeviceLink(`${encode(canonical)}=`), null, "padded base64");
   assert.equal(parseDeviceLink(123), null);
+  // An empty chain: the passkey that signs link 1 becomes the root (PROTOCOL §12.1a).
+  const first = (seq: number) =>
+    parseDeviceLink(encode(canonicalize(JSON.stringify({ ...doc, chainSeq: seq, prevHash: "" }))));
+  assert.ok(first(1), "link 1 may start an empty chain");
+  assert.equal(first(2), null, "an empty prevHash only starts a chain");
 });
 
 test("confirm page: the link button is offered only with a usable link", () => {
