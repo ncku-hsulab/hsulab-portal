@@ -49,7 +49,14 @@ if "${k[@]}" get job "$job" >/dev/null 2>&1; then
 else
  "${k[@]}" create -f "$root/state/$job.json"
 fi
-if ! "${k[@]}" wait --for=condition=complete "job/$job" --timeout=330s; then
+# Stop at the first of complete or failed, rather than waiting out the deadline after a failure.
+for _ in $(seq 1 165); do
+ status=$("${k[@]}" get "job/$job" -o jsonpath='{.status.succeeded}/{.status.failed}')
+ [[ $status == 1/* || $status == */1 ]] && break
+ sleep 2
+done
+"${k[@]}" logs "job/$job" > "$root/state/$job.log" 2>&1 || true
+if [[ $("${k[@]}" get "job/$job" -o jsonpath='{.status.succeeded}') != 1 ]]; then
  echo 'Connect migration failed; the release stays stopped. Backups are on NAS.' >&2
  exit 1
 fi

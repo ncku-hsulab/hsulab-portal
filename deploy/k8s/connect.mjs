@@ -37,7 +37,9 @@ const restricted = {
   readOnlyRootFilesystem: true,
   capabilities: { drop: ["ALL"] },
 };
-const tlsVolume = (name, secret) => ({ name, secret: { secretName: secret, defaultMode: 0o400 } });
+// The containers run as 65532 (distroless nonroot). Secret files are root-owned, so the pod's fsGroup
+// makes them group 65532 and 0440 lets that group read them (0400 failed: "permission denied").
+const tlsVolume = (name, secret) => ({ name, secret: { secretName: secret, defaultMode: 0o440 } });
 const tlsMount = (name, path) => ({ name, mountPath: path, readOnly: true });
 const traefikSource = {
   namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": traefikNamespace } },
@@ -94,7 +96,7 @@ export function connectResources({ ns, image, acmeEmail }) {
             imagePullSecrets: [{ name: "ghcr-pull-secret" }],
             automountServiceAccountToken: false,
             terminationGracePeriodSeconds: 30,
-            securityContext: { seccompProfile: { type: "RuntimeDefault" } },
+            securityContext: { seccompProfile: { type: "RuntimeDefault" }, fsGroup: 65532 },
             ...podSpec,
           },
         },

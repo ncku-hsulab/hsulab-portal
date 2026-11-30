@@ -318,6 +318,13 @@ Run from the workstation unless marked **agent: ssh** (`ssh hsulab-k3s`, then `s
 15. **User: release** — set `PRODUCTION_DEPLOY_ENABLED=true` in the `production` environment, then dispatch `release.yml` for the tag (manual recovery reuses the built image and publishes the `stable` metadata). The receiver then runs: warm image, `connect-release.sh` (both Deployments stopped, daily backup acknowledged, `hsulab-connect migrate` in a bounded Job, both Deployments rolled to the image, public check on `connect.hsulab.net`, receipt recorded). Flux acknowledges the release.
 16. **Agent: ssh** — verify (see below). Confirm that `kube-vip-public` advertises `10.70.50.102` for `connect-relay-udp` once the relay pod is ready.
 
+### First-release notes (2026-11-30)
+
+- v0.1.1's migration Job was refused by Postgres one second after start (k3s admits a new pod to NetworkPolicy allow rules a moment late). `hsulab-connect migrate` retries the first dial for 60 s since v0.1.2. A failed release ID stays "requires operator review"; a new release ID proceeds.
+- Secret volumes need `fsGroup: 65532` and mode 0440 for the nonroot containers (fixed in connect.mjs).
+- The SSH CA is created once: the first rollout ran with `CONNECT_SSH_CA_CREATE=true`, which was then set back to `false`. A CA already exists in the `connect` database; never re-enable creation casually (a new CA invalidates every machine's pinned CA).
+- v0.1.2's receiver attempt timed out on the rollout (the two issues above, patched live), so the operator recorded the checkpoint (`state/hsulab-connect.json`, `CONNECT_IMAGE` in `config/images.env`) after verifying the live image; Flux then acknowledged it.
+
 ### Verification
 
 ```sh
