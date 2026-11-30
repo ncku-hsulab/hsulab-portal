@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "../app-routes/gateway-config.ts";
 import { isCanonical, parseStrict } from "./jcs.ts";
 
 /**
@@ -94,6 +95,59 @@ export function parseDeviceLink(raw: unknown): DeviceLink | null {
     return null;
   if (decodeStrict(document.data.noiseKey)?.length !== 32) return null;
   return { payload: raw, document: document.data, challenge: deviceLinkChallenge(bytes) };
+}
+
+/**
+ * The authorization request parameter a CLI sends when it cannot build a device link itself
+ * (before sign-in it knows neither the user nor the chain): base64url(JCS({label, noiseKey,
+ * publicKey})) of its new key. Portal builds link 1 of a new chain from it when the person has
+ * a passkey and no chain yet (PROTOCOL §12.1a, D6).
+ */
+export const CONNECT_KEY_PARAM = "connect_key";
+const MAX_KEY_CHARS = 512;
+
+const connectKeySchema = z
+  .object({
+    publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    noiseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    label: printable,
+  })
+  .strict();
+export type ConnectKey = z.infer<typeof connectKeySchema> & { keyId: string };
+
+/** The CLI's new key, or null unless it is canonical, exact and complete. */
+export function parseConnectKey(raw: unknown): ConnectKey | null {
+  if (typeof raw !== "string" || raw.length > MAX_KEY_CHARS) return null;
+  const bytes = decodeStrict(raw);
+  if (!bytes || !isCanonical(bytes)) return null;
+  let parsed: unknown;
+  try {
+    parsed = parseStrict(bytes.toString("utf8"));
+  } catch {
+    return null;
+  }
+  const key = connectKeySchema.safeParse(parsed);
+  if (!key.success) return null;
+  const raw32 = decodeStrict(key.data.publicKey);
+  if (raw32?.length !== 32 || decodeStrict(key.data.noiseKey)?.length !== 32) return null;
+  return {
+    ...key.data,
+    keyId: `sha256:${createHash("sha256").update(raw32).digest("hex")}`,
+  };
+}
+
+/** Link 1 of a new chain for `userId`, as canonical bytes in base64url (parseDeviceLink input). */
+export function chainStartPayload(userId: string, key: ConnectKey): string {
+  const document = {
+    type: DEVICE_LINK_TYPE,
+    userId,
+    chainSeq: 1,
+    prevHash: "",
+    newKey: { keyId: key.keyId, type: "ed25519", publicKey: key.publicKey, label: key.label },
+    noiseKey: key.noiseKey,
+    label: key.label,
+  };
+  return Buffer.from(canonicalJson(document), "utf8").toString("base64url");
 }
 
 /** `sha256:…` of a passkey's COSE_Key bytes, as stored (PROTOCOL.md §2). */

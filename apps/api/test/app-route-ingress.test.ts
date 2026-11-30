@@ -240,6 +240,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
               nasTier: null,
               nasAccessUpdatedAt: null,
               showRecentApps: true,
+              connectChainCreatedAt: null,
             },
             roles: [role],
             sessionId: randomUUID(),

@@ -217,6 +217,7 @@ test("overview exposes the deployment policy without claiming activation", async
           nasTier: null,
           nasAccessUpdatedAt: null,
           showRecentApps: true,
+          connectChainCreatedAt: null,
         },
         roles: ["admin"],
         sessionId: crypto.randomUUID(),

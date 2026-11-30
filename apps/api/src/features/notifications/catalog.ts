@@ -549,6 +549,35 @@ export const connectChainCreated = defineTopic({
   }),
 });
 
+/**
+ * The recipient's signing chain was reset (replaced) or emptied (its last key removed). Connect
+ * sends it; the schema is kept here only, so a changed shape is a one-place edit. A security
+ * notice to that person only. It also clears User.connectChainCreatedAt (P3 intake).
+ */
+export const connectChainResetData = z
+  .object({
+    chainRootKeyId: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{64}$/)
+      .nullable(),
+    reason: z.enum(["reset", "emptied"]),
+  })
+  .strict();
+const chainResetText = {
+  reset: "你的 HsuLab Connect 簽名裝置已重設，先前的簽名裝置不能再核准存取。",
+  emptied: "你的 HsuLab Connect 簽名裝置已全部移除，目前沒有可以核准存取的裝置。",
+} as const;
+export const connectChainReset = defineTopic({
+  key: "connect.chain_reset",
+  category: "connect",
+  data: connectChainResetData,
+  url: () => "/security/signing",
+  render: (data) => ({
+    title: "你的簽名裝置已重設",
+    body: `${chainResetText[data.reason]}不是你做的，請立即檢查帳號安全：登入裝置、Passkey 與登入方式。`,
+  }),
+});
+
 export const connectMachineOffline = defineTopic({
   key: "connect.machine_offline",
   category: "connect",
@@ -572,6 +601,8 @@ export const connectTopics = new Map<
     topic: Topic<unknown>;
     subject: (data: ConnectData) => { type: string; id: string };
     actor?: (data: ConnectData) => string | undefined;
+    /** What the event says about the person's signing chain (User.connectChainCreatedAt). */
+    chain?: "created" | "reset";
   }
 >([
   [
@@ -616,6 +647,18 @@ export const connectTopics = new Map<
     {
       topic: connectChainCreated,
       subject: (data) => ({ type: "connect_chain", id: String(data.chainRootKeyId) }),
+      chain: "created",
+    },
+  ],
+  [
+    connectChainReset.key,
+    {
+      topic: connectChainReset,
+      subject: (data) => ({
+        type: "connect_chain",
+        id: typeof data.chainRootKeyId === "string" ? data.chainRootKeyId : "none",
+      }),
+      chain: "reset",
     },
   ],
   [
@@ -648,6 +691,7 @@ const all: readonly Topic<unknown>[] = [
   connectGrantEnded,
   connectGrantAdded,
   connectChainCreated,
+  connectChainReset,
   connectMachineOffline,
   nasSyncError,
   inventoryFailed,

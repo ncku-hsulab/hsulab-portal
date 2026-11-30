@@ -115,6 +115,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_s2_test bun run db:deploy
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_s2_test node apps/api/test/connect-bridge.integration.ts
+      - name: Check D6 connect_key (empty chain at CLI sign-in)
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_cli_connect_key_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_cli_connect_key_test bun run db:deploy
+          node apps/api/test/cli-connect-key.integration.ts
       - name: Check the sign-in page's destination lookup
         run: |
           node --input-type=module <<'NODE'

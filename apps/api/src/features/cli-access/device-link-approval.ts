@@ -5,7 +5,10 @@ import {
 import { z } from "zod";
 import type { Db } from "../../lib/db.ts";
 import {
+  chainStartPayload,
+  CONNECT_KEY_PARAM,
   DEVICE_LINK_PARAM,
+  parseConnectKey,
   deviceLinkRp,
   keyFingerprint,
   parseDeviceLink,
@@ -31,16 +34,22 @@ export type LinkOffer =
     }
   | { kind: "unavailable"; reason: LinkUnavailable };
 
-/** null when the CLI did not ask to link a device. */
+/**
+ * null when the CLI did not ask to link a device. `connect_link` (a link the CLI built) wins
+ * over `connect_key` (its new key only): from the key, Portal offers link 1 of a new chain, and
+ * only when the person has a passkey and no chain is known (`connectChainCreatedAt` unset).
+ * Anything else about `connect_key` (invalid, a chain exists, no passkey, another host) is a
+ * plain sign-in with nothing extra on the page.
+ */
 export async function deviceLinkOffer(
-  db: Pick<Db, "passkeyCredential">,
+  db: Pick<Db, "passkeyCredential" | "user">,
   params: Record<string, unknown>,
   userId: string,
   publicOrigin: string,
   pageOrigin: string,
 ): Promise<LinkOffer | null> {
   const raw = params[DEVICE_LINK_PARAM];
-  if (raw === undefined) return null;
+  if (raw === undefined) return chainStartOffer(db, params, userId, publicOrigin, pageOrigin);
   const link = parseDeviceLink(raw);
   if (!link) return { kind: "unavailable", reason: "invalid" };
   if (link.document.userId !== userId) return { kind: "unavailable", reason: "other_account" };
@@ -57,6 +66,37 @@ export async function deviceLinkOffer(
     rp,
     credentials: credentials.map((row) => ({ id: row.credentialId, transports: row.transports })),
     fingerprint: keyFingerprint(link.document.newKey.keyId),
+  };
+}
+
+async function chainStartOffer(
+  db: Pick<Db, "passkeyCredential" | "user">,
+  params: Record<string, unknown>,
+  userId: string,
+  publicOrigin: string,
+  pageOrigin: string,
+): Promise<LinkOffer | null> {
+  const key = parseConnectKey(params[CONNECT_KEY_PARAM]);
+  const rp = key && deviceLinkRp(publicOrigin, pageOrigin);
+  if (!key || !rp) return null;
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { connectChainCreatedAt: true },
+  });
+  if (!user || user.connectChainCreatedAt) return null;
+  const credentials = await db.passkeyCredential.findMany({
+    where: { userId },
+    select: { credentialId: true, transports: true },
+  });
+  if (!credentials.length) return null;
+  const link = parseDeviceLink(chainStartPayload(userId, key));
+  if (!link) return null;
+  return {
+    kind: "offer",
+    link,
+    rp,
+    credentials: credentials.map((row) => ({ id: row.credentialId, transports: row.transports })),
+    fingerprint: keyFingerprint(key.keyId),
   };
 }
 

@@ -11,6 +11,8 @@ import {
   deviceLinkRp,
   keyFingerprint,
   parseDeviceLink,
+  parseConnectKey,
+  chainStartPayload,
   passkeyKeyId,
 } from "../src/features/connect-bridge/device-link.ts";
 import { canonicalize, isCanonical } from "../src/features/connect-bridge/jcs.ts";
@@ -21,6 +23,7 @@ import { connectAdmin } from "../src/features/connect-bridge/admin.ts";
 import { connectClaims } from "../src/features/connect-bridge/token.ts";
 import {
   connectChainCreated,
+  connectChainReset,
   connectAccessRequest,
   connectGrantAdded,
   connectTopics,
@@ -513,4 +516,100 @@ test("connect.chain_created: strict data, security copy, signing page", () => {
     { ...data, method: "other" },
   ])
     assert.equal(connectChainCreated.data.safeParse(bad).success, false);
+});
+
+test("connect_key: only canonical, exact and complete keys", () => {
+  const publicKey = Buffer.alloc(32, 1).toString("base64url");
+  const noiseKey = Buffer.alloc(32, 2).toString("base64url");
+  const encode = (text: string) => Buffer.from(text).toString("base64url");
+  const good = encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "MacBook Air" })));
+  const key = parseConnectKey(good);
+  assert.ok(key);
+  assert.equal(
+    key.keyId,
+    `sha256:${createHash("sha256").update(Buffer.alloc(32, 1)).digest("hex")}`,
+  );
+  // Link 1 of a new chain, which the device-link parser accepts as is.
+  const link = parseDeviceLink(chainStartPayload("5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60", key));
+  assert.ok(link);
+  assert.equal(link.document.chainSeq, 1);
+  assert.equal(link.document.prevHash, "");
+  assert.deepEqual(link.document.newKey, {
+    keyId: key.keyId,
+    type: "ed25519",
+    publicKey,
+    label: "MacBook Air",
+  });
+  for (const [name, raw] of [
+    ["not canonical", encode(JSON.stringify({ publicKey, noiseKey, label: "x" }))],
+    ["whitespace", encode(`{"label": "x","noiseKey":"${noiseKey}","publicKey":"${publicKey}"}`)],
+    [
+      "extra field",
+      encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "x", kind: "CLI" }))),
+    ],
+    ["missing label", encode(canonicalize(JSON.stringify({ publicKey, noiseKey })))],
+    ["empty label", encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "" })))],
+    [
+      "long label",
+      encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "x".repeat(81) }))),
+    ],
+    [
+      "control label",
+      encode(canonicalize(JSON.stringify({ publicKey, noiseKey, label: "a\u0007" }))),
+    ],
+    [
+      "31-byte key",
+      encode(
+        canonicalize(
+          JSON.stringify({
+            publicKey: Buffer.alloc(31).toString("base64url"),
+            noiseKey,
+            label: "x",
+          }),
+        ),
+      ),
+    ],
+    [
+      "33-byte noise key",
+      encode(
+        canonicalize(
+          JSON.stringify({
+            publicKey,
+            noiseKey: Buffer.alloc(33).toString("base64url"),
+            label: "x",
+          }),
+        ),
+      ),
+    ],
+    ["padded base64", `${good}=`],
+    ["not a string", 7],
+    ["too long", "A".repeat(600)],
+  ] as const)
+    assert.equal(parseConnectKey(raw), null, name);
+});
+
+test("connect.chain_reset: strict data, security copy, signing page", () => {
+  const data = connectChainReset.data.parse({ chainRootKeyId: null, reason: "emptied" });
+  assert.equal(
+    connectChainReset.url({ type: "connect_chain", id: "none" }, data),
+    "/security/signing",
+  );
+  assert.equal(connectChainReset.remoteActions, undefined);
+  const text = connectChainReset.render(data, { actorName: null, timeZone: "UTC" });
+  assert.equal(text.title, "你的簽名裝置已重設");
+  assert.ok(text.body.includes("全部移除"));
+  assert.ok(text.body.includes("請立即檢查帳號安全"));
+  assert.ok(
+    connectChainReset.data.safeParse({
+      chainRootKeyId: `sha256:${"a".repeat(64)}`,
+      reason: "reset",
+    }).success,
+  );
+  for (const bad of [
+    { chainRootKeyId: null, reason: "other" },
+    { chainRootKeyId: "sha256:XY", reason: "reset" },
+    { chainRootKeyId: null, reason: "reset", extra: 1 },
+    { reason: "reset" },
+  ])
+    assert.equal(connectChainReset.data.safeParse(bad).success, false, JSON.stringify(bad));
 });

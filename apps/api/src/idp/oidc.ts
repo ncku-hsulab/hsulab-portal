@@ -44,7 +44,7 @@ import {
   verifyLinkAssertion,
   type ApprovedLink,
 } from "../features/cli-access/device-link-approval.ts";
-import { DEVICE_LINK_PARAM } from "../features/connect-bridge/device-link.ts";
+import { CONNECT_KEY_PARAM, DEVICE_LINK_PARAM } from "../features/connect-bridge/device-link.ts";
 import {
   cliExtraTokenClaims,
   cliGrantUsable,
@@ -248,7 +248,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
       },
     },
     pkce: { required: (_ctx, client) => client.metadata().require_pkce !== false },
-    extraParams: ["device_name", DEVICE_LINK_PARAM],
+    extraParams: ["device_name", DEVICE_LINK_PARAM, CONNECT_KEY_PARAM],
     extraTokenClaims: (_ctx, token) => cliExtraTokenClaims(db, config, token),
     // Refresh tokens let confidential first-party apps renew their short sessions without a
     // browser round trip. Each use re-checks the bound central session (findAccount), so

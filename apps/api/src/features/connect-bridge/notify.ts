@@ -180,6 +180,20 @@ export async function intakeEvents(
       drop(event.id, "unknown_recipient");
       continue;
     }
+    // The chain flag follows Connect whatever happens to the notice (an inactive account, every
+    // channel off, retention later): events apply in the order they arrive (P3 carries no event
+    // time), so a later reset clears it and a later creation sets it again. A creation keeps the
+    // earliest time while the flag stays set.
+    if (entry.chain === "created")
+      await tx.user.updateMany({
+        where: { id: recipient.id, connectChainCreatedAt: null },
+        data: { connectChainCreatedAt: now },
+      });
+    else if (entry.chain === "reset")
+      await tx.user.updateMany({
+        where: { id: recipient.id },
+        data: { connectChainCreatedAt: null },
+      });
     if (recipient.status !== "ACTIVE" || recipient.mfaRecoveryRequired) {
       drop(event.id, "inactive_recipient");
       continue;

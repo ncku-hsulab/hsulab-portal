@@ -226,7 +226,7 @@ idempotent for 24 h (and while the notification exists): a repeat is listed in `
 
 Topics (category 「HsuLab Connect」: inbox, email and push on by default, each switchable by the
 person; Portal's defaults are per category, not per topic). `data` members beyond these are
-ignored, except for `connect.grant_added` and `connect.chain_created`, which reject them
+ignored, except for `connect.grant_added`, `connect.chain_created` and `connect.chain_reset`, which reject them
 (`invalid_event`). Email can be forced only per category (`required`, as the 「安全」 category
 does); topics cannot force a channel on their own, so `connect.chain_created` follows the
 「HsuLab Connect」 switches:
@@ -239,6 +239,7 @@ does); topics cannot force a channel on their own, so `connect.chain_created` fo
 | `connect.grant_ended` | `grantId`, `machineId`, `machineName?`, `by?` (`revoke`/`expire`/`end`) or `reason?` (`revoked`/`expired`) | `/connect/shared` |
 | `connect.grant_added` | **strict** (no other members): `machineId`, `machineName` (DNS label), `granteeName` (1–120), `permissions` (1–3), `sshAccounts` (≤ 10 POSIX names, required, may be empty), `until` (RFC 3339 or `null` = permanent), `fingerprint` (≤ 120, 1–16 words or groups of `[A-Za-z0-9]` separated by a space or `-`, as the native notice shows it) | recipient = the machine owner; subject `connect_machine`; one push per grant (tag includes the fingerprint); no action button; `/connect/m/<machineName>/access` |
 | `connect.chain_created` | **strict**: `chainRootKeyId` (`sha256:` + 64 lowercase hex), `deviceLabel` (1–80, no control characters), `method` (`passkey` or `first_use`) | recipient = the person whose chain it is, and only them (an event names exactly one recipient; anything else in `recipient` makes the batch 400); subject `connect_chain`; no action button; `/security/signing`. A security notice; push and email are on by default but, like every Connect topic, can be switched off (see below) |
+| `connect.chain_reset` | **strict**: `chainRootKeyId` (`sha256:` + 64 lowercase hex, or `null`), `reason` (`reset` or `emptied`) | recipient = that person only, as for `chain_created`; subject `connect_chain` (`none` when the root is null); no action button; `/security/signing`; 「你的簽名裝置已重設」. Clears `User.connectChainCreatedAt` (see D6 below). Push and email on by default |
 | `connect.machine_offline` | `machineId`, `machineName`, `since` | `/connect/m/<machineName>` |
 
 **Push actions (D4), implemented.** Only `connect.access_request` may carry `actions`, and only one:
@@ -370,6 +371,55 @@ it approves the sign-in. On the code redemption, the token response carries
 and the CLI posts `{payload, signatures: [signature]}` to Connect `POST /device-keys`. Portal keeps
 nothing after that. A loopback development Portal uses its own host and page origin; other hosts
 (staging) do not offer the button. The device-code flow (`--device`) does not offer it.
+
+### Starting an empty chain: `connect_key`
+
+Before sign-in the CLI knows neither the user nor whether a chain exists, so it cannot build a
+link. It sends its new key instead:
+
+```
+connect_key = base64url( JCS({"label": "<1–80 printable>", "noiseKey": "<b64url 32-byte X25519>", "publicKey": "<b64url 32-byte raw Ed25519>"}) )
+```
+
+- Exactly these three members, canonical JCS bytes, unpadded base64url (≤ 512 characters), both
+  keys exactly 32 bytes (43 characters), the label under the device-link label rule (no control,
+  format or separator characters). Anything else is ignored: a plain sign-in.
+- `keyId = "sha256:" + hex(SHA-256(raw Ed25519 key))`.
+- `connect_link` wins when both are sent. Only the browser (loopback) flow; `--device` is
+  unchanged.
+- After sign-in, Portal offers a link **only** when the person has at least one passkey **and**
+  `User.connectChainCreatedAt` is null (no chain known). It builds link 1 of a new chain:
+
+  ```
+  {"chainSeq":1,"label":L,"newKey":{"keyId":K,"label":L,"publicKey":P,"type":"ed25519"},"noiseKey":N,"prevHash":"","type":"hsulab.device-link/1","userId":U}
+  ```
+
+  (canonical JCS, keys sorted) and offers it exactly like a `connect_link` offer: 「核准並加入簽名
+  裝置」 primary, one assertion with user verification. In every other case (a chain is known, no
+  passkey, another host) the page is a plain sign-in with nothing extra and the token response has
+  no `hsulab_device_link`.
+- Approved, the token response carries the link plus the passkey that becomes the chain's root
+  (PROTOCOL §12.1a):
+
+  ```json
+  "hsulab_device_link": {
+    "payload": "<base64url of the link 1 bytes above>",
+    "signature": {"type":"webauthn","keyId":"sha256:<hex of the COSE key>","authenticatorData":"…","clientDataJSON":"…","signature":"…"},
+    "passkeyRoot": {"credentialId":"<base64url, as stored>","publicKey":"<base64url COSE key, as stored>"}
+  }
+  ```
+
+  The CLI posts `POST /api/v1/device-keys {passkeyRoot, link: {payload, signatures: [signature]}}`
+  to Connect. `passkeyRoot` appears whenever the signed link is link 1 with `prevHash ""` (also
+  for a CLI-built `connect_link` of that form).
+
+**"Has a chain" (`User.connectChainCreatedAt`).** Set when the P3 intake accepts
+`connect.chain_created` for that recipient (the earliest time is kept while set), cleared by
+`connect.chain_reset`. It is applied whatever happens to the notice (an inactive account, every
+channel switched off, retention pruning the notification later). P3 carries no event time, so
+events apply in arrival order: within a batch in array order, across batches in request order;
+a later `chain_created` sets it again, a later reset clears it. Only a known recipient with valid
+data changes it.
 
 ## Passkeys for the signing chain
 

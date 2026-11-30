@@ -107,6 +107,9 @@ model User {
   nasAccessUpdatedAt   DateTime?
   /// Whether 我的應用 lists 最近使用 (people with few apps may turn it off).
   showRecentApps       Boolean                  @default(true)
+  /// When Connect first reported a signing chain for this person (P3 connect.chain_created),
+  /// cleared by connect.chain_reset. Null: no chain known, so sign-in may offer to start one.
+  connectChainCreatedAt DateTime?
   createdAt            DateTime                 @default(now())
   updatedAt            DateTime                 @updatedAt
   roles                UserRole[]
