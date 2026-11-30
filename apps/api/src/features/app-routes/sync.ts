@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { Db } from "../../lib/db.ts";
 import { currentGeneration } from "../gateway/access-state.ts";
 import { canonicalJson, parseGatewayConfig } from "./gateway-config.ts";
+import { servable } from "./config-compiler.ts";
+import { publicServices } from "./machine-target.ts";
 import { AGENT_ONLINE_MS } from "./probe.ts";
 
 /**
@@ -49,6 +51,29 @@ function routeErrorsOf(raw: unknown, visible: ReadonlySet<string>) {
 
 /** A route that exists but is not in the newest configuration was left out by the compiler. */
 const NOT_IN_CONFIG = "invalid_config";
+/** Left out because its machine's current policy does not allow public routes (D12). */
+const NOT_PUBLIC = "service_not_public";
+
+/** Routes missing from the newest configuration, with why: D12 for machine routes. */
+async function notServed(db: Db, visibleRouteIds: readonly string[], served: Set<string>) {
+  const missing = visibleRouteIds.filter((id) => !served.has(id));
+  if (!missing.length) return [];
+  const machines = await db.appRoute.findMany({
+    where: { id: { in: missing }, machineId: { not: null } },
+    select: { id: true, machineId: true, machineService: true },
+  });
+  const allowed = await publicServices(
+    db,
+    machines.flatMap((route) => (route.machineId ? [route.machineId] : [])),
+  );
+  const unpublished = new Set(
+    machines.filter((route) => !servable(route, allowed)).map((route) => route.id),
+  );
+  return missing.map((routeId) => ({
+    routeId,
+    code: unpublished.has(routeId) ? NOT_PUBLIC : NOT_IN_CONFIG,
+  }));
+}
 
 export async function gatewaySync(
   db: Db,
@@ -84,11 +109,7 @@ export async function gatewaySync(
       lastError: report.lastError,
       routeErrors: routeErrorsOf(report.routeErrors, visible),
     })),
-    notServed: served
-      ? visibleRouteIds
-          .filter((id) => !served.has(id))
-          .map((routeId) => ({ routeId, code: NOT_IN_CONFIG }))
-      : [],
+    notServed: served ? await notServed(db, visibleRouteIds, served) : [],
   };
   // lastSeenAt moves with every ack; only what a status page shows decides the cursor.
   const cursor = createHash("sha256")

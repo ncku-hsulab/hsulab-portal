@@ -4,6 +4,7 @@ import { createApp } from "../src/app.ts";
 import { latestPublished, type RouteInput } from "../src/features/app-routes/store.ts";
 import { deleteExpiredLeases } from "../src/features/app-routes/leases.ts";
 import { createRouteChanges } from "../src/features/app-routes/route-changes.ts";
+import { gatewaySync } from "../src/features/app-routes/sync.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
@@ -210,11 +211,8 @@ try {
   // ── Machine routes: format 2 upstream, P5 events (source MACHINE), lease safety ──
   {
     const machineId = randomUUID();
-    const changes = createRouteChanges(db, config, {
-      async allowsPublicRoute() {
-        return true;
-      },
-    });
+    // The default D12 policy: the service sets Connect sent (P5 machine.services_changed).
+    const changes = createRouteChanges(db, config);
     const actor = { id: admin.id, source: "WEB" as const };
     const machineInput = (label: string, mode: "AUTO" | "DIRECT" | "TUNNEL"): RouteInput => ({
       name: label,
@@ -230,6 +228,26 @@ try {
       directoryRoles: [],
       category: "lab",
     });
+    const refused = await changes.create(actor, admin.id, machineInput("nb", "AUTO"));
+    assert.deepEqual(refused, { ok: false, kind: "invalid", problem: "service_not_public" });
+    const jupyter = (publicRoute: boolean) => [
+      { name: "jupyter", publicRoute },
+      { name: "ssh", publicRoute: false },
+    ];
+    assert.equal(
+      (
+        (await changes.applyMachineServices(machineId, 1, jupyter(false))) as {
+          routes: number;
+        }
+      ).routes,
+      0,
+    );
+    assert.deepEqual(
+      await changes.create(actor, admin.id, machineInput("nb", "AUTO")),
+      refused,
+      "present but not public",
+    );
+    await changes.applyMachineServices(machineId, 2, jupyter(true));
     const created = await changes.create(actor, admin.id, machineInput("nb", "AUTO"));
     assert.ok(created.ok);
     const signedRoute = async (id: string) =>
@@ -302,6 +320,46 @@ try {
     );
 
     // machine.removed deletes through the normal path: audit with source MACHINE, compiled.
+    // The flag turns false: kept, left out of the signed config, the sync status says why;
+    // a stale set changes nothing; the flag back on restores it.
+    const hidden = await changes.applyMachineServices(machineId, 3, jupyter(false));
+    assert.ok(!("ignored" in hidden));
+    assert.equal(hidden.routes, 2);
+    assert.ok(hidden.configVersion !== null);
+    assert.equal(await signedRoute(created.route.id), undefined);
+    assert.equal(await db.appRoute.count({ where: { id: created.route.id } }), 1, "not deleted");
+    const status = await gatewaySync(db, [created.route.id]);
+    assert.deepEqual(status.notServed, [{ routeId: created.route.id, code: "service_not_public" }]);
+    // Editing a hidden route still works (it is not refused for D12 when the target stays).
+    const edited = await changes.patch(
+      actor,
+      created.route.id,
+      renamed.ok ? renamed.route.revision : 0,
+      {
+        name: "Notebook 2",
+      },
+    );
+    assert.ok(edited.ok, JSON.stringify(edited));
+    assert.deepEqual(await changes.applyMachineServices(machineId, 2, jupyter(true)), {
+      ignored: "stale",
+    });
+    assert.equal(await signedRoute(created.route.id), undefined, "the stale set was not written");
+    const shown = await changes.applyMachineServices(machineId, 3, jupyter(true));
+    assert.ok(!("ignored" in shown) && shown.routes === 2, "the same version again applies");
+    assert.equal((await signedRoute(created.route.id))?.kind, "machine", "back on its own");
+    assert.deepEqual((await gatewaySync(db, [created.route.id])).notServed, []);
+    // A set without the service hides it the same way.
+    await changes.applyMachineServices(machineId, 4, [{ name: "ssh", publicRoute: true }]);
+    assert.equal(await signedRoute(created.route.id), undefined);
+    assert.deepEqual(
+      (await db.connectMachineService.findMany({ where: { machineId } })).map((row) => [
+        row.service,
+        row.publicRoute,
+      ]),
+      [["ssh", true]],
+      "the set is replaced, not merged",
+    );
+
     const removed = await changes.applyMachineEvents(machineId, [{ type: "machine_removed" }]);
     assert.equal(removed.routes, 2);
     assert.equal(await db.appRoute.count({ where: { machineId } }), 0);
@@ -311,6 +369,8 @@ try {
     });
     assert.equal(audits.length, 2);
     assert.ok(audits.every((row) => (row.detail as { source?: string }).source === "MACHINE"));
+    assert.equal(await db.connectMachinePolicy.count({ where: { machineId } }), 0);
+    assert.equal(await db.connectMachineService.count({ where: { machineId } }), 0);
   }
 
   process.stdout.write(

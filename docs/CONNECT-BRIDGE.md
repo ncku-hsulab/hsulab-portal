@@ -267,7 +267,14 @@ One event per request, 60 requests per minute in total (429). Bodies (no other m
 {"type":"machine.addresses_changed","machineId":"<uuid>","services":[{"service":"jupyter","directCandidate":"10.70.0.20:8888"},{"service":"ssh","directCandidate":null}]}
 {"type":"machine.removed","machineId":"<uuid>"}
 {"type":"service.removed","machineId":"<uuid>","service":"jupyter"}
+{"type":"machine.services_changed","machineId":"<uuid>","policyVersion":7,"services":[{"name":"jupyter","publicRoute":true},{"name":"ssh","publicRoute":false}]}
 ```
+
+`machine.services_changed` (D12) carries the machine's **full** current service set from its
+newest signature-verified policy: `policyVersion` a positive integer, `services` ≤ 64 entries,
+each `{name, publicRoute}` exactly (no other members), `name` a DNS label, unique within the
+set (an empty list is allowed). Connect sends it whenever an accepted policy changes the set or a
+flag, and for every machine on resync.
 
 `directCandidate` is `ip:port` or `[ipv6]:port`, or null when the service has no direct path;
 `services` ≤ 64; service names are DNS labels.
@@ -275,7 +282,8 @@ One event per request, 60 requests per minute in total (429). Bodies (no other m
 | Status | Body | Meaning |
 |---|---|---|
 | 422 | `{"error":"invalid_direct_candidate","code":"invalid_candidate"\|"not_ip"\|"blocked_target"\|"network_not_approved","service":"…"}` | a candidate failed the route-upstream rules (`targetProblem` with the approved networks and blocked ranges). Nothing changed; drop the event. |
-| 200 | `{"routes": n}` | applied through RouteChangeService (`source=MACHINE`); `n` = routes changed or deleted |
+| 200 | `{"routes": n}` | applied through RouteChangeService (`source=MACHINE`); `n` = routes changed or deleted (for `machine.services_changed`: attached routes that started or stopped being served) |
+| 200 | `{"ignored": "stale"}` | `machine.services_changed` with a `policyVersion` lower than the one stored for that machine; nothing was written. An equal version is applied again (resync). |
 | 400 | `invalid_request` | unknown type or malformed; drop |
 
 Applying (S2R): `machine.addresses_changed` sets `AppRoute.machineDirectCandidate` on the routes of
@@ -286,6 +294,15 @@ the route, the configuration is compiled; deleting is never refused). Events for
 arrive within 250 ms (per API process) are applied together in one transaction; consecutive
 address changes merge (newest candidate per service), and every request in the batch gets the
 same `n`. The old 501 answer is gone.
+
+`machine.services_changed` is applied at once (not batched), in one transaction per machine:
+the stored set (`ConnectMachinePolicy` + `ConnectMachineService`) is replaced as a whole, and the
+gateway configuration is compiled in the same transaction. A route attached to a service that is
+no longer in the set or has `publicRoute: false` is **kept** but left out of the signed
+configuration; the route's sync status reports `service_not_public`, and it comes back by itself
+when a later set allows it again (audit `app_route.machine_service`). `service.removed` still
+deletes the routes (and that service's stored row); `machine.removed` deletes the routes and the
+machine's stored set.
 
 ### P6 `POST /api/v1/me/connect-token`
 
@@ -382,11 +399,12 @@ database check `AppRoute_target_check`). API: `upstream: null` plus
   health check on `/` every 10 s, timeout 3 s; fallback the relay), `tunnel` = relay, `direct` = the
   candidate. Routes through the relay get `X-HsuLab-Route: <routeId>` from a `headers` middleware
   after the access check; a visitor's copy is removed by forwardAuth (`IDENTITY_HEADERS`).
-- **D12:** attaching (create, or a PATCH/revert that changes machine or service) asks a
-  `MachineServicePolicy` port whether the signed policy has `publicRoute: true`. Connect does not
-  expose that flag to Portal yet, so the default refuses with `400 service_not_public`
+- **D12:** attaching (create, or a PATCH/revert that changes machine or service) is allowed only
+  when the stored set from `machine.services_changed` has the service with `publicRoute: true`;
+  an unknown machine or service is refused like a false flag, with `400 service_not_public`
   (「這個服務還沒在機器政策開放公開路由」). A mode change on the same service is not a new
-  attachment. hsulabd and the relay enforce the signed flag regardless.
+  attachment. The compiler applies the same rule when signing (see P5). hsulabd and the relay
+  enforce the signed flag regardless.
 - **Leases:** persistent machine routes (no lease, or `SERVICE`) never expire; only `TEMPORARY`
   routes do, renewed by P4. `POST /admin/app-routes/{id}/heartbeat` stays for the released CLI
   (it still sends it) until the CLI's S8 change ships.

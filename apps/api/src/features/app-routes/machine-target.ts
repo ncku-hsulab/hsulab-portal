@@ -1,8 +1,12 @@
+import type { Prisma } from "../../generated/prisma/client.ts";
+import type { Db } from "../../lib/db.ts";
+
 /**
  * D12: a public route may point at a machine service only when the machine's signed policy
  * says `publicRoute: true` for it. Portal cannot verify machine-policy signatures and never
- * calls Connect, so the answer comes from whatever Connect exposes to Portal, behind this port.
- * hsulabd and the relay enforce the signed flag again on every request either way.
+ * calls Connect; Connect sends each machine's verified service set (P5
+ * `machine.services_changed`), stored in ConnectMachineService. hsulabd and the relay enforce
+ * the signed flag again on every request either way.
  */
 export interface MachineServicePolicy {
   /** Whether `service` on `machineId` may be attached to a route by `actorId`. */
@@ -13,15 +17,32 @@ export interface MachineServicePolicy {
   }): Promise<boolean>;
 }
 
+/** The machine services whose current policy allows public routes, as `machineId service`. */
+export async function publicServices(
+  db: Db | Prisma.TransactionClient,
+  machineIds: readonly string[],
+): Promise<Set<string>> {
+  if (!machineIds.length) return new Set();
+  const rows = await db.connectMachineService.findMany({
+    where: { machineId: { in: [...new Set(machineIds)] }, publicRoute: true },
+    select: { machineId: true, service: true },
+  });
+  return new Set(rows.map((row) => serviceKey(row.machineId, row.service)));
+}
+
+export const serviceKey = (machineId: string, service: string) => `${machineId} ${service}`;
+
 /**
- * Until Connect exposes the signed `publicRoute` flag to Portal (P1 or a bridge field): no
- * attachment is allowed. Refusing is the safe default; detaching and deleting always work.
+ * The stored service sets: attaching is allowed only when the service is present with
+ * `publicRoute: true`. An unknown machine or service is refused.
  */
-export const noPublicRouteSource: MachineServicePolicy = {
-  async allowsPublicRoute() {
-    return false;
-  },
-};
+export function storedServicePolicy(db: Db): MachineServicePolicy {
+  return {
+    async allowsPublicRoute({ machineId, service }) {
+      return (await publicServices(db, [machineId])).has(serviceKey(machineId, service));
+    },
+  };
+}
 
 /** What a P5 machine event does to the routes attached to that machine. */
 export type MachineRouteEvent =

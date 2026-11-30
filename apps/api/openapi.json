@@ -7253,6 +7253,53 @@
               "type": {
                 "type": "string",
                 "enum": [
+                  "machine.services_changed"
+                ]
+              },
+              "machineId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "policyVersion": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
+                    },
+                    "publicRoute": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "publicRoute"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "type",
+              "machineId",
+              "policyVersion",
+              "services"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
                   "service.removed"
                 ]
               },
@@ -18028,7 +18075,7 @@
             "connectBridge": []
           }
         ],
-        "description": "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes. `routes` counts the routes changed or deleted.",
+        "description": "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`; an older `policyVersion` answers `{ignored:\"stale\"}` and is not written). `routes` counts the routes changed or deleted.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -18044,14 +18091,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "routes": {
-                      "type": "integer"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "routes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "routes"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ignored": {
+                          "type": "string",
+                          "enum": [
+                            "stale"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ignored"
+                      ]
                     }
-                  },
-                  "required": [
-                    "routes"
                   ]
                 }
               }

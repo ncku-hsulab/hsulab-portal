@@ -1191,6 +1191,105 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
   assert.deepEqual(await latest(), [], "delete reaches the stream");
 }
 
+// ── P5 machine.services_changed: the D12 service sets ───────────────────────
+
+{
+  const machine = randomUUID();
+  const send = async (event: unknown) => {
+    const response = await api.request(
+      "/api/v1/connect-bridge/machine-events",
+      asBridge(bridge, { method: "POST", body: JSON.stringify(event) }),
+    );
+    return { status: response.status, body: (await response.json()) as unknown };
+  };
+  const services = (version: number, list: [string, boolean][]) =>
+    send({
+      type: "machine.services_changed",
+      machineId: machine,
+      policyVersion: version,
+      services: list.map(([name, publicRoute]) => ({ name, publicRoute })),
+    });
+  const stored = async () =>
+    (
+      await db.connectMachineService.findMany({
+        where: { machineId: machine },
+        orderBy: { service: "asc" },
+      })
+    ).map((row) => [row.service, row.publicRoute]);
+  await resetLimits();
+  assert.deepEqual(
+    await services(2, [
+      ["jupyter", false],
+      ["web", true],
+    ]),
+    { status: 200, body: { routes: 0 } },
+  );
+  assert.deepEqual(await stored(), [
+    ["jupyter", false],
+    ["web", true],
+  ]);
+  assert.deepEqual(await services(1, [["jupyter", true]]), {
+    status: 200,
+    body: { ignored: "stale" },
+  });
+  assert.deepEqual(await stored(), [
+    ["jupyter", false],
+    ["web", true],
+  ]);
+  assert.equal(
+    (await db.connectMachinePolicy.findUniqueOrThrow({ where: { machineId: machine } }))
+      .policyVersion,
+    2,
+  );
+  const bad = await send({
+    type: "machine.services_changed",
+    machineId: machine,
+    policyVersion: 3,
+    services: [
+      { name: "jupyter", publicRoute: true },
+      { name: "jupyter", publicRoute: false },
+    ],
+  });
+  assert.deepEqual(bad, { status: 400, body: { error: "invalid_request" } });
+
+  const attach = () =>
+    api.request(
+      "/api/v1/admin/app-routes",
+      asPerson(admin, {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Lab notebook",
+          hostnameLabel: "lab-notebook",
+          ingress: "INTERNAL",
+          upstream: null,
+          machine: { machineId: machine, service: "jupyter", mode: "TUNNEL" },
+          enabled: true,
+          access: "SSO",
+          accessRoles: [],
+          sourceAllowlist: [],
+          listed: false,
+          directoryRoles: [],
+        }),
+      }),
+    );
+  const before = await attach();
+  assert.deepEqual(await before.json(), { error: "service_not_public" });
+  // The set is replaced as a whole: web is gone, jupyter now allows public routes.
+  assert.deepEqual(await services(3, [["jupyter", true]]), { status: 200, body: { routes: 0 } });
+  assert.deepEqual(await stored(), [["jupyter", true]]);
+  const after = await attach();
+  assert.equal(after.status, 200, "attach allowed after publicRoute=true");
+  assert.deepEqual(await services(4, [["jupyter", false]]), { status: 200, body: { routes: 1 } });
+  assert.equal(await db.appRoute.count({ where: { machineId: machine } }), 1, "kept, not deleted");
+
+  assert.deepEqual(await send({ type: "machine.removed", machineId: machine }), {
+    status: 200,
+    body: { routes: 1 },
+  });
+  assert.equal(await db.connectMachinePolicy.count({ where: { machineId: machine } }), 0);
+  assert.equal(await db.connectMachineService.count({ where: { machineId: machine } }), 0);
+}
+
 // ── P6 / P7 tokens ───────────────────────────────────────────────────────────
 
 const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>

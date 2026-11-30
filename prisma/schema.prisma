@@ -1100,6 +1100,25 @@ enum MachineRouteMode {
   TUNNEL
 }
 
+/// The newest signature-verified machine policy Connect reported (P5 `machine.services_changed`).
+/// Connect owns machines, so machineId is a plain UUID. An older policyVersion is never written.
+model ConnectMachinePolicy {
+  machineId     String                  @id @db.Uuid
+  policyVersion Int
+  services      ConnectMachineService[]
+  updatedAt     DateTime                @updatedAt
+}
+
+/// One service of a machine's policy. D12: a route may attach only when publicRoute is true.
+model ConnectMachineService {
+  machineId   String               @db.Uuid
+  policy      ConnectMachinePolicy @relation(fields: [machineId], references: [machineId], onDelete: Cascade)
+  service     String               @db.VarChar(40)
+  publicRoute Boolean
+
+  @@id([machineId, service])
+}
+
 /// The credential connect-api uses for P1–P5. Only the SHA-256 of the token is kept. One is
 /// active at a time; a rotated one stays valid until `expiresAt` (the overlap), revoke is at once.
 model BridgeCredential {

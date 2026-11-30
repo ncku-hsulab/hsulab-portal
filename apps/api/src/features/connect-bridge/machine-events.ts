@@ -48,6 +48,21 @@ export const machineEventSchema = z
       .strict(),
     z.object({ type: z.literal("machine.removed"), machineId: z.uuid() }).strict(),
     z
+      .object({
+        type: z.literal("machine.services_changed"),
+        machineId: z.uuid(),
+        /** The version of the signature-verified policy the set comes from. */
+        policyVersion: z.number().int().positive(),
+        /** The machine's full current service set (D12: which may carry public routes). */
+        services: z
+          .array(z.object({ name: serviceName, publicRoute: z.boolean() }).strict())
+          .max(64)
+          .refine((items) => new Set(items.map((item) => item.name)).size === items.length, {
+            message: "duplicate service name",
+          }),
+      })
+      .strict(),
+    z
       .object({ type: z.literal("service.removed"), machineId: z.uuid(), service: serviceName })
       .strict(),
   ])
@@ -56,11 +71,13 @@ export type MachineEvent = z.infer<typeof machineEventSchema>;
 
 /** Applies a validated event to the routes attached to the machine. */
 export interface MachineRouteChanges {
-  apply(event: MachineEvent): Promise<{ routes: number }>;
+  apply(event: MachineEvent): Promise<{ routes: number } | { ignored: "stale" }>;
 }
 
+type RouteEventSource = Exclude<MachineEvent, { type: "machine.services_changed" }>;
+
 /** The route-side meaning of a bridge event. */
-export function routeEvent(event: MachineEvent): MachineRouteEvent {
+export function routeEvent(event: RouteEventSource): MachineRouteEvent {
   switch (event.type) {
     case "machine.addresses_changed":
       return { type: "addresses_changed", services: event.services };
@@ -97,7 +114,7 @@ export function mergeInto(batch: MachineRouteEvent[], event: MachineRouteEvent):
  * outcome. Per API process; Connect already sends at most one event a minute per machine.
  */
 export function machineRouteChanges(
-  changes: Pick<RouteChanges, "applyMachineEvents">,
+  changes: Pick<RouteChanges, "applyMachineEvents" | "applyMachineServices">,
   windowMs = MACHINE_EVENT_WINDOW_MS,
 ): MachineRouteChanges {
   type Waiter = { resolve: (value: { routes: number }) => void; reject: (error: unknown) => void };
@@ -114,7 +131,16 @@ export function machineRouteChanges(
     }
   }
   return {
-    apply(event) {
+    async apply(event) {
+      // A service set is a whole state of its own (versioned), applied at once, not batched.
+      if (event.type === "machine.services_changed") {
+        const applied = await changes.applyMachineServices(
+          event.machineId,
+          event.policyVersion,
+          event.services,
+        );
+        return "ignored" in applied ? applied : { routes: applied.routes };
+      }
       return new Promise((resolve, reject) => {
         let batch = pending.get(event.machineId);
         if (!batch) {
@@ -176,12 +202,19 @@ export function registerMachineEventRoute(
       tags: ["connect-bridge"],
       security: bridgeSecurity,
       description:
-        "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes. `routes` counts the routes changed or deleted.",
+        "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`; an older `policyVersion` answers `{ignored:\"stale\"}` and is not written). `routes` counts the routes changed or deleted.",
       request: { body: { content: { "application/json": { schema: machineEventSchema } } } },
       responses: {
         200: {
           description: "Applied",
-          content: { "application/json": { schema: z.object({ routes: z.number().int() }) } },
+          content: {
+            "application/json": {
+              schema: z.union([
+                z.object({ routes: z.number().int() }),
+                z.object({ ignored: z.literal("stale") }),
+              ]),
+            },
+          },
         },
         400: {
           description: "Malformed",
@@ -223,7 +256,6 @@ export function registerMachineEventRoute(
         { error: "invalid_direct_candidate", code: problem.code, service: problem.service },
         422,
       );
-    const applied = await changes.apply(parsed.data);
-    return c.json({ routes: applied.routes }, 200);
+    return c.json(await changes.apply(parsed.data), 200);
   });
 }

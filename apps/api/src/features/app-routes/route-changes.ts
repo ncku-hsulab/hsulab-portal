@@ -10,7 +10,9 @@ import {
 } from "./config-compiler.ts";
 import { leaseColumns } from "./leases.ts";
 import {
-  noPublicRouteSource,
+  publicServices,
+  serviceKey,
+  storedServicePolicy,
   type MachineRouteEvent,
   type MachineServicePolicy,
 } from "./machine-target.ts";
@@ -92,7 +94,7 @@ class Refused extends Error {
 export function createRouteChanges(
   db: Db,
   config: Config,
-  machines: MachineServicePolicy = noPublicRouteSource,
+  machines: MachineServicePolicy = storedServicePolicy(db),
 ) {
   const suffixes = routeSuffixes(config);
   const portalHost = new URL(config.PUBLIC_ORIGIN).hostname;
@@ -504,6 +506,13 @@ export function createRouteChanges(
             }
             continue;
           }
+          // The stored policy goes too: a removed machine or service can never be attached.
+          if (event.type === "machine_removed")
+            await tx.connectMachinePolicy.deleteMany({ where: { machineId } });
+          else
+            await tx.connectMachineService.deleteMany({
+              where: { machineId, service: event.service },
+            });
           const routes = await tx.appRoute.findMany({
             where: {
               machineId,
@@ -535,6 +544,69 @@ export function createRouteChanges(
         routes: removal.result,
         configVersion: removal.configVersion,
         generation: removal.generation,
+      };
+    },
+
+    /**
+     * P5 `machine.services_changed`: replaces the machine's stored service set (D12) with the
+     * one from its newest verified policy, in one transaction that also compiles the gateway
+     * configuration. A set older than the stored one is ignored. Routes whose service stops
+     * allowing public routes are kept but left out of the signed configuration; they return
+     * when a later set allows it again. Returns how many attached routes changed that way.
+     */
+    async applyMachineServices(
+      machineId: string,
+      policyVersion: number,
+      services: readonly { name: string; publicRoute: boolean }[],
+    ): Promise<
+      { ignored: "stale" } | { routes: number; configVersion: number | null; generation: number }
+    > {
+      const actor: Actor = { id: null, source: "MACHINE" };
+      const applied = await commitRemoval(db, config, null, async (tx) => {
+        // One writer per machine, also before its first row exists.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`connect_machine:${machineId}`}))::text`;
+        const stored = await tx.connectMachinePolicy.findUnique({ where: { machineId } });
+        if (stored && stored.policyVersion > policyVersion) return null;
+        const before = await publicServices(tx, [machineId]);
+        await tx.connectMachinePolicy.upsert({
+          where: { machineId },
+          create: { machineId, policyVersion },
+          update: { policyVersion },
+        });
+        await tx.connectMachineService.deleteMany({ where: { machineId } });
+        if (services.length)
+          await tx.connectMachineService.createMany({
+            data: services.map((item) => ({
+              machineId,
+              service: item.name,
+              publicRoute: item.publicRoute,
+            })),
+          });
+        const after = await publicServices(tx, [machineId]);
+        const attached = await tx.appRoute.findMany({
+          where: { machineId },
+          select: { id: true, machineService: true },
+        });
+        let changed = 0;
+        for (const route of attached) {
+          const key = serviceKey(machineId, route.machineService ?? "");
+          if (before.has(key) === after.has(key)) continue;
+          changed += 1;
+          await audit(tx, actor, "app_route.machine_service", route.id, {
+            machineId,
+            service: route.machineService,
+            publicRoute: after.has(key),
+            policyVersion,
+            source: "MACHINE",
+          });
+        }
+        return changed;
+      });
+      if (applied.result === null) return { ignored: "stale" };
+      return {
+        routes: applied.result,
+        configVersion: applied.configVersion,
+        generation: applied.generation,
       };
     },
   };

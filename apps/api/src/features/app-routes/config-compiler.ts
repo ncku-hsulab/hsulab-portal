@@ -18,6 +18,7 @@ import {
   type MachineMode,
   type Requirement,
 } from "./gateway-config.ts";
+import { publicServices, serviceKey } from "./machine-target.ts";
 import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 
 /**
@@ -76,19 +77,35 @@ export function routeUpstream(route: TargetColumns): GatewayUpstream {
   throw new Error(`Route ${route.id} has no target`);
 }
 
+/** Whether a stored route may be signed: any IP route, a machine route whose service is public. */
+export function servable(
+  route: { machineId: string | null; machineService: string | null },
+  allowed: ReadonlySet<string>,
+): boolean {
+  return !route.machineId || allowed.has(serviceKey(route.machineId, route.machineService ?? ""));
+}
+
 /** What the gateway should serve right now, without version or time. */
 export async function desiredConfig(
   db: Client,
   suffixes: RouteSuffixes,
   allowAnyUpstream = false,
 ): Promise<Desired> {
-  const [networks, routes] = await Promise.all([
+  const [networks, stored] = await Promise.all([
     db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" }, select: { cidr: true } }),
     db.appRoute.findMany({
       orderBy: { hostnameLabel: "asc" },
       include: { rules: { orderBy: { position: "asc" } } },
     }),
   ]);
+  // D12: a machine route is served only while its service's current policy allows public
+  // routes. Others are left out (kept in the database; the sync status says why) and come
+  // back on their own when a later policy allows it again.
+  const allowed = await publicServices(
+    db,
+    stored.flatMap((route) => (route.machineId ? [route.machineId] : [])),
+  );
+  const routes = stored.filter((route) => servable(route, allowed));
   return {
     suffix: suffixes.wan,
     // Sent only when it differs, so agents without the field keep accepting the config.

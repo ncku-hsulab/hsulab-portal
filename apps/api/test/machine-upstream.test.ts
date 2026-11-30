@@ -25,7 +25,11 @@ import {
   routingProjection,
   upstreamHops,
 } from "../src/features/app-routes/gateway-routing.ts";
-import { mergeInto, machineRouteChanges } from "../src/features/connect-bridge/machine-events.ts";
+import {
+  machineEventSchema,
+  mergeInto,
+  machineRouteChanges,
+} from "../src/features/connect-bridge/machine-events.ts";
 import type { MachineRouteEvent } from "../src/features/app-routes/machine-target.ts";
 
 const machineId = "7d1f4c52-3a8e-4b6d-9c21-5e0a8f2b9d10";
@@ -278,6 +282,9 @@ test("bursts of machine events merge per machine and apply once", async () => {
         calls.push([id, [...events]]);
         return { routes: events.length, configVersion: 1, generation: 1 };
       },
+      async applyMachineServices(_id, version) {
+        return version < 3 ? { ignored: "stale" } : { routes: 0, configVersion: 1, generation: 1 };
+      },
     },
     20,
   );
@@ -288,6 +295,16 @@ test("bursts of machine events merge per machine and apply once", async () => {
     changes.apply({ type: "machine.removed", machineId: other }),
   ]);
   assert.deepEqual(results, [{ routes: 2 }, { routes: 2 }, { routes: 1 }]);
+  // A service set is applied at once, never batched with the others.
+  assert.deepEqual(
+    await changes.apply({
+      type: "machine.services_changed",
+      machineId,
+      policyVersion: 2,
+      services: [],
+    }),
+    { ignored: "stale" },
+  );
   assert.deepEqual(calls, [
     [
       machineId,
@@ -298,4 +315,44 @@ test("bursts of machine events merge per machine and apply once", async () => {
     ],
     [other, [{ type: "machine_removed" }]],
   ]);
+});
+
+test("machine.services_changed is strict: UUID, positive version, unique DNS-label names, at most 64", () => {
+  const event = {
+    type: "machine.services_changed",
+    machineId,
+    policyVersion: 4,
+    services: [
+      { name: "jupyter", publicRoute: true },
+      { name: "ssh", publicRoute: false },
+    ],
+  };
+  assert.ok(machineEventSchema.safeParse(event).success);
+  assert.ok(machineEventSchema.safeParse({ ...event, services: [] }).success, "an empty set");
+  const service = (index: number) => ({ name: `s${index}`, publicRoute: false });
+  for (const bad of [
+    { ...event, machineId: "gpu1" },
+    { ...event, policyVersion: 0 },
+    { ...event, policyVersion: 1.5 },
+    { ...event, policyVersion: "4" },
+    { ...event, extra: true },
+    { ...event, services: [{ name: "Jupyter", publicRoute: true }] },
+    { ...event, services: [{ name: "-x", publicRoute: true }] },
+    { ...event, services: [{ name: "jupyter" }] },
+    { ...event, services: [{ name: "jupyter", publicRoute: "yes" }] },
+    { ...event, services: [{ name: "jupyter", publicRoute: true, port: 8888 }] },
+    { ...event, services: [event.services[0], event.services[0]] },
+    { ...event, services: Array.from({ length: 65 }, (_, index) => service(index)) },
+  ])
+    assert.equal(
+      machineEventSchema.safeParse(bad).success,
+      false,
+      JSON.stringify(bad).slice(0, 80),
+    );
+  assert.ok(
+    machineEventSchema.safeParse({
+      ...event,
+      services: Array.from({ length: 64 }, (_, index) => service(index)),
+    }).success,
+  );
 });

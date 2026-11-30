@@ -36,6 +36,8 @@ export const latestTarget = (sync: GatewaySync, now: number): SyncTarget => ({
 
 const unservedCodes: Record<string, string> = {
   wan_disabled: "這個閘道尚未啟用 WAN 入口，路由會在啟用後生效。",
+  service_not_public:
+    "機器政策目前沒有開放這個服務的公開路由，閘道暫停提供；政策重新開放後會自動恢復。",
   relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法經由 tunnel 提供這條路由。",
   invalid_config: "這條路由目前不符合閘道規則（例如目的位址後來被封鎖），閘道沒有提供它。",
 };

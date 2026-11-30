@@ -11169,7 +11169,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes. `routes` counts the routes changed or deleted. */
+        /** @description P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`; an older `policyVersion` answers `{ignored:"stale"}` and is not written). `routes` counts the routes changed or deleted. */
         post: {
             parameters: {
                 query?: never;
@@ -11191,6 +11191,9 @@ export interface paths {
                     content: {
                         "application/json": {
                             routes: number;
+                        } | {
+                            /** @enum {string} */
+                            ignored: "stale";
                         };
                     };
                 };
@@ -12987,6 +12990,16 @@ export interface components {
             type: "machine.removed";
             /** Format: uuid */
             machineId: string;
+        } | {
+            /** @enum {string} */
+            type: "machine.services_changed";
+            /** Format: uuid */
+            machineId: string;
+            policyVersion: number;
+            services: {
+                name: string;
+                publicRoute: boolean;
+            }[];
         } | {
             /** @enum {string} */
             type: "service.removed";
