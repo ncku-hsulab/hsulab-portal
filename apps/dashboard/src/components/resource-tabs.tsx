@@ -1,5 +1,5 @@
 import { m, useReducedMotion } from "motion/react";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 
@@ -39,9 +39,26 @@ export function ResourceTabs<T extends string>({
 }) {
   const id = useId();
   const reduced = useReducedMotion();
+  // A row wider than the screen keeps the current tab in view (sideways only, never the page).
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const row = list.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]')?.parentElement;
+    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
+    const left =
+      tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+    if (left < row.scrollLeft || left + tab.offsetWidth > row.scrollLeft + row.clientWidth)
+      row.scrollTo({
+        left: left - (row.clientWidth - tab.offsetWidth) / 2,
+        behavior: reduced ? "auto" : "smooth",
+      });
+  }, [value, reduced]);
   return (
     <nav aria-label={label} className={cn("-mx-4 mb-6 sm:mx-0", className)}>
-      <ul className="no-scrollbar flex gap-1 overflow-x-auto border-b border-border px-2 sm:px-0">
+      <ul
+        ref={list}
+        className="no-scrollbar flex gap-1 overflow-x-auto border-b border-border px-2 sm:px-0"
+      >
         {tabs.map((tab) => {
           const current = tab.value === value;
           return (
