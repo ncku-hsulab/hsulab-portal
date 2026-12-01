@@ -234,6 +234,8 @@ const ownHeader = new Set<RoutePath>([
   "/admin/audit",
   "/admin/mailboxes",
   "/admin/nas",
+  "/admin/sync",
+  "/admin/system",
   "/status",
 ]);
 
