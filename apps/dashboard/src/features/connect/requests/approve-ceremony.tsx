@@ -31,6 +31,7 @@ import {
 } from "../lib/ceremony-stage";
 import { durations, inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
+import { NoSigningDevice } from "../lib/no-signing-device";
 import { namesFor } from "../machines/machine-screen";
 import { policyTime, versionOf } from "../signing/document";
 import {
@@ -147,7 +148,7 @@ export function ApproveCeremony({
   const blocked: ReactNode = !request.requesterDevice
     ? "這個請求沒有裝置資訊，無法綁定到對方的電腦。可以拒絕，請對方從 hsulab 重新請求。"
     : !request.requesterChainRootKeyId
-      ? `${who} 還沒有簽名裝置，所以還不能核准。可以先拒絕，請對方執行 hsulab auth login 後重新請求。`
+      ? "no_chain"
       : device && !device.ok
         ? deviceMismatchMessage
         : null;
@@ -268,17 +269,20 @@ export function ApproveCeremony({
   const prepared = "prepared" in state ? state.prepared : undefined;
   const review = prepared?.review;
 
-  const notice = blocked ? (
-    <Notice tone="warning">{blocked}</Notice>
-  ) : state.phase === "error" ? (
-    <Notice tone="error">{state.message}</Notice>
-  ) : state.phase === "ready" && state.note === "cancelled" ? (
-    <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
-  ) : state.phase === "ready" && state.note === "conflict" ? (
-    <Notice tone="warning">
-      {machineName} 的設定剛被更新。下面已換成最新的內容，請再確認一次。
-    </Notice>
-  ) : undefined;
+  const notice =
+    blocked === "no_chain" ? (
+      <NoSigningDevice name={who} after="建立後請對方從 hsulab 重新請求；這個請求可以先拒絕。" />
+    ) : blocked ? (
+      <Notice tone="warning">{blocked}</Notice>
+    ) : state.phase === "error" ? (
+      <Notice tone="error">{state.message}</Notice>
+    ) : state.phase === "ready" && state.note === "cancelled" ? (
+      <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
+    ) : state.phase === "ready" && state.note === "conflict" ? (
+      <Notice tone="warning">
+        {machineName} 的設定剛被更新。下面已換成最新的內容，請再確認一次。
+      </Notice>
+    ) : undefined;
 
   // No chain yet: create it here, then this approval continues (never a dead end).
   if (noChain && phase === "idle")
