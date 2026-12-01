@@ -128,12 +128,18 @@ export function Ceremony({
   waiting = passkeyWaiting(false),
   done,
   enterFrom,
+  still = false,
 }: {
   phase: StagePhase;
   /** Changes replay the short enter motion (a new step of the same ceremony). */
   stepKey?: string;
   /** A step of a multi-step flow slides in from this side (in sync with its progress bar). */
   enterFrom?: "right" | "left";
+  /**
+   * No enter motion: this replaces a placeholder of the same step already on screen (the same
+   * layout, now loaded), so it must not fade or slide in again.
+   */
+  still?: boolean;
   /** Where this is (「存取請求 · 23 小時後失效」). */
   eyebrow?: ReactNode;
   /** The focal visual: who and what (usually `FlowHero`). */
@@ -176,7 +182,7 @@ export function Ceremony({
   useFocusLayout(!inOverlay);
   useCeremonyEscape(phase === "done" ? done?.onDone : exit, !inOverlay && phase !== "waiting");
   const reduced = Boolean(useReducedMotion());
-  const { section: enter, item } = enterMotion(reduced, enterFrom);
+  const { section: enter, item } = enterMotion(reduced || still, enterFrom);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusKey = phase === "done" ? "done" : stepKey;
   useEffect(() => {
@@ -305,7 +311,7 @@ export function Ceremony({
           ) : (
             <motion.div
               key={finished ? `done-${stepKey}` : `idle-${stepKey}`}
-              initial={reduced ? false : { opacity: 0, y: 8 }}
+              initial={reduced || still ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, ease, delay: reduced ? 0 : 0.22 }}
               className="flex flex-col items-center gap-3"

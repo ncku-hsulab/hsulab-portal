@@ -279,7 +279,7 @@ function Pending({
         lead={
           !draft
             ? "HsuLab Connect 沒有提供這個請求的簽署內容。重新整理後再試一次。"
-            : "你的簽名裝置裡沒有 Passkey，網頁無法簽署。在已加入的電腦上執行下面的指令核准。"
+            : "你的簽名裝置裡沒有 Passkey，網頁無法簽署。在已加入的電腦上執行下面的指令，六個字一樣再輸入 y 並按 Enter。"
         }
         action={{ label: "完成", onClick: onBack }}
         quiet={[{ label: "不一樣，取消", onClick: () => setDifferent(true) }]}

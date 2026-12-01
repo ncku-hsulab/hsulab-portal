@@ -15,7 +15,8 @@
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_TAMPER_WORDS=1 serves wrong
  * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
- * Passkey `canSign: false` (an algorithm Connect cannot verify).
+ * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
+ * the Passkey list, for the loading frames.
  *
  * Pending device links (PK-1): /security/signing/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
  * M2CE-8VBA (expired). Method A enrollment code: WDJB-MJHT.
@@ -1013,7 +1014,12 @@ createServer(async (req, res) => {
       appRouteSuffix: null,
       appRouteInternalSuffix: null,
     });
-  if (path === "/me/passkeys") return send(res, 200, portalPasskeys);
+  if (path === "/me/passkeys") {
+    // MOCK_SLOW_PASSKEYS=<ms>: a slow read, to watch the loading frames.
+    const delay = Number(process.env.MOCK_SLOW_PASSKEYS ?? 0);
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    return send(res, 200, portalPasskeys);
+  }
   if (path === "/me/mfa")
     return send(res, 200, {
       available: true,

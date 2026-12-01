@@ -576,6 +576,8 @@ describe("first run: no signing chain is a step, not an error", () => {
     expect(previewState({ status: "loading" }, null)).toBe("loading");
     expect(previewState(error(422, "no_signer_chain"), null)).toBe("needs-chain");
     expect(previewState(error(404, "not_found"), null)).toBe("not-found");
+    // After the approval the code is used up: a late 404 is the end, not 找不到這組代碼.
+    expect(previewState(error(404, "not_found"), "PERSONAL", true)).toBe("finished");
     expect(previewState(error(422, "no_admin_signers"), "LAB")).toBe("no-admin-signers");
     expect(previewState(error(403, "admin_required"), "LAB")).toBe("lab-admin");
     expect(previewState(error(500, "internal", true), null)).toBe("failed");

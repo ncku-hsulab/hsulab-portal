@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Fingerprint } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
@@ -74,6 +75,8 @@ export function ChainBootstrap({
   const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const client = useQueryClient();
   const sensor = passkeyName();
+  // Whether the same-layout placeholder was on screen: the loaded step then appears in place.
+  const [placeholder] = useState(() => passkeys.status !== "ready");
   const hero = (phase: StagePhase = "idle", label = "Passkey") => (
     <FlowHero
       from={{ kind: "passkey", label }}
@@ -83,7 +86,12 @@ export function ChainBootstrap({
     />
   );
 
-  if (passkeys.status !== "ready")
+  // Loading looks exactly like the step it becomes (same sentence, the action not yet
+  // available), so nothing flashes or moves when the Passkeys arrive. Only a real failure says so.
+  const lead = `用你的 Passkey 當第一把簽名裝置，接著就能${purpose}。`;
+  const actionLabel = `用 ${sensor} 建立簽名裝置`;
+  if (passkeys.status !== "ready") {
+    const failed = passkeys.status === "error";
     return (
       <Ceremony
         phase="idle"
@@ -92,20 +100,27 @@ export function ChainBootstrap({
         eyebrow={eyebrow}
         hero={hero()}
         title="先建立你的簽名裝置"
-        lead={
-          passkeys.status === "error"
-            ? "暫時無法讀取你的 Passkey。請再試一次。"
-            : "正在檢查你的 Passkey…"
+        lead={failed ? "暫時無法讀取你的 Passkey。請再試一次。" : lead}
+        technical={
+          failed ? undefined : (
+            <p className="text-[13px] text-muted-foreground">正在讀取你的 Passkey…</p>
+          )
         }
-        action={{
-          label: "再試一次",
-          disabled: passkeys.status === "loading",
-          onClick: reloadPasskeys,
-        }}
+        action={
+          failed
+            ? { label: "再試一次", onClick: reloadPasskeys }
+            : {
+                label: actionLabel,
+                icon: <Fingerprint aria-hidden />,
+                disabled: true,
+                onClick: () => undefined,
+              }
+        }
         quiet={[{ label: cancelLabel, onClick: onCancel }]}
         exit={onCancel}
       />
     );
+  }
 
   const root = rootCandidate(passkeys.value);
   if (!root)
@@ -128,12 +143,13 @@ export function ChainBootstrap({
     <SignStage
       stepKey={stepKey}
       enterFrom={enterFrom}
+      still={placeholder}
       eyebrow={eyebrow}
       machine="你的帳號"
       hero={(phase) => hero(phase, label)}
       title="先建立你的簽名裝置"
-      lead={`用 Passkey「${label}」當第一把簽名裝置，接著就能${purpose}。`}
-      actionLabel={`用 ${sensor} 建立簽名裝置`}
+      lead={lead}
+      actionLabel={actionLabel}
       showResult={false}
       backLabel={cancelLabel}
       onBack={onCancel}

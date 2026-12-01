@@ -74,6 +74,7 @@ export function SignStage({
   actionLabel,
   stepKey = "sign",
   enterFrom,
+  still,
   children,
 }: {
   eyebrow?: ReactNode;
@@ -100,6 +101,8 @@ export function SignStage({
   actionLabel?: string;
   stepKey?: string;
   enterFrom?: "right" | "left";
+  /** Replaces a same-layout placeholder already on screen: no enter motion. */
+  still?: boolean;
   /** Extra details of the host (above the document's own). */
   children?: ReactNode;
 }) {
@@ -164,37 +167,16 @@ export function SignStage({
       <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
     ) : undefined;
 
-  return (
-    <Ceremony
-      phase={phase}
-      stepKey={stepKey}
-      enterFrom={enterFrom}
-      eyebrow={eyebrow}
-      hero={hero(phase)}
-      title={title ?? sentence}
-      lead={title ? (lead ?? (review ? plain : undefined)) : lead}
-      technical={prepared && <SignedFingerprint words={prepared.words} />}
-      notice={notice}
-      action={{
-        label:
-          state.phase === "error"
-            ? "重新準備"
-            : (actionLabel ?? `用 ${sensor} ${signVerb(signLabel)}`),
-        icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
-        disabled: state.phase !== "ready" && state.phase !== "error",
-        onClick: state.phase === "error" ? signing.retry : signing.sign,
-      }}
-      quiet={[{ label: backLabel, onClick: onBack }]}
-      exit={onBack}
-      waiting={passkeyWaiting(state.phase === "uploading", sensor)}
-      done={{
-        title: resultTitle(state.phase === "done" ? state.applied : undefined, machine, doneTitle),
-        line: plain,
-        onDone: () => finishRef.current(state.phase === "done" ? state.applied : undefined),
-      }}
-    >
+  // Only what is there: an empty details block would still add its spacing.
+  const hasDetails =
+    Boolean(children) ||
+    (state.phase === "preparing" && !title) ||
+    Boolean(review && (review.risks.length > 0 || rows.length > 0 || review.also.length > 0));
+  const details = hasDetails ? (
+    <>
       {children}
-      {state.phase === "preparing" && (
+      {/* A host with its own sentence shows nothing of the document while it is prepared. */}
+      {state.phase === "preparing" && !title && (
         <DataState status="loading" rows={2} onRetry={signing.retry} />
       )}
       {review && review.risks.length > 0 && (
@@ -228,6 +210,47 @@ export function SignStage({
           ))}
         </section>
       )}
+    </>
+  ) : undefined;
+
+  return (
+    <Ceremony
+      phase={phase}
+      stepKey={stepKey}
+      enterFrom={enterFrom}
+      still={still}
+      eyebrow={eyebrow}
+      hero={hero(phase)}
+      title={title ?? sentence}
+      lead={title ? (lead ?? (review ? plain : undefined)) : lead}
+      technical={
+        prepared ? (
+          <SignedFingerprint words={prepared.words} />
+        ) : state.phase === "preparing" ? (
+          // Holds the row while the document is prepared, so nothing moves when it is ready.
+          <p className="text-[13px] text-muted-foreground">正在準備簽署內容…</p>
+        ) : undefined
+      }
+      notice={notice}
+      action={{
+        label:
+          state.phase === "error"
+            ? "重新準備"
+            : (actionLabel ?? `用 ${sensor} ${signVerb(signLabel)}`),
+        icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
+        disabled: state.phase !== "ready" && state.phase !== "error",
+        onClick: state.phase === "error" ? signing.retry : signing.sign,
+      }}
+      quiet={[{ label: backLabel, onClick: onBack }]}
+      exit={onBack}
+      waiting={passkeyWaiting(state.phase === "uploading", sensor)}
+      done={{
+        title: resultTitle(state.phase === "done" ? state.applied : undefined, machine, doneTitle),
+        line: plain,
+        onDone: () => finishRef.current(state.phase === "done" ? state.applied : undefined),
+      }}
+    >
+      {details}
     </Ceremony>
   );
 }

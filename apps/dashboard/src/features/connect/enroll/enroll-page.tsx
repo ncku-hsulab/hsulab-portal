@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
@@ -119,11 +119,21 @@ type Step = (typeof allSteps)[number];
 export function previewState(
   preview: ConnectResource<unknown>,
   kind: MachineKind | null,
-): "ready" | "loading" | "needs-chain" | "not-found" | "lab-admin" | "no-admin-signers" | "failed" {
+  approved = false,
+):
+  | "ready"
+  | "loading"
+  | "needs-chain"
+  | "not-found"
+  | "finished"
+  | "lab-admin"
+  | "no-admin-signers"
+  | "failed" {
   if (preview.status === "ready") return "ready";
   if (preview.status === "loading") return "loading";
   if (preview.code === "no_signer_chain") return "needs-chain";
-  if (preview.httpStatus === 404) return "not-found";
+  // The code is used up once approved: a late 404 means done, not 找不到這組代碼.
+  if (preview.httpStatus === 404) return approved ? "finished" : "not-found";
   if (preview.code === "no_admin_signers") return "no-admin-signers";
   if (preview.httpStatus === 403 && kind === "LAB") return "lab-admin";
   return "failed";
@@ -165,12 +175,21 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
     enabled: Boolean(userCode) && step !== "done",
   });
   const [bootstrapped, setBootstrapped] = useState(false);
+  // The preview the approval was sent for. From then on the code is used up, so the preview is
+  // not read again (it would answer 404) and the signing step keeps this one.
+  const [approvedPreview, setApprovedPreview] = useState<EnrollmentPreview | null>(null);
+  const approved = approvedPreview !== null;
   const chainMissing = chain.status === "ready" && !hasSigningChain(chain.value);
   const [preview, retry] = useConnect(
     ["enrollment", userCode, kind ?? "requested"],
     (signal) => previewEnrollment(userCode, kind ?? undefined, signal),
     {
-      enabled: Boolean(userCode) && step !== "done" && chain.status === "ready" && !chainMissing,
+      enabled:
+        Boolean(userCode) &&
+        step !== "done" &&
+        !approved &&
+        chain.status === "ready" &&
+        !chainMissing,
     },
   );
   // The words of the machine key, computed here from the key in the approval draft.
@@ -202,7 +221,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
 
   const toList = () => nav.back({ name: "machines", scope: "mine" });
   const lab = ready?.kind === "LAB";
-  const state = previewState(preview, kind);
+  const state = previewState(preview, kind, approved);
   const needsChain = chainMissing || state === "needs-chain";
   // The chain step is shown in the bar only when this person needs (or needed) it.
   const steps = allSteps.filter((name) => name !== "chain" || needsChain || bootstrapped);
@@ -210,11 +229,9 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
   const index = steps.indexOf(shown);
   // Each step mounts its own bar (in the layer's fixed header slot): it fills from where the
   // previous step left it, in step with the slide.
-  const lastIndex = useRef(index);
-  useEffect(() => {
-    lastIndex.current = index;
-  });
-  const from = lastIndex.current;
+  const [bar, setBar] = useState({ index, from: index });
+  if (bar.index !== index) setBar({ index, from: bar.index });
+  const from = bar.index !== index ? bar.index : bar.from;
   const eyebrow = (
     <div className="grid justify-items-center gap-3">
       <span>
@@ -282,7 +299,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         title={`${finished.name} 已加入`}
         done={{
           title: `${finished.name} 已加入`,
-          line: "終端機接著會顯示簽署者指紋。和下面一樣，才在終端機按 Enter。",
+          line: "終端機接著會顯示簽署鏈的六個字。和下面一樣，再在終端機輸入 y 並按 Enter。",
           quiet: [
             {
               label: `前往 ${finished.name}`,
@@ -365,6 +382,64 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         onCancel={back}
       />
     );
+  // Signing: from the last preview read, which stays valid once the approval used the code up.
+  const signTarget = ready ?? approvedPreview;
+  const signStep = (ready: EnrollmentPreview, machineWords: string[]) => (
+    <SignStage
+      enterFrom="right"
+      eyebrow={eyebrow}
+      machine={ready.name}
+      hero={hero}
+      signLabel="加入"
+      showResult={false}
+      backLabel="返回設定"
+      onBack={() => setStep("settings")}
+      prepare={async () => {
+        const chain = await getDeviceChain();
+        const [{ genesis, input }, passkeys, chains] = await Promise.all([
+          prepareApproval(ready, viewer, defaults, chain),
+          chainPasskeys(chain.keys),
+          ownerChainProof(chain),
+        ]);
+        return {
+          input,
+          chain: passkeys,
+          chains,
+          review: describeGenesis(genesis, ready.name, ready.signers),
+        };
+      }}
+      submit={async (envelope) => {
+        setApprovedPreview(ready);
+        await client.cancelQueries({ queryKey: ["connect", "enrollment"] });
+        const approval = await approveEnrollment(ready.machineId, {
+          userCode,
+          kind: ready.kind,
+          approval: envelope,
+        }).catch((failure: unknown) => {
+          // Not approved after all: the preview may be read again (a retry re-prepares).
+          setApprovedPreview(null);
+          throw failure;
+        });
+        if (!defaults.autoUpdate)
+          await setAutoUpdate(approval.machineId, false).catch(() => undefined);
+        const local = (await signerChainWords(ready.signers)).join(" ");
+        setFinished({
+          name: ready.name,
+          machineWords: approval.machineWords,
+          chainWords: local,
+          same:
+            local === approval.signerChainWords && approval.machineWords === machineWords.join(" "),
+        });
+      }}
+      onFinish={() => {
+        // The code is used up: its preview would now answer 404.
+        client.removeQueries({ queryKey: ["connect", "enrollment"] });
+        setStep("done");
+        void refresh();
+      }}
+    />
+  );
+  if (step === "sign" && signTarget && machineWords) return signStep(signTarget, machineWords);
   if (preview.status !== "ready") {
     const notFound = state === "not-found";
     const labOnly = state === "lab-admin" || state === "no-admin-signers";
@@ -412,7 +487,9 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
               }
             : labOnly
               ? { label: "改成個人機器", onClick: () => setKind("PERSONAL") }
-              : { label: "再試一次", disabled: preview.status === "loading", onClick: retry }
+              : preview.status === "error"
+                ? { label: "再試一次", onClick: retry }
+                : undefined
         }
         quiet={[{ label: "取消", onClick: back }]}
         exit={back}
@@ -480,56 +557,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         />
       </Ceremony>
     );
-  if (!ready || !machineWords) return null;
-  return (
-    <SignStage
-      enterFrom="right"
-      eyebrow={eyebrow}
-      machine={ready.name}
-      hero={hero}
-      signLabel="加入"
-      showResult={false}
-      backLabel="返回設定"
-      onBack={() => setStep("settings")}
-      prepare={async () => {
-        const chain = await getDeviceChain();
-        const [{ genesis, input }, passkeys, chains] = await Promise.all([
-          prepareApproval(ready, viewer, defaults, chain),
-          chainPasskeys(chain.keys),
-          ownerChainProof(chain),
-        ]);
-        return {
-          input,
-          chain: passkeys,
-          chains,
-          review: describeGenesis(genesis, ready.name, ready.signers),
-        };
-      }}
-      submit={async (envelope) => {
-        const approval = await approveEnrollment(ready.machineId, {
-          userCode,
-          kind: ready.kind,
-          approval: envelope,
-        });
-        if (!defaults.autoUpdate)
-          await setAutoUpdate(approval.machineId, false).catch(() => undefined);
-        const local = (await signerChainWords(ready.signers)).join(" ");
-        setFinished({
-          name: ready.name,
-          machineWords: approval.machineWords,
-          chainWords: local,
-          same:
-            local === approval.signerChainWords && approval.machineWords === machineWords.join(" "),
-        });
-      }}
-      onFinish={() => {
-        // The code is used up: its preview would now answer 404.
-        client.removeQueries({ queryKey: ["connect", "enrollment"] });
-        setStep("done");
-        void refresh();
-      }}
-    />
-  );
+  return null;
 }
 
 function Confirm({
@@ -682,7 +710,8 @@ function Done({ finished }: { finished: Finished }) {
     <>
       {!finished.same && (
         <Notice tone="error">
-          HsuLab Connect 回報的指紋和這裡算出的不一致。在終端機選「否」，並通知管理員。
+          HsuLab Connect 回報的指紋和這裡算出的不一致。在終端機輸入 n 並按 Enter
+          取消加入，並通知管理員。
         </Notice>
       )}
       <div className="justify-self-center">
