@@ -191,7 +191,9 @@ function UserList({ go }: { go: (view: View) => void }) {
               options={roleOptions}
               onChange={(role) => setQuery({ role: role || "all" })}
             />
-            <RefreshButton onClick={list.reload} refreshing={list.refreshing} />
+            <span className="hidden sm:inline-flex">
+              <RefreshButton onClick={list.reload} refreshing={list.refreshing} />
+            </span>
           </span>
         }
       />

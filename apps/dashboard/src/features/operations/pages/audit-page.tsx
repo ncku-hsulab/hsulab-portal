@@ -10,15 +10,27 @@ import { Button } from "@/components/ui/button";
 import { VIRTUAL_FROM, type VirtualListHandle } from "@/components/virtual-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
-import { auditActionGroups, auditTargetLabel, auditTargetTypes } from "@/lib/audit-labels";
-import { formatDate } from "@/lib/format-date";
+import {
+  auditActionGroups,
+  auditActionLabel,
+  auditTargetLabel,
+  auditTargetTypes,
+} from "@/lib/audit-labels";
+import { formatDate, formatShortDate } from "@/lib/format-date";
 import { AppLink } from "@/lib/navigate";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { auditQueryList } from "../audit-list";
 import { ActorPicker } from "../audit/actor-picker";
 import { FilterChip, FilterMenu, FilterMenuItem } from "@/components/filter-menu";
-import { ActionText, actorText, auditTargetHref, OutcomeBadge } from "../audit/present";
+import {
+  ActionText,
+  actorText,
+  auditTargetHref,
+  auditTargetText,
+  OutcomeBadge,
+} from "../audit/present";
 import {
   auditFiltersFor,
   auditQueryDefaults,
@@ -47,6 +59,8 @@ export function AuditPage() {
   const memory = useScrollMemory(`audit:${JSON.stringify(filters)}`, list.status === "ready");
   const rows = list.items;
   const narrowed = isAuditNarrowed(query);
+  // Phones read events as stacked rows; the table needs the width.
+  const wide = useMediaQuery("(min-width: 640px)");
   return (
     <>
       <PageHeader
@@ -54,9 +68,12 @@ export function AuditPage() {
         title="稽核紀錄"
         description="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。"
         refreshing={list.status === "ready" && list.refreshing}
-        actions={<RefreshButton onClick={list.reload} />}
       />
-      <AuditFilterBar query={query} onChange={setQuery} />
+      <AuditFilterBar
+        query={query}
+        onChange={setQuery}
+        trailing={<RefreshButton onClick={list.reload} refreshing={list.refreshing} />}
+      />
       {list.status !== "ready" ? (
         <DataState status={list.status} message={list.message} onRetry={list.reload} />
       ) : rows.length === 0 ? (
@@ -80,43 +97,47 @@ export function AuditPage() {
         />
       ) : (
         <>
-          <div className="-mx-4 sm:mx-0">
-            {/* Focusable so keyboard users can scroll the wide table sideways. */}
-            <section
-              aria-busy={list.refreshing}
-              className="overflow-x-auto"
-              aria-label="稽核事件，可橫向捲動"
-              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard scrolling
-              tabIndex={0}
-            >
-              <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
-                <caption className="sr-only">稽核事件列表</caption>
-                {/* Fixed columns: rows come and go while scrolling without shifting widths. */}
-                <colgroup>
-                  <col className="w-[19%]" />
-                  <col className="w-[20%]" />
-                  <col className="w-[27%]" />
-                  <col className="w-[22%]" />
-                  <col className="w-[12%]" />
-                </colgroup>
-                <thead>
-                  <tr className="border-b border-border text-xs text-muted-foreground">
-                    {["時間", "操作者", "動作", "對象", "結果"].map((name) => (
-                      <th key={name} scope="col" className="px-4 py-3 font-medium">
-                        {name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <AuditRows
-                  rows={rows}
-                  handle={memory.handle}
-                  initialSizes={memory.initialSizes}
-                  onActor={(actor) => setQuery({ actor })}
-                />
-              </table>
-            </section>
-          </div>
+          {wide ? (
+            <div className="-mx-4 sm:mx-0">
+              {/* Focusable so keyboard users can scroll the wide table sideways. */}
+              <section
+                aria-busy={list.refreshing}
+                className="overflow-x-auto"
+                aria-label="稽核事件，可橫向捲動"
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard scrolling
+                tabIndex={0}
+              >
+                <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
+                  <caption className="sr-only">稽核事件列表</caption>
+                  {/* Fixed columns: rows come and go while scrolling without shifting widths. */}
+                  <colgroup>
+                    <col className="w-[19%]" />
+                    <col className="w-[20%]" />
+                    <col className="w-[27%]" />
+                    <col className="w-[22%]" />
+                    <col className="w-[12%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="border-b border-border text-xs text-muted-foreground">
+                      {["時間", "操作者", "動作", "對象", "結果"].map((name) => (
+                        <th key={name} scope="col" className="px-4 py-3 font-medium">
+                          {name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <AuditRows
+                    rows={rows}
+                    handle={memory.handle}
+                    initialSizes={memory.initialSizes}
+                    onActor={(actor) => setQuery({ actor })}
+                  />
+                </table>
+              </section>
+            </div>
+          ) : (
+            <AuditCards rows={rows} onActor={(actor) => setQuery({ actor })} />
+          )}
           <AutoLoadRow
             className="mt-3"
             hasMore={list.hasMore}
@@ -149,9 +170,11 @@ function useAccountName(id: string): string {
 function AuditFilterBar({
   query,
   onChange,
+  trailing,
 }: {
   query: AuditQuery;
   onChange: (patch: Partial<AuditQuery>) => void;
+  trailing?: React.ReactNode;
 }) {
   const [picking, setPicking] = useState(false);
   const actorName = useAccountName(query.actor === "system" ? "" : query.actor);
@@ -210,6 +233,7 @@ function AuditFilterBar({
             清除篩選
           </button>
         )}
+        {trailing && <span className="ml-auto shrink-0">{trailing}</span>}
       </div>
       {query.range === "custom" && (
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
@@ -244,6 +268,50 @@ function AuditFilterBar({
         }}
       />
     </div>
+  );
+}
+
+/** Phones: one event per row, in words; tap the actor to see only theirs. */
+function AuditCards({ rows, onActor }: { rows: AuditEvent[]; onActor: (actor: string) => void }) {
+  return (
+    <ul aria-label="稽核事件" className="-mx-4 divide-y divide-border">
+      {rows.map((event) => {
+        const target = auditTargetHref(event);
+        return (
+          <li key={event.id} className="flex items-start gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-medium">{auditActionLabel(event.action)}</p>
+              <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">
+                {event.actorId ? (
+                  <button
+                    type="button"
+                    onClick={() => onActor(event.actorId!)}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {actorText(event)}
+                  </button>
+                ) : (
+                  actorText(event)
+                )}
+                {" · "}
+                {target ? (
+                  <AppLink href={target} className="underline-offset-4 hover:underline">
+                    {auditTargetText(event)}
+                  </AppLink>
+                ) : (
+                  auditTargetText(event)
+                )}
+                {" · "}
+                <time dateTime={event.createdAt} className="tabular-nums">
+                  {formatShortDate(event.createdAt)}
+                </time>
+              </p>
+            </div>
+            <OutcomeBadge outcome={event.outcome} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

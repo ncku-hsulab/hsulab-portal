@@ -452,7 +452,13 @@ export function MailboxPage({
         { label: "收件匣", href: "/mailbox" },
       ]}
       title="收件匣"
-      description={unreadTotal ? `${unreadTotal} 封未讀` : "沒有未讀的信"}
+      description={
+        scenario === "ready" || scenario === "empty"
+          ? unreadTotal
+            ? `${unreadTotal} 封未讀`
+            : "沒有未讀的信"
+          : "Portal 信箱裡你可以讀的信。"
+      }
       className="mb-0 lg:mb-0 [&_h1]:text-xl [&_h1]:lg:text-2xl"
     />
   );

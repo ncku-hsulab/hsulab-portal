@@ -5,7 +5,6 @@ import { getUser, updateUser, type UpdateUserInput } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Segmented } from "@/components/segmented";
-import { StatusText } from "@/components/status-text";
 import { Switch } from "@/components/ui/switch";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
@@ -13,9 +12,9 @@ import { errorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
 import { AppLink } from "@/lib/navigate";
 import { FieldList, FieldRow } from "./admin-rows";
-import { describeNasError, nasTone, type NasItem } from "./admin-model";
+import { describeNasError, type NasItem } from "./admin-model";
 import { CopyButton } from "./copy-button";
-import { nasStatus, type NasOverview } from "./client";
+import type { NasOverview } from "./client";
 
 type Tier = NasItem["tier"];
 const tierLabel = { MEMBER: "NAS 一般成員", ADMIN: "NAS 管理員" } as const;
@@ -110,21 +109,18 @@ function SyncState({
   if (item.status === "ERROR") note = `${describeNasError(item.errorCode)}系統會自動重試。`;
   else if (pendingUser) note = "Portal 帳號待啟用；完成 email 驗證後自動開通。";
   else if (item.status === "APPLYING" || waiting) note = "已儲存，等待下次同步套用到 NAS。";
+  // The state itself is in the page header; this says what happens next.
+  if (!note) return null;
   return (
-    <div>
-      <StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />
-      {note && (
-        <p
-          className={
-            item.status === "ERROR"
-              ? "mt-1 text-[13px] text-pretty text-destructive"
-              : "mt-1 text-[13px] text-pretty text-muted-foreground"
-          }
-        >
-          {note}
-        </p>
-      )}
-    </div>
+    <p
+      className={
+        item.status === "ERROR"
+          ? "text-[13px] text-pretty text-destructive"
+          : "text-[13px] text-pretty text-muted-foreground"
+      }
+    >
+      {note}
+    </p>
   );
 }
 
