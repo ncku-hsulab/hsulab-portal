@@ -149,6 +149,24 @@ export async function holdPoll(
   return taken.count === 1 ? holder : null;
 }
 
+/**
+ * Whether the poll may still answer: the credential is active (not revoked, not past its
+ * overlap) and this request still holds its long poll. Checked after the wait, before signing.
+ */
+export async function pollStillHeld(
+  db: Pick<Db, "bridgeCredential">,
+  credentialId: string,
+  holder: string,
+  now = new Date(),
+): Promise<"held" | "inactive" | "lost"> {
+  const row = await db.bridgeCredential.findUnique({
+    where: { id: credentialId },
+    select: { revokedAt: true, expiresAt: true, pollHolder: true },
+  });
+  if (!row || !isActiveCredential(row, now)) return "inactive";
+  return row.pollHolder === holder ? "held" : "lost";
+}
+
 export async function releasePoll(
   db: Pick<Db, "bridgeCredential">,
   credentialId: string,

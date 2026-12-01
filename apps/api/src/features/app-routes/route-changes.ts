@@ -155,15 +155,14 @@ export function createRouteChanges(
     if (!machine) return null;
     if (current?.machineId === machine.machineId && current.machineService === machine.service)
       return current.machineDirectCandidate;
-    // D12: only a service whose signed policy allows public routes may be attached.
-    if (
-      !(await machines.allowsPublicRoute({
-        machineId: machine.machineId,
-        service: machine.service,
-        actorId: actor.id,
-      }))
-    )
-      throw new Refused({ kind: "invalid", problem: "service_not_public" });
+    // D12: only a service whose signed policy allows public routes may be attached, and only
+    // by the machine's owner or an administrator.
+    const problem = await machines.attachProblem({
+      machineId: machine.machineId,
+      service: machine.service,
+      actorId: actor.id,
+    });
+    if (problem) throw new Refused({ kind: "invalid", problem });
     const sibling = await tx.appRoute.findFirst({
       where: {
         machineId: machine.machineId,
@@ -479,6 +478,8 @@ export function createRouteChanges(
     ): Promise<{ routes: number; configVersion: number | null; generation: number }> {
       const actor: Actor = { id: null, source: "MACHINE" };
       const removal = await commitRemoval(db, config, null, async (tx) => {
+        // The same per-machine lock as applyMachineServices, so a removal and a set never interleave.
+        await lockMachine(tx, machineId);
         await tx.$queryRaw`SELECT "id" FROM "AppRoute" WHERE "machineId" = ${machineId}::uuid FOR UPDATE`;
         const touched = new Set<string>();
         for (const event of events) {
@@ -506,10 +507,18 @@ export function createRouteChanges(
             }
             continue;
           }
-          // The stored policy goes too: a removed machine or service can never be attached.
-          if (event.type === "machine_removed")
-            await tx.connectMachinePolicy.deleteMany({ where: { machineId } });
-          else
+          // The stored set goes too: a removed machine or service can never be attached. A
+          // removed machine keeps a tombstone (its last policyVersion and removedAt), so a
+          // `services_changed` that arrives late cannot bring it back.
+          if (event.type === "machine_removed") {
+            await tx.connectMachineService.deleteMany({ where: { machineId } });
+            const removedAt = new Date();
+            await tx.connectMachinePolicy.upsert({
+              where: { machineId },
+              create: { machineId, policyVersion: 0, removedAt },
+              update: { removedAt },
+            });
+          } else
             await tx.connectMachineService.deleteMany({
               where: { machineId, service: event.service },
             });
@@ -550,7 +559,8 @@ export function createRouteChanges(
     /**
      * P5 `machine.services_changed`: replaces the machine's stored service set (D12) with the
      * one from its newest verified policy, in one transaction that also compiles the gateway
-     * configuration. A set older than the stored one is ignored. Routes whose service stops
+     * configuration. A set older than the stored one, or for a removed machine, is ignored; the
+     * set records `ownerUserId` (null when Connect did not send it). Routes whose service stops
      * allowing public routes are kept but left out of the signed configuration; they return
      * when a later set allows it again. Returns how many attached routes changed that way.
      */
@@ -558,20 +568,22 @@ export function createRouteChanges(
       machineId: string,
       policyVersion: number,
       services: readonly { name: string; publicRoute: boolean }[],
+      ownerUserId: string | null = null,
     ): Promise<
       { ignored: "stale" } | { routes: number; configVersion: number | null; generation: number }
     > {
       const actor: Actor = { id: null, source: "MACHINE" };
       const applied = await commitRemoval(db, config, null, async (tx) => {
         // One writer per machine, also before its first row exists.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`connect_machine:${machineId}`}))::text`;
+        await lockMachine(tx, machineId);
         const stored = await tx.connectMachinePolicy.findUnique({ where: { machineId } });
-        if (stored && stored.policyVersion > policyVersion) return null;
+        // Older than the stored set, or for a removed machine (Connect never reuses its ID).
+        if (stored && (stored.policyVersion > policyVersion || stored.removedAt)) return null;
         const before = await publicServices(tx, [machineId]);
         await tx.connectMachinePolicy.upsert({
           where: { machineId },
-          create: { machineId, policyVersion },
-          update: { policyVersion },
+          create: { machineId, policyVersion, ownerUserId },
+          update: { policyVersion, ownerUserId },
         });
         await tx.connectMachineService.deleteMany({ where: { machineId } });
         if (services.length)
@@ -613,6 +625,10 @@ export function createRouteChanges(
 }
 
 export type RouteChanges = ReturnType<typeof createRouteChanges>;
+
+/** Serializes P5 writes for one machine, also before its first row exists. */
+const lockMachine = (tx: Tx, machineId: string) =>
+  tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`connect_machine:${machineId}`}))::text`;
 
 /** The patch's fields that are set (undefined means "leave as is"; null is a value). */
 function definedFields(patch: RoutePatch): Partial<RouteInput> {

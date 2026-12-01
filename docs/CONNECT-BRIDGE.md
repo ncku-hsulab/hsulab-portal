@@ -86,7 +86,8 @@ Common answers on every P1–P5 endpoint:
 | 503 `connect_bridge_not_configured` | Portal has no `CONNECT_SEALING_KEY` | retry with backoff |
 | 5xx | Portal error | retry with backoff |
 
-Limits are counted in Postgres (shared by all API replicas) in fixed windows.
+Limits are counted in Postgres (shared by all API replicas) in fixed windows. Each count is one
+atomic statement, so concurrent requests on any replica never pass a limit.
 
 ### P1 `GET /api/v1/connect-bridge/stream?generation=<int>&digest=<hex>`
 
@@ -112,7 +113,7 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   ```
   { format: 1, generation, keyId, issuedAt,
     streamKeys:      [{kid, x, notBefore, notAfter, prevKid, endorsement}],
-    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, status: "ACTIVE"|"DISABLED"}],
+    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
     machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
@@ -131,6 +132,14 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   re-verification use). Per the 2026-11-30 decision their signing chain is then rooted in a
   passkey; without one, the first CLI key is trusted on first use. Registering or removing a
   passkey bumps the generation (`PasskeyCredential` trigger).
+  `passkeyKeyIds` (decided 2026-12-01, passkey root proof) lists the person's passkeys that can
+  sign for Connect (`passkeyCanSign`: COSE algorithm ES256 `-7` or EdDSA `-8`), each as
+  `"sha256:" + hex(SHA-256(COSE public key bytes as stored))` (the same key ID as
+  `GET /me/passkeys` and the WebAuthn `keyId` below), sorted, without duplicates; `[]` when none
+  (so `hasPasskey` may be true with an empty list: a passkey that only signs in). **Connect
+  accepts a chain's `passkeyRoot` only when its key ID is in this list.** Adding, removing or
+  reassigning a passkey (and a change of its stored key) bumps the generation (the
+  `connect_directory_passkey` trigger: insert, delete, update of `userId` or `publicKey`).
   `revokedSessions` are sessions revoked before they expired; `sid` is the Portal session
   ID (the JWT `sid`), `exp` its expiry in Unix seconds. `machineRoutes` holds enabled routes
   attached to a machine; `host` is the full hostname.
@@ -179,6 +188,9 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   new snapshot or `204` (no body: keep the state and poll again).
 - **409 `poll_in_progress`:** another long poll holds this credential (one at a time across
   replicas; a crashed holder frees it after 35 s).
+- **Revoked while waiting.** Before signing, Portal checks again that the credential is active
+  and still holds the poll: a credential revoked (or past its overlap) during the wait gets
+  `401 invalid_bridge_credential`, a poll taken over gets `409 poll_in_progress`, and no snapshot.
 - **429:** a snapshot the caller did not need (no state, or the same generation again within a
   minute without a digest mismatch) more than once a minute.
 - What bumps the generation: users (status, username, email, display name, MFA recovery, insert,
@@ -262,20 +274,24 @@ unleased, expired, unknown) are listed in `ignored` and never touched.
 
 ### P5 `POST /api/v1/connect-bridge/machine-events`
 
-One event per request, 60 requests per minute in total (429). Bodies (no other members):
+One event per request (429 over a limit). Two budgets: `machine.services_changed`, 1,000 per
+minute (so a resync of every machine fits); every other type, 60 per minute in total. Bodies (no
+other members):
 
 ```json
 {"type":"machine.addresses_changed","machineId":"<uuid>","services":[{"service":"jupyter","directCandidate":"10.70.0.20:8888"},{"service":"ssh","directCandidate":null}]}
 {"type":"machine.removed","machineId":"<uuid>"}
 {"type":"service.removed","machineId":"<uuid>","service":"jupyter"}
-{"type":"machine.services_changed","machineId":"<uuid>","policyVersion":7,"services":[{"name":"jupyter","publicRoute":true},{"name":"ssh","publicRoute":false}]}
+{"type":"machine.services_changed","machineId":"<uuid>","policyVersion":7,"ownerUserId":"<uuid>","services":[{"name":"jupyter","publicRoute":true},{"name":"ssh","publicRoute":false}]}
 ```
 
 `machine.services_changed` (D12) carries the machine's **full** current service set from its
 newest signature-verified policy: `policyVersion` a positive integer, `services` ≤ 64 entries,
 each `{name, publicRoute}` exactly (no other members), `name` a DNS label, unique within the
 set (an empty list is allowed). Connect sends it whenever an accepted policy changes the set or a
-flag, and for every machine on resync.
+flag, and for every machine on resync. `ownerUserId` (optional until Connect sends it; decided
+2026-12-01) is the Portal user UUID of the machine's owner; it is stored with the set (absent:
+stored as unknown) and decides who may attach routes (D12 below).
 
 `directCandidate` is `ip:port` or `[ipv6]:port`, or null when the service has no direct path;
 `services` ≤ 64; service names are DNS labels.
@@ -284,7 +300,7 @@ flag, and for every machine on resync.
 |---|---|---|
 | 422 | `{"error":"invalid_direct_candidate","code":"invalid_candidate"\|"not_ip"\|"blocked_target"\|"network_not_approved","service":"…"}` | a candidate failed the route-upstream rules (`targetProblem` with the approved networks and blocked ranges). Nothing changed; drop the event. |
 | 200 | `{"routes": n}` | applied through RouteChangeService (`source=MACHINE`); `n` = routes changed or deleted (for `machine.services_changed`: attached routes that started or stopped being served) |
-| 200 | `{"ignored": "stale"}` | `machine.services_changed` with a `policyVersion` lower than the one stored for that machine; nothing was written. An equal version is applied again (resync). |
+| 200 | `{"ignored": "stale"}` | `machine.services_changed` with a `policyVersion` lower than the one stored for that machine, or for a machine already removed; nothing was written. An equal version is applied again (resync). |
 | 400 | `invalid_request` | unknown type or malformed; drop |
 
 Applying (S2R): `machine.addresses_changed` sets `AppRoute.machineDirectCandidate` on the routes of
@@ -303,7 +319,14 @@ no longer in the set or has `publicRoute: false` is **kept** but left out of the
 configuration; the route's sync status reports `service_not_public`, and it comes back by itself
 when a later set allows it again (audit `app_route.machine_service`). `service.removed` still
 deletes the routes (and that service's stored row); `machine.removed` deletes the routes and the
-machine's stored set.
+machine's stored services, and keeps a tombstone (`ConnectMachinePolicy.removedAt` with the last
+`policyVersion`, also for a machine Portal never had a set for). Connect never reuses a machine
+ID, so every later `services_changed` for it is `stale`: a set delayed behind the removal cannot
+bring the machine back.
+
+**Ordering.** Per API process, a machine's changes are applied one at a time in arrival order. A
+`machine.services_changed` first applies the machine's pending 250 ms batch (cut short), then
+the set.
 
 ### P6 `POST /api/v1/me/connect-token`
 
@@ -362,7 +385,10 @@ of its key ID) and 「核准並加入簽名裝置」 next to 「只登入」. Th
 passkeys for an assertion over `challenge = base64url(SHA-256(payload bytes))`, RP ID
 `portal.hsulab.net`, `userVerification: "required"`. Portal verifies it (challenge, origin
 `https://portal.hsulab.net`, RP ID, UP and UV, not cross-origin, this account's passkey) before
-it approves the sign-in. On the code redemption, the token response carries
+it approves the sign-in. The passkey must also pass `passkeyCanSign` on the server (ES256 or
+EdDSA), whichever credential the page offered. A `connect_link` that is link 1 of a new chain
+(`chainSeq` 1, `prevHash ""`) follows the `connect_key` rule: while `User.connectChainCreatedAt`
+is set, it is not offered (the page explains a chain exists; a plain sign-in). On the code redemption, the token response carries
 
 ```json
 "hsulab_device_link": {"payload":"<the same base64url>","signature":{"type":"webauthn","keyId":"sha256:<hex of the COSE key>","authenticatorData":"…","clientDataJSON":"…","signature":"…"}}
@@ -452,8 +478,11 @@ database check `AppRoute_target_check`). API: `upstream: null` plus
 - **D12:** attaching (create, or a PATCH/revert that changes machine or service) is allowed only
   when the stored set from `machine.services_changed` has the service with `publicRoute: true`;
   an unknown machine or service is refused like a false flag, with `400 service_not_public`
-  (「這個服務還沒在機器政策開放公開路由」). A mode change on the same service is not a new
-  attachment. The compiler applies the same rule when signing (see P5). hsulabd and the relay
+  (「這個服務還沒在機器政策開放公開路由」). It is also allowed only to the machine's owner
+  (`ownerUserId` from that event) or an administrator (decided 2026-12-01); while the owner is
+  unknown, administrators only. Others get `400 machine_owner_required`
+  (「只有機器擁有者或管理員可以把路由接到這台機器」). A mode change on the same service is not
+  a new attachment. The compiler applies the same rule when signing (see P5). hsulabd and the relay
   enforce the signed flag regardless.
 - **Leases:** persistent machine routes (no lease, or `SERVICE`) never expire; only `TEMPORARY`
   routes do, renewed by P4. `POST /admin/app-routes/{id}/heartbeat` stays for the released CLI

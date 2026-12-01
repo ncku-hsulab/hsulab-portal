@@ -11169,7 +11169,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`; an older `policyVersion` answers `{ignored:"stale"}` and is not written). `routes` counts the routes changed or deleted. */
+        /** @description P5. One machine event (scope `routes:write`), 60 per minute in total; `machine.services_changed` has its own 1,000 per minute. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`, optional `ownerUserId`; an older `policyVersion`, or a machine already removed, answers `{ignored:"stale"}` and is not written). `routes` counts the routes changed or deleted. */
         post: {
             parameters: {
                 query?: never;
@@ -12997,6 +12997,8 @@ export interface components {
             /** Format: uuid */
             machineId: string;
             policyVersion: number;
+            /** Format: uuid */
+            ownerUserId?: string;
             services: {
                 name: string;
                 publicRoute: boolean;

@@ -1,7 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { holdPoll, releasePoll } from "./credentials.ts";
+import { holdPoll, pollStillHeld, releasePoll } from "./credentials.ts";
 import {
   bridgeCaller,
   bridgeErrorSchema,
@@ -142,6 +142,10 @@ export function registerStreamRoutes(app: OpenAPIHono, deps: BridgeDeps): void {
         prompted = true;
         await prepare();
       }
+      // A credential revoked (or a poll taken over) during the wait gets nothing more.
+      const still = await pollStillHeld(deps.db, credentialId, holder);
+      if (still === "inactive") return c.json({ error: "invalid_bridge_credential" }, 401);
+      if (still === "lost") return c.json({ error: "poll_in_progress" }, 409);
       const signed = await stream.signed(generation);
       if (!prompted || (!mismatch && served.repeat(credentialId, signed.generation))) {
         const allowed = await take(deps.db, bridgeLimits.snapshots);

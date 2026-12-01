@@ -120,6 +120,7 @@ export type InputProblem =
   | "reserved_hostname"
   | "invalid_target"
   | "service_not_public"
+  | "machine_owner_required"
   | "not_ip"
   | "blocked_target"
   | "network_not_approved"

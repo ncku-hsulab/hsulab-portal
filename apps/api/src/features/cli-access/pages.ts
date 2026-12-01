@@ -119,12 +119,20 @@ export type ConfirmLink =
     }
   | {
       kind: "unavailable";
-      reason: "invalid" | "other_account" | "no_passkey" | "no_signing_passkey" | "not_here";
+      reason:
+        | "invalid"
+        | "other_account"
+        | "chain_exists"
+        | "no_passkey"
+        | "no_signing_passkey"
+        | "not_here";
     };
 
 const unavailableText = {
   invalid: "終端機送來的簽名裝置資料無效，這次只能登入。",
   other_account: "終端機要加入的是另一個帳號的簽名裝置，這次只能登入。請確認登入的帳號。",
+  chain_exists:
+    "你已經有簽名裝置，不能在這裡重新建立，這次只能登入。請用已加入的裝置核准這台電腦，或先在「帳號安全 › 簽名裝置」重設。",
   no_passkey:
     "你的帳號還沒有 Passkey，無法在這裡加入簽名裝置，核准只會登入。之後可以用已加入的裝置核准。",
   no_signing_passkey:

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
+import {
+  deviceLinkOffer,
+  verifyLinkAssertion,
+} from "../src/features/cli-access/device-link-approval.ts";
 import { cliConfirmPage } from "../src/features/cli-access/pages.ts";
 import { AuthFailureLog } from "../src/features/connect-bridge/credentials.ts";
 import {
@@ -18,6 +22,7 @@ import {
 } from "../src/features/connect-bridge/device-link.ts";
 import { canonicalize, isCanonical } from "../src/features/connect-bridge/jcs.ts";
 import { parseCandidate } from "../src/features/app-routes/gateway-config.ts";
+import { machineRouteChanges } from "../src/features/connect-bridge/machine-events.ts";
 import { allowedForwards } from "../src/features/connect-bridge/notify.ts";
 import { ServedSnapshots } from "../src/features/connect-bridge/stream-routes.ts";
 import { connectAdmin } from "../src/features/connect-bridge/admin.ts";
@@ -631,3 +636,148 @@ test("passkeys: only ES256 and EdDSA keys can sign for Connect", () => {
   assert.equal(passkeyCanSign(hex("a2010703382f")), false);
   assert.equal(passkeyCanSign(hex("ff00")), false, "not CBOR");
 });
+
+test("device link: an assertion from a passkey that cannot sign is refused", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = publicKey.export({ format: "jwk" });
+  const n = Buffer.from(jwk.n!, "base64url");
+  // {1: 3 (RSA), 3: -257 (RS256), -1: n, -2: e}
+  const cose = Buffer.concat([
+    Buffer.from("a401030339010020590100", "hex"),
+    n,
+    Buffer.from("2143", "hex"),
+    Buffer.from(jwk.e!, "base64url"),
+  ]);
+  assert.equal(passkeyCanSign(new Uint8Array(cose)), false);
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const link = parseDeviceLink(chainStartPayload(userId, parseConnectKey(connectKeyParam())!))!;
+  const rp = { rpId: "localhost", origin: "http://localhost:5173" };
+  const clientDataJSON = Buffer.from(
+    JSON.stringify({ type: "webauthn.get", challenge: link.challenge, origin: rp.origin }),
+  );
+  const authenticatorData = Buffer.concat([
+    createHash("sha256").update(rp.rpId).digest(),
+    Buffer.from([0x05]),
+    Buffer.from([0, 0, 0, 1]),
+  ]);
+  const signature = sign(
+    "sha256",
+    Buffer.concat([authenticatorData, createHash("sha256").update(clientDataJSON).digest()]),
+    privateKey,
+  );
+  const id = "cnNhLWtleQ";
+  const response = {
+    id,
+    rawId: id,
+    type: "public-key" as const,
+    clientExtensionResults: {},
+    response: {
+      authenticatorData: authenticatorData.toString("base64url"),
+      clientDataJSON: clientDataJSON.toString("base64url"),
+      signature: signature.toString("base64url"),
+    },
+  };
+  // The signature itself is valid: only the server-side passkeyCanSign check refuses it.
+  const plain = await verifyAuthenticationResponse({
+    response,
+    expectedChallenge: link.challenge,
+    expectedOrigin: rp.origin,
+    expectedRPID: rp.rpId,
+    requireUserVerification: true,
+    credential: { id, publicKey: new Uint8Array(cose), counter: 0 },
+  });
+  assert.ok(plain.verified);
+  let counterWrites = 0;
+  const db = {
+    passkeyCredential: {
+      findFirst: async () => ({
+        id: "row",
+        credentialId: id,
+        publicKey: cose,
+        counter: 0,
+        transports: [],
+      }),
+      updateMany: async () => {
+        counterWrites++;
+        return { count: 1 };
+      },
+    },
+  };
+  const approved = await verifyLinkAssertion(
+    db as never,
+    { kind: "offer", link, rp, credentials: [], fingerprint: "" },
+    userId,
+    JSON.stringify(response),
+  );
+  assert.equal(approved, null);
+  assert.equal(counterWrites, 0);
+});
+
+test("device link: a CLI-built link 1 is not offered while a chain is known", async () => {
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const payload = chainStartPayload(userId, parseConnectKey(connectKeyParam())!);
+  const cose = Buffer.from(`a5010203262001215820${"11".repeat(32)}225820${"11".repeat(32)}`, "hex");
+  const fake = (connectChainCreatedAt: Date | null) => ({
+    user: { findUnique: async () => ({ connectChainCreatedAt }) },
+    passkeyCredential: {
+      findMany: async () => [{ credentialId: "a2V5", transports: [], publicKey: cose }],
+    },
+  });
+  const origin = "http://localhost:5173";
+  const known = await deviceLinkOffer(
+    fake(new Date()) as never,
+    { connect_link: payload },
+    userId,
+    origin,
+    origin,
+  );
+  assert.deepEqual(known, { kind: "unavailable", reason: "chain_exists" });
+  const empty = await deviceLinkOffer(
+    fake(null) as never,
+    { connect_link: payload },
+    userId,
+    origin,
+    origin,
+  );
+  assert.equal(empty?.kind, "offer");
+});
+
+test("machine events: a service set waits for the batch before it, in order", async () => {
+  const order: string[] = [];
+  const changes = machineRouteChanges(
+    {
+      async applyMachineEvents(_machineId, events) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        order.push(`events:${events.map((event) => event.type).join(",")}`);
+        return { routes: 1, configVersion: null, generation: 0 };
+      },
+      async applyMachineServices(_machineId, version, _services, owner) {
+        order.push(`services:${version}:${owner}`);
+        return { routes: 0, configVersion: null, generation: 0 };
+      },
+    },
+    10_000,
+  );
+  const machineId = "22222222-2222-4222-8222-222222222222";
+  const removal = changes.apply({ type: "machine.removed", machineId });
+  const set = changes.apply({
+    type: "machine.services_changed",
+    machineId,
+    policyVersion: 3,
+    ownerUserId: "33333333-3333-4333-8333-333333333333",
+    services: [],
+  });
+  assert.deepEqual(await Promise.all([removal, set]), [{ routes: 1 }, { routes: 0 }]);
+  assert.deepEqual(order, [
+    "events:machine_removed",
+    "services:3:33333333-3333-4333-8333-333333333333",
+  ]);
+});
+
+/** A `connect_key` parameter for a random key. */
+function connectKeyParam(): string {
+  const key = (fill: number) => Buffer.alloc(32, fill).toString("base64url");
+  return Buffer.from(
+    JSON.stringify({ label: "Test", noiseKey: key(2), publicKey: key(1) }),
+  ).toString("base64url");
+}

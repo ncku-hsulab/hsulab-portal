@@ -6,6 +6,7 @@ import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
 import { SignedStream } from "../gateway/signed-stream.ts";
 import { connectAdmin } from "./admin.ts";
+import { passkeyCanSign, passkeyKeyId } from "./device-link.ts";
 import { ConnectKeys, notBeforeOf, STREAM_CHAIN_KEEP } from "./keys.ts";
 
 /**
@@ -33,6 +34,12 @@ export type DirectoryUser = {
    * rooted in a passkey; without one, the first CLI key is trusted on first use.
    */
   hasPasskey: boolean;
+  /**
+   * The key IDs (`passkeyKeyId`: `sha256:` + hex SHA-256 of the stored COSE key) of the
+   * passkeys that can sign for Connect (`passkeyCanSign`), sorted; [] when none. Connect
+   * accepts a chain's `passkeyRoot` only from this list.
+   */
+  passkeyKeyIds: string[];
   status: "ACTIVE" | "DISABLED";
 };
 export type DirectoryRole = { id: string; name: string };
@@ -135,7 +142,7 @@ export async function directoryIn(
       status: true,
       mfaRecoveryRequired: true,
       roles: { select: { roleId: true, role: { select: { key: true } } } },
-      _count: { select: { passkeys: true } },
+      passkeys: { select: { publicKey: true } },
     },
   });
   const roles = await tx.role.findMany({ select: { id: true, label: true } });
@@ -171,7 +178,15 @@ export async function directoryIn(
         picture: null,
         roles: user.roles.map((row) => row.roleId).sort(),
         admin: connectAdmin(user.roles.map((row) => row.role.key)),
-        hasPasskey: user._count.passkeys > 0,
+        hasPasskey: user.passkeys.length > 0,
+        passkeyKeyIds: [
+          ...new Set(
+            user.passkeys
+              .map((row) => new Uint8Array(row.publicKey))
+              .filter(passkeyCanSign)
+              .map(passkeyKeyId),
+          ),
+        ].sort(),
         // An account that must recover its sign-in methods gets no Connect tokens either.
         status:
           user.status === "ACTIVE" && !user.mfaRecoveryRequired

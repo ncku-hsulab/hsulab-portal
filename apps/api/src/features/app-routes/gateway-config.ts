@@ -88,10 +88,19 @@ const cidrs = (values: readonly string[]) =>
   });
 
 /**
+ * The cluster's ingress addresses, one list: the LAN/VPN ingress (.100), the public ingress
+ * apps-wan (.101) and the Connect relay (.102). A route to one of them would loop public
+ * traffic back into the gateway or the relay. More can be added with GATEWAY_BLOCKED_CIDRS;
+ * these can never be unblocked.
+ */
+export const INGRESS_ADDRESSES = ["10.70.50.100", "10.70.50.101", "10.70.50.102"] as const;
+
+/**
  * Never a route target, whatever is approved: loopback, link-local and cloud metadata,
  * unspecified, multicast, control endpoints and ingress VIPs. Operator blocks always apply.
  */
 export const ALWAYS_BLOCKED = cidrs([
+  ...INGRESS_ADDRESSES.map((address) => `${address}/32`),
   "0.0.0.0/8",
   "127.0.0.0/8",
   "169.254.0.0/16",
@@ -99,7 +108,6 @@ export const ALWAYS_BLOCKED = cidrs([
   "240.0.0.0/4",
   "10.43.0.1/32",
   "10.70.50.1/32",
-  "10.70.50.100/32",
   "100.100.100.200/32",
   "::/128",
   "::1/128",

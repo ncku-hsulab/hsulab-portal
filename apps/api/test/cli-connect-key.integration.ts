@@ -8,6 +8,7 @@ import {
   sign,
   type KeyObject,
 } from "node:crypto";
+import { chainStartPayload, parseConnectKey } from "../src/features/connect-bridge/device-link.ts";
 import { processBatch } from "../src/features/connect-bridge/notify.ts";
 import { canonicalJson } from "../src/features/app-routes/gateway-config.ts";
 import { readConfig } from "../src/lib/config.ts";
@@ -334,6 +335,12 @@ try {
   assert.equal(known.offered, false);
   assert.ok(!known.html.includes("簽名裝置"), "nothing extra on the page");
   assert.equal(known.body.hsulab_device_link, undefined);
+  // A CLI-built connect_link that is link 1 follows the same rule: no offer while a chain is known.
+  const builtLink1 = chainStartPayload(alice.user.id, parseConnectKey(cliKey().param)!);
+  const forked = await login(alice, { connect_link: builtLink1 }, true);
+  assert.equal(forked.offered, false);
+  assert.ok(forked.html.includes("你已經有簽名裝置"), "the page says a chain exists");
+  assert.equal(forked.body.hsulab_device_link, undefined);
   // A second creation keeps the earliest time.
   await notifyChain(alice.user.id, [{ topic: "connect.chain_created" }]);
   assert.deepEqual(

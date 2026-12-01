@@ -254,7 +254,14 @@ async function checkSnapshot(snapshot: Snapshot) {
   assert.equal(content.generation, snapshot.generation);
   assert.equal(content.keyId, snapshot.keyId);
   return content as {
-    users: { id: string; status: string; roles: string[]; admin: boolean; hasPasskey: boolean }[];
+    users: {
+      id: string;
+      status: string;
+      roles: string[];
+      admin: boolean;
+      hasPasskey: boolean;
+      passkeyKeyIds: string[];
+    }[];
     roles: { id: string; name: string }[];
     revokedSessions: { sid: string; exp: number }[];
     machineRoutes: { routeId: string; machineId: string; mode: string; lease: string | null }[];
@@ -497,6 +504,80 @@ await db.user.update({ where: { id: member.user.id }, data: { status: "ACTIVE" }
     db.passkeyCredential.deleteMany({ where: { userId: member.user.id } }),
   ))!;
   assert.equal(hasPasskey(member.user.id), false, "removing it bumps and clears it");
+}
+
+// users[].passkeyKeyIds: the signing-capable passkeys (ES256/EdDSA) by COSE key ID, sorted;
+// adding, reassigning and removing one bumps the generation.
+{
+  const keyIds = (id: string) => content.users.find((user) => user.id === id)!.passkeyKeyIds;
+  assert.deepEqual(keyIds(member.user.id), []);
+  const es256 = (fill: number) =>
+    Buffer.concat([
+      Buffer.from("a5010203262001215820", "hex"),
+      Buffer.alloc(32, fill),
+      Buffer.from("225820", "hex"),
+      Buffer.alloc(32, fill + 1),
+    ]);
+  // RS256 (alg -257): signs in, cannot sign for Connect, so it is not listed.
+  const rs256 = Buffer.concat([
+    Buffer.from("a401030339010020590100", "hex"),
+    Buffer.alloc(256, 7),
+    Buffer.from("2143010001", "hex"),
+  ]);
+  const keyId = (cose: Buffer) => `sha256:${createHash("sha256").update(cose).digest("hex")}`;
+  const passkey = (credentialId: string, cose: Buffer) => ({
+    userId: member.user.id,
+    credentialId,
+    publicKey: new Uint8Array(cose),
+    counter: 0,
+    transports: ["internal"],
+    deviceType: "multiDevice",
+    backedUp: true,
+  });
+  const [one, two] = [es256(1), es256(9)];
+  content = (await changeAndPoll(() =>
+    db.passkeyCredential.createMany({
+      data: [passkey("a2V5LW9uZQ", one), passkey("a2V5LXR3bw", two), passkey("a2V5LXJzYQ", rs256)],
+    }),
+  ))!;
+  assert.equal(content.users.find((user) => user.id === member.user.id)!.hasPasskey, true);
+  assert.deepEqual(keyIds(member.user.id), [keyId(one), keyId(two)].sort(), "signing ones, sorted");
+  content = (await changeAndPoll(() =>
+    db.passkeyCredential.update({
+      where: { credentialId: "a2V5LXR3bw" },
+      data: { userId: staleAdmin.user.id },
+    }),
+  ))!;
+  assert.deepEqual(keyIds(member.user.id), [keyId(one)], "reassigning bumps");
+  assert.deepEqual(keyIds(staleAdmin.user.id), [keyId(two)]);
+  content = (await changeAndPoll(() =>
+    db.passkeyCredential.deleteMany({
+      where: { userId: { in: [member.user.id, staleAdmin.user.id] } },
+    }),
+  ))!;
+  assert.deepEqual(keyIds(member.user.id), [], "removing bumps and clears");
+  assert.deepEqual(keyIds(staleAdmin.user.id), []);
+}
+
+// A credential revoked during the long poll gets no snapshot when the wait ends.
+{
+  const waiting = poll(`?generation=${current.generation}&digest=${current.digest}`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  await db.bridgeCredential.update({
+    where: { id: first.item.id },
+    data: { revokedAt: new Date() },
+  });
+  await db.connectDirectoryState.update({
+    where: { id: 1 },
+    data: { generation: { increment: 1 } },
+  });
+  const answer = await waiting;
+  assert.equal(answer.status, 401, "re-checked after the wait, before signing");
+  assert.deepEqual(await answer.json(), { error: "invalid_bridge_credential" });
+  await db.bridgeCredential.update({ where: { id: first.item.id }, data: { revokedAt: null } });
+  const fresh = await poll(`?generation=${current.generation}&digest=${current.digest}`);
+  assert.equal(fresh.status, 200);
+  current = (await fresh.json()) as Snapshot;
 }
 
 // ── Rotation and revoke ──────────────────────────────────────────────────────
@@ -1101,9 +1182,9 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
     config,
     mailer,
     machineServices: {
-      async allowsPublicRoute(item) {
+      async attachProblem(item) {
         asked.push(item);
-        return item.service === "jupyter";
+        return item.service === "jupyter" ? null : "service_not_public";
       },
     },
   });
@@ -1286,8 +1367,202 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
     status: 200,
     body: { routes: 1 },
   });
-  assert.equal(await db.connectMachinePolicy.count({ where: { machineId: machine } }), 0);
+  // A tombstone stays (last version, removedAt) and no services; a late set is stale.
+  const tombstone = await db.connectMachinePolicy.findUniqueOrThrow({
+    where: { machineId: machine },
+  });
+  assert.equal(tombstone.policyVersion, 4);
+  assert.ok(tombstone.removedAt);
   assert.equal(await db.connectMachineService.count({ where: { machineId: machine } }), 0);
+  for (const version of [4, 5])
+    assert.deepEqual(await services(version, [["jupyter", true]]), {
+      status: 200,
+      body: { ignored: "stale" },
+    });
+  assert.equal(await db.connectMachineService.count({ where: { machineId: machine } }), 0);
+  assert.deepEqual(await (await attach()).json(), {
+    error: "service_not_public",
+  });
+}
+
+// ── P5 ordering: a services_changed right after a removal does not bring it back ──
+
+{
+  const machine = randomUUID();
+  const send = (event: unknown) =>
+    api.request(
+      "/api/v1/connect-bridge/machine-events",
+      asBridge(bridge, { method: "POST", body: JSON.stringify(event) }),
+    );
+  await resetLimits();
+  const set = (version: number) => ({
+    type: "machine.services_changed",
+    machineId: machine,
+    policyVersion: version,
+    services: [{ name: "jupyter", publicRoute: true }],
+  });
+  assert.equal((await send(set(1))).status, 200);
+  // The removal waits in its 250 ms batch; the set that follows flushes it first.
+  const removal = send({ type: "machine.removed", machineId: machine });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const late = await send(set(2));
+  assert.deepEqual(await late.json(), { ignored: "stale" }, "applied after the removal");
+  assert.equal((await removal).status, 200);
+  const row = await db.connectMachinePolicy.findUniqueOrThrow({ where: { machineId: machine } });
+  assert.ok(row.removedAt);
+  assert.equal(row.policyVersion, 1);
+  // A machine removed before any set still gets a tombstone.
+  const unknown = randomUUID();
+  await send({ type: "machine.removed", machineId: unknown });
+  assert.deepEqual(await (await send({ ...set(1), machineId: unknown })).json(), {
+    ignored: "stale",
+  });
+}
+
+// ── P5 budgets: a resync of more than 60 machines is not throttled ─────────────
+
+{
+  await resetLimits();
+  const machines = Array.from({ length: 75 }, () => randomUUID());
+  for (const machine of machines) {
+    const response = await api.request(
+      "/api/v1/connect-bridge/machine-events",
+      asBridge(bridge, {
+        method: "POST",
+        body: JSON.stringify({
+          type: "machine.services_changed",
+          machineId: machine,
+          policyVersion: 1,
+          services: [],
+        }),
+      }),
+    );
+    assert.equal(response.status, 200, "service sets have their own budget");
+  }
+  // Other events still count against the 60 a minute, concurrently and exactly (atomic take).
+  const others = await Promise.all(
+    Array.from({ length: 70 }, (_, index) =>
+      api.request(
+        "/api/v1/connect-bridge/machine-events",
+        asBridge(bridge, {
+          method: "POST",
+          body: JSON.stringify({ type: "machine.removed", machineId: machines[index % 75] }),
+        }),
+      ),
+    ),
+  );
+  const statuses = others.map((response) => response.status);
+  assert.equal(statuses.filter((status) => status === 200).length, 60);
+  assert.equal(statuses.filter((status) => status === 429).length, 10);
+  await db.connectMachinePolicy.deleteMany({ where: { machineId: { in: machines } } });
+  await resetLimits();
+}
+
+// ── D12 owner rule: only the machine owner and administrators attach ─────────
+
+{
+  const machine = randomUUID();
+  const send = (event: unknown) =>
+    api.request(
+      "/api/v1/connect-bridge/machine-events",
+      asBridge(bridge, { method: "POST", body: JSON.stringify(event) }),
+    );
+  const set = (version: number, ownerUserId?: string) =>
+    send({
+      type: "machine.services_changed",
+      machineId: machine,
+      policyVersion: version,
+      ...(ownerUserId ? { ownerUserId } : {}),
+      services: [{ name: "jupyter", publicRoute: true }],
+    });
+  const other = await person("stranger1", ["member"]);
+  let label = 0;
+  const attach = (who: { cookie: string }) =>
+    api.request(
+      "/api/v1/admin/app-routes",
+      asPerson(who, {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Owner check",
+          hostnameLabel: `owner-check-${++label}`,
+          ingress: "INTERNAL",
+          upstream: null,
+          machine: { machineId: machine, service: "jupyter", mode: "TUNNEL" },
+          enabled: true,
+          access: "SSO",
+          accessRoles: [],
+          sourceAllowlist: [],
+          listed: false,
+          directoryRoles: [],
+        }),
+      }),
+    );
+  await resetLimits();
+  // Owner unknown (Connect has not sent it yet): administrators only.
+  assert.equal((await set(1)).status, 200);
+  const unknownOwner = await attach(member);
+  assert.equal(unknownOwner.status, 400);
+  assert.deepEqual(await unknownOwner.json(), { error: "machine_owner_required" });
+  assert.equal((await attach(admin)).status, 200, "an administrator may");
+  // Owner known: the owner may, another member may not.
+  assert.equal((await set(2, member.user.id)).status, 200);
+  assert.equal(
+    (await db.connectMachinePolicy.findUniqueOrThrow({ where: { machineId: machine } }))
+      .ownerUserId,
+    member.user.id,
+  );
+  const owned = await attach(member);
+  assert.equal(owned.status, 200, "the owner may");
+  const stranger = await attach(other);
+  assert.deepEqual(await stranger.json(), { error: "machine_owner_required" });
+  // PATCHing another member's own route onto the machine is refused the same way.
+  const own = await api.request(
+    "/api/v1/admin/app-routes",
+    asPerson(other, {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Elsewhere",
+        hostnameLabel: "owner-check-ip",
+        ingress: "INTERNAL",
+        upstream: { scheme: "http", host: "10.70.0.9", port: 80, insecure: false },
+        machine: null,
+        enabled: true,
+        access: "SSO",
+        accessRoles: [],
+        sourceAllowlist: [],
+        listed: false,
+        directoryRoles: [],
+      }),
+    }),
+  );
+  assert.equal(own.status, 200);
+  const ownRoute = (await own.json()) as { id: string; receipt: { revision: number } };
+  const moved = await api.request(
+    `/api/v1/admin/app-routes/${ownRoute.id}`,
+    asPerson(other, {
+      method: "PATCH",
+      body: JSON.stringify({
+        expectedRevision: ownRoute.receipt.revision,
+        machine: { machineId: machine, service: "jupyter", mode: "AUTO" },
+      }),
+    }),
+  );
+  assert.equal(moved.status, 400);
+  assert.deepEqual(await moved.json(), { error: "machine_owner_required" });
+  for (const route of await db.appRoute.findMany({
+    where: { OR: [{ machineId: machine }, { id: ownRoute.id }] },
+    select: { id: true },
+  }))
+    assert.equal(
+      (
+        await api.request(
+          `/api/v1/admin/app-routes/${route.id}/delete`,
+          asPerson(admin, { method: "POST", body: "{}" }),
+        )
+      ).status,
+      200,
+    );
+  await resetLimits();
 }
 
 // ── P6 / P7 tokens ───────────────────────────────────────────────────────────

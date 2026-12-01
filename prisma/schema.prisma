@@ -1105,9 +1105,15 @@ enum MachineRouteMode {
 
 /// The newest signature-verified machine policy Connect reported (P5 `machine.services_changed`).
 /// Connect owns machines, so machineId is a plain UUID. An older policyVersion is never written.
+/// After `machine.removed` the row stays as a tombstone (`removedAt`, no services), so a late
+/// `services_changed` cannot bring the machine back.
 model ConnectMachinePolicy {
   machineId     String                  @id @db.Uuid
   policyVersion Int
+  /// The machine's owner as Connect reports it; only they and administrators may attach routes.
+  /// Null while Connect does not send it.
+  ownerUserId   String?                 @db.Uuid
+  removedAt     DateTime?
   services      ConnectMachineService[]
   updatedAt     DateTime                @updatedAt
 }

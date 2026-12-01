@@ -53,6 +53,11 @@ export const machineEventSchema = z
         machineId: z.uuid(),
         /** The version of the signature-verified policy the set comes from. */
         policyVersion: z.number().int().positive(),
+        /**
+         * The machine's owner (Portal user UUID). Only they and administrators may attach routes
+         * to it; optional until Connect sends it, and without it only administrators may.
+         */
+        ownerUserId: z.uuid().optional(),
         /** The machine's full current service set (D12: which may carry public routes). */
         services: z
           .array(z.object({ name: serviceName, publicRoute: z.boolean() }).strict())
@@ -111,42 +116,72 @@ export function mergeInto(batch: MachineRouteEvent[], event: MachineRouteEvent):
 /**
  * RouteChangeService behind P5. Events for the same machine that arrive within the window are
  * applied together in one transaction (one compile); every request in the batch gets its
- * outcome. Per API process; Connect already sends at most one event a minute per machine.
+ * outcome. A `machine.services_changed` cuts the window short: the batch before it is applied
+ * first, and the machine's changes run one at a time. Per API process; Connect already sends
+ * at most one event a minute per machine.
  */
 export function machineRouteChanges(
   changes: Pick<RouteChanges, "applyMachineEvents" | "applyMachineServices">,
   windowMs = MACHINE_EVENT_WINDOW_MS,
 ): MachineRouteChanges {
   type Waiter = { resolve: (value: { routes: number }) => void; reject: (error: unknown) => void };
-  const pending = new Map<string, { events: MachineRouteEvent[]; waiters: Waiter[] }>();
-  async function flush(machineId: string) {
+  type Batch = {
+    events: MachineRouteEvent[];
+    waiters: Waiter[];
+    timer: ReturnType<typeof setTimeout>;
+  };
+  const pending = new Map<string, Batch>();
+  // Per machine, changes are applied one after another in arrival order (per API process).
+  const tails = new Map<string, Promise<unknown>>();
+  function serial<T>(machineId: string, task: () => Promise<T>): Promise<T> {
+    const run = (tails.get(machineId) ?? Promise.resolve()).then(task);
+    const tail = run.catch(() => undefined);
+    tails.set(machineId, tail);
+    void tail.then(() => {
+      if (tails.get(machineId) === tail) tails.delete(machineId);
+    });
+    return run;
+  }
+  /** Queues the machine's pending batch now (its window cut short). */
+  function flush(machineId: string): void {
     const batch = pending.get(machineId);
-    pending.delete(machineId);
     if (!batch) return;
-    try {
-      const applied = await changes.applyMachineEvents(machineId, batch.events);
-      for (const waiter of batch.waiters) waiter.resolve({ routes: applied.routes });
-    } catch (error) {
-      for (const waiter of batch.waiters) waiter.reject(error);
-    }
+    pending.delete(machineId);
+    clearTimeout(batch.timer);
+    void serial(machineId, async () => {
+      try {
+        const applied = await changes.applyMachineEvents(machineId, batch.events);
+        for (const waiter of batch.waiters) waiter.resolve({ routes: applied.routes });
+      } catch (error) {
+        for (const waiter of batch.waiters) waiter.reject(error);
+      }
+    });
   }
   return {
     async apply(event) {
       // A service set is a whole state of its own (versioned), applied at once, not batched.
+      // Events for the machine that arrived before it are applied first.
       if (event.type === "machine.services_changed") {
-        const applied = await changes.applyMachineServices(
-          event.machineId,
-          event.policyVersion,
-          event.services,
+        flush(event.machineId);
+        const applied = await serial(event.machineId, () =>
+          changes.applyMachineServices(
+            event.machineId,
+            event.policyVersion,
+            event.services,
+            event.ownerUserId ?? null,
+          ),
         );
         return "ignored" in applied ? applied : { routes: applied.routes };
       }
       return new Promise((resolve, reject) => {
         let batch = pending.get(event.machineId);
         if (!batch) {
-          batch = { events: [], waiters: [] };
+          batch = {
+            events: [],
+            waiters: [],
+            timer: setTimeout(() => flush(event.machineId), windowMs),
+          };
           pending.set(event.machineId, batch);
-          setTimeout(() => void flush(event.machineId), windowMs);
         }
         mergeInto(batch.events, routeEvent(event));
         batch.waiters.push({ resolve, reject });
@@ -202,7 +237,7 @@ export function registerMachineEventRoute(
       tags: ["connect-bridge"],
       security: bridgeSecurity,
       description:
-        "P5. One machine event (scope `routes:write`), 60 per minute in total. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`; an older `policyVersion` answers `{ignored:\"stale\"}` and is not written). `routes` counts the routes changed or deleted.",
+        "P5. One machine event (scope `routes:write`), 60 per minute in total; `machine.services_changed` has its own 1,000 per minute. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`, optional `ownerUserId`; an older `policyVersion`, or a machine already removed, answers `{ignored:\"stale\"}` and is not written). `routes` counts the routes changed or deleted.",
       request: { body: { content: { "application/json": { schema: machineEventSchema } } } },
       responses: {
         200: {
@@ -248,7 +283,13 @@ export function registerMachineEventRoute(
     if ("response" in auth) return auth.response;
     const parsed = machineEventSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const allowed = await take(deps.db, bridgeLimits.machineEvents);
+    // A Connect resync sends a service set for every machine: those have their own budget.
+    const allowed = await take(
+      deps.db,
+      parsed.data.type === "machine.services_changed"
+        ? bridgeLimits.machineServiceSets
+        : bridgeLimits.machineEvents,
+    );
     if (!allowed.ok) return rateLimited(c, allowed.retryAfterSeconds);
     const problem = await candidateProblem(deps.db, deps.config, parsed.data);
     if (problem)

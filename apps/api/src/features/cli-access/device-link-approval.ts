@@ -26,6 +26,7 @@ import {
 export type LinkUnavailable =
   | "invalid"
   | "other_account"
+  | "chain_exists"
   | "no_passkey"
   | "no_signing_passkey"
   | "not_here";
@@ -61,6 +62,15 @@ export async function deviceLinkOffer(
   if (link.document.userId !== userId) return { kind: "unavailable", reason: "other_account" };
   const rp = deviceLinkRp(publicOrigin, pageOrigin);
   if (!rp) return { kind: "unavailable", reason: "not_here" };
+  // Link 1 of a new chain, built by the CLI: the same rule as `connect_key`, never while a
+  // chain is known (a second root would fork it).
+  if (link.document.chainSeq === 1 && link.document.prevHash === "") {
+    const user = await db.user.findUnique({
+      where: { id: userId },
+      select: { connectChainCreatedAt: true },
+    });
+    if (!user || user.connectChainCreatedAt) return { kind: "unavailable", reason: "chain_exists" };
+  }
   const { all, signing: credentials } = await signingPasskeys(db, userId);
   if (!all) return { kind: "unavailable", reason: "no_passkey" };
   if (!credentials.length) return { kind: "unavailable", reason: "no_signing_passkey" };
@@ -150,8 +160,8 @@ export type ApprovedLink = {
 };
 
 /**
- * Checks the posted assertion: this account's passkey, the link's challenge, the RP and
- * origin, user presence and verification, not cross-origin. Null when anything is off.
+ * Checks the posted assertion: this account's passkey that can sign (`passkeyCanSign`), the
+ * link's challenge, the RP and origin, user presence and verification, not cross-origin. Null when anything is off.
  * Also advances the passkey's counter, as a sign-in would.
  */
 export async function verifyLinkAssertion(
@@ -172,7 +182,8 @@ export async function verifyLinkAssertion(
   const credential = await db.passkeyCredential.findFirst({
     where: { credentialId: response.id, userId },
   });
-  if (!credential) return null;
+  // Only a passkey Connect can verify (ES256 or EdDSA) may sign, whatever the page offered.
+  if (!credential || !passkeyCanSign(new Uint8Array(credential.publicKey))) return null;
   try {
     const client = JSON.parse(
       Buffer.from(response.response.clientDataJSON, "base64url").toString("utf8"),

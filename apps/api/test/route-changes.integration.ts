@@ -369,8 +369,44 @@ try {
     });
     assert.equal(audits.length, 2);
     assert.ok(audits.every((row) => (row.detail as { source?: string }).source === "MACHINE"));
-    assert.equal(await db.connectMachinePolicy.count({ where: { machineId } }), 0);
+    // A tombstone stays: a late set for the removed machine is stale and writes nothing.
+    const tombstone = await db.connectMachinePolicy.findUniqueOrThrow({ where: { machineId } });
+    assert.ok(tombstone.removedAt);
+    assert.equal(tombstone.policyVersion, 4);
     assert.equal(await db.connectMachineService.count({ where: { machineId } }), 0);
+    assert.deepEqual(await changes.applyMachineServices(machineId, 5, jupyter(true)), {
+      ignored: "stale",
+    });
+    assert.equal(await db.connectMachineService.count({ where: { machineId } }), 0);
+
+    // D12 owner rule: a member who is not the owner is refused; the owner may attach.
+    const ownerMachine = randomUUID();
+    const member = await db.user.create({
+      data: {
+        username: `owner-${suffix}`,
+        email: `owner-${suffix}@hsulab.test`,
+        displayName: "Machine owner",
+        status: "ACTIVE",
+      },
+    });
+    const ownerInput = (label: string): RouteInput => ({
+      ...machineInput(label, "TUNNEL"),
+      machine: { machineId: ownerMachine, service: "jupyter", mode: "TUNNEL" },
+    });
+    await changes.applyMachineServices(ownerMachine, 1, jupyter(true));
+    const asMember = { id: member.id, source: "CLI" as const };
+    assert.deepEqual(await changes.create(asMember, member.id, ownerInput("own-a")), {
+      ok: false,
+      kind: "invalid",
+      problem: "machine_owner_required",
+    });
+    await changes.applyMachineServices(ownerMachine, 2, jupyter(true), member.id);
+    const owned = await changes.create(asMember, member.id, ownerInput("own-b"));
+    assert.ok(owned.ok, JSON.stringify(owned));
+    await changes.applyMachineEvents(ownerMachine, [{ type: "machine_removed" }]);
+    await db.connectMachinePolicy.deleteMany({
+      where: { machineId: { in: [machineId, ownerMachine] } },
+    });
   }
 
   process.stdout.write(

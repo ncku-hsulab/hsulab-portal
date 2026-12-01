@@ -66,6 +66,8 @@ test("server input validation allows unregistered IPs only in the enabled mode, 
       "10.43.0.1",
       "10.70.50.1",
       "10.70.50.100",
+      "10.70.50.101",
+      "10.70.50.102",
       "10.70.50.2",
       "::1",
       "ff02::1",
@@ -130,6 +132,8 @@ test("restricted-mode route validation permits only explicitly registered public
     "10.43.0.1",
     "10.70.50.1",
     "10.70.50.100",
+    "10.70.50.101",
+    "10.70.50.102",
     "10.70.50.2",
   ])
     assert.deepEqual(
@@ -251,6 +255,8 @@ test("overview exposes the deployment policy without claiming activation", async
       "10.43.0.1/32",
       "10.70.50.1/32",
       "10.70.50.100/32",
+      "10.70.50.101/32",
+      "10.70.50.102/32",
     ]) {
       const response = await register(cidr);
       assert.equal(response.status, 400);
