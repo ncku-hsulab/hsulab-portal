@@ -436,6 +436,7 @@ export const routeErrors: Record<string, string> = {
   sso_not_manageable: "附加的單一登入不是你管理的，只能刪除路由並保留它。",
   invalid_target: "請選一種目的服務：IP 位址或機器上的服務。",
   service_not_public: "這個服務還沒在機器政策開放公開路由",
+  machine_owner_required: "只有機器擁有者或管理員可以把路由接到這台機器",
   invalid_token_header:
     "自訂標頭需以 X- 開頭，例如 X-Api-Key（不能用 X-Forwarded-、X-Auth-Request-、X-HsuLab-）。",
 };

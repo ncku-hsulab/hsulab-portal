@@ -105,7 +105,7 @@ export function ShareSheet({
               />
             </div>
             {results.status === "ready" && (
-              <ul className="grid gap-0.5" aria-label="搜尋結果">
+              <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5" aria-label="搜尋結果">
                 {results.value.roles.map((role) => (
                   <li key={`role-${role.id}`}>
                     <button

@@ -11,7 +11,7 @@ export const signingDevicesUrl = () => new URL("/security/signing", window.locat
 export function NoSigningDevice({ name, after }: { name: string; after: string }) {
   const url = signingDevicesUrl();
   return (
-    <div className="grid gap-2 rounded-xl bg-muted/60 px-3.5 py-3 text-[13.5px] text-pretty">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-xl bg-muted/60 px-3.5 py-3 text-[13.5px] text-pretty">
       <p>
         {name} 還沒有簽名裝置。對方可以在網頁的「帳號安全 › 簽名裝置」建立，或在電腦上執行{" "}
         <code className={code}>hsulab auth login</code>。{after}
