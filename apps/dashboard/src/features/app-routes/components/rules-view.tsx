@@ -1,11 +1,13 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { rowsClass } from "@/components/rows";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ruleMethods, updateAppRoute, type AppRoute, type RuleMode } from "../client";
 import { recordEdit } from "../lib/route-saves";
-import { accessMeta, ChoiceList, Group, routeErrorMessage, SaveBar, SubHeader } from "./shared";
+import { accessMeta, ChoiceList, Group, routeErrorMessage, SaveBar } from "./shared";
 
 type Method = (typeof ruleMethods)[number];
 type DraftRule = { key: string; prefix: string; methods: Method[]; mode: RuleMode };
@@ -16,6 +18,8 @@ const modes: { value: RuleMode; label: string; hint: string }[] = [
   { value: "SSO_OR_TOKEN", label: "登入或權杖", hint: "瀏覽器登入，或工具帶存取權杖" },
   { value: "TOKEN", label: "只限權杖", hint: "只給帶存取權杖的工具與腳本" },
 ];
+const draftRules = (route: AppRoute): DraftRule[] =>
+  route.rules.map((rule) => ({ ...rule, key: rule.id, methods: [...rule.methods] }));
 const modeLabel = (mode: RuleMode) => modes.find((item) => item.value === mode)!.label;
 const PREFIX = /^(?:\/[A-Za-z0-9._~@:+-]+)+$/;
 
@@ -69,23 +73,20 @@ function Chip({
 }
 
 /**
- * Paths of one route with their own access mode, and where tools put their access token.
- * Saved here and served at once, like every route setting (the route page offers 復原).
+ * 規則 of a route: paths with their own access mode, and where tools put their access token.
+ * Saved here and served at once, like every route setting (概覽 offers 復原). The form keeps
+ * the revision it started from, so a background refresh cannot overwrite an edit in progress;
+ * after a save it starts again from the saved route.
  */
 export function RulesView({
   route: currentRoute,
-  back,
   reload,
 }: {
   route: AppRoute;
-  back: () => void;
   reload: () => void;
 }) {
-  // Keep the original revision so background refresh cannot overwrite an in-progress edit.
-  const [route] = useState(currentRoute);
-  const [rules, setRules] = useState<DraftRule[]>(() =>
-    route.rules.map((rule) => ({ ...rule, key: rule.id, methods: [...rule.methods] })),
-  );
+  const [route, setRoute] = useState(currentRoute);
+  const [rules, setRules] = useState<DraftRule[]>(() => draftRules(route));
   const [header, setHeader] = useState(route.tokenHeader ?? "");
   const [custom, setCustom] = useState(route.tokenHeader !== null);
   const [busy, setBusy] = useState(false);
@@ -128,8 +129,13 @@ export function RulesView({
     try {
       const saved = await updateAppRoute(route.id, route.revision, payload);
       recordEdit(route.id, saved.receipt, route.revision);
+      // Start again from what was saved: the next edit is against the new revision.
+      setRoute(saved.route);
+      setRules(draftRules(saved.route));
+      setHeader(saved.route.tokenHeader ?? "");
+      setCustom(saved.route.tokenHeader !== null);
+      toast.success("已儲存規則，立即生效");
       reload();
-      back();
     } catch (failure) {
       setError(routeErrorMessage(failure, "暫時無法儲存。"));
     } finally {
@@ -145,15 +151,13 @@ export function RulesView({
 
   return (
     <form onSubmit={submit}>
-      <SubHeader
-        back={route.name}
-        onBack={back}
-        title="路徑規則與權杖"
-        info="沒有符合的路徑時，照這條路由的「誰可以開啟」。路徑涵蓋自己與底下所有路徑；最長的路徑優先，同一路徑指定方法的優先。儲存後立即生效。"
-      />
+      <p className="mb-5 text-sm text-pretty text-muted-foreground">
+        讓個別路徑有自己的存取方式，例如 /api
+        改用存取權杖。路徑涵蓋自己與底下所有路徑；最長的優先，同一路徑指定方法的優先。沒有符合的路徑時，照「存取」的「誰可以開啟」。
+      </p>
 
       <Group title="規則">
-        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        <div className={rowsClass}>
           <div className="flex min-h-14 items-center gap-3 px-4 py-3 text-[14px]">
             <span className="min-w-0 flex-1 text-muted-foreground">其他路徑</span>
             <span className="font-medium">{accessMeta[route.access].label}</span>
@@ -172,7 +176,7 @@ export function RulesView({
                     spellCheck={false}
                     autoCapitalize="off"
                     className={cn(
-                      "h-11 rounded-xl bg-background font-mono text-[15px]",
+                      "h-11 rounded-xl bg-card font-mono text-[15px]",
                       bad && "ring-2 ring-destructive/40",
                     )}
                   />
@@ -238,8 +242,8 @@ export function RulesView({
       </Group>
 
       <Group title="試試看" info="輸入路徑與方法，看會套用哪條規則（以這頁尚未儲存的內容計算）。">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="flex items-center gap-2 px-4 pt-3">
+        <div>
+          <div className="flex items-center gap-2 px-1">
             <select
               aria-label="方法"
               value={probeMethod}
@@ -256,10 +260,10 @@ export function RulesView({
               onChange={(event) => setProbe(event.target.value)}
               spellCheck={false}
               autoCapitalize="off"
-              className="h-11 rounded-xl bg-background font-mono text-[15px]"
+              className="h-11 rounded-xl bg-card font-mono text-[15px]"
             />
           </div>
-          <p className="px-4 pt-2.5 pb-3.5 text-[14px]" aria-live="polite">
+          <p className="px-1 pt-2.5 text-[14px]" aria-live="polite">
             {matched ? (
               <>
                 <span className="font-mono">{normalize(matched.prefix)}</span>

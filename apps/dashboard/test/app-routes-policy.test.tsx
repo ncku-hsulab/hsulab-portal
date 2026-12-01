@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadAppRoutes, type AppRoutesOverview } from "../src/features/app-routes/client";
 import {
@@ -7,6 +7,16 @@ import {
   type Draft,
 } from "../src/features/app-routes/components/route-fields";
 import { RoutesList } from "../src/features/catalog/routes-list";
+
+// The list toolbar reads its state from the URL query; a server render has no window.
+const hadWindow = "window" in globalThis;
+beforeAll(() => {
+  if (!hadWindow)
+    Object.assign(globalThis, { window: { location: { search: "", pathname: "/" } } });
+});
+afterAll(() => {
+  if (!hadWindow) Reflect.deleteProperty(globalThis, "window");
+});
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -132,7 +142,8 @@ test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the netw
         openNetworks={() => {}}
       />,
     );
-    expect(overview).toContain('aria-label="可轉送網段"');
+    // 網段 lives on its own console page (a tab next to 路由), not on the list.
+    expect(overview).not.toContain("先設定可轉送網段");
     expect(overview).not.toContain("內部網段");
     expect(overview).toContain("新增第一條路由");
   }

@@ -1,5 +1,5 @@
-import { AppWindow } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AppWindow, Network, Plus } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   createApplication,
@@ -12,35 +12,37 @@ import {
   uploadApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
-import type { RoutePath } from "@/app/routes";
-import { DataState, PageHeader } from "@/components/page-layout";
+import type { Crumb } from "@/components/breadcrumbs";
+import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
+import { ResourceTabs } from "@/components/resource-tabs";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
+import type { RoutePath } from "@/app/routes";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { linkRouteSso, loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
-import { NetworksSheet } from "@/features/app-routes/components/networks-view";
+import { NetworksPage } from "@/features/app-routes/components/networks-view";
 import { NewRouteView } from "@/features/app-routes/components/new-route-view";
 import { syncPending } from "@/features/app-routes/lib/sync-status";
-import { RulesView } from "@/features/app-routes/components/rules-view";
 import type { AppChanges } from "@/features/applications/components/app-shared";
-import { AppSectionView } from "@/features/applications/components/app-section-view";
-import { NewAppView, type RouteSsoDraft } from "@/features/applications/components/new-app-view";
-import { SsoPage } from "@/features/applications/components/sso-settings-panel";
+import { NewAppView } from "@/features/applications/components/new-app-view";
+import { GatewayDocsButton } from "@/features/integration-docs/link";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
+import { useNavigate } from "@/lib/navigate";
 import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
-import { ItemDetail, type RouteState } from "./item-detail";
-import { hostOf, kindOf, mergeCategories } from "./model";
+import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
+import { kindOf, mergeCategories } from "./model";
 import { NewItemChooser } from "./new-item";
 import { RoutesList } from "./routes-list";
 import {
   catalogDepth,
   catalogPath,
-  parentCatalogView,
+  entryView,
+  isConsoleBase,
+  isRoutesBase,
   useCatalogPages,
   viewUnderRoute,
-  isRoutesBase,
   type CatalogBase,
   type CatalogView,
 } from "./views";
@@ -52,6 +54,8 @@ const titles: Record<CatalogBase, string> = {
   "/services/routes": "應用路由",
 };
 
+const newTitles = { bookmark: "新增書籤", sso: "新增單一登入應用", route: "新增路由" } as const;
+
 /** Why no route can be added yet, in the words of the chooser; null when one can. */
 function routeBlocked(data: AppRoutesOverview | null, isAdmin: boolean): string | null {
   if (!data) return "正在讀取路由設定…";
@@ -61,25 +65,37 @@ function routeBlocked(data: AppRoutesOverview | null, isAdmin: boolean): string 
   return null;
 }
 
+function description(base: CatalogBase, suffix: string | null): string {
+  switch (base) {
+    case "/admin/apps":
+      return "實驗室所有成員的書籤、單一登入應用與路由。新的應用先是未啟用的草稿。";
+    case "/services/apps":
+      return "你建立的書籤、單一登入應用與路由。新的應用先是未啟用的草稿。";
+    default:
+      return `讓 *.${suffix ?? "apps.hsulab.net"} 的網址連到實驗室的服務，並決定誰能開啟。儲存後立即生效，10 秒內可以復原。${isConsoleBase(base) ? "這裡是所有成員的路由。" : ""}`;
+  }
+}
+
 /**
- * 應用目錄 and 應用路由: two lists of the same entries (all of them, or only the routes) and
- * one set of pages below either: an entry's page with the sections of its kind, its settings,
- * SSO and route rules, and 新增. Each page has its own URL below the list it was opened from.
+ * 應用目錄 / 我的應用 and 應用路由, in 管理主控台 (every member's entries) and 我的工作區 (the
+ * viewer's own, the same cached lists narrowed): a list with its section header, an entry's
+ * page with its tabs, the create flows, and (console) 網段. Every page has its own URL below the
+ * list it was opened from.
  */
 export function CatalogPage({
   base,
-  goTo,
   viewer: person,
 }: {
   base: CatalogBase;
-  goTo: (path: RoutePath) => void;
+  /** Unused: pages below link with the app's router (kept for the shell's call). */
+  goTo?: (path: RoutePath) => void;
   /** Admins see every entry in the console; in 我的工作區 everyone sees only their own. */
   viewer: { id: string; isAdmin: boolean };
 }) {
   // 我的工作區 (/services/*): an admin sees and acts exactly as a member does (CONSOLE-IA §1).
-  const workspace = base.startsWith("/services/");
-  const viewer = { id: person.id, isAdmin: person.isAdmin && !workspace };
-  const ownOnly = workspace && person.isAdmin;
+  const console = isConsoleBase(base);
+  const viewer = { id: person.id, isAdmin: person.isAdmin && console };
+  const ownOnly = !console && person.isAdmin;
   const [appsResource, reloadApps] = useResource(getAdminApps, ["admin", "apps"], true, true);
   const [routesResource, reloadRoutes] = useResource(
     loadAppRoutes,
@@ -91,15 +107,15 @@ export function CatalogPage({
     "admin",
     "app-categories",
   ]);
-  const { view, go, replace, back } = useCatalogPages(base);
+  const pages = useCatalogPages(base);
+  const { view, go, replace, back } = pages;
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [ssoBusy, setSsoBusy] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [sheet, setSheet] = useState<"networks" | null>(null);
   const reauth = useReauth();
   const title = titles[base];
   const hrefOf = (next: CatalogView) => catalogPath(base, next);
-  const up = () => back(parentCatalogView(base, view) ?? { name: "list" });
   // A change to an entry shows in both lists, and a new category in every picker.
   const reload = () => {
     reloadApps();
@@ -117,8 +133,6 @@ export function CatalogPage({
       ? { ...allRoutes, routes: allRoutes.routes.filter((route) => owned.has(route.applicationId)) }
       : allRoutes;
   const app = "id" in view ? apps.find((item) => item.id === view.id) : undefined;
-  const routeOf = (applicationId: string) =>
-    routes?.routes.find((route) => route.applicationId === applicationId);
   // A route and its sign-in app are one entry: the route's.
   const linkedSso = app?.ssoApplicationId
     ? apps.find((item) => item.id === app.ssoApplicationId)
@@ -166,7 +180,7 @@ export function CatalogPage({
     }
   }
 
-  /** Creates the app; for a route, also links it and lands on the route's SSO page. */
+  /** Creates the app and lands on it; for a route, also links it and lands on its SSO page. */
   async function create(
     input: CreateApplicationInput,
     forRoute?: { entryId: string; routeId: string },
@@ -182,19 +196,17 @@ export function CatalogPage({
           // The app exists; it simply stays its own entry until attached.
           toast.error(errorMessage(error, `已建立「${created.name}」，但沒能附加到路由。`));
           reload();
-          replace({ name: "sso", id: created.id });
+          replace(entryView(created.id, "sso"));
           return true;
         }
         toast.success(`已建立並附加「${created.name}」`);
         reload();
-        replace({ name: "sso", id: forRoute.entryId });
+        replace(entryView(forRoute.entryId, "sso"));
         return true;
       }
       toast.success(`已建立「${created.name}」草稿`);
       reload();
-      replace(
-        input.protocolSettings ? { name: "sso", id: created.id } : { name: "item", id: created.id },
-      );
+      replace(entryView(created.id, input.protocolSettings ? "sso" : "overview"));
       return true;
     } catch (error) {
       if (!(error instanceof ReauthCancelled))
@@ -205,38 +217,237 @@ export function CatalogPage({
     }
   }
 
-  if (appsResource.status !== "ready" || (isRoutesBase(base) && !routes))
-    return (
-      <div className="mx-auto w-full max-w-4xl">
-        <PageHeader title={title} />
+  const root: Crumb = console
+    ? { label: "管理主控台", href: "/admin" }
+    : { label: "我的工作區", href: "/" };
+  const product: Crumb = { label: title, href: base, onNavigate: () => back({ name: "list" }) };
+  const crumbs = (levels: Crumb[]) => [root, product, ...levels];
+  const refreshing =
+    (appsResource.status === "ready" && appsResource.refreshing) ||
+    (routesResource.status === "ready" && routesResource.refreshing);
+  const listLevel = view.name === "list" || view.name === "networks";
+  const newRoute = isRoutesBase(base)
+    ? `${base}/new`
+    : catalogPath(console ? "/admin/routes" : "/services/routes", { name: "new" });
+  const blocked = routeBlocked(routes, viewer.isAdmin);
+  const openNetworks = () =>
+    base === "/admin/routes" ? go({ name: "networks" }) : navigate("/admin/routes/networks");
+
+  const section = (children: ReactNode) => (
+    <ListSection
+      base={base}
+      crumbs={crumbs([])}
+      title={title}
+      description={description(base, routes?.suffix ?? null)}
+      refreshing={refreshing}
+      tab={view.name === "networks" ? "networks" : "list"}
+      onTab={(next) => replace(next === "networks" ? { name: "networks" } : { name: "list" })}
+      hrefOf={hrefOf}
+      actions={
+        view.name === "networks" ? undefined : isRoutesBase(base) ? (
+          <>
+            <GatewayDocsButton />
+            <Button
+              className="h-10 rounded-full"
+              data-tour="routes-new"
+              onClick={() => go({ name: "new-kind", kind: "route" })}
+            >
+              <Plus />
+              新增路由
+            </Button>
+          </>
+        ) : (
+          <Button
+            className="h-10 rounded-full"
+            data-tour="apps-new"
+            onClick={() => go({ name: "new" })}
+          >
+            <Plus />
+            新增
+          </Button>
+        )
+      }
+    >
+      {children}
+    </ListSection>
+  );
+
+  let content: ReactNode;
+  const loaded = appsResource.status === "ready" && (!isRoutesBase(base) || routes);
+  if (!loaded) {
+    const failed =
+      appsResource.status === "error"
+        ? appsResource.message
+        : routesResource.status === "error"
+          ? routesResource.message
+          : null;
+    const state = (
+      <DataState
+        status={failed !== null ? "error" : "loading"}
+        message={failed ?? undefined}
+        onRetry={reload}
+        rows={4}
+      />
+    );
+    content = listLevel ? (
+      section(state)
+    ) : (
+      <>
+        <PageHeader breadcrumbs={crumbs([])} title={title} />
+        {state}
+      </>
+    );
+  } else if (view.name === "networks")
+    content = section(
+      routes ? (
+        <NetworksPage data={routes} reload={reload} />
+      ) : (
+        <DataState status="loading" onRetry={reloadRoutes} />
+      ),
+    );
+  else if (view.name === "list")
+    content = section(
+      isRoutesBase(base) && routes ? (
+        <RoutesList
+          data={routes}
+          isAdmin={viewer.isAdmin}
+          hrefOf={(id) => hrefOf(entryView(id))}
+          open={(id) => go(entryView(id))}
+          create={() => go({ name: "new-kind", kind: "route" })}
+          reload={reload}
+          openNetworks={openNetworks}
+          refreshing={refreshing}
+        />
+      ) : (
+        <DirectoryList
+          apps={apps}
+          categories={mergeCategories(
+            categoriesResource.status === "ready" ? categoriesResource.value : [],
+            apps,
+          )}
+          viewer={viewer}
+          hrefOf={(id) => hrefOf(entryView(id))}
+          open={(id) => go(entryView(id))}
+          create={() => go({ name: "new" })}
+          reload={reload}
+          refreshing={refreshing}
+        />
+      ),
+    );
+  else if (view.name === "new" || view.name === "new-kind") {
+    const categories = mergeCategories(
+      categoriesResource.status === "ready" ? categoriesResource.value : [],
+      apps,
+    );
+    const kind = view.name === "new-kind" ? view.kind : null;
+    const levels: Crumb[] =
+      kind && !isRoutesBase(base)
+        ? [
+            {
+              label: "新增",
+              href: hrefOf({ name: "new" }),
+              onNavigate: () => back({ name: "new" }),
+            },
+            { label: newTitles[kind], href: "" },
+          ]
+        : [{ label: kind ? newTitles[kind] : "新增", href: "" }];
+    let body: ReactNode;
+    if (!kind)
+      body = (
+        <NewItemChooser
+          hrefOf={(next) => hrefOf({ name: "new-kind", kind: next })}
+          pick={(next) => go({ name: "new-kind", kind: next })}
+          routeBlocked={blocked}
+        />
+      );
+    else if (kind === "route")
+      body = !routes ? (
         <DataState
-          status={
-            appsResource.status === "error" || routesResource.status === "error"
-              ? "error"
-              : "loading"
+          status={routesResource.status === "error" ? "error" : "loading"}
+          message={routesResource.status === "error" ? routesResource.message : undefined}
+          onRetry={reloadRoutes}
+        />
+      ) : blocked ? (
+        // Checked before the first step: a form that cannot succeed is not offered.
+        <EmptyState
+          icon={<Network />}
+          title="還不能新增路由"
+          description={blocked}
+          action={
+            viewer.isAdmin &&
+            routes.suffix && (
+              <Button className="rounded-full" onClick={openNetworks}>
+                <Network />
+                設定可轉送網段
+              </Button>
+            )
           }
-          message={
-            appsResource.status === "error"
-              ? appsResource.message
-              : routesResource.status === "error"
-                ? routesResource.message
+        />
+      ) : (
+        <NewRouteView
+          data={routes}
+          categories={categories}
+          machineScope={viewer.isAdmin ? "all" : "mine"}
+          back={() => back(isRoutesBase(base) ? { name: "list" } : { name: "new" })}
+          onCreated={(created) => replace(entryView(created.applicationId))}
+          reload={reload}
+        />
+      );
+    else
+      body = (
+        <NewAppView
+          key={kind}
+          kind={kind}
+          categories={categories}
+          customClientId={viewer.isAdmin}
+          busy={busy}
+          error={createError}
+          back={() => back({ name: "new" })}
+          onSubmit={create}
+        />
+      );
+    content = (
+      <>
+        <PageHeader
+          breadcrumbs={crumbs(levels)}
+          title={kind ? newTitles[kind] : "新增"}
+          description={
+            kind === "route"
+              ? "幫實驗室的服務取個網址，可以要求先登入 HsuLab。建立後立即生效。"
+              : kind
+                ? "建立後是未啟用的草稿，確認設定後再啟用。"
                 : undefined
           }
-          onRetry={reload}
-          rows={4}
         />
-      </div>
+        {body}
+      </>
     );
-
-  const categories = mergeCategories(
-    categoriesResource.status === "ready" ? categoriesResource.value : [],
-    apps,
-  );
-  const route = app ? routeOf(app.id) : undefined;
-  // SSO pages of a route's entry are those of its linked app; other apps have their own.
-  const ssoTarget = app?.managedBy === "app-route" ? linkedSso : app;
-  const routeState: RouteState | null =
-    !app || kindOf(app) !== "route"
+  } else if (!app)
+    content = (
+      <>
+        <PageHeader breadcrumbs={crumbs([{ label: "找不到", href: "" }])} title="找不到這個項目" />
+        <EmptyState
+          icon={<AppWindow />}
+          title="找不到這個項目"
+          description="可能已被刪除，或不是你管理的。"
+          action={
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => replace({ name: "list" })}
+            >
+              回到{title}
+            </Button>
+          }
+        />
+      </>
+    );
+  else {
+    const isRoute = kindOf(app) === "route";
+    const route = isRoute
+      ? routes?.routes.find((item) => item.applicationId === app.id)
+      : undefined;
+    const routeState: RouteState | null = !isRoute
       ? null
       : routes && route
         ? { status: "ready", data: routes, route }
@@ -245,35 +456,41 @@ export function CatalogPage({
             message: routesResource.status === "error" ? routesResource.message : undefined,
             retry: reloadRoutes,
           };
-  const pending = busy || ssoBusy;
-
-  let content: React.ReactNode;
-  if ("id" in view && !app)
+    const nav: EntryNav = { hrefOf, go, replace, back, crumbs, navigate };
     content = (
-      <Missing
-        icon={<AppWindow className="mb-3 size-8 text-muted-foreground" aria-hidden />}
-        text="找不到這個項目"
-        hint="可能已被刪除，或不是你管理的"
-        backLabel={`回到${title}`}
-        onBack={() => replace({ name: "list" })}
-      />
-    );
-  else if (view.name === "item" && app)
-    content = (
-      <ItemDetail
+      <EntryScreen
         app={app}
+        view={view}
+        nav={nav}
+        console={viewer.isAdmin}
+        machineScope={viewer.isAdmin ? "all" : "mine"}
         route={routeState}
         linkedSso={linkedSso}
         ssoCandidates={apps.filter((item) => item.linkable)}
-        backLabel={title}
-        onBack={up}
-        showOwner={viewer.isAdmin}
-        busy={pending}
-        hrefOf={hrefOf}
-        go={go}
-        goTo={goTo}
+        categories={mergeCategories(
+          categoriesResource.status === "ready" ? categoriesResource.value : [],
+          apps,
+        )}
+        busy={busy || ssoBusy}
+        refreshing={refreshing}
+        newRouteHref={newRoute}
         run={run}
         reload={reload}
+        onSave={(target, changes: AppChanges) =>
+          run(() => updateApplication(target.id, changes), "已儲存", "暫時無法儲存。")
+        }
+        onIconUpload={(file) =>
+          run(() => uploadApplicationIcon(app.id, file, app.iconId), "圖示已更新", "圖示上傳失敗。")
+        }
+        onIconRemove={() =>
+          app.iconId
+            ? run(
+                () => removeApplicationIcon(app.id, app.iconId!),
+                "圖示已移除",
+                "暫時無法移除圖示。",
+              )
+            : Promise.resolve(false)
+        }
         onEnable={() =>
           run(
             () => enableApplication(app.id),
@@ -288,239 +505,78 @@ export function CatalogPage({
           replace({ name: "list" });
           reload();
         }}
-      />
-    );
-  else if (view.name === "section" && app)
-    content = (
-      <AppSectionView
-        key={`${app.id}:${view.section}`}
-        app={app}
-        section={view.section}
-        categories={categories}
-        busy={pending}
-        back={up}
-        onSave={(changes: AppChanges) =>
-          run(() => updateApplication(app.id, changes), "已儲存", "暫時無法儲存。")
+        onSsoBusyChange={setSsoBusy}
+        createSso={(input) =>
+          route ? create(input, { entryId: app.id, routeId: route.id }) : Promise.resolve(false)
         }
-        onIconUpload={(file) =>
-          run(() => uploadApplicationIcon(app.id, file, app.iconId), "圖示已更新", "圖示上傳失敗。")
-        }
-        onIconRemove={() =>
-          app.iconId
-            ? run(
-                () => removeApplicationIcon(app.id, app.iconId!),
-                "圖示已移除",
-                "暫時無法移除圖示。",
-              )
-            : Promise.resolve(false)
-        }
+        createError={createError}
       />
     );
-  else if ((view.name === "sso" || view.name === "sso-edit") && app && ssoTarget)
-    content = (
-      <SsoPage
-        key={ssoTarget.id}
-        app={ssoTarget}
-        editing={view.name === "sso-edit"}
-        back={up}
-        goEdit={() => go({ name: "sso-edit", id: app.id })}
-        onChange={reload}
-        onBusyChange={setSsoBusy}
-      />
-    );
-  else if (view.name === "sso-access" && app && linkedSso)
-    content = (
-      <AppSectionView
-        key={`${linkedSso.id}:sign-in`}
-        app={linkedSso}
-        section="access"
-        signInOnly
-        backLabel={app.name}
-        categories={categories}
-        busy={pending}
-        back={up}
-        onSave={(changes: AppChanges) =>
-          run(() => updateApplication(linkedSso.id, changes), "已儲存", "暫時無法儲存。")
-        }
-        onIconUpload={() => Promise.resolve(false)}
-        onIconRemove={() => Promise.resolve(false)}
-      />
-    );
-  else if (view.name === "sso-new" && app && route && !app.ssoApplicationId)
-    content = (
-      <NewAppView
-        key={`${app.id}:sso`}
-        kind="sso"
-        backLabel={app.name}
-        categories={categories}
-        customClientId={viewer.isAdmin}
-        busy={busy}
-        error={createError}
-        back={up}
-        forRoute={routeDraft(app, route.hostnameLabel)}
-        onSubmit={(input) => create(input, { entryId: app.id, routeId: route.id })}
-      />
-    );
-  else if (
-    (view.name === "sso" ||
-      view.name === "sso-edit" ||
-      view.name === "sso-access" ||
-      view.name === "sso-new") &&
-    app
-  )
-    // The linked app is someone else's, the link is gone, or the route is still loading.
-    content =
-      view.name === "sso-new" && !route && routes === null ? (
-        <DataState status="loading" onRetry={reloadRoutes} />
-      ) : (
-        <Missing
-          icon={<AppWindow className="mb-3 size-8 text-muted-foreground" aria-hidden />}
-          text="這裡沒有可以管理的單一登入"
-          hint="可能已解除連結，或由其他人管理"
-          backLabel={app.name}
-          onBack={() => replace({ name: "item", id: app.id })}
-        />
-      );
-  else if (view.name === "rules" && app)
-    content =
-      routeState?.status === "ready" ? (
-        <RulesView
-          key={`${routeState.route.id}:rules`}
-          route={routeState.route}
-          back={up}
-          reload={reload}
-        />
-      ) : (
-        <DataState
-          status={routeState?.status === "error" ? "error" : "loading"}
-          message={routeState?.status === "error" ? routeState.message : undefined}
-          onRetry={reloadRoutes}
-        />
-      );
-  else if (view.name === "new")
-    content = (
-      <NewItemChooser
-        back={up}
-        hrefOf={(kind) => hrefOf({ name: "new-kind", kind })}
-        pick={(kind) => go({ name: "new-kind", kind })}
-        routeBlocked={routeBlocked(routes, viewer.isAdmin)}
-      />
-    );
-  else if (view.name === "new-kind" && view.kind === "route")
-    content = routes ? (
-      <NewRouteView
-        data={routes}
-        categories={categories}
-        backLabel={isRoutesBase(base) ? title : "新增"}
-        back={up}
-        onCreated={(created) => replace({ name: "item", id: created.applicationId })}
-        reload={reload}
-      />
-    ) : (
-      <DataState
-        status={routesResource.status === "error" ? "error" : "loading"}
-        message={routesResource.status === "error" ? routesResource.message : undefined}
-        onRetry={reloadRoutes}
-      />
-    );
-  else if (view.name === "new-kind" && view.kind !== "route")
-    content = (
-      <NewAppView
-        key={view.kind}
-        kind={view.kind}
-        backLabel="新增"
-        categories={categories}
-        customClientId={viewer.isAdmin}
-        busy={busy}
-        error={createError}
-        back={up}
-        onSubmit={create}
-      />
-    );
-  else if (isRoutesBase(base) && routes)
-    content = (
-      <RoutesList
-        data={routes}
-        isAdmin={viewer.isAdmin}
-        hrefOf={(id) => hrefOf({ name: "item", id })}
-        open={(id) => go({ name: "item", id })}
-        create={() => go({ name: "new-kind", kind: "route" })}
-        reload={reload}
-        openNetworks={() => setSheet("networks")}
-      />
-    );
-  else
-    content = (
-      <DirectoryList
-        title={title}
-        apps={apps}
-        categories={categories}
-        viewer={viewer}
-        hrefOf={(id) => hrefOf({ name: "item", id })}
-        open={(id) => go({ name: "item", id })}
-        create={() => go({ name: "new" })}
-        reload={reload}
-      />
-    );
+  }
 
-  // Portal's own slide: deeper pages come from the right, going up from the left.
+  // Tabs of one list or of one entry keep one key, so only a change of depth slides.
+  const viewKey = listLevel ? "list" : "id" in view ? `entry/${view.id}` : catalogPath(base, view);
+  return (
+    <ViewTransition
+      viewKey={viewKey}
+      depth={catalogDepth(view)}
+      className={listLevel ? "max-w-4xl" : "max-w-3xl"}
+    >
+      {content}
+    </ViewTransition>
+  );
+}
+
+/**
+ * The list-level header (breadcrumbs, title, actions) and, in the console's 應用路由, the
+ * 路由 · 網段 sub-nav; they stay mounted while only the content below changes.
+ */
+function ListSection({
+  base,
+  crumbs,
+  title,
+  description,
+  actions,
+  refreshing,
+  tab,
+  onTab,
+  hrefOf,
+  children,
+}: {
+  base: CatalogBase;
+  crumbs: Crumb[];
+  title: string;
+  description: string;
+  actions?: ReactNode;
+  refreshing: boolean;
+  tab: "list" | "networks";
+  onTab: (tab: "list" | "networks") => void;
+  hrefOf: (view: CatalogView) => string;
+  children: ReactNode;
+}) {
+  const withNetworks = base === "/admin/routes";
   return (
     <>
-      <ViewTransition
-        viewKey={catalogPath(base, view)}
-        depth={catalogDepth(view)}
-        className={view.name === "list" ? "max-w-4xl" : "max-w-3xl"}
-      >
-        {content}
-      </ViewTransition>
-      {routes && viewer.isAdmin && (
-        <NetworksSheet
-          data={routes}
-          open={sheet === "networks"}
-          onOpenChange={(open) => setSheet(open ? "networks" : null)}
-          reload={reload}
+      <PageHeader
+        breadcrumbs={crumbs}
+        title={title}
+        description={description}
+        actions={actions}
+        refreshing={refreshing}
+        className={withNetworks ? "lg:mb-6" : undefined}
+      />
+      {withNetworks && (
+        <ResourceTabs
+          label="應用路由頁面"
+          value={tab}
+          onSelect={onTab}
+          tabs={[
+            { value: "list", label: "路由", href: hrefOf({ name: "list" }) },
+            { value: "networks", label: "網段", href: hrefOf({ name: "networks" }) },
+          ]}
         />
       )}
+      {children}
     </>
   );
-}
-
-function Missing({
-  icon,
-  text,
-  hint,
-  backLabel,
-  onBack,
-}: {
-  icon: React.ReactNode;
-  text: string;
-  hint: string;
-  backLabel: string;
-  onBack: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-center px-6 py-12 text-center">
-      {icon}
-      <p className="font-medium">{text}</p>
-      <p className="mt-1 mb-5 text-sm text-muted-foreground">{hint}</p>
-      <Button variant="outline" className="rounded-full" onClick={onBack}>
-        {backLabel}
-      </Button>
-    </div>
-  );
-}
-
-/** A new sign-in app for a route: its name, category and address, and an example callback. */
-function routeDraft(
-  app: { name: string; category: string; url: string },
-  label: string,
-): RouteSsoDraft {
-  const host = hostOf(app.url);
-  return {
-    name: app.name,
-    slug: /^[a-z]/.test(label) ? `${label}-sso` : "",
-    category: app.category,
-    url: app.url,
-    redirectPlaceholder: `https://${host}/…`,
-  };
 }

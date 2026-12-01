@@ -1,39 +1,73 @@
 import { useNestedPages } from "@/lib/nested-pages";
-import { appSections, type AppSection } from "@/features/applications/lib/views";
 
 /**
- * 應用目錄 (/admin/apps) and 應用路由 (/admin/routes) share one set of pages: an entry's
- * detail page and its settings live below either list, so going back returns where one came
- * from.
+ * 應用目錄 / 我的應用 (…/apps) and 應用路由 (…/routes), in 管理主控台 and 我的工作區, share one
+ * set of pages: an entry's page with its tabs and the pages below them, and 新增. They live
+ * below either list, so going back returns where one came from.
  */
 export type CatalogBase = "/admin/apps" | "/admin/routes" | "/services/apps" | "/services/routes";
 /** 應用路由's list (in either context): its 新增 goes straight to a new route. */
 export const isRoutesBase = (base: CatalogBase) => base.endsWith("/routes");
+/** 管理主控台: every member's entries. 我的工作區 shows only the viewer's own. */
+export const isConsoleBase = (base: CatalogBase) => base.startsWith("/admin/");
 export type NewKind = "bookmark" | "sso" | "route";
 export const newKinds: readonly NewKind[] = ["bookmark", "sso", "route"];
 
+/**
+ * An entry's tabs (docs/CONSOLE-IA.md §3.3). Which ones show depends on its kind: an app has
+ * 概覽 · 登入設定 · 路由 · 存取 · 活動 · 設定, a route 概覽 · 規則 · 存取 · 同步 · 活動 · 設定.
+ */
+export const entryTabs = [
+  "overview",
+  "sso",
+  "routes",
+  "rules",
+  "access",
+  "sync",
+  "activity",
+  "settings",
+] as const;
+export type EntryTab = (typeof entryTabs)[number];
+
+/**
+ * Pages below 設定 (and 存取's 誰看得到 on a route), one setting each. `visibility` is who sees
+ * a route's entry in the directory; an app edits that inline on its 存取 tab.
+ */
+export const settingPages = ["basics", "icon", "listing", "maintenance", "visibility"] as const;
+export type SettingPage = (typeof settingPages)[number];
+
 export type CatalogView =
   | { name: "list" }
+  /** 管理主控台 › 應用路由 › 網段: the networks routes may forward into. */
+  | { name: "networks" }
   /** 新增: what to add. 應用路由's own 新增 goes straight to a route. */
   | { name: "new" }
   | { name: "new-kind"; kind: NewKind }
-  | { name: "item"; id: string }
-  | { name: "section"; id: string; section: AppSection }
-  | { name: "sso"; id: string }
+  /** An entry's tab. On a route, `sso` is its linked sign-in app's settings (under 存取). */
+  | { name: "item"; id: string; tab: EntryTab }
+  | { name: "section"; id: string; section: SettingPage }
   | { name: "sso-edit"; id: string }
   /** A route's linked sign-in app: who may sign in with it. */
   | { name: "sso-access"; id: string }
   /** A new sign-in app for a route, prefilled from the route and linked once created. */
-  | { name: "sso-new"; id: string }
-  | { name: "rules"; id: string };
+  | { name: "sso-new"; id: string };
 
 const UUID = /^[0-9a-f-]{36}$/;
+const find = <T extends string>(options: readonly T[], value: string | undefined) =>
+  options.find((option) => option === value);
+
+export const entryView = (id: string, tab: EntryTab = "overview"): CatalogView => ({
+  name: "item",
+  id,
+  tab,
+});
 
 export function parseCatalogView(base: CatalogBase, pathname: string): CatalogView {
   const parts = pathname.slice(base.length).split("/").filter(Boolean);
+  if (parts[0] === "networks" && base === "/admin/routes") return { name: "networks" };
   if (parts[0] === "new") {
     if (isRoutesBase(base)) return { name: "new-kind", kind: "route" };
-    const kind = newKinds.find((value) => value === parts[1]);
+    const kind = find(newKinds, parts[1]);
     return kind ? { name: "new-kind", kind } : { name: "new" };
   }
   if (parts[0] === "a" && parts[1] && UUID.test(parts[1])) {
@@ -42,11 +76,12 @@ export function parseCatalogView(base: CatalogBase, pathname: string): CatalogVi
       if (parts[3] === "edit") return { name: "sso-edit", id };
       if (parts[3] === "access") return { name: "sso-access", id };
       if (parts[3] === "new") return { name: "sso-new", id };
-      return { name: "sso", id };
+      return entryView(id, "sso");
     }
-    if (parts[2] === "rules") return { name: "rules", id };
-    const section = appSections.find((value) => value === parts[2]);
-    return section ? { name: "section", id, section } : { name: "item", id };
+    const section = find(settingPages, parts[2]);
+    if (section) return { name: "section", id, section };
+    const tab = find(entryTabs, parts[2]);
+    return entryView(id, tab && tab !== "overview" ? tab : "overview");
   }
   return { name: "list" };
 }
@@ -55,44 +90,54 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
   switch (view.name) {
     case "list":
       return base;
+    case "networks":
+      return `${base}/networks`;
     case "new":
       return `${base}/new`;
     case "new-kind":
       return isRoutesBase(base) ? `${base}/new` : `${base}/new/${view.kind}`;
     case "item":
-      return `${base}/a/${view.id}`;
+      return view.tab === "overview" ? `${base}/a/${view.id}` : `${base}/a/${view.id}/${view.tab}`;
     case "section":
       return `${base}/a/${view.id}/${view.section}`;
-    case "sso":
-      return `${base}/a/${view.id}/sso`;
     case "sso-edit":
       return `${base}/a/${view.id}/sso/edit`;
     case "sso-access":
       return `${base}/a/${view.id}/sso/access`;
     case "sso-new":
       return `${base}/a/${view.id}/sso/new`;
-    case "rules":
-      return `${base}/a/${view.id}/rules`;
   }
 }
 
-/** How deep a page sits, so moving between them slides the right way. */
+/** How deep a page sits, so moving between depths slides the right way (tabs never slide). */
 export function catalogDepth(view: CatalogView): number {
   switch (view.name) {
     case "list":
+    case "networks":
       return 0;
     case "new":
     case "item":
       return 1;
-    case "new-kind":
+    default:
+      return 2;
+  }
+}
+
+/** The tab a page sits under; null for pages outside an entry. */
+export function tabOfView(view: CatalogView, isRoute: boolean): EntryTab | null {
+  switch (view.name) {
+    case "item":
+      // A route's linked sign-in app belongs to who may open it.
+      return isRoute && view.tab === "sso" ? "access" : view.tab;
     case "section":
-    case "sso":
+      return view.section === "visibility" ? "access" : "settings";
+    case "sso-edit":
+      return isRoute ? "access" : "sso";
     case "sso-access":
     case "sso-new":
-    case "rules":
-      return 2;
-    case "sso-edit":
-      return 3;
+      return "access";
+    default:
+      return null;
   }
 }
 
@@ -103,13 +148,12 @@ export function parentCatalogView(base: CatalogBase, view: CatalogView): Catalog
     case "new-kind":
       return isRoutesBase(base) ? { name: "list" } : { name: "new" };
     case "section":
-    case "sso":
+      return entryView(view.id, view.section === "visibility" ? "access" : "settings");
+    case "sso-edit":
+      return entryView(view.id, "sso");
     case "sso-access":
     case "sso-new":
-    case "rules":
-      return { name: "item", id: view.id };
-    case "sso-edit":
-      return { name: "sso", id: view.id };
+      return entryView(view.id, "access");
     default:
       return { name: "list" };
   }
@@ -121,15 +165,14 @@ export function parentCatalogView(base: CatalogBase, view: CatalogView): Catalog
  */
 export function viewUnderRoute(view: CatalogView, entryId: string): CatalogView {
   switch (view.name) {
-    case "sso":
     case "sso-edit":
-      return { name: view.name, id: entryId };
-    case "section":
-      return view.section === "access"
-        ? { name: "sso-access", id: entryId }
-        : { name: "item", id: entryId };
+      return { name: "sso-edit", id: entryId };
+    case "item":
+      if (view.tab === "sso") return entryView(entryId, "sso");
+      if (view.tab === "access") return { name: "sso-access", id: entryId };
+      return entryView(entryId);
     default:
-      return { name: "item", id: entryId };
+      return entryView(entryId);
   }
 }
 

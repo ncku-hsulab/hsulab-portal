@@ -222,7 +222,16 @@ function Screen({
 }
 
 /** Pages that draw their own header with breadcrumbs (the rest get the shell's trail). */
-const ownHeader = new Set<RoutePath>(["/", "/admin", "/connect", "/admin/connect"]);
+const ownHeader = new Set<RoutePath>([
+  "/",
+  "/admin",
+  "/connect",
+  "/admin/connect",
+  "/services/apps",
+  "/services/routes",
+  "/admin/apps",
+  "/admin/routes",
+]);
 
 /** Applies the console split's moved paths in place; true when the URL changed. */
 function applyRedirect(roles: readonly string[]): boolean {

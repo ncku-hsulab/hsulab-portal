@@ -151,7 +151,7 @@ const wait = async condition => {
 };
 try {
   await wait(() => root.textContent.includes("閘道尚未同步"));
-  check(root.textContent.includes("入口顯示") && root.textContent.includes("路由設定"), "entry page lacks its shared and route sections");
+  check(root.textContent.includes("連線") && root.textContent.includes("規則") && root.textContent.includes("同步"), "entry page lacks its tabs and route sections");
   const editorLink = [...document.querySelectorAll("a")].find(a => a.textContent.startsWith("網址"));
   check(editorLink, "route settings link missing");
   editorLink.click();

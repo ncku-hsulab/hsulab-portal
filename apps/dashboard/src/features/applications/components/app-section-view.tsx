@@ -4,20 +4,13 @@ import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ApplicationIcon } from "@/components/application-icon";
 import { CategoryField } from "@/components/category-field";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import {
-  Field,
-  Group,
-  RoleChips,
-  SaveBar,
-  settingsInput,
-  SubHeader,
-} from "@/components/settings-page";
+import { Field, Group, RoleChips, SaveBar, settingsInput } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { AppSection } from "../lib/views";
-import { listClass, roleChoices, type AppChanges } from "./app-shared";
+import { roleChoices, type AppChanges } from "./app-shared";
 
 const titles: Record<AppSection, string> = {
   basics: "名稱與網址",
@@ -27,11 +20,35 @@ const titles: Record<AppSection, string> = {
   maintenance: "維護資訊",
 };
 
+/** A setting page's title, for the page around it: a route's address and sign-in live elsewhere. */
+export function sectionTitle(
+  app: Pick<AdminApp, "managedBy" | "type">,
+  section: AppSection,
+  signInOnly = false,
+): string {
+  const ownUrl = app.managedBy !== "app-route";
+  const ownSignIn = app.type !== "BOOKMARK" && app.managedBy === null;
+  if (section === "basics" && !ownUrl) return "名稱與類別";
+  if (section === "access" && signInOnly) return "誰能登入";
+  if (section === "access" && !ownSignIn) return "誰看得到";
+  return titles[section];
+}
+
+/** What a setting page is for, behind the ⓘ next to its title. */
+export const sectionInfo: Partial<Record<AppSection, string>> = {
+  icon: "靜態 PNG、JPEG 或 WebP，最多 2 MiB；會保留比例與安全邊距，存成 128×128 WebP。",
+  listing: "決定應用列表裡顯示與否和順序；不影響誰能登入。",
+  maintenance: "成員在應用列表會看到維護原因與替代入口。",
+};
+
 const urlInfo = "HTTPS；本機可用 HTTP。不可含帳密、查詢參數或片段。";
 const sameRoles = (a: string[], b: string[]) =>
   a.length === b.length && a.every((role) => b.includes(role));
 
-/** One setting of one app, on its own page; saving returns to the app. */
+/**
+ * One setting of one app, as a form; the page around it gives the title (sectionTitle).
+ * `back` runs after a save (the parent page, or nothing for a form that stays on its tab).
+ */
 export function AppSectionView({
   app,
   section,
@@ -42,7 +59,6 @@ export function AppSectionView({
   onIconUpload,
   onIconRemove,
   signInOnly = false,
-  backLabel,
 }: {
   app: AdminApp;
   section: AppSection;
@@ -54,7 +70,6 @@ export function AppSectionView({
   onIconRemove: () => Promise<boolean>;
   /** A route's sign-in app: only who may sign in (the route decides who sees the entry). */
   signInOnly?: boolean;
-  backLabel?: string;
 }) {
   const [name, setName] = useState(app.name);
   const [description, setDescription] = useState(app.description);
@@ -120,31 +135,10 @@ export function AppSectionView({
   }
 
   if (section === "icon")
-    return (
-      <IconSection
-        app={app}
-        busy={busy}
-        back={back}
-        onUpload={onIconUpload}
-        onRemove={onIconRemove}
-      />
-    );
+    return <IconSection app={app} busy={busy} onUpload={onIconUpload} onRemove={onIconRemove} />;
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <SubHeader
-        back={backLabel ?? app.name}
-        onBack={back}
-        title={
-          section === "basics" && !ownUrl
-            ? "名稱與類別"
-            : section === "access" && signInOnly
-              ? "誰能登入"
-              : section === "access" && !ownSignIn
-                ? "誰看得到"
-                : titles[section]
-        }
-      />
       {section === "basics" && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <Field id="app-name" label="名稱">
@@ -177,7 +171,7 @@ export function AppSectionView({
             </Field>
           ) : (
             <p className="px-1 text-[13px] text-muted-foreground">
-              網址跟著路由走，在路由設定的「網址」修改。
+              網址跟著路由走，在路由「概覽」的「網址」修改。
             </p>
           )}
           <Field id="app-description" label="說明">
@@ -209,7 +203,7 @@ export function AppSectionView({
             <p className="px-1 text-[13px] text-muted-foreground">
               {app.managedBy === "nas"
                 ? "誰能登入 NAS 在 NAS 帳號管理設定。"
-                : "誰能開啟在路由設定的「誰可以開啟」修改。"}
+                : "誰能開啟在路由「存取」的「誰可以開啟」修改。"}
             </p>
           )}
           {ownSignIn && (
@@ -310,13 +304,11 @@ function OtherRoles() {
 function IconSection({
   app,
   busy,
-  back,
   onUpload,
   onRemove,
 }: {
   app: AdminApp;
   busy: boolean;
-  back: () => void;
   onUpload: (file: File) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
 }) {
@@ -325,13 +317,7 @@ function IconSection({
   const [confirming, setConfirming] = useState(false);
   return (
     <>
-      <SubHeader
-        back={app.name}
-        onBack={back}
-        title="圖示"
-        info="靜態 PNG、JPEG 或 WebP，最多 2 MiB；會保留比例與安全邊距，存成 128×128 WebP。"
-      />
-      <div className={`${listClass} flex flex-col items-center gap-4 px-4 py-8`}>
+      <div className="flex flex-col items-center gap-4 px-4 py-8">
         <span className="scale-[1.6] py-3">
           <ApplicationIcon app={app} />
         </span>

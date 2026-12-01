@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
 import {
   Cable,
@@ -14,13 +14,22 @@ import {
 } from "lucide-react";
 import { suffixOf } from "../client";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { AppRouteInput, UpstreamNetwork } from "../client";
 import type { RouteSection } from "../lib/sub-path";
 import { CategoryField } from "@/components/category-field";
 import { Field, settingsInput } from "@/components/settings-page";
+import type { MachineScope } from "./machine-picker";
 import { accessOptions, ChoiceList, RoleChips, type Role } from "./shared";
+
+export type { MachineScope } from "./machine-picker";
+
+// HsuLab Connect's client loads only when a route goes to a machine.
+const MachinePicker = lazy(() =>
+  import("./machine-picker").then((module) => ({ default: module.MachinePicker })),
+);
 
 /** The form state: the API input, with the allowlist as typed (one entry per line). */
 export type Draft = Omit<AppRouteInput, "sourceAllowlist"> & { allowlistText: string };
@@ -47,6 +56,8 @@ type Props = {
   wanAddress?: string | null;
   /** The shared category list (see getAppCategories). */
   categories?: string[];
+  /** Whose machines a machine service may come from; `mine` when not given. */
+  machineScope?: MachineScope;
 };
 
 const inputClass = settingsInput;
@@ -205,7 +216,9 @@ export function TargetFields(props: Props) {
         ]}
       />
       {draft.upstream && <AddressFields {...props} upstream={draft.upstream} />}
-      {draft.machine && <MachineFields machine={draft.machine} set={set} />}
+      {draft.machine && (
+        <MachineFields machine={draft.machine} set={set} scope={props.machineScope ?? "mine"} />
+      )}
     </div>
   );
 }
@@ -224,17 +237,57 @@ const machineModes: { value: Machine["mode"]; label: string; hint: string; icon:
 const SERVICE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function MachineFields({ machine, set }: { machine: Machine; set: Props["set"] }) {
+/** Whether the target step can go on: a machine route needs a machine and a service. */
+export function targetReady(draft: Pick<Draft, "machine">): boolean {
+  if (!draft.machine) return true;
+  return MACHINE_ID.test(draft.machine.machineId) && SERVICE_NAME.test(draft.machine.service);
+}
+
+function MachineFields({
+  machine,
+  set,
+  scope,
+}: {
+  machine: Machine;
+  set: Props["set"];
+  scope: MachineScope;
+}) {
   const update = (patch: Partial<Machine>) => set({ machine: { ...machine, ...patch } });
+  return (
+    <>
+      <Suspense fallback={<Skeleton className="h-16 rounded-2xl" />}>
+        <MachinePicker
+          target={machine}
+          scope={scope}
+          onChange={update}
+          fallback={<ManualMachineFields machine={machine} update={update} />}
+        />
+      </Suspense>
+      <Field label="連線方式">
+        <ChoiceList
+          name="route-machine-mode"
+          value={machine.mode}
+          onChange={(mode) => update({ mode })}
+          options={machineModes}
+        />
+      </Field>
+    </>
+  );
+}
+
+/** Typing the machine ID and service, for when HsuLab Connect cannot list the machines. */
+function ManualMachineFields({
+  machine,
+  update,
+}: {
+  machine: Machine;
+  update: (patch: Partial<Machine>) => void;
+}) {
   const badId = machine.machineId !== "" && !MACHINE_ID.test(machine.machineId);
   const badService = machine.service !== "" && !SERVICE_NAME.test(machine.service);
   return (
     <>
-      <Field
-        id="route-machine"
-        label="機器 ID"
-        info="機器列表要等 HsuLab Connect 頁面上線後才能直接挑選；目前請貼上機器的 ID。"
-      >
+      <Field id="route-machine" label="機器 ID" info="機器頁面上「機器 ID」旁的複製按鈕。">
         <Input
           id="route-machine"
           value={machine.machineId}
@@ -272,14 +325,6 @@ function MachineFields({ machine, set }: { machine: Machine; set: Props["set"] }
         {badService && (
           <p className="text-[12px] text-destructive">小寫英數與連字號，不能以連字號開頭或結尾</p>
         )}
-      </Field>
-      <Field label="連線方式">
-        <ChoiceList
-          name="route-machine-mode"
-          value={machine.mode}
-          onChange={(mode) => update({ mode })}
-          options={machineModes}
-        />
       </Field>
     </>
   );
