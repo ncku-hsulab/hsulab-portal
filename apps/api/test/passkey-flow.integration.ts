@@ -140,6 +140,8 @@ try {
       // Public values for signing-chain enrolment; the COSE key exactly as stored.
       credentialId: saved.credentialId,
       publicKey: Buffer.from([1, 2, 3]).toString("base64url"),
+      // Not a COSE key Connect can verify, so it cannot sign for Connect.
+      canSign: false,
     },
   ]);
   assert.equal((await app.request("/api/v1/me/passkeys")).status, 401);
