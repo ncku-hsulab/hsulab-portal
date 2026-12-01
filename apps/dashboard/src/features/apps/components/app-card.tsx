@@ -57,7 +57,7 @@ export function AppCard({
           onAuxClick={(event) => {
             if (event.button === 1) onOpen();
           }}
-          className={`group flex h-full min-h-20 items-center gap-3.5 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 ${hasLinks ? "pr-[5.5rem]" : "pr-14"} ${app.maintenance ? "rounded-b-none" : ""}`}
+          className={`group flex h-full min-h-20 items-center gap-3.5 rounded-xl bg-card p-4 shadow-[0_1px_0_rgb(0_0_0/0.04)] transition-[background-color,box-shadow] hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none ${hasLinks ? "pr-[5.5rem]" : "pr-14"} ${app.maintenance ? "rounded-b-none" : ""}`}
         >
           <ApplicationIcon app={app} />
           <span className="min-w-0 flex-1">
@@ -129,10 +129,7 @@ export function AppCard({
         </button>
       </div>
       {app.maintenance && (
-        <div
-          id={noteId}
-          className="grid gap-2 rounded-b-xl border border-t-0 border-border bg-warning-soft/40 px-4 py-3"
-        >
+        <div id={noteId} className="grid gap-2 rounded-b-xl bg-warning-soft/40 px-4 py-3">
           <StatusBadge label="維護中" tone="warn" />
           <p className="whitespace-pre-wrap break-words text-sm leading-6">
             {app.maintenance.reason}
