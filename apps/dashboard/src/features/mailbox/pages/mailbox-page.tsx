@@ -4,6 +4,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AutoLoadRow } from "@/components/auto-load-row";
+import { PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MoreStatus } from "@/hooks/use-cursor-list";
@@ -442,8 +443,19 @@ export function MailboxPage({
     />
   );
 
-  // The Portal nav already names this page; the heading stays for assistive technology.
-  const heading = <h1 className="sr-only">收件匣</h1>;
+  // Where the page sits and its name; compact, so the panes keep the height.
+  const unreadTotal = unread("all");
+  const heading = (
+    <PageHeader
+      breadcrumbs={[
+        { label: "我的工作區", href: "/" },
+        { label: "收件匣", href: "/mailbox" },
+      ]}
+      title="收件匣"
+      description={unreadTotal ? `${unreadTotal} 封未讀` : "沒有未讀的信"}
+      className="mb-0 lg:mb-0 [&_h1]:text-xl [&_h1]:lg:text-2xl"
+    />
+  );
 
   if (!desktop) {
     // Reading moves forward (in from the right); going back reverses it.
@@ -451,7 +463,7 @@ export function MailboxPage({
     return (
       // Bleeds past the shell's page padding; the shell's content area is the scroll container.
       <div className="relative -mx-4 -mt-5 overflow-x-clip sm:-mx-6">
-        {heading}
+        <div className="px-4 pt-4 pb-3 sm:px-6">{heading}</div>
         {banner}
         <AnimatePresence mode="popLayout" initial={false} custom={forward}>
           <m.div
@@ -500,7 +512,7 @@ export function MailboxPage({
   return (
     // Fills the window beside the Portal's 256px sidebar so only the panes scroll, side by side.
     <div className="fixed inset-y-0 right-0 left-64 z-10 flex flex-col bg-background">
-      {heading}
+      <div className="shrink-0 px-6 pt-5 pb-4">{heading}</div>
       {banner}
       <div
         className={cn(
