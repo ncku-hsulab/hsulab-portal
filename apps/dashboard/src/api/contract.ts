@@ -12,6 +12,7 @@ export type DirectoryApp = components["schemas"]["DirectoryApplication"];
 export type AdminApp = components["schemas"]["AdminApplication"];
 export type AdminUser = components["schemas"]["User"];
 export type UserPage = components["schemas"]["UserPage"];
+export type UserListItem = components["schemas"]["UserListItem"];
 export type AuditEvent = components["schemas"]["AuditEvent"];
 export type OAuthProvider = components["schemas"]["OAuthProvider"];
 export type LinkedIdentity = components["schemas"]["LinkedIdentity"];
@@ -368,9 +369,15 @@ export function parseUsers(value: unknown): AdminUser[] {
 
 export function parseUserPage(value: unknown): UserPage {
   const data = record(value);
+  const rows = items(data.items, record);
   return {
-    items: parseUsers(data.items),
+    items: parseUsers(rows).map((user, index) => ({
+      ...user,
+      passkeys: integer(rows[index]!.passkeys),
+      createdAt: text(rows[index]!.createdAt),
+    })),
     nextCursor: data.nextCursor === null ? null : text(data.nextCursor),
+    total: integer(data.total),
   };
 }
 

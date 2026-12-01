@@ -16,6 +16,38 @@ import { requestNasSync } from "../nas/sync.ts";
 import { accountActivated, accountRolesChanged, userCreated } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 
+/** The accounts a list filter matches; every condition must hold. */
+export function userListWhere(filter: {
+  query?: string | undefined;
+  status?: "PENDING" | "ACTIVE" | "DISABLED" | undefined;
+  role?: string | undefined;
+  passkey?: "yes" | "no" | undefined;
+}): Prisma.UserWhereInput {
+  const and: Prisma.UserWhereInput[] = [];
+  if (filter.query)
+    and.push({
+      OR: [
+        { displayName: { contains: filter.query, mode: "insensitive" } },
+        { username: { contains: filter.query, mode: "insensitive" } },
+        { email: { contains: filter.query, mode: "insensitive" } },
+      ],
+    });
+  if (filter.status) and.push({ status: filter.status });
+  if (filter.role) and.push({ roles: { some: { role: { key: filter.role } } } });
+  if (filter.passkey === "yes") and.push({ passkeys: { some: {} } });
+  if (filter.passkey === "no") and.push({ passkeys: { none: {} } });
+  return and.length ? { AND: and } : {};
+}
+
+/** A total order for each sort, so cursor pages never skip or repeat an account. */
+export function userListOrder(
+  sort: "newest" | "oldest" | "name",
+): Prisma.UserOrderByWithRelationInput[] {
+  if (sort === "name") return [{ displayName: "asc" }, { id: "asc" }];
+  if (sort === "oldest") return [{ createdAt: "asc" }, { id: "asc" }];
+  return [{ createdAt: "desc" }, { id: "desc" }];
+}
+
 /** Central accounts: list, create and change status or roles. */
 export function registerAdminUserRoutes({
   app,
@@ -112,10 +144,19 @@ export function registerAdminUserRoutes({
     createRoute({
       method: "get",
       path: "/api/v1/admin/users",
+      description:
+        "Accounts, 50 per page. Filters combine; `total` counts every matching account. With `sort=name` or `oldest` the cursor still pages through the same order.",
       request: {
         query: z.object({
           query: z.string().trim().max(100).optional(),
           before: z.uuid().optional(),
+          status: z.enum(["PENDING", "ACTIVE", "DISABLED"]).optional(),
+          role: z
+            .string()
+            .regex(/^[a-z][a-z0-9:_-]{0,39}$/)
+            .optional(),
+          passkey: z.enum(["yes", "no"]).optional(),
+          sort: z.enum(["newest", "oldest", "name"]).default("newest"),
         }),
       },
       responses: {
@@ -129,26 +170,20 @@ export function registerAdminUserRoutes({
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
-      const { query, before } = c.req.valid("query");
+      const { query, before, status, role, passkey, sort } = c.req.valid("query");
       if (before && !(await db.user.findUnique({ where: { id: before }, select: { id: true } })))
         return c.json({ error: "invalid_cursor" }, 400);
-      const users = await db.user.findMany({
-        ...(query
-          ? {
-              where: {
-                OR: [
-                  { displayName: { contains: query, mode: "insensitive" } },
-                  { username: { contains: query, mode: "insensitive" } },
-                  { email: { contains: query, mode: "insensitive" } },
-                ],
-              },
-            }
-          : {}),
-        include: { roles: { include: { role: true } } },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 51,
-        ...(before ? { cursor: { id: before }, skip: 1 } : {}),
-      });
+      const where = userListWhere({ query, status, role, passkey });
+      const [users, total] = await Promise.all([
+        db.user.findMany({
+          where,
+          include: { roles: { include: { role: true } }, _count: { select: { passkeys: true } } },
+          orderBy: userListOrder(sort),
+          take: 51,
+          ...(before ? { cursor: { id: before }, skip: 1 } : {}),
+        }),
+        db.user.count({ where }),
+      ]);
       return c.json(
         {
           items: users.slice(0, 50).map((user) => ({
@@ -159,8 +194,11 @@ export function registerAdminUserRoutes({
             status: user.status,
             nasTier: user.nasTier,
             roles: user.roles.map((row) => row.role.key),
+            passkeys: user._count.passkeys,
+            createdAt: user.createdAt.toISOString(),
           })),
           nextCursor: users.length > 50 ? users[49]!.id : null,
+          total,
         },
         200,
       );

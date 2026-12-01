@@ -518,14 +518,24 @@ export async function recordAppOpen(id: string): Promise<void> {
   parseOk(await post(`/apps/${encodeURIComponent(id)}/opened`));
 }
 
+/** Filters of 成員 besides the search; values the API leaves out (all, newest) are omitted. */
+export type UserFilters = {
+  status?: "PENDING" | "ACTIVE" | "DISABLED";
+  role?: string;
+  passkey?: "yes" | "no";
+  sort?: "oldest" | "name";
+};
+
 export async function getUsers(
   query = "",
   before?: string,
   signal?: AbortSignal,
+  filters: UserFilters = {},
 ): Promise<UserPage> {
   const search = new URLSearchParams();
   if (query) search.set("query", query);
   if (before) search.set("before", before);
+  for (const [key, value] of Object.entries(filters)) if (value) search.set(key, value);
   return parseUserPage(await request(`/admin/users?${search}`, { signal }));
 }
 
@@ -657,12 +667,27 @@ export async function updateUser(id: UpdateUserId, input: UpdateUserInput): Prom
   ])[0];
 }
 
-export async function getAudit(before: AuditCursor, signal?: AbortSignal): Promise<AuditEvent[]> {
-  return parseAudit(
-    await request(before ? `/admin/audit?before=${encodeURIComponent(before)}` : "/admin/audit", {
-      signal,
-    }),
-  );
+/** Audit filters (see the API): `action` is a key or a dotted prefix, `actor` may be `system`. */
+export type AuditFilters = {
+  actor?: string;
+  action?: string;
+  targetType?: string;
+  targetId?: string;
+  subject?: string;
+  from?: string;
+  to?: string;
+};
+
+export async function getAudit(
+  before: AuditCursor,
+  signal?: AbortSignal,
+  filters: AuditFilters = {},
+): Promise<AuditEvent[]> {
+  const search = new URLSearchParams();
+  if (before) search.set("before", before);
+  for (const [key, value] of Object.entries(filters)) if (value) search.set(key, value);
+  const query = search.toString();
+  return parseAudit(await request(query ? `/admin/audit?${query}` : "/admin/audit", { signal }));
 }
 
 export async function getSyncJobs(signal?: AbortSignal): Promise<SyncJob[]> {

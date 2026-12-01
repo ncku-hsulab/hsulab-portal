@@ -25,15 +25,30 @@ test("GET sends search and cursor and parses the next page", async () => {
           displayName: "Henry",
           status: "ACTIVE",
           roles: ["admin"],
+          passkeys: 2,
+          createdAt: "2026-12-01T00:00:00.000Z",
         },
       ],
       nextCursor: null,
+      total: 1,
     });
   };
   const page = await getUsers("Henry Lab", "cursor-1");
   expect(path).toBe("/api/v1/admin/users?query=Henry+Lab&before=cursor-1");
   expect(page.items[0]?.username).toBe("henry");
+  expect(page.items[0]?.passkeys).toBe(2);
+  expect(page.total).toBe(1);
   expect(page.nextCursor).toBeNull();
+});
+
+test("GET sends the list filters and leaves defaults out", async () => {
+  let path = "";
+  globalThis.fetch = async (requestPath) => {
+    path = String(requestPath);
+    return Response.json({ items: [], nextCursor: null, total: 0 });
+  };
+  await getUsers("", undefined, undefined, { status: "PENDING", passkey: "no", sort: "name" });
+  expect(path).toBe("/api/v1/admin/users?status=PENDING&passkey=no&sort=name");
 });
 
 test("PATCH uses the generated UpdateUser body and parses the updated user", async () => {

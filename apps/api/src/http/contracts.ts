@@ -74,8 +74,18 @@ export const userSecuritySchema = z
     activeSessions: z.number().int(),
   })
   .openapi("UserSecurity");
+export const userListItemSchema = userSchema
+  .extend({
+    passkeys: z.number().int().openapi({ description: "Registered passkeys" }),
+    createdAt: z.iso.datetime(),
+  })
+  .openapi("UserListItem");
 export const userPageSchema = z
-  .object({ items: z.array(userSchema), nextCursor: z.uuid().nullable() })
+  .object({
+    items: z.array(userListItemSchema),
+    nextCursor: z.uuid().nullable(),
+    total: z.number().int().openapi({ description: "Accounts matching the filters, all pages" }),
+  })
   .openapi("UserPage");
 export const passkeyProviderSchema = z
   .object({
