@@ -1,29 +1,108 @@
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import type { Me } from "@/api/contract";
+import type { Crumb } from "@/components/breadcrumbs";
+import { PageHeader } from "@/components/page-layout";
+import { ResourceTabs, TabCount } from "@/components/resource-tabs";
+import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
+import { useNavigate } from "@/lib/navigate";
 import { useNestedPages } from "@/lib/nested-pages";
+import { listRequests } from "./api/client";
 import { ConnectGate } from "./connect-gate";
 import { AddMachinePage } from "./enroll/add-page";
 import { EnrollPage } from "./enroll/enroll-page";
-import { MachineScreen } from "./machines/machine-screen";
+import { useConnect } from "./lib/query";
 import { MachinesPage } from "./machines/list";
+import { MachineScreen } from "./machines/machine-screen";
 import { RequestPage } from "./requests/request-page";
 import { RequestsPage } from "./requests/inbox";
-import { connectDepth, connectPath, parseFromLocation, type ConnectView } from "./views";
+import {
+  connectDepth,
+  connectPath,
+  consolePath,
+  inConsole,
+  parseConsoleLocation,
+  parseFromLocation,
+  type ConnectView,
+} from "./views";
 
 export type Viewer = { id: string; username: string; isAdmin: boolean };
+
+/** 我的工作區 (the person's own machines) or 管理主控台 (every machine, admins). */
+export type ConnectScope = "workspace" | "console";
 
 /** How a Connect page moves: push, replace (after a create or delete), or back to a parent. */
 export type ConnectNav = {
   go: (view: ConnectView) => void;
   replace: (view: ConnectView) => void;
   back: (parent: ConnectView) => void;
+  /** The URL of a view in this context, for real links. */
+  href: (view: ConnectView) => string;
+  scope: ConnectScope;
+  /** Breadcrumbs: context › HsuLab Connect › …the levels given. */
+  crumbs: (levels: Crumb[]) => Crumb[];
 };
 
-/** HsuLab Connect (/connect/**): machines, their pages, access requests, enrollment. */
-export function ConnectPage({ me }: { me: Me }) {
-  const { view, go, replace, back } = useNestedPages(parseFromLocation, connectPath);
-  const nav: ConnectNav = { go, replace, back };
+const listTabs = [
+  { value: "mine", label: "機器", view: { name: "machines", scope: "mine" } },
+  { value: "shared", label: "分享給我", view: { name: "machines", scope: "shared" } },
+  { value: "requests", label: "存取請求", view: { name: "requests", box: "incoming" } },
+] as const satisfies readonly { value: string; label: string; view: ConnectView }[];
+type ListTab = (typeof listTabs)[number]["value"] | "signing";
+
+/** The tab a list-level view belongs to; null for pages below a list (a machine, 加入機器). */
+function tabOf(view: ConnectView): ListTab | null {
+  if (view.name === "machines") return view.scope === "shared" ? "shared" : "mine";
+  if (view.name === "requests") return "requests";
+  return null;
+}
+
+/**
+ * HsuLab Connect (/connect/** and /admin/connect/**). List-level views share one header and
+ * tab row that stay mounted while only the content changes; a machine has its own header and
+ * tabs; enrollment and requests stay in the workspace.
+ */
+export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: ConnectScope }) {
+  const adminScope = scope === "console";
+  const pages = useNestedPages(
+    adminScope ? parseConsoleLocation : parseFromLocation,
+    adminScope ? consolePath : connectPath,
+  );
+  const appNavigate = useNavigate();
   const viewer: Viewer = { id: me.id, username: me.username, isAdmin: me.roles.includes("admin") };
+  // In the console, the list is everyone's; pages that are the person's own open in the workspace.
+  const fit = (view: ConnectView): ConnectView =>
+    adminScope && view.name === "machines" ? { name: "machines", scope: "all" } : view;
+  const local = (view: ConnectView) => !adminScope || inConsole(view);
+  const href = (view: ConnectView) => {
+    const next = fit(view);
+    return local(next) ? (adminScope ? consolePath(next) : connectPath(next)) : connectPath(next);
+  };
+  const move = (view: ConnectView, how: "go" | "replace" | "back") => {
+    const next = fit(view);
+    if (!local(next)) return appNavigate(connectPath(next));
+    pages[how](next);
+  };
+  const root: Crumb = adminScope
+    ? { label: "管理主控台", href: "/admin" }
+    : { label: "我的工作區", href: "/" };
+  const product: Crumb = {
+    label: "HsuLab Connect",
+    href: adminScope ? "/admin/connect" : "/connect",
+    onNavigate: () => move({ name: "machines", scope: "mine" }, "back"),
+  };
+  const nav: ConnectNav = {
+    go: (view) => move(view, "go"),
+    replace: (view) => move(view, "replace"),
+    back: (view) => move(view, "back"),
+    href,
+    scope,
+    crumbs: (levels) => [root, product, ...levels],
+  };
+  const view = pages.view;
+  const tab = tabOf(view);
+
   let content;
   switch (view.name) {
     case "machines":
@@ -53,11 +132,99 @@ export function ConnectPage({ me }: { me: Me }) {
       );
       break;
   }
+  // Slide only when the depth changes: tabs of one list or of one machine keep one key.
+  const viewKey =
+    tab !== null ? "list" : view.name === "machine" ? `machine/${view.machine}` : href(view);
   return (
     <ConnectGate>
-      <ViewTransition viewKey={connectPath(view)} depth={connectDepth(view)}>
-        {content}
+      <ViewTransition viewKey={viewKey} depth={tab !== null ? 0 : connectDepth(view)}>
+        {tab !== null ? (
+          <ConnectSection tab={tab} adminScope={adminScope} nav={nav} onNavigate={appNavigate}>
+            {content}
+          </ConnectSection>
+        ) : (
+          content
+        )}
       </ViewTransition>
     </ConnectGate>
+  );
+}
+
+/** The list-level header and tabs, kept mounted while the content below changes. */
+function ConnectSection({
+  tab,
+  adminScope,
+  nav,
+  onNavigate,
+  children,
+}: {
+  tab: ListTab;
+  adminScope: boolean;
+  nav: ConnectNav;
+  onNavigate: (href: string) => void;
+  children: React.ReactNode;
+}) {
+  const client = useQueryClient();
+  const refreshing = useIsFetching({ queryKey: ["connect"] }) > 0;
+  // The badge and the 存取請求 tab are the same read, so opening the tab shows it at once.
+  const [incoming] = useConnect(
+    ["requests", "incoming"],
+    (signal) => listRequests("incoming", signal),
+    { enabled: !adminScope },
+  );
+  const pending =
+    incoming.status === "ready"
+      ? incoming.value.filter((request) => request.status === "PENDING").length
+      : 0;
+  const prefetch = (value: ListTab) => {
+    if (value === "requests")
+      void client.prefetchQuery({
+        queryKey: ["connect", "requests", "incoming"],
+        queryFn: ({ signal }) => listRequests("incoming", signal),
+      });
+  };
+  return (
+    <>
+      <PageHeader
+        // The tab row says which list this is; the crumbs stop at the section, so a phone's
+        // back link leads out of it rather than to a sibling tab.
+        breadcrumbs={nav.crumbs([])}
+        title="HsuLab Connect"
+        refreshing={refreshing}
+        description={
+          adminScope
+            ? "實驗室所有成員的機器：狀態、擁有者與存取。"
+            : "你的電腦與實驗室伺服器：連線方式、誰可以使用，以及即時狀態。"
+        }
+        actions={
+          <Button className="h-10 rounded-full" onClick={() => nav.go({ name: "add" })}>
+            <Plus aria-hidden />
+            加入機器
+          </Button>
+        }
+      />
+      {!adminScope && (
+        <ResourceTabs
+          label="HsuLab Connect 頁面"
+          value={tab}
+          onPrefetch={prefetch}
+          onSelect={(value) => {
+            const target = listTabs.find((item) => item.value === value);
+            if (target) nav.replace(target.view);
+            else onNavigate("/security/signing");
+          }}
+          tabs={[
+            ...listTabs.map((item) => ({
+              value: item.value as ListTab,
+              label: item.label,
+              href: nav.href(item.view),
+              badge: item.value === "requests" ? <TabCount value={pending} /> : undefined,
+            })),
+            { value: "signing" as const, label: "簽名裝置", href: "/security/signing" },
+          ]}
+        />
+      )}
+      {children}
+    </>
   );
 }

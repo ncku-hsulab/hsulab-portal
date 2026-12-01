@@ -23,7 +23,10 @@ export type ConnectView =
   | { name: "request"; id: string }
   | { name: "machine"; machine: string; page: MachinePage; cid?: string };
 
+/** 我的工作區 › HsuLab Connect, or 管理主控台 › HsuLab Connect (all machines). */
+export type ConnectBase = "/connect" | "/admin/connect";
 const BASE = "/connect";
+const CONSOLE = "/admin/connect";
 const pages: readonly MachinePage[] = [
   "services",
   "access",
@@ -35,10 +38,15 @@ const pages: readonly MachinePage[] = [
 const label = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 const uuid = /^[0-9a-f-]{36}$/;
 
-export function parseConnectView(pathname: string, search = ""): ConnectView {
-  const parts = pathname.slice(BASE.length).split("/").filter(Boolean);
+export function parseConnectView(
+  pathname: string,
+  search = "",
+  base: ConnectBase = BASE,
+): ConnectView {
+  const parts = pathname.slice(base.length).split("/").filter(Boolean);
+  // The console has the lab-wide list and the machines' pages; the rest is the workspace's.
+  if (base === CONSOLE && parts[0] !== "m") return { name: "machines", scope: "all" };
   if (parts[0] === "shared") return { name: "machines", scope: "shared" };
-  if (parts[0] === "all") return { name: "machines", scope: "all" };
   if (parts[0] === "add") return { name: "add" };
   if (parts[0] === "enroll")
     return { name: "enroll", code: new URLSearchParams(search).get("code") ?? "" };
@@ -60,9 +68,10 @@ export function parseConnectView(pathname: string, search = ""): ConnectView {
   return { name: "machines", scope: "mine" };
 }
 
-export function connectPath(view: ConnectView): string {
+export function connectPath(view: ConnectView, base: ConnectBase = BASE): string {
   switch (view.name) {
     case "machines":
+      if (view.scope === "all") return CONSOLE;
       return view.scope === "mine" ? BASE : `${BASE}/${view.scope}`;
     case "add":
       return `${BASE}/add`;
@@ -73,7 +82,7 @@ export function connectPath(view: ConnectView): string {
     case "request":
       return `${BASE}/requests/${view.id}`;
     case "machine": {
-      const root = `${BASE}/m/${view.machine}`;
+      const root = `${base}/m/${view.machine}`;
       if (view.page === "overview") return root;
       if (view.page === "history") return `${root}/access/history`;
       if (view.page === "confirm") return `${root}/accounts/confirm/${view.cid ?? ""}`;
@@ -95,6 +104,10 @@ export function connectDepth(view: ConnectView): number {
   return 1;
 }
 
+/** Views a section renders itself; others (enrollment, requests) belong to the workspace. */
+export const inConsole = (view: ConnectView) =>
+  view.name === "machine" || (view.name === "machines" && view.scope === "all");
+
 /** Where 「‹」 leads. */
 export function parentView(view: ConnectView): ConnectView {
   if (view.name === "machine") {
@@ -110,3 +123,6 @@ export function parentView(view: ConnectView): ConnectView {
 /** The nested-pages hook needs both functions stable and pathname-only parsing. */
 export const parseFromLocation = (pathname: string) =>
   parseConnectView(pathname, window.location.search);
+export const parseConsoleLocation = (pathname: string) =>
+  parseConnectView(pathname, window.location.search, CONSOLE);
+export const consolePath = (view: ConnectView) => connectPath(view, CONSOLE);

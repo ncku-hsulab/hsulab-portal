@@ -1,13 +1,12 @@
 import { InfoTip } from "@/components/info-tip";
 import { DataState } from "@/components/page-layout";
-import { SubHeader } from "@/components/settings-page";
 import { formatShortDate } from "@/lib/format-date";
 import { listPolicyVersions } from "../api/client";
 import type { PolicyVersion } from "../api/types";
 import { useConnect } from "../lib/query";
 import { Quiet } from "../lib/ui";
 import { headHashWords } from "../signing/fingerprint";
-import type { MachineProps } from "./machine-screen";
+import { MachineHeader, type MachineProps } from "./machine-screen";
 
 /** Who signed a version, or 「本機重設」 for one the machine key signed (I4 reset-lock). */
 export function signedBy(version: PolicyVersion): string {
@@ -20,18 +19,13 @@ export function signedBy(version: PolicyVersion): string {
  * 簽署紀錄: every signed policy version, who signed it with which device, and what changed.
  * No restore button: restoring would mean signing an older state again (proposal §2.4).
  */
-export function HistoryPage({ machine, nav }: MachineProps) {
+export function HistoryPage({ machine }: MachineProps) {
   const [versions, reload] = useConnect(["versions", machine.id], (signal) =>
     listPolicyVersions(machine.id, signal),
   );
   return (
     <>
-      <SubHeader
-        title="簽署紀錄"
-        description={`${machine.name} 每一版簽署過的設定。`}
-        back="存取與分享"
-        onBack={() => nav.back({ name: "machine", machine: machine.name, page: "access" })}
-      />
+      <MachineHeader title="簽署紀錄" description={`${machine.name} 每一版簽署過的設定。`} />
       {versions.status !== "ready" ? (
         <DataState
           status={versions.status}

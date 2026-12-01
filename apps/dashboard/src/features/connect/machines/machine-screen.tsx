@@ -1,13 +1,20 @@
+import { KeyRound } from "lucide-react";
 import { useEffect } from "react";
-import { DataState } from "@/components/page-layout";
-import { SubHeader } from "@/components/settings-page";
+import type { Crumb } from "@/components/breadcrumbs";
+import { InfoTip } from "@/components/info-tip";
+import { DataState, PageHeader } from "@/components/page-layout";
+import { Chip } from "@/components/resource-list";
+import { ResourceTabs, TabCount } from "@/components/resource-tabs";
+import { StatusText } from "@/components/status-text";
+import { Button } from "@/components/ui/button";
 import { getMachine, getMachineByName } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
+import { presence } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Quiet } from "../lib/ui";
 import type { Names } from "../signing/describe";
-import type { MachinePage } from "../views";
+import type { ConnectView, MachinePage } from "../views";
 import { AccessPage } from "./access";
 import { AccountConfirmPage } from "./account-confirm";
 import { AccountsPage } from "./accounts";
@@ -72,7 +79,26 @@ export type MachineProps = {
   reload: () => void;
 };
 
-/** /connect/m/<name>/…: resolves the name (following a rename), then shows the page. */
+const pageLabels: Record<MachinePage, string> = {
+  overview: "概覽",
+  services: "服務",
+  access: "存取與分享",
+  history: "簽署紀錄",
+  ssh: "SSH",
+  accounts: "本機帳號",
+  confirm: "建立本機帳號",
+  activity: "最近連線",
+  settings: "設定",
+};
+/** The tab a page sits under: 簽署紀錄 under 存取, an account confirmation under 本機帳號. */
+const tabOf = (page: MachinePage): MachinePage =>
+  page === "history" ? "access" : page === "confirm" ? "accounts" : page;
+
+/**
+ * /connect/m/<name>/… (and /admin/connect/m/<name>/…): resolves the name (following a
+ * rename), then shows the machine's header and tabs, which stay mounted while a tab's content
+ * changes below them.
+ */
 export function MachineScreen({
   name,
   page,
@@ -100,20 +126,48 @@ export function MachineScreen({
     if (current !== name) nav.replace({ name: "machine", machine: current, page, cid });
   }, [current, name, page, cid, nav]);
 
-  const back = () => nav.back({ name: "machines", scope: "mine" });
+  const machine = detail.status === "ready" ? detail.value : null;
+  const list: ConnectView = {
+    name: "machines",
+    scope: machine && !machine.mine ? "shared" : "mine",
+  };
+  const listCrumbs: Crumb[] =
+    nav.scope === "workspace" && machine && !machine.mine
+      ? [{ label: "分享給我", href: nav.href(list), onNavigate: () => nav.back(list) }]
+      : [];
+  const at = (target: MachinePage): ConnectView => ({
+    name: "machine",
+    machine: current,
+    page: target,
+  });
+  const crumbs = nav.crumbs([
+    ...listCrumbs,
+    { label: current, href: nav.href(at("overview")), onNavigate: () => nav.back(at("overview")) },
+    ...(page === "history" || page === "confirm"
+      ? [
+          {
+            label: pageLabels[tabOf(page)],
+            href: nav.href(at(tabOf(page))),
+            onNavigate: () => nav.back(at(tabOf(page))),
+          },
+        ]
+      : []),
+    ...(page === "overview" ? [] : [{ label: pageLabels[page], href: "" }]),
+  ]);
+
   if (resolved.status === "error" && resolved.httpStatus === 404)
     return (
       <>
-        <SubHeader title={name} back="機器" onBack={back} />
+        <PageHeader breadcrumbs={crumbs} title={name} />
         <Quiet title="找不到這台機器">它可能已被移除，或沒有分享給你。</Quiet>
       </>
     );
-  if (resolved.status !== "ready" || detail.status !== "ready") {
+  if (resolved.status !== "ready" || !machine) {
     const failed =
       resolved.status === "error" ? resolved : detail.status === "error" ? detail : null;
     return (
       <>
-        <SubHeader title={name} back="機器" onBack={back} />
+        <PageHeader breadcrumbs={crumbs} title={current} />
         <DataState
           status={failed ? "error" : "loading"}
           message={failed?.message}
@@ -122,54 +176,132 @@ export function MachineScreen({
       </>
     );
   }
-  const machine = detail.value;
-  const props: MachineProps = { machine, role: roleOf(machine, viewer), viewer, nav, reload };
+  const role = roleOf(machine, viewer);
+  const props: MachineProps = { machine, role, viewer, nav, reload };
+  const state = presence(machine);
+  const owner = machine.mine ? "你" : (machine.ownerName ?? "其他成員");
+  const limited = !role.manage && !role.grantee;
+  const tabs: MachinePage[] = limited
+    ? []
+    : role.manage
+      ? ["overview", "services", "access", "ssh", "accounts", "activity", "settings"]
+      : ["overview", "services", "ssh"];
+  let content;
   switch (page) {
     case "services":
-      return <ServicesPage {...props} />;
+      content = <ServicesPage {...props} />;
+      break;
     case "access":
-      return <AccessPage {...props} />;
+      content = <AccessPage {...props} />;
+      break;
     case "history":
-      return <HistoryPage {...props} />;
+      content = <HistoryPage {...props} />;
+      break;
     case "ssh":
-      return <SshPage {...props} />;
+      content = <SshPage {...props} />;
+      break;
     case "accounts":
-      return <AccountsPage {...props} />;
+      content = <AccountsPage {...props} />;
+      break;
     case "confirm":
-      return <AccountConfirmPage {...props} cid={cid ?? ""} />;
+      content = <AccountConfirmPage {...props} cid={cid ?? ""} />;
+      break;
     case "activity":
-      return <ActivityPage {...props} />;
+      content = <ActivityPage {...props} />;
+      break;
     case "settings":
-      return <SettingsPage {...props} />;
+      content = <SettingsPage {...props} />;
+      break;
     default:
-      return <OverviewPage {...props} />;
+      content = <OverviewPage {...props} />;
   }
+  return (
+    <>
+      <PageHeader
+        breadcrumbs={crumbs}
+        title={machine.name}
+        resourceId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
+        refreshing={detail.status === "ready" && detail.refreshing}
+        status={
+          <span className="flex flex-wrap items-center gap-2">
+            {machine.kind === "LAB" && <Chip label="實驗室" tone="info" />}
+            <StatusText label={state.label} tone={state.tone} />
+          </span>
+        }
+        description={[
+          `擁有者 ${owner}`,
+          machine.os,
+          machine.daemonVersion && `hsulabd ${machine.daemonVersion}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        actions={
+          role.grantee && page !== "ssh" ? (
+            <Button
+              variant="outline"
+              className="h-10 rounded-full"
+              onClick={() => nav.go(at("ssh"))}
+            >
+              <KeyRound aria-hidden />
+              連線方式
+            </Button>
+          ) : undefined
+        }
+        className="lg:mb-6"
+      />
+      {tabs.length > 0 && (
+        <ResourceTabs
+          label={`${machine.name} 的頁面`}
+          value={tabOf(page)}
+          onSelect={(value) => nav.replace(at(value))}
+          tabs={tabs.map((value) => ({
+            value,
+            label: value === "access" ? "存取" : value === "activity" ? "活動" : pageLabels[value],
+            href: nav.href(at(value)),
+            badge:
+              value === "access" ? (
+                <TabCount value={machine.pendingRequestCount ?? 0} />
+              ) : undefined,
+          }))}
+        />
+      )}
+      {content}
+    </>
+  );
 }
 
-/** The header of a machine's sub-page: 「‹ gpu1」 back to the overview. */
+/** A section heading inside a machine tab: the machine's header and tabs sit above it. */
 export function MachineHeader({
-  machine,
-  nav,
   title,
   description,
   actions,
   info,
 }: {
-  machine: MachineDetail;
-  nav: ConnectNav;
+  machine?: MachineDetail;
+  nav?: ConnectNav;
   title: string;
   description?: React.ReactNode;
   actions?: React.ReactNode;
   info?: React.ReactNode;
 }) {
   return (
-    <SubHeader
-      title={title}
-      description={description}
-      info={info}
-      actions={actions}
-      back={machine.name}
-      onBack={() => nav.back({ name: "machine", machine: machine.name, page: "overview" })}
-    />
+    <div className="mb-5 flex flex-wrap items-end gap-3">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg font-semibold tracking-tight">
+          {title}
+          {info && (
+            <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
+              {info}
+            </InfoTip>
+          )}
+        </h2>
+        {description && (
+          <div className="mt-1 max-w-2xl text-sm text-pretty text-muted-foreground">
+            {description}
+          </div>
+        )}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+    </div>
   );
 }

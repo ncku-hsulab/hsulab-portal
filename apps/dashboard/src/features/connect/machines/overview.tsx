@@ -1,26 +1,16 @@
-import {
-  Activity,
-  Boxes,
-  KeyRound,
-  Settings2,
-  Share2,
-  SquareTerminal,
-  UsersRound,
-} from "lucide-react";
+import { Activity, Boxes, Settings2, Share2, SquareTerminal, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { DrillList, type DrillItem } from "@/components/drill-list";
-import { Chip } from "@/components/resource-list";
-import { Group, SubHeader } from "@/components/settings-page";
-import { StatusText } from "@/components/status-text";
+import { Group } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { bytesText } from "@/features/operations/status/model";
 import { Notice } from "@/components/page-layout";
 import { listMachines } from "../api/client";
-import { hasUpdate, presence } from "../lib/format";
+import { hasUpdate } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { Facts, Quiet } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
-import { connectPath, type MachinePage } from "../views";
+import type { MachinePage } from "../views";
 import type { MachineProps } from "./machine-screen";
 import { needsPin, PortalKeyPinBanner } from "./portal-key-pin";
 import { effectivePolicy, reductionLabel } from "./reductions";
@@ -35,27 +25,15 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
     enabled: pinNeeded,
   });
   const affected = machines.status === "ready" ? needsPin(machines.value.items, viewer) : [];
-  const state = presence(machine);
-  const open = (page: MachinePage) => nav.go({ name: "machine", machine: machine.name, page });
-  const href = (page: MachinePage) => connectPath({ name: "machine", machine: machine.name, page });
-  const back = () => nav.back({ name: "machines", scope: machine.mine ? "mine" : "shared" });
-  const owner = machine.mine ? "你" : (machine.ownerName ?? "其他成員");
+  const href = (page: MachinePage) => nav.href({ name: "machine", machine: machine.name, page });
 
   // D3: a lab machine the viewer has no access to shows only its name and 請求存取.
   if (!role.manage && !role.grantee)
     return (
       <>
-        <SubHeader
-          title={machine.name}
-          back="機器"
-          onBack={back}
-          description={`擁有者 ${owner}`}
-          actions={
-            <Button className="h-10 rounded-full" onClick={() => setRequesting(true)}>
-              請求存取
-            </Button>
-          }
-        />
+        <Button className="mb-2 h-10 rounded-full" onClick={() => setRequesting(true)}>
+          請求存取
+        </Button>
         <Quiet title="你還沒有這台機器的存取權">
           送出請求後，擁有者或簽署者核准，存取會在你選的時間後自動結束。
         </Quiet>
@@ -132,30 +110,6 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
 
   return (
     <>
-      <SubHeader
-        title={machine.name}
-        back="機器"
-        onBack={back}
-        description={
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {machine.kind === "LAB" && <Chip label="實驗室" tone="info" />}
-            <StatusText label={state.label} tone={state.tone} />
-            <span>
-              擁有者 {owner}
-              {machine.os && ` · ${machine.os}`}
-              {machine.daemonVersion && ` · hsulabd ${machine.daemonVersion}`}
-            </span>
-          </span>
-        }
-        actions={
-          role.grantee ? (
-            <Button variant="outline" className="h-10 rounded-full" onClick={() => open("ssh")}>
-              <KeyRound aria-hidden />
-              連線方式
-            </Button>
-          ) : undefined
-        }
-      />
       {pinNeeded && (
         <PortalKeyPinBanner machines={affected.length ? affected : [machine]} className="mb-5" />
       )}

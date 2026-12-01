@@ -43,6 +43,7 @@ export function LinkRowItem({
   trailing,
   meta,
   index = 0,
+  appear = true,
 }: {
   href: string;
   onOpen: () => void;
@@ -51,11 +52,13 @@ export function LinkRowItem({
   trailing?: ReactNode;
   meta?: ReactNode;
   index?: number;
+  /** Rise in on the first load only; a tab switch or a filter shows rows at once. */
+  appear?: boolean;
 }) {
   const reduced = useReducedMotion();
   return (
     <m.li
-      initial={reduced ? false : { opacity: 0, y: 6 }}
+      initial={reduced || !appear ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, delay: Math.min(index, 8) * 0.035, ease: [0.22, 1, 0.36, 1] }}
     >

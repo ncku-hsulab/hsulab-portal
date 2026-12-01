@@ -1,6 +1,5 @@
 import { Inbox } from "lucide-react";
 import { DataState, RefreshButton } from "@/components/page-layout";
-import { SubHeader } from "@/components/settings-page";
 import { StatusText, type StatusTone } from "@/components/status-text";
 import { listRequests } from "../api/client";
 import type { AccessRequest } from "../api/types";
@@ -8,7 +7,6 @@ import type { ConnectNav } from "../connect-page";
 import { durationLabel, grantEnd, inTime, permissionLabel } from "../lib/format";
 import { useConnect } from "../lib/query";
 import { LinkRowItem, LinkTabs, Quiet, Rows } from "../lib/ui";
-import { connectPath } from "../views";
 
 export function requestStatus(
   request: AccessRequest,
@@ -53,35 +51,31 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
   const incoming = box === "incoming";
   return (
     <>
-      <SubHeader
-        title="存取請求"
-        back="機器"
-        onBack={() => nav.back({ name: "machines", scope: "mine" })}
-        actions={
-          <RefreshButton
-            onClick={reload}
-            refreshing={requests.status === "ready" && requests.refreshing}
-          />
-        }
-      />
-      <LinkTabs
-        id="request-box"
-        label="請求"
-        value={box}
-        onChange={(next) => nav.replace({ name: "requests", box: next })}
-        tabs={[
-          {
-            value: "incoming",
-            label: "待我核准",
-            href: connectPath({ name: "requests", box: "incoming" }),
-          },
-          {
-            value: "outgoing",
-            label: "我送出的",
-            href: connectPath({ name: "requests", box: "outgoing" }),
-          },
-        ]}
-      />
+      {/* The section's header and tabs sit above (ConnectPage); this is the content. */}
+      <div className="flex items-start justify-between gap-2">
+        <LinkTabs
+          id="request-box"
+          label="請求"
+          value={box}
+          onChange={(next) => nav.replace({ name: "requests", box: next })}
+          tabs={[
+            {
+              value: "incoming",
+              label: "待我核准",
+              href: nav.href({ name: "requests", box: "incoming" }),
+            },
+            {
+              value: "outgoing",
+              label: "我送出的",
+              href: nav.href({ name: "requests", box: "outgoing" }),
+            },
+          ]}
+        />
+        <RefreshButton
+          onClick={reload}
+          refreshing={requests.status === "ready" && requests.refreshing}
+        />
+      </div>
       {requests.status !== "ready" ? (
         <DataState
           status={requests.status}
@@ -104,7 +98,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
               <LinkRowItem
                 key={request.id}
                 index={index}
-                href={connectPath(view)}
+                href={nav.href(view)}
                 onOpen={() => nav.go(view)}
                 icon={Inbox}
                 title={requestTitle(request, incoming)}

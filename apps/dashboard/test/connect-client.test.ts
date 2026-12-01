@@ -315,7 +315,6 @@ describe("Connect URLs", () => {
   const cases = [
     "/connect",
     "/connect/shared",
-    "/connect/all",
     "/connect/add",
     "/connect/requests",
     "/connect/requests/sent",
@@ -328,6 +327,19 @@ describe("Connect URLs", () => {
   ];
   test("parse and print round-trip", () => {
     for (const path of cases) expect(connectPath(parseConnectView(path))).toBe(path);
+  });
+  test("the console has the lab-wide list and the machines' pages", () => {
+    for (const path of ["/admin/connect", "/admin/connect/m/gpu1", "/admin/connect/m/gpu1/ssh"])
+      expect(connectPath(parseConnectView(path, "", "/admin/connect"), "/admin/connect")).toBe(
+        path,
+      );
+    expect(parseConnectView("/admin/connect/requests", "", "/admin/connect")).toEqual({
+      name: "machines",
+      scope: "all",
+    });
+    // The workspace has no 「全部」: its old path opens the person's own machines.
+    expect(parseConnectView("/connect/all")).toEqual({ name: "machines", scope: "mine" });
+    expect(connectPath({ name: "machines", scope: "all" })).toBe("/admin/connect");
   });
   test("enroll keeps the code from the QR link", () => {
     const view = parseConnectView("/connect/enroll", "?code=WDJB-MJHT");

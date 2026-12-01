@@ -14,7 +14,6 @@ import type { Grant } from "../api/types";
 import { inTime, left, permissionLabel } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { LinkRowItem, Quiet, Rows } from "../lib/ui";
-import { connectPath } from "../views";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
@@ -80,7 +79,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
                 <LinkRowItem
                   key={request.id}
                   index={index}
-                  href={connectPath(view)}
+                  href={nav.href(view)}
                   onOpen={() => nav.go(view)}
                   icon={Share2}
                   title={`${request.requesterName ?? "成員"} 要求 ${
@@ -239,7 +238,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
         <DrillList
           items={[
             {
-              href: connectPath({ name: "machine", machine: machine.name, page: "history" }),
+              href: nav.href({ name: "machine", machine: machine.name, page: "history" }),
               icon: History,
               title: "簽署紀錄",
               summary: `目前 v${machine.policyVersion}`,
