@@ -1,0 +1,130 @@
+import { ArrowUpDown, Search, X } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+
+export type ToolbarOption = { value: string; label: string };
+export type ToolbarFilter = {
+  /** Its name for screen readers, e.g. 「狀態」. */
+  label: string;
+  options: ToolbarOption[];
+  /** The option meaning "no filter" comes first, e.g. `{ value: "all", label: "全部" }`. */
+  value: string;
+  onChange: (value: string) => void;
+};
+
+/**
+ * Search, filter chips and sort above a list (docs/CONSOLE-IA.md §3.4). Keep the state in the
+ * URL with `useListQuery`; the list below stays `Rows` / `ResourceList`.
+ *
+ * - `search`: `{ value, onChange, placeholder }`.
+ * - `filters`: chip groups; one value each.
+ * - `sort`: `{ value, options, onChange }`, a menu behind one button.
+ * - `trailing`: e.g. a RefreshButton.
+ */
+export function ListToolbar({
+  search,
+  filters = [],
+  sort,
+  trailing,
+  className,
+}: {
+  search?: { value: string; onChange: (value: string) => void; placeholder: string };
+  filters?: ToolbarFilter[];
+  sort?: { value: string; options: ToolbarOption[]; onChange: (value: string) => void };
+  trailing?: ReactNode;
+  className?: string;
+}) {
+  const sortLabel = sort?.options.find((option) => option.value === sort.value)?.label;
+  return (
+    <div className={cn("mb-4 grid gap-3", className)}>
+      <div className="flex items-center gap-2">
+        {search && (
+          <label className="relative flex h-10 min-w-0 flex-1 items-center rounded-full bg-muted/70 focus-within:ring-2 focus-within:ring-ring/40 sm:max-w-sm">
+            <Search
+              className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="sr-only">{search.placeholder}</span>
+            <input
+              type="search"
+              value={search.value}
+              onChange={(event) => search.onChange(event.target.value)}
+              placeholder={search.placeholder}
+              className="h-full w-full min-w-0 rounded-full bg-transparent pr-9 pl-10 text-[15px] outline-none placeholder:text-muted-foreground sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+            />
+            {search.value && (
+              <button
+                type="button"
+                aria-label="清除搜尋"
+                onClick={() => search.onChange("")}
+                className="absolute right-1 grid size-8 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" aria-hidden />
+              </button>
+            )}
+          </label>
+        )}
+        {sort && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
+              aria-label={`排序：${sortLabel ?? ""}`}
+            >
+              <ArrowUpDown className="size-4" aria-hidden />
+              <span className="hidden sm:inline">{sortLabel}</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                排序
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={sort.value} onValueChange={sort.onChange}>
+                {sort.options.map((option) => (
+                  <DropdownMenuRadioItem key={option.value} value={option.value}>
+                    {option.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
+      </div>
+      {filters.length > 0 && (
+        <div className="no-scrollbar -mx-4 flex gap-x-4 gap-y-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          {filters.map((filter) => (
+            <fieldset key={filter.label} className="m-0 flex shrink-0 gap-1 border-0 p-0">
+              <legend className="sr-only">{filter.label}</legend>
+              {filter.options.map((option) => {
+                const on = option.value === filter.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => filter.onChange(option.value)}
+                    className={cn(
+                      "h-8 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9",
+                      on
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </fieldset>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
