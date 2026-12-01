@@ -124,7 +124,7 @@ export function CliDevicesPage() {
                       <span>{daysLeft(session.expiresAt, now)}</span>
                       {session.ipAddress && (
                         <span
-                          className="max-w-[16rem] truncate font-mono text-[12px] text-muted-foreground/80"
+                          className="max-w-[16rem] truncate font-mono text-[12px] text-muted-foreground"
                           title={session.ipAddress}
                         >
                           {session.ipAddress}

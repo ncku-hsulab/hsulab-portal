@@ -34,14 +34,6 @@ export function PageHeader({
   );
 }
 
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <section className={cn("rounded-2xl border border-border bg-card ", className)}>
-      {children}
-    </section>
-  );
-}
-
 export function EmptyState({
   icon,
   title,
@@ -54,7 +46,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-12 text-center">
+    <div className="flex flex-col items-center px-6 py-12 text-center">
       {icon && (
         <div className="mb-3 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">
           {icon}
@@ -92,7 +84,7 @@ export function DataState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center rounded-2xl border border-destructive/20 bg-destructive/[0.03] px-6 py-12 text-center"
+      className="flex flex-col items-center rounded-2xl bg-destructive/[0.04] px-6 py-12 text-center"
     >
       <div className="mb-3 grid size-11 place-items-center rounded-full bg-destructive/10 text-destructive">
         <CircleAlert className="size-5" />
@@ -105,16 +97,6 @@ export function DataState({
         <RefreshCw />
         再試一次
       </Button>
-    </div>
-  );
-}
-
-/** A capability the API does not offer yet; says so instead of faking it. */
-export function NotConnected({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="rounded-xl border border-dashed border-border px-4 py-3.5">
-      <p className="text-sm font-medium">{title}</p>
-      <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">{description}</p>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { CardItem } from "@/components/filter-tabs";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { Rows } from "@/components/rows";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
@@ -80,7 +81,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
           rows={3}
         />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        <Rows>
           {list.map((session, index) => {
             const Icon = isPhone(session.device) ? Smartphone : Monitor;
             return (
@@ -115,7 +116,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
               </CardItem>
             );
           })}
-        </ul>
+        </Rows>
       )}
       {list.length > 1 && (
         <Button

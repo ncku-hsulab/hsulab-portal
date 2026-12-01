@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
  * text around it. The shared list for every page (the model is /cli/devices and Connect).
  * Inside a sheet, pass `bleed="sheet"` (its body is padded 20 px, not 16 px).
  */
+/** The same frameless list on an element that cannot be `Rows` (a virtual list, a `dl` const). */
+export const rowsClass = "-mx-4 divide-y divide-border sm:mx-0";
+
 export function Rows({
   label,
   children,
@@ -23,11 +26,7 @@ export function Rows({
   return (
     <Tag
       aria-label={label}
-      className={cn(
-        "divide-y divide-border",
-        bleed === "sheet" ? "-mx-5" : "-mx-4 sm:mx-0",
-        className,
-      )}
+      className={cn(bleed === "sheet" ? "-mx-5 divide-y divide-border" : rowsClass, className)}
     >
       {children}
     </Tag>

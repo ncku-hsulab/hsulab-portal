@@ -70,23 +70,29 @@ export function CatalogRows({
                 )}
                 aria-hidden
               />
-              <span className={cn("min-w-0 flex-1", row.muted && "opacity-70")}>
-                <span className="block truncate text-[15px] leading-snug font-medium">
+              <span className="min-w-0 flex-1">
+                {/* A switched-off entry reads lighter by weight and colour, not by fading. */}
+                <span
+                  className={cn(
+                    "block truncate text-[15px] leading-snug",
+                    row.muted ? "text-muted-foreground" : "font-medium",
+                  )}
+                >
                   {row.title}
                 </span>
                 <span className="block truncate text-[12.5px] leading-snug text-muted-foreground">
                   <span className="font-mono">{row.address}</span>
                   {row.detail && (
-                    <span className="ml-2 hidden text-muted-foreground/75 sm:inline">
+                    <span className="ml-2 hidden text-muted-foreground sm:inline">
                       {row.detail}
                     </span>
                   )}
                 </span>
               </span>
               {row.columns?.map((column, index) => (
-                <Cell key={index} className={columnWidths[index]} muted={row.muted}>
+                <Cell key={index} className={columnWidths[index]}>
                   <span className={cn(column.tone && toneText[column.tone])}>{column.label}</span>
-                  {column.sub && <span className="text-muted-foreground/70"> {column.sub}</span>}
+                  {column.sub && <span className="text-muted-foreground"> {column.sub}</span>}
                 </Cell>
               ))}
               <span className="flex shrink-0 flex-col items-end gap-0.5 text-[12px] leading-tight sm:w-24 sm:items-start">
@@ -122,20 +128,11 @@ export function CatalogRows({
 }
 
 /** A quiet column on wide screens; on phones it is read out but not shown. */
-function Cell({
-  className,
-  muted,
-  children,
-}: {
-  className?: string;
-  muted?: boolean;
-  children: ReactNode;
-}) {
+function Cell({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <span
       className={cn(
         "sr-only text-[13px] text-muted-foreground md:not-sr-only md:block md:shrink-0 md:truncate",
-        muted && "opacity-70",
         className,
       )}
     >

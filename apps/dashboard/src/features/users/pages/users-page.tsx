@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
 import { VirtualList } from "@/components/virtual-list";
+import { rowsClass } from "@/components/rows";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { queryClient } from "@/lib/query-client";
@@ -189,7 +190,7 @@ function UserList({ go }: { go: (view: View) => void }) {
             complete={!list.hasMore}
             handle={memory.handle}
             initialSizes={memory.initialSizes}
-            className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card"
+            className={rowsClass}
             itemClassName="min-w-0"
             renderItem={(user) => (
               <a

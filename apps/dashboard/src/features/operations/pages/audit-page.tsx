@@ -3,7 +3,7 @@ import { ClipboardList } from "lucide-react";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { AuditEvent } from "@/api/contract";
 import { AutoLoadRow } from "@/components/auto-load-row";
-import { Card, DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
+import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { VIRTUAL_FROM, type VirtualListHandle } from "@/components/virtual-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
@@ -30,7 +30,7 @@ export function AuditPage() {
         />
       ) : (
         <>
-          <Card className="overflow-hidden">
+          <div className="-mx-4 sm:mx-0">
             {/* Focusable so keyboard users can scroll the wide table sideways. */}
             <section
               aria-busy={list.refreshing}
@@ -71,7 +71,7 @@ export function AuditPage() {
                 <AuditRows rows={rows} handle={memory.handle} initialSizes={memory.initialSizes} />
               </table>
             </section>
-          </Card>
+          </div>
           <AutoLoadRow
             className="mt-3"
             hasMore={list.hasMore}

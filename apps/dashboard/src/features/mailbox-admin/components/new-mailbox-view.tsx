@@ -7,6 +7,7 @@ import { InitialAvatar } from "@/components/initial-avatar";
 import { ChoiceList, SaveBar, SubHeader } from "@/components/settings-page";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { rowsClass } from "@/components/rows";
 import { scrollContentTo } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import {
@@ -293,7 +294,7 @@ export function NewMailboxView({
               />
             ))}
           {step === 3 && (
-            <dl className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+            <dl className={rowsClass}>
               {(
                 [
                   ["類型", kindMeta[kind].label],

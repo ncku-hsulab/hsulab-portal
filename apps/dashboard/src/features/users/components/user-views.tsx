@@ -39,6 +39,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { rowsClass } from "@/components/rows";
 import { useResource } from "@/hooks/use-resource";
 import { UsernameEditor } from "@/features/account/components/username-editor";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -48,7 +49,6 @@ import { viewPath, type UserSection, type View } from "../lib/views";
 import { UserEmailSection } from "./user-email";
 
 export const statusLabel = { PENDING: "待啟用", ACTIVE: "啟用", DISABLED: "停用" } as const;
-const listClass = "divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card";
 const sessionsInfo =
   "帳號狀態、角色或 NAS 存取變更成功後，會登出此人的所有裝置；若變更的是你自己，也需要重新登入。";
 const nasChoices = [
@@ -190,7 +190,7 @@ export function UserView({
             rows={2}
           />
         ) : (
-          <dl className={listClass}>
+          <dl className={rowsClass}>
             {[
               {
                 icon: Smartphone,

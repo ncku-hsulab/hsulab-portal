@@ -88,8 +88,8 @@ export function CopyRow({ label, value }: { label: string; value: string | null 
   );
 }
 
-export const listClass =
-  "divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card";
+/** The frameless shared list (components/rows). */
+export { rowsClass as listClass } from "@/components/rows";
 
 /** Fields of one app that a settings page may change. */
 export type AppChanges = components["schemas"]["UpdateApplication"];
