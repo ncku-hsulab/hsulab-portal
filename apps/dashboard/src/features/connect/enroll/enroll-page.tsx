@@ -304,7 +304,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         eyebrow={eyebrow}
         hero={hero()}
         title="輸入機器上的代碼"
-        lead="在要加入的機器上執行 hsulab machine join，終端機會顯示 8 個字的代碼。"
+        lead="在要加入的機器上執行 sudo hsulab machine add，終端機會顯示 8 個字的代碼。"
         action={{
           label: "繼續",
           disabled: typed.length !== CODE_LENGTH,

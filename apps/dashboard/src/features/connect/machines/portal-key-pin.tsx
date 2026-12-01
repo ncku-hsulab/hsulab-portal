@@ -1,4 +1,5 @@
 import { KeyRound } from "lucide-react";
+import { passkeyName } from "../lib/ceremony-stage";
 import { useState } from "react";
 import { toast } from "sonner";
 import { request } from "@/api/client";
@@ -71,7 +72,8 @@ export function PortalKeyPinBanner({
       >
         入口剛緊急更換了金鑰。
         {names.length === 1 ? names[0] : `${names.length} 台機器`}
-        暫時不接受角色與管理員的存取，個人分享不受影響。用 Touch ID 確認一次，套用到你的機器。
+        暫時不接受角色與管理員的存取，個人分享不受影響。用 {passkeyName()}{" "}
+        確認一次，套用到你的機器。
       </Notice>
       <SigningSheet
         open={open}

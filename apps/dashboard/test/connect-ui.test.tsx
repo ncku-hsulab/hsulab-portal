@@ -14,8 +14,11 @@ import {
 } from "../src/features/connect/deletion/remove-machine";
 import { describeGenesis, previewState } from "../src/features/connect/enroll/enroll-page";
 import {
+  addPasskeyTitle,
   hasSigningChain,
+  passkeyCanSign,
   rootCandidate,
+  signingPasskeys,
 } from "../src/features/connect/signing-devices/chain-bootstrap";
 import { grantEnd, left, presence } from "../src/features/connect/lib/format";
 import { outcome } from "../src/features/connect/requests/request-page";
@@ -559,7 +562,9 @@ describe("approval ceremony (v2)", () => {
   test("Touch ID on Apple devices, Passkey elsewhere", () => {
     expect(passkeyName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("Touch ID");
     expect(passkeyName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe("Touch ID");
-    expect(passkeyName("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("Passkey");
+    expect(passkeyName("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("Windows Hello");
+    expect(passkeyName("Mozilla/5.0 (X11; Linux x86_64)")).toBe("Passkey");
+    expect(passkeyName("Mozilla/5.0 (Linux; Android 15; Pixel 9)")).toBe("Passkey");
   });
 });
 
@@ -600,5 +605,28 @@ describe("first run: no signing chain is a step, not an error", () => {
       ])?.id,
     ).toBe("used");
     expect(rootCandidate([])).toBeUndefined();
+  });
+
+  test("only Passkeys Connect can verify sign or root a chain; a missing canSign counts as able", () => {
+    const passkey = (id: string, canSign: boolean | undefined, lastUsedAt: string) =>
+      ({ id, createdAt: "2026-09-01T00:00:00Z", lastUsedAt, canSign }) as never;
+    const rsa = passkey("rsa", false, "2026-11-30T00:00:00Z");
+    const ec = passkey("ec", true, "2026-11-01T00:00:00Z");
+    const older = passkey("older", undefined, "2026-10-01T00:00:00Z");
+    expect(rootCandidate([rsa, ec, older])?.id).toBe("ec");
+    expect(rootCandidate([rsa, older])?.id).toBe("older");
+    expect(rootCandidate([rsa])).toBeUndefined();
+    expect(signingPasskeys([rsa, ec, older]).map((item: { id: string }) => item.id)).toEqual([
+      "ec",
+      "older",
+    ]);
+    expect(passkeyCanSign({ canSign: false })).toBe(false);
+    expect(passkeyCanSign({} as never)).toBe(true);
+  });
+
+  test("the add-a-Passkey step says why: none yet, or none that can sign", () => {
+    expect(addPasskeyTitle(0)).toBe("先新增一把 Passkey");
+    expect(addPasskeyTitle(1)).toBe("這把 Passkey 不支援簽署，請新增一把");
+    expect(addPasskeyTitle(2)).toBe("你的 Passkey 都不支援簽署，請新增一把");
   });
 });

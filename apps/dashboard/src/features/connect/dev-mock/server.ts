@@ -14,7 +14,8 @@
  * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_TAMPER_WORDS=1 serves wrong
- * requester-device words, for the approver's refusal.
+ * requester-device words, for the approver's refusal. MOCK_PASSKEYS=unsigned marks every Portal
+ * Passkey `canSign: false` (an algorithm Connect cannot verify).
  *
  * Pending device links (PK-1): /security/signing/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
  * M2CE-8VBA (expired). Method A enrollment code: WDJB-MJHT.
@@ -949,6 +950,7 @@ const portalPasskeys = [
     lastUsedAt: iso(-HOUR),
     credentialId: passkey.credentialId!,
     publicKey: passkey.publicKey,
+    canSign: true,
   },
   {
     id: randomUUID(),
@@ -960,8 +962,12 @@ const portalPasskeys = [
     lastUsedAt: null,
     credentialId: b64(sha("credential-yubikey")),
     publicKey: b64(sha("yubikey")),
+    canSign: true,
   },
 ];
+// MOCK_PASSKEYS=unsigned: Passkeys Connect cannot verify (RS256, ML-DSA), for 「不支援簽署」.
+if (process.env.MOCK_PASSKEYS === "unsigned")
+  for (const item of portalPasskeys) item.canSign = false;
 
 // Portal ----------------------------------------------------------------------------------------
 createServer(async (req, res) => {

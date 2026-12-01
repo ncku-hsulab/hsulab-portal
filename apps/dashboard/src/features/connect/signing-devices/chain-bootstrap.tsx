@@ -34,9 +34,20 @@ export function linkablePasskey(passkey: Passkey): PasskeyToLink {
 export const hasSigningChain = (chain: Pick<DeviceChain, "keys">) =>
   chain.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
 
-/** The Passkey that roots a new chain: the most recently used one. Pure, for tests. */
+/**
+ * Whether Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). A
+ * record without the field (an older Portal) counts as able. Pure, for tests.
+ */
+export const passkeyCanSign = (passkey: Pick<Passkey, "canSign"> & { canSign?: boolean }) =>
+  passkey.canSign !== false;
+
+/** The Passkeys that can sign for Connect: the only ones offered as a signer or chain root. */
+export const signingPasskeys = <T extends { canSign?: boolean }>(passkeys: T[]) =>
+  passkeys.filter((passkey) => passkey.canSign !== false);
+
+/** The Passkey that roots a new chain: the most recently used one that can sign. Pure, for tests. */
 export function rootCandidate(passkeys: Passkey[]): Passkey | undefined {
-  return [...passkeys].sort((a, b) =>
+  return signingPasskeys(passkeys).sort((a, b) =>
     (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt),
   )[0];
 }
@@ -105,6 +116,7 @@ export function ChainBootstrap({
         eyebrow={eyebrow}
         hero={hero()}
         purpose={purpose}
+        unsupported={passkeys.value.length}
         cancelLabel={cancelLabel}
         onAdded={reloadPasskeys}
         onCancel={onCancel}
@@ -165,6 +177,7 @@ export function AddPasskeyStep({
   eyebrow,
   hero,
   purpose,
+  unsupported = 0,
   cancelLabel = "取消",
   onAdded,
   onCancel,
@@ -174,6 +187,8 @@ export function AddPasskeyStep({
   eyebrow?: ReactNode;
   hero: ReactNode;
   purpose: string;
+  /** How many Passkeys the account has that cannot sign for Connect (none usable, all of them). */
+  unsupported?: number;
   cancelLabel?: string;
   onAdded: () => void;
   onCancel: () => void;
@@ -188,8 +203,15 @@ export function AddPasskeyStep({
       enterFrom={enterFrom}
       eyebrow={eyebrow}
       hero={hero}
-      title="先新增一把 Passkey"
-      lead={`你的帳號還沒有 Passkey。新增後它會成為你的第一把簽名裝置，接著就能${purpose}。`}
+      title={
+        // Breaks at the space or the comma, never inside 「支援」.
+        <span className="[word-break:keep-all]">{addPasskeyTitle(unsupported)}</span>
+      }
+      lead={`${
+        unsupported === 0
+          ? "你的帳號還沒有 Passkey。"
+          : `${unsupported === 1 ? "它" : "它們"}用的簽章方式 HsuLab Connect 無法驗證。`
+      }新增後它會成為你的第一把簽名裝置，接著就能${purpose}。`}
       notice={error && <Notice tone="error">{error}</Notice>}
       action={{
         label: adding ? "請在裝置上確認…" : "新增 Passkey",
@@ -209,4 +231,12 @@ export function AddPasskeyStep({
       exit={adding ? undefined : onCancel}
     />
   );
+}
+
+/** The add-a-Passkey step's title, by how many unusable Passkeys there are. Pure, for tests. */
+export function addPasskeyTitle(unsupported: number) {
+  if (unsupported === 0) return "先新增一把 Passkey";
+  return unsupported === 1
+    ? "這把 Passkey 不支援簽署，請新增一把"
+    : "你的 Passkey 都不支援簽署，請新增一把";
 }

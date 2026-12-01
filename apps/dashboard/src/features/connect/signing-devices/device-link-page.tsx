@@ -9,7 +9,7 @@ import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { Ceremony, CeremonyRoute, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
-import { AddPasskeyStep, linkablePasskey, rootCandidate } from "./chain-bootstrap";
+import { AddPasskeyStep, linkablePasskey, rootCandidate, signingPasskeys } from "./chain-bootstrap";
 import { Terminal, Words } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -244,14 +244,15 @@ function Pending({
         }}
       />
     );
-  // An empty chain and no Passkey at all: add one here, then this page goes on.
-  if (emptyChain && passkeys !== null && passkeys.length === 0)
+  // An empty chain and no Passkey that can sign: add one here, then this page goes on.
+  if (emptyChain && passkeys !== null && !root)
     return (
       <AddPasskeyStep
         stepKey="passkey"
         eyebrow={eyebrow}
         hero={hero()}
         purpose={`把「${request.label}」加入簽名裝置`}
+        unsupported={passkeys.length}
         onAdded={onPasskeyAdded}
         onCancel={onBack}
       />
@@ -323,7 +324,9 @@ function Pending({
         const [input, signers] = await Promise.all([
           signingInput(link),
           // An empty chain is rooted by the Portal passkey that signs (implicit root).
-          emptyChain ? portalChainPasskeys(passkeys ?? []) : chainPasskeys(chain.keys),
+          emptyChain
+            ? portalChainPasskeys(signingPasskeys(passkeys ?? []))
+            : chainPasskeys(chain.keys),
         ]);
         return {
           input,
@@ -334,7 +337,7 @@ function Pending({
       submit={async (envelope) => {
         // Connect takes the link only byte for byte as drafted (`request_used` if raced).
         const signer = emptyChain
-          ? (await portalChainPasskeys(passkeys ?? [])).find(
+          ? (await portalChainPasskeys(signingPasskeys(passkeys ?? []))).find(
               (passkey) => passkey.keyId === envelope.signatures[0]?.keyId,
             )
           : undefined;

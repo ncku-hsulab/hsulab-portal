@@ -43,7 +43,8 @@ import { SigningSheet } from "../signing/signing-sheet";
 import { DeviceLinkPage } from "./device-link-page";
 
 export { linkablePasskey } from "./chain-bootstrap";
-import { linkablePasskey } from "./chain-bootstrap";
+import { addPasskeyTitle, linkablePasskey, signingPasskeys } from "./chain-bootstrap";
+import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 
 type SigningView = { name: "list" } | { name: "link"; code: string };
 const BASE = "/security/signing";
@@ -78,7 +79,7 @@ export function SigningDevicesPage() {
  */
 function SigningDevicesList() {
   const [chain, reload] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
-  const [passkeys] = useResource(getPasskeys, ["account", "passkeys"]);
+  const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [removing, setRemoving] = useState<DeviceKey | null>(null);
   const [linking, setLinking] = useState<PasskeyToLink | null>(null);
   const [rooting, setRooting] = useState(false);
@@ -100,7 +101,9 @@ function SigningDevicesList() {
   const machines = keys.filter((key) => key.kind === "MACHINE");
   const byId = new Map(keys.map((key) => [key.id, key]));
   const linked = new Set(signers.map((key) => key.credentialId).filter(Boolean));
-  const portalPasskeys = passkeys.status === "ready" ? passkeys.value : [];
+  // Only Passkeys Connect can verify are offered as a signer or a chain root.
+  const allPasskeys = passkeys.status === "ready" ? passkeys.value : [];
+  const portalPasskeys = signingPasskeys(allPasskeys);
   const joinable = portalPasskeys
     .map(linkablePasskey)
     .filter((passkey) => !linked.has(passkey.credentialId));
@@ -130,6 +133,28 @@ function SigningDevicesList() {
           onChange={setRootChoice}
           onCreate={() => setRooting(true)}
         />
+      ) : signers.length === 0 && allPasskeys.length > 0 ? (
+        <Quiet
+          title={addPasskeyTitle(allPasskeys.length)}
+          action={
+            <Button
+              className="h-11 rounded-full"
+              onClick={() =>
+                void reauth(registerPasskey)
+                  .then(() => reloadPasskeys())
+                  .catch((failure: unknown) => {
+                    if (!(failure instanceof ReauthCancelled)) toast.error(passkeyError(failure));
+                  })
+              }
+            >
+              <Fingerprint aria-hidden />
+              新增 Passkey
+            </Button>
+          }
+        >
+          {allPasskeys.length === 1 ? "它" : "它們"}用的簽章方式 HsuLab Connect
+          無法驗證。新增一把後，就能用它建立簽名鏈。
+        </Quiet>
       ) : signers.length === 0 ? (
         <Quiet title="還沒有簽名裝置">
           第一次在電腦上執行 <code className={code}>hsulab auth login</code> 時會自動建立。

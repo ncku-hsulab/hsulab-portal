@@ -52,11 +52,12 @@ export type StageAction = {
   tone?: "default" | "destructive";
 };
 
-/** 「Touch ID」 on Apple devices, 「Passkey」 elsewhere. */
+/** 「Touch ID」 on Apple devices, 「Windows Hello」 on Windows, 「Passkey」 elsewhere. */
 export function passkeyName(
   userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent,
 ) {
-  return /Macintosh|iPhone|iPad/.test(userAgent) ? "Touch ID" : "Passkey";
+  if (/Macintosh|iPhone|iPad/.test(userAgent)) return "Touch ID";
+  return /Windows/.test(userAgent) ? "Windows Hello" : "Passkey";
 }
 
 /** The waiting copy every signature shares. */
@@ -65,7 +66,12 @@ export function passkeyWaiting(uploading: boolean, sensor = passkeyName()) {
     ? { title: "正在送出…", hint: "請稍候，不要關閉這一頁" }
     : {
         title: "請在裝置上確認",
-        hint: sensor === "Touch ID" ? "把手指放在 Touch ID 上" : "依瀏覽器的提示使用 Passkey",
+        hint:
+          sensor === "Touch ID"
+            ? "把手指放在 Touch ID 上"
+            : sensor === "Windows Hello"
+              ? "依 Windows Hello 的提示確認"
+              : "依瀏覽器的提示使用 Passkey",
       };
 }
 
