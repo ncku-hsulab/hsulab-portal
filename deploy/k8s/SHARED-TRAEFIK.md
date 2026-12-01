@@ -59,7 +59,7 @@ Legacy standalone defaults remain loopback. `GATEWAY_TLS_PROBE` points to
 There are no new hostPorts, public Services, Traefik instances or ACME writers.
 
 Any-mode permits ordinary Pod/Service IPs. Both modes hard-deny Kubernetes API
-`10.43.0.1`, control node `10.70.50.1`, VIP `10.70.50.100`, loopback, multicast,
+`10.43.0.1`, control node `10.70.50.1`, ingress VIPs `10.70.50.100`–`.102` (fixed in code, not configurable), loopback, multicast,
 metadata (including `fd20:ce::254`), mapped/translation ranges and operator blocks.
 Restricted mode retains whole-cluster-range denial. The agent adds its own current
 interface IPv4/IPv6 addresses as exact host blocks.
