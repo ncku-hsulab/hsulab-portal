@@ -1,10 +1,9 @@
-import { Bell, Mail, Shield, Server, UserRound } from "lucide-react";
+import { Mail, Shield, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { DrillList } from "@/components/drill-list";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { PageHeader } from "@/components/page-layout";
 import { rowsClass } from "@/components/rows";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/status-badge";
@@ -18,7 +17,10 @@ const statusLabels: Record<Me["status"], string> = {
   DISABLED: "停用",
 };
 
-/** The signed-in person's account: profile, identifiers and platform roles. */
+/**
+ * 個人資料 › 個人資料 (a tab of the account section): profile, identifiers and platform roles.
+ * 通知設定 and NAS 帳號 are the section's other tabs.
+ */
 export function AccountPage({
   me,
   goTo,
@@ -40,7 +42,6 @@ export function AccountPage({
   }
   return (
     <>
-      <PageHeader title="我的帳號" />
       <section aria-label="帳號資料">
         <div className="flex items-center gap-3.5 pb-4">
           <InitialAvatar name={me.displayName} className="size-12 text-base" />
@@ -102,23 +103,10 @@ export function AccountPage({
               summary: me.email,
             },
             {
-              href: "/account/nas",
-              icon: Server,
-              title: "NAS 帳號",
-              summary: "NAS 帳號與 SMB 密碼",
-              tour: "account-nas",
-            },
-            {
-              href: "/account/notifications",
-              icon: Bell,
-              title: "通知",
-              summary: "通知方式、勿擾時段與推播裝置",
-            },
-            {
               href: "/security",
               icon: Shield,
-              title: "登入與安全",
-              summary: "Passkey、驗證器、連結的帳號與登入裝置",
+              title: "帳號安全",
+              summary: "Passkey、驗證器、連結的帳號、登入裝置與存取權杖",
             },
           ]}
         />

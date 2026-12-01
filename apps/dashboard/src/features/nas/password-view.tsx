@@ -3,8 +3,10 @@ import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Notice } from "@/components/page-layout";
-import { SaveBar, SubHeader } from "@/components/settings-page";
+import type { Crumb } from "@/components/breadcrumbs";
+import { Notice, PageHeader } from "@/components/page-layout";
+import { InfoTip } from "@/components/info-tip";
+import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
@@ -34,12 +36,13 @@ const failureMessage = (failure: unknown) =>
 
 export function PasswordView({
   account,
-  back,
+  crumbs,
   onDone,
   onUnknown,
 }: {
   account: NasAccount;
-  back: () => void;
+  /** 我的工作區 › 個人資料 › NAS 帳號 › SMB 密碼. */
+  crumbs: Crumb[];
   onDone: () => void;
   onUnknown: () => void;
 }) {
@@ -117,11 +120,17 @@ export function PasswordView({
 
   return (
     <div>
-      <SubHeader
-        back="NAS 帳號"
-        onBack={back}
-        title="SMB 密碼"
-        info="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
+      <PageHeader
+        breadcrumbs={crumbs}
+        title={
+          <>
+            SMB 密碼
+            <InfoTip label="SMB 密碼" className="ml-1.5 -translate-y-0.5">
+              只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入
+              DSM，所以要和其他服務的密碼不同。
+            </InfoTip>
+          </>
+        }
       />
 
       <div className="mb-6 flex gap-3 rounded-2xl bg-warning-soft px-4 py-3.5 text-warning">

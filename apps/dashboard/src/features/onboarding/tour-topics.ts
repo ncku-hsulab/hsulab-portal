@@ -170,7 +170,7 @@ const nasSteps: Step[] = [
     tap: true,
     title: "NAS 帳號",
     body: "實驗室的共享儲存空間。",
-    action: "點這一列進去。",
+    action: "點這個分頁進去。",
   },
   {
     path: "/account/nas",

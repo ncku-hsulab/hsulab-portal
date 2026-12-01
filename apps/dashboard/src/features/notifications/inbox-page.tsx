@@ -3,13 +3,13 @@ import { BellOff, CheckCheck, Settings2, Trash2 } from "lucide-react";
 import { useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
-import type { RoutePath } from "@/app/routes";
 import { AutoLoadRow } from "@/components/auto-load-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FilterTabs } from "@/components/filter-tabs";
+import { ListToolbar } from "@/components/list-toolbar";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { useCursorList, type CursorList } from "@/hooks/use-cursor-list";
+import { useListQuery } from "@/hooks/use-list-query";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
@@ -29,20 +29,26 @@ import { inboxKey, unreadKey } from "./notification-bell";
 type Filter = "all" | Category;
 
 const filters: { value: Filter; label: string; admin?: boolean }[] = [
-  { value: "all", label: "全部" },
+  { value: "all", label: "所有類別" },
   { value: "account", label: "帳號與權限" },
   { value: "security", label: "安全" },
   { value: "membership", label: "成員與應用" },
   { value: "mailbox", label: "信箱" },
+  { value: "connect", label: "Connect" },
+  // Administrator categories: the server never sends them to members.
   { value: "alerts", label: "系統告警", admin: true },
   { value: "system", label: "Portal 背景工作", admin: true },
 ];
 
-function inboxList(filter: Filter): CursorList<Inbox, InboxItem> {
+/** The toolbar state in the URL (`?category=alerts&read=unread&q=備份`). */
+type InboxQuery = { q: string; category: string; read: string };
+const inboxQueryDefaults: InboxQuery = { q: "", category: "all", read: "all" };
+
+function inboxList(filter: Filter, unreadOnly: boolean): CursorList<Inbox, InboxItem> {
   const category = filter === "all" ? undefined : filter;
   return {
-    queryKey: [...inboxKey, filter],
-    fetchPage: (cursor, signal) => getInbox({ category, before: cursor }, signal),
+    queryKey: [...inboxKey, filter, unreadOnly ? "unread" : "all"],
+    fetchPage: (cursor, signal) => getInbox({ category, before: cursor, unreadOnly }, signal),
     nextCursor: (page) => page.nextCursor,
     items: (page) => page.items,
   };
@@ -64,29 +70,34 @@ const UNDO_MS = 5_000;
  * hides it at once and deletes it when the undo toast closes; 清除已讀 confirms first with
  * the number that will go.
  */
-export function InboxPage({
-  me,
-  navigate,
-  goTo,
-}: {
-  me: Me;
-  navigate: (path: string) => void;
-  goTo: (path: RoutePath) => void;
-}) {
+export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) => void }) {
   const queryClient = useQueryClient();
   const isAdmin = me.roles.includes("admin");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useListQuery(inboxQueryDefaults);
+  const shownFilters = filters.filter((option) => !option.admin || isAdmin);
+  // Unknown values in a shared URL fall back to the defaults instead of hiding everything.
+  const filter: Filter =
+    shownFilters.find((option) => option.value === query.category)?.value ?? "all";
+  const unreadOnly = query.read === "unread";
+  const words = query.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const [now] = useState(() => Date.now());
   const [marking, setMarking] = useState(false);
-  const list = useCursorList(inboxList(filter), { retainPrevious: true });
+  // Switching filters keeps the previous rows until the new ones arrive: no loading frame.
+  const list = useCursorList(inboxList(filter, unreadOnly), { retainPrevious: true });
   const unread = list.pages?.[0]?.unread ?? 0;
   // Rows deleted in this view, hidden while their undo toast is open (and until refreshed).
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [clearing, setClearing] = useState<{ count: number } | null>(null);
   const [clearBusy, setClearBusy] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
-  const visible = list.status === "ready" ? list.items.filter((item) => !hidden.has(item.id)) : [];
-  const hasRead = visible.some((item) => item.readAt);
+  const loaded = list.status === "ready" ? list.items.filter((item) => !hidden.has(item.id)) : [];
+  const hasRead = loaded.some((item) => item.readAt);
+  // Search covers what has loaded; older pages keep loading as the list is scrolled.
+  const visible = loaded.filter((item) => {
+    const text = `${item.title} ${item.body}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const narrowed = words.length > 0 || filter !== "all" || unreadOnly;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications"] });
   const show = (id: string, shown: boolean) =>
@@ -176,7 +187,14 @@ export function InboxPage({
   return (
     <>
       <PageHeader
+        breadcrumbs={[
+          { label: "我的工作區", href: "/" },
+          { label: "收件匣", href: "/mailbox" },
+          { label: "通知", href: "/notifications" },
+        ]}
         title="通知"
+        description="帳號、安全、權限與服務狀態的變更，保留 30 天。"
+        refreshing={list.status === "ready" && list.refreshing}
         actions={
           <>
             {hasRead && (
@@ -207,28 +225,72 @@ export function InboxPage({
               size="icon"
               className="rounded-full"
               aria-label="通知設定"
-              onClick={() => goTo("/account/notifications")}
+              onClick={() => navigate("/account/notifications")}
             >
               <Settings2 />
             </Button>
           </>
         }
       />
-      <FilterTabs
-        label="通知類別"
-        value={filter}
-        options={filters.filter((option) => !option.admin || isAdmin)}
-        onChange={setFilter}
-        className="mb-4"
+      <ListToolbar
+        search={{
+          value: query.q,
+          onChange: (q) => setQuery({ q }),
+          placeholder: "搜尋通知標題或內容",
+        }}
+        filters={[
+          {
+            label: "已讀狀態",
+            value: unreadOnly ? "unread" : "all",
+            onChange: (read) => setQuery({ read }),
+            options: [
+              { value: "all", label: "全部" },
+              { value: "unread", label: "未讀" },
+            ],
+          },
+          {
+            label: "通知類別",
+            value: filter,
+            onChange: (category) => setQuery({ category }),
+            options: shownFilters,
+          },
+        ]}
       />
       {list.status !== "ready" ? (
         <DataState status={list.status} message={list.message} onRetry={list.reload} rows={4} />
       ) : visible.length === 0 ? (
-        <EmptyState
-          icon={<BellOff />}
-          title="目前沒有通知"
-          description="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
-        />
+        narrowed ? (
+          <EmptyState
+            icon={<BellOff />}
+            title={
+              words.length > 0
+                ? `找不到「${query.q.trim()}」`
+                : unreadOnly
+                  ? "沒有未讀通知"
+                  : "這個類別沒有通知"
+            }
+            description={
+              words.length > 0 && list.hasMore
+                ? "只搜尋已載入的通知；往下捲動會載入更早的。"
+                : undefined
+            }
+            action={
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={() => setQuery({ q: "", category: "all", read: "all" })}
+              >
+                清除篩選
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={<BellOff />}
+            title="目前沒有通知"
+            description="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
+          />
+        )
       ) : (
         <ul ref={listRef} className="-mx-2 grid gap-0.5">
           {visible.map((item, index) => (

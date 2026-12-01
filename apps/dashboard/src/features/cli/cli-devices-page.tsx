@@ -4,7 +4,8 @@ import { getSessions, revokeSession } from "@/api/client";
 import type { AccountSession } from "@/api/contract";
 import { BrandMark } from "@/app/components/brand-mark";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, Notice } from "@/components/page-layout";
+import { Rows } from "@/components/rows";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -27,7 +28,7 @@ function daysLeft(expiresAt: string, now: number) {
   return days <= 1 ? "明天到期" : `${days} 天後到期`;
 }
 
-/** hsulab-cli › 裝置: the machines signed in with the CLI, and approving one by its code. */
+/** hsulab-cli › 裝置 (a tab of the CLI section, whose header names it): the machines signed in with the CLI, and approving one by its code. */
 export function CliDevicesPage() {
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
@@ -73,8 +74,6 @@ export function CliDevicesPage() {
 
   return (
     <>
-      <PageHeader title="裝置" />
-
       <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-16">
         <section aria-labelledby="cli-machines" className="min-w-0">
           <div className="mb-3 flex items-baseline gap-2">
@@ -100,7 +99,7 @@ export function CliDevicesPage() {
               rows={2}
             />
           ) : machines.length === 0 ? (
-            <div className="flex flex-col items-start gap-2 border-t border-border py-8">
+            <div className="flex flex-col items-start gap-2 py-8">
               <p className="text-[15px] font-medium">還沒有電腦登入</p>
               <p className="text-[13.5px] text-muted-foreground">
                 在終端機執行 <code className="font-mono text-foreground">hsulab auth login</code>{" "}
@@ -108,9 +107,9 @@ export function CliDevicesPage() {
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-border border-y border-border">
+            <Rows label="已登入的電腦">
               {machines.map((session) => (
-                <li key={session.id} className="group flex items-center gap-4 py-4">
+                <li key={session.id} className="group flex items-center gap-4 px-4 py-4 sm:px-1">
                   <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-muted text-foreground/80">
                     <Laptop className="size-5" aria-hidden />
                   </span>
@@ -142,7 +141,7 @@ export function CliDevicesPage() {
                   </button>
                 </li>
               ))}
-            </ul>
+            </Rows>
           )}
         </section>
 

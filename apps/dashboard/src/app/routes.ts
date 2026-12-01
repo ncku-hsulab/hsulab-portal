@@ -158,6 +158,17 @@ export const LOCATION_CHANGED = "hsulab:location";
 /** Fired after a section moves between its own sub-pages, so the shell's nav can follow. */
 export const PATH_CHANGED = "hsulab:path";
 
+/**
+ * Pages that share one header and sub-nav (帳號安全, 個人資料, hsulab-cli): moving between their
+ * tabs keeps the section mounted, so the page does not slide or reload.
+ */
+const sections = ["/security", "/account", "/cli"] as const;
+
+/** The section a page belongs to, or the page itself. */
+export function sectionOf(route: RoutePath): string {
+  return sections.find((section) => route === section || route.startsWith(`${section}/`)) ?? route;
+}
+
 export function routeLabel(path: RoutePath): string {
   return labels[path] ?? "單一入口";
 }

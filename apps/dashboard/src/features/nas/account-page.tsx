@@ -1,10 +1,11 @@
 import { KeyRound } from "lucide-react";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, Notice } from "@/components/page-layout";
 import { LinkRow } from "@/components/resource-list";
 import { Group } from "@/components/settings-page";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
+import { accountCrumbs } from "@/features/account/crumbs";
 import { NasHero, NasHeroEmpty } from "./account-hero";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { ConnectGuide } from "./connect-guide";
@@ -20,7 +21,7 @@ const parseView = (pathname: string): View =>
 const viewPath = (view: View) => (view.name === "password" ? `${BASE}/password` : BASE);
 
 /**
- * My NAS account. A hero shows the account and the normal way in (single sign-on); mounting
+ * 個人資料 › NAS 帳號 (a tab of the account section, whose header names it). A hero shows the account and the normal way in (single sign-on); mounting
  * folders (SMB) and its separate password follow, and the password has its own page because
  * it signs in on its own.
  */
@@ -29,14 +30,11 @@ export function NasAccountPage() {
   const { view, go, back } = useNestedPages(parseView, viewPath);
   if (resource.status !== "ready")
     return (
-      <div className="mx-auto w-full max-w-3xl">
-        <PageHeader title="NAS 帳號" />
-        <DataState
-          status={resource.status}
-          message={resource.status === "error" ? resource.message : undefined}
-          onRetry={reload}
-        />
-      </div>
+      <DataState
+        status={resource.status}
+        message={resource.status === "error" ? resource.message : undefined}
+        onRetry={reload}
+      />
     );
   const data = resource.value;
   const account = data.account;
@@ -49,7 +47,10 @@ export function NasAccountPage() {
       {view.name === "password" && account && data.configured ? (
         <PasswordView
           account={account}
-          back={() => back({ name: "overview" })}
+          crumbs={accountCrumbs(
+            { label: "NAS 帳號", href: BASE, onNavigate: () => back({ name: "overview" }) },
+            { label: "SMB 密碼", href: viewPath(view) },
+          )}
           onDone={() => {
             reload();
             back({ name: "overview" });
@@ -58,8 +59,6 @@ export function NasAccountPage() {
         />
       ) : (
         <>
-          {/* The hero names the page; the heading stays for screen readers and the outline. */}
-          <h1 className="sr-only">NAS 帳號</h1>
           {!data.configured ? (
             <NasHeroEmpty title="NAS 帳號服務尚未啟用" text="啟用後，這裡會顯示你的 NAS 帳號。" />
           ) : !account ? (
@@ -113,7 +112,7 @@ function Overview({
         title="SMB 密碼"
         info="只用於掛載資料夾，和 HsuLab 登入分開。設定後可用 Passkey 加密保存，之後在這裡再次查看。"
       >
-        <div className="overflow-hidden rounded-2xl bg-card">
+        <div className="-mx-4 sm:mx-0">
           <PasswordRows account={account} openPassword={openPassword} />
         </div>
       </Group>

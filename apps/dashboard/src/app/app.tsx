@@ -45,6 +45,7 @@ import {
   redirectFor,
   routeLabel,
   routeOf,
+  sectionOf,
   type RoutePath,
 } from "./routes";
 import {
@@ -64,20 +65,13 @@ import { RouteBoundary, RoutePending } from "./components/route-boundary";
 import {
   AppsPage,
   MailboxLivePage,
-  AccountPage,
-  NasAccountPage,
+  AccountSection,
   NasAdminPage,
   InboxPage,
-  NotificationSettingsPage,
-  MyTokensPage,
   AdminTokensPage,
-  SecurityOverviewPage,
-  PasskeysPage,
+  SecuritySection,
   AuthenticatorPage,
-  LinkedAccountsPage,
-  SessionsPage,
-  CliPage,
-  CliDevicesPage,
+  CliSection,
   GatewayDocsPage,
   UsersPage,
   CatalogPage,
@@ -87,7 +81,6 @@ import {
   StatusPage,
   AuditPage,
   ConnectPage,
-  SigningDevicesPage,
   WorkspaceOverview,
   ConsoleOverview,
   prepareRouteComponent,
@@ -157,34 +150,28 @@ function Screen({
       return <ConsoleOverview />;
     case "/mailbox":
       return <MailboxLivePage />;
+    // One element per section, so moving between its tabs keeps it mounted.
     case "/account":
-      return <AccountPage me={me} goTo={goTo} onMeChanged={onMeChanged} />;
     case "/account/nas":
-      return <NasAccountPage />;
-    case "/notifications":
-      return <InboxPage me={me} navigate={navigate} goTo={goTo} />;
     case "/account/notifications":
-      return <NotificationSettingsPage />;
+      return <AccountSection route={route} me={me} onMeChanged={onMeChanged} />;
+    case "/notifications":
+      return <InboxPage me={me} navigate={navigate} />;
     case "/admin/nas":
       return <NasAdminPage currentUserId={me.id} />;
-    case "/security/tokens":
-      return <MyTokensPage />;
     case "/admin/tokens":
       return <AdminTokensPage />;
     case "/security":
-      return <SecurityOverviewPage goTo={goTo} />;
     case "/security/passkeys":
-      return <PasskeysPage />;
     case "/security/authenticator":
-      return <AuthenticatorPage />;
     case "/security/linked":
-      return <LinkedAccountsPage />;
     case "/security/sessions":
-      return <SessionsPage onLogout={onLogout} />;
+    case "/security/tokens":
+    case "/security/signing":
+      return <SecuritySection route={route} me={me} onLogout={onLogout} />;
     case "/cli":
-      return <CliPage goTo={goTo} />;
     case "/cli/devices":
-      return <CliDevicesPage />;
+      return <CliSection route={route} />;
     case "/admin/users":
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/apps":
@@ -214,15 +201,32 @@ function Screen({
       return <ConnectPage me={me} />;
     case "/admin/connect":
       return <ConnectPage me={me} scope="console" />;
-    case "/security/signing":
-      return <SigningDevicesPage />;
     case "/apps":
       return <AppsPage />;
   }
 }
 
 /** Pages that draw their own header with breadcrumbs (the rest get the shell's trail). */
-const ownHeader = new Set<RoutePath>(["/", "/admin", "/connect", "/admin/connect"]);
+const ownHeader = new Set<RoutePath>([
+  "/",
+  "/admin",
+  "/connect",
+  "/admin/connect",
+  "/account",
+  "/account/nas",
+  "/account/notifications",
+  "/notifications",
+  "/security",
+  "/security/passkeys",
+  "/security/authenticator",
+  "/security/linked",
+  "/security/sessions",
+  "/security/tokens",
+  "/security/signing",
+  "/cli",
+  "/cli/devices",
+  "/admin/tokens",
+]);
 
 /** Applies the console split's moved paths in place; true when the URL changed. */
 function applyRedirect(roles: readonly string[]): boolean {
@@ -319,7 +323,8 @@ function Dashboard({
     const [path = "/", query = ""] = href.split("?");
     const target = (redirectFor(path, me.roles) ?? path) + (query ? `?${query}` : "");
     const next = routeOf(target.split("?")[0]!);
-    const changed = next !== route;
+    // A tab of the same section keeps focus where it is (on the tab).
+    const changed = sectionOf(next) !== sectionOf(route);
     // Begin the shared read immediately, without delaying the page's existing entrance.
     void prepareRouteData(next, canOpenRoute(next, me.roles));
     void prepareRouteComponent(next);
@@ -364,7 +369,9 @@ function Dashboard({
           route={route}
           pathname={pathname}
           context={context}
-          trail={trail}
+          // Pages with their own header show their parent as a back link already: the phone's
+          // top bar does not repeat it.
+          trail={ownHeader.has(route) ? trail.slice(0, 2) : trail}
           navigate={navigate}
           onSwitchContext={switchContext}
           onOpenPalette={() => setPaletteOpen(true)}
@@ -374,7 +381,7 @@ function Dashboard({
         >
           {returnTo && <SsoContinue href={returnTo} />}
           <ViewTransition
-            viewKey={route}
+            viewKey={sectionOf(route)}
             depth={Math.max(trail.length - 2, 0)}
             viewportFixed={route === "/mailbox"}
             sequential
@@ -384,7 +391,7 @@ function Dashboard({
             {!ownHeader.has(route) && trail.length > 1 && route !== "/mailbox" && (
               <Breadcrumbs items={trail} className="hidden sm:block" />
             )}
-            <RouteBoundary key={route}>
+            <RouteBoundary key={sectionOf(route)}>
               <Suspense fallback={<RoutePending route={route} />}>
                 <Screen
                   route={route}

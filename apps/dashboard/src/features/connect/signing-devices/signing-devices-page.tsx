@@ -6,7 +6,8 @@ import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
 import { HoldButton } from "@/components/hold-button";
 import { EditSheet } from "@/components/edit-sheet";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, Notice } from "@/components/page-layout";
+import { TabIntro } from "@/components/tab-intro";
 import { ChoiceList, Group, SwitchRow } from "@/components/settings-page";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
@@ -89,13 +90,7 @@ function SigningDevicesList() {
   const reauth = useReauth();
   const refresh = useConnectRefresh();
 
-  if (chain.status === "error" && chain.unreachable)
-    return (
-      <>
-        <PageHeader title="簽名裝置" />
-        <ConnectUnavailable onRetry={reload} />
-      </>
-    );
+  if (chain.status === "error" && chain.unreachable) return <ConnectUnavailable onRetry={reload} />;
   const keys = chain.status === "ready" ? chain.value.keys.filter((key) => !key.revokedAt) : [];
   const signers = keys.filter((key) => key.kind !== "MACHINE");
   const machines = keys.filter((key) => key.kind === "MACHINE");
@@ -116,10 +111,9 @@ function SigningDevicesList() {
 
   return (
     <>
-      <PageHeader
-        title="簽名裝置"
-        description="可以為 HsuLab Connect 的機器簽署變更的電腦與 Passkey。入口不能自己加入裝置。"
-      />
+      <TabIntro>
+        可以為 HsuLab Connect 的機器簽署變更的電腦與 Passkey。入口不能自己加入裝置。
+      </TabIntro>
       {chain.status !== "ready" ? (
         <DataState
           status={chain.status}

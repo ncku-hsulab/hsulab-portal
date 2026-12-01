@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, Notice } from "@/components/page-layout";
+import { TabIntro } from "@/components/tab-intro";
 import { Group, SwitchRow } from "@/components/settings-page";
 import {
   Select,
@@ -37,7 +38,7 @@ const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Taipei";
 
-/** 我的帳號 › 通知: which channels each kind of notification uses, quiet hours and devices. */
+/** 個人資料 › 通知設定 (a tab of the account section): which channels each kind of notification uses, quiet hours and devices. */
 export function NotificationSettingsPage() {
   const queryClient = useQueryClient();
   const [settings, reload] = useResource(getNotificationSettings, settingsKey, false, true);
@@ -56,10 +57,7 @@ export function NotificationSettingsPage() {
 
   return (
     <>
-      <PageHeader
-        title="通知設定"
-        description="選擇每一類通知要從哪裡收到。站內通知會出現在右上角的鈴鐺。"
-      />
+      <TabIntro>選擇每一類通知要從哪裡收到。站內通知會出現在鈴鐺裡。</TabIntro>
       {settings.status !== "ready" ? (
         <DataState
           status={settings.status}

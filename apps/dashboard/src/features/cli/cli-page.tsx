@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { RoutePath } from "@/app/routes";
+import { useNavigate } from "@/lib/navigate";
 import { CopyButton } from "@/features/nas/copy-button";
 import { cn } from "@/lib/utils";
 import { AGENT_PROMPT } from "./agent-prompt";
@@ -222,7 +223,10 @@ function MoreRow({
   );
 }
 
-export function CliPage({ goTo }: { goTo: (path: RoutePath) => void }) {
+/** hsulab-cli › 安裝與登入 (a tab of the CLI section, whose header names it). */
+export function CliPage() {
+  const navigate = useNavigate();
+  const goTo = (path: RoutePath) => navigate(path);
   const [chosenPlatform, setPlatform] = useState<Platform | null>(null);
   const detected = useSyncExternalStore(
     noSubscribe,
@@ -235,11 +239,18 @@ export function CliPage({ goTo }: { goTo: (path: RoutePath) => void }) {
 
   return (
     <div className="overflow-x-clip">
-      <header className="pt-4 pb-20 lg:pt-12 lg:pb-28">
+      {/* The section header names the page; this is the one thing to do first. */}
+      <div className="pb-16 lg:pb-24">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <CopyPill text={install[platform].command} label="複製安裝指令" />
+          <p className="font-mono text-[12.5px] text-muted-foreground">
+            hsulab {CLI_VERSION} · {install[platform].label}
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => scrollToId("cli-agent")}
-          className="inline-flex h-9 max-w-full items-center gap-2.5 rounded-full border border-border bg-background pr-4 pl-1.5 text-[13px] font-medium transition-colors hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="mt-6 inline-flex h-9 max-w-full items-center gap-2.5 rounded-full bg-muted/70 pr-4 pl-1.5 text-[13px] font-medium transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span aria-hidden className="flex -space-x-1.5">
             {[Bot, SquareTerminal, Globe].map((Icon, index) => (
@@ -254,19 +265,7 @@ export function CliPage({ goTo }: { goTo: (path: RoutePath) => void }) {
           <span className="truncate">讓你的 AI agent 加入 HsuLab</span>
           <ArrowDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         </button>
-        <h1 className="mt-8 text-[38px] leading-[1.08] font-semibold tracking-[-0.02em] text-balance sm:text-[48px] lg:text-[60px]">
-          hsulab-cli
-        </h1>
-        <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-pretty text-muted-foreground lg:text-[17px]">
-          在終端機公開服務、管理應用與路由，也能交給 AI agent。
-        </p>
-        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <CopyPill text={install[platform].command} label="複製安裝指令" />
-          <p className="font-mono text-[12.5px] text-muted-foreground">
-            hsulab {CLI_VERSION} · {install[platform].label}
-          </p>
-        </div>
-      </header>
+      </div>
 
       <section aria-labelledby="cli-start">
         <h2 id="cli-start" className="sr-only">
@@ -403,12 +402,7 @@ export function CliPage({ goTo }: { goTo: (path: RoutePath) => void }) {
         >
           更多
         </h2>
-        <ul className="divide-y divide-border border-y border-border">
-          <MoreRow
-            title="裝置"
-            note="輸入代碼登入，或登出用過的電腦"
-            onClick={() => goTo("/cli/devices")}
-          />
+        <ul className="divide-y divide-border">
           <MoreRow title="說明文件" note="安裝、登入與每個指令的說明" href={REPO} />
           <MoreRow title="指令參考" note="由程式產生的完整指令清單" href={COMMANDS} />
         </ul>

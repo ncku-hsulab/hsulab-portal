@@ -11,22 +11,15 @@ const loadMailboxLivePage = () =>
   }));
 export const MailboxLivePage = lazy(loadMailboxLivePage);
 
-const loadAccountPage = () =>
-  import("@/features/account/pages/account-page").then((module) => ({
-    default: module.AccountPage,
+// 個人資料 › 個人資料 · 通知設定 · NAS 帳號: one section, so its tabs never reload.
+const loadAccountSection = () =>
+  import("@/features/account/account-section").then((module) => ({
+    default: module.AccountSection,
   }));
-export const AccountPage = lazy(loadAccountPage);
-const loadNasAccountPage = () =>
-  import("@/features/nas/account-page").then((module) => ({ default: module.NasAccountPage }));
-export const NasAccountPage = lazy(loadNasAccountPage);
+export const AccountSection = lazy(loadAccountSection);
 const loadNasAdminPage = () =>
   import("@/features/nas/admin-page").then((module) => ({ default: module.NasAdminPage }));
 export const NasAdminPage = lazy(loadNasAdminPage);
-const loadMyTokensPage = () =>
-  import("@/features/access-tokens/tokens-page").then((module) => ({
-    default: module.MyTokensPage,
-  }));
-export const MyTokensPage = lazy(loadMyTokensPage);
 const loadAdminTokensPage = () =>
   import("@/features/access-tokens/tokens-page").then((module) => ({
     default: module.AdminTokensPage,
@@ -36,41 +29,20 @@ export const AdminTokensPage = lazy(loadAdminTokensPage);
 const loadInboxPage = () =>
   import("@/features/notifications/inbox-page").then((module) => ({ default: module.InboxPage }));
 export const InboxPage = lazy(loadInboxPage);
-const loadNotificationSettingsPage = () =>
-  import("@/features/notifications/settings-page").then((module) => ({
-    default: module.NotificationSettingsPage,
-  }));
-export const NotificationSettingsPage = lazy(loadNotificationSettingsPage);
 
-const loadSecurityOverviewPage = () =>
-  import("@/features/account/pages/security-overview-page").then((module) => ({
-    default: module.SecurityOverviewPage,
+// 帳號安全 and its sub-nav (Passkey … 簽名裝置): one section, so its tabs never reload.
+const loadSecuritySection = () =>
+  import("@/features/account/security-section").then((module) => ({
+    default: module.SecuritySection,
   }));
-export const SecurityOverviewPage = lazy(loadSecurityOverviewPage);
+export const SecuritySection = lazy(loadSecuritySection);
 
-const loadPasskeysPage = () =>
-  import("@/features/account/pages/passkeys-page").then((module) => ({
-    default: module.PasskeysPage,
-  }));
-export const PasskeysPage = lazy(loadPasskeysPage);
-
+// Also the recovery screen (an administrator reset the authenticator).
 const loadAuthenticatorPage = () =>
   import("@/features/account/pages/authenticator-page").then((module) => ({
     default: module.AuthenticatorPage,
   }));
 export const AuthenticatorPage = lazy(loadAuthenticatorPage);
-
-const loadLinkedAccountsPage = () =>
-  import("@/features/account/pages/linked-accounts-page").then((module) => ({
-    default: module.LinkedAccountsPage,
-  }));
-export const LinkedAccountsPage = lazy(loadLinkedAccountsPage);
-
-const loadSessionsPage = () =>
-  import("@/features/account/pages/sessions-page").then((module) => ({
-    default: module.SessionsPage,
-  }));
-export const SessionsPage = lazy(loadSessionsPage);
 
 const loadUsersPage = () =>
   import("@/features/users/pages/users-page").then((module) => ({ default: module.UsersPage }));
@@ -111,12 +83,9 @@ const loadAuditPage = () =>
   }));
 export const AuditPage = lazy(loadAuditPage);
 
-const loadCliPage = () =>
-  import("@/features/cli/cli-page").then((module) => ({ default: module.CliPage }));
-export const CliPage = lazy(loadCliPage);
-const loadCliDevicesPage = () =>
-  import("@/features/cli/cli-devices-page").then((module) => ({ default: module.CliDevicesPage }));
-export const CliDevicesPage = lazy(loadCliDevicesPage);
+const loadCliSection = () =>
+  import("@/features/cli/cli-section").then((module) => ({ default: module.CliSection }));
+export const CliSection = lazy(loadCliSection);
 
 const loadGatewayDocsPage = () =>
   import("@/features/integration-docs/gateway-docs-page").then((module) => ({
@@ -127,11 +96,6 @@ export const GatewayDocsPage = lazy(loadGatewayDocsPage);
 const loadConnectPage = () =>
   import("@/features/connect/connect-page").then((module) => ({ default: module.ConnectPage }));
 export const ConnectPage = lazy(loadConnectPage);
-const loadSigningDevicesPage = () =>
-  import("@/features/connect/signing-devices/signing-devices-page").then((module) => ({
-    default: module.SigningDevicesPage,
-  }));
-export const SigningDevicesPage = lazy(loadSigningDevicesPage);
 
 const loadWorkspaceOverview = () =>
   import("@/features/overview/workspace-overview").then((module) => ({
@@ -152,20 +116,20 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/connect": loadConnectPage,
   "/apps": loadAppsPage,
   "/mailbox": loadMailboxLivePage,
-  "/account": loadAccountPage,
-  "/account/nas": loadNasAccountPage,
-  "/account/notifications": loadNotificationSettingsPage,
+  "/account": loadAccountSection,
+  "/account/nas": loadAccountSection,
+  "/account/notifications": loadAccountSection,
   "/notifications": loadInboxPage,
   "/admin/nas": loadNasAdminPage,
-  "/security/tokens": loadMyTokensPage,
+  "/security/tokens": loadSecuritySection,
   "/admin/tokens": loadAdminTokensPage,
-  "/security": loadSecurityOverviewPage,
-  "/security/passkeys": loadPasskeysPage,
-  "/security/authenticator": loadAuthenticatorPage,
-  "/security/linked": loadLinkedAccountsPage,
-  "/security/sessions": loadSessionsPage,
-  "/cli": loadCliPage,
-  "/cli/devices": loadCliDevicesPage,
+  "/security": loadSecuritySection,
+  "/security/passkeys": loadSecuritySection,
+  "/security/authenticator": loadSecuritySection,
+  "/security/linked": loadSecuritySection,
+  "/security/sessions": loadSecuritySection,
+  "/cli": loadCliSection,
+  "/cli/devices": loadCliSection,
   "/admin/users": loadUsersPage,
   "/admin/apps": loadCatalogPage,
   "/admin/routes": loadCatalogPage,
@@ -176,7 +140,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/audit": loadAuditPage,
   "/docs/gateway": loadGatewayDocsPage,
   "/connect": loadConnectPage,
-  "/security/signing": loadSigningDevicesPage,
+  "/security/signing": loadSecuritySection,
 };
 
 /** Native module caching shares pointer preparation with React.lazy's import. */

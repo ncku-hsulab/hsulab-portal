@@ -4,7 +4,8 @@ import { getSessions, revokeAllSessions, revokeSession } from "@/api/client";
 import type { AccountSession } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CardItem } from "@/components/filter-tabs";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, Notice } from "@/components/page-layout";
+import { TabIntro } from "@/components/tab-intro";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Rows } from "@/components/rows";
@@ -64,10 +65,24 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
 
   return (
     <>
-      <PageHeader
-        title="登入裝置"
-        description="目前仍有效的登入：每次登入最長 30 天，到期、登出或撤銷後就不再列出。這不是受信任裝置清單；認不得的請登出，並檢查 Passkey 等登入方式。"
-      />
+      <TabIntro
+        actions={
+          list.length > 1 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setPending({ kind: "all" })}
+            >
+              <LogOut />
+              登出所有裝置
+            </Button>
+          )
+        }
+      >
+        目前仍有效的登入，每次最長 30 天。這不是受信任裝置清單；認不得的請登出，並檢查 Passkey
+        等登入方式。
+      </TabIntro>
       {error && (
         <Notice tone="error" className="mb-4">
           {error}
@@ -117,16 +132,6 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
             );
           })}
         </Rows>
-      )}
-      {list.length > 1 && (
-        <Button
-          variant="outline"
-          className="mt-4 w-full rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
-          onClick={() => setPending({ kind: "all" })}
-        >
-          <LogOut />
-          登出所有裝置
-        </Button>
       )}
       <ConfirmDialog
         open={pending !== null}

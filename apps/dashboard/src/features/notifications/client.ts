@@ -38,11 +38,12 @@ function parseItem(value: unknown): InboxItem {
 }
 
 export async function getInbox(
-  options: { category?: Category | undefined; before?: string | undefined },
+  options: { category?: Category | undefined; before?: string | undefined; unreadOnly?: boolean },
   signal?: AbortSignal,
 ): Promise<Inbox> {
   const query = new URLSearchParams();
   if (options.category) query.set("category", options.category);
+  if (options.unreadOnly) query.set("unread", "true");
   if (options.before) query.set("before", options.before);
   const result = record(
     await request(`/notifications${query.size ? `?${query}` : ""}`, { signal }),

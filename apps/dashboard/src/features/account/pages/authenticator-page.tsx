@@ -1,10 +1,11 @@
 import { CheckCircle2, Loader2, ShieldCheck, Smartphone } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { disableTotp, getMfaStatus, regenerateRecoveryCodes, startTotpSetup } from "@/api/client";
 import type { TotpSetup } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { TabIntro } from "@/components/tab-intro";
 import { Button } from "@/components/ui/button";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -34,6 +35,18 @@ export function AuthenticatorPage({
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<"disable" | "regenerate" | null>(null);
   const reauth = useReauth();
+  // `?setup=1` (帳號安全 › 概覽 「設定」): start the setup at once, once.
+  const autoStart = useRef(new URLSearchParams(window.location.search).get("setup") === "1");
+  useEffect(() => {
+    if (!autoStart.current || status.status !== "ready") return;
+    autoStart.current = false;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("setup");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+    if (status.value.available && !status.value.totpEnabled) void begin();
+    // `begin` reads the latest state when it runs; this runs once, when the status arrives.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [status.status]);
 
   function go(next: Step) {
     setDirection(order[next.name] >= order[step.name] ? 1 : -1);
@@ -117,7 +130,7 @@ export function AuthenticatorPage({
     body = <Notice tone="info">驗證器服務暫時無法使用，請聯絡管理員。</Notice>;
   else if (!status.value.totpEnabled)
     body = (
-      <div className="rounded-2xl border border-border bg-card p-5">
+      <div className="py-2">
         <span className="mb-3 grid size-11 place-items-center rounded-full bg-muted">
           <Smartphone className="size-5" aria-hidden />
         </span>
@@ -140,7 +153,7 @@ export function AuthenticatorPage({
   else
     body = (
       <>
-        <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card px-4 py-4">
+        <div className="flex items-center gap-3.5 py-2">
           <CheckCircle2 className="size-6 shrink-0 text-success" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="font-medium">驗證器已啟用</p>
@@ -150,7 +163,7 @@ export function AuthenticatorPage({
           </div>
         </div>
         <h2 className="mt-7 mb-2 px-1 text-[13px] font-medium text-muted-foreground">復原碼</h2>
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4">
+        <div className="flex flex-wrap items-center gap-3 py-2">
           <p className="min-w-0 flex-1 text-sm">
             剩{" "}
             <span className="font-semibold tabular-nums">
@@ -188,7 +201,14 @@ export function AuthenticatorPage({
 
   return (
     <>
-      <PageHeader title="驗證器與復原碼" />
+      {/* The recovery screen stands alone; in 帳號安全 the section header names the page. */}
+      {recovery ? (
+        <PageHeader title="驗證器與復原碼" />
+      ) : (
+        <TabIntro>
+          用 Email 或 GitHub／Discord 登入時的第二步驗證，以及手機遺失時用的復原碼。
+        </TabIntro>
+      )}
       <StepSlide stepKey={step.name} direction={direction}>
         {body}
       </StepSlide>

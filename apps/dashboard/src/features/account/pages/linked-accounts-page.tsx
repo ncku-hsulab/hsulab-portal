@@ -5,7 +5,8 @@ import { getIdentities, getOAuthProviders, startOAuth, unlinkIdentity } from "@/
 import type { ProviderKey } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CardItem } from "@/components/filter-tabs";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, Notice } from "@/components/page-layout";
+import { TabIntro } from "@/components/tab-intro";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { Button } from "@/components/ui/button";
 import { Rows } from "@/components/rows";
@@ -81,10 +82,7 @@ export function LinkedAccountsPage() {
   const loading = identities.status !== "ready" || providers.status !== "ready";
   return (
     <>
-      <PageHeader
-        title="連結的帳號"
-        description="連結後可以用 GitHub 或 Discord 登入。連結需要近期登入。"
-      />
+      <TabIntro>連結後可以用 GitHub 或 Discord 登入。連結前會先確認是你本人。</TabIntro>
       {error && (
         <Notice tone="error" className="mb-4">
           {error}

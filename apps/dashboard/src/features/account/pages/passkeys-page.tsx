@@ -3,11 +3,13 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { getPasskeys, renamePasskey, revokePasskey } from "@/api/client";
 import type { Passkey } from "@/api/contract";
+import type { Crumb } from "@/components/breadcrumbs";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DrillList } from "@/components/drill-list";
 import { InfoTip } from "@/components/info-tip";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { Field, Group, SaveBar, settingsInput, SubHeader } from "@/components/settings-page";
+import { DataState, EmptyState, Notice, PageHeader } from "@/components/page-layout";
+import { Field, Group, SaveBar, settingsInput } from "@/components/settings-page";
+import { TabIntro } from "@/components/tab-intro";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
@@ -18,6 +20,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
 import { useNestedPages } from "@/lib/nested-pages";
+import { securityCrumbs } from "../crumbs";
 
 /** What to call a Passkey: the owner's name, else its known source, else a neutral label. */
 export function passkeyTitle(passkey: Passkey): string {
@@ -35,12 +38,16 @@ type View =
 function parseView(pathname: string): View {
   const [id, section] = pathname.slice(BASE.length).split("/").filter(Boolean);
   if (id && /^[0-9a-f-]{36}$/.test(id))
-    return section === "name" ? { name: "rename", id } : { name: "passkey", id };
+    return section === "name"
+      ? // `?new=1`: just added, so the page offers 略過 (it survives the section's remount).
+        { name: "rename", id, created: new URLSearchParams(window.location.search).has("new") }
+      : { name: "passkey", id };
   return { name: "list" };
 }
 function viewPath(view: View): string {
   if (view.name === "list") return BASE;
-  return view.name === "rename" ? `${BASE}/${view.id}/name` : `${BASE}/${view.id}`;
+  if (view.name === "rename") return `${BASE}/${view.id}/name${view.created ? "?new=1" : ""}`;
+  return `${BASE}/${view.id}`;
 }
 const depth = (view: View) => (view.name === "list" ? 0 : view.name === "passkey" ? 1 : 2);
 
@@ -101,18 +108,21 @@ export function PasskeysPage() {
 
   if (passkeys.status !== "ready")
     return (
-      <div className="mx-auto w-full max-w-3xl">
-        <PageHeader title="Passkey" />
-        <DataState
-          status={passkeys.status}
-          message={passkeys.status === "error" ? passkeys.message : undefined}
-          onRetry={reload}
-          rows={2}
-        />
-      </div>
+      <DataState
+        status={passkeys.status}
+        message={passkeys.status === "error" ? passkeys.message : undefined}
+        onRetry={reload}
+        rows={2}
+      />
     );
   const items = passkeys.value;
   const passkey = "id" in view ? items.find((item) => item.id === view.id) : undefined;
+  // 帳號安全 › Passkey › …: the Passkey crumb goes back through history when we came from it.
+  const crumbs = (...levels: { label: string; href: string; onNavigate?: () => void }[]) =>
+    securityCrumbs(
+      { label: "Passkey", href: BASE, onNavigate: () => back({ name: "list" }) },
+      ...levels,
+    );
   const addButton = (
     <Button onClick={() => void add()} disabled={registering} className="rounded-full">
       {registering ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -123,23 +133,31 @@ export function PasskeysPage() {
   let content: React.ReactNode;
   if ("id" in view && !passkey)
     content = (
-      <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-12 text-center">
-        <p className="mb-5 font-medium">找不到這把 Passkey</p>
-        <Button
-          variant="outline"
-          className="rounded-full"
-          onClick={() => replace({ name: "list" })}
-        >
-          回到 Passkey
-        </Button>
-      </div>
+      <>
+        <PageHeader
+          breadcrumbs={crumbs({ label: "找不到", href: viewPath(view) })}
+          title="Passkey"
+        />
+        <EmptyState
+          title="找不到這把 Passkey"
+          description="它可能已經撤銷了。"
+          action={
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => replace({ name: "list" })}
+            >
+              回到 Passkey
+            </Button>
+          }
+        />
+      </>
     );
   else if (view.name === "passkey" && passkey)
     content = (
       <>
-        <SubHeader
-          back="Passkey"
-          onBack={() => back({ name: "list" })}
+        <PageHeader
+          breadcrumbs={crumbs({ label: passkeyTitle(passkey), href: viewPath(view) })}
           title={passkeyTitle(passkey)}
           description={passkey.nickname && passkey.provider ? passkey.provider.name : undefined}
         />
@@ -191,7 +209,14 @@ export function PasskeysPage() {
         key={passkey.id}
         passkey={passkey}
         created={Boolean(view.created)}
-        back={() => back({ name: "passkey", id: passkey.id })}
+        crumbs={crumbs(
+          {
+            label: passkeyTitle(passkey),
+            href: viewPath({ name: "passkey", id: passkey.id }),
+            onNavigate: () => back({ name: "passkey", id: passkey.id }),
+          },
+          { label: "名稱", href: viewPath(view) },
+        )}
         onSave={async (nickname) => {
           await renamePasskey(passkey.id, nickname);
           reload();
@@ -203,32 +228,24 @@ export function PasskeysPage() {
   else
     content = (
       <>
-        <PageHeader
-          title={
-            <>
-              Passkey
-              <InfoTip label="Passkey" className="ml-1.5 -translate-y-0.5">
-                以裝置解鎖或安全金鑰登入，不必輸入驗證碼。撤銷 Passkey
-                不會結束已建立的登入，需要時到「登入裝置」登出。
-              </InfoTip>
-            </>
-          }
-          actions={items.length > 0 ? addButton : undefined}
-        />
+        <TabIntro actions={items.length > 0 ? addButton : undefined}>
+          以裝置解鎖或安全金鑰登入，不必輸入驗證碼。
+          <InfoTip label="Passkey" className="ml-1 -translate-y-px">
+            撤銷 Passkey 不會結束已建立的登入，需要時到「登入裝置」登出。
+          </InfoTip>
+        </TabIntro>
         {error && (
           <Notice tone="error" className="mb-4">
             {error}
           </Notice>
         )}
         {items.length === 0 ? (
-          <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-12 text-center">
-            <span className="mb-3 grid size-12 place-items-center rounded-full bg-muted">
-              <Fingerprint className="size-6" aria-hidden />
-            </span>
-            <p className="font-medium">尚未註冊 Passkey</p>
-            <p className="mt-1 mb-5 text-sm text-muted-foreground">用指紋、臉部或裝置密碼登入</p>
-            {addButton}
-          </div>
+          <EmptyState
+            icon={<Fingerprint />}
+            title="尚未註冊 Passkey"
+            description="用指紋、臉部或裝置密碼登入"
+            action={addButton}
+          />
         ) : (
           <DrillList
             label="Passkey"
@@ -269,12 +286,12 @@ export function PasskeysPage() {
 function RenameView({
   passkey,
   created,
-  back,
+  crumbs,
   onSave,
 }: {
   passkey: Passkey;
   created: boolean;
-  back: () => void;
+  crumbs: Crumb[];
   onSave: (nickname: string | null) => Promise<void>;
 }) {
   const [name, setName] = useState(passkey.nickname ?? "");
@@ -300,11 +317,10 @@ function RenameView({
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <SubHeader
-        back={passkeyTitle(passkey)}
-        onBack={back}
+      <PageHeader
+        breadcrumbs={crumbs}
         title={created ? "幫它取個名字" : "名稱"}
-        info="只給你自己辨識用，例如「工作筆電」或「iPhone」。留空會改用來源名稱。"
+        description="只給你自己辨識用，例如「工作筆電」或「iPhone」。留空會改用來源名稱。"
       />
       <Field id="passkey-name" label="名稱">
         <Input
