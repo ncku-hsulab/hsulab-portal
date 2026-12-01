@@ -1678,6 +1678,91 @@
         ],
         "additionalProperties": false
       },
+      "UpstreamNetworkDeletion": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "$ref": "#/components/schemas/UpstreamNetwork"
+          },
+          "unserved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname"
+              ]
+            }
+          },
+          "relayed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname"
+              ]
+            }
+          }
+        },
+        "required": [
+          "network",
+          "unserved",
+          "relayed"
+        ]
+      },
+      "UpstreamNetworkRemoved": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "unserved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname"
+              ]
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "unserved"
+        ]
+      },
       "PublishedGatewayConfig": {
         "type": "object",
         "properties": {
@@ -10139,9 +10224,9 @@
         }
       }
     },
-    "/api/v1/admin/app-routes/networks/{id}/delete": {
-      "post": {
-        "description": "Removes an approved network. Refused (409 network_in_use) while a route points into it, so no route is ever left outside the approved networks.",
+    "/api/v1/admin/app-routes/networks/{id}/deletion": {
+      "get": {
+        "description": "What removing this approved network changes. Nothing changes.",
         "parameters": [
           {
             "schema": {
@@ -10159,7 +10244,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ok"
+                  "$ref": "#/components/schemas/UpstreamNetworkDeletion"
                 }
               }
             }
@@ -10193,8 +10278,56 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/networks/{id}/delete": {
+      "post": {
+        "description": "Removes an approved network, never refused while routes use it: routes no other network covers stay saved but are left out of the gateway configuration (sync status network_not_approved), as GET …/deletion lists.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamNetworkRemoved"
+                }
+              }
+            }
           },
-          "409": {
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "OK",
             "content": {
               "application/json": {

@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
 import type { Db } from "../../lib/db.ts";
 import { currentGeneration } from "../gateway/access-state.ts";
-import { canonicalJson, parseGatewayConfig } from "./gateway-config.ts";
+import {
+  canonicalJson,
+  cidrContains,
+  parseCidr,
+  parseGatewayConfig,
+  type Cidr,
+  type GatewayConfig,
+} from "./gateway-config.ts";
 import { servable } from "./config-compiler.ts";
 import { publicServices } from "./machine-target.ts";
 import { AGENT_ONLINE_MS } from "./probe.ts";
@@ -53,15 +60,45 @@ function routeErrorsOf(raw: unknown, visible: ReadonlySet<string>) {
 const NOT_IN_CONFIG = "invalid_config";
 /** Left out because its machine's current policy does not allow public routes (D12). */
 const NOT_PUBLIC = "service_not_public";
+/** Left out because no approved network covers its address (say, the network was removed). */
+const OUTSIDE_NETWORKS = "network_not_approved";
 
-/** Routes missing from the newest configuration, with why: D12 for machine routes. */
-async function notServed(db: Db, visibleRouteIds: readonly string[], served: Set<string>) {
+/**
+ * Routes missing from the newest configuration, with why: D12 for machine routes, the approved
+ * networks (as that configuration lists them) for IP routes.
+ */
+async function notServed(
+  db: Db,
+  visibleRouteIds: readonly string[],
+  latest: Pick<GatewayConfig, "routes" | "networks" | "allowAnyUpstream">,
+) {
+  const served = new Set(latest.routes.map((route) => route.id));
   const missing = visibleRouteIds.filter((id) => !served.has(id));
   if (!missing.length) return [];
-  const machines = await db.appRoute.findMany({
-    where: { id: { in: missing }, machineId: { not: null } },
-    select: { id: true, machineId: true, machineService: true },
-  });
+  const [machines, addresses] = await Promise.all([
+    db.appRoute.findMany({
+      where: { id: { in: missing }, machineId: { not: null } },
+      select: { id: true, machineId: true, machineService: true },
+    }),
+    latest.allowAnyUpstream
+      ? []
+      : db.appRoute.findMany({
+          where: { id: { in: missing }, upstreamHost: { not: null } },
+          select: { id: true, upstreamHost: true },
+        }),
+  ]);
+  const approved = latest.networks
+    .map(parseCidr)
+    .filter((network): network is Cidr => network !== null);
+  const outside = new Set(
+    addresses
+      .filter(
+        (route) =>
+          route.upstreamHost &&
+          !approved.some((network) => cidrContains(network, route.upstreamHost!)),
+      )
+      .map((route) => route.id),
+  );
   const allowed = await publicServices(
     db,
     machines.flatMap((route) => (route.machineId ? [route.machineId] : [])),
@@ -71,7 +108,11 @@ async function notServed(db: Db, visibleRouteIds: readonly string[], served: Set
   );
   return missing.map((routeId) => ({
     routeId,
-    code: unpublished.has(routeId) ? NOT_PUBLIC : NOT_IN_CONFIG,
+    code: unpublished.has(routeId)
+      ? NOT_PUBLIC
+      : outside.has(routeId)
+        ? OUTSIDE_NETWORKS
+        : NOT_IN_CONFIG,
   }));
 }
 
@@ -89,10 +130,10 @@ export async function gatewaySync(
     currentGeneration(db),
     db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
   ]);
-  let served: Set<string> | null = null;
+  let served: GatewayConfig | null = null;
   if (latest)
     try {
-      served = new Set(parseGatewayConfig(JSON.parse(latest.body)).routes.map((r) => r.id));
+      served = parseGatewayConfig(JSON.parse(latest.body));
     } catch {
       served = null;
     }

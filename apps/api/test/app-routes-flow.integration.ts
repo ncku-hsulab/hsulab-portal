@@ -245,10 +245,20 @@ try {
     "managed_by_app_route",
   );
 
-  // A network still used by a route cannot be removed.
+  // Removing a network a route uses is never refused; first the preview lists what it changes.
+  // A member cannot read it.
   assert.equal(
-    await error(await call(`/admin/app-routes/networks/${network.id}/delete`, {})),
-    "network_in_use",
+    (await call(`/admin/app-routes/networks/${network.id}/deletion`, undefined, memberCookie))
+      .status,
+    403,
+  );
+  const networkPreview = (await (
+    await call(`/admin/app-routes/networks/${network.id}/deletion`)
+  ).json()) as { network: { cidr: string; routes: number }; unserved: { id: string }[] };
+  assert.equal(networkPreview.network.cidr, "10.70.0.0/16");
+  assert.deepEqual(
+    networkPreview.unserved.map((item) => item.id),
+    [route.id],
   );
 
   // Every change applies at once: the version is signed in the change's own transaction.
@@ -601,11 +611,32 @@ try {
   );
   assert.equal((await consent()).status, 400, "SSO_ROLES: a member without the role is refused");
 
+  // Removing the network while the route uses it: the route stays saved, the gateway stops
+  // serving it, and the sync status says its address is outside the approved networks.
+  const networkRemoved = await call(`/admin/app-routes/networks/${network.id}/delete`, {});
+  assert.equal(networkRemoved.status, 200);
+  assert.deepEqual(
+    ((await networkRemoved.json()) as { unserved: { id: string }[] }).unserved.map(
+      (item) => item.id,
+    ),
+    [route.id],
+  );
+  assert.equal(await db.appRoute.count({ where: { id: route.id } }), 1, "the route is kept");
+  assert.deepEqual(await servedIds(), [], "the route is left out of the configuration");
+  const outside = (await (await call("/admin/app-routes/sync")).json()) as {
+    notServed: { routeId: string; code: string }[];
+  };
+  assert.deepEqual(outside.notServed, [{ routeId: route.id, code: "network_not_approved" }]);
+  assert.equal(
+    (await call(`/admin/app-routes/networks/${network.id}/delete`, {})).status,
+    404,
+    "already removed",
+  );
+
   // Delete removes the route and its application.
   assert.equal((await call(`/admin/app-routes/${route.id}/delete`, {})).status, 200);
   created.length = 0;
   assert.equal(await db.application.count({ where: { id: route.applicationId } }), 0);
-  assert.equal((await call(`/admin/app-routes/networks/${network.id}/delete`, {})).status, 200);
   assert.ok(
     await db.auditEvent.count({ where: { actorId: adminUser.id, action: "app_route.revert" } }),
   );

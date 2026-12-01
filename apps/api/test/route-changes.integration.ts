@@ -194,9 +194,13 @@ try {
     expectedRevision: current + 1,
   });
   assert.equal(missing.status, 200, "a revision ahead of the route is a no-op");
-  // A network in use cannot go, so no route is ever left outside the approved networks.
+  // A network in use can go: its routes are kept but left out of the configuration, and come
+  // back once a network covers them again.
   const other = (await db.upstreamNetwork.findFirstOrThrow({ where: { cidr: "10.71.0.0/16" } })).id;
-  assert.equal((await call(`/admin/app-routes/networks/${other}/delete`, {})).status, 409);
+  assert.equal((await call(`/admin/app-routes/networks/${other}/delete`, {})).status, 200);
+  assert.equal((await served()).routes.length, 0, "the route outside every network is left out");
+  await ok("/admin/app-routes/networks", { cidr: "10.71.0.0/16", label: "other" });
+  assert.equal(addressOf((await served()).routes[0]!).host, "10.71.0.9", "served again");
 
   // History pages newest first, with who saved it.
   const history = (await call(`/admin/app-routes/${route.id}/history`)).body as {

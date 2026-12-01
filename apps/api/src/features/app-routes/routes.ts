@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { routeSuffixes } from "./suffixes.ts";
+import { routeHost, routeSuffixes } from "./suffixes.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { Prisma } from "../../generated/prisma/client.ts";
@@ -39,8 +39,10 @@ import {
   gatewayConfigSchema,
   legacyConfig,
   networkProblem,
+  parseCandidate,
   parseCidr,
   signConfig,
+  type Cidr,
 } from "./gateway-config.ts";
 import { compilable, compileInTx, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
 import {
@@ -446,19 +448,117 @@ export function registerAppRouteRoutes(
     },
   );
 
+  /**
+   * What removing a network changes. Routes whose address no other approved network covers are
+   * kept but no longer served (their sync status says 目的地不在核准網段) until a network covers
+   * them again or their address changes; machine routes whose direct address it covered keep
+   * working through the relay.
+   */
+  async function networkImpact(tx: Prisma.TransactionClient | typeof db, removed: { id: string }) {
+    const [networks, routes] = await Promise.all([
+      tx.upstreamNetwork.findMany({ select: { id: true, cidr: true } }),
+      tx.appRoute.findMany({
+        where: { OR: [{ upstreamHost: { not: null } }, { machineDirectCandidate: { not: null } }] },
+        orderBy: { hostnameLabel: "asc" },
+        select: {
+          id: true,
+          hostnameLabel: true,
+          ingress: true,
+          upstreamHost: true,
+          machineDirectCandidate: true,
+        },
+      }),
+    ]);
+    const network = networks.find((item) => item.id === removed.id);
+    const parsed = network ? parseCidr(network.cidr) : null;
+    if (!parsed || config.GATEWAY_ALLOW_ANY_UPSTREAM) return { unserved: [], relayed: [] };
+    const rest = networks
+      .filter((item) => item.id !== removed.id)
+      .map((item) => parseCidr(item.cidr))
+      .filter((item): item is Cidr => item !== null);
+    const loses = (host: string | null | undefined) =>
+      Boolean(host) && cidrHas(parsed, host!) && !rest.some((item) => cidrHas(item, host!));
+    const view = (route: (typeof routes)[number]) => ({
+      id: route.id,
+      hostname: suffixes
+        ? routeHost(suffixes, route.hostnameLabel, route.ingress)
+        : route.hostnameLabel,
+    });
+    return {
+      unserved: routes.filter((route) => loses(route.upstreamHost)).map(view),
+      relayed: routes
+        .filter(
+          (route) =>
+            route.machineDirectCandidate &&
+            loses(parseCandidate(route.machineDirectCandidate)?.host),
+        )
+        .map(view),
+    };
+  }
+
+  const affectedRouteSchema = z.object({ id: z.uuid(), hostname: z.string() });
+  const networkDeletionSchema = z
+    .object({
+      network: upstreamNetworkSchema,
+      /** Routes kept but no longer served: no other approved network covers their address. */
+      unserved: z.array(affectedRouteSchema),
+      /** Machine routes that lose their direct path and keep working through the relay. */
+      relayed: z.array(affectedRouteSchema),
+    })
+    .openapi("UpstreamNetworkDeletion");
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/app-routes/networks/{id}/deletion",
+      description: "What removing this approved network changes. Nothing changes.",
+      request: { params: idParam },
+      responses: {
+        200: json(networkDeletionSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const result = await admin(c);
+      if ("response" in result) return result.response;
+      const network = await db.upstreamNetwork.findUnique({
+        where: { id: c.req.valid("param").id },
+      });
+      if (!network) return c.json({ error: "not_found" }, 404);
+      const impact = await networkImpact(db, network);
+      return c.json(
+        {
+          network: {
+            id: network.id,
+            cidr: network.cidr,
+            label: network.label,
+            routes: impact.unserved.length,
+          },
+          ...impact,
+        },
+        200,
+      );
+    },
+  );
+
   app.openapi(
     createRoute({
       method: "post",
       path: "/api/v1/admin/app-routes/networks/{id}/delete",
       description:
-        "Removes an approved network. Refused (409 network_in_use) while a route points into it, so no route is ever left outside the approved networks.",
+        "Removes an approved network, never refused while routes use it: routes no other network covers stay saved but are left out of the gateway configuration (sync status network_not_approved), as GET …/deletion lists.",
       request: { params: idParam },
       responses: {
-        200: json(okSchema),
+        200: json(
+          z
+            .object({ ok: z.literal(true), unserved: z.array(affectedRouteSchema) })
+            .openapi("UpstreamNetworkRemoved"),
+        ),
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),
-        409: json(errorSchema),
         422: json(errorSchema),
       },
     }),
@@ -469,23 +569,10 @@ export function registerAppRouteRoutes(
       const outcome = await db
         .$transaction(
           async (tx) => {
-            // Taken before the in-use check: a route saved meanwhile into this network compiles
-            // after this commits, sees the network gone and is refused.
             await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('gateway_config'))::text`;
             const network = await tx.upstreamNetwork.findUnique({ where: { id } });
-            if (!network) return "not_found" as const;
-            const parsed = parseCidr(network.cidr);
-            const routes = await tx.appRoute.findMany({
-              where: { upstreamHost: { not: null } },
-              select: { upstreamHost: true },
-            });
-            // A route must never point outside the approved networks, even briefly. Machine
-            // routes' direct candidates do not hold a network: without it they use the relay.
-            if (
-              parsed &&
-              routes.some((route) => route.upstreamHost && cidrHas(parsed, route.upstreamHost))
-            )
-              return "network_in_use" as const;
+            if (!network) return null;
+            const { unserved } = await networkImpact(tx, network);
             await tx.upstreamNetwork.delete({ where: { id } });
             await tx.auditEvent.create({
               data: {
@@ -494,11 +581,12 @@ export function registerAppRouteRoutes(
                 targetType: "upstream_network",
                 targetId: id,
                 outcome: "success",
-                detail: { cidr: network.cidr },
+                detail: { cidr: network.cidr, unserved: unserved.map((route) => route.id) },
               },
             });
+            // Untouched routes that no longer pass are left out, not refused (settle()).
             await compileInTx(tx, config, { actorId: result.auth.user.id, touched: [] });
-            return "removed" as const;
+            return { unserved };
           },
           { timeout: 15_000 },
         )
@@ -507,10 +595,8 @@ export function registerAppRouteRoutes(
           throw error;
         });
       if (outcome === "config_invalid") return c.json({ error: "gateway_config_invalid" }, 422);
-      if (outcome === "removed") return c.json({ ok: true as const }, 200);
-      return outcome === "not_found"
-        ? c.json({ error: "not_found" }, 404)
-        : c.json({ error: "network_in_use" }, 409);
+      if (!outcome) return c.json({ error: "not_found" }, 404);
+      return c.json({ ok: true as const, unserved: outcome.unserved }, 200);
     },
   );
 
