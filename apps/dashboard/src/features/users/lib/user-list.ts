@@ -67,7 +67,7 @@ export function userList(search: string | UserQuery = ""): CursorList<UserPage, 
   };
 }
 
-/** How many accounts match, without the rows (one row is read; `total` counts them all). */
+/** How many accounts match: the first page is read and its `total` counts every match. */
 export async function countUsers(filters: UserFilters, signal: AbortSignal): Promise<number> {
   return (await getUsers("", undefined, signal, filters)).total;
 }
