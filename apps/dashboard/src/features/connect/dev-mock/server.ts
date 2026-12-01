@@ -51,7 +51,8 @@ const me = {
   displayName: "林小華",
   email: "lin@example.test",
   status: "ACTIVE",
-  roles: ["member", "admin"],
+  // MOCK_ROLES=member: a member without the console (switcher hidden, /admin/* redirected or refused).
+  roles: process.env.MOCK_ROLES === "member" ? ["member"] : ["member", "admin"],
 };
 const people = {
   wang: { id: "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60", username: "xiaoming", name: "王小明" },
@@ -970,6 +971,48 @@ const portalPasskeys = [
 if (process.env.MOCK_PASSKEYS === "unsigned")
   for (const item of portalPasskeys) item.canSign = false;
 
+const mockApps = [
+  ["Jupyter", "https://notebook.example.test", true, -HOUR],
+  ["GitLab", "https://git.example.test", false, -3 * HOUR],
+  ["Grafana", "https://grafana.example.test", false, -26 * HOUR],
+  ["Wiki", "https://wiki.example.test", false, null],
+].map(([name, url, favorite, opened], index) => ({
+  id: `5d4c3b2a-1000-4000-8000-00000000000${index}`,
+  slug: String(name).toLowerCase(),
+  name,
+  description: "",
+  category: "研究工具",
+  url,
+  type: "BOOKMARK",
+  favorite,
+  lastOpenedAt: opened === null ? null : iso(Number(opened)),
+  maintenance: null,
+  iconId: null,
+  links: [],
+}));
+const mockNotifications = [
+  {
+    id: "9e8d7c6b-0000-4000-8000-000000000001",
+    topic: "alert.backup",
+    category: "alerts",
+    title: "NAS 備份超過 26 小時未完成",
+    body: "最近一次成功備份是昨天 02:00。",
+    url: "/status",
+    createdAt: iso(-2 * HOUR),
+    readAt: null,
+  },
+  {
+    id: "9e8d7c6b-0000-4000-8000-000000000002",
+    topic: "connect.request",
+    category: "connect",
+    title: "王小明 要求 gpu1 的 SSH",
+    body: "「跑實驗」· 4 小時",
+    url: "/connect/requests",
+    createdAt: iso(-30 * 60_000),
+    readAt: null,
+  },
+];
+
 // Portal ----------------------------------------------------------------------------------------
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -1029,8 +1072,175 @@ createServer(async (req, res) => {
     });
   if (path === "/me/identities") return send(res, 200, []);
   if (path === "/me/sessions") return send(res, 200, []);
-  if (path === "/notifications/unread-count") return send(res, 200, { unread: 1 });
-  if (path === "/notifications") return send(res, 200, { items: [], nextCursor: null, unread: 0 });
+  if (path === "/notifications/unread-count") return send(res, 200, { unread: 2 });
+  if (path === "/notifications") {
+    // The overviews' unread notifications and firing alerts (console).
+    const category = url.searchParams.get("category");
+    const items = mockNotifications.filter((item) => !category || item.category === category);
+    return send(res, 200, {
+      items,
+      nextCursor: null,
+      unread: items.filter((i) => !i.readAt).length,
+    });
+  }
+  // Overview reads (portal-console-ia review): small, made-up, shaped like the real contract.
+  if (path === "/apps") return send(res, 200, mockApps);
+  if (path === "/me/directory-settings") return send(res, 200, { showRecent: true });
+  if (path === "/admin/apps")
+    return send(
+      res,
+      200,
+      mockApps.map((app, index) => ({
+        ...app,
+        managedBy: null,
+        enabled: true,
+        listed: true,
+        oidcClientId: null,
+        roles: [],
+        directoryRoles: ["member"],
+        sortOrder: index,
+        owner: index === 0 ? { id: me.id, name: me.displayName } : null,
+        updatedAt: iso(-HOUR),
+      })),
+    );
+  if (path === "/admin/app-categories") return send(res, 200, ["研究工具", "實驗室服務"]);
+  if (path === "/admin/app-routes")
+    return send(res, 200, {
+      configured: true,
+      wanAddress: null,
+      wanConfigured: false,
+      allowAnyUpstream: true,
+      suffix: "apps.example.test",
+      internalSuffix: "apps.example.test",
+      roles: [{ key: "member", label: "成員" }],
+      networks: [],
+      routes: [],
+      gateways: [],
+      sync: {
+        cursor: "1",
+        configVersion: 4,
+        configAt: iso(-HOUR),
+        generation: 4,
+        agents: [
+          {
+            agentId: "gw-1",
+            online: true,
+            appliedVersion: 4,
+            accessGeneration: 4,
+            lastSeenAt: iso(-60_000),
+            lastError: null,
+            routeErrors: [],
+          },
+          {
+            agentId: "gw-2",
+            online: false,
+            appliedVersion: 3,
+            accessGeneration: 3,
+            lastSeenAt: iso(-3 * HOUR),
+            lastError: null,
+            routeErrors: [],
+          },
+        ],
+        notServed: [],
+      },
+    });
+  if (path === "/me/access-tokens")
+    return send(res, 200, {
+      routes: [],
+      items: [
+        {
+          id: "7a1c0e2f-1111-4c2d-8e9f-0a1b2c3d4e5f",
+          name: "notebook-sync",
+          prefix: "hsl_ab12",
+          kind: "PERSONAL",
+          owner: { id: me.id, displayName: me.displayName, username: me.username },
+          routes: [],
+          rateLimit: null,
+          expiresAt: iso(3 * 24 * HOUR),
+          revokedAt: null,
+          lastUsedAt: iso(-HOUR),
+          useCount: 12,
+          createdAt: iso(-20 * 24 * HOUR),
+        },
+      ],
+    });
+  if (path === "/status/monitoring")
+    return send(res, 200, {
+      configured: true,
+      checkedAt: iso(-30_000),
+      historyEnd: iso(),
+      historyStepSeconds: 3600,
+      trendStepSeconds: 3600,
+      services: [
+        ["portal", "單一入口", "up", 60],
+        ["website", "實驗室網站", "up", 40],
+        ["nas", "NAS", "down", null],
+        ["mail", "信箱", "up", 9],
+      ].map(([id, name, state, certDays]) => ({
+        id,
+        name,
+        kind: "core",
+        category: null,
+        url: null,
+        ingress: null,
+        state,
+        uptime: { day: 1, week: 0.999, month: 0.998 },
+        latencyMs: 120,
+        latencyP95Ms: 180,
+        totalMs: 200,
+        certExpiresAt: certDays === null ? null : iso(Number(certDays) * 24 * HOUR),
+        history: [1, 1, 1],
+        latencyTrend: [120, 110, 130],
+      })),
+    });
+  if (path === "/admin/users")
+    return send(res, 200, {
+      items: [
+        { ...me, roles: me.roles },
+        {
+          ...people.wang,
+          displayName: people.wang.name,
+          email: "wang@example.test",
+          roles: ["member"],
+          status: "ACTIVE",
+        },
+        {
+          ...people.chen,
+          displayName: people.chen.name,
+          email: "chen@example.test",
+          roles: ["member"],
+          status: "PENDING",
+        },
+      ].map(({ id, username, displayName, email, roles, status }) => ({
+        id,
+        username,
+        displayName,
+        email,
+        roles,
+        status,
+      })),
+      nextCursor: null,
+    });
+  if (path === "/admin/audit")
+    return send(
+      res,
+      200,
+      [
+        ["auth.login", "session", "success", -5],
+        ["app_route.update", "app_route", "success", -40],
+        ["user.create", "user", "success", -120],
+        ["auth.login", "session", "failure", -300],
+      ].map(([action, targetType, outcome, minutes], index) => ({
+        id: `0b6d3c1a-0000-4000-8000-00000000000${index}`,
+        actorId: me.id,
+        actorName: me.displayName,
+        action,
+        targetType,
+        targetId: null,
+        outcome,
+        createdAt: iso(Number(minutes) * 60_000),
+      })),
+    );
   if (path === "/me/client-errors") return send(res, 204, undefined);
   return send(res, 404, { error: "not_found" });
 }).listen(PORTAL_PORT, "127.0.0.1", () => console.log(`mock Portal on :${PORTAL_PORT}`));
