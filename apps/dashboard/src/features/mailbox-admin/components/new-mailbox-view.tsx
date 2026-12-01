@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { ChoiceList, SaveBar, SubHeader } from "@/components/settings-page";
+import { InfoTip } from "@/components/info-tip";
+import { ChoiceList, SaveBar } from "@/components/settings-page";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { rowsClass } from "@/components/rows";
@@ -110,12 +111,10 @@ function OwnerPicker({
 /** A mailbox in four short steps, then its own page. */
 export function NewMailboxView({
   data,
-  back,
   replace,
   reload,
 }: {
   data: MailboxAdminOverview;
-  back: () => void;
   replace: (view: View) => void;
   reload: () => void;
 }) {
@@ -163,7 +162,7 @@ export function NewMailboxView({
       });
       toast.success("已建立，立即生效");
       reload();
-      replace({ name: "mailbox", id: box.id });
+      replace({ name: "mailbox", id: box.id, tab: "overview" });
     } catch (failure) {
       const target = failure instanceof ApiError && failure.code ? stepOf[failure.code] : undefined;
       if (target !== undefined) moveTo(target);
@@ -183,29 +182,45 @@ export function NewMailboxView({
   const current = steps[step]!;
   return (
     <form onSubmit={submit}>
-      <SubHeader
-        back={step === 0 ? "信箱管理" : steps[step - 1]!.title}
-        onBack={() => (step === 0 ? back() : moveTo(step - 1))}
-        title={current.title}
-        info={current.info}
-      />
-      <ol aria-label="步驟" className="mb-6 flex gap-1.5">
+      <ol aria-label="步驟" className="mb-6 grid grid-cols-4 gap-1.5">
         {steps.map((item, index) => (
-          <li
-            key={item.title}
-            aria-current={index === step ? "step" : undefined}
-            className={cn(
-              "h-1.5 flex-1 rounded-full transition-colors",
-              index <= step ? "bg-primary" : "bg-muted",
-            )}
-          >
-            <span className="sr-only">
-              第 {index + 1} 步：{item.title}
-              {index < step ? "（完成）" : ""}
-            </span>
+          <li key={item.title} aria-current={index === step ? "step" : undefined}>
+            <button
+              type="button"
+              disabled={index > step}
+              onClick={() => moveTo(index)}
+              className="block w-full text-left disabled:cursor-default"
+            >
+              <span
+                className={cn(
+                  "block h-1.5 rounded-full transition-colors",
+                  index <= step ? "bg-primary" : "bg-muted",
+                )}
+              />
+              <span
+                className={cn(
+                  "mt-2 hidden text-[12.5px] sm:block",
+                  index === step ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {index + 1}. {item.title}
+              </span>
+              <span className="sr-only">
+                第 {index + 1} 步：{item.title}
+                {index < step ? "（完成）" : ""}
+              </span>
+            </button>
           </li>
         ))}
       </ol>
+      <h2 className="mb-5 text-lg font-semibold tracking-tight">
+        {current.title}
+        {current.info && (
+          <InfoTip label={current.title} className="ml-1.5 -translate-y-0.5">
+            {current.info}
+          </InfoTip>
+        )}
+      </h2>
       <AnimatePresence mode="wait" initial={false} custom={direction}>
         <m.div
           key={step}

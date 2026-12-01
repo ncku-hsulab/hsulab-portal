@@ -5,6 +5,7 @@ import type { Authenticated } from "../src/http/context.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
+import { backupQuery, readBackups } from "../src/features/service-status/backups.ts";
 import {
   buildCluster,
   clusterQueries,
@@ -714,6 +715,8 @@ function harness({
       }),
     status: (path = "", signedIn = true) =>
       app.request(`/api/v1/status/monitoring${path}`, { headers: signedIn ? cookie : {} }),
+    backups: (signedIn = true) =>
+      app.request("/api/v1/admin/status/backups", { headers: signedIn ? cookie : {} }),
     get: (path: string, signedIn = true) =>
       app.request(path === "/cluster" ? "/api/v1/admin/status/cluster" : `/api/v1/status${path}`, {
         headers: signedIn ? cookie : {},
@@ -886,4 +889,39 @@ test("monitoring answers come from one cached read per 30 seconds", async () => 
   assert.deepEqual([nodes.nodes, nodes.workloads], [[], []]);
   assert.equal((await status("/not-a-target")).status, 404);
   assert.equal((await status("/Bad%20Id")).status, 404);
+});
+
+test("backup age comes from the backup CronJobs' last success, for administrators only", async () => {
+  const seen: string[] = [];
+  const prometheus: Prometheus = {
+    async query(promql) {
+      seen.push(promql);
+      return [
+        sample({ cronjob: "hsulab-backup-hourly" }, 1_800_000_000),
+        sample({ cronjob: "hsulab-backup-daily" }, 0),
+        sample({ cronjob: "something-else" }, 1_800_000_000),
+      ];
+    },
+    async queryRange() {
+      return [];
+    },
+  };
+  const read = await readBackups(prometheus, 1_800_000_600_000);
+  assert.equal(seen[0], backupQuery);
+  assert.ok(backupQuery.includes('namespace="hsulab-production"'));
+  assert.deepEqual(read.schedules, [
+    { name: "daily", lastSuccessAt: null },
+    { name: "hourly", lastSuccessAt: new Date(1_800_000_000_000).toISOString() },
+  ]);
+
+  assert.equal((await harness({ prometheus, who: member }).backups()).status, 403);
+  assert.equal((await harness({ prometheus, who: null }).backups(false)).status, 403);
+  const body = (await (await harness({ prometheus }).backups()).json()) as {
+    configured: boolean;
+    schedules: unknown[];
+  };
+  assert.equal(body.configured, true);
+  assert.equal(body.schedules.length, 2);
+  assert.deepEqual(await (await harness().backups()).json(), { configured: false });
+  assert.equal((await harness({ prometheus: fakePrometheus(true) }).backups()).status, 503);
 });

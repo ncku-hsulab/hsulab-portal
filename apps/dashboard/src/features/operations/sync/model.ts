@@ -219,3 +219,71 @@ export function parseSyncTab(search: string): SyncTab {
 /** People someone has to look at; the GitHub tab carries their count. */
 export const needingAction = (people: readonly GithubPerson[]) =>
   people.filter((person) => inGroup(person, "attention")).length;
+
+/** 同步中心's tab and its list's toolbar, in the URL (`?tab=log&provider=github&status=failed`). */
+export type SyncQuery = {
+  tab: string;
+  q: string;
+  /** GitHub people. */
+  group: string;
+  /** Cloudflare resources. */
+  kind: string;
+  /** 紀錄. */
+  provider: string;
+  status: string;
+};
+export const syncQueryDefaults: SyncQuery = {
+  tab: "github",
+  q: "",
+  group: "all",
+  kind: "all",
+  provider: "all",
+  status: "all",
+};
+
+const words = (text: string) => text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+const matches = (needles: string[], ...fields: (string | null | undefined)[]) => {
+  const haystack = fields.filter(Boolean).join(" ").toLowerCase();
+  return needles.every((needle) => haystack.includes(needle));
+};
+
+/** GitHub people in a group, matching a search over name, login and email. */
+export function filterPeople(
+  people: readonly GithubPerson[],
+  query: Pick<SyncQuery, "q" | "group">,
+): GithubPerson[] {
+  const group = peopleGroups.some((item) => item.value === query.group)
+    ? (query.group as PeopleGroup)
+    : "all";
+  const needles = words(query.q);
+  return people.filter(
+    (person) =>
+      inGroup(person, group) &&
+      matches(needles, person.login, person.account?.displayName, person.account?.email),
+  );
+}
+
+type Resource = NonNullable<SyncOverview["sources"][number]["snapshot"]>["resources"][number];
+/** Cloudflare resources of a kind, matching a search over the name. */
+export function filterResources(
+  resources: readonly Resource[],
+  query: Pick<SyncQuery, "q" | "kind">,
+): Resource[] {
+  const needles = words(query.q);
+  return resources.filter(
+    (item) => (query.kind === "all" || item.kind === query.kind) && matches(needles, item.name),
+  );
+}
+
+/** Sync runs of a source and a state. */
+export function filterJobs(
+  jobs: readonly SyncJob[],
+  query: Pick<SyncQuery, "provider" | "status">,
+): SyncJob[] {
+  return jobs.filter(
+    (job) =>
+      (query.provider === "all" || job.provider === query.provider) &&
+      (query.status === "all" ||
+        (query.status === "active" ? isActive(job) : job.status === query.status)),
+  );
+}

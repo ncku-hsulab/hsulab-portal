@@ -126,7 +126,7 @@ test("the route prefetch fills the same cached first page the users list grows",
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;
-    return Response.json({ items: [], nextCursor: null });
+    return Response.json({ items: [], nextCursor: null, total: 0 });
   };
   await prepareRouteData("/admin/users", true);
   const observer = new InfiniteQueryObserver(queryClient, cursorListOptions(userList("")));

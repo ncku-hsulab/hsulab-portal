@@ -1,45 +1,45 @@
+import { useIsFetching } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getSyncOverview } from "@/api/client";
 import type { SyncOverview } from "@/api/contract";
-import { DataState, PageHeader } from "@/components/page-layout";
-import { Segmented, segmentedPanelId, segmentedTabId } from "@/components/segmented";
+import { DataState, PageHeader, RefreshButton } from "@/components/page-layout";
+import { ResourceTabs, TabCount } from "@/components/resource-tabs";
 import { StatusText } from "@/components/status-text";
+import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
 import { queryClient } from "@/lib/query-client";
 import { loadGithubPeople } from "../client";
 import { CloudflareResources, SyncHistory } from "../sync/details";
 import { GithubPeopleSection } from "../sync/github-people";
-import { isActive, needingAction, overallHealth, parseSyncTab, type SyncTab } from "../sync/model";
+import {
+  isActive,
+  needingAction,
+  overallHealth,
+  parseSyncTab,
+  syncQueryDefaults,
+  type SyncQuery,
+  type SyncTab,
+} from "../sync/model";
 import { SourceLine } from "../sync/sources";
 
 const reread = () => queryClient.invalidateQueries({ queryKey: ["admin", "sync"] });
-const TABS_ID = "sync-tabs";
-
-/** The tab in ?tab=, following back/forward; switching replaces the entry (siblings). */
-function useSyncTab(): [SyncTab, (tab: SyncTab) => void] {
-  const [tab, setTab] = useState(() => parseSyncTab(window.location.search));
-  useEffect(() => {
-    const sync = () => setTab(parseSyncTab(window.location.search));
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
-  return [
-    tab,
-    (next) => {
-      const url = new URL(window.location.href);
-      if (next === "github") url.searchParams.delete("tab");
-      else url.searchParams.set("tab", next);
-      window.history.replaceState(window.history.state, "", url);
-      setTab(next);
-    },
-  ];
-}
+const crumbs = [
+  { label: "管理主控台", href: "/admin" },
+  { label: "同步中心", href: "/admin/sync" },
+];
+const tabs: { value: SyncTab; label: string; href: string }[] = [
+  { value: "github", label: "GitHub", href: "/admin/sync" },
+  { value: "cloudflare", label: "Cloudflare", href: "/admin/sync?tab=cloudflare" },
+  { value: "log", label: "紀錄", href: "/admin/sync?tab=log" },
+];
 
 /** Cached observations and durable work only; provider calls run outside the identity API. */
 export function SyncPage() {
   const [resource, reload] = useResource(getSyncOverview, ["admin", "sync"]);
   const [people] = useResource(loadGithubPeople, ["admin", "sync", "github-people"]);
-  const [tab, setTab] = useSyncTab();
+  const [query, setQuery] = useListQuery(syncQueryDefaults);
+  const tab = parseSyncTab(query.tab === "github" ? "" : `?tab=${query.tab}`);
+  const refreshing = useIsFetching({ queryKey: ["admin", "sync"] }) > 0;
   const [now, setNow] = useState(() => Date.now());
   const active = resource.status === "ready" && resource.value.jobs.some(isActive);
   const wasActive = useRef(active);
@@ -60,61 +60,46 @@ export function SyncPage() {
     return () => window.clearInterval(timer);
   }, [active]);
 
-  if (resource.status !== "ready")
-    return (
-      <>
-        <PageHeader title="同步中心" />
+  const overview = resource.status === "ready" ? resource.value : null;
+  const pending = people.status === "ready" ? needingAction(people.value.people) : 0;
+  // A tab's own filters do not follow it to another tab.
+  const switchTab = (next: SyncTab) => setQuery({ ...syncQueryDefaults, tab: next });
+  return (
+    <>
+      <PageHeader
+        breadcrumbs={crumbs}
+        title="同步中心"
+        description={
+          overview ? (
+            <Overall overview={overview} now={now} />
+          ) : (
+            "GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"
+          )
+        }
+        refreshing={refreshing && overview !== null}
+        actions={<RefreshButton onClick={() => void reread()} refreshing={refreshing} />}
+        className="lg:mb-6"
+      />
+      <ResourceTabs
+        label="同步來源"
+        value={tab}
+        onSelect={switchTab}
+        tabs={tabs.map((item) => ({
+          ...item,
+          badge: item.value === "github" ? <TabCount value={pending} /> : undefined,
+        }))}
+      />
+      {!overview ? (
         <DataState
-          status={resource.status}
+          status={resource.status === "error" ? "error" : "loading"}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
         />
-      </>
-    );
-  const overview = resource.value;
-  const pending = people.status === "ready" ? needingAction(people.value.people) : 0;
-  return (
-    <>
-      <PageHeader title="同步中心" description={<Overall overview={overview} now={now} />} />
-      <Segmented
-        kind="tabs"
-        id={TABS_ID}
-        label="同步來源"
-        value={tab}
-        onChange={setTab}
-        className="mb-5"
-        options={[
-          {
-            value: "github",
-            label: (
-              <>
-                GitHub
-                {pending > 0 && (
-                  <span className="text-destructive tabular-nums">
-                    <span aria-hidden>· </span>
-                    {pending}
-                    <span className="sr-only"> 人需處理</span>
-                  </span>
-                )}
-              </>
-            ),
-          },
-          { value: "cloudflare", label: "Cloudflare" },
-          { value: "log", label: "紀錄" },
-        ]}
-      />
-      <div
-        role="tabpanel"
-        id={segmentedPanelId(TABS_ID, tab)}
-        aria-labelledby={segmentedTabId(TABS_ID, tab)}
-        className="outline-none"
-      >
-        {tab === "log" ? (
-          <SyncHistory jobs={overview.jobs} />
-        ) : (
-          <SourceTab provider={tab} overview={overview} now={now} />
-        )}
-      </div>
+      ) : tab === "log" ? (
+        <SyncHistory jobs={overview.jobs} query={query} onQuery={setQuery} />
+      ) : (
+        <SourceTab provider={tab} overview={overview} now={now} query={query} onQuery={setQuery} />
+      )}
     </>
   );
 }
@@ -133,10 +118,14 @@ function SourceTab({
   provider,
   overview,
   now,
+  query,
+  onQuery,
 }: {
   provider: "github" | "cloudflare";
   overview: SyncOverview;
   now: number;
+  query: SyncQuery;
+  onQuery: (patch: Partial<SyncQuery>) => void;
 }) {
   const source = overview.sources.find((item) => item.provider === provider);
   if (!source)
@@ -150,8 +139,12 @@ function SourceTab({
         now={now}
         onQueued={() => void reread()}
       />
-      <div className="mt-5">
-        {provider === "github" ? <GithubPeopleSection /> : <CloudflareResources source={source} />}
+      <div className="mt-6">
+        {provider === "github" ? (
+          <GithubPeopleSection query={query} onQuery={onQuery} />
+        ) : (
+          <CloudflareResources source={source} query={query} onQuery={onQuery} />
+        )}
       </div>
     </>
   );

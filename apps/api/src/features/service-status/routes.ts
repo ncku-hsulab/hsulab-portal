@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema } from "../../http/contracts.ts";
 import { hasAdminRole } from "../../lib/security.ts";
+import { readBackups, type Backups } from "./backups.ts";
 import { readCluster, type ClusterDetail } from "./cluster.ts";
 import { readIncidents, type IncidentLog } from "./incidents.ts";
 import {
@@ -179,6 +180,21 @@ const clusterSchema = z
     }),
   })
   .openapi("ClusterDetail");
+const backupsSchema = z
+  .discriminatedUnion("configured", [
+    z.object({ configured: z.literal(false) }),
+    z.object({
+      configured: z.literal(true),
+      checkedAt: z.iso.datetime(),
+      schedules: z.array(
+        z.object({
+          name: z.string().openapi({ description: "Backup schedule, e.g. hourly or daily" }),
+          lastSuccessAt: z.iso.datetime().nullable(),
+        }),
+      ),
+    }),
+  ])
+  .openapi("BackupStatus");
 const httpSdSchema = z
   .array(
     z.object({
@@ -206,6 +222,7 @@ export function registerServiceStatusRoutes(
   const detailCache = shortCache<ServiceDetail>();
   const clusterCache = shortCache<ClusterDetail>();
   const incidentCache = shortCache<IncidentLog>();
+  const backupCache = shortCache<Backups>();
   const overview = (client: Prometheus) =>
     cache("overview", async () => readOverview(client, await probeTargets(db, config)));
   const incidents = (client: Prometheus) =>
@@ -311,6 +328,30 @@ export function registerServiceStatusRoutes(
       if (!prometheus) return c.json({ error: "monitoring_not_configured" }, 404);
       try {
         return c.json(await clusterCache("cluster", () => readCluster(prometheus)), 200);
+      } catch {
+        return c.json({ error: "monitoring_unavailable" }, 503);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/status/backups",
+      description:
+        "When each backup CronJob last succeeded (kube-state-metrics, the series the backup alerts read); administrators only.",
+      responses: {
+        200: json(backupsSchema),
+        403: json(errorSchema),
+        503: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      if (!(await viewer(c))?.admin) return c.json({ error: "forbidden" }, 403);
+      if (!prometheus) return c.json({ configured: false as const }, 200);
+      try {
+        const backups = await backupCache("backups", () => readBackups(prometheus));
+        return c.json({ configured: true as const, ...backups }, 200);
       } catch {
         return c.json({ error: "monitoring_unavailable" }, 503);
       }

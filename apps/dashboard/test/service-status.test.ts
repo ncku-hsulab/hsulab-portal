@@ -160,6 +160,20 @@ test("tabs and the chosen period live in the URL", () => {
     id: "portal",
     range: "24h",
   });
+  expect(parseView("/status/portal/latency", "?range=7d")).toEqual({
+    name: "service",
+    id: "portal",
+    range: "7d",
+    tab: "latency",
+  });
+  expect(parseView("/status/portal/nope", "")).toEqual({
+    name: "service",
+    id: "portal",
+    range: "24h",
+  });
+  expect(viewPath({ name: "service", id: "portal", range: "7d", tab: "incidents" })).toBe(
+    "/status/portal/incidents?range=7d",
+  );
   expect(viewPath({ name: "tab", tab: "incidents" })).toBe("/status/incidents");
   expect(viewPath({ name: "service", id: "portal", range: "24h" })).toBe("/status/portal");
   expect(viewPath({ name: "service", id: "route-1", range: "30d" })).toBe(

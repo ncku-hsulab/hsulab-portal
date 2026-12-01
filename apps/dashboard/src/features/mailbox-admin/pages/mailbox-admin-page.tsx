@@ -1,74 +1,108 @@
 import { MailX } from "lucide-react";
-import { DataState, PageHeader } from "@/components/page-layout";
+import type { Crumb } from "@/components/breadcrumbs";
+import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { loadMailboxAdmin } from "../client";
-import { MailboxView, OverviewView, SectionView } from "../components/mailbox-views";
+import { MailboxList, MailboxScreen, type MailboxNav } from "../components/mailbox-views";
 import { NewMailboxView } from "../components/new-mailbox-view";
-import { parentView, useMailboxPages, viewDepth, viewPath } from "../lib/views";
+import { useMailboxPages, viewDepth, viewPath } from "../lib/views";
+
+const root: Crumb = { label: "管理主控台", href: "/admin" };
 
 /**
- * 信箱管理: an overview grouped by kind, one page per mailbox, one page per setting and a
- * step-by-step new mailbox. Each has its own URL below /admin/mailboxes.
+ * 信箱管理: a list with search, kind and state filters, one page per mailbox with tabs, and a
+ * stepped new mailbox. Each has its own URL below /admin/mailboxes.
  */
 export function MailboxAdminPage() {
   const [resource, reload] = useResource(loadMailboxAdmin, ["admin", "mailboxes"], true, true);
   const { view, go, replace, back } = useMailboxPages();
-  const up = () => back(parentView(view) ?? { name: "overview" });
+  const nav: MailboxNav = {
+    go,
+    replace,
+    back,
+    crumbs: (levels) =>
+      levels.length
+        ? [
+            root,
+            {
+              label: "信箱管理",
+              href: "/admin/mailboxes",
+              onNavigate: () => back({ name: "overview" }),
+            },
+            ...levels,
+          ]
+        : [root, { label: "信箱管理", href: "/admin/mailboxes" }],
+  };
 
+  let content: React.ReactNode;
   if (resource.status !== "ready")
-    return (
-      <div className="mx-auto w-full max-w-3xl">
-        <PageHeader title="信箱管理" />
+    content = (
+      <>
+        <PageHeader breadcrumbs={nav.crumbs([])} title="信箱管理" />
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
           rows={4}
         />
-      </div>
+      </>
     );
-  const data = resource.value;
-  const box =
-    view.name === "mailbox" || view.name === "section"
-      ? data.mailboxes.find((item) => item.id === view.id)
-      : undefined;
+  else {
+    const data = resource.value;
+    const refreshing = resource.refreshing;
+    const box =
+      view.name === "mailbox" ? data.mailboxes.find((item) => item.id === view.id) : undefined;
+    if (view.name === "mailbox" && !box)
+      content = (
+        <>
+          <PageHeader breadcrumbs={nav.crumbs([{ label: "信箱", href: "" }])} title="信箱" />
+          <EmptyState
+            icon={<MailX />}
+            title="找不到這個信箱"
+            description="它可能已被移除，或網址不完整。"
+            action={
+              <Button
+                variant="outline"
+                className="rounded-full"
+                onClick={() => replace({ name: "overview" })}
+              >
+                回到信箱管理
+              </Button>
+            }
+          />
+        </>
+      );
+    else if (view.name === "mailbox" && box)
+      content = (
+        <MailboxScreen
+          data={data}
+          box={box}
+          tab={view.tab}
+          nav={nav}
+          reload={reload}
+          refreshing={refreshing}
+        />
+      );
+    else if (view.name === "new")
+      content = (
+        <>
+          <PageHeader
+            breadcrumbs={nav.crumbs([{ label: "新增信箱", href: "" }])}
+            title="新增信箱"
+            description="選擇類型、地址與名稱、誰可以使用，確認後立即生效。"
+          />
+          <NewMailboxView data={data} replace={replace} reload={reload} />
+        </>
+      );
+    else content = <MailboxList data={data} nav={nav} reload={reload} refreshing={refreshing} />;
+  }
 
-  let content: React.ReactNode;
-  if ((view.name === "mailbox" || view.name === "section") && !box)
-    content = (
-      <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-12 text-center">
-        <MailX className="mb-3 size-8 text-muted-foreground" aria-hidden />
-        <p className="mb-5 font-medium">找不到這個信箱</p>
-        <Button
-          variant="outline"
-          className="rounded-full"
-          onClick={() => replace({ name: "overview" })}
-        >
-          回到信箱管理
-        </Button>
-      </div>
-    );
-  else if (view.name === "mailbox" && box)
-    content = <MailboxView data={data} box={box} go={go} reload={reload} />;
-  else if (view.name === "section" && box)
-    content = (
-      <SectionView
-        key={`${box.id}:${view.section}:${box.revision}`}
-        data={data}
-        box={box}
-        section={view.section}
-        back={up}
-        reload={reload}
-      />
-    );
-  else if (view.name === "new")
-    content = <NewMailboxView data={data} back={up} replace={replace} reload={reload} />;
-  else content = <OverviewView data={data} go={go} reload={reload} />;
-
+  // One key per mailbox: its tabs keep the header mounted.
+  const viewKey = view.name === "mailbox" ? `mailbox/${view.id}` : viewPath(view);
   return (
-    <ViewTransition viewKey={viewPath(view)} depth={viewDepth(view)} className="max-w-3xl">
+    <ViewTransition viewKey={viewKey} depth={viewDepth(view)} className="max-w-3xl">
       {content}
     </ViewTransition>
   );

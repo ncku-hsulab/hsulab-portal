@@ -13,12 +13,18 @@ import {
 } from "./model";
 
 /** The page's first line: whether anything needs attention, and the month's availability. */
-export function SummaryLine({ services }: { services: readonly ServiceSummary[] }) {
+export function SummaryLine({
+  services,
+  className = "mb-5 text-[17px]",
+}: {
+  services: readonly ServiceSummary[];
+  className?: string;
+}) {
   const summary = overallSummary(services);
   const uptime = overallUptime(services);
   return (
     <p
-      className="mb-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[17px] font-medium"
+      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 font-medium ${className}`}
       aria-live="polite"
     >
       <StateDot tone={summary.tone} className="size-2.5" />

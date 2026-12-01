@@ -4382,11 +4382,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Accounts, 50 per page. Filters combine; `total` counts every matching account. With `sort=name` or `oldest` the cursor still pages through the same order. */
         get: {
             parameters: {
                 query?: {
                     query?: string;
                     before?: string;
+                    status?: "PENDING" | "ACTIVE" | "DISABLED";
+                    role?: string;
+                    passkey?: "yes" | "no";
+                    sort?: "newest" | "oldest" | "name";
                 };
                 header?: never;
                 path?: never;
@@ -4766,10 +4771,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Audit events, newest first, 50 per page (51 returned when more exist). Filters combine. `action` matches the key or any key under it (`auth` matches `auth.passkey`); `actor=system` matches events without an actor; `from` is inclusive and `to` exclusive. */
         get: {
             parameters: {
                 query?: {
                     before?: string;
+                    actor?: string | "system";
+                    action?: string;
+                    targetType?: string;
+                    targetId?: string;
+                    subject?: string;
+                    from?: string;
+                    to?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5075,6 +5088,60 @@ export interface paths {
                 };
                 /** @description OK */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/status/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description When each backup CronJob last succeeded (kube-state-metrics, the series the backup alerts read); administrators only. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupStatus"];
+                    };
+                };
+                /** @description OK */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12053,9 +12120,17 @@ export interface components {
             favorite: boolean;
         };
         UserPage: {
-            items: components["schemas"]["User"][];
+            items: components["schemas"]["UserListItem"][];
             /** Format: uuid */
             nextCursor: string | null;
+            /** @description Accounts matching the filters, all pages */
+            total: number;
+        };
+        UserListItem: components["schemas"]["User"] & {
+            /** @description Registered passkeys */
+            passkeys: number;
+            /** Format: date-time */
+            createdAt: string;
         };
         CreatedUser: components["schemas"]["User"] & {
             /** @enum {string} */
@@ -12265,6 +12340,21 @@ export interface components {
                     }[];
                 };
             };
+        };
+        BackupStatus: {
+            /** @enum {boolean} */
+            configured: false;
+        } | {
+            /** @enum {boolean} */
+            configured: true;
+            /** Format: date-time */
+            checkedAt: string;
+            schedules: {
+                /** @description Backup schedule, e.g. hourly or daily */
+                name: string;
+                /** Format: date-time */
+                lastSuccessAt: string | null;
+            }[];
         };
         ServiceDetail: {
             id: string;

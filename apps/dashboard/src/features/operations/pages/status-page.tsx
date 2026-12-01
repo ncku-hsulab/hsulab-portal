@@ -1,5 +1,6 @@
 import { useIsFetching } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
+import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
@@ -13,8 +14,8 @@ import { ClusterView } from "../status/cluster-view";
 import { IncidentsView } from "../status/incidents-view";
 import { ServiceRows, SummaryLine } from "../status/overview";
 import { ServiceView } from "../status/service-view";
-import { StatusTabs } from "../status/tabs";
-import { parseView, viewPath } from "../status/view-path";
+import { ResourceTabs } from "@/components/resource-tabs";
+import { parseView, statusTabs, viewPath } from "../status/view-path";
 
 const REFRESH_MS = 60_000;
 const readView = (pathname: string) => parseView(pathname);
@@ -24,7 +25,14 @@ const readView = (pathname: string) => parseView(pathname);
  * 叢集 (nodes, workloads, volumes) and 事件 (outages in the last 30 days). Re-reads every
  * minute while the tab is visible.
  */
-export function StatusPage({ isAdmin }: { isAdmin: boolean }) {
+export function StatusPage({
+  isAdmin,
+  trail,
+}: {
+  isAdmin: boolean;
+  /** The shell's breadcrumbs: 服務狀態 sits in whichever context one is in. */
+  trail: Crumb[];
+}) {
   const [resource, reload] = useResource(
     loadMonitoring,
     ["status", "monitoring"],
@@ -46,13 +54,21 @@ export function StatusPage({ isAdmin }: { isAdmin: boolean }) {
   const tab = asked === "cluster" && !isAdmin ? "services" : asked;
 
   let body;
+  // The section's own crumb goes back through history when it came from the list.
+  const crumbs: Crumb[] = trail.map((crumb, index) =>
+    index === trail.length - 1
+      ? { ...crumb, onNavigate: () => back({ name: "tab", tab: "services" }) }
+      : crumb,
+  );
   if (view.name === "service")
     body = (
       <ServiceView
         id={view.id}
         range={view.range}
+        tab={view.tab}
+        crumbs={crumbs}
         onRange={(range) => replace({ ...view, range })}
-        onBack={() => back({ name: "tab", tab: "services" })}
+        onTab={(tab) => replace({ ...view, tab })}
       />
     );
   else {
@@ -81,15 +97,26 @@ export function StatusPage({ isAdmin }: { isAdmin: boolean }) {
     body = (
       <>
         <PageHeader
+          breadcrumbs={trail}
           title="服務狀態"
+          description={
+            monitoring?.configured ? (
+              <SummaryLine services={monitoring.services} className="text-[14px] text-foreground" />
+            ) : (
+              "實驗室服務的可用率、回應時間與中斷紀錄。"
+            )
+          }
+          refreshing={fetching && monitoring !== null}
           actions={<RefreshButton onClick={refresh} refreshing={fetching && monitoring !== null} />}
         />
-        {monitoring?.configured && <SummaryLine services={monitoring.services} />}
         {monitoring?.configured && (
-          <StatusTabs
+          <ResourceTabs
+            label="服務狀態分頁"
             value={tab}
-            admin={isAdmin}
-            onChange={(next) => replace({ name: "tab", tab: next })}
+            onSelect={(next) => replace({ name: "tab", tab: next })}
+            tabs={statusTabs
+              .filter((item) => isAdmin || item.value !== "cluster")
+              .map((item) => ({ value: item.value, label: item.label, href: item.path }))}
           />
         )}
         <ViewTransition viewKey={tab} depth={0} sequential>

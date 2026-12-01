@@ -1,11 +1,12 @@
-import { Settings2 } from "lucide-react";
-import { useState } from "react";
-import { DataState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
+import { useIsFetching } from "@tanstack/react-query";
+import type { Crumb } from "@/components/breadcrumbs";
+import { InitialAvatar } from "@/components/initial-avatar";
+import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import { ResourceTabs } from "@/components/resource-tabs";
 import { StatusText } from "@/components/status-text";
-import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { useResource } from "@/hooks/use-resource";
+import { AppLink } from "@/lib/navigate";
 import { useNestedPages } from "@/lib/nested-pages";
 import { NasAccountDetail } from "./admin-account-detail";
 import { NasAccountList } from "./admin-accounts";
@@ -14,43 +15,53 @@ import {
   nasNotice,
   nasParent,
   nasStatusLine,
+  nasTabOf,
+  nasTone,
   nasViewPath,
   parseNasView,
-  type NasFilter,
+  type NasTab,
 } from "./admin-model";
 import { NasMissing, NasSettingsView, NasSso } from "./admin-settings";
-import { getNasOverview, type NasOverview } from "./client";
+import { getNasOverview, nasStatus, type NasOverview } from "./client";
+
+const root: Crumb = { label: "管理主控台", href: "/admin" };
+const tabLabel: Record<NasTab, string> = { accounts: "帳號", settings: "設定" };
 
 /**
- * NAS: the accounts Portal manages, as a list beside the selected one (one level down on
- * phones); the connection, single sign-on and group mapping sit behind 設定.
+ * NAS 帳號: the accounts Portal manages (a list with a toolbar, each account its own page) and
+ * 設定 (connection, single sign-on and group mapping), as two URL tabs under one header.
  */
 export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string }) {
   const [resource, reload] = useResource(getNasOverview, ["nas", "admin"], true, true);
   const { view, go, replace, back } = useNestedPages(parseNasView, nasViewPath);
-  const desktop = useMediaQuery("(min-width: 1024px)");
-  const [filter, setFilter] = useState<NasFilter>("all");
-  const [query, setQuery] = useState("");
+  const refreshing = useIsFetching({ queryKey: ["nas", "admin"] }) > 0;
+  const section: Crumb = {
+    label: "NAS 帳號",
+    href: "/admin/nas",
+    onNavigate: () => back({ name: "list" }),
+  };
+  const up = () => back(nasParent(view));
 
+  let content: React.ReactNode;
   if (resource.status !== "ready")
-    return (
-      <div className="mx-auto w-full max-w-5xl">
-        <PageHeader title="NAS" />
+    content = (
+      <>
+        <PageHeader
+          breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
+          title="NAS 帳號"
+        />
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
         />
-      </div>
+      </>
     );
-  const data = resource.value;
-  const up = () => back(nasParent(view));
-
-  if (view.name === "settings" || view.name === "sso" || view.name === "sso-edit") {
-    const content =
-      view.name === "settings" ? (
-        <NasSettingsView data={data} back={up} goSso={() => go({ name: "sso" })} reload={reload} />
-      ) : data.app ? (
+  else {
+    const data = resource.value;
+    if (view.name === "sso" || view.name === "sso-edit")
+      // The app's own single sign-on pages bring their header and way back.
+      content = data.app ? (
         <NasSso
           appId={data.app.id}
           editing={view.name === "sso-edit"}
@@ -61,98 +72,85 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
       ) : (
         <NasMissing text="尚未設定 NAS 單一登入" back={() => replace({ name: "settings" })} />
       );
-    return (
-      <ViewTransition viewKey={nasViewPath(view)} depth={nasDepth(view)} className="max-w-3xl">
-        {content}
-      </ViewTransition>
-    );
+    else if (view.name === "account") {
+      const item = data.items.find((entry) => entry.userId === view.id);
+      content = (
+        <>
+          <PageHeader
+            breadcrumbs={[root, section, { label: item?.displayName ?? "帳號", href: "" }]}
+            title={
+              item ? (
+                <span className="inline-flex items-center gap-3">
+                  <InitialAvatar name={item.displayName} className="size-9 text-sm" />
+                  {item.displayName}
+                </span>
+              ) : (
+                "NAS 帳號"
+              )
+            }
+            status={
+              item && <StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />
+            }
+            description={item ? `NAS 帳號 ${item.username}` : undefined}
+            refreshing={refreshing}
+          />
+          {item ? (
+            <NasAccountDetail item={item} data={data} currentUserId={currentUserId} />
+          ) : (
+            <NasMissing text="找不到這個 NAS 帳號" back={() => replace({ name: "list" })} />
+          )}
+        </>
+      );
+    } else
+      content = (
+        <>
+          <Header data={data} refreshing={refreshing} />
+          <ResourceTabs
+            label="NAS 帳號頁面"
+            value={nasTabOf(view)}
+            onSelect={(tab) =>
+              replace(tab === "accounts" ? { name: "list" } : { name: "settings" })
+            }
+            tabs={(["accounts", "settings"] as const).map((tab) => ({
+              value: tab,
+              label: tabLabel[tab],
+              href: nasViewPath(tab === "accounts" ? { name: "list" } : { name: "settings" }),
+            }))}
+          />
+          {view.name === "settings" ? (
+            <NasSettingsView data={data} goSso={() => go({ name: "sso" })} reload={reload} />
+          ) : (
+            <>
+              <PageNotice data={data} openSettings={() => replace({ name: "settings" })} />
+              <NasAccountList
+                items={data.items}
+                onOpen={(id) => go({ name: "account", id })}
+                reload={reload}
+                refreshing={refreshing}
+              />
+            </>
+          )}
+        </>
+      );
   }
 
-  const selectedId = view.name === "account" ? view.id : null;
-  const selected = selectedId ? data.items.find((item) => item.userId === selectedId) : undefined;
-  const open = (id: string) =>
-    view.name === "account" && desktop
-      ? replace({ name: "account", id })
-      : go({ name: "account", id });
-  const detail = selectedId ? (
-    selected ? (
-      <NasAccountDetail
-        item={selected}
-        data={data}
-        currentUserId={currentUserId}
-        onBack={desktop ? undefined : up}
-      />
-    ) : (
-      <NasMissing text="找不到這個 NAS 帳號" back={() => replace({ name: "list" })} />
-    )
-  ) : null;
-
-  // Phones: the account is its own level, entered from the right.
-  if (!desktop && detail)
-    return (
-      <ViewTransition viewKey={nasViewPath(view)} depth={1} className="max-w-3xl">
-        {detail}
-      </ViewTransition>
-    );
-
-  const list = (
-    <NasAccountList
-      items={data.items}
-      selectedId={desktop ? selectedId : null}
-      filter={filter}
-      query={query}
-      onFilter={setFilter}
-      onQuery={setQuery}
-      onOpen={open}
-    />
-  );
+  // The two tabs share one key, so switching keeps the header; deeper pages slide.
+  const viewKey =
+    view.name === "list" || view.name === "settings" ? "/admin/nas" : nasViewPath(view);
   return (
-    <ViewTransition viewKey={NAS_LIST_KEY} depth={0} className="max-w-5xl">
-      <Header data={data} reload={reload} openSettings={() => go({ name: "settings" })} />
-      <PageNotice
-        data={data}
-        openSettings={() => go({ name: "settings" })}
-        showProblems={() => setFilter("problem")}
-      />
-      {desktop ? (
-        <div className="grid grid-cols-[minmax(260px,320px)_minmax(0,1fr)] gap-x-10">
-          {list}
-          <div className="min-h-[60vh] border-l border-border/70 pl-10">
-            <div className="sticky top-4">
-              {detail ? (
-                <ViewTransition viewKey={selectedId ?? ""} depth={0}>
-                  {detail}
-                </ViewTransition>
-              ) : (
-                <p className="grid min-h-[40vh] place-items-center text-center text-sm text-muted-foreground">
-                  {data.items.length ? "選擇一個帳號查看詳細資料" : ""}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        list
-      )}
+    <ViewTransition viewKey={viewKey} depth={nasDepth(view)} className="max-w-3xl">
+      {content}
     </ViewTransition>
   );
 }
 
-const NAS_LIST_KEY = "/admin/nas";
-
-function Header({
-  data,
-  reload,
-  openSettings,
-}: {
-  data: NasOverview;
-  reload: () => void;
-  openSettings: () => void;
-}) {
+function Header({ data, refreshing }: { data: NasOverview; refreshing: boolean }) {
   const status = nasStatusLine(data);
   return (
     <PageHeader
-      title="NAS"
+      breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
+      title="NAS 帳號"
+      refreshing={refreshing}
       description={
         <span className="inline-flex flex-wrap items-center gap-x-1.5">
           <StatusText label={status.parts[0]} tone={status.tone} className="font-normal" />
@@ -163,35 +161,13 @@ function Header({
           ))}
         </span>
       }
-      actions={
-        <>
-          <RefreshButton onClick={reload} />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="rounded-full text-muted-foreground hover:text-foreground"
-            aria-label="NAS 設定"
-            title="NAS 設定"
-            onClick={openSettings}
-          >
-            <Settings2 className="size-[18px]" aria-hidden />
-          </Button>
-        </>
-      }
+      className="lg:mb-6"
     />
   );
 }
 
 /** The one thing that needs doing, if anything. */
-function PageNotice({
-  data,
-  openSettings,
-  showProblems,
-}: {
-  data: NasOverview;
-  openSettings: () => void;
-  showProblems: () => void;
-}) {
+function PageNotice({ data, openSettings }: { data: NasOverview; openSettings: () => void }) {
   const notice = nasNotice(data);
   if (!notice) return null;
   return (
@@ -199,13 +175,22 @@ function PageNotice({
       tone="warning"
       className="mb-5"
       action={
-        <button
-          type="button"
-          onClick={notice.action === "settings" ? openSettings : showProblems}
-          className="shrink-0 font-medium underline underline-offset-4"
-        >
-          {notice.action === "settings" ? "前往設定" : "查看"}
-        </button>
+        notice.action === "settings" ? (
+          <button
+            type="button"
+            onClick={openSettings}
+            className="shrink-0 font-medium underline underline-offset-4"
+          >
+            前往設定
+          </button>
+        ) : (
+          <AppLink
+            href="/admin/nas?state=ERROR"
+            className="shrink-0 font-medium underline underline-offset-4"
+          >
+            查看
+          </AppLink>
+        )
       }
     >
       {notice.text}

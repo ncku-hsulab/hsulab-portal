@@ -1,28 +1,38 @@
-import { ChevronRight, Plus, Search, UserX, UsersRound } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { KeyRound, Plus, UsersRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { UserListItem } from "@/api/contract";
 import { AutoLoadRow } from "@/components/auto-load-row";
+import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
+import { FilterMenu } from "@/components/filter-menu";
+import { ListToolbar } from "@/components/list-toolbar";
 import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
+import { Chip } from "@/components/resource-list";
+import { ResourceRow, rowsClass } from "@/components/rows";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
 import { VirtualList } from "@/components/virtual-list";
-import { rowsClass } from "@/components/rows";
 import { useCursorList } from "@/hooks/use-cursor-list";
+import { useListQuery } from "@/hooks/use-list-query";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { queryClient } from "@/lib/query-client";
+import { roleChoices, roleText } from "@/lib/roles";
+import { NewUserView } from "../components/new-user";
+import { UserScreen, type UserNav } from "../components/user-screen";
+import { statusLabel, statusTone } from "../components/user-views";
 import {
-  NewUserView,
-  statusLabel,
-  UserSectionView,
-  UserView,
-  useUser,
-} from "../components/user-views";
-import { userList } from "../lib/user-list";
+  isUserQueryNarrowed,
+  normalizeUserQuery,
+  userList,
+  userQueryDefaults,
+  type UserQuery,
+} from "../lib/user-list";
 import { useUserPages, viewDepth, viewPath, type View } from "../lib/views";
 
-/** 帳號與角色: the account list, one page per account, one page per change, and new account. */
+const root: Crumb = { label: "管理主控台", href: "/admin" };
+
+/** 成員: the account list, one page per account with tabs, and a stepped 新增成員. */
 export function UsersPage({
   currentUserId,
   onMeChanged,
@@ -32,193 +42,203 @@ export function UsersPage({
 }) {
   const { view, go, replace, back } = useUserPages();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin"] });
+  const product: Crumb = {
+    label: "成員",
+    href: "/admin/users",
+    onNavigate: () => back({ name: "list" }),
+  };
+  const nav: UserNav = {
+    go,
+    replace,
+    back,
+    crumbs: (levels) => [root, product, ...levels],
+  };
   let content: React.ReactNode;
   if (view.name === "user" || view.name === "section")
     content = (
-      <AccountPages
+      <UserScreen
         key={view.id}
-        view={view}
+        id={view.id}
+        tab={view.name === "user" ? view.tab : "overview"}
+        section={view.name === "section" ? view.section : undefined}
         currentUserId={currentUserId}
-        go={go}
-        replace={replace}
-        back={back}
+        nav={nav}
         onChanged={refresh}
         onMeChanged={onMeChanged}
       />
     );
   else if (view.name === "new")
     content = (
-      <NewUserView
-        back={() => back({ name: "list" })}
-        onCreated={(user) => {
-          refresh();
-          replace({ name: "user", id: user.id });
-        }}
-      />
+      <>
+        <PageHeader
+          breadcrumbs={nav.crumbs([{ label: "新增成員", href: "" }])}
+          title="新增成員"
+          description="填好資料、選擇角色與 NAS 存取，確認後建立並寄出啟用通知。"
+        />
+        <NewUserView
+          onCreated={(user) => {
+            refresh();
+            replace({ name: "user", id: user.id, tab: "overview" });
+          }}
+        />
+      </>
     );
   else content = <UserList go={go} />;
+  // One key per account: its tabs and changes keep the header mounted.
+  const viewKey =
+    view.name === "user" || view.name === "section" ? `user/${view.id}` : viewPath(view);
   return (
-    <ViewTransition viewKey={viewPath(view)} depth={viewDepth(view)} className="max-w-3xl">
+    <ViewTransition
+      viewKey={viewKey}
+      depth={view.name === "section" ? 1 : viewDepth(view)}
+      className="max-w-3xl"
+    >
       {content}
     </ViewTransition>
   );
 }
 
-function AccountPages({
-  view,
-  currentUserId,
-  go,
-  replace,
-  back,
-  onChanged,
-  onMeChanged,
-}: {
-  view: Extract<View, { id: string }>;
-  currentUserId: string;
-  go: (view: View) => void;
-  replace: (view: View) => void;
-  back: (parent: View) => void;
-  onChanged: () => void;
-  onMeChanged: () => Promise<void>;
-}) {
-  const [resource, reload] = useUser(view.id);
-  if (resource.status !== "ready")
-    return resource.status === "error" ? (
-      <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-12 text-center">
-        <UserX className="mb-3 size-8 text-muted-foreground" aria-hidden />
-        <p className="mb-5 font-medium">{resource.message}</p>
-        <Button
-          variant="outline"
-          className="rounded-full"
-          onClick={() => replace({ name: "list" })}
-        >
-          回到帳號與角色
-        </Button>
-      </div>
-    ) : (
-      <DataState status="loading" onRetry={reload} rows={3} />
-    );
-  const user = resource.value;
-  if (view.name === "section")
-    return (
-      <UserSectionView
-        key={`${user.id}:${view.section}`}
-        user={user}
-        section={view.section}
-        currentUserId={currentUserId}
-        onMeChanged={onMeChanged}
-        back={() => back({ name: "user", id: user.id })}
-        onChanged={() => {
-          reload();
-          onChanged();
-        }}
-      />
-    );
-  return (
-    <UserView
-      user={user}
-      currentUserId={currentUserId}
-      go={go}
-      back={() => back({ name: "list" })}
-    />
-  );
+/** The search box updates the URL after a short pause, so typing does not refetch per key. */
+function useDebounced(value: string, delay = 250) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return settled;
 }
 
-/** Search accounts; one line each, state first. More load as the end of the list nears. */
-function UserList({ go }: { go: (view: View) => void }) {
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const list = useCursorList(userList(appliedQuery), { retainPrevious: true });
-  const memory = useScrollMemory(`users:${appliedQuery}`, list.status === "ready");
-  const [query, setQuery] = useState("");
-  const users = list.items;
+const roleOptions = roleChoices.map((role) => ({ value: role.key, label: role.label }));
 
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const next = query.trim();
-    if (next === appliedQuery) list.reload();
-    else setAppliedQuery(next);
-  }
+/** Find accounts by name, state, role or passkey; more load as the end of the list nears. */
+function UserList({ go }: { go: (view: View) => void }) {
+  const [raw, setQuery] = useListQuery(userQueryDefaults);
+  const query = normalizeUserQuery(raw);
+  const [text, setText] = useState(query.q);
+  const typed = useDebounced(text);
+  useEffect(() => {
+    if (typed !== query.q) setQuery({ q: typed });
+    // Only the settled text writes the URL; a back press that changes `q` resets the box below.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
+  useEffect(() => setText(query.q), [query.q]);
+  const list = useCursorList(userList(query), { retainPrevious: true });
+  const memory = useScrollMemory(`users:${JSON.stringify(query)}`, list.status === "ready");
+  const users = list.items;
+  const total = list.pages?.[0]?.total;
+  const narrowed = isUserQueryNarrowed(query);
 
   return (
     <>
       <PageHeader
-        title="帳號與角色"
+        breadcrumbs={[root, { label: "成員", href: "/admin/users" }]}
+        title="成員"
+        description={
+          total === undefined
+            ? "實驗室的帳號、角色與登入方式。"
+            : narrowed
+              ? `符合條件的帳號 ${total} 個。`
+              : `共 ${total} 個帳號。`
+        }
+        refreshing={list.status === "ready" && list.refreshing}
         actions={
-          <>
-            <RefreshButton onClick={list.reload} />
-            <Button className="rounded-full" onClick={() => go({ name: "new" })}>
-              <Plus />
-              新增帳號
-            </Button>
-          </>
+          <Button className="h-10 rounded-full" onClick={() => go({ name: "new" })}>
+            <Plus aria-hidden />
+            新增成員
+          </Button>
         }
       />
-      <form onSubmit={search} className="relative mb-5">
-        <label htmlFor="users-search" className="sr-only">
-          搜尋帳號
-        </label>
-        <Search
-          className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          id="users-search"
-          type="search"
-          enterKeyHint="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜尋姓名、帳號或 Email"
-          maxLength={100}
-          className="h-12 rounded-full bg-card pl-11 text-[15px]"
-        />
-      </form>
+      <ListToolbar
+        search={{ value: text, onChange: setText, placeholder: "搜尋姓名、帳號或 Email" }}
+        filters={[
+          {
+            label: "狀態",
+            value: query.status,
+            onChange: (status) => setQuery({ status: status as UserQuery["status"] }),
+            options: [
+              { value: "all", label: "全部" },
+              { value: "ACTIVE", label: "啟用" },
+              { value: "PENDING", label: "待啟用" },
+              { value: "DISABLED", label: "停用" },
+            ],
+          },
+          {
+            label: "Passkey",
+            value: query.passkey,
+            onChange: (passkey) => setQuery({ passkey: passkey as UserQuery["passkey"] }),
+            options: [
+              { value: "all", label: "Passkey 不限" },
+              { value: "yes", label: "有 Passkey" },
+              { value: "no", label: "沒有 Passkey" },
+            ],
+          },
+        ]}
+        sort={{
+          value: query.sort,
+          onChange: (sort) => setQuery({ sort: sort as UserQuery["sort"] }),
+          options: [
+            { value: "newest", label: "最新建立" },
+            { value: "oldest", label: "最早建立" },
+            { value: "name", label: "名稱" },
+          ],
+        }}
+        trailing={
+          <span className="flex items-center gap-1">
+            <FilterMenu
+              label="角色"
+              allLabel="所有角色"
+              value={query.role === "all" ? "" : query.role}
+              options={roleOptions}
+              onChange={(role) => setQuery({ role: role || "all" })}
+            />
+            <span className="hidden sm:inline-flex">
+              <RefreshButton onClick={list.reload} refreshing={list.refreshing} />
+            </span>
+          </span>
+        }
+      />
       {list.status !== "ready" ? (
         <DataState status={list.status} message={list.message} onRetry={list.reload} />
       ) : users.length === 0 ? (
         <EmptyState
           icon={<UsersRound />}
-          title={appliedQuery ? "沒有符合的帳號" : "尚無帳號"}
-          description={appliedQuery ? "換個關鍵字試試。" : "新增帳號後會出現在這裡。"}
+          title={narrowed ? "沒有符合的帳號" : "還沒有帳號"}
+          description={
+            narrowed ? "換個關鍵字、狀態或角色看看。" : "新增成員後，對方會收到啟用通知。"
+          }
+          action={
+            narrowed ? (
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={() => {
+                  setText("");
+                  setQuery({ q: "", status: "all", role: "all", passkey: "all" });
+                }}
+              >
+                清除篩選
+              </Button>
+            ) : (
+              <Button className="rounded-full" onClick={() => go({ name: "new" })}>
+                <Plus aria-hidden />
+                新增成員
+              </Button>
+            )
+          }
         />
       ) : (
         <div aria-busy={list.refreshing}>
           <VirtualList
             items={users}
             getKey={(user) => user.id}
-            estimateSize={65}
+            estimateSize={69}
             label={`帳號，已載入 ${users.length} 筆`}
             complete={!list.hasMore}
             handle={memory.handle}
             initialSizes={memory.initialSizes}
             className={rowsClass}
             itemClassName="min-w-0"
-            renderItem={(user) => (
-              <a
-                href={viewPath({ name: "user", id: user.id })}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
-                    return;
-                  event.preventDefault();
-                  go({ name: "user", id: user.id });
-                }}
-                className="group flex min-h-16 w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-accent/60"
-              >
-                <InitialAvatar name={user.displayName} className="size-10" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-medium">{user.displayName}</span>
-                  <span className="block truncate text-[13px] text-muted-foreground">
-                    @{user.username}
-                  </span>
-                </span>
-                {user.status !== "ACTIVE" && (
-                  <StatusBadge label={statusLabel[user.status]} tone="warn" />
-                )}
-                <ChevronRight
-                  className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                  aria-hidden
-                />
-              </a>
-            )}
+            renderItem={(user) => <UserRow user={user} go={go} />}
           />
           <AutoLoadRow
             className="mt-3"
@@ -235,5 +255,34 @@ function UserList({ go }: { go: (view: View) => void }) {
         </div>
       )}
     </>
+  );
+}
+
+function UserRow({ user, go }: { user: UserListItem; go: (view: View) => void }) {
+  const view: View = { name: "user", id: user.id, tab: "overview" };
+  return (
+    <ResourceRow
+      as="div"
+      href={viewPath(view)}
+      onNavigate={() => go(view)}
+      muted={user.status === "DISABLED"}
+      leading={<InitialAvatar name={user.displayName} className="size-10" />}
+      title={user.displayName}
+      trailing={
+        <>
+          {user.status !== "ACTIVE" && (
+            <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
+          )}
+          {user.roles.includes("admin") && <Chip label="管理員" tone="info" />}
+          {user.status === "ACTIVE" && user.passkeys === 0 && (
+            <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground">
+              <KeyRound className="size-3.5" aria-hidden />
+              無 Passkey
+            </span>
+          )}
+        </>
+      }
+      meta={`@${user.username} · ${roleText(user.roles.filter((role) => role !== "admin")) || "—"}`}
+    />
   );
 }

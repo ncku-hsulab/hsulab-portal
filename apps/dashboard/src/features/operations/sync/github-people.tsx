@@ -1,17 +1,21 @@
-import { useState } from "react";
-import { FilterTabs } from "@/components/filter-tabs";
 import { InitialAvatar } from "@/components/initial-avatar";
+import { ListToolbar } from "@/components/list-toolbar";
 import { DataState } from "@/components/page-layout";
 import { VirtualList } from "@/components/virtual-list";
 import { useResource } from "@/hooks/use-resource";
 import { loadGithubPeople, type GithubPeople, type GithubPerson } from "../client";
-import { describePerson, inGroup, peopleGroups, type PeopleGroup } from "./model";
+import { describePerson, filterPeople, inGroup, peopleGroups, type SyncQuery } from "./model";
 import { StatusText } from "@/components/status-text";
 
 /** Everyone Portal knows in the GitHub organization, the ones needing attention first. */
-export function GithubPeopleSection() {
+export function GithubPeopleSection({
+  query,
+  onQuery,
+}: {
+  query: SyncQuery;
+  onQuery: (patch: Partial<SyncQuery>) => void;
+}) {
   const [resource, reload] = useResource(loadGithubPeople, ["admin", "sync", "github-people"]);
-  const [group, setGroup] = useState<PeopleGroup>("all");
   if (resource.status !== "ready")
     return (
       <DataState
@@ -20,17 +24,17 @@ export function GithubPeopleSection() {
         onRetry={reload}
       />
     );
-  return <People value={resource.value} group={group} onGroup={setGroup} />;
+  return <People value={resource.value} query={query} onQuery={onQuery} />;
 }
 
 function People({
   value,
-  group,
-  onGroup,
+  query,
+  onQuery,
 }: {
   value: GithubPeople;
-  group: PeopleGroup;
-  onGroup: (group: PeopleGroup) => void;
+  query: SyncQuery;
+  onQuery: (patch: Partial<SyncQuery>) => void;
 }) {
   const options = peopleGroups
     .map((option) => ({
@@ -38,8 +42,8 @@ function People({
       count: value.people.filter((person) => inGroup(person, option.value)).length,
     }))
     .filter((option) => option.value === "all" || option.count > 0);
-  const current = options.some((option) => option.value === group) ? group : "all";
-  const rows = value.people.filter((person) => inGroup(person, current));
+  const current = options.some((option) => option.value === query.group) ? query.group : "all";
+  const rows = filterPeople(value.people, { q: query.q, group: current });
   if (value.people.length === 0)
     return (
       <p className="py-10 text-center text-sm text-pretty text-muted-foreground">
@@ -50,15 +54,27 @@ function People({
     );
   return (
     <>
-      <FilterTabs
-        label="成員狀態"
-        value={current}
-        options={options.map((option) => ({
-          value: option.value,
-          label: `${option.label} ${option.count}`,
-        }))}
-        onChange={onGroup}
+      <ListToolbar
+        search={{
+          value: query.q,
+          onChange: (q) => onQuery({ q }),
+          placeholder: "搜尋姓名、GitHub 帳號或 Email",
+        }}
+        filters={[
+          {
+            label: "成員狀態",
+            value: current,
+            onChange: (group) => onQuery({ group }),
+            options: options.map((option) => ({
+              value: option.value,
+              label: `${option.label} ${option.count}`,
+            })),
+          },
+        ]}
       />
+      {rows.length === 0 && (
+        <p className="py-10 text-center text-sm text-muted-foreground">沒有符合的人。</p>
+      )}
       <VirtualList
         items={rows}
         getKey={(person) => person.githubId}

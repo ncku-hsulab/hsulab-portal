@@ -7,7 +7,8 @@ import { TooltipProvider } from "../src/components/ui/tooltip";
 import { ReauthProvider } from "../src/features/account/reauth/reauth-context";
 import { NasAdminPage } from "../src/features/nas/admin-page";
 import type { NasOverview } from "../src/features/nas/client";
-import { NewUserView, UserSectionView } from "../src/features/users/components/user-views";
+import { NewUserView } from "../src/features/users/components/new-user";
+import { UserChangeForm } from "../src/features/users/components/user-views";
 import { parseView, viewPath } from "../src/features/users/lib/views";
 
 const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -39,34 +40,36 @@ function render(children: ReactNode, client = new QueryClient()) {
   }
 }
 
-test("NAS and username user sections both round-trip through their own URLs", () => {
-  for (const section of ["nas", "username"] as const) {
+test("an account's tabs and its changes each round-trip through their own URLs", () => {
+  for (const tab of ["overview", "roles", "security", "mailboxes", "nas", "activity"] as const) {
+    const view = { name: "user", id, tab } as const;
+    expect(parseView(viewPath(view))).toEqual(view);
+  }
+  for (const section of ["status", "username", "email", "mfa"] as const) {
     const view = { name: "section", id, section } as const;
     expect(parseView(viewPath(view))).toEqual(view);
   }
+  // The account's page is its 概覽 tab; old /nas and /roles links open those tabs.
+  expect(viewPath({ name: "user", id, tab: "overview" })).toBe(`/admin/users/u/${id}`);
+  expect(parseView(`/admin/users/u/${id}/nas`)).toEqual({ name: "user", id, tab: "nas" });
 });
 
-test("new account exposes all three NAS choices and defaults to no provisioning", () => {
-  const html = render(<NewUserView back={() => {}} onCreated={() => {}} />);
-  for (const label of ["不開通", "NAS 一般成員", "NAS 管理員", "完成 email 驗證後自動開通 NAS"])
+test("new account is a stepper: details, roles, NAS access, then a review", () => {
+  const html = render(<NewUserView onCreated={() => {}} />);
+  for (const label of ["基本資料", "角色", "NAS 存取", "確認", "顯示名稱", "使用者名稱", "下一步"])
     expect(html).toContain(label);
-  const selected = html
-    .match(/<input\b[^>]*>/g)
-    ?.filter((tag) => tag.includes('name="user-nas-tier"') && tag.includes('checked=""'));
-  expect(selected).toHaveLength(1);
-  expect(selected?.[0]).toContain('value="NONE"');
+  expect(html).not.toContain("建立帳號");
 });
 
 test("NAS editor shows saved desired permission even before activation without requiring supported Portal roles", () => {
   for (const nasTier of [null, "MEMBER", "ADMIN"] as const) {
     const html = render(
-      <UserSectionView
+      <UserChangeForm
         user={{ ...user, nasTier, roles: ["custom-role"] }}
-        section="nas"
+        change="nas"
         currentUserId={id}
-        back={() => {}}
+        onDone={() => {}}
         onChanged={() => {}}
-        onMeChanged={async () => {}}
       />,
     );
     expect(html).toContain("待啟用帳號先保留權限");
@@ -126,7 +129,9 @@ test("NAS list shows one status line, one notice and deep links; legacy URLs lan
       expect(html).toContain("1 個帳號");
       expect(html).toContain("1 個帳號同步失敗");
       expect(html).toContain(`href="/admin/nas/${id}"`);
-      expect(html).toContain('aria-label="NAS 設定"');
+      // 帳號 and 設定 are the section's tabs.
+      expect(html).toContain('href="/admin/nas/settings"');
+      expect(html).toContain('href="/admin/nas?state=ERROR"');
       // SSO setup and the group mapping live behind 設定.
       expect(html).not.toContain("設定 NAS 單一登入");
       expect(html).not.toContain("hsulab-members");

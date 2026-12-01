@@ -123,8 +123,12 @@ export function consoleAttention(
   input: {
     /** Unread notifications of the `alerts` category: firing system alerts. */
     alerts: readonly InboxItem[] | null;
-    /** Accounts waiting for their first sign-in (待啟用) on the first page of 成員. */
+    /** Accounts waiting for their first sign-in (待啟用), counted by the API. */
     pendingUsers: number | null;
+    /** Active accounts without a passkey (they sign in by email code only). */
+    passkeyless?: number | null;
+    /** Backup schedules overdue or never successful, by their zh-Hant names. */
+    overdueBackups?: readonly { name: string; age: string }[] | null;
     sync: GatewaySync | null;
     services: readonly Pick<ServiceSummary, "name" | "certExpiresAt">[] | null;
   },
@@ -172,13 +176,31 @@ export function consoleAttention(
       href: "/status",
       action: "查看服務狀態",
     });
+  for (const backup of input.overdueBackups ?? [])
+    items.push({
+      id: `backup-${backup.name}`,
+      tone: "bad",
+      title: `${backup.name}${backup.age === "沒有成功紀錄" ? "沒有成功紀錄" : `上次成功是 ${backup.age}`}`,
+      detail: "備份排程沒有按時完成，請檢查備份工作。",
+      href: "/admin/system",
+      action: "查看備份",
+    });
   if (input.pendingUsers)
     items.push({
       id: "pending-users",
       tone: "info",
       title: `${input.pendingUsers} 個帳號待啟用`,
       detail: "已建立、還沒完成首次登入。",
-      href: "/admin/users",
+      href: "/admin/users?status=PENDING",
+      action: "查看成員",
+    });
+  if (input.passkeyless)
+    items.push({
+      id: "passkeyless",
+      tone: "info",
+      title: `${input.passkeyless} 位成員還沒有 Passkey`,
+      detail: "他們只能用 Email 驗證碼登入；Passkey 需要本人新增。",
+      href: "/admin/users?status=ACTIVE&passkey=no",
       action: "查看成員",
     });
   return items;

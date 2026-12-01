@@ -1,0 +1,101 @@
+import { ClipboardList } from "lucide-react";
+import type { AuditFilters } from "@/api/client";
+import { AutoLoadRow } from "@/components/auto-load-row";
+import { DataState, EmptyState } from "@/components/page-layout";
+import { useCursorList } from "@/hooks/use-cursor-list";
+import { formatShortDate } from "@/lib/format-date";
+import { AppLink } from "@/lib/navigate";
+import { auditActionLabel } from "@/lib/audit-labels";
+import { auditQueryList } from "../audit-list";
+import { actorText, auditTargetHref, auditTargetText, OutcomeBadge } from "./present";
+import { auditHref, type AuditQuery } from "./query";
+
+/**
+ * A resource's 活動 tab (docs/CONSOLE-IA.md §3.6): its audit events newest first, in words,
+ * older ones loading as the end nears, and a link to the full log with the same filter.
+ *
+ * - `filters`: what the API should match (an account's `subject`, a resource's `targetId`).
+ * - `link`: the same filter as 稽核紀錄's URL state, for 「在稽核紀錄查看」.
+ * - `hideTarget`: the rows are all about this one resource, so the target column says nothing.
+ */
+export function AuditActivity({
+  filters,
+  link,
+  hideTarget = false,
+  selfId,
+  empty = "還沒有活動紀錄。",
+}: {
+  filters: AuditFilters;
+  link: Partial<AuditQuery>;
+  hideTarget?: boolean;
+  /** An account's own page: events about it read 「此帳號」, not its id. */
+  selfId?: string;
+  empty?: string;
+}) {
+  const list = useCursorList(auditQueryList(filters), { retainPrevious: true });
+  if (list.status !== "ready")
+    return <DataState status={list.status} message={list.message} onRetry={list.reload} />;
+  const events = list.items;
+  return (
+    <>
+      {events.length === 0 ? (
+        <EmptyState icon={<ClipboardList />} title={empty} />
+      ) : (
+        <ul aria-label="活動紀錄" className="-mx-4 divide-y divide-border sm:mx-0">
+          {events.map((event) => {
+            const self = selfId !== undefined && event.targetId === selfId;
+            const target = hideTarget || self ? null : auditTargetHref(event);
+            return (
+              <li key={event.id} className="flex items-start gap-3 px-4 py-3 sm:px-1">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-medium">{auditActionLabel(event.action)}</p>
+                  <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">
+                    {actorText(event)}
+                    {!hideTarget && (
+                      <>
+                        {" · "}
+                        {self ? (
+                          "此帳號"
+                        ) : target ? (
+                          <AppLink href={target} className="hover:text-foreground hover:underline">
+                            {auditTargetText(event)}
+                          </AppLink>
+                        ) : (
+                          auditTargetText(event)
+                        )}
+                      </>
+                    )}
+                    {" · "}
+                    <time dateTime={event.createdAt} className="tabular-nums">
+                      {formatShortDate(event.createdAt)}
+                    </time>
+                  </p>
+                </div>
+                <OutcomeBadge outcome={event.outcome} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <AutoLoadRow
+        className="mt-3"
+        hasMore={list.hasMore}
+        status={list.more}
+        count={events.length}
+        onLoad={list.loadMore}
+        onRetry={list.retryMore}
+        errorText="無法載入較早的紀錄，請再試一次。"
+      />
+      {events.length > 0 && (
+        <p className="mt-4 text-[13px]">
+          <AppLink
+            href={auditHref(link)}
+            className="font-medium text-link underline-offset-4 hover:underline"
+          >
+            在稽核紀錄查看
+          </AppLink>
+        </p>
+      )}
+    </>
+  );
+}

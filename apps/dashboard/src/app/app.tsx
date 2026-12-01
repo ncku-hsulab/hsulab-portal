@@ -118,9 +118,12 @@ function Screen({
   onMeChanged,
   goTo,
   navigate,
+  trail,
 }: {
   route: RoutePath;
   me: Me;
+  /** Where the page sits in the current context, for pages that draw their own breadcrumbs. */
+  trail: { label: string; href: string }[];
   onLogout: () => void;
   onMeChanged: () => Promise<void>;
   goTo: (path: RoutePath) => void;
@@ -192,7 +195,7 @@ function Screen({
     case "/admin/sync":
       return <SyncPage />;
     case "/status":
-      return <StatusPage isAdmin={me.roles.includes("admin")} />;
+      return <StatusPage isAdmin={me.roles.includes("admin")} trail={trail} />;
     case "/admin/audit":
       return <AuditPage />;
     case "/docs/gateway":
@@ -230,6 +233,13 @@ const ownHeader = new Set<RoutePath>([
   "/services/routes",
   "/admin/apps",
   "/admin/routes",
+  "/admin/users",
+  "/admin/audit",
+  "/admin/mailboxes",
+  "/admin/nas",
+  "/admin/sync",
+  "/admin/system",
+  "/status",
 ]);
 
 /** Applies the console split's moved paths in place; true when the URL changed. */
@@ -404,6 +414,7 @@ function Dashboard({
                   goTo={goTo}
                   navigate={navigate}
                   onMeChanged={onMeChanged}
+                  trail={trail}
                 />
               </Suspense>
             </RouteBoundary>
