@@ -1,9 +1,10 @@
 import { Search, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Segmented } from "@/components/segmented";
 import { Group } from "@/components/settings-page";
+import { Rows } from "@/components/rows";
 import { cn } from "@/lib/utils";
 import type { MailboxAdminOverview, MemberGrant, RoleGrant } from "../client";
 
@@ -99,7 +100,7 @@ export function GrantsEditor({
         title="依角色"
         info="擁有這個角色的人都能使用；之後拿到角色就自動可用，拿掉角色就同時失去存取。"
       >
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        <Rows>
           {data.roles.map((role) => (
             <li key={role.key} className="flex min-h-16 items-center gap-3 px-4 py-2.5">
               <span className="min-w-0 flex-1">
@@ -116,7 +117,7 @@ export function GrantsEditor({
               />
             </li>
           ))}
-        </ul>
+        </Rows>
       </Group>
 
       <Group title={`指定成員 · ${members.length}`} info="不靠角色、個別加入的人。">
@@ -127,7 +128,7 @@ export function GrantsEditor({
                 const person = data.people.find((item) => item.id === member.userId);
                 const name = person?.displayName ?? "未知帳號";
                 return (
-                  <motion.li key={member.userId} {...rowMotion} className="overflow-hidden">
+                  <m.li key={member.userId} {...rowMotion} className="overflow-hidden">
                     <div className="flex min-h-16 items-center gap-3 px-4 py-2.5">
                       <InitialAvatar name={name} className="size-9 text-xs" />
                       <span className="min-w-0 flex-1">
@@ -161,7 +162,7 @@ export function GrantsEditor({
                         <X className="size-4" aria-hidden />
                       </button>
                     </div>
-                  </motion.li>
+                  </m.li>
                 );
               })}
             </AnimatePresence>

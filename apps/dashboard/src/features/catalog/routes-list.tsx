@@ -71,6 +71,12 @@ export function RoutesList({
       .filter((agent) => agent.online)
       .flatMap((agent) => agent.routeErrors.map((error) => error.routeId)),
   ]);
+  // A removed network says so in the list too, not only on the route's page.
+  const outside = new Set(
+    sync.notServed
+      .filter((item) => item.code === "network_not_approved")
+      .map((item) => item.routeId),
+  );
   const canCreate = Boolean(data.suffix) && (data.allowAnyUpstream || data.networks.length > 0);
   const now = useNow();
 
@@ -90,7 +96,9 @@ export function RoutesList({
           <>
             <RefreshButton onClick={reload} />
             <GatewayDocsButton />
-            {isAdmin && (
+            {/* With any upstream allowed the list restricts nothing; it shows only while
+                entries are left to remove. */}
+            {isAdmin && (!data.allowAnyUpstream || data.networks.length > 0) && (
               <Button
                 variant="ghost"
                 className="rounded-full"
@@ -148,7 +156,11 @@ export function RoutesList({
             onOpen={(id) => open(data.routes.find((route) => route.id === id)!.applicationId)}
             rows={data.routes.map((route): CatalogRow => {
               const status: CatalogRow["status"] = [];
-              if (unserved.has(route.id)) status.push({ label: "閘道未提供", tone: "warn" });
+              if (unserved.has(route.id))
+                status.push({
+                  label: outside.has(route.id) ? "不在核准網段" : "閘道未提供",
+                  tone: "warn",
+                });
               if (!route.enabled) status.push({ label: "已停用" });
               if (route.lease) status.push({ label: leaseLabel(route.lease, now) });
               return {

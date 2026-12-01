@@ -1,4 +1,3 @@
-import { InfoTip } from "@/components/info-tip";
 import { Group, SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { left } from "../lib/format";
@@ -18,20 +17,31 @@ export function SshPage({ machine, role, nav }: MachineProps) {
   const mine = machine.grants.find(
     (grant) => !grant.revokedAt && grant.permissions.includes("SSH"),
   );
-  const windows = (machine.os ?? "").toLowerCase().includes("windows");
+  // The remote machine's OpenSSH decides certificate logins; this browser's computer decides
+  // the VS Code setting, since Remote-SSH runs here.
+  const remoteWindows = (machine.os ?? "").toLowerCase().includes("windows");
+  const localWindows = browserOnWindows();
   return (
     <>
       <MachineHeader machine={machine} nav={nav} title="SSH" />
       <Group title="連線方式">
-        <Terminal lines={[`ssh ${host}`]} copy={`ssh ${host}`} />
+        <Terminal
+          lines={["hsulab ssh setup", `ssh ${host}`]}
+          copy={`hsulab ssh setup\nssh ${host}`}
+        />
         <p className="mt-3 px-1 text-[13.5px] text-pretty text-muted-foreground">
-          VS Code：Remote-SSH 連到 <code className={code}>{host}</code>
-          {windows && (
-            <InfoTip label="Windows 的 VS Code">
-              Windows 上的 VS Code 要把 remote.SSH.useLocalServer 設為 false。
-            </InfoTip>
+          每台電腦執行一次 <code className={code}>hsulab ssh setup</code>，它把連線設定寫進
+          ~/.ssh/config，重複執行不會改變；之後直接 <code className={code}>ssh {host}</code>。VS
+          Code 用 Remote-SSH 連到 <code className={code}>{host}</code>
+          {localWindows ? (
+            <>
+              ，並在這台 Windows 的 VS Code 設定把{" "}
+              <code className={code}>remote.SSH.useLocalServer</code>
+              {" 設為 false。"}
+            </>
+          ) : (
+            "。"
           )}
-          。第一次使用的電腦，先執行 <code className={code}>hsulab ssh setup</code>。
         </p>
         {role.grantee && mine && (
           <p className="mt-2 px-1 text-[14px]">
@@ -70,7 +80,7 @@ export function SshPage({ machine, role, nav }: MachineProps) {
           <Group title="登入方式">
             <p className="mb-1 px-1 text-[14px]">你自己的金鑰與密碼一律可用。</p>
             <div className="-mx-4 sm:mx-0">
-              {machine.portalCertSupported === false || windows ? (
+              {machine.portalCertSupported === false || remoteWindows ? (
                 <p className="px-4 py-3 text-[13.5px] text-pretty text-muted-foreground">
                   Windows 的 OpenSSH 不支援入口憑證登入，可用金鑰或密碼。
                 </p>
@@ -150,4 +160,12 @@ export function SshPage({ machine, role, nav }: MachineProps) {
       {signer.sheet}
     </>
   );
+}
+
+/** Whether this browser runs on Windows (where VS Code Remote-SSH needs useLocalServer off). */
+function browserOnWindows(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const hinted = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
+    ?.platform;
+  return /windows|win32|win64/i.test(hinted || navigator.platform || navigator.userAgent);
 }

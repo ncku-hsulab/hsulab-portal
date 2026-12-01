@@ -1,5 +1,5 @@
 import { ArrowRight, Check, Loader2 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import type { CSSProperties } from "react";
 import type { ProviderKey } from "@/api/contract";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
@@ -32,7 +32,7 @@ export function SendCodeButton({
       className="group absolute inset-y-1.5 right-1.5 grid min-w-[6.75rem] place-items-center overflow-hidden rounded-xl bg-primary/[0.07] px-3.5 text-sm font-medium text-primary transition-[background-color,scale] outline-none hover:bg-primary/[0.12] focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.97] disabled:cursor-default"
     >
       <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span key={state} className="inline-flex items-center gap-1.5" {...swap}>
+        <m.span key={state} className="inline-flex items-center gap-1.5" {...swap}>
           {state === "sending" ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -52,7 +52,7 @@ export function SendCodeButton({
               />
             </>
           )}
-        </motion.span>
+        </m.span>
       </AnimatePresence>
     </button>
   );

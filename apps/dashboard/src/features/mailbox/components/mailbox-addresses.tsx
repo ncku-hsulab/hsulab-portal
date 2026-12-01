@@ -1,5 +1,5 @@
 import { Check, Copy } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,7 @@ export function CopyAddressButton({ address, className }: { address: string; cla
       )}
     >
       <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span
+        <m.span
           key={copied ? "done" : "copy"}
           initial={reduced ? false : { opacity: 0, scale: 0.6 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -49,7 +49,7 @@ export function CopyAddressButton({ address, className }: { address: string; cla
           ) : (
             <Copy className="size-3.5" aria-hidden />
           )}
-        </motion.span>
+        </m.span>
       </AnimatePresence>
     </button>
   );

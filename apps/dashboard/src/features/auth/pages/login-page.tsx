@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Fingerprint, Loader2, Mail } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
@@ -294,7 +294,7 @@ export function LoginPage({
         onDone={() => welcome && complete(welcome)}
       />
       {/* One gentle fade on arrival; after that only state changes move. */}
-      <motion.main
+      <m.main
         initial={reduced ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease }}
@@ -304,7 +304,7 @@ export function LoginPage({
         <div className="m-auto w-full max-w-[360px]">
           <AutoHeight step={step}>
             <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-              <motion.div
+              <m.div
                 key={step}
                 custom={direction}
                 variants={reduced ? undefined : slide}
@@ -420,7 +420,7 @@ export function LoginPage({
 
                       <AnimatePresence initial={false}>
                         {message && (
-                          <motion.p
+                          <m.p
                             key={message.text}
                             role={message.error ? "alert" : "status"}
                             initial={reduced ? false : { opacity: 0, height: 0 }}
@@ -433,7 +433,7 @@ export function LoginPage({
                             )}
                           >
                             {message.text}
-                          </motion.p>
+                          </m.p>
                         )}
                       </AnimatePresence>
 
@@ -473,11 +473,11 @@ export function LoginPage({
                     )}
                   </>
                 )}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
           </AutoHeight>
         </div>
-      </motion.main>
+      </m.main>
       <footer className="px-5 pb-6 text-center text-xs text-muted-foreground">
         HsuLab 單一入口 · 國立成功大學 敏求智慧運算學院
       </footer>

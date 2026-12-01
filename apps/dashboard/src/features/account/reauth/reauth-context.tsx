@@ -1,6 +1,19 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ApiError } from "@/api/client";
-import { ReauthDialog } from "./reauth-dialog";
+
+// The dialog (Passkey, authenticator and password steps) loads the first time it is needed.
+const ReauthDialog = lazy(() =>
+  import("./reauth-dialog").then((module) => ({ default: module.ReauthDialog })),
+);
 
 /** The person closed the re-verification or it failed; the original action did not run. */
 export class ReauthCancelled extends Error {
@@ -43,6 +56,9 @@ const ReauthContext = createContext<Guard | null>(null);
  */
 export function ReauthProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [resolver, setResolver] = useState<((ok: boolean) => void) | null>(null);
+  // Mounted from the first request on, so closing keeps its exit animation.
+  const [needed, setNeeded] = useState(false);
+  if (resolver !== null && !needed) setNeeded(true);
   const asking = useRef<Promise<boolean> | null>(null);
 
   const ask = useCallback(() => {
@@ -59,14 +75,18 @@ export function ReauthProvider({ userId, children }: { userId: string; children:
   return (
     <ReauthContext.Provider value={guard}>
       {children}
-      <ReauthDialog
-        open={resolver !== null}
-        userId={userId}
-        onDone={(ok) => {
-          resolver?.(ok);
-          setResolver(null);
-        }}
-      />
+      {needed && (
+        <Suspense fallback={null}>
+          <ReauthDialog
+            open={resolver !== null}
+            userId={userId}
+            onDone={(ok) => {
+              resolver?.(ok);
+              setResolver(null);
+            }}
+          />
+        </Suspense>
+      )}
     </ReauthContext.Provider>
   );
 }

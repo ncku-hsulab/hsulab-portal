@@ -11,6 +11,7 @@ import { Field, Group, SaveBar, settingsInput, SubHeader } from "@/components/se
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
+import { rowsClass } from "@/components/rows";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
@@ -43,7 +44,6 @@ function viewPath(view: View): string {
 }
 const depth = (view: View) => (view.name === "list" ? 0 : view.name === "passkey" ? 1 : 2);
 
-const listClass = "divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card";
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex min-h-14 items-center justify-between gap-4 px-4 py-3 text-[15px]">
@@ -147,7 +147,7 @@ export function PasskeysPage() {
           title="資訊"
           info="來源依驗證器註冊時回報的型號辨識，只供辨識，不影響登入權限。「已備份」是保存它的服務（例如 iCloud 鑰匙圈）回報的狀態，與網站或 NAS 的備份無關。"
         >
-          <dl className={listClass}>
+          <dl className={rowsClass}>
             <Fact label="類型">
               {passkey.deviceType === "multiDevice" ? "可同步到其他裝置" : "只存在這台裝置"}
             </Fact>

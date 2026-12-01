@@ -34,12 +34,30 @@ export const latestTarget = (sync: GatewaySync, now: number): SyncTarget => ({
   since: sync.configAt ? Date.parse(sync.configAt) : now,
 });
 
+/**
+ * Whether an online gateway has yet to load the newest configuration: the only time a page
+ * needs to re-read the status by itself.
+ */
+export function syncPending(sync: GatewaySync): boolean {
+  if (sync.configVersion === null) return false;
+  return sync.agents.some(
+    (agent) => agent.online && (agent.appliedVersion ?? 0) < sync.configVersion!,
+  );
+}
+
 const unservedCodes: Record<string, string> = {
   wan_disabled: "這個閘道尚未啟用 WAN 入口，路由會在啟用後生效。",
   service_not_public:
     "機器政策目前沒有開放這個服務的公開路由，閘道暫停提供；政策重新開放後會自動恢復。",
   relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法經由 tunnel 提供這條路由。",
   invalid_config: "這條路由目前不符合閘道規則（例如目的位址後來被封鎖），閘道沒有提供它。",
+  network_not_approved:
+    "目的 IP 已不在任何可轉送網段內（網段被移除了），閘道暫停提供；新增涵蓋它的網段或改目的地後會自動恢復。",
+};
+
+/** Reasons specific enough to be the label itself, not just "not served". */
+const unservedLabels: Record<string, string> = {
+  network_not_approved: "目的地不在核准網段",
 };
 
 /** Served, but not the way it was set: the gateway uses the tunnel instead of the direct path. */
@@ -64,7 +82,7 @@ export function syncStatus(
   if (notServed)
     return status(
       "unserved",
-      "閘道未提供",
+      unservedLabels[notServed.code] ?? "閘道未提供",
       unservedCodes[notServed.code] ?? "閘道沒有提供這條路由。",
       "warn",
     );

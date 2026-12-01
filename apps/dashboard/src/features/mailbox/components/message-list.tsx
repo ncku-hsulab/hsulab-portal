@@ -1,5 +1,5 @@
 import { Paperclip, Star } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useId, type KeyboardEvent } from "react";
 import { VirtualList } from "@/components/virtual-list";
 import { formatShortDate } from "@/lib/format-date";
@@ -66,7 +66,7 @@ export function MessageList({
             )}
           >
             {current && (
-              <motion.span
+              <m.span
                 layoutId={highlight}
                 aria-hidden
                 className="absolute inset-0 -z-10 bg-accent"

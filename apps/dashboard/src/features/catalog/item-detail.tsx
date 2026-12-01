@@ -28,6 +28,7 @@ import {
 } from "@/features/applications/components/app-shared";
 import type { AppSection } from "@/features/applications/lib/views";
 import { cn } from "@/lib/utils";
+import { DeleteApp } from "./delete-app";
 import { hostOf, kindLabel, kindMeta, kindOf } from "./model";
 import { RouteSso } from "./route-sso";
 import type { CatalogView } from "./views";
@@ -59,7 +60,7 @@ export function ItemDetail({
   reload,
   onEnable,
   onDisable,
-  onRouteDeleted,
+  onDeleted,
 }: {
   app: AdminApp;
   /** Only for route entries. */
@@ -80,7 +81,8 @@ export function ItemDetail({
   reload: () => void;
   onEnable: () => Promise<boolean>;
   onDisable: () => Promise<boolean>;
-  onRouteDeleted: () => void;
+  /** The entry (or its route) was deleted. */
+  onDeleted: () => void;
 }) {
   const [confirm, setConfirm] = useState<"enable" | "disable" | null>(null);
   const kind = kindOf(app);
@@ -141,7 +143,7 @@ export function ItemDetail({
           rulesHref={hrefOf({ name: "rules", id: app.id })}
           openRules={() => go({ name: "rules", id: app.id })}
           reload={reload}
-          onDeleted={onRouteDeleted}
+          onDeleted={onDeleted}
         />
       )}
       {route?.status === "ready" && (
@@ -271,6 +273,7 @@ export function ItemDetail({
         </ul>
       </Group>
 
+      {kind !== "route" && <DeleteApp app={app} onDeleted={onDeleted} />}
       {route?.status === "ready" && (
         <DeleteRoute
           route={route.route}
@@ -279,7 +282,7 @@ export function ItemDetail({
               ? { name: linkedSso?.name ?? null, manageable: Boolean(linkedSso) }
               : null
           }
-          onDeleted={onRouteDeleted}
+          onDeleted={onDeleted}
         />
       )}
 

@@ -6,6 +6,7 @@ export type AppRoutesOverview = components["schemas"]["AppRoutesOverview"];
 export type AppRoute = components["schemas"]["AppRoute"];
 export type AppRouteInput = components["schemas"]["AppRouteInput"];
 export type UpstreamNetwork = components["schemas"]["UpstreamNetwork"];
+export type NetworkDeletion = components["schemas"]["UpstreamNetworkDeletion"];
 export type RouteAccess = AppRoute["access"];
 export type GatewaySync = components["schemas"]["GatewaySync"];
 export type ChangeReceipt = components["schemas"]["RouteChangeReceipt"];
@@ -378,6 +379,25 @@ export async function addUpstreamNetwork(cidr: string, label: string): Promise<U
   );
 }
 
+const parseAffected = (value: unknown) =>
+  items(value, (item) => {
+    const route = record(item);
+    return { id: text(route.id), hostname: text(route.hostname) };
+  });
+
+/** What removing a network changes; nothing changes yet. */
+export async function upstreamNetworkDeletion(id: string): Promise<NetworkDeletion> {
+  const data = record(
+    await request(`/admin/app-routes/networks/${encodeURIComponent(id)}/deletion`),
+  );
+  return {
+    network: parseNetwork(data.network),
+    unserved: parseAffected(data.unserved),
+    relayed: parseAffected(data.relayed),
+  };
+}
+
+/** Never refused while routes use it: those the preview listed stop being served. */
 export async function deleteUpstreamNetwork(id: string): Promise<void> {
   await request(
     `/admin/app-routes/networks/${encodeURIComponent(id)}/delete`,
@@ -403,7 +423,6 @@ export const routeErrors: Record<string, string> = {
     "這個網段完全落在禁止轉送的範圍，請確認 CIDR；本機、metadata、控制端點與入口 VIP 仍禁止。",
   invalid_cidr: "網段格式不正確，例如 10.70.0.0/16（網段位址不能帶主機位元）。",
   network_exists: "這個網段已經在清單中。",
-  network_in_use: "仍有路由指向這個網段，請先修改或刪除那些路由。",
   gateway_not_configured: "伺服器尚未完成路由服務設定（網域、簽章金鑰或 agent token）。",
   gateway_config_invalid: "這項變更會讓閘道設定無法通過檢查，沒有儲存。請確認目的服務與來源限制。",
   invalid_rule:
@@ -417,6 +436,7 @@ export const routeErrors: Record<string, string> = {
   sso_not_manageable: "附加的單一登入不是你管理的，只能刪除路由並保留它。",
   invalid_target: "請選一種目的服務：IP 位址或機器上的服務。",
   service_not_public: "這個服務還沒在機器政策開放公開路由",
+  machine_owner_required: "只有機器擁有者或管理員可以把路由接到這台機器",
   invalid_token_header:
     "自訂標頭需以 X- 開頭，例如 X-Api-Key（不能用 X-Forwarded-、X-Auth-Request-、X-HsuLab-）。",
 };

@@ -8,6 +8,7 @@ import { CardItem } from "@/components/filter-tabs";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { Button } from "@/components/ui/button";
+import { Rows } from "@/components/rows";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -113,7 +114,7 @@ export function LinkedAccountsPage() {
           rows={2}
         />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        <Rows>
           {providers.value.map(({ provider, configured }, index) => {
             const identity = identities.value.find((item) => item.provider === provider);
             return (
@@ -159,7 +160,7 @@ export function LinkedAccountsPage() {
               </CardItem>
             );
           })}
-        </ul>
+        </Rows>
       )}
       <ConfirmDialog
         open={pending !== null}

@@ -1,10 +1,11 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { scrollContentTo } from "@/lib/scroll-root";
 import { routeSuffixes, suffixOf } from "../client";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { rowsClass } from "@/components/rows";
 import { cn } from "@/lib/utils";
 import { createAppRoute, probeUpstream, type AppRoute, type AppRoutesOverview } from "../client";
 import { recordSave } from "../lib/route-saves";
@@ -59,7 +60,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
     ...(input.listed ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]] : []),
   ];
   return (
-    <dl className="mb-6 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+    <dl className={cn(rowsClass, "mb-6")}>
       {rows.map(([label, value]) => (
         <div key={label} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-4 py-3 text-sm">
           <dt className="text-muted-foreground">{label}</dt>
@@ -201,7 +202,7 @@ export function NewRouteView({
         ))}
       </ol>
       <AnimatePresence mode="wait" initial={false} custom={direction}>
-        <motion.div
+        <m.div
           key={step}
           initial={reduced ? false : { opacity: 0, x: direction * 24 }}
           animate={{ opacity: 1, x: 0 }}
@@ -226,7 +227,7 @@ export function NewRouteView({
               </div>
             </>
           )}
-        </motion.div>
+        </m.div>
       </AnimatePresence>
       <SaveBar
         label={step < steps.length - 1 ? "下一步" : checking ? "測試連線中…" : "建立路由"}

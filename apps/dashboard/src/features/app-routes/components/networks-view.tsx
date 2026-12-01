@@ -1,16 +1,19 @@
-import { Network, Plus, Trash2 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Loader2, Network, Plus, Trash2 } from "lucide-react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DeletionReview } from "@/components/deletion-review";
 import { EditSheet } from "@/components/edit-sheet";
+import { Rows } from "@/components/rows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   addUpstreamNetwork,
   deleteUpstreamNetwork,
+  upstreamNetworkDeletion,
   type AppRoutesOverview,
+  type NetworkDeletion,
   type UpstreamNetwork,
 } from "../client";
 import { routeErrorMessage } from "./shared";
@@ -36,7 +39,11 @@ export function NetworksSheet({
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [removing, setRemoving] = useState<UpstreamNetwork | null>(null);
+  const [removing, setRemoving] = useState<{
+    network: UpstreamNetwork;
+    /** Null while it is being read. */
+    preview: NetworkDeletion | null;
+  } | null>(null);
 
   function close(next: boolean) {
     if (!next) {
@@ -65,18 +72,30 @@ export function NetworksSheet({
     }
   }
 
-  async function remove() {
-    if (!removing) return;
-    setBusy(true);
+  /** Reads what removing it changes first; the review lists those routes. */
+  async function review(network: UpstreamNetwork) {
+    setRemoving({ network, preview: null });
     try {
-      await deleteUpstreamNetwork(removing.id);
-      toast.success(`已移除 ${removing.cidr}`);
+      const preview = await upstreamNetworkDeletion(network.id);
+      setRemoving((current) =>
+        current?.network.id === network.id ? { network, preview } : current,
+      );
+    } catch (failure) {
+      setRemoving(null);
+      toast.error(routeErrorMessage(failure, "暫時無法讀取這個網段的影響範圍。"));
+    }
+  }
+
+  async function remove(): Promise<boolean> {
+    if (!removing) return false;
+    try {
+      await deleteUpstreamNetwork(removing.network.id);
+      toast.success(`已移除 ${removing.network.cidr}`);
       reload();
+      return true;
     } catch (failure) {
       toast.error(routeErrorMessage(failure, "暫時無法移除網段。"));
-    } finally {
-      setBusy(false);
-      setRemoving(null);
+      return false;
     }
   }
 
@@ -88,7 +107,7 @@ export function NetworksSheet({
         title="可轉送網段"
         info={
           data.allowAnyUpstream
-            ? "目前可直接指定 IPv4／IPv6，包含一般 Pod／Service IP，不需登錄網段；這份舊模式清單不限制目前目的地。本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與管理員封鎖位址仍禁止。"
+            ? "目前可直接指定 IPv4／IPv6，包含一般 Pod／Service IP，不需登錄網段；下面的網段已不限制目的地，可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與管理員封鎖位址仍禁止。"
             : "路由只能轉送到已核准網段內的 IP，可使用公網或私網的 IPv4／IPv6。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
         }
         submitLabel={adding ? "新增網段" : undefined}
@@ -112,15 +131,15 @@ export function NetworksSheet({
         }
       >
         {data.networks.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+          <p className="py-6 text-sm text-muted-foreground">
             {data.allowAnyUpstream
               ? "目前不需預先登錄網段，可直接建立 IP 路由。"
-              : "尚未設定，新增後才能建立路由"}
+              : "尚未設定網段。新增一個後，就能建立指向其中 IP 的路由。"}
           </p>
         ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+          <Rows label="可轉送網段" bleed="sheet">
             {data.networks.map((network) => (
-              <li key={network.id} className="flex min-h-16 items-center gap-3.5 px-4 py-3">
+              <li key={network.id} className="flex min-h-16 items-center gap-3.5 px-5 py-3">
                 <Network className="size-[18px] shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block font-mono text-[15px]">{network.cidr}</span>
@@ -133,24 +152,24 @@ export function NetworksSheet({
                   variant="ghost"
                   size="icon"
                   className="size-11 rounded-full text-muted-foreground hover:text-destructive"
-                  aria-label={
-                    network.routes
-                      ? `${network.cidr} 仍有路由使用，無法移除`
-                      : `移除 ${network.cidr}`
-                  }
-                  disabled={network.routes > 0}
-                  onClick={() => setRemoving(network)}
+                  aria-label={`移除 ${network.cidr}`}
+                  disabled={busy || removing?.network.id === network.id}
+                  onClick={() => void review(network)}
                 >
-                  <Trash2 className="size-4" aria-hidden />
+                  {removing?.network.id === network.id && !removing.preview ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Trash2 className="size-4" aria-hidden />
+                  )}
                 </Button>
               </li>
             ))}
-          </ul>
+          </Rows>
         )}
 
         <AnimatePresence initial={false} mode="wait">
           {adding ? (
-            <motion.div
+            <m.div
               key="form"
               initial={reduced ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -192,9 +211,9 @@ export function NetworksSheet({
                   className="h-12 rounded-xl bg-card text-[15px]"
                 />
               </div>
-            </motion.div>
+            </m.div>
           ) : (
-            <motion.button
+            <m.button
               key="add"
               type="button"
               initial={reduced ? false : { opacity: 0 }}
@@ -205,21 +224,66 @@ export function NetworksSheet({
             >
               <Plus className="size-4" aria-hidden />
               新增網段
-            </motion.button>
+            </m.button>
           )}
         </AnimatePresence>
       </EditSheet>
 
-      <ConfirmDialog
-        open={removing !== null}
-        onOpenChange={(next) => !next && setRemoving(null)}
-        destructive
-        busy={busy}
-        title={`移除 ${removing?.cidr ?? "網段"}？`}
-        description="之後不能再新增指向它的路由。"
-        confirmLabel="移除網段"
-        onConfirm={() => void remove()}
-      />
+      {removing?.preview && (
+        <NetworkDeletionReview
+          preview={removing.preview}
+          onOpenChange={(next) => !next && setRemoving(null)}
+          onDelete={remove}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * Removing a network is never blocked. Routes only it covered stay saved but the gateway stops
+ * serving them (their status says 目的地不在核准網段) until a network covers them again; machine
+ * routes it gave a direct path keep working through the tunnel. When routes stop being served,
+ * the deletion takes the hold step too.
+ */
+export function networkDeletionLines({ network, unserved, relayed }: NetworkDeletion) {
+  return {
+    removed: [
+      `網段 ${network.cidr}（${network.label}）`,
+      ...unserved.map((route) => `${route.hostname}：閘道停止提供（路由設定保留）`),
+    ],
+    kept: [
+      ...relayed.map((route) => `${route.hostname}：改經由 tunnel，照常運作`),
+      unserved.length
+        ? "停止提供的路由會標示「目的地不在核准網段」；新增涵蓋它們的網段或改目的地後自動恢復"
+        : "沒有路由只靠這個網段，所有路由照常運作",
+    ],
+    hold: unserved.length > 0,
+    summary: `${network.cidr} 會移除，${unserved.length}\u00a0條路由會停止提供。`,
+  };
+}
+
+function NetworkDeletionReview({
+  preview,
+  onOpenChange,
+  onDelete,
+}: {
+  preview: NetworkDeletion;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => Promise<boolean>;
+}) {
+  const lines = networkDeletionLines(preview);
+  return (
+    <DeletionReview
+      open
+      onOpenChange={onOpenChange}
+      title={`移除 ${preview.network.cidr}？`}
+      removed={lines.removed}
+      kept={lines.kept}
+      hold={lines.hold}
+      summary={lines.summary}
+      confirmLabel="移除網段"
+      onDelete={onDelete}
+    />
   );
 }

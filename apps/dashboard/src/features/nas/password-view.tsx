@@ -1,5 +1,5 @@
 import { Check, Circle, Eye, EyeOff, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -215,7 +215,7 @@ function AppliedView({
     <div className="pt-4">
       <div className="mb-8 flex flex-col items-center text-center">
         <RisingMark className="size-16" />
-        <motion.div {...reveal(0.45)}>
+        <m.div {...reveal(0.45)}>
           <h1
             ref={heading}
             tabIndex={-1}
@@ -226,9 +226,9 @@ function AppliedView({
           <p className="mt-1.5 text-[14px] text-muted-foreground">
             現在可以用這組帳號密碼掛載 NAS；電腦上儲存的舊密碼要更新。
           </p>
-        </motion.div>
+        </m.div>
       </div>
-      <motion.div {...reveal(0.6)}>
+      <m.div {...reveal(0.6)}>
         <ul className="overflow-hidden rounded-2xl bg-card py-1">
           <CopyLine label="使用者名稱" value={applied.username} />
           <CopyLine label="SMB 密碼" value={applied.password} />
@@ -270,7 +270,7 @@ function AppliedView({
         >
           完成
         </Button>
-      </motion.div>
+      </m.div>
     </div>
   );
 }

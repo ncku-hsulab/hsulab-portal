@@ -18,7 +18,6 @@ import { userList } from "@/features/users/lib/user-list";
 import { cursorListOptions, type CursorList } from "@/hooks/use-cursor-list";
 import { loadGithubPeople } from "@/features/operations/client";
 import { loadMonitoring } from "@/features/operations/status/client";
-import { loadAppRoutes } from "@/features/app-routes/client";
 import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
 import { getMyNas, getNasOverview } from "@/features/nas/client";
 import type { RoutePath } from "./routes";
@@ -105,7 +104,10 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
     case "/admin/routes":
       reads.push(
         prepare(["admin", "apps"], getAdminApps),
-        prepare(["admin", "app-routes"], loadAppRoutes),
+        // The routes client stays in the catalog chunk until a list is opened.
+        prepare(["admin", "app-routes"], (signal) =>
+          import("@/features/app-routes/client").then((module) => module.loadAppRoutes(signal)),
+        ),
         prepare(["admin", "app-categories"], getAppCategories),
       );
       break;

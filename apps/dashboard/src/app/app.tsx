@@ -1,6 +1,6 @@
 import { scrollContentTo } from "@/lib/scroll-root";
 import { ChevronLeft, RefreshCw, ShieldAlert } from "lucide-react";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
@@ -13,9 +13,20 @@ import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { EmailChangeConfirmPage } from "@/features/account/email/email-confirm-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
-import { ReauthContinuePage } from "@/features/account/reauth/reauth-continue-page";
+// A verification step reached from another app; most visits never see it.
+const ReauthContinuePage = lazy(() =>
+  import("@/features/account/reauth/reauth-continue-page").then((module) => ({
+    default: module.ReauthContinuePage,
+  })),
+);
 import { useTour } from "@/features/onboarding/launcher";
-import { TourCenter, TourOffer } from "@/features/onboarding/tour-center";
+// The tour's offer card and center load only when they are shown.
+const TourOffer = lazy(() =>
+  import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourOffer })),
+);
+const TourCenter = lazy(() =>
+  import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourCenter })),
+);
 import { InstallPrompt } from "@/features/install/install-prompt";
 import { useNotificationWorker } from "@/features/notifications/notification-bell";
 import { errorMessage } from "@/lib/errors";
@@ -212,6 +223,9 @@ function Dashboard({
   }
   // Not offered while an app's sign-in is waiting to continue.
   const tour = useTour({ me, navigate, autoOffer: returnTo === null });
+  // Mounted from the first opening on, so closing keeps the dialog's exit animation.
+  const [centerUsed, setCenterUsed] = useState(false);
+  if (tour.centerOpen && !centerUsed) setCenterUsed(true);
   useNotificationWorker(navigate);
 
   useEffect(() => {
@@ -305,26 +319,31 @@ function Dashboard({
       </AppShell>
       <AnimatePresence>
         {tour.offer && (
-          <TourOffer
-            key="tour-offer"
-            me={me}
-            onStart={() => tour.start()}
-            onPick={tour.openCenter}
-            onDismiss={tour.dismissOffer}
-          />
+          <Suspense key="tour-offer" fallback={null}>
+            <TourOffer
+              me={me}
+              onStart={() => tour.start()}
+              onPick={tour.openCenter}
+              onDismiss={tour.dismissOffer}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
       {/* One suggestion per visit: the tour first; installing waits for a later visit. */}
       <InstallPrompt hidden={tour.offeredThisVisit || tour.running || tour.centerOpen} />
-      <TourCenter
-        me={me}
-        open={tour.centerOpen}
-        memory={tour.memory}
-        onClose={tour.closeCenter}
-        onStart={tour.start}
-        onResume={tour.resume}
-        goTo={goTo}
-      />
+      {centerUsed && (
+        <Suspense fallback={null}>
+          <TourCenter
+            me={me}
+            open={tour.centerOpen}
+            memory={tour.memory}
+            onClose={tour.closeCenter}
+            onStart={tour.start}
+            onResume={tour.resume}
+            goTo={goTo}
+          />
+        </Suspense>
+      )}
     </ReauthProvider>
   );
 }
@@ -498,7 +517,9 @@ export function App() {
   else if (reauthPath() && continuation())
     screen = (
       <CenteredScreen>
-        <ReauthContinuePage userId={session.me.id} returnTo={continuation()!} />
+        <Suspense fallback={null}>
+          <ReauthContinuePage userId={session.me.id} returnTo={continuation()!} />
+        </Suspense>
       </CenteredScreen>
     );
   else screen = <Dashboard me={session.me} onLogout={signedOutHere} onMeChanged={refreshMe} />;

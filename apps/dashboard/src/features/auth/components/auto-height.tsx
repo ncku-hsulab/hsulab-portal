@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /**
@@ -35,7 +35,7 @@ export function AutoHeight({ step, children }: { step: string; children: ReactNo
 
   const animating = moving !== null && measured !== null && !reduced;
   return (
-    <motion.div
+    <m.div
       initial={false}
       animate={{ height: animating ? measured : "auto" }}
       transition={animating ? { duration: 0.34, ease: [0.16, 1, 0.3, 1] } : { duration: 0 }}
@@ -44,6 +44,6 @@ export function AutoHeight({ step, children }: { step: string; children: ReactNo
       <div ref={inner} className="relative p-3">
         {children}
       </div>
-    </motion.div>
+    </m.div>
   );
 }

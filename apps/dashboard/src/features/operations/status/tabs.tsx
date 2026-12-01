@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { inAppClick } from "./overview";
 import { statusTabs, type StatusTab } from "./view-path";
@@ -39,7 +39,7 @@ export function StatusTabs({
                   )}
                 >
                   {current && (
-                    <motion.span
+                    <m.span
                       layoutId="status-tab"
                       className="absolute inset-0 rounded-full bg-primary"
                       transition={

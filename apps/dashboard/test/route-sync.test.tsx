@@ -70,6 +70,14 @@ test("routes a gateway cannot serve say so, whatever the versions", () => {
   expect(wan.label).toBe("這個閘道無法提供此路由");
   expect(wan.hint).toContain("WAN");
   expect(state(sync({ notServed: [{ routeId, code: "invalid_config" }] }))).toBe("unserved");
+  const outside = syncStatus(
+    sync({ notServed: [{ routeId, code: "network_not_approved" }] }),
+    receiptTarget(receipt, now),
+    routeId,
+    now,
+  );
+  expect(outside.state).toBe("unserved");
+  expect(outside.label).toBe("目的地不在核准網段");
   expect(
     syncStatus(sync(), { configVersion: null, generation: null, since: now }, routeId, now).state,
   ).toBe("unconfigured");

@@ -8,7 +8,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
 import { InitialAvatar } from "@/components/initial-avatar";
@@ -127,7 +127,7 @@ function SidebarGroup({
                 )}
               >
                 {active && (
-                  <motion.span
+                  <m.span
                     layoutId="sidebar-active"
                     className="absolute inset-0 rounded-full bg-primary"
                     transition={
@@ -395,7 +395,7 @@ export function AppShell({
           <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
             <AnimatePresence mode="popLayout" initial={false}>
               {parent ? (
-                <motion.div
+                <m.div
                   key="back"
                   initial={reduced ? false : { opacity: 0, x: 12 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -411,9 +411,9 @@ export function AppShell({
                     <ChevronLeft className="size-5" aria-hidden />
                     {routeLabel(parent)}
                   </NavAnchor>
-                </motion.div>
+                </m.div>
               ) : (
-                <motion.div
+                <m.div
                   key="brand"
                   initial={reduced ? false : { opacity: 0, x: -12 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -424,7 +424,7 @@ export function AppShell({
                     <BrandLockup />
                     <span className="sr-only">，回到應用列表</span>
                   </NavAnchor>
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
           </div>

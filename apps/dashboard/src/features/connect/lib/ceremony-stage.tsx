@@ -9,7 +9,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { motion, useIsPresent, useReducedMotion } from "motion/react";
+import { m, useIsPresent, useReducedMotion } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFocusLayout } from "@/app/focus-layout";
@@ -196,19 +196,19 @@ export function Ceremony({
       {!route && <LoginBackdrop />}
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[var(--ceremony-top,calc(2.5rem+env(safe-area-inset-top)))] sm:justify-center sm:py-16">
         {finished ? (
-          <motion.section
+          <m.section
             key={`done-${stepKey}`}
             {...enter}
             aria-live="polite"
             className="flex flex-col items-center text-center"
           >
             {eyebrow && (
-              <motion.div {...item} className="mb-8 text-[13px] text-muted-foreground">
+              <m.div {...item} className="mb-8 text-[13px] text-muted-foreground">
                 {eyebrow}
-              </motion.div>
+              </m.div>
             )}
             <Seal reduced={reduced} tone={finished.tone ?? "good"} />
-            <motion.div {...item} className="mt-8">
+            <m.div {...item} className="mt-8">
               {wrap(
                 <h1
                   ref={heading}
@@ -218,23 +218,23 @@ export function Ceremony({
                   {finished.title}
                 </h1>,
               )}
-            </motion.div>
+            </m.div>
             {finished.line && (
-              <motion.p
+              <m.p
                 {...item}
                 className="mt-3 text-[16px] leading-relaxed text-pretty text-muted-foreground"
               >
                 {finished.line}
-              </motion.p>
+              </m.p>
             )}
             {finished.children && (
-              <motion.div {...item} className="mt-10 grid w-full gap-8">
+              <m.div {...item} className="mt-10 grid w-full gap-8">
                 {finished.children}
-              </motion.div>
+              </m.div>
             )}
-          </motion.section>
+          </m.section>
         ) : (
-          <motion.section
+          <m.section
             key={stepKey}
             {...enter}
             aria-busy={phase === "waiting" || undefined}
@@ -250,16 +250,16 @@ export function Ceremony({
               )}
             >
               {eyebrow && (
-                <motion.div {...item} className="mb-8 text-[13px] text-muted-foreground">
+                <m.div {...item} className="mb-8 text-[13px] text-muted-foreground">
                   {eyebrow}
-                </motion.div>
+                </m.div>
               )}
               {hero && (
-                <motion.div {...item} data-hero className="flex w-full justify-center">
+                <m.div {...item} data-hero className="flex w-full justify-center">
                   {hero}
-                </motion.div>
+                </m.div>
               )}
-              <motion.div {...item} className={cn("w-full", hero && "mt-9")}>
+              <m.div {...item} className={cn("w-full", hero && "mt-9")}>
                 {wrap(
                   <h1
                     ref={heading}
@@ -274,30 +274,30 @@ export function Ceremony({
                     {lead}
                   </p>
                 )}
-              </motion.div>
+              </m.div>
               {meta && (
-                <motion.div {...item} className="mt-5">
+                <m.div {...item} className="mt-5">
                   {meta}
-                </motion.div>
+                </m.div>
               )}
               {children && (
-                <motion.div {...item} className="mt-10 grid w-full gap-8">
+                <m.div {...item} className="mt-10 grid w-full gap-8">
                   {children}
-                </motion.div>
+                </m.div>
               )}
               {technical && (
-                <motion.div {...item} className="w-full">
+                <m.div {...item} className="w-full">
                   <Technical>{technical}</Technical>
-                </motion.div>
+                </m.div>
               )}
             </div>
-          </motion.section>
+          </m.section>
         )}
 
         <div className="sticky bottom-0 z-10 mt-auto -mx-6 bg-linear-to-t from-background from-75% to-transparent px-6 pt-10 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:mt-12 sm:bg-none sm:p-0">
           {/* No exit animation: the exits must be gone the moment a signature starts. */}
           {phase === "waiting" ? (
-            <motion.output
+            <m.output
               key="waiting"
               initial={reduced ? false : { opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -307,9 +307,9 @@ export function Ceremony({
               <PasskeyRing reduced={reduced} />
               <p className="text-[17px] font-semibold">{waiting.title}</p>
               <p className="text-[14px] text-muted-foreground">{waiting.hint}</p>
-            </motion.output>
+            </m.output>
           ) : (
-            <motion.div
+            <m.div
               key={finished ? `done-${stepKey}` : `idle-${stepKey}`}
               initial={reduced || still ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -338,7 +338,7 @@ export function Ceremony({
                 )))
               )}
               <QuietRow items={finished ? (finished.quiet ?? []) : quiet} />
-            </motion.div>
+            </m.div>
           )}
         </div>
       </div>
@@ -392,7 +392,7 @@ export function CeremonyHeader({ children }: { children: ReactNode }) {
 function CeremonyLayer({ reduced, children }: { reduced: boolean; children: ReactNode }) {
   const present = useIsPresent();
   return createPortal(
-    <motion.div
+    <m.div
       role="presentation"
       initial={reduced ? false : { opacity: 0 }}
       animate={{ opacity: present ? 1 : 0 }}
@@ -400,7 +400,7 @@ function CeremonyLayer({ reduced, children }: { reduced: boolean; children: Reac
       className="fixed inset-0 z-40 overflow-x-hidden overflow-y-auto overscroll-contain bg-background"
     >
       {children}
-    </motion.div>,
+    </m.div>,
     document.body,
   );
 }
@@ -504,7 +504,7 @@ export function FlowHero({
           <>
             <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-primary/25" />
             {[0, 0.6, 1.2].map((delay) => (
-              <motion.span
+              <m.span
                 key={delay}
                 className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_4px] shadow-primary/15"
                 initial={{ left: "0%", opacity: 0 }}
@@ -562,7 +562,7 @@ function PasskeyRing({ reduced }: { reduced: boolean }) {
     <span aria-hidden className="relative mb-1 grid size-20 place-items-center">
       {!reduced &&
         [0, 0.8].map((delay) => (
-          <motion.span
+          <m.span
             key={delay}
             className="absolute inset-0 rounded-full border-2 border-primary/50 bg-primary/10"
             initial={{ scale: 0.85, opacity: 0 }}
@@ -570,13 +570,13 @@ function PasskeyRing({ reduced }: { reduced: boolean }) {
             transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut", delay }}
           />
         ))}
-      <motion.span
+      <m.span
         className="relative grid size-16 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_24px_-8px] shadow-primary/60"
         animate={reduced ? undefined : { scale: [1, 1.05, 1] }}
         transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
       >
         <Fingerprint className="size-8" strokeWidth={1.7} />
-      </motion.span>
+      </m.span>
     </span>
   );
 }
@@ -596,7 +596,7 @@ function Seal({ reduced, tone }: { reduced: boolean; tone: "good" | "quiet" | "s
   }
   return (
     <span aria-hidden className="relative grid size-20 place-items-center">
-      <motion.span
+      <m.span
         className="absolute inset-0 rounded-full bg-success-soft"
         initial={reduced ? false : { scale: 0.5, opacity: 0 }}
         animate={reduced ? undefined : { scale: [0.5, 1.08, 0.98, 1], opacity: 1 }}
@@ -606,7 +606,7 @@ function Seal({ reduced, tone }: { reduced: boolean; tone: "good" | "quiet" | "s
         <Check className="relative size-9 text-success" strokeWidth={2.4} />
       ) : (
         <svg viewBox="0 0 24 24" className="relative size-9 text-success" fill="none">
-          <motion.path
+          <m.path
             d="M5 12.5l4.5 4.5L19 7.5"
             stroke="currentColor"
             strokeWidth={2.4}

@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { AppTile } from "@/components/app-tile";
 import { getSignInDestination, signInDestinationIcon } from "@/api/client";
@@ -66,7 +66,7 @@ export function DestinationLine({ destination }: { destination: Destination }) {
       </p>
     );
   return (
-    <motion.p
+    <m.p
       initial={reduced ? false : { opacity: 0, y: 2 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
@@ -77,6 +77,6 @@ export function DestinationLine({ destination }: { destination: Destination }) {
         <AppTile name={destination.name} source={destination.icon} className="size-6 text-[12px]" />
         <span className="truncate font-medium text-foreground">{destination.name}</span>
       </span>
-    </motion.p>
+    </m.p>
   );
 }

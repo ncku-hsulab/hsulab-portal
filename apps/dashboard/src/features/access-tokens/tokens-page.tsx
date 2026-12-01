@@ -10,6 +10,7 @@ import { ChoiceList, Group, SaveBar, SubHeader, settingsInput } from "@/componen
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
+import { Rows, rowsClass } from "@/components/rows";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -314,7 +315,7 @@ function NewTokenView({
         />
       </Group>
       <Group title="可以使用的應用">
-        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        <div className={rowsClass}>
           {data.routes.map((route) => {
             const on = routes.includes(route.id);
             return (
@@ -423,7 +424,7 @@ function CreatedView({ created, done }: { created: CreatedToken; done: () => voi
         </p>
       </div>
       <Group title={created.item.name}>
-        <div className="flex items-center gap-2 rounded-2xl border border-border bg-card py-2 pr-2 pl-4">
+        <div className="flex items-center gap-2 rounded-2xl bg-muted py-2 pr-2 pl-4">
           <code className="min-w-0 flex-1 font-mono text-[14px] [overflow-wrap:anywhere] select-all">
             {created.token}
           </code>
@@ -542,7 +543,7 @@ function TokenView({
         </dl>
       </section>
       <Group title="可以使用的應用">
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        <Rows>
           {token.routes.map((route) => (
             <li key={route.id} className="px-4 py-3">
               <span className="block text-[15px] font-medium">{route.name}</span>
@@ -551,7 +552,7 @@ function TokenView({
               </span>
             </li>
           ))}
-        </ul>
+        </Rows>
       </Group>
       {admin && active && (
         <form onSubmit={(event) => void saveLimit(event)}>

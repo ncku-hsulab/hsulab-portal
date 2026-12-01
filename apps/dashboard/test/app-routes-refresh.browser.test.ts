@@ -14,7 +14,7 @@ const chrome = [
 ].find((path): path is string => Boolean(path && existsSync(path)));
 
 test.skipIf(!chrome)(
-  "an old route link opens the entry page, and polling keeps an input draft while status updates",
+  "a route page polls only while a gateway is behind, and refreshes keep an input draft",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "portal-app-routes-refresh-"));
     const dashboard = fileURLToPath(new URL("../", import.meta.url));
@@ -135,6 +135,13 @@ window.setInterval = (callback, delay, ...args) => {
   if (delay === 5000) pollingTimers++;
   return originalInterval(callback, delay === 5000 ? 50 : delay, ...args);
 };
+let routeReads = 0;
+const originalFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  if (String(input) === "/api/v1/admin/app-routes") routeReads++;
+  return originalFetch(input, init);
+};
+const refetch = () => queryClient.refetchQueries({ queryKey: ["admin", "app-routes"], exact: true });
 const root = document.getElementById("root");
 createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><ReauthProvider userId="admin"><CatalogPage base="/admin/routes" goTo={() => {}} viewer={{ id: "admin", isAdmin: true }} /></ReauthProvider></TooltipProvider></QueryClientProvider>);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
@@ -144,7 +151,6 @@ const wait = async condition => {
 };
 try {
   await wait(() => root.textContent.includes("閘道尚未同步"));
-  check(location.pathname === ${JSON.stringify(`/admin/routes/a/${appId}`)}, "old route link did not open the entry page: " + location.pathname);
   check(root.textContent.includes("入口顯示") && root.textContent.includes("路由設定"), "entry page lacks its shared and route sections");
   const editorLink = [...document.querySelectorAll("a")].find(a => a.textContent.startsWith("網址"));
   check(editorLink, "route settings link missing");
@@ -162,7 +168,13 @@ try {
   await fetch("/fixture-stage/applied");
   await wait(() => root.textContent.includes("已生效") && queryClient.getQueryData(["admin", "app-routes"]).gateways[0].appliedVersion === 3);
   check(input.value === "unsaved-draft", "applied heartbeat overwrote draft");
+  // Every gateway holds the newest version: polling stops (the timer runs every 50 ms here).
+  const readsWhenApplied = routeReads;
+  await new Promise(resolve => setTimeout(resolve, 400));
+  check(routeReads === readsWhenApplied, "kept polling after every gateway applied: " + (routeReads - readsWhenApplied));
+  // Later reads (a refresh, a save) still keep the draft.
   await fetch("/fixture-stage/offline");
+  await refetch();
   await wait(() => root.textContent.includes("閘道離線") && !queryClient.getQueryData(["admin", "app-routes"]).gateways[0].online);
   check(document.getElementById("route-host") === input, "polling replaced input");
   check(input.closest("form") === form, "polling replaced form");
@@ -171,6 +183,7 @@ try {
   check(input.value === "unsaved-draft", "offline heartbeat overwrote draft");
   check(document.activeElement === input, "polling moved input focus");
   await fetch("/fixture-stage/concurrent");
+  await refetch();
   await wait(() => queryClient.getQueryData(["admin", "app-routes"]).routes[0].revision === 2);
   check(document.getElementById("route-host") === input, "concurrent revision replaced input");
   check(input.value === "unsaved-draft", "concurrent revision overwrote draft");
@@ -272,7 +285,7 @@ await Bun.write(output, bundle.outputs[0]);
             patches.push(await request.json());
             return Response.json({ error: "route_revision_conflict" }, { status: 409 });
           }
-          if (path === `/admin/routes/r/${routeId}`) {
+          if (path === `/admin/routes/a/${appId}`) {
             documentCount++;
             return new Response(
               '<!doctype html><html><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>',
@@ -293,7 +306,7 @@ await Bun.write(output, bundle.outputs[0]);
           `--user-data-dir=${join(directory, "profile")}`,
           "--dump-dom",
           "--virtual-time-budget=10000",
-          `${server.url.origin}/admin/routes/r/${routeId}`,
+          `${server.url.origin}/admin/routes/a/${appId}`,
         ],
         { stdout: "pipe", stderr: "ignore" },
       );

@@ -7,7 +7,7 @@ import {
   Mail,
   Smartphone,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -447,7 +447,7 @@ function ErrorLine({ text }: { text: string }) {
 /** Opens a method's code field in place; height only animates when motion is allowed. */
 function Reveal({ reduced, children }: { reduced: boolean; children: ReactNode }) {
   return (
-    <motion.div
+    <m.div
       initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
       animate={reduced ? { opacity: 1 } : { height: "auto", opacity: 1 }}
       exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
@@ -455,6 +455,6 @@ function Reveal({ reduced, children }: { reduced: boolean; children: ReactNode }
       className="overflow-hidden"
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }

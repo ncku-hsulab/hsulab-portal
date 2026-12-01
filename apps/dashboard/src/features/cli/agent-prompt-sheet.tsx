@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { AGENT_PROMPT } from "./agent-prompt";
 
 /** The prompt without its trailing "My task:" line, which is shown with a placeholder. */
@@ -19,7 +19,7 @@ export function AgentPromptSheet() {
   return (
     <div className="relative isolate">
       {sheets.map((sheet, index) => (
-        <motion.div
+        <m.div
           key={index}
           aria-hidden
           className="absolute inset-0 -z-10 rounded-[18px] bg-card shadow-soft max-sm:hidden"

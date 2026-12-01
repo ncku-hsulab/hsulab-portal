@@ -3045,17 +3045,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/app-routes/networks/{id}/delete": {
+    "/api/v1/admin/app-routes/networks/{id}/deletion": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** @description Removes an approved network. Refused (409 network_in_use) while a route points into it, so no route is ever left outside the approved networks. */
-        post: {
+        /** @description What removing this approved network changes. Nothing changes. */
+        get: {
             parameters: {
                 query?: never;
                 header?: never;
@@ -3072,7 +3070,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Ok"];
+                        "application/json": components["schemas"]["UpstreamNetworkDeletion"];
                     };
                 };
                 /** @description OK */
@@ -3102,8 +3100,66 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/networks/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Removes an approved network, never refused while routes use it: routes no other network covers stay saved but are left out of the gateway configuration (sync status network_not_approved), as GET …/deletion lists. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
                 /** @description OK */
-                409: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UpstreamNetworkRemoved"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11772,6 +11828,28 @@ export interface components {
         UpstreamNetworkInput: {
             cidr: string;
             label: string;
+        };
+        UpstreamNetworkDeletion: {
+            network: components["schemas"]["UpstreamNetwork"];
+            unserved: {
+                /** Format: uuid */
+                id: string;
+                hostname: string;
+            }[];
+            relayed: {
+                /** Format: uuid */
+                id: string;
+                hostname: string;
+            }[];
+        };
+        UpstreamNetworkRemoved: {
+            /** @enum {boolean} */
+            ok: true;
+            unserved: {
+                /** Format: uuid */
+                id: string;
+                hostname: string;
+            }[];
         };
         PublishedGatewayConfig: {
             version: number;

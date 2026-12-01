@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { searchPeople, uploadPolicy, revokeGrant } from "../api/client";
 import type { Grantee, MachineDetail, Permission } from "../api/types";
 import { durations, durationSeconds, isAccountName, type DurationValue } from "../lib/format";
+import { NoSigningDevice } from "../lib/no-signing-device";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { policyTime } from "../signing/document";
 import { announceApplied } from "../signing/review";
@@ -31,6 +32,8 @@ export function ShareSheet({
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [pick, setPick] = useState<Pick | null>(null);
+  /** A person without a signing device whose explanation is open. */
+  const [unready, setUnready] = useState<string | null>(null);
   const [forward, setForward] = useState(true);
   const [ssh, setSsh] = useState(false);
   const [accounts, setAccounts] = useState<string[]>([]);
@@ -102,7 +105,7 @@ export function ShareSheet({
               />
             </div>
             {results.status === "ready" && (
-              <ul className="grid gap-0.5" aria-label="搜尋結果">
+              <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5" aria-label="搜尋結果">
                 {results.value.roles.map((role) => (
                   <li key={`role-${role.id}`}>
                     <button
@@ -120,42 +123,56 @@ export function ShareSheet({
                     </button>
                   </li>
                 ))}
-                {results.value.people.map((person) => (
-                  <li key={person.id}>
-                    <button
-                      type="button"
-                      // A grant pins the person's chain root (S6): without a chain there is none.
-                      disabled={!person.chainRootKeyId}
-                      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-muted disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                      onClick={() => {
-                        setPick({
-                          grantee: {
-                            type: "user",
-                            id: person.id,
-                            chainRootKeyId: person.chainRootKeyId ?? undefined,
-                          },
-                          name: person.name,
-                          username: person.username,
-                        });
-                        // Same-name account by default (design §1, account mapping).
-                        if (isAccountName(person.username)) setAccounts([person.username]);
-                      }}
-                    >
-                      <InitialAvatar name={person.name} className="size-7 text-[12px]" />
-                      <span className="min-w-0 flex-1 text-[15px]">
-                        {person.name}
-                        <span className="ml-1.5 text-[13px] text-muted-foreground">
-                          @{person.username}
-                        </span>
-                        {!person.chainRootKeyId && (
-                          <span className="block text-[12.5px] text-muted-foreground">
-                            還沒有簽名裝置，先請對方執行 hsulab auth login
+                {results.value.people.map((person) => {
+                  // A grant pins the person's chain root (S6): without a chain there is none
+                  // yet, so the row explains how they make one instead of picking them.
+                  const noChain = !person.chainRootKeyId;
+                  const explaining = noChain && unready === person.id;
+                  return (
+                    <li key={person.id}>
+                      <button
+                        type="button"
+                        aria-expanded={noChain ? explaining : undefined}
+                        className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-muted"
+                        onClick={() => {
+                          if (noChain) {
+                            setUnready(explaining ? null : person.id);
+                            return;
+                          }
+                          setPick({
+                            grantee: {
+                              type: "user",
+                              id: person.id,
+                              chainRootKeyId: person.chainRootKeyId ?? undefined,
+                            },
+                            name: person.name,
+                            username: person.username,
+                          });
+                          // Same-name account by default (design §1, account mapping).
+                          if (isAccountName(person.username)) setAccounts([person.username]);
+                        }}
+                      >
+                        <InitialAvatar name={person.name} className="size-7 text-[12px]" />
+                        <span className="min-w-0 flex-1 text-[15px]">
+                          {person.name}
+                          <span className="ml-1.5 text-[13px] text-muted-foreground">
+                            @{person.username}
                           </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                          {noChain && (
+                            <span className="block text-[12.5px] text-muted-foreground">
+                              還沒有簽名裝置 · 看怎麼建立
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      {explaining && (
+                        <div className="px-1 pt-1 pb-2">
+                          <NoSigningDevice name={person.name} after="建好後再回來分享。" />
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
                 {results.value.roles.length + results.value.people.length === 0 && (
                   <li className="px-3 py-2 text-[13px] text-muted-foreground">找不到符合的成員</li>
                 )}

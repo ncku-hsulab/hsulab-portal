@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -112,7 +112,7 @@ function KindTabs({ filter, onChange, kinds }: Props) {
           >
             {kind.label}
             {on && (
-              <motion.span
+              <m.span
                 layoutId={`kind-${id}`}
                 className="absolute inset-x-2.5 bottom-0.5 h-0.5 rounded-full bg-foreground"
                 transition={

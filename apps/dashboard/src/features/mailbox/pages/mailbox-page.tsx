@@ -1,6 +1,6 @@
 import { contentScrollTop, scrollContentTo } from "@/lib/scroll-root";
 import { CircleAlert, Inbox, MailSearch, RefreshCw } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AutoLoadRow } from "@/components/auto-load-row";
@@ -409,7 +409,7 @@ export function MailboxPage({
 
   // Animate a mailbox/folder change once; a response must not restart the list's entrance.
   const listBody = (
-    <motion.div
+    <m.div
       key={`${mailboxId}:${folder}`}
       initial={reduced ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -424,7 +424,7 @@ export function MailboxPage({
           </Button>
         </div>
       )}
-    </motion.div>
+    </m.div>
   );
 
   const reader = selected && (
@@ -454,7 +454,7 @@ export function MailboxPage({
         {heading}
         {banner}
         <AnimatePresence mode="popLayout" initial={false} custom={forward}>
-          <motion.div
+          <m.div
             key={readingOnPhone ? "reader" : "list"}
             custom={forward}
             variants={{
@@ -491,7 +491,7 @@ export function MailboxPage({
                 {listBody}
               </section>
             )}
-          </motion.div>
+          </m.div>
         </AnimatePresence>
       </div>
     );
@@ -539,7 +539,7 @@ export function MailboxPage({
         <div className="min-h-0 overflow-y-auto bg-card">
           <AnimatePresence mode="wait" initial={false}>
             {reader ?? (
-              <motion.div
+              <m.div
                 key="placeholder"
                 initial={reduced ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -547,7 +547,7 @@ export function MailboxPage({
                 className="grid h-full place-items-center p-8 text-center text-sm text-muted-foreground"
               >
                 選擇一封信閱讀。可用 ↑↓ 或 j／k 在列表間移動。
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>
