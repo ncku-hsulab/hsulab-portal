@@ -90,7 +90,9 @@ export function RoutesList({
           <>
             <RefreshButton onClick={reload} />
             <GatewayDocsButton />
-            {isAdmin && (
+            {/* With any upstream allowed the list restricts nothing; it shows only while
+                entries are left to remove. */}
+            {isAdmin && (!data.allowAnyUpstream || data.networks.length > 0) && (
               <Button
                 variant="ghost"
                 className="rounded-full"

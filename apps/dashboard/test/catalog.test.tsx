@@ -212,20 +212,8 @@ test("both lists share entry pages; old route links resolve to the entry", () =>
     name: "new-kind",
     kind: "route",
   });
-  expect(parseCatalogView("/admin/routes", `/admin/routes/r/${routeId}`)).toEqual({
-    name: "legacy-route",
-    routeId,
-    rules: false,
-  });
-  expect(parseCatalogView("/admin/routes", `/admin/routes/r/${routeId}/rules`)).toEqual({
-    name: "legacy-route",
-    routeId,
-    rules: true,
-  });
-  // Old sheet URLs land on the entry's route, unknown paths on the list.
-  expect(parseCatalogView("/admin/routes", `/admin/routes/r/${routeId}/target`)).toMatchObject({
-    rules: false,
-  });
+  // Old route URLs (/admin/routes/r/<id>) are gone: they land on the list.
+  expect(parseCatalogView("/admin/routes", `/admin/routes/r/${routeId}`)).toEqual({ name: "list" });
   expect(parseCatalogView("/admin/apps", `/admin/apps/r/${routeId}`)).toEqual({ name: "list" });
   expect(parseCatalogView("/admin/routes", "/admin/routes/networks")).toEqual({ name: "list" });
   expect(parseCatalogView("/admin/apps", "/admin/apps/a/not-an-id")).toEqual({ name: "list" });

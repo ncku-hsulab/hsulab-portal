@@ -1,4 +1,4 @@
-import { AppWindow, RouteOff } from "lucide-react";
+import { AppWindow } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -20,6 +20,7 @@ import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-con
 import { linkRouteSso, loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
 import { NetworksSheet } from "@/features/app-routes/components/networks-view";
 import { NewRouteView } from "@/features/app-routes/components/new-route-view";
+import { syncPending } from "@/features/app-routes/lib/sync-status";
 import { RulesView } from "@/features/app-routes/components/rules-view";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { AppSectionView } from "@/features/applications/components/app-section-view";
@@ -116,8 +117,12 @@ export function CatalogPage({
     if (ownerEntry && "id" in view) replace(viewUnderRoute(view, ownerEntry));
   }, [ownerEntry, view, replace]);
 
-  // 應用路由 and every route page follow the gateway, so its state shows up by itself.
-  const polling = base === "/admin/routes" || (app !== undefined && kindOf(app) === "route");
+  // 應用路由 and every route page follow the gateway while it is still taking a change, so the
+  // state settles by itself; once every gateway holds the newest version nothing is re-read.
+  const polling =
+    (base === "/admin/routes" || (app !== undefined && kindOf(app) === "route")) &&
+    routes !== null &&
+    syncPending(routes.sync);
   useEffect(() => {
     if (!polling) return;
     const timer = window.setInterval(() => {
@@ -130,18 +135,6 @@ export function CatalogPage({
     }, 5_000);
     return () => window.clearInterval(timer);
   }, [polling]);
-
-  // An old /admin/routes/r/<route id> link becomes the route's entry page once routes are known.
-  const legacy = view.name === "legacy-route" ? view : null;
-  const legacyTarget = legacy && routes?.routes.find((route) => route.id === legacy.routeId);
-  useEffect(() => {
-    if (legacy && legacyTarget)
-      replace(
-        legacy.rules
-          ? { name: "rules", id: legacyTarget.applicationId }
-          : { name: "item", id: legacyTarget.applicationId },
-      );
-  }, [legacy, legacyTarget, replace]);
 
   /** Runs one change, reports it and reloads; true when it worked. */
   async function run(action: () => Promise<unknown>, success: string, failure: string) {
@@ -241,23 +234,7 @@ export function CatalogPage({
   const pending = busy || ssoBusy;
 
   let content: React.ReactNode;
-  if (legacy && !legacyTarget)
-    content = routes ? (
-      <Missing
-        icon={<RouteOff className="mb-3 size-8 text-muted-foreground" aria-hidden />}
-        text="找不到這條路由"
-        hint="可能已被刪除"
-        backLabel={`回到${title}`}
-        onBack={() => replace({ name: "list" })}
-      />
-    ) : (
-      <DataState
-        status={routesResource.status === "error" ? "error" : "loading"}
-        message={routesResource.status === "error" ? routesResource.message : undefined}
-        onRetry={reloadRoutes}
-      />
-    );
-  else if ("id" in view && !app)
+  if ("id" in view && !app)
     content = (
       <Missing
         icon={<AppWindow className="mb-3 size-8 text-muted-foreground" aria-hidden />}
@@ -293,7 +270,7 @@ export function CatalogPage({
         onDisable={() =>
           run(() => disableApplication(app.id), `已停用「${app.name}」`, "暫時無法停用。")
         }
-        onRouteDeleted={() => {
+        onDeleted={() => {
           replace({ name: "list" });
           reload();
         }}

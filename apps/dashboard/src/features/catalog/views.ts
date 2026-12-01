@@ -4,7 +4,7 @@ import { appSections, type AppSection } from "@/features/applications/lib/views"
 /**
  * 應用目錄 (/admin/apps) and 應用路由 (/admin/routes) share one set of pages: an entry's
  * detail page and its settings live below either list, so going back returns where one came
- * from. Old route links (/admin/routes/r/<route id>) are resolved to the entry's app.
+ * from.
  */
 export type CatalogBase = "/admin/apps" | "/admin/routes";
 export type NewKind = "bookmark" | "sso" | "route";
@@ -23,9 +23,7 @@ export type CatalogView =
   | { name: "sso-access"; id: string }
   /** A new sign-in app for a route, prefilled from the route and linked once created. */
   | { name: "sso-new"; id: string }
-  | { name: "rules"; id: string }
-  /** An old /admin/routes/r/<route id> link, until the route's app is known. */
-  | { name: "legacy-route"; routeId: string; rules: boolean };
+  | { name: "rules"; id: string };
 
 const UUID = /^[0-9a-f-]{36}$/;
 
@@ -48,9 +46,6 @@ export function parseCatalogView(base: CatalogBase, pathname: string): CatalogVi
     const section = appSections.find((value) => value === parts[2]);
     return section ? { name: "section", id, section } : { name: "item", id };
   }
-  // Route settings, networks and the old publish page had URLs of their own; they land here.
-  if (base === "/admin/routes" && parts[0] === "r" && parts[1] && UUID.test(parts[1]))
-    return { name: "legacy-route", routeId: parts[1], rules: parts[2] === "rules" };
   return { name: "list" };
 }
 
@@ -76,8 +71,6 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
       return `${base}/a/${view.id}/sso/new`;
     case "rules":
       return `${base}/a/${view.id}/rules`;
-    case "legacy-route":
-      return `${base}/r/${view.routeId}${view.rules ? "/rules" : ""}`;
   }
 }
 
@@ -88,7 +81,6 @@ export function catalogDepth(view: CatalogView): number {
       return 0;
     case "new":
     case "item":
-    case "legacy-route":
       return 1;
     case "new-kind":
     case "section":
