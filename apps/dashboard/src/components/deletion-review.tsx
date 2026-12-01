@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { HoldButton } from "@/components/hold-button";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,7 @@ export function DeletionReview({
     >
       <AlertDialogContent className="overflow-x-hidden sm:max-w-[28rem]">
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={step} {...motionProps} transition={transition} className="grid gap-5">
+          <m.div key={step} {...motionProps} transition={transition} className="grid gap-5">
             <AlertDialogHeader>
               <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
               <AlertDialogDescription id="deletion-review-description">
@@ -110,7 +110,7 @@ export function DeletionReview({
                 )}
               </div>
             )}
-          </motion.div>
+          </m.div>
         </AnimatePresence>
         <AlertDialogFooter>
           {step === "review" ? (

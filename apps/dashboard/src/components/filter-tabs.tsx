@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +83,7 @@ export function FilterTabs<T extends string>({
               )}
             >
               {checked && (
-                <motion.span
+                <m.span
                   layoutId={`filter-tab-${id}`}
                   className="absolute inset-0 rounded-full bg-primary"
                   transition={

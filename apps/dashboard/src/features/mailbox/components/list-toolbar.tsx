@@ -1,5 +1,5 @@
 import { Search, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { FilterTabs } from "@/components/filter-tabs";
 import { Button } from "@/components/ui/button";
@@ -146,7 +146,7 @@ export function ListToolbar({
 
       <AnimatePresence initial={false}>
         {searchShown && (
-          <motion.div
+          <m.div
             id="mail-search-row"
             key="search"
             initial={reduced ? false : { height: 0, opacity: 0 }}
@@ -159,7 +159,7 @@ export function ListToolbar({
               {searchField}
               {!showMailboxPicker && <UnreadToggle on={unreadOnly} onChange={onUnreadOnly} />}
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 

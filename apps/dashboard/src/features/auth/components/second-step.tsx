@@ -1,5 +1,5 @@
 import { ArrowLeft, Loader2 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { ApiError, verifyMfa } from "@/api/client";
 import type { Me } from "@/api/contract";
@@ -59,7 +59,7 @@ export function SecondStep({
         重新登入
       </button>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.form
+        <m.form
           key={mode}
           onSubmit={submit}
           initial={reduced ? false : { opacity: 0, y: 6 }}
@@ -128,7 +128,7 @@ export function SecondStep({
           >
             {mode === "totp" ? "手機不在身邊？改用復原碼" : "改用驗證器代碼"}
           </button>
-        </motion.form>
+        </m.form>
       </AnimatePresence>
     </>
   );

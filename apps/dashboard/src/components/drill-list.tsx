@@ -1,5 +1,5 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import type { MouseEvent, ReactNode } from "react";
 import { rowsClass } from "@/components/rows";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,7 @@ export function DrillList({
       {items.map((item, index) => {
         const Icon = item.icon;
         return (
-          <motion.li
+          <m.li
             key={item.href}
             initial={reduced ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -73,7 +73,7 @@ export function DrillList({
                 aria-hidden
               />
             </a>
-          </motion.li>
+          </m.li>
         );
       })}
     </ul>

@@ -1,5 +1,5 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import type { MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +83,7 @@ export function ResourceList({
       {items.map((item, index) => {
         const Icon = item.icon;
         return (
-          <motion.li
+          <m.li
             key={item.href}
             initial={reduced ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -149,7 +149,7 @@ export function ResourceList({
                 aria-hidden
               />
             </a>
-          </motion.li>
+          </m.li>
         );
       })}
     </ul>

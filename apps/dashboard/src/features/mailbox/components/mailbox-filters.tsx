@@ -10,7 +10,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import {
   Sheet,
   SheetClose,
@@ -104,7 +104,7 @@ function NavButton({
       )}
     >
       {current && (
-        <motion.span
+        <m.span
           layoutId={highlight}
           aria-hidden
           className="absolute inset-0 -z-10 rounded-lg bg-sidebar-accent"
@@ -247,7 +247,7 @@ export function MailboxPicker({
             className="relative isolate flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             {selected && (
-              <motion.span
+              <m.span
                 layoutId="mailbox-picker-current"
                 aria-hidden
                 className="absolute inset-0 -z-10 rounded-xl bg-accent"

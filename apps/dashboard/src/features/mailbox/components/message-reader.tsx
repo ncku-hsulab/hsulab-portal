@@ -11,7 +11,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode, type Ref } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Notice } from "@/components/page-layout";
@@ -156,7 +156,7 @@ export function MessageReader({
   const plain = plainFor === message.id;
   const setPlain = (on: boolean) => setPlainFor(on ? message.id : null);
   return (
-    <motion.article
+    <m.article
       key={message.id}
       initial={reduced ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
@@ -329,6 +329,6 @@ export function MessageReader({
           </Button>
         )}
       </div>
-    </motion.article>
+    </m.article>
   );
 }

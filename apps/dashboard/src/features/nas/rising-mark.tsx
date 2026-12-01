@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { markAccent, markFaces, markViewBox } from "@/components/brand-faces";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +30,7 @@ export function RisingMark({
       {markFaces(tone).map((face) => {
         const lit = face.fill === markAccent;
         return (
-          <motion.polygon
+          <m.polygon
             key={face.index}
             points={face.points}
             fill={face.fill}

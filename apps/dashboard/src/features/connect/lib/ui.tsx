@@ -1,5 +1,5 @@
 import { ChevronRight, Laptop, Monitor, Server, type LucideIcon } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import type { MouseEvent, ReactNode } from "react";
 import { BrandMark } from "@/app/components/brand-mark";
 import { CopyButton } from "@/features/nas/copy-button";
@@ -54,7 +54,7 @@ export function LinkRowItem({
 }) {
   const reduced = useReducedMotion();
   return (
-    <motion.li
+    <m.li
       initial={reduced ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, delay: Math.min(index, 8) * 0.035, ease: [0.22, 1, 0.36, 1] }}
@@ -83,7 +83,7 @@ export function LinkRowItem({
           aria-hidden
         />
       </a>
-    </motion.li>
+    </m.li>
   );
 }
 
@@ -122,7 +122,7 @@ export function LinkTabs<T extends string>({
                 )}
               >
                 {current && (
-                  <motion.span
+                  <m.span
                     layoutId={`link-tab-${id}`}
                     className="absolute inset-0 rounded-full bg-primary"
                     transition={

@@ -1,5 +1,5 @@
 import { Share, SquarePlus, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { isStandalone } from "@/lib/display-mode";
@@ -74,7 +74,7 @@ export function InstallPrompt({ hidden }: { hidden: boolean }) {
   return (
     <AnimatePresence>
       {offer && !hidden && (
-        <motion.aside
+        <m.aside
           aria-labelledby="install-title"
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
@@ -128,7 +128,7 @@ export function InstallPrompt({ hidden }: { hidden: boolean }) {
           >
             <X className="size-4" aria-hidden />
           </button>
-        </motion.aside>
+        </m.aside>
       )}
     </AnimatePresence>
   );

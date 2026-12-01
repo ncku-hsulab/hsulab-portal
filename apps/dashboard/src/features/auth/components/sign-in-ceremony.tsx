@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect } from "react";
 import { markAccent as accent, markFaces, markViewBox as viewBox } from "@/components/brand-faces";
 
@@ -33,7 +33,7 @@ export function SignInCeremony({
   return (
     <AnimatePresence>
       {phase && !reduced && (
-        <motion.output
+        <m.output
           key="ceremony"
           aria-live="polite"
           className="fixed inset-0 z-50 grid place-items-center bg-background"
@@ -48,7 +48,7 @@ export function SignInCeremony({
                 const rank = face.rank;
                 const lit = phase === "welcome" && face.fill === accent;
                 return (
-                  <motion.polygon
+                  <m.polygon
                     key={face.index}
                     points={face.points}
                     fill={face.fill}
@@ -83,7 +83,7 @@ export function SignInCeremony({
               })}
             </svg>
             <AnimatePresence mode="wait" initial={false}>
-              <motion.div
+              <m.div
                 key={phase}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -100,10 +100,10 @@ export function SignInCeremony({
                     <p className="mt-1 text-sm text-muted-foreground">{leaving}</p>
                   </>
                 )}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
           </div>
-        </motion.output>
+        </m.output>
       )}
     </AnimatePresence>
   );

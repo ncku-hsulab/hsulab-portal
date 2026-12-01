@@ -1,5 +1,5 @@
 import { Check, ChevronRight, X } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { getIdentities, getMfaStatus, getOAuthProviders, getPasskeys } from "@/api/client";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
@@ -49,7 +49,7 @@ export function TourOffer({
   const reduced = useReducedMotion();
   const labels = topicsFor(me).map((topic) => topic.label);
   return (
-    <motion.section
+    <m.section
       aria-labelledby="tour-offer-title"
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -93,7 +93,7 @@ export function TourOffer({
           選擇單元
         </Button>
       </div>
-    </motion.section>
+    </m.section>
   );
 }
 

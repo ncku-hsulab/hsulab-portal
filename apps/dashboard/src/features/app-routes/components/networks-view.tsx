@@ -1,5 +1,5 @@
 import { Loader2, Network, Plus, Trash2 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
@@ -169,7 +169,7 @@ export function NetworksSheet({
 
         <AnimatePresence initial={false} mode="wait">
           {adding ? (
-            <motion.div
+            <m.div
               key="form"
               initial={reduced ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -211,9 +211,9 @@ export function NetworksSheet({
                   className="h-12 rounded-xl bg-card text-[15px]"
                 />
               </div>
-            </motion.div>
+            </m.div>
           ) : (
-            <motion.button
+            <m.button
               key="add"
               type="button"
               initial={reduced ? false : { opacity: 0 }}
@@ -224,7 +224,7 @@ export function NetworksSheet({
             >
               <Plus className="size-4" aria-hidden />
               新增網段
-            </motion.button>
+            </m.button>
           )}
         </AnimatePresence>
       </EditSheet>

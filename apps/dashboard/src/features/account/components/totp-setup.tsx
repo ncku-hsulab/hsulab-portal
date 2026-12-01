@@ -1,5 +1,5 @@
 import { Copy, ExternalLink, Loader2 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import QRCode from "qrcode";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -50,7 +50,7 @@ export function StepSlide({
   const reduced = useReducedMotion();
   return (
     <AnimatePresence mode="wait" initial={false} custom={direction}>
-      <motion.div
+      <m.div
         key={stepKey}
         custom={direction}
         initial={reduced ? false : { opacity: 0, x: 20 * direction }}
@@ -61,7 +61,7 @@ export function StepSlide({
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       >
         {children}
-      </motion.div>
+      </m.div>
     </AnimatePresence>
   );
 }

@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -207,7 +207,7 @@ export function NewMailboxView({
         ))}
       </ol>
       <AnimatePresence mode="wait" initial={false} custom={direction}>
-        <motion.div
+        <m.div
           key={step}
           initial={reduced ? false : { opacity: 0, x: direction * 24 }}
           animate={{ opacity: 1, x: 0 }}
@@ -318,7 +318,7 @@ export function NewMailboxView({
               ))}
             </dl>
           )}
-        </motion.div>
+        </m.div>
       </AnimatePresence>
       <SaveBar
         label={step < steps.length - 1 ? "下一步" : "建立信箱"}

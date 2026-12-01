@@ -1,5 +1,5 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
@@ -164,7 +164,7 @@ export function NewAppView({
         ))}
       </ol>
       <AnimatePresence mode="wait" initial={false} custom={direction}>
-        <motion.div
+        <m.div
           key={current.key}
           initial={reduced ? false : { opacity: 0, x: direction * 24 }}
           animate={{ opacity: 1, x: 0 }}
@@ -327,7 +327,7 @@ export function NewAppView({
               ))}
             </dl>
           )}
-        </motion.div>
+        </m.div>
       </AnimatePresence>
       <SaveBar
         label={current.key === "confirm" ? (forRoute ? "建立並附加" : "建立草稿") : "下一步"}

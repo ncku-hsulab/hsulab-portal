@@ -1,11 +1,5 @@
 import { cn } from "@/lib/utils";
-import {
-  AnimatePresence,
-  motion,
-  useIsPresent,
-  useReducedMotion,
-  type Variants,
-} from "motion/react";
+import { AnimatePresence, m, useIsPresent, useReducedMotion, type Variants } from "motion/react";
 import { forwardRef, useState, type ReactNode } from "react";
 
 const variants: Variants = {
@@ -37,7 +31,7 @@ const Surface = forwardRef<HTMLDivElement, SurfaceProps>(function Surface(
   const reduced = useReducedMotion();
   const present = useIsPresent();
   return (
-    <motion.div
+    <m.div
       ref={ref}
       custom={direction}
       variants={reduced ? undefined : viewportFixed ? fixedVariants : variants}
@@ -51,7 +45,7 @@ const Surface = forwardRef<HTMLDivElement, SurfaceProps>(function Surface(
       data-view-key={viewKey}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 });
 

@@ -1,5 +1,5 @@
-import { motion, useAnimate, useReducedMotion } from "motion/react";
-import { Fragment, useEffect, useState, type ClipboardEvent } from "react";
+import { m, useReducedMotion } from "motion/react";
+import { Fragment, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { normaliseOtp, otpGroups } from "./otp-code";
 
@@ -39,7 +39,7 @@ export function OtpInput({
 }) {
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState<[number, number]>([0, 0]);
-  const [scope, animate] = useAnimate<HTMLDivElement>();
+  const scope = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   // Digits that arrive together (paste, autofill) settle one after another: remember how
   // many were there before this change (state adjusted during render, not a ref).
@@ -52,8 +52,12 @@ export function OtpInput({
 
   useEffect(() => {
     if (!invalid || reduced || !scope.current) return;
-    void animate(scope.current, { x: [0, -7, 6, -4, 2, 0] }, { duration: 0.38, ease: "easeOut" });
-  }, [invalid, reduced, animate, scope]);
+    // A plain Web Animation: the shake needs no animation library in the sign-in chunk.
+    scope.current.animate(
+      [0, -7, 6, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+      { duration: 380, easing: "ease-out" },
+    );
+  }, [invalid, reduced]);
 
   const complete = value.length === length;
   const active = focused && !complete ? value.length : -1;
@@ -115,7 +119,7 @@ export function OtpInput({
                         <span className="absolute inset-x-[8%] inset-y-[22%] rounded-md bg-ring/20" />
                       )}
                       {digit ? (
-                        <motion.span
+                        <m.span
                           // Keyed by position and digit, so each new digit settles in once.
                           key={`${index}-${digit}`}
                           initial={reduced ? false : { opacity: 0, y: "0.3em", scale: 0.85 }}
@@ -129,7 +133,7 @@ export function OtpInput({
                           className="relative font-mono text-[clamp(1.25rem,6.4cqi,1.75rem)] leading-none font-semibold text-foreground tabular-nums"
                         >
                           {digit}
-                        </motion.span>
+                        </m.span>
                       ) : (
                         <span
                           className={cn(

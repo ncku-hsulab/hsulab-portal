@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice } from "@/components/page-layout";
@@ -249,7 +249,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
               className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/10"
             >
               {/* Fills in step with the slide of the next step (same duration and easing). */}
-              <motion.span
+              <m.span
                 aria-hidden
                 className="block h-full origin-left rounded-full bg-primary"
                 initial={{ scaleX: position <= from ? 1 : 0 }}
