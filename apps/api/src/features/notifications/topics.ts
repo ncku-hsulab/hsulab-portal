@@ -16,6 +16,7 @@ export const categoryKeys = [
   "membership",
   "mailbox",
   "connect",
+  "alerts",
   "system",
 ] as const;
 export type Category = (typeof categoryKeys)[number];
@@ -62,8 +63,15 @@ export const categories: Record<Category, CategoryInfo> = {
     hint: "機器的存取請求、核准結果、授權快到期或結束",
     defaults: { inbox: true, email: true, push: true },
   },
-  system: {
+  alerts: {
     label: "系統告警",
+    hint: "監控發現的問題與恢復：備份過時、網站無法連線、憑證快到期、部署失敗、磁碟快滿",
+    // Email cannot follow severity: preferences are per category, so it stays opt-in here.
+    defaults: { inbox: true, email: false, push: true },
+    adminOnly: true,
+  },
+  system: {
+    label: "Portal 背景工作",
     hint: "同步失敗、NAS 錯誤、閘道異常、背景工作持續失敗",
     defaults: { inbox: true, email: true, push: false },
     adminOnly: true,

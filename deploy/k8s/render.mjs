@@ -712,6 +712,35 @@ add(
   },
   "networking.k8s.io/v1",
 );
+// Alertmanager posts 系統告警 to POST /api/v1/internal/alerts (bearer ALERTMANAGER_WEBHOOK_TOKEN,
+// accepted on that path only); NetworkPolicy cannot filter paths, so this opens the API port.
+add(
+  "NetworkPolicy",
+  "portal-api-alertmanager",
+  {
+    spec: {
+      podSelector: { matchLabels: { app: "portal" } },
+      policyTypes: ["Ingress"],
+      ingress: [
+        {
+          from: [
+            {
+              namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": "monitoring" } },
+              podSelector: {
+                matchLabels: {
+                  "app.kubernetes.io/name": "alertmanager",
+                  alertmanager: "kube-stack-prometheus-kube-alertmanager",
+                },
+              },
+            },
+          ],
+          ports: [{ protocol: "TCP", port: 3001 }],
+        },
+      ],
+    },
+  },
+  "networking.k8s.io/v1",
+);
 // Visitors from anywhere on 80/443; out only to DNS, the Portal API, private lab networks
 // (Portal and the agent enforce the approved list per route) and HTTPS/DNS for ACME.
 add(

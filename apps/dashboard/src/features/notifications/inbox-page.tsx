@@ -34,7 +34,8 @@ const filters: { value: Filter; label: string; admin?: boolean }[] = [
   { value: "security", label: "安全" },
   { value: "membership", label: "成員與應用" },
   { value: "mailbox", label: "信箱" },
-  { value: "system", label: "系統告警", admin: true },
+  { value: "alerts", label: "系統告警", admin: true },
+  { value: "system", label: "Portal 背景工作", admin: true },
 ];
 
 function inboxList(filter: Filter): CursorList<Inbox, InboxItem> {

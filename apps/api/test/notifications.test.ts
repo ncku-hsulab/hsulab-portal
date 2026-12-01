@@ -84,6 +84,7 @@ test("security email cannot be switched off; other channels follow the saved swi
     "membership",
     "mailbox",
     "connect",
+    "alerts",
     "system",
   ]);
 });

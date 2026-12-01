@@ -6367,6 +6367,7 @@
               "membership",
               "mailbox",
               "connect",
+              "alerts",
               "system"
             ]
           },
@@ -6451,6 +6452,7 @@
                     "membership",
                     "mailbox",
                     "connect",
+                    "alerts",
                     "system"
                   ]
                 },
@@ -6640,6 +6642,7 @@
                     "membership",
                     "mailbox",
                     "connect",
+                    "alerts",
                     "system"
                   ]
                 },
@@ -6662,7 +6665,7 @@
               ],
               "additionalProperties": false
             },
-            "maxItems": 18
+            "maxItems": 21
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
@@ -6757,6 +6760,25 @@
           "action"
         ],
         "additionalProperties": false
+      },
+      "AlertWebhookResult": {
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": "integer"
+          },
+          "ignored": {
+            "type": "integer"
+          },
+          "notified": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "received",
+          "ignored",
+          "notified"
+        ]
       },
       "BridgeCredentialList": {
         "type": "object",
@@ -16648,6 +16670,7 @@
                 "membership",
                 "mailbox",
                 "connect",
+                "alerts",
                 "system"
               ]
             },
@@ -16804,6 +16827,7 @@
                       "membership",
                       "mailbox",
                       "connect",
+                      "alerts",
                       "system"
                     ]
                   }
@@ -16849,6 +16873,7 @@
                 "membership",
                 "mailbox",
                 "connect",
+                "alerts",
                 "system"
               ]
             },
@@ -16961,6 +16986,7 @@
                       "membership",
                       "mailbox",
                       "connect",
+                      "alerts",
                       "system"
                     ]
                   }
@@ -17370,6 +17396,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotificationActResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/alerts": {
+      "post": {
+        "description": "Alertmanager webhook (version 4). Requires `Authorization: Bearer ALERTMANAGER_WEBHOOK_TOKEN`; 404 when no token is configured. Firing and resolved warning/critical alerts become 系統告警 notifications for administrators, once per transition.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertWebhookResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }

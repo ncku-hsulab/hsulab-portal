@@ -136,6 +136,16 @@ test("isolates the agent pod and preserves shared Traefik health, providers, por
     agentPolicy.spec.ingress[0].ports.map((port) => port.port),
     [8081, 8082],
   );
+  // Monitoring reaches only the auth port (its /healthz), from the blackbox exporter only.
+  assert.equal(agentPolicy.spec.ingress.length, 2);
+  assert.equal(
+    agentPolicy.spec.ingress[1].from[0].podSelector.matchLabels["app.kubernetes.io/name"],
+    "prometheus-blackbox-exporter",
+  );
+  assert.deepEqual(
+    agentPolicy.spec.ingress[1].ports.map((port) => port.port),
+    [8082],
+  );
   assert.deepEqual(
     apiPolicy.spec.ingress[0].from[0].podSelector.matchLabels,
     deployment.spec.selector.matchLabels,

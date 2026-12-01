@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { systemAlert } from "../alerts/topic.ts";
 import {
   categories,
   defineTopic,
@@ -698,6 +699,7 @@ const all: readonly Topic<unknown>[] = [
   gatewayAgentUnhealthy,
   backgroundJobFailing,
   deliveryFailing,
+  systemAlert,
 ];
 
 export type Catalog = ReadonlyMap<string, Topic<unknown>>;

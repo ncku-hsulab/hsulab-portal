@@ -77,6 +77,11 @@ export async function pruneHistory(db: Db, now = new Date()): Promise<Record<str
     "notifications",
     db.notification.deleteMany({ where: { createdAt: { lt: history } } }),
   );
+  // Resolved alerts only: a firing one must stay known so repeats keep quiet.
+  await record(
+    "systemAlerts",
+    db.systemAlert.deleteMany({ where: { status: "RESOLVED", updatedAt: { lt: history } } }),
+  );
   await record(
     "notificationActionTokens",
     db.notificationActionToken.deleteMany({ where: { expiresAt: { lt: expired } } }),

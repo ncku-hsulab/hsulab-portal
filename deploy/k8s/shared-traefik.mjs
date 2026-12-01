@@ -222,6 +222,23 @@ export function sharedTraefik(base, publicService, image) {
                   { protocol: "TCP", port: 8082 },
                 ],
               },
+              // 系統告警: the blackbox exporter probes /healthz on the auth port (alert after 2 min).
+              {
+                from: [
+                  {
+                    namespaceSelector: {
+                      matchLabels: { "kubernetes.io/metadata.name": "monitoring" },
+                    },
+                    podSelector: {
+                      matchLabels: {
+                        "app.kubernetes.io/name": "prometheus-blackbox-exporter",
+                        "app.kubernetes.io/instance": "blackbox-exporter",
+                      },
+                    },
+                  },
+                ],
+                ports: [{ protocol: "TCP", port: 8082 }],
+              },
             ],
           },
         },

@@ -9674,7 +9674,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "system";
+                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
                     before?: string;
                     unread?: "true";
                 };
@@ -9837,7 +9837,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "system";
+                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
                     };
                 };
             };
@@ -9878,7 +9878,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "system";
+                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
                 };
                 header?: never;
                 path?: never;
@@ -9997,7 +9997,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "system";
+                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
                     };
                 };
             };
@@ -10431,6 +10431,78 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["NotificationActResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/internal/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Alertmanager webhook (version 4). Requires `Authorization: Bearer ALERTMANAGER_WEBHOOK_TOKEN`; 404 when no token is configured. Firing and resolved warning/critical alerts become 系統告警 notifications for administrators, once per transition. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AlertWebhookResult"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -12780,7 +12852,7 @@ export interface components {
             id: string;
             topic: string;
             /** @enum {string} */
-            category: "account" | "security" | "membership" | "mailbox" | "connect" | "system";
+            category: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
             title: string;
             body: string;
             url: string;
@@ -12801,7 +12873,7 @@ export interface components {
         NotificationSettings: {
             categories: {
                 /** @enum {string} */
-                category: "account" | "security" | "membership" | "mailbox" | "connect" | "system";
+                category: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
                 label: string;
                 hint: string;
                 required: ("inbox" | "email" | "push")[];
@@ -12841,7 +12913,7 @@ export interface components {
         SaveNotificationSettings: {
             preferences?: {
                 /** @enum {string} */
-                category: "account" | "security" | "membership" | "mailbox" | "connect" | "system";
+                category: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
                 /** @enum {string} */
                 channel: "inbox" | "email" | "push";
                 enabled: boolean;
@@ -12870,6 +12942,11 @@ export interface components {
         NotificationAct: {
             token: string;
             action: string;
+        };
+        AlertWebhookResult: {
+            received: number;
+            ignored: number;
+            notified: number;
         };
         BridgeCredentialList: {
             items: components["schemas"]["BridgeCredential"][];

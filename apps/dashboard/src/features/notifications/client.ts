@@ -11,7 +11,15 @@ export type QuietHours = components["schemas"]["QuietHours"];
 export type Category = InboxItem["category"];
 export type Channel = keyof CategoryRow["channels"];
 
-export const categoryValues = ["account", "security", "membership", "mailbox", "system"] as const;
+export const categoryValues = [
+  "account",
+  "security",
+  "membership",
+  "mailbox",
+  "connect",
+  "alerts",
+  "system",
+] as const;
 export const channelValues = ["inbox", "email", "push"] as const;
 const nullableText = (value: unknown) => (value === null ? null : text(value));
 

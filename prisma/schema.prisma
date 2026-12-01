@@ -1210,3 +1210,21 @@ model NotificationForward {
   @@unique([notificationId, action])
   @@index([expiresAt])
 }
+
+enum SystemAlertStatus {
+  FIRING
+  RESOLVED
+}
+
+/// The last state Portal saw of each Alertmanager alert (by fingerprint), so a retried or
+/// repeated webhook notifies once per firing and once when it resolves.
+model SystemAlert {
+  fingerprint String            @id @db.VarChar(64)
+  status      SystemAlertStatus
+  startsAt    DateTime
+  endsAt      DateTime?
+  alertname   String            @db.VarChar(120)
+  updatedAt   DateTime          @updatedAt
+
+  @@index([status, updatedAt])
+}

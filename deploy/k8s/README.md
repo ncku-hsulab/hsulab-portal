@@ -211,6 +211,45 @@ inbound connectivity works. Keep WAN disabled until that path is accepted.
 - Network policies: `portal-app` allows egress to the Prometheus pods on 9090; `portal-api-prometheus` allows only those pods to reach API port 3001. Apply these two policies individually after review, together with the env and Secret key, then restart `deployment/portal`; do not apply the complete initial manifest.
 - The API caches each Prometheus-backed answer (overview, each service × period, cluster, incidents) for 30 seconds (failures for 10) and uses a 4-second timeout per query; the dashboard re-reads every 60 seconds only while visible.
 
+## System alerts (Alertmanager → 系統告警)
+
+Alertmanager (kube-prometheus-stack, `monitoring`) posts warning and critical alerts to `POST /api/v1/internal/alerts` (webhook v4). Portal turns each firing group into one 系統告警 notification for active administrators, and sends 已恢復 when it resolves; repeats and retries notify nobody (state per alert fingerprint and start time in `SystemAlert`). Inbox and push are on by default, email is off (preferences are per category, so email cannot follow severity); each person switches channels in 我的帳號 › 通知. There is no Discord/Telegram channel. Rules, routing and silences live in `hsulab-infra` (`manifests/monitoring/`).
+
+- `ALERTMANAGER_WEBHOOK_TOKEN` (key in `portal-runtime`, 32+ characters): accepted only on that path, compared in constant time. Unset, the endpoint answers 404. The same value goes in Secret `portal-alertmanager-webhook` (key `token`) in `monitoring`, which Alertmanager mounts (`alertmanagerSpec.secrets`) and reads as `credentials_file`.
+- `portal-api-alertmanager` (rendered by `render.mjs`) lets only the Alertmanager pods reach API port 3001. NetworkPolicy cannot filter paths; the token is what limits the caller to this path. The gateway agent's policy (`shared-traefik.mjs`) lets only the blackbox exporter reach `/healthz` on 8082.
+- Body limit 256 KiB, at most 200 alerts per request (Alertmanager sends at most 100: `max_alerts`); anything else is 400 without detail.
+- Backup Jobs keep failures for 7 days (`ttlSecondsAfterFinished`, `failedJobsHistoryLimit: 3` in `backup.mjs`), so `KubeJobFailed` stays visible instead of vanishing after an hour.
+
+Create the secret once, after the Portal release that contains the endpoint (the value is never printed or put in a command line):
+
+```sh
+token=$(openssl rand -hex 32)
+printf '{"stringData":{"ALERTMANAGER_WEBHOOK_TOKEN":"%s"}}' "$token" |
+  sudo -n kubectl -n hsulab-production patch secret portal-runtime --type merge --patch-file /dev/stdin
+printf %s "$token" |
+  sudo -n kubectl -n monitoring create secret generic portal-alertmanager-webhook --from-file=token=/dev/stdin
+unset token
+sudo -n kubectl -n hsulab-production rollout restart deployment/portal
+# Workstation: render (image digests as in "Deployment tooling"), review, then apply only this policy.
+jq '.items[] | select(.kind == "NetworkPolicy" and .metadata.name == "portal-api-alertmanager")' \
+  deploy/k8s/generated/workloads.json > /tmp/portal-api-alertmanager.json
+# K3s host: sudo -n kubectl apply -f portal-api-alertmanager.json
+# The gateway agent policy (shared-traefik.mjs, kube-system) is applied the same way.
+```
+
+Then apply the `hsulab-infra` monitoring change (Helm values and `PrometheusRule`; see that repo's `manifests/monitoring/README.md`). Test end to end with a synthetic alert; it reaches administrators about 30 seconds later (`group_wait`), and 已恢復 follows when it ends:
+
+```sh
+am=(sudo -n kubectl -n monitoring exec alertmanager-kube-stack-prometheus-kube-alertmanager-0 -c alertmanager --
+  amtool --alertmanager.url=http://localhost:9093)
+"${am[@]}" alert add HsuLabSyntheticAlert severity=warning namespace=hsulab-production \
+  --annotation=title='測試告警：告警通路' --annotation=description='這是手動送出的測試告警。' \
+  --annotation=hint='不用處理，幾分鐘後會自動恢復。' --end="$(date -u -d '+5 min' +%FT%TZ)"
+sudo -n kubectl -n monitoring logs alertmanager-kube-stack-prometheus-kube-alertmanager-0 -c alertmanager --since=5m | grep -i portal
+```
+
+A 401 in the Alertmanager log means the two secret values differ; 404 means Portal has no token (restart `deployment/portal` after patching). Without any administrator with an active account nothing is delivered.
+
 ## HsuLab Connect
 
 Project `connect` is a release of the Connect repository (`ghcr.io/ncku-hsulab/hsulab-connect`, one image, roles `api` and `relay`). Production namespace: `hsulab-production` (final). Same Flux, receiver and backup model; Postgres is reached through NetworkPolicy.

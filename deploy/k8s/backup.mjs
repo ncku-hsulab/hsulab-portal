@@ -92,12 +92,14 @@ for (const [mode, schedule] of [
       concurrencyPolicy: "Forbid",
       startingDeadlineSeconds: 600,
       successfulJobsHistoryLimit: 1,
-      failedJobsHistoryLimit: 1,
+      // A failed backup stays visible (KubeJobFailed → 系統告警) for 7 days, not one hour;
+      // successful runs are still pruned to the latest by the history limit.
+      failedJobsHistoryLimit: 3,
       jobTemplate: {
         spec: {
           backoffLimit: 0,
           activeDeadlineSeconds: 3600,
-          ttlSecondsAfterFinished: 3600,
+          ttlSecondsAfterFinished: 7 * 24 * 3600,
           template: {
             metadata: { labels: { app: "backup-export", "hsulab.net/task": "backup" } },
             spec: {

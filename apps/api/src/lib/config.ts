@@ -132,6 +132,8 @@ const envSchema = z.object({
   PROMETHEUS_URL: z.url().optional(),
   // Bearer token Prometheus presents to read probe targets (http_sd); unset disables the list.
   PROBE_SD_TOKEN: z.string().min(32).optional(),
+  // Bearer token Alertmanager presents to POST /api/v1/internal/alerts; unset answers 404.
+  ALERTMANAGER_WEBHOOK_TOKEN: z.string().min(32).optional(),
   // The lab website, probed as a core service next to Portal itself.
   PROBE_WEBSITE_URL: z.url().default("https://hsulab.net/"),
   // GitHub / Discord sign-in and linking; each provider is enabled when both are set.
