@@ -1,15 +1,20 @@
-import { Inbox, MailX, Plus, ShieldAlert, Tag, UserRound, UsersRound } from "lucide-react";
+import { Inbox, MailX, Plus, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { DrillList } from "@/components/drill-list";
-import { Breakable, Chip, ResourceList } from "@/components/resource-list";
-import { InfoTip } from "@/components/info-tip";
-import { PageHeader, RefreshButton } from "@/components/page-layout";
-import { Group, SaveBar, SubHeader, SwitchRow } from "@/components/settings-page";
+import type { Crumb } from "@/components/breadcrumbs";
+import { ListToolbar } from "@/components/list-toolbar";
+import { EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
+import { Breakable, Chip } from "@/components/resource-list";
+import { ResourceTabs } from "@/components/resource-tabs";
+import { ResourceRow, RowIcon, Rows } from "@/components/rows";
+import { Group, SaveBar, SwitchRow } from "@/components/settings-page";
+import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AuditActivity } from "@/features/operations/audit/activity";
+import { useListQuery } from "@/hooks/use-list-query";
 import { errorMessage } from "@/lib/errors";
 import {
   mailboxErrors,
@@ -18,7 +23,14 @@ import {
   type MailboxAdminOverview,
   type MailboxKind,
 } from "../client";
-import { viewPath, type MailboxSection, type View } from "../lib/views";
+import {
+  filterMailboxes,
+  isMailboxQueryNarrowed,
+  mailboxQueryDefaults,
+  normalizeMailboxQuery,
+  type MailboxQuery,
+} from "../lib/query";
+import { mailboxTabLabel, mailboxTabs, viewPath, type MailboxTab, type View } from "../lib/views";
 import { grantSummary, GrantsEditor } from "./grants";
 
 export const kindMeta: Record<MailboxKind, { label: string; icon: typeof Inbox }> = {
@@ -41,218 +53,301 @@ function whoText(box: AdminMailbox, data: MailboxAdminOverview) {
   return box.kind === "personal" ? personName(data, box.ownerId) : grantSummary(box, data);
 }
 
-export function OverviewView({
+export type MailboxNav = {
+  go: (view: View) => void;
+  replace: (view: View) => void;
+  back: (parent: View) => void;
+  crumbs: (levels: Crumb[]) => Crumb[];
+};
+
+/** 信箱管理's list: find a mailbox by name, address or owner, its kind and state. */
+export function MailboxList({
   data,
-  go,
+  nav,
   reload,
+  refreshing,
 }: {
   data: MailboxAdminOverview;
-  go: (view: View) => void;
+  nav: MailboxNav;
   reload: () => void;
+  refreshing: boolean;
 }) {
-  const open = (href: string) => go({ name: "mailbox", id: href.split("/").at(-1)! });
-  const groups: { kind: MailboxKind; title: string }[] = [
-    { kind: "shared", title: "共用信箱" },
-    { kind: "personal", title: "個人信箱" },
-    { kind: "quarantine", title: "隔離匣" },
-  ];
+  const [raw, setQuery] = useListQuery(mailboxQueryDefaults);
+  const query = normalizeMailboxQuery(raw);
+  const shown = filterMailboxes(data, query);
   const hasQuarantine = data.mailboxes.some((box) => box.kind === "quarantine" && box.enabled);
+  const count = (kind: MailboxKind) => data.mailboxes.filter((box) => box.kind === kind).length;
   return (
     <>
       <PageHeader
-        title={
-          <>
-            信箱管理
-            <InfoTip label="信箱管理" className="ml-1.5 -translate-y-0.5">
-              @{data.domain} 的收件地址與誰能讀。寄到沒有設定地址的信，一律收進隔離匣。
-            </InfoTip>
-          </>
-        }
+        breadcrumbs={nav.crumbs([])}
+        title="信箱管理"
+        description={`@${data.domain} 的收件地址與誰能讀。寄到沒有設定地址的信，一律收進隔離匣。`}
+        refreshing={refreshing}
         actions={
-          <>
-            <RefreshButton onClick={reload} />
-            <Button className="rounded-full" onClick={() => go({ name: "new" })}>
-              <Plus />
-              新增信箱
-            </Button>
-          </>
+          <Button className="h-10 rounded-full" onClick={() => nav.go({ name: "new" })}>
+            <Plus aria-hidden />
+            新增信箱
+          </Button>
         }
       />
       {!hasQuarantine && (
-        <p className="mb-6 flex items-center gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
-          <ShieldAlert className="size-4 shrink-0" aria-hidden />
+        <Notice tone="warning" className="mb-5">
           尚未設定隔離匣，寄到未知地址的信無處可放。
-        </p>
+        </Notice>
       )}
-      {groups.map(({ kind, title }) => {
-        const boxes = data.mailboxes.filter((box) => box.kind === kind);
-        if (!boxes.length && kind !== "shared") return null;
-        return (
-          <Group key={kind} title={`${title} · ${boxes.length}`}>
-            {boxes.length ? (
-              <ResourceList
-                label={title}
-                onOpen={open}
-                items={boxes.map((box) => ({
-                  href: viewPath({ name: "mailbox", id: box.id }),
-                  icon: box.enabled ? kindMeta[box.kind].icon : MailX,
-                  title: box.label,
-                  address: box.address ?? "未知收件人",
-                  detail: whoText(box, data),
-                  chips: [
-                    ...(box.enabled ? [] : [{ label: "已停用" }]),
-                    { label: `${box.messages} 封信` },
-                  ],
-                  muted: !box.enabled,
-                }))}
-              />
+      <ListToolbar
+        search={{
+          value: query.q,
+          onChange: (q) => setQuery({ q }),
+          placeholder: "搜尋名稱、地址或擁有者",
+        }}
+        filters={[
+          {
+            label: "類型",
+            value: query.kind,
+            onChange: (kind) => setQuery({ kind: kind as MailboxQuery["kind"] }),
+            options: [
+              { value: "all", label: "全部" },
+              { value: "shared", label: `共用 ${count("shared")}` },
+              { value: "personal", label: `個人 ${count("personal")}` },
+              { value: "quarantine", label: "隔離匣" },
+            ],
+          },
+          {
+            label: "狀態",
+            value: query.state,
+            onChange: (state) => setQuery({ state: state as MailboxQuery["state"] }),
+            options: [
+              { value: "all", label: "所有狀態" },
+              { value: "on", label: "啟用中" },
+              { value: "off", label: "已停用" },
+            ],
+          },
+        ]}
+        sort={{
+          value: query.sort,
+          onChange: (sort) => setQuery({ sort: sort as MailboxQuery["sort"] }),
+          options: [
+            { value: "name", label: "名稱" },
+            { value: "address", label: "地址" },
+            { value: "messages", label: "信件最多" },
+          ],
+        }}
+        trailing={<RefreshButton onClick={reload} refreshing={refreshing} />}
+      />
+      {shown.length === 0 ? (
+        <EmptyState
+          icon={<Inbox />}
+          title={isMailboxQueryNarrowed(query) ? "沒有符合的信箱" : "還沒有信箱"}
+          description={
+            isMailboxQueryNarrowed(query)
+              ? "換個關鍵字、類型或狀態看看。"
+              : "新增共用信箱後，成員就能在收件匣讀到寄給它的信。"
+          }
+          action={
+            isMailboxQueryNarrowed(query) ? (
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={() => setQuery({ q: "", kind: "all", state: "all" })}
+              >
+                清除篩選
+              </Button>
             ) : (
-              <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                還沒有共用信箱
-              </p>
-            )}
-          </Group>
-        );
-      })}
+              <Button className="rounded-full" onClick={() => nav.go({ name: "new" })}>
+                <Plus aria-hidden />
+                新增信箱
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <Rows label="信箱">
+          {shown.map((box, index) => {
+            const view: View = { name: "mailbox", id: box.id, tab: "overview" };
+            return (
+              <ResourceRow
+                key={box.id}
+                index={index}
+                href={viewPath(view)}
+                onNavigate={() => nav.go(view)}
+                leading={<RowIcon icon={box.enabled ? kindMeta[box.kind].icon : MailX} />}
+                muted={!box.enabled}
+                title={box.label}
+                trailing={
+                  <>
+                    <Chip label={kindMeta[box.kind].label} tone="info" />
+                    {!box.enabled && <Chip label="已停用" />}
+                  </>
+                }
+                meta={
+                  <>
+                    <span className="font-mono text-[12.5px] text-foreground/80">
+                      <Breakable text={box.address ?? "未知收件人"} />
+                    </span>
+                    {" · "}
+                    {whoText(box, data)}
+                    {" · "}
+                    {box.messages} 封信
+                  </>
+                }
+              />
+            );
+          })}
+        </Rows>
+      )}
     </>
   );
 }
 
-export function MailboxView({
+/**
+ * /admin/mailboxes/m/<id>/…: the mailbox's header and tabs stay mounted while the tab's
+ * content changes below them.
+ */
+export function MailboxScreen({
   data,
   box,
-  go,
+  tab: asked,
+  nav,
   reload,
+  refreshing,
 }: {
   data: MailboxAdminOverview;
   box: AdminMailbox;
-  go: (view: View) => void;
+  tab: MailboxTab;
+  nav: MailboxNav;
   reload: () => void;
+  refreshing: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
-  async function toggle(enabled: boolean) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await updateMailbox(box.id, box.revision, { enabled });
-      toast.success(enabled ? "已啟用" : "已停用，新信改收進隔離匣");
-    } catch (failure) {
-      toast.error(mailboxError(failure, "暫時無法更新。"));
-    } finally {
-      reload();
-      setBusy(false);
-    }
-  }
-  const Kind = kindMeta[box.kind].icon;
-  const section = (name: MailboxSection) =>
-    viewPath({ name: "section", id: box.id, section: name });
+  // Personal mailboxes have no grants to edit.
+  const tabs = mailboxTabs.filter((value) => value !== "access" || box.kind !== "personal");
+  const tab = tabs.includes(asked) ? asked : "overview";
+  const at = (value: MailboxTab): View => ({ name: "mailbox", id: box.id, tab: value });
+  const crumbs = nav.crumbs([
+    {
+      label: box.label,
+      href: viewPath(at("overview")),
+      onNavigate: () => nav.back(at("overview")),
+    },
+    ...(tab !== "overview" ? [{ label: mailboxTabLabel[tab], href: "" }] : []),
+  ]);
+  let content;
+  if (tab === "access")
+    content = (
+      <AccessForm key={`${box.id}:${box.revision}`} data={data} box={box} reload={reload} />
+    );
+  else if (tab === "settings")
+    content = <SettingsTab key={`${box.id}:${box.revision}`} box={box} reload={reload} />;
+  else if (tab === "activity")
+    content = (
+      <AuditActivity
+        filters={{ targetType: "mailbox", targetId: box.id }}
+        link={{ type: "mailbox", target: box.id }}
+        hideTarget
+        empty="這個信箱還沒有變更紀錄。"
+      />
+    );
+  else content = <MailboxOverview data={data} box={box} />;
   return (
     <>
-      <SubHeader back="信箱管理" onBack={() => go({ name: "overview" })} title={box.label} />
-
-      {/* The address and who reads it, at a glance. */}
-      <section aria-label="信箱內容" className="mb-5 rounded-3xl bg-card p-5 ring-1 ring-border/70">
-        <div className="flex flex-wrap gap-1.5">
-          <Chip label={box.enabled ? "啟用中" : "已停用"} tone={box.enabled ? "good" : "neutral"} />
-          <Chip label={kindMeta[box.kind].label} tone="info" />
-          <Chip label={`${box.messages} 封信`} />
-        </div>
-        <p className="mt-4 text-[12px] text-muted-foreground">收件地址</p>
-        <p className="mt-1 font-mono text-[18px] font-semibold [overflow-wrap:anywhere]">
-          <Breakable text={box.address ?? "寄到未知地址的信"} />
-        </p>
-        <p className="mt-4 text-[12px] text-muted-foreground">
-          {box.kind === "personal" ? "擁有者" : "誰可以讀"}
-        </p>
-        <p className="mt-1 flex items-center gap-2 text-[15px]">
-          <Kind className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          {whoText(box, data)}
-        </p>
-      </section>
-
-      {box.kind !== "quarantine" && (
-        <Group title="狀態" info="停用後新信改收進隔離匣；既有信件保留，成員暫時看不到。">
-          <div className="overflow-hidden rounded-2xl border border-border bg-card">
-            <SwitchRow
-              id="mailbox-enabled"
-              title="啟用"
-              checked={box.enabled}
-              disabled={busy}
-              onChange={(enabled) => void toggle(enabled)}
+      <PageHeader
+        breadcrumbs={crumbs}
+        title={box.label}
+        status={
+          <span className="flex items-center gap-2">
+            <Chip label={kindMeta[box.kind].label} tone="info" />
+            <StatusText
+              label={box.enabled ? "啟用中" : "已停用"}
+              tone={box.enabled ? "good" : "quiet"}
             />
-          </div>
-        </Group>
-      )}
-
-      <Group
-        title="設定"
-        info={
-          box.kind === "personal"
-            ? "個人信箱只屬於擁有者，角色與管理員都不能讀；擁有者不能轉移。"
-            : undefined
+          </span>
         }
-      >
-        <DrillList
-          label="信箱設定"
-          onOpen={(href) =>
-            go({ name: "section", id: box.id, section: href.split("/").at(-1) as MailboxSection })
-          }
-          items={[
-            { href: section("name"), icon: Tag, title: "名稱", summary: box.label },
-            ...(box.kind === "personal"
-              ? []
-              : [
-                  {
-                    href: section("access"),
-                    icon: UsersRound,
-                    title: "誰可以讀",
-                    summary: grantSummary(box, data),
-                  },
-                ]),
-          ]}
-        />
-      </Group>
+        description={
+          <span className="font-mono text-[13px] [overflow-wrap:anywhere]">
+            <Breakable text={box.address ?? "寄到未知地址的信"} />
+          </span>
+        }
+        resourceId={{ value: box.id, label: "信箱 ID" }}
+        refreshing={refreshing}
+        className="lg:mb-6"
+      />
+      <ResourceTabs
+        label={`${box.label} 的頁面`}
+        value={tab}
+        onSelect={(value) => nav.replace(at(value))}
+        tabs={tabs.map((value) => ({
+          value,
+          label: mailboxTabLabel[value],
+          href: viewPath(at(value)),
+        }))}
+      />
+      {content}
     </>
   );
 }
 
-export function SectionView({
+function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: AdminMailbox }) {
+  const Kind = kindMeta[box.kind].icon;
+  return (
+    <dl className="-mx-4 divide-y divide-border sm:mx-0">
+      {(
+        [
+          ["收件地址", <Breakable key="a" text={box.address ?? "寄到未知地址的信"} />],
+          [
+            box.kind === "personal" ? "擁有者" : "誰可以讀",
+            <span key="w" className="inline-flex items-center gap-2">
+              <Kind className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {whoText(box, data)}
+            </span>,
+          ],
+          ["信件", `${box.messages} 封`],
+          [
+            "狀態",
+            box.enabled ? "啟用中" : "已停用：新信改收進隔離匣，既有信件保留，成員暫時看不到。",
+          ],
+        ] as const
+      ).map(([label, value]) => (
+        <div
+          key={label}
+          className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-4 py-3.5 text-[15px] sm:px-1"
+        >
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="[overflow-wrap:anywhere]">{value}</dd>
+        </div>
+      ))}
+      {box.kind === "personal" && (
+        <p className="px-4 py-3 text-[13px] text-muted-foreground sm:px-1">
+          個人信箱只屬於擁有者，角色與管理員都不能讀；擁有者不能轉移。
+        </p>
+      )}
+    </dl>
+  );
+}
+
+function AccessForm({
   data,
   box,
-  section,
-  back,
   reload,
 }: {
   data: MailboxAdminOverview;
   box: AdminMailbox;
-  section: MailboxSection;
-  back: () => void;
   reload: () => void;
 }) {
-  const [label, setLabel] = useState(box.label);
   const [roles, setRoles] = useState(box.roles);
   const [members, setMembers] = useState(box.members);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const changed =
-    section === "name"
-      ? label.trim() !== box.label
-      : JSON.stringify([roles, members]) !== JSON.stringify([box.roles, box.members]);
-
+  const changed = JSON.stringify([roles, members]) !== JSON.stringify([box.roles, box.members]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await updateMailbox(
-        box.id,
-        box.revision,
-        section === "name" ? { label: label.trim() } : { roles, members },
-      );
+      await updateMailbox(box.id, box.revision, { roles, members });
       toast.success("已儲存，立即生效");
       reload();
-      back();
     } catch (failure) {
       setError(mailboxError(failure, "暫時無法儲存。"));
       if (failure instanceof ApiError && failure.code === "mailbox_changed") reload();
@@ -260,50 +355,99 @@ export function SectionView({
       setBusy(false);
     }
   }
-
   return (
     <form onSubmit={(event) => void submit(event)}>
-      {section === "name" ? (
-        <>
-          <SubHeader back={box.label} onBack={back} title="名稱" />
-          <div className="grid gap-2">
-            <Label htmlFor="mailbox-label" className="text-[13px] text-muted-foreground">
-              名稱
-            </Label>
-            <Input
-              id="mailbox-label"
-              value={label}
-              onChange={(event) => setLabel(event.target.value)}
-              required
-              maxLength={80}
-              className="h-12 rounded-xl bg-card text-[15px]"
-            />
-          </div>
-        </>
-      ) : (
-        <>
-          <SubHeader
-            back={box.label}
-            onBack={back}
-            title="誰可以使用"
-            info="可讀：看信、標記已讀與星號。可管理：再加上移到垃圾桶、還原與永久刪除，影響所有成員。"
-          />
-          <GrantsEditor
-            data={data}
-            roles={roles}
-            members={members}
-            onRoles={(next) => {
-              setRoles(next);
-              setError("");
-            }}
-            onMembers={(next) => {
-              setMembers(next);
-              setError("");
-            }}
-          />
-        </>
-      )}
+      <p className="mb-5 max-w-2xl text-sm text-pretty text-muted-foreground">
+        可讀：看信、標記已讀與星號。可管理：再加上移到垃圾桶、還原與永久刪除，影響所有成員。
+      </p>
+      <GrantsEditor
+        data={data}
+        roles={roles}
+        members={members}
+        onRoles={(next) => {
+          setRoles(next);
+          setError("");
+        }}
+        onMembers={(next) => {
+          setMembers(next);
+          setError("");
+        }}
+      />
       <SaveBar label="儲存" busy={busy} disabled={!changed} error={error} />
     </form>
+  );
+}
+
+function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void }) {
+  const [label, setLabel] = useState(box.label);
+  const [busy, setBusy] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle(enabled: boolean) {
+    if (toggling) return;
+    setToggling(true);
+    try {
+      await updateMailbox(box.id, box.revision, { enabled });
+      toast.success(enabled ? "已啟用" : "已停用，新信改收進隔離匣");
+    } catch (failure) {
+      toast.error(mailboxError(failure, "暫時無法更新。"));
+    } finally {
+      reload();
+      setToggling(false);
+    }
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await updateMailbox(box.id, box.revision, { label: label.trim() });
+      toast.success("已儲存，立即生效");
+      reload();
+    } catch (failure) {
+      setError(mailboxError(failure, "暫時無法儲存。"));
+      if (failure instanceof ApiError && failure.code === "mailbox_changed") reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      {box.kind !== "quarantine" && (
+        <Group title="狀態" info="停用後新信改收進隔離匣；既有信件保留，成員暫時看不到。">
+          <div className="-mx-4 sm:mx-0">
+            <SwitchRow
+              id="mailbox-enabled"
+              title="啟用"
+              checked={box.enabled}
+              disabled={toggling}
+              onChange={(enabled) => void toggle(enabled)}
+            />
+          </div>
+        </Group>
+      )}
+      <form onSubmit={(event) => void submit(event)}>
+        <Group title="名稱">
+          <Label htmlFor="mailbox-label" className="sr-only">
+            名稱
+          </Label>
+          <Input
+            id="mailbox-label"
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            required
+            maxLength={80}
+            className="h-12 rounded-xl bg-card text-[15px]"
+          />
+        </Group>
+        <SaveBar
+          label="儲存名稱"
+          busy={busy}
+          disabled={!label.trim() || label.trim() === box.label}
+          error={error}
+        />
+      </form>
+    </>
   );
 }
