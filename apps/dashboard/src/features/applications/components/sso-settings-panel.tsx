@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Group, SaveBar, SubHeader } from "@/components/settings-page";
+import { Group, SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -45,7 +45,8 @@ function Notice({ tone = "muted", children }: { tone?: "muted" | "warn"; childre
 
 /**
  * SSO for one app, as two pages: what to copy into the other application (with the secret
- * behind re-verification), and the connection settings themselves.
+ * behind re-verification), and the connection settings themselves (`editing`). The page
+ * around it gives the title; `back` runs after the settings are saved.
  */
 export function SsoPage({
   app,
@@ -212,12 +213,6 @@ export function SsoPage({
             back();
         }}
       >
-        <SubHeader
-          back="SSO 設定"
-          onBack={back}
-          title="接入設定"
-          info="只影響這個應用的登入；NAS 既有帳號、密碼、群組與檔案不會變更。"
-        />
         {errorBox}
         {loading}
         {view && !view.available && (
@@ -245,12 +240,9 @@ export function SsoPage({
   const settings = view?.settings ?? null;
   return (
     <>
-      <SubHeader
-        back={app.name}
-        onBack={back}
-        title="SSO 設定"
-        info="把下方的值填入目的應用。只影響這個應用的登入。"
-      />
+      <p className="mb-5 text-sm text-pretty text-muted-foreground">
+        把下方的值填入目的應用（{app.type}）。只影響這個應用的登入。
+      </p>
       {errorBox}
       {loading}
       {view && (
@@ -265,7 +257,7 @@ export function SsoPage({
           )}
 
           {!settings ? (
-            <div className="mb-6 flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-10 text-center">
+            <div className="mb-6 flex flex-col items-center px-6 py-10 text-center">
               <p className="font-medium">尚未設定接入方式</p>
               <p className="mt-1 mb-5 text-sm text-muted-foreground">
                 {app.type === "OIDC" ? "先填寫回呼網址。" : "先匯入 SP metadata。"}

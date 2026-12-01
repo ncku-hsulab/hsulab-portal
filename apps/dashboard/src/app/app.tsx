@@ -226,6 +226,10 @@ const ownHeader = new Set<RoutePath>([
   "/cli",
   "/cli/devices",
   "/admin/tokens",
+  "/services/apps",
+  "/services/routes",
+  "/admin/apps",
+  "/admin/routes",
 ]);
 
 /** Applies the console split's moved paths in place; true when the URL changed. */

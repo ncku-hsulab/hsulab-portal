@@ -1,6 +1,5 @@
 import { ChevronRight } from "lucide-react";
 import type { MouseEvent } from "react";
-import { SubHeader } from "@/components/settings-page";
 import { cn } from "@/lib/utils";
 import { kindMeta } from "./model";
 import type { NewKind } from "./views";
@@ -11,14 +10,12 @@ const choices: { kind: NewKind; title: string; hint: string }[] = [
   { kind: "route", title: "路由", hint: "幫服務取個網址，可以要求先登入 HsuLab" },
 ];
 
-/** 新增: pick what to add, then its own short form. */
+/** 新增: pick what to add, then its own short steps. The page around it gives the title. */
 export function NewItemChooser({
-  back,
   hrefOf,
   pick,
   routeBlocked,
 }: {
-  back: () => void;
   hrefOf: (kind: NewKind) => string;
   pick: (kind: NewKind) => void;
   /** Why a route cannot be added yet (no domain or no networks), or null. */
@@ -32,12 +29,9 @@ export function NewItemChooser({
   }
   return (
     <>
-      <SubHeader
-        back="應用目錄"
-        onBack={back}
-        title="新增"
-        info="三種都會出現在應用列表，類別共用。之後在同一個頁面調整設定。"
-      />
+      <p className="mb-5 text-sm text-pretty text-muted-foreground">
+        三種都會出現在應用列表，類別共用；建立後在同一個頁面調整設定。
+      </p>
       <ul data-tour="app-new-type" aria-label="要新增什麼" className="grid gap-2.5">
         {choices.map(({ kind, title, hint }) => {
           const meta = kindMeta[kind];

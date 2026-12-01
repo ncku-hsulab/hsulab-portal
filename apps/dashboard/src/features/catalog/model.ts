@@ -96,42 +96,89 @@ const filtersOf = (app: KindSource): Exclude<KindFilter, "all">[] => {
   return hasLinkedSso(app) ? ["route", "sso"] : [kind];
 };
 
-export type CatalogFilter = {
-  /** Matches the name or the address, ignoring case. */
-  query: string;
-  kind: KindFilter;
-  category: string | null;
-  mine: boolean;
+/** Whether signing in goes through HsuLab: an OIDC/SAML app, the NAS, or a route with one. */
+export const signsIn = (app: KindSource) => filtersOf(app).includes("sso");
+
+/**
+ * 應用目錄 / 我的應用 toolbar state, kept in the URL query (`?q=nas&kind=sso&sort=name`).
+ * `owner` (console only): `all`, `mine`, `none` (管理員管理) or a member's id.
+ */
+export type DirectoryQuery = {
+  q: string;
+  kind: string;
+  sso: string;
+  owner: string;
+  sort: string;
 };
-export const noFilter: CatalogFilter = { query: "", kind: "all", category: null, mine: false };
+export const directoryDefaults: DirectoryQuery = {
+  q: "",
+  kind: "all",
+  sso: "all",
+  owner: "all",
+  sort: "category",
+};
+export const directorySorts = [
+  { value: "category", label: "依類別" },
+  { value: "name", label: "名稱" },
+  { value: "updated", label: "最近更新" },
+] as const;
 
 /** Whether anything narrows the list (the search box included). */
-export const isFiltered = (filter: CatalogFilter) =>
-  filter.query.trim() !== "" || filter.kind !== "all" || filter.category !== null || filter.mine;
+export const isFiltered = (query: DirectoryQuery) =>
+  query.q.trim() !== "" || query.kind !== "all" || query.sso !== "all" || query.owner !== "all";
 
 /** 全部 plus each kind that has at least one entry, in a fixed order. */
 export function kindFilters(apps: KindSource[]): { value: KindFilter; label: string }[] {
   const present = new Set(apps.flatMap(filtersOf));
   const order: Exclude<KindFilter, "all">[] = ["bookmark", "sso", "route", "gateway"];
   return [
-    { value: "all", label: "全部" },
+    { value: "all", label: "全部類型" },
     ...order
       .filter((kind) => present.has(kind))
       .map((kind) => ({ value: kind, label: kindMeta[kind].label })),
   ];
 }
 
+/** 全部負責人, 我的, 管理員管理 and each other owner, by name. */
+export function ownerFilters(
+  apps: readonly Pick<AdminApp, "owner">[],
+  viewerId: string,
+): { value: string; label: string }[] {
+  const others = new Map<string, string>();
+  for (const app of apps)
+    if (app.owner && app.owner.id !== viewerId) others.set(app.owner.id, app.owner.name);
+  return [
+    { value: "all", label: "全部負責人" },
+    { value: "mine", label: "我的" },
+    ...(apps.some((app) => !app.owner) ? [{ value: "none", label: "管理員管理" }] : []),
+    ...[...others]
+      .sort((a, b) => a[1].localeCompare(b[1], "zh-Hant"))
+      .map(([value, label]) => ({ value, label })),
+  ];
+}
+
 export function filterApps<
-  T extends KindSource & Pick<AdminApp, "category" | "owner" | "name" | "url">,
->(apps: T[], filter: CatalogFilter, viewerId: string): T[] {
-  const term = filter.query.trim().toLocaleLowerCase();
-  return apps.filter(
-    (app) =>
-      (filter.kind === "all" || filtersOf(app).includes(filter.kind)) &&
-      (filter.category === null || app.category === filter.category) &&
-      (!filter.mine || app.owner?.id === viewerId) &&
-      (!term || `${app.name} ${hostOf(app.url)}`.toLocaleLowerCase().includes(term)),
-  );
+  T extends KindSource & Pick<AdminApp, "category" | "owner" | "name" | "url" | "updatedAt">,
+>(apps: T[], query: DirectoryQuery, viewerId: string): T[] {
+  const words = query.q.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const shown = apps.filter((app) => {
+    if (query.kind !== "all" && !filtersOf(app).includes(query.kind as Exclude<KindFilter, "all">))
+      return false;
+    if (query.sso === "yes" && !signsIn(app)) return false;
+    if (query.sso === "no" && signsIn(app)) return false;
+    if (query.owner === "mine" && app.owner?.id !== viewerId) return false;
+    if (query.owner === "none" && app.owner) return false;
+    if (!["all", "mine", "none"].includes(query.owner) && app.owner?.id !== query.owner)
+      return false;
+    const text = `${app.name} ${hostOf(app.url)} ${app.category} ${app.owner?.name ?? ""}`;
+    return words.every((word) => text.toLocaleLowerCase().includes(word));
+  });
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name, "zh-Hant");
+  return query.sort === "updated"
+    ? shown.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || byName(a, b))
+    : query.sort === "name"
+      ? shown.sort(byName)
+      : shown;
 }
 
 /**

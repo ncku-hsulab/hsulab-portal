@@ -10,21 +10,28 @@ import {
   setShowRecentApps,
 } from "@/api/client";
 import type { DirectoryApp } from "@/api/contract";
-import { CardItem, FilterTabs } from "@/components/filter-tabs";
+import { CardItem } from "@/components/filter-tabs";
+import { ListToolbar } from "@/components/list-toolbar";
 import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { AppCard } from "../components/app-card";
 
 const all = "全部";
+/** Search and category in the URL (`/apps?q=git&category=研究工具`), so back keeps them. */
+const launcherDefaults = { q: "", category: all };
 
-/** The signed-in person's apps, grouped by category, with search. */
+/**
+ * 應用: the signed-in person's launcher. Pinned (收藏) and recent apps first, then every app by
+ * category; search and the category filter live in the URL.
+ */
 export function AppsPage() {
-  const [resource, reload] = useResource(getApps, ["apps"]);
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState(all);
+  const [resource, reload] = useResource(getApps, ["apps"], true);
+  const [list, setList] = useListQuery(launcherDefaults);
+  const query = list.q;
   const [savingId, setSavingId] = useState<string | null>(null);
   const [settings, reloadSettings] = useResource(getDirectorySettings, [
     "me",
@@ -35,6 +42,8 @@ export function AppsPage() {
     recentOverride ?? (settings.status === "ready" ? settings.value.showRecent : true);
   const apps = resource.status === "ready" ? resource.value : [];
   const categories = [all, ...sortCategories(apps.map((app) => app.category))];
+  // A category that is gone (or a mistyped link) shows everything.
+  const category = categories.includes(list.category) ? list.category : all;
   const term = query.trim().toLocaleLowerCase();
   const filtered = apps.filter(
     (app) =>
@@ -99,7 +108,8 @@ export function AppsPage() {
   return (
     <>
       <PageHeader
-        title="我的應用"
+        title="應用"
+        description="你可以使用的實驗室服務。收藏常用的，最近開過的列在前面。"
         actions={
           <>
             <label
@@ -130,33 +140,27 @@ export function AppsPage() {
         />
       ) : (
         <>
-          <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div data-tour="apps-search" className="relative block w-full lg:max-w-xs">
-              <label htmlFor="apps-search" className="sr-only">
-                搜尋應用
-              </label>
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                id="apps-search"
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜尋應用名稱或用途"
-                className="h-10 rounded-full bg-card pl-10"
-              />
-            </div>
-            {categories.length > 2 && (
-              <FilterTabs
-                label="依類別篩選"
-                className="min-w-0 flex-1"
-                value={category}
-                options={categories.map((name) => ({ value: name, label: name }))}
-                onChange={setCategory}
-              />
-            )}
+          <div data-tour="apps-search">
+            <ListToolbar
+              className="mb-6"
+              search={{
+                value: query,
+                onChange: (q) => setList({ q }),
+                placeholder: "搜尋應用名稱或用途",
+              }}
+              filters={
+                categories.length > 2
+                  ? [
+                      {
+                        label: "依類別篩選",
+                        value: category,
+                        options: categories.map((name) => ({ value: name, label: name })),
+                        onChange: (next) => setList({ category: next }),
+                      },
+                    ]
+                  : []
+              }
+            />
           </div>
           <p className="sr-only" aria-live="polite">
             顯示 {filtered.length} 個應用
@@ -170,8 +174,17 @@ export function AppsPage() {
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<Search />}
-              title="沒有符合的應用"
+              title={term ? `找不到「${query.trim()}」` : "沒有符合的應用"}
               description="試著更換關鍵字或類別。"
+              action={
+                <Button
+                  variant="ghost"
+                  className="rounded-full"
+                  onClick={() => setList(launcherDefaults)}
+                >
+                  清除篩選
+                </Button>
+              }
             />
           ) : (
             <div className="grid gap-8">

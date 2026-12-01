@@ -1,11 +1,11 @@
 import {
   ArrowDown,
   ArrowUpRight,
-  BookOpen,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
   Globe,
-  History,
   Network,
-  Route as RouteIcon,
   Server,
   Shield,
   Trash2,
@@ -16,17 +16,19 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeletionReview } from "@/components/deletion-review";
 import { DrillList } from "@/components/drill-list";
 import { Breakable, Chip } from "@/components/resource-list";
+import { Rows, rowsClass } from "@/components/rows";
 import { SwitchRow } from "@/components/settings-page";
+import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { GATEWAY_DOCS_PATH, openGatewayDocs } from "@/features/integration-docs/link";
+import { formatDate } from "@/lib/format-date";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { leaseLabel, useNow } from "../lib/lease";
 import { recordEdit, useGatewaySync, useRouteSave } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
-import { latestTarget, receiptTarget, syncStatus } from "../lib/sync-status";
-import { HistorySheet } from "./history-sheet";
+import { latestTarget, receiptTarget, syncStatus, type SyncStatus } from "../lib/sync-status";
 import { SaveFeedback } from "./save-feedback";
+import type { MachineScope } from "./route-fields";
 import { SectionSheet } from "./section-view";
 import {
   ingressLabel,
@@ -38,40 +40,20 @@ import {
   upstreamText,
 } from "./shared";
 
-/**
- * The route part of an entry's page: what it does (this address → that internal service)
- * with whether the gateways serve its latest version, the switch, and each route setting one
- * tap away in a sheet. Every save applies at once, with 「已生效 · 復原」 right here.
- * `settingsHref` gives each setting a real link (the sheet opens in place).
- */
-export function RouteSummary({
-  data,
-  route,
-  settingsHref,
-  rulesHref,
-  openRules,
-  reload,
-  onDeleted,
-}: {
+type RouteProps = {
   data: AppRoutesOverview;
   route: AppRoute;
-  settingsHref: string;
-  rulesHref: string;
-  openRules: () => void;
   reload: () => void;
-  /** Undoing the route's creation deletes it. */
-  onDeleted: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  // The setting being edited, kept while its sheet closes so the content does not vanish.
-  const [editing, setEditing] = useState<RouteSection | null>(null);
-  const [shown, setShown] = useState<RouteSection>("general");
-  const [editSession, setEditSession] = useState(0);
-  const [history, setHistory] = useState(false);
+  /** Whose machines the target may move to (see MachinePicker). */
+  machineScope: MachineScope;
+};
+
+/** The route's sync state right now: after a save, that save's; otherwise the newest config. */
+export function useRouteStatus(data: AppRoutesOverview, route: AppRoute): SyncStatus {
   const sync = useGatewaySync(data.sync);
   const save = useRouteSave(route.id);
   const now = useNow(1_000);
-  const status = data.configured
+  return data.configured
     ? syncStatus(
         sync,
         save ? receiptTarget(save.receipt, save.at) : latestTarget(sync, now),
@@ -79,6 +61,64 @@ export function RouteSummary({
         now,
       )
     : syncStatus(sync, { configVersion: null, generation: null, since: now }, route.id, now);
+}
+
+export const syncTone = (status: SyncStatus) =>
+  status.tone === "good" ? "good" : status.tone === "warn" ? "warn" : "quiet";
+
+/**
+ * One route setting at a time, edited in a sheet over the tab. Each `open` starts a fresh edit;
+ * the shown section is kept while the sheet closes so its content does not vanish.
+ */
+function useSectionSheets({ data, route, reload, machineScope }: RouteProps) {
+  const [editing, setEditing] = useState<RouteSection | null>(null);
+  const [shown, setShown] = useState<RouteSection>("general");
+  const [session, setSession] = useState(0);
+  return {
+    open: (section: RouteSection) => {
+      setSession((current) => current + 1);
+      setShown(section);
+      setEditing(section);
+    },
+    sheet: (
+      <SectionSheet
+        key={`${route.id}:${shown}:${session}`}
+        data={data}
+        route={route}
+        section={shown}
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        reload={reload}
+        machineScope={machineScope}
+      />
+    ),
+  };
+}
+
+/**
+ * 概覽 of a route: what it does (this address → that internal service) with whether the
+ * gateways serve its latest version, the switch, and where it points, each one tap away in a
+ * sheet. Every save applies at once, with 「已生效 · 復原」 right here.
+ */
+export function RouteOverview({
+  data,
+  route,
+  reload,
+  machineScope,
+  onDeleted,
+  settingsHref,
+}: RouteProps & {
+  /** Undoing the route's creation deletes it. */
+  onDeleted: () => void;
+  /** The tab's own URL: each setting gets a real link (the sheet opens in place). */
+  settingsHref: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const sheets = useSectionSheets({ data, route, reload, machineScope });
+  const sync = useGatewaySync(data.sync);
+  const save = useRouteSave(route.id);
+  const status = useRouteStatus(data, route);
+  const now = useNow();
   const Access = accessMeta[route.access].icon;
 
   async function toggle(enabled: boolean) {
@@ -100,13 +140,9 @@ export function RouteSummary({
   return (
     <>
       {/* What this route does, at a glance. */}
-      <section aria-label="路由內容" className="mb-5 overflow-hidden rounded-3xl bg-card">
-        <div className="flex flex-wrap gap-1.5 px-5 pt-5">
+      <section aria-label="路由內容" className="mb-6">
+        <div className="flex flex-wrap gap-1.5">
           <Chip label={ingressLabel[route.ingress]} />
-          <Chip
-            label={status.label}
-            tone={status.tone === "good" ? "good" : status.tone === "warn" ? "warn" : "neutral"}
-          />
           {!route.enabled && <Chip label="已停用" />}
           <Chip
             label={accessText(route, data.roles)}
@@ -119,7 +155,7 @@ export function RouteSummary({
             />
           )}
         </div>
-        <div className="px-5 pt-4 pb-5">
+        <div className="pt-4">
           <p className="text-[12px] text-muted-foreground">網址</p>
           <a
             href={`https://${route.hostname}/`}
@@ -149,14 +185,14 @@ export function RouteSummary({
             </p>
           )}
         </div>
-        <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="px-5 pb-3" />
+        <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="pt-3" />
         {!save && status.tone === "warn" && (
-          <p className="px-5 pb-4 text-[13px] text-warning">{status.hint}</p>
+          <p className="pt-3 text-[13px] text-warning">{status.hint}</p>
         )}
       </section>
 
       <Group title="狀態" info="停用時，開啟網址會看到「服務暫停中」。">
-        <div className="overflow-hidden rounded-2xl bg-card">
+        <div className={rowsClass}>
           <SwitchRow
             id="route-enabled"
             title="啟用"
@@ -167,23 +203,12 @@ export function RouteSummary({
         </div>
       </Group>
 
-      <Group title="路由設定" info="儲存後立即生效，10 秒內可以復原；較早的版本可在變更紀錄還原。">
+      <Group title="連線" info="儲存後立即生效，10 秒內可以復原；較早的版本可在「活動」還原。">
         <DrillList
-          label="路由設定"
-          onOpen={(href) => {
-            if (href === rulesHref) return openRules();
-            const name = href.split("#").at(-1) as RouteSection;
-            setEditSession((current) => current + 1);
-            setShown(name);
-            setEditing(name);
-          }}
+          label="連線"
+          onOpen={(href) => sheets.open(href.split("#").at(-1) as RouteSection)}
           items={[
-            {
-              href: section("general"),
-              icon: Globe,
-              title: "網址",
-              summary: route.hostname,
-            },
+            { href: section("general"), icon: Globe, title: "網址", summary: route.hostname },
             {
               href: section("ingress"),
               icon: Network,
@@ -196,71 +221,134 @@ export function RouteSummary({
               title: "目的服務",
               summary: upstreamText(route),
             },
-            {
-              href: section("access"),
-              icon: accessMeta[route.access].icon,
-              title: "誰可以開啟",
-              summary: accessText(route, data.roles),
-            },
-            {
-              href: rulesHref,
-              icon: RouteIcon,
-              title: "路徑規則與權杖",
-              summary: route.rules.length
-                ? `${route.rules.length} 條規則${route.rules.some((rule) => rule.mode === "SSO_OR_TOKEN" || rule.mode === "TOKEN") ? " · 可用存取權杖" : ""}`
-                : "全部路徑相同",
-              tone: route.rules.length ? "default" : "muted",
-            },
-            {
-              href: section("allowlist"),
-              icon: Shield,
-              title: "來源 IP 限制",
-              summary: route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制",
-            },
           ]}
         />
       </Group>
+      {sheets.sheet}
+    </>
+  );
+}
 
-      <Group title="紀錄">
-        <DrillList
-          label="紀錄"
-          onOpen={() => setHistory(true)}
-          items={[
-            {
-              href: `${settingsHref}#history`,
-              icon: History,
-              title: "變更紀錄",
-              summary: `第 ${route.revision} 版 · 可還原較早的版本`,
-            },
-          ]}
-        />
-      </Group>
-
-      <Group title="整合">
-        <DrillList
-          label="整合"
-          onOpen={() => openGatewayDocs()}
-          items={[
-            {
-              href: GATEWAY_DOCS_PATH,
-              icon: BookOpen,
-              title: "應用整合",
-              summary: "在服務中取得並驗證登入身分",
-            },
-          ]}
-        />
-      </Group>
-
-      <SectionSheet
-        key={`${route.id}:${shown}:${editSession}`}
-        data={data}
-        route={route}
-        section={shown}
-        open={editing !== null}
-        onOpenChange={(open) => !open && setEditing(null)}
-        reload={reload}
+/** 存取 of a route: who may open it and from where (the sign-in app and visibility follow). */
+export function RouteAccessSettings({
+  data,
+  route,
+  reload,
+  machineScope,
+  settingsHref,
+}: RouteProps & { settingsHref: string }) {
+  const sheets = useSectionSheets({ data, route, reload, machineScope });
+  const section = (name: RouteSection) => `${settingsHref}#${name}`;
+  return (
+    <Group
+      title="誰可以開啟"
+      info="登入經 HsuLab SSO；路徑規則可以讓個別路徑不同。儲存後立即生效。"
+    >
+      <DrillList
+        label="誰可以開啟"
+        onOpen={(href) => sheets.open(href.split("#").at(-1) as RouteSection)}
+        items={[
+          {
+            href: section("access"),
+            icon: accessMeta[route.access].icon,
+            title: "誰可以開啟",
+            summary: accessText(route, data.roles),
+          },
+          {
+            href: section("allowlist"),
+            icon: Shield,
+            title: "來源 IP 限制",
+            summary: route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制",
+          },
+        ]}
       />
-      <HistorySheet data={data} route={route} open={history} onOpenChange={setHistory} />
+      {sheets.sheet}
+    </Group>
+  );
+}
+
+/**
+ * 同步 of a route: whether every gateway serves its newest version, and each gateway's view of
+ * it. The page re-reads by itself while a gateway is still taking a change.
+ */
+export function RouteSync({
+  data,
+  route,
+  onDeleted,
+}: {
+  data: AppRoutesOverview;
+  route: AppRoute;
+  onDeleted: () => void;
+}) {
+  const sync = useGatewaySync(data.sync);
+  const status = useRouteStatus(data, route);
+  const Icon =
+    status.state === "applied" ? CheckCircle2 : status.state === "syncing" ? Clock3 : CircleAlert;
+  return (
+    <>
+      <section aria-label="同步狀態" className="mb-6 flex items-start gap-3">
+        <Icon
+          className={
+            status.tone === "good"
+              ? "mt-0.5 size-5 shrink-0 text-success"
+              : status.tone === "warn"
+                ? "mt-0.5 size-5 shrink-0 text-warning"
+                : "mt-0.5 size-5 shrink-0 text-muted-foreground"
+          }
+          aria-hidden
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-medium">{status.label}</p>
+          <p className="mt-0.5 text-sm text-pretty text-muted-foreground">{status.hint}</p>
+          <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="pt-3" />
+        </div>
+      </section>
+      <Group title="閘道" info="每個閘道各自載入設定；離線的閘道上線後會自動同步。">
+        {sync.agents.length === 0 ? (
+          <p className="px-1 text-sm text-muted-foreground">還沒有閘道連線過。</p>
+        ) : (
+          <Rows label="閘道">
+            {sync.agents.map((agent) => {
+              const errors = agent.routeErrors.filter((error) => error.routeId === route.id);
+              const behind =
+                sync.configVersion !== null && (agent.appliedVersion ?? 0) < sync.configVersion;
+              return (
+                <li key={agent.agentId} className="flex min-h-16 items-center gap-3 px-4 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-mono text-[14px]">{agent.agentId}</span>
+                    <span className="block text-[13px] text-muted-foreground">
+                      {agent.online
+                        ? `設定第 ${agent.appliedVersion ?? "–"} 版`
+                        : `最後連線 ${formatDate(agent.lastSeenAt)}`}
+                      {errors.length > 0 && ` · ${errors.length} 個問題`}
+                    </span>
+                  </span>
+                  <StatusText
+                    label={
+                      !agent.online
+                        ? "離線"
+                        : errors.some((error) => error.code !== "direct_unavailable")
+                          ? "無法提供"
+                          : behind
+                            ? "同步中"
+                            : "已載入"
+                    }
+                    tone={
+                      !agent.online
+                        ? "quiet"
+                        : errors.some((error) => error.code !== "direct_unavailable")
+                          ? "warn"
+                          : behind
+                            ? "pending"
+                            : "good"
+                    }
+                  />
+                </li>
+              );
+            })}
+          </Rows>
+        )}
+      </Group>
     </>
   );
 }
@@ -305,7 +393,7 @@ export function DeleteRoute({
 
   const ssoName = `單一登入「${linkedSso?.name ?? route.name}」`;
   return (
-    <Group>
+    <Group title="刪除">
       <Button
         variant="ghost"
         className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"

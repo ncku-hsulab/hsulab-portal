@@ -11,12 +11,12 @@ import {
   RoleChips,
   SaveBar,
   settingsInput,
-  SubHeader,
 } from "@/components/settings-page";
+import { StepHeading, StepList } from "@/components/step-list";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { scrollContentTo } from "@/lib/scroll-root";
-import { cn } from "@/lib/utils";
 import type { SsoSettings } from "../sso-client";
 import { listClass, roleChoices, roleText, typeMeta } from "./app-shared";
 import {
@@ -50,7 +50,6 @@ export type RouteSsoDraft = {
  */
 export function NewAppView({
   kind,
-  backLabel,
   categories,
   customClientId,
   busy,
@@ -60,13 +59,12 @@ export function NewAppView({
   forRoute,
 }: {
   kind: "bookmark" | "sso";
-  /** Where the way back leads from the first step. */
-  backLabel: string;
   categories: string[];
   /** Admins may name the OIDC client; members always get a generated one. */
   customClientId: boolean;
   busy: boolean;
   error: string;
+  /** 取消 on the first step: leave the flow. */
   back: () => void;
   onSubmit: (input: CreateApplicationInput) => Promise<boolean>;
   forRoute?: RouteSsoDraft;
@@ -105,7 +103,7 @@ export function NewAppView({
         ? "入口只顯示路由；誰看得到在路由的「誰看得到」設定。"
         : "入口顯示與登入資格分開檢查；隱藏入口不會取消登入資格。",
     },
-    { key: "confirm", title: "確認", info: "建立後是未啟用的草稿；確認設定後再啟用。" },
+    { key: "confirm", title: "檢查並建立", info: "建立後是未啟用的草稿；確認設定後再啟用。" },
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const moveTo = (next: number) => {
@@ -141,28 +139,12 @@ export function NewAppView({
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <SubHeader
-        back={step === 0 ? backLabel : steps[step - 1]!.title}
-        onBack={() => (step === 0 ? back() : moveTo(step - 1))}
-        title={current.title}
-        info={current.info}
+      <StepList
+        steps={steps.map((item) => item.title)}
+        current={step}
+        onSelect={(index) => moveTo(index)}
       />
-      <ol aria-label="步驟" className="mb-6 flex gap-1.5">
-        {steps.map((item, index) => (
-          <li
-            key={item.key}
-            aria-current={index === step ? "step" : undefined}
-            className={cn(
-              "h-1.5 flex-1 rounded-full transition-colors",
-              index <= step ? "bg-primary" : "bg-muted",
-            )}
-          >
-            <span className="sr-only">
-              第 {index + 1} 步：{item.title}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <StepHeading title={current.title} info={current.info} />
       <AnimatePresence mode="wait" initial={false} custom={direction}>
         <m.div
           key={current.key}
@@ -334,6 +316,16 @@ export function NewAppView({
         busy={busy}
         disabled={blocked}
         error={error}
+        secondary={
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 rounded-full"
+            onClick={() => (step === 0 ? back() : moveTo(step - 1))}
+          >
+            {step === 0 ? "取消" : "上一步"}
+          </Button>
+        }
       />
     </form>
   );

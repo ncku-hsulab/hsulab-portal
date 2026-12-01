@@ -1,13 +1,14 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
 import type { AdminApp } from "@/api/contract";
-import { InfoTip } from "@/components/info-tip";
-import { PageHeader, RefreshButton } from "@/components/page-layout";
+import { ListToolbar } from "@/components/list-toolbar";
+import { RefreshButton } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
-import { CatalogFilters } from "./catalog-filters";
+import { useListQuery } from "@/hooks/use-list-query";
 import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
 import {
   catalogEntries,
+  directoryDefaults,
+  directorySorts,
   filterApps,
   hostOf,
   isFiltered,
@@ -15,8 +16,8 @@ import {
   kindLabel,
   kindMeta,
   kindOf,
-  noFilter,
-  type CatalogFilter,
+  ownerFilters,
+  type DirectoryQuery,
 } from "./model";
 
 /** One entry as a list row: kind as a quiet column, its address, then what needs noticing. */
@@ -48,12 +49,35 @@ export function entryRow(
   };
 }
 
+/** Unknown values in a shared URL fall back to the defaults instead of hiding everything. */
+function normalize(
+  query: DirectoryQuery,
+  kinds: { value: string }[],
+  owners: { value: string }[],
+): DirectoryQuery {
+  const known = (value: string, options: readonly { value: string }[], fallback: string) =>
+    options.some((option) => option.value === value) ? value : fallback;
+  return {
+    ...query,
+    kind: known(query.kind, kinds, "all"),
+    sso: known(query.sso, ssoOptions, "all"),
+    owner: known(query.owner, owners, "all"),
+    sort: known(query.sort, directorySorts, "category"),
+  };
+}
+
+const ssoOptions = [
+  { value: "all", label: "所有登入方式" },
+  { value: "yes", label: "用 HsuLab 登入" },
+  { value: "no", label: "不經登入" },
+];
+
 /**
- * 應用目錄: every entry (書籤, 單一登入, 路由, NAS) in one list, grouped by the shared
- * categories, with one filter bar. Every row opens the same entry page.
+ * 應用目錄 (管理主控台, every entry) and 我的應用 (我的工作區, one's own): 書籤, 單一登入, 路由
+ * and NAS in one list with search, type / 登入 / 負責人 filters and sort, all in the URL. Sorted
+ * by category it is grouped by the shared categories. Every row opens the same entry page.
  */
 export function DirectoryList({
-  title = "應用目錄",
   apps,
   categories,
   viewer,
@@ -61,114 +85,149 @@ export function DirectoryList({
   open,
   create,
   reload,
+  refreshing,
 }: {
-  /** 應用目錄 in the console, 我的應用 in 我的工作區. */
-  title?: string;
   apps: AdminApp[];
   categories: string[];
+  /** `isAdmin`: the console's view (every entry, owners shown and filterable). */
   viewer: { id: string; isAdmin: boolean };
   hrefOf: (id: string) => string;
   open: (id: string) => void;
   create: () => void;
   reload: () => void;
+  refreshing?: boolean;
 }) {
-  const [filter, setFilter] = useState<CatalogFilter>(noFilter);
   // A route and its sign-in app are one row.
   const entries = catalogEntries(apps);
-  const shown = filterApps(entries, filter, viewer.id);
-  const used = categories.filter((category) => entries.some((app) => app.category === category));
-  const groups = used.filter((category) => shown.some((app) => app.category === category));
-  const query = filter.query.trim();
+  const owners = viewer.isAdmin ? ownerFilters(entries, viewer.id) : [];
+  const [raw, setQuery] = useListQuery(directoryDefaults);
+  const kinds = kindFilters(entries);
+  const query = normalize(viewer.isAdmin ? raw : { ...raw, owner: "all" }, kinds, owners);
+  const shown = filterApps(entries, query, viewer.id);
+  const groups =
+    query.sort === "category"
+      ? categories.filter((category) => shown.some((app) => app.category === category))
+      : null;
+  const term = query.q.trim();
+  const rows = (items: AdminApp[], label: string) => (
+    <CatalogRows
+      label={label}
+      columnWidths={["md:w-32"]}
+      onOpen={open}
+      rows={items.map((app) =>
+        entryRow(app, { href: hrefOf(app.id), viewerId: viewer.id, showOwner: viewer.isAdmin }),
+      )}
+    />
+  );
+
+  if (apps.length === 0)
+    return (
+      <div data-tour="apps-directory">
+        <PlainEmpty
+          title={viewer.isAdmin ? "還沒有項目" : "你還沒有建立項目"}
+          hint="書籤、單一登入的應用和路由都從這裡開始；新的應用先是未啟用的草稿。"
+          action={
+            <Button className="rounded-full" onClick={create}>
+              <Plus />
+              新增第一個項目
+            </Button>
+          }
+        />
+      </div>
+    );
 
   return (
-    <>
-      <PageHeader
-        title={
-          <>
-            {title}
-            <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
-              入口上的每個項目：書籤、單一登入的應用和路由，用同一份類別。新的應用先是未啟用的草稿，路由要按「套用」才生效。
-              {viewer.isAdmin ? "" : "這裡只列出你建立的。"}
-            </InfoTip>
-          </>
-        }
-        actions={
-          <>
-            <RefreshButton onClick={reload} />
-            <Button className="rounded-full" data-tour="apps-new" onClick={create}>
-              <Plus />
-              新增
-            </Button>
-          </>
-        }
+    <div data-tour="apps-directory">
+      <ListToolbar
+        search={{
+          value: query.q,
+          onChange: (q) => setQuery({ q }),
+          placeholder: viewer.isAdmin ? "搜尋名稱、網址或負責人" : "搜尋名稱或網址",
+        }}
+        filters={[
+          ...(kinds.length > 2
+            ? [
+                {
+                  label: "類型",
+                  value: query.kind,
+                  options: kinds,
+                  onChange: (kind: string) => setQuery({ kind }),
+                },
+              ]
+            : []),
+          {
+            label: "登入方式",
+            value: query.sso,
+            options: ssoOptions,
+            onChange: (sso) => setQuery({ sso }),
+          },
+          ...(viewer.isAdmin
+            ? [
+                {
+                  label: "負責人",
+                  value: query.owner,
+                  options: owners,
+                  onChange: (owner: string) => setQuery({ owner }),
+                },
+              ]
+            : []),
+        ]}
+        sort={{
+          value: query.sort,
+          options: [...directorySorts],
+          onChange: (sort) => setQuery({ sort }),
+        }}
+        trailing={<RefreshButton onClick={reload} refreshing={refreshing} />}
       />
-      <div data-tour="apps-directory">
-        {apps.length === 0 ? (
-          <PlainEmpty
-            title={viewer.isAdmin ? "還沒有項目" : "你還沒有建立項目"}
-            hint="書籤、單一登入的應用和路由都從右上角的「新增」開始。"
-          />
-        ) : (
-          <>
-            <CatalogFilters
-              filter={filter}
-              onChange={setFilter}
-              kinds={kindFilters(entries)}
-              categories={used}
-              canFilterMine={viewer.isAdmin}
-            />
-            {shown.length === 0 ? (
-              <PlainEmpty
-                title={query ? `找不到「${query}」` : "沒有符合的項目"}
-                hint={
-                  filter.mine
-                    ? "你建立的項目裡沒有符合的。"
-                    : query && filter.kind === "all" && filter.category === null
-                      ? "名稱和網址都沒有這幾個字。"
-                      : "換個關鍵字、類型或類別看看。"
-                }
-                action={
-                  isFiltered(filter) && (
-                    <Button
-                      variant="ghost"
-                      className="rounded-full"
-                      onClick={() => setFilter(noFilter)}
-                    >
-                      清除篩選
-                    </Button>
-                  )
-                }
-              />
-            ) : (
-              groups.map((category, index) => {
-                const items = shown.filter((app) => app.category === category);
-                return (
-                  <RowGroup
-                    key={category}
-                    title={category}
-                    count={items.length}
-                    // The tour points at one group, not the whole (tall) directory.
-                    tour={index === 0 ? "apps-first" : undefined}
-                  >
-                    <CatalogRows
-                      label={category}
-                      columnWidths={["md:w-32"]}
-                      onOpen={open}
-                      rows={items.map((app) =>
-                        entryRow(app, {
-                          href: hrefOf(app.id),
-                          viewerId: viewer.id,
-                          showOwner: viewer.isAdmin,
-                        }),
-                      )}
-                    />
-                  </RowGroup>
-                );
-              })
-            )}
-          </>
-        )}
-      </div>
-    </>
+      <p className="sr-only" aria-live="polite">
+        顯示 {shown.length} 個項目
+      </p>
+      {shown.length === 0 ? (
+        <PlainEmpty
+          title={term ? `找不到「${term}」` : "沒有符合的項目"}
+          hint={
+            query.owner === "mine"
+              ? "你建立的項目裡沒有符合的。"
+              : term && !isFiltered({ ...query, q: "" })
+                ? "名稱和網址都沒有這幾個字。"
+                : "換個關鍵字或篩選條件看看。"
+          }
+          action={
+            isFiltered(query) && (
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={() => setQuery({ ...directoryDefaults, sort: query.sort })}
+              >
+                清除篩選
+              </Button>
+            )
+          }
+        />
+      ) : groups ? (
+        groups.map((category, index) => {
+          const items = shown.filter((app) => app.category === category);
+          return (
+            <RowGroup
+              key={category}
+              title={category}
+              count={items.length}
+              // The tour points at one group, not the whole (tall) directory.
+              tour={index === 0 ? "apps-first" : undefined}
+            >
+              {rows(items, category)}
+            </RowGroup>
+          );
+        })
+      ) : (
+        <RowGroup
+          title={query.sort === "updated" ? "最近更新" : "依名稱"}
+          count={shown.length}
+          tour="apps-first"
+        >
+          {rows(shown, "項目")}
+        </RowGroup>
+      )}
+    </div>
   );
 }

@@ -46,7 +46,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
 
   const lines = preview ? appDeletionLines(preview) : null;
   return (
-    <Group>
+    <Group title="刪除">
       <Button
         variant="ghost"
         className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"

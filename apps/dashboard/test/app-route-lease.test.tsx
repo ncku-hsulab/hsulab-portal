@@ -1,8 +1,18 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppRoute, AppRoutesOverview } from "../src/features/app-routes/client";
 import { leaseLabel } from "../src/features/app-routes/lib/lease";
 import { RoutesList } from "../src/features/catalog/routes-list";
+
+// The list toolbar reads its state from the URL query; a server render has no window.
+const hadWindow = "window" in globalThis;
+beforeAll(() => {
+  if (!hadWindow)
+    Object.assign(globalThis, { window: { location: { search: "", pathname: "/" } } });
+});
+afterAll(() => {
+  if (!hadWindow) Reflect.deleteProperty(globalThis, "window");
+});
 
 const now = Date.parse("2026-11-29T10:00:00Z");
 

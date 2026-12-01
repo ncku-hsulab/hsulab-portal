@@ -13,7 +13,7 @@ import {
 import { recordEdit } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
 import { widening, wideningText, type WideningReason } from "../lib/widening";
-import { sectionMeta, toInput, type Draft } from "./route-fields";
+import { sectionMeta, toInput, type Draft, type MachineScope } from "./route-fields";
 import { routeErrorMessage } from "./shared";
 
 export const draftOf = (route: AppRoute): Draft => ({
@@ -52,6 +52,7 @@ export function SectionSheet({
   open,
   onOpenChange,
   reload,
+  machineScope,
 }: {
   data: AppRoutesOverview;
   route: AppRoute;
@@ -59,6 +60,7 @@ export function SectionSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   reload: () => void;
+  machineScope: MachineScope;
 }) {
   // Keep the original revision so background refresh cannot overwrite an in-progress edit.
   const [route] = useState(currentRoute);
@@ -138,6 +140,7 @@ export function SectionSheet({
           allowAnyUpstream={data.allowAnyUpstream}
           wanConfigured={data.wanConfigured}
           wanAddress={data.wanAddress}
+          machineScope={machineScope}
         />
       </EditSheet>
       <ConfirmDialog

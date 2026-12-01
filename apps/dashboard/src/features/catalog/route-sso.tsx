@@ -4,6 +4,7 @@ import type { AdminApp } from "@/api/contract";
 import { disableApplication, enableApplication } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DrillList } from "@/components/drill-list";
+import { rowsClass } from "@/components/rows";
 import { EditSheet } from "@/components/edit-sheet";
 import { ChoiceList, Group, SwitchRow } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { toast } from "sonner";
 import { linkRouteSso, unlinkRouteSso } from "@/features/app-routes/client";
 import { routeErrorMessage } from "@/features/app-routes/components/shared";
 import { roleText } from "@/features/applications/components/app-shared";
-import type { CatalogView } from "./views";
+import { entryView, type CatalogView } from "./views";
 
 type Run = (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
 
@@ -142,12 +143,12 @@ export function RouteSso({
               go(
                 href.endsWith("/access")
                   ? { name: "sso-access", id: entryId }
-                  : { name: "sso", id: entryId },
+                  : entryView(entryId, "sso"),
               )
             }
             items={[
               {
-                href: hrefOf({ name: "sso", id: entryId }),
+                href: hrefOf(entryView(entryId, "sso")),
                 icon: linked.type === "OIDC" ? KeyRound : ShieldCheck,
                 title: `${linked.type} 設定與憑證`,
                 summary:
@@ -161,7 +162,7 @@ export function RouteSso({
               },
             ]}
           />
-          <div className="mt-2 overflow-hidden rounded-2xl bg-card">
+          <div className={rowsClass}>
             <SwitchRow
               id="route-sso-enabled"
               title="允許登入"

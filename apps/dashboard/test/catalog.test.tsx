@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AdminApp } from "../src/api/contract";
 import { CategoryField } from "../src/components/category-field";
@@ -10,17 +10,31 @@ import {
   kindFilters,
   kindLabel,
   kindOf,
+  directoryDefaults,
   mergeCategories,
-  noFilter,
+  ownerFilters,
 } from "../src/features/catalog/model";
 import { NewItemChooser } from "../src/features/catalog/new-item";
 import {
   catalogDepth,
   catalogPath,
+  entryView,
   parentCatalogView,
   parseCatalogView,
+  tabOfView,
   viewUnderRoute,
 } from "../src/features/catalog/views";
+import { tabsOf } from "../src/features/catalog/entry-screen";
+
+// The toolbars read their state from the URL query; a server render has no window.
+const hadWindow = "window" in globalThis;
+beforeAll(() => {
+  if (!hadWindow)
+    Object.assign(globalThis, { window: { location: { search: "", pathname: "/" } } });
+});
+afterAll(() => {
+  if (!hadWindow) Reflect.deleteProperty(globalThis, "window");
+});
 
 const id = "1d9e6d63-8a03-4d63-806b-97cb745a8b3c";
 const routeId = "6a0c2a51-0b8e-4d1b-9a43-7a0b1f2d9c11";
@@ -100,25 +114,32 @@ test("every entry is labelled by what it is, not by its stored app type", () => 
 
 test("kind filters list only kinds in use; NAS is found under 單一登入", () => {
   expect(kindFilters(all).map((option) => option.label)).toEqual([
-    "全部",
+    "全部類型",
     "書籤",
     "單一登入",
     "路由",
   ]);
   expect(kindFilters([bookmark]).map((option) => option.value)).toEqual(["all", "bookmark"]);
-  const names = (filter: Partial<typeof noFilter>) =>
-    filterApps(all, { ...noFilter, ...filter }, me).map((item) => item.name);
+  const names = (query: Partial<typeof directoryDefaults>) =>
+    filterApps(all, { ...directoryDefaults, ...query }, me).map((item) => item.name);
   expect(names({ kind: "sso" })).toEqual(["GitLab", "Moodle", "NAS"]);
   expect(names({ kind: "route" })).toEqual(["Jupyter", "Status"]);
-  // A category is its stored name; the old English spelling is not folded into another.
-  expect(names({ category: "未分類" })).toEqual(["Wiki", "Moodle", "Status", "NAS"]);
-  expect(names({ category: "Lab Services" })).toEqual(["Jupyter"]);
-  // Search matches the name or the address, ignoring case.
-  expect(names({ query: "NOTEBOOK" })).toEqual(["Jupyter"]);
-  expect(names({ query: "git" })).toEqual(["GitLab"]);
-  expect(names({ query: "wiki", kind: "sso" })).toEqual([]);
-  expect(names({ mine: true })).toEqual(["GitLab"]);
-  expect(names({ kind: "route", category: "研究工具" })).toEqual([]);
+  // Signs in through HsuLab: OIDC/SAML apps and the NAS; bookmarks and plain routes do not.
+  expect(names({ sso: "yes" })).toEqual(["GitLab", "Moodle", "NAS"]);
+  expect(names({ sso: "no" })).toEqual(["Wiki", "Jupyter", "Status"]);
+  // Search matches the name, the address or the category, ignoring case.
+  expect(names({ q: "NOTEBOOK" })).toEqual(["Jupyter"]);
+  expect(names({ q: "git" })).toEqual(["GitLab"]);
+  expect(names({ q: "lab services" })).toEqual(["Jupyter"]);
+  expect(names({ q: "wiki", kind: "sso" })).toEqual([]);
+  expect(names({ owner: "mine" })).toEqual(["GitLab"]);
+  expect(names({ owner: "none" })).toEqual(["Wiki", "Moodle", "Jupyter", "Status", "NAS"]);
+  expect(names({ sort: "name" })).toEqual(["GitLab", "Jupyter", "Moodle", "NAS", "Status", "Wiki"]);
+  expect(ownerFilters(all, me).map((option) => option.label)).toEqual([
+    "全部負責人",
+    "我的",
+    "管理員管理",
+  ]);
 });
 
 test("one category list: by name, with 未分類 always offered and last", () => {
@@ -163,14 +184,14 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
       reload={() => {}}
     />,
   );
-  for (const label of ["書籤", "單一登入", "OIDC", "SAML", "路由", "NAS", "搜尋名稱或網址"])
+  for (const label of ["書籤", "單一登入", "OIDC", "SAML", "路由", "NAS", "搜尋名稱、網址或負責人"])
     expect(markup).toContain(label);
   expect(markup.replaceAll("<wbr/>", "").replaceAll(/<\/?span>/g, "")).toContain(
     "notebook.apps.hsulab.test",
   );
-  expect(markup).toContain("所有類別");
-  expect(markup).toContain("只看我的");
-  expect(markup).toContain('data-tour="apps-new"');
+  // Filters: type, sign-in, owner (console); sort behind one button.
+  for (const label of ["全部類型", "用 HsuLab 登入", "全部負責人", "管理員管理", "依類別"])
+    expect(markup).toContain(label);
   expect(markup).toContain('data-tour="apps-first"');
   // Routes open the same entry page as everything else, below the directory.
   expect(markup).toContain(`href="/admin/apps/a/${route.id}"`);
@@ -186,11 +207,16 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
       reload={() => {}}
     />,
   );
-  expect(member).not.toContain("只看我的");
+  expect(member).not.toContain("全部負責人");
 });
 
-test("both lists share entry pages; old route links resolve to the entry", () => {
-  for (const base of ["/admin/apps", "/admin/routes"] as const)
+test("both lists share entry pages, each tab a URL; old route links resolve to the entry", () => {
+  for (const base of [
+    "/admin/apps",
+    "/admin/routes",
+    "/services/apps",
+    "/services/routes",
+  ] as const)
     for (const path of [
       base,
       `${base}/a/${id}`,
@@ -198,6 +224,11 @@ test("both lists share entry pages; old route links resolve to the entry", () =>
       `${base}/a/${id}/sso`,
       `${base}/a/${id}/sso/edit`,
       `${base}/a/${id}/rules`,
+      `${base}/a/${id}/access`,
+      `${base}/a/${id}/sync`,
+      `${base}/a/${id}/activity`,
+      `${base}/a/${id}/settings`,
+      `${base}/a/${id}/visibility`,
     ])
       expect(catalogPath(base, parseCatalogView(base, path))).toBe(path);
   for (const path of [
@@ -212,19 +243,30 @@ test("both lists share entry pages; old route links resolve to the entry", () =>
     name: "new-kind",
     kind: "route",
   });
+  // 網段 is the console's only.
+  expect(parseCatalogView("/admin/routes", "/admin/routes/networks")).toEqual({ name: "networks" });
+  expect(parseCatalogView("/services/routes", "/services/routes/networks")).toEqual({
+    name: "list",
+  });
+  expect(parseCatalogView("/admin/apps", "/admin/apps/networks")).toEqual({ name: "list" });
   // Old route URLs (/admin/routes/r/<id>) are gone: they land on the list.
   expect(parseCatalogView("/admin/routes", `/admin/routes/r/${routeId}`)).toEqual({ name: "list" });
-  expect(parseCatalogView("/admin/apps", `/admin/apps/r/${routeId}`)).toEqual({ name: "list" });
-  expect(parseCatalogView("/admin/routes", "/admin/routes/networks")).toEqual({ name: "list" });
   expect(parseCatalogView("/admin/apps", "/admin/apps/a/not-an-id")).toEqual({ name: "list" });
-  expect(parseCatalogView("/admin/apps", `/admin/apps/a/${id}/nope`)).toEqual({ name: "item", id });
+  expect(parseCatalogView("/admin/apps", `/admin/apps/a/${id}/nope`)).toEqual(entryView(id));
+  expect(parseCatalogView("/admin/apps", `/admin/apps/a/${id}/overview`)).toEqual(entryView(id));
 });
 
-test("each page knows its depth and the way back", () => {
+test("each page knows its depth, its tab and the way back", () => {
   expect(catalogDepth({ name: "list" })).toBe(0);
-  expect(catalogDepth({ name: "item", id })).toBe(1);
-  expect(catalogDepth({ name: "rules", id })).toBe(2);
-  expect(parentCatalogView("/admin/apps", { name: "rules", id })).toEqual({ name: "item", id });
+  expect(catalogDepth({ name: "networks" })).toBe(0);
+  expect(catalogDepth(entryView(id, "rules"))).toBe(1);
+  expect(catalogDepth({ name: "section", id, section: "icon" })).toBe(2);
+  expect(parentCatalogView("/admin/apps", { name: "section", id, section: "icon" })).toEqual(
+    entryView(id, "settings"),
+  );
+  expect(parentCatalogView("/admin/apps", { name: "section", id, section: "visibility" })).toEqual(
+    entryView(id, "access"),
+  );
   expect(parentCatalogView("/admin/apps", { name: "new-kind", kind: "sso" })).toEqual({
     name: "new",
   });
@@ -232,13 +274,40 @@ test("each page knows its depth and the way back", () => {
     name: "list",
   });
   expect(parentCatalogView("/admin/apps", { name: "list" })).toBeNull();
+  // A route's linked sign-in app sits under 存取; an app's own SSO under 登入設定.
+  expect(tabOfView(entryView(id, "sso"), true)).toBe("access");
+  expect(tabOfView(entryView(id, "sso"), false)).toBe("sso");
+  expect(tabOfView({ name: "sso-edit", id }, false)).toBe("sso");
+  expect(tabOfView({ name: "section", id, section: "basics" }, false)).toBe("settings");
+});
+
+test("an entry's tabs follow its kind and context", () => {
+  expect(tabsOf(route, false)).toEqual([
+    "overview",
+    "rules",
+    "access",
+    "sync",
+    "activity",
+    "settings",
+  ]);
+  expect(tabsOf(oidc, true)).toEqual([
+    "overview",
+    "sso",
+    "routes",
+    "access",
+    "activity",
+    "settings",
+  ]);
+  // The app audit log is the console's: 我的工作區 has no 活動 for an app.
+  expect(tabsOf(oidc, false)).toEqual(["overview", "sso", "routes", "access", "settings"]);
+  expect(tabsOf(bookmark, false)).toEqual(["overview", "routes", "access", "settings"]);
+  expect(tabsOf(nas, true)).toEqual(["overview", "sso", "access", "activity", "settings"]);
 });
 
 test("新增 asks what to add and explains why a route cannot be added yet", () => {
   const markup = (blocked: string | null) =>
     renderToStaticMarkup(
       <NewItemChooser
-        back={() => {}}
         hrefOf={(kind) => `/admin/apps/new/${kind}`}
         pick={() => {}}
         routeBlocked={blocked}
@@ -299,8 +368,8 @@ test("a route and its sign-in app are one row, found under both 路由 and 單�
   expect(entryRow(grafanaRoute, { href: "#", viewerId: me, showOwner: false }).columns).toEqual([
     { label: "路由 · 單一登入" },
   ]);
-  const names = (kind: (typeof noFilter)["kind"]) =>
-    filterApps(entries, { ...noFilter, kind }, me).map((item) => item.name);
+  const names = (kind: string) =>
+    filterApps(entries, { ...directoryDefaults, kind }, me).map((item) => item.name);
   expect(names("route")).toEqual(["Jupyter", "Status", "Grafana"]);
   expect(names("sso")).toEqual(["GitLab", "Moodle", "NAS", "Grafana"]);
   // The hidden app does not add a filter of its own.
@@ -318,23 +387,21 @@ test("the sign-in app's old pages open under the route's entry", () => {
   const other = grafanaSso.id;
   for (const path of [`/admin/apps/a/${entry}/sso/access`, `/admin/apps/a/${entry}/sso/new`])
     expect(catalogPath("/admin/apps", parseCatalogView("/admin/apps", path))).toBe(path);
-  expect(viewUnderRoute({ name: "item", id: other }, entry)).toEqual({ name: "item", id: entry });
-  expect(viewUnderRoute({ name: "sso", id: other }, entry)).toEqual({ name: "sso", id: entry });
+  expect(viewUnderRoute(entryView(other), entry)).toEqual(entryView(entry));
+  expect(viewUnderRoute(entryView(other, "sso"), entry)).toEqual(entryView(entry, "sso"));
   expect(viewUnderRoute({ name: "sso-edit", id: other }, entry)).toEqual({
     name: "sso-edit",
     id: entry,
   });
-  expect(viewUnderRoute({ name: "section", id: other, section: "access" }, entry)).toEqual({
+  expect(viewUnderRoute(entryView(other, "access"), entry)).toEqual({
     name: "sso-access",
     id: entry,
   });
-  expect(viewUnderRoute({ name: "section", id: other, section: "icon" }, entry)).toEqual({
-    name: "item",
-    id: entry,
-  });
+  expect(viewUnderRoute({ name: "section", id: other, section: "icon" }, entry)).toEqual(
+    entryView(entry),
+  );
   expect(catalogDepth({ name: "sso-access", id: entry })).toBe(2);
-  expect(parentCatalogView("/admin/apps", { name: "sso-new", id: entry })).toEqual({
-    name: "item",
-    id: entry,
-  });
+  expect(parentCatalogView("/admin/apps", { name: "sso-new", id: entry })).toEqual(
+    entryView(entry, "access"),
+  );
 });

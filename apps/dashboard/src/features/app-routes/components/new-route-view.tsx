@@ -16,17 +16,14 @@ import {
   IngressFields,
   ListingFields,
   TargetFields,
+  targetReady,
   toInput,
   type Draft,
+  type MachineScope,
 } from "./route-fields";
-import {
-  ingressLabel,
-  accessText,
-  routeErrorMessage,
-  SaveBar,
-  SubHeader,
-  upstreamText,
-} from "./shared";
+import { StepHeading, StepList } from "@/components/step-list";
+import { Button } from "@/components/ui/button";
+import { ingressLabel, accessText, routeErrorMessage, SaveBar, upstreamText } from "./shared";
 
 /** The step whose fields a server refusal is about. */
 const stepOf: Record<string, number> = {
@@ -38,6 +35,7 @@ const stepOf: Record<string, number> = {
   network_not_approved: 1,
   invalid_target: 1,
   service_not_public: 1,
+  machine_owner_required: 1,
   roles_required: 2,
   unknown_role: 2,
 };
@@ -46,7 +44,7 @@ const steps = [
   { title: "名稱與網址", info: null, Fields: GeneralFields },
   { title: "目的服務", info: "實際提供服務的 IP 位址，或機器上的服務。", Fields: TargetFields },
   { title: "誰可以開啟", info: "之後隨時能改。", Fields: AccessFields },
-  { title: "確認", info: "建立後網址立即開始運作；10 秒內可以復原。", Fields: null },
+  { title: "檢查並建立", info: "建立後網址立即開始運作；10 秒內可以復原。", Fields: null },
 ] as const;
 
 function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
@@ -71,11 +69,11 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   );
 }
 
-/** A route in four short steps, then its entry's page. */
+/** A route in three short steps and a review, then its entry's page. */
 export function NewRouteView({
   data,
   categories,
-  backLabel,
+  machineScope,
   back,
   onCreated,
   reload,
@@ -83,8 +81,9 @@ export function NewRouteView({
   data: AppRoutesOverview;
   /** The shared category list. */
   categories: string[];
-  /** Where the way back leads from the first step. */
-  backLabel: string;
+  /** Whose machines a machine service may come from (the server allows owners and admins). */
+  machineScope: MachineScope;
+  /** 取消 on the first step: leave the flow. */
   back: () => void;
   onCreated: (route: AppRoute) => void;
   reload: () => void;
@@ -175,32 +174,16 @@ export function NewRouteView({
     wanConfigured: data.wanConfigured,
     wanAddress: data.wanAddress,
     categories,
+    machineScope,
   };
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <SubHeader
-        back={step === 0 ? backLabel : steps[step - 1]!.title}
-        onBack={() => (step === 0 ? back() : moveTo(step - 1))}
-        title={current.title}
-        info={current.info}
+      <StepList
+        steps={steps.map((item) => item.title)}
+        current={step}
+        onSelect={(index) => moveTo(index)}
       />
-      <ol aria-label="步驟" className="mb-6 flex gap-1.5">
-        {steps.map((item, index) => (
-          <li
-            key={item.title}
-            aria-current={index === step ? "step" : undefined}
-            className={cn(
-              "h-1.5 flex-1 rounded-full transition-colors",
-              index <= step ? "bg-primary" : "bg-muted",
-            )}
-          >
-            <span className="sr-only">
-              第 {index + 1} 步：{item.title}
-              {index < step ? "（完成）" : ""}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <StepHeading title={current.title} info={current.info ?? undefined} />
       <AnimatePresence mode="wait" initial={false} custom={direction}>
         <m.div
           key={step}
@@ -232,7 +215,18 @@ export function NewRouteView({
       <SaveBar
         label={step < steps.length - 1 ? "下一步" : checking ? "測試連線中…" : "建立路由"}
         busy={busy || checking}
+        disabled={step === 1 && !targetReady(draft)}
         error={error}
+        secondary={
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 rounded-full"
+            onClick={() => (step === 0 ? back() : moveTo(step - 1))}
+          >
+            {step === 0 ? "取消" : "上一步"}
+          </Button>
+        }
       />
       <ConfirmDialog
         open={unreachable !== null}

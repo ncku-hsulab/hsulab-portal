@@ -1,9 +1,9 @@
 import { Loader2, Network, Plus, Trash2 } from "lucide-react";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
 import { EditSheet } from "@/components/edit-sheet";
+import { EmptyState } from "@/components/page-layout";
 import { Rows } from "@/components/rows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,21 +19,10 @@ import {
 import { routeErrorMessage } from "./shared";
 
 /**
- * The approved public/private networks routes may point into. A setting made once, so it lives in a sheet
- * off the route list rather than on it; adding one is a step you open, not a form left open.
+ * 管理主控台 › 應用路由 › 網段: the approved public/private networks routes may point into. The
+ * list is the page; adding one opens a short sheet, removing one shows what stops being served.
  */
-export function NetworksSheet({
-  data,
-  open,
-  onOpenChange,
-  reload,
-}: {
-  data: AppRoutesOverview;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  reload: () => void;
-}) {
-  const reduced = useReducedMotion();
+export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload: () => void }) {
   const [adding, setAdding] = useState(false);
   const [cidr, setCidr] = useState("");
   const [label, setLabel] = useState("");
@@ -45,14 +34,13 @@ export function NetworksSheet({
     preview: NetworkDeletion | null;
   } | null>(null);
 
-  function close(next: boolean) {
-    if (!next) {
-      setAdding(false);
+  function openAdd(next: boolean) {
+    if (next) {
       setCidr("");
       setLabel("");
       setError("");
     }
-    onOpenChange(next);
+    setAdding(next);
   }
 
   async function add() {
@@ -61,8 +49,6 @@ export function NetworksSheet({
     try {
       const network = await addUpstreamNetwork(cidr, label);
       toast.success(`已新增 ${network.cidr}`);
-      setCidr("");
-      setLabel("");
       setAdding(false);
       reload();
     } catch (failure) {
@@ -101,132 +87,105 @@ export function NetworksSheet({
 
   return (
     <>
+      <div className="mb-4 flex flex-wrap items-start gap-3">
+        <p className="min-w-0 flex-1 text-sm text-pretty text-muted-foreground">
+          {data.allowAnyUpstream
+            ? "目前可直接指定 IPv4／IPv6，不需登錄網段；下面的網段已不限制目的地，可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。"
+            : "路由只能轉送到已核准網段內的 IP（公網或私網 IPv4／IPv6）。本機、叢集內部、metadata 與封鎖的位址永遠不允許。"}
+        </p>
+        <Button className="rounded-full" onClick={() => openAdd(true)}>
+          <Plus />
+          新增網段
+        </Button>
+      </div>
+      {data.networks.length === 0 ? (
+        <EmptyState
+          icon={<Network />}
+          title="尚未設定網段"
+          description={
+            data.allowAnyUpstream
+              ? "目前不需預先登錄網段，可直接建立 IP 路由。"
+              : "新增一個後，成員就能建立指向其中 IP 的路由。"
+          }
+        />
+      ) : (
+        <Rows label="可轉送網段">
+          {data.networks.map((network) => (
+            <li key={network.id} className="flex min-h-16 items-center gap-3.5 px-4 py-3">
+              <Network className="size-[18px] shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-mono text-[15px]">{network.cidr}</span>
+                <span className="block truncate text-[13px] text-muted-foreground">
+                  {network.label} · {network.routes ? `${network.routes} 條路由` : "未使用"}
+                </span>
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-11 rounded-full text-muted-foreground hover:text-destructive"
+                aria-label={`移除 ${network.cidr}`}
+                disabled={busy || removing?.network.id === network.id}
+                onClick={() => void review(network)}
+              >
+                {removing?.network.id === network.id && !removing.preview ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <Trash2 className="size-4" aria-hidden />
+                )}
+              </Button>
+            </li>
+          ))}
+        </Rows>
+      )}
+
       <EditSheet
-        open={open}
-        onOpenChange={close}
-        title="可轉送網段"
-        info={
-          data.allowAnyUpstream
-            ? "目前可直接指定 IPv4／IPv6，包含一般 Pod／Service IP，不需登錄網段；下面的網段已不限制目的地，可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP、本代理與管理員封鎖位址仍禁止。"
-            : "路由只能轉送到已核准網段內的 IP，可使用公網或私網的 IPv4／IPv6。本機、叢集內部、metadata 與營運者封鎖的位址永遠不允許。"
-        }
-        submitLabel={adding ? "新增網段" : undefined}
+        open={adding}
+        onOpenChange={openAdd}
+        title="新增網段"
+        info="支援公網與私網 IPv4／IPv6 CIDR；網段位址不可帶主機位元。"
+        submitLabel="新增網段"
         busy={busy}
         disabled={!cidr || !label.trim()}
         error={error}
         onSubmit={() => void add()}
-        footer={
-          adding ? undefined : (
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11 rounded-full"
-                onClick={() => close(false)}
-              >
-                完成
-              </Button>
-            </div>
-          )
-        }
       >
-        {data.networks.length === 0 ? (
-          <p className="py-6 text-sm text-muted-foreground">
-            {data.allowAnyUpstream
-              ? "目前不需預先登錄網段，可直接建立 IP 路由。"
-              : "尚未設定網段。新增一個後，就能建立指向其中 IP 的路由。"}
-          </p>
-        ) : (
-          <Rows label="可轉送網段" bleed="sheet">
-            {data.networks.map((network) => (
-              <li key={network.id} className="flex min-h-16 items-center gap-3.5 px-5 py-3">
-                <Network className="size-[18px] shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-mono text-[15px]">{network.cidr}</span>
-                  <span className="block truncate text-[13px] text-muted-foreground">
-                    {network.label} · {network.routes ? `${network.routes} 條路由` : "未使用"}
-                  </span>
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 rounded-full text-muted-foreground hover:text-destructive"
-                  aria-label={`移除 ${network.cidr}`}
-                  disabled={busy || removing?.network.id === network.id}
-                  onClick={() => void review(network)}
-                >
-                  {removing?.network.id === network.id && !removing.preview ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <Trash2 className="size-4" aria-hidden />
-                  )}
-                </Button>
-              </li>
-            ))}
-          </Rows>
-        )}
-
-        <AnimatePresence initial={false} mode="wait">
-          {adding ? (
-            <m.div
-              key="form"
-              initial={reduced ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="mt-5 grid gap-4"
-            >
-              <div className="grid gap-2">
-                <Label htmlFor="network-cidr" className="text-[13px] text-muted-foreground">
-                  網段（CIDR）
-                </Label>
-                <Input
-                  id="network-cidr"
-                  value={cidr}
-                  onChange={(event) => {
-                    setCidr(event.target.value.trim());
-                    setError("");
-                  }}
-                  spellCheck={false}
-                  autoCapitalize="off"
-                  inputMode="text"
-                  placeholder="10.70.0.0/16"
-                  className="h-12 rounded-xl bg-card font-mono text-[15px]"
-                />
-                <p className="text-[12px] text-muted-foreground">
-                  支援公網與私網 IPv4／IPv6 CIDR，例如
-                  140.116.0.0/16、10.70.0.0/16、2001:db8::/32；網段位址不可帶主機位元。
-                </p>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="network-label" className="text-[13px] text-muted-foreground">
-                  說明
-                </Label>
-                <Input
-                  id="network-label"
-                  value={label}
-                  onChange={(event) => setLabel(event.target.value)}
-                  maxLength={80}
-                  placeholder="例如：實驗室伺服器"
-                  className="h-12 rounded-xl bg-card text-[15px]"
-                />
-              </div>
-            </m.div>
-          ) : (
-            <m.button
-              key="add"
-              type="button"
-              initial={reduced ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setAdding(true)}
-              className="mt-3 flex min-h-12 w-full items-center gap-2.5 rounded-2xl px-4 text-[15px] font-medium text-primary hover:bg-muted/60"
-            >
-              <Plus className="size-4" aria-hidden />
-              新增網段
-            </m.button>
-          )}
-        </AnimatePresence>
+        <div className="grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="network-cidr" className="text-[13px] text-muted-foreground">
+              網段（CIDR）
+            </Label>
+            <Input
+              id="network-cidr"
+              value={cidr}
+              onChange={(event) => {
+                setCidr(event.target.value.trim());
+                setError("");
+              }}
+              spellCheck={false}
+              autoCapitalize="off"
+              inputMode="text"
+              placeholder="10.70.0.0/16"
+              className="h-12 rounded-xl bg-card font-mono text-[15px]"
+            />
+            <p className="text-[12px] text-muted-foreground">
+              例如 140.116.0.0/16、10.70.0.0/16、2001:db8::/32。
+            </p>
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="network-label" className="text-[13px] text-muted-foreground">
+              說明
+            </Label>
+            <Input
+              id="network-label"
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+              maxLength={80}
+              placeholder="例如：實驗室伺服器"
+              className="h-12 rounded-xl bg-card text-[15px]"
+            />
+          </div>
+        </div>
       </EditSheet>
 
       {removing?.preview && (
