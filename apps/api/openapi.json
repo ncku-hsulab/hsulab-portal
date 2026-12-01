@@ -8702,7 +8702,12 @@
                       "/admin/audit",
                       "/docs/gateway",
                       "/connect",
-                      "/security/signing"
+                      "/security/signing",
+                      "/",
+                      "/services/apps",
+                      "/services/routes",
+                      "/admin",
+                      "/admin/connect"
                     ]
                   },
                   "code": {
