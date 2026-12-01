@@ -3,7 +3,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
-import { Field, SaveBar, settingsInput, SubHeader } from "@/components/settings-page";
+import { Field, SaveBar, settingsInput } from "@/components/settings-page";
 import { Input } from "@/components/ui/input";
 import { getUserPendingEmail, startUserEmailChange } from "@/features/account/email/client";
 import { looksLikeEmail } from "@/features/account/email/email-editor";
@@ -11,12 +11,13 @@ import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-con
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
+import { SectionTitle } from "./section-title";
 
 /**
  * 帳號與角色 › Email: an administrator asks for a new address. The system mails a link there;
  * the change applies only when the recipient confirms it, and the previous address is told.
  */
-export function UserEmailSection({ user, back }: { user: AdminUser; back: () => void }) {
+export function UserEmailSection({ user }: { user: AdminUser }) {
   const reauth = useReauth();
   const load = useCallback(
     (signal: AbortSignal) => getUserPendingEmail(user.id, signal),
@@ -55,9 +56,7 @@ export function UserEmailSection({ user, back }: { user: AdminUser; back: () => 
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <SubHeader
-        back={user.displayName}
-        onBack={back}
+      <SectionTitle
         title="Email"
         info="系統會寄確認連結到新地址，收件人按下確認後才會變更；之後的登入驗證碼、通知與 NAS 帳號都改用新地址；此帳號在所有裝置上會登出，並通知原本的地址。"
       />
