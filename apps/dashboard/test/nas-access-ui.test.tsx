@@ -129,7 +129,9 @@ test("NAS list shows one status line, one notice and deep links; legacy URLs lan
       expect(html).toContain("1 個帳號");
       expect(html).toContain("1 個帳號同步失敗");
       expect(html).toContain(`href="/admin/nas/${id}"`);
-      expect(html).toContain('aria-label="NAS 設定"');
+      // 帳號 and 設定 are the section's tabs.
+      expect(html).toContain('href="/admin/nas/settings"');
+      expect(html).toContain('href="/admin/nas?state=ERROR"');
       // SSO setup and the group mapping live behind 設定.
       expect(html).not.toContain("設定 NAS 單一登入");
       expect(html).not.toContain("hsulab-members");

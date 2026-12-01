@@ -10,7 +10,6 @@ import {
 import { InfoTip } from "@/components/info-tip";
 import { DataState } from "@/components/page-layout";
 import { Breakable } from "@/components/resource-list";
-import { SubHeader } from "@/components/settings-page";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -36,23 +35,18 @@ const hostOf = (url: string) => {
 /** What is set once for all of NAS: the connection, single sign-on and the group mapping. */
 export function NasSettingsView({
   data,
-  back,
   goSso,
   reload,
 }: {
   data: NasOverview;
-  back: () => void;
   goSso: () => void;
   reload: () => void;
 }) {
   return (
     <>
-      <SubHeader
-        back="NAS"
-        onBack={back}
-        title="NAS 設定"
-        info="Portal 只管理自己建立的 NAS 帳號與 NAS 單一登入；既有的 NAS 帳號、群組與資料夾權限不變。"
-      />
+      <p className="mb-6 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Portal 只管理自己建立的 NAS 帳號與 NAS 單一登入；既有的 NAS 帳號、群組與資料夾權限不變。
+      </p>
       <FieldHeading>連線</FieldHeading>
       <FieldList label="連線">
         <FieldRow label="NAS API">

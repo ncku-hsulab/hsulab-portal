@@ -10,6 +10,11 @@ export type NasView =
   | { name: "sso" }
   | { name: "sso-edit" };
 
+/** The section's tabs: 帳號 (the list and each account) and 設定 (connection, SSO, groups). */
+export type NasTab = "accounts" | "settings";
+export const nasTabOf = (view: NasView): NasTab =>
+  view.name === "list" || view.name === "account" ? "accounts" : "settings";
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseNasView(pathname: string): NasView {
@@ -41,8 +46,15 @@ export function nasParent(view: NasView): NasView {
   return { name: "list" };
 }
 
+/** Slide only between levels; the two tabs are one level. */
 export const nasDepth = (view: NasView) =>
-  view.name === "list" ? 0 : view.name === "sso" ? 2 : view.name === "sso-edit" ? 3 : 1;
+  view.name === "list" || view.name === "settings"
+    ? 0
+    : view.name === "sso"
+      ? 1
+      : view.name === "sso-edit"
+        ? 2
+        : 1;
 
 export type NasItem = NasOverview["items"][number];
 export type NasFilter = "all" | "admin" | "member" | "problem";
@@ -125,4 +137,42 @@ export function nasNotice(
     return { text: "自動同步未啟用，新的 NAS 權限暫不會套用。", action: "settings" };
   if (!data.app) return { text: "尚未設定 NAS 單一登入。", action: "settings" };
   return null;
+}
+
+/** NAS 帳號's toolbar state in the URL (`?q=lin&tier=ADMIN&state=ERROR&sort=name`). */
+export type NasQuery = {
+  q: string;
+  tier: "all" | NasItem["tier"];
+  state: "all" | NasItem["status"];
+  sort: "attention" | "name";
+};
+export const nasQueryDefaults: NasQuery = { q: "", tier: "all", state: "all", sort: "attention" };
+
+const pick = <T extends string>(value: string, options: readonly T[], fallback: T): T =>
+  options.find((option) => option === value) ?? fallback;
+
+export function normalizeNasQuery(query: NasQuery): NasQuery {
+  return {
+    q: query.q,
+    tier: pick(query.tier, ["all", "MEMBER", "ADMIN"], "all"),
+    state: pick(query.state, ["all", "ACTIVE", "APPLYING", "ERROR", "DISABLED"], "all"),
+    sort: pick(query.sort, ["attention", "name"], "attention"),
+  };
+}
+
+export const isNasQueryNarrowed = (query: NasQuery) =>
+  query.q.trim() !== "" || query.tier !== "all" || query.state !== "all";
+
+/** The accounts a toolbar state shows: problems first (or by name), then filtered. */
+export function filterNasItems(items: readonly NasItem[], query: NasQuery): NasItem[] {
+  const ordered =
+    query.sort === "name"
+      ? [...items].sort((a, b) => a.displayName.localeCompare(b.displayName, "zh-Hant"))
+      : sortNasItems(items);
+  return ordered.filter(
+    (item) =>
+      (query.tier === "all" || item.tier === query.tier) &&
+      (query.state === "all" || item.status === query.state) &&
+      matchesNasFilter(item, "all", query.q),
+  );
 }
