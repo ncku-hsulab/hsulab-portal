@@ -1,0 +1,326 @@
+import {
+  Activity,
+  AppWindow,
+  Bot,
+  Cable,
+  ClipboardList,
+  HardDrive,
+  Inbox,
+  House,
+  Gauge,
+  LayoutGrid,
+  Network,
+  RefreshCcw,
+  Settings2,
+  Shield,
+  SquareTerminal,
+  UserRound,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
+import { canOpenRoute, isConsoleRoute, routeLabel, type RoutePath } from "./routes";
+
+/**
+ * Portal's console structure (docs/CONSOLE-IA.md §1–2): two contexts, each a sidebar tree of
+ * products with one level of children, and the breadcrumbs and context switch derived from it.
+ * Plain data and pure functions, so the routing and permission rules can be tested.
+ */
+
+export type ConsoleContext = "workspace" | "console";
+
+export const contextLabel: Record<ConsoleContext, string> = {
+  workspace: "我的工作區",
+  console: "管理主控台",
+};
+export const contextDescription: Record<ConsoleContext, string> = {
+  workspace: "你擁有、使用或被分享的資源",
+  console: "所有成員的資源與實驗室設定",
+};
+export const contextHome: Record<ConsoleContext, RoutePath> = {
+  workspace: "/",
+  console: "/admin",
+};
+
+export type NavChild = {
+  href: string;
+  label: string;
+  /** Shown under two products (簽名裝置): it never makes this product the active one. */
+  alias?: boolean;
+};
+export type NavNode = {
+  path: RoutePath;
+  label: string;
+  /** Phone tab bar label. */
+  short: string;
+  icon: LucideIcon;
+  children?: NavChild[];
+  /** Shown only while HsuLab Connect answers (internal testing, 2026-11-30). */
+  connect?: boolean;
+};
+export type NavGroup = { title?: string; items: NavNode[] };
+
+const workspaceTree: NavGroup[] = [
+  {
+    items: [
+      { path: "/", label: "總覽", short: "總覽", icon: House },
+      { path: "/apps", label: "應用", short: "應用", icon: LayoutGrid },
+      {
+        path: "/mailbox",
+        label: "收件匣",
+        short: "信箱",
+        icon: Inbox,
+        children: [
+          { href: "/mailbox", label: "信件" },
+          { href: "/notifications", label: "通知" },
+        ],
+      },
+    ],
+  },
+  {
+    title: "實驗室服務",
+    items: [
+      { path: "/services/apps", label: "我的應用", short: "應用", icon: AppWindow },
+      {
+        path: "/services/routes",
+        label: "應用路由",
+        short: "路由",
+        icon: Network,
+        children: [
+          { href: "/services/routes", label: "路由" },
+          { href: "/docs/gateway", label: "應用整合" },
+        ],
+      },
+      {
+        path: "/connect",
+        label: "HsuLab Connect",
+        short: "Connect",
+        icon: Cable,
+        connect: true,
+        children: [
+          { href: "/connect", label: "機器" },
+          { href: "/connect/shared", label: "分享給我" },
+          { href: "/connect/requests", label: "存取請求" },
+          { href: "/security/signing", label: "簽名裝置", alias: true },
+        ],
+      },
+    ],
+  },
+  {
+    title: "帳號",
+    items: [
+      {
+        path: "/account",
+        label: "個人資料",
+        short: "帳號",
+        icon: UserRound,
+        children: [
+          { href: "/account", label: "個人資料" },
+          { href: "/account/notifications", label: "通知設定" },
+          { href: "/account/nas", label: "NAS 帳號" },
+        ],
+      },
+      {
+        path: "/security",
+        label: "帳號安全",
+        short: "安全",
+        icon: Shield,
+        children: [
+          { href: "/security", label: "總覽" },
+          { href: "/security/passkeys", label: "Passkey" },
+          { href: "/security/authenticator", label: "驗證器" },
+          { href: "/security/linked", label: "連結帳號" },
+          { href: "/security/sessions", label: "登入裝置" },
+          { href: "/security/tokens", label: "存取權杖" },
+          { href: "/security/signing", label: "簽名裝置" },
+        ],
+      },
+      {
+        path: "/cli",
+        label: "hsulab-cli",
+        short: "CLI",
+        icon: SquareTerminal,
+        children: [
+          { href: "/cli", label: "安裝與登入" },
+          { href: "/cli/devices", label: "裝置" },
+        ],
+      },
+      { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
+    ],
+  },
+];
+
+const consoleTree: NavGroup[] = [
+  {
+    items: [
+      { path: "/admin", label: "總覽", short: "總覽", icon: Gauge },
+      { path: "/admin/users", label: "成員", short: "成員", icon: UsersRound },
+    ],
+  },
+  {
+    title: "服務",
+    items: [
+      { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
+      {
+        path: "/admin/routes",
+        label: "應用路由",
+        short: "路由",
+        icon: Network,
+        children: [
+          { href: "/admin/routes", label: "所有路由" },
+          { href: "/docs/gateway", label: "應用整合" },
+        ],
+      },
+      {
+        path: "/admin/connect",
+        label: "HsuLab Connect",
+        short: "Connect",
+        icon: Cable,
+        connect: true,
+      },
+    ],
+  },
+  {
+    title: "資料",
+    items: [
+      { path: "/admin/mailboxes", label: "信箱管理", short: "信箱", icon: Inbox },
+      { path: "/admin/nas", label: "NAS 帳號", short: "NAS", icon: HardDrive },
+    ],
+  },
+  {
+    title: "維運",
+    items: [
+      { path: "/admin/tokens", label: "存取權杖", short: "權杖", icon: Bot },
+      { path: "/admin/sync", label: "同步中心", short: "同步", icon: RefreshCcw },
+      { path: "/admin/audit", label: "稽核紀錄", short: "稽核", icon: ClipboardList },
+      { path: "/admin/system", label: "系統設定", short: "系統", icon: Settings2 },
+      { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
+    ],
+  },
+];
+
+export type NavOptions = {
+  roles: readonly string[];
+  connect: "unknown" | "up" | "down";
+};
+
+/** The sidebar of one context, as this person may see it. */
+export function navTree(context: ConsoleContext, options: NavOptions): NavGroup[] {
+  const tree = context === "console" ? consoleTree : workspaceTree;
+  return tree
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          canOpenRoute(item.path, options.roles) && (!item.connect || options.connect === "up"),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+/** The first entries of a context, for the phone tab bar; the rest are under 「更多」. */
+export const tabBarPaths: Record<ConsoleContext, RoutePath[]> = {
+  workspace: ["/", "/apps", "/mailbox", "/security"],
+  console: ["/admin", "/admin/users", "/admin/routes", "/admin/connect"],
+};
+
+const isAt = (pathname: string, href: string) =>
+  pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+
+/** The child whose href matches the path best (the longest one), if any. */
+export function activeChild(node: NavNode, pathname: string): NavChild | undefined {
+  return (node.children ?? [])
+    .filter((child) => isAt(pathname, child.href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+}
+
+/** Whether a product holds the page: its own path, or one of its (non-alias) children. */
+export function holds(node: NavNode, route: RoutePath): boolean {
+  return (
+    node.path === route ||
+    (node.children ?? []).some((child) => !child.alias && child.href === route)
+  );
+}
+
+/** The product in a context's tree that holds a page. */
+export function productOf(context: ConsoleContext, route: RoutePath): NavNode | undefined {
+  const tree = context === "console" ? consoleTree : workspaceTree;
+  return tree.flatMap((group) => group.items).find((node) => holds(node, route));
+}
+
+/** Pages that are in both contexts take the context one is in. */
+const sharedRoutes = new Set<RoutePath>(["/status", "/docs/gateway"]);
+
+/** The context a page belongs to; shared pages stay in the one remembered. */
+export function contextOf(route: RoutePath, remembered: ConsoleContext): ConsoleContext {
+  if (sharedRoutes.has(route)) return remembered;
+  return isConsoleRoute(route) ? "console" : "workspace";
+}
+
+export type Crumb = { label: string; href: string };
+
+/**
+ * Breadcrumbs for a page at the shell's level: context › product › child. Pages with their
+ * own sub-pages (Connect's machines, a route) add theirs after these.
+ */
+export function trailFor(route: RoutePath, context: ConsoleContext): Crumb[] {
+  const root: Crumb = { label: contextLabel[context], href: contextHome[context] };
+  if (route === contextHome[context]) return [root];
+  const product = productOf(context, route);
+  if (!product) return [root, { label: routeLabel(route), href: route }];
+  const trail = [root, { label: product.label, href: product.path }];
+  if (product.path !== route) {
+    const child = product.children?.find((item) => item.href === route);
+    trail.push({ label: child?.label ?? routeLabel(route), href: route });
+  }
+  return trail;
+}
+
+/** Same page in the other context (list level), from the spec's pairs. */
+const equivalents: [workspace: string, console: string][] = [
+  ["/connect", "/admin/connect"],
+  ["/services/apps", "/admin/apps"],
+  ["/services/routes", "/admin/routes"],
+  ["/security/tokens", "/admin/tokens"],
+  ["/account/nas", "/admin/nas"],
+  ["/status", "/status"],
+  ["/docs/gateway", "/docs/gateway"],
+];
+
+/** Where switching context leads: the equivalent page when there is one, else the overview. */
+export function switchTarget(pathname: string, to: ConsoleContext): string {
+  for (const [workspace, admin] of equivalents) {
+    const [from, target] = to === "console" ? [workspace, admin] : [admin, workspace];
+    if (isAt(pathname, from)) return target;
+  }
+  return contextHome[to];
+}
+
+const CONTEXT_KEY = "hsulab:context";
+
+export function rememberedContext(): ConsoleContext {
+  try {
+    return localStorage.getItem(CONTEXT_KEY) === "console" ? "console" : "workspace";
+  } catch {
+    return "workspace";
+  }
+}
+
+export function rememberContext(context: ConsoleContext): void {
+  try {
+    localStorage.setItem(CONTEXT_KEY, context);
+  } catch {
+    // Blocked storage: the context still follows the URL.
+  }
+}
+
+/** Every page a context lists, flattened (children included), for the command palette. */
+export function pagesOf(groups: NavGroup[]): { label: string; href: string; parent?: string }[] {
+  return groups.flatMap((group) =>
+    group.items.flatMap((node) => [
+      { label: node.label, href: node.path },
+      ...(node.children ?? [])
+        .filter((child) => child.href !== node.path)
+        .map((child) => ({ label: child.label, href: child.href, parent: node.label })),
+    ]),
+  );
+}

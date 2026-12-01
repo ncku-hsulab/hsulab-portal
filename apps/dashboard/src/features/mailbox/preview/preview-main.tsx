@@ -22,9 +22,14 @@ createRoot(document.getElementById("root")!).render(
             status: "ACTIVE",
           }}
           route="/mailbox"
-          goTo={(path) => {
+          pathname="/mailbox"
+          context="workspace"
+          trail={[]}
+          navigate={(path) => {
             window.location.assign(path);
           }}
+          onSwitchContext={() => {}}
+          onOpenPalette={() => {}}
           onSignOut={() => {
             window.location.assign("/");
           }}

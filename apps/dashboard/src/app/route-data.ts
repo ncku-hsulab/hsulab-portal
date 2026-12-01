@@ -54,7 +54,7 @@ function prepareList<TPage, TItem>(list: CursorList<TPage, TItem>) {
 /** Prepare the destination's reads in the session cache without blocking navigation. */
 export async function prepareRouteData(route: RoutePath, canManage: boolean): Promise<void> {
   // Admin pages and 服務狀態 (members and admins) are read only by those who may open them.
-  if ((route.startsWith("/admin/") || route === "/status") && !canManage) return;
+  if ((route.startsWith("/admin") || route === "/status") && !canManage) return;
   const reads: Promise<void>[] = [];
   switch (route) {
     case "/account/nas":
@@ -102,6 +102,8 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
     // Both lists show the same entries: apps, the routes behind some of them, the categories.
     case "/admin/apps":
     case "/admin/routes":
+    case "/services/apps":
+    case "/services/routes":
       reads.push(
         prepare(["admin", "apps"], getAdminApps),
         // The routes client stays in the catalog chunk until a list is opened.

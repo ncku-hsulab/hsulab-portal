@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { serviceNav, visibleServiceNav } from "../src/app/routes";
+import { navTree } from "../src/app/navigation";
 import { createAvailability, probeConnect } from "../src/features/connect/lib/availability";
 
 const answer = (status: number) => (async () => new Response(null, { status })) as typeof fetch;
@@ -76,12 +76,17 @@ describe("availability store", () => {
 });
 
 describe("實驗室服務 nav", () => {
+  const paths = (connect: "unknown" | "up" | "down", context: "workspace" | "console") =>
+    navTree(context, { roles: ["member", "admin"], connect })
+      .flatMap((group) => group.items)
+      .map((item) => item.path);
   test("HsuLab Connect is hidden until Connect answers, without moving the other entries", () => {
-    const others = serviceNav.filter((item) => item.path !== "/connect").map((item) => item.path);
-    for (const state of ["unknown", "down"] as const)
-      expect(visibleServiceNav(state).map((item) => item.path)).toEqual(others);
-    const up = visibleServiceNav("up").map((item) => item.path);
-    expect(up.slice(0, others.length)).toEqual(others);
-    expect(up.at(-1)).toBe("/connect");
+    for (const context of ["workspace", "console"] as const) {
+      const up = paths("up", context);
+      const base = context === "console" ? "/admin/connect" : "/connect";
+      expect(up).toContain(base);
+      for (const state of ["unknown", "down"] as const)
+        expect(paths(state, context)).toEqual(up.filter((path) => path !== base));
+    }
   });
 });

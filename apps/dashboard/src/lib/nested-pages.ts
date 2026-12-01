@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LOCATION_CHANGED } from "@/app/routes";
+import { LOCATION_CHANGED, PATH_CHANGED } from "@/app/routes";
 import { scrollContentTo } from "@/lib/scroll-root";
 
 /**
@@ -30,6 +30,7 @@ export function useNestedPages<V>(parse: (pathname: string) => V, toPath: (view:
         path,
       );
     setView(next);
+    window.dispatchEvent(new Event(PATH_CHANGED));
     scrollContentTo(0);
   };
   return {

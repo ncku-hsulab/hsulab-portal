@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { canOpenRoute, parentOf, routeLabel } from "../src/app/routes";
+import { trailFor } from "../src/app/navigation";
+import { canOpenRoute, routeLabel } from "../src/app/routes";
 import { GatewayDocsPage } from "../src/features/integration-docs/gateway-docs-page";
 import { claimRows, headerRows, samples } from "../src/features/integration-docs/reference";
 
@@ -13,7 +14,9 @@ const example = (file: string) =>
 
 test("應用整合 is a second-level page of 應用路由 for members and admins", () => {
   expect(routeLabel("/docs/gateway")).toBe("應用整合");
-  expect(parentOf["/docs/gateway"]).toBe("/admin/routes");
+  // Under 應用路由 in whichever context one reads it from.
+  expect(trailFor("/docs/gateway", "workspace").at(-2)?.href).toBe("/services/routes");
+  expect(trailFor("/docs/gateway", "console").at(-2)?.href).toBe("/admin/routes");
   expect(canOpenRoute("/docs/gateway", ["member"])).toBe(true);
   expect(canOpenRoute("/docs/gateway", ["admin"])).toBe(true);
   expect(canOpenRoute("/docs/gateway", [])).toBe(false);

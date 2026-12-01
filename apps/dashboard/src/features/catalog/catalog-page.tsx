@@ -40,6 +40,7 @@ import {
   parentCatalogView,
   useCatalogPages,
   viewUnderRoute,
+  isRoutesBase,
   type CatalogBase,
   type CatalogView,
 } from "./views";
@@ -47,6 +48,8 @@ import {
 const titles: Record<CatalogBase, string> = {
   "/admin/apps": "應用目錄",
   "/admin/routes": "應用路由",
+  "/services/apps": "我的應用",
+  "/services/routes": "應用路由",
 };
 
 /** Why no route can be added yet, in the words of the chooser; null when one can. */
@@ -66,13 +69,17 @@ function routeBlocked(data: AppRoutesOverview | null, isAdmin: boolean): string 
 export function CatalogPage({
   base,
   goTo,
-  viewer,
+  viewer: person,
 }: {
   base: CatalogBase;
   goTo: (path: RoutePath) => void;
-  /** Admins see every entry; members only their own. */
+  /** Admins see every entry in the console; in 我的工作區 everyone sees only their own. */
   viewer: { id: string; isAdmin: boolean };
 }) {
+  // 我的工作區 (/services/*): an admin sees and acts exactly as a member does (CONSOLE-IA §1).
+  const workspace = base.startsWith("/services/");
+  const viewer = { id: person.id, isAdmin: person.isAdmin && !workspace };
+  const ownOnly = workspace && person.isAdmin;
   const [appsResource, reloadApps] = useResource(getAdminApps, ["admin", "apps"], true, true);
   const [routesResource, reloadRoutes] = useResource(
     loadAppRoutes,
@@ -100,8 +107,15 @@ export function CatalogPage({
     reloadCategories();
   };
 
-  const routes = routesResource.status === "ready" ? routesResource.value : null;
-  const apps = appsResource.status === "ready" ? appsResource.value : [];
+  const allApps = appsResource.status === "ready" ? appsResource.value : [];
+  // The same cached lists as the console, narrowed here: switching contexts reads nothing new.
+  const apps = ownOnly ? allApps.filter((item) => item.owner?.id === person.id) : allApps;
+  const allRoutes = routesResource.status === "ready" ? routesResource.value : null;
+  const owned = new Set(apps.map((item) => item.id));
+  const routes =
+    allRoutes && ownOnly
+      ? { ...allRoutes, routes: allRoutes.routes.filter((route) => owned.has(route.applicationId)) }
+      : allRoutes;
   const app = "id" in view ? apps.find((item) => item.id === view.id) : undefined;
   const routeOf = (applicationId: string) =>
     routes?.routes.find((route) => route.applicationId === applicationId);
@@ -120,7 +134,7 @@ export function CatalogPage({
   // 應用路由 and every route page follow the gateway while it is still taking a change, so the
   // state settles by itself; once every gateway holds the newest version nothing is re-read.
   const polling =
-    (base === "/admin/routes" || (app !== undefined && kindOf(app) === "route")) &&
+    (isRoutesBase(base) || (app !== undefined && kindOf(app) === "route")) &&
     routes !== null &&
     syncPending(routes.sync);
   useEffect(() => {
@@ -191,7 +205,7 @@ export function CatalogPage({
     }
   }
 
-  if (appsResource.status !== "ready" || (base === "/admin/routes" && !routes))
+  if (appsResource.status !== "ready" || (isRoutesBase(base) && !routes))
     return (
       <div className="mx-auto w-full max-w-4xl">
         <PageHeader title={title} />
@@ -397,7 +411,7 @@ export function CatalogPage({
       <NewRouteView
         data={routes}
         categories={categories}
-        backLabel={base === "/admin/routes" ? title : "新增"}
+        backLabel={isRoutesBase(base) ? title : "新增"}
         back={up}
         onCreated={(created) => replace({ name: "item", id: created.applicationId })}
         reload={reload}
@@ -423,7 +437,7 @@ export function CatalogPage({
         onSubmit={create}
       />
     );
-  else if (base === "/admin/routes" && routes)
+  else if (isRoutesBase(base) && routes)
     content = (
       <RoutesList
         data={routes}
@@ -438,6 +452,7 @@ export function CatalogPage({
   else
     content = (
       <DirectoryList
+        title={title}
         apps={apps}
         categories={categories}
         viewer={viewer}

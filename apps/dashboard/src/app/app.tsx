@@ -1,5 +1,5 @@
 import { scrollContentTo } from "@/lib/scroll-root";
-import { ChevronLeft, RefreshCw, ShieldAlert } from "lucide-react";
+import { RefreshCw, ShieldAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import { toast } from "sonner";
@@ -38,14 +38,26 @@ import { BrandMark } from "./components/brand-mark";
 import { SsoContinue } from "./components/sso-continue";
 import {
   canOpenRoute,
+  canUseServices,
   currentRoute,
-  depthOf,
-  isRoutePath,
   LOCATION_CHANGED,
-  parentOf,
+  PATH_CHANGED,
+  redirectFor,
   routeLabel,
+  routeOf,
   type RoutePath,
 } from "./routes";
+import {
+  contextOf,
+  rememberContext,
+  rememberedContext,
+  switchTarget,
+  trailFor,
+  type ConsoleContext,
+} from "./navigation";
+import { Breadcrumbs } from "@/components/breadcrumbs";
+import { NavigateProvider } from "@/lib/navigate";
+import { CommandPalette } from "./components/command-palette";
 import { prepareRouteData } from "./route-data";
 import { ViewTransition } from "@/components/view-transition";
 import { RouteBoundary, RoutePending } from "./components/route-boundary";
@@ -76,6 +88,8 @@ import {
   AuditPage,
   ConnectPage,
   SigningDevicesPage,
+  WorkspaceOverview,
+  ConsoleOverview,
   prepareRouteComponent,
 } from "./route-components";
 
@@ -128,9 +142,19 @@ function Screen({
         </span>
         <h1 className="text-xl font-semibold">無法存取此頁</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">這個頁面只有管理員可以開啟。</p>
+        <a
+          href="/"
+          className="mt-4 text-sm font-medium text-link underline-offset-4 hover:underline"
+        >
+          回到我的工作區
+        </a>
       </div>
     );
   switch (route) {
+    case "/":
+      return <WorkspaceOverview me={me} services={canUseServices(me.roles)} />;
+    case "/admin":
+      return <ConsoleOverview />;
     case "/mailbox":
       return <MailboxLivePage />;
     case "/account":
@@ -165,6 +189,8 @@ function Screen({
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/apps":
     case "/admin/routes":
+    case "/services/apps":
+    case "/services/routes":
       return (
         <CatalogPage
           base={route}
@@ -186,11 +212,24 @@ function Screen({
       return <GatewayDocsPage />;
     case "/connect":
       return <ConnectPage me={me} />;
+    case "/admin/connect":
+      return <ConnectPage me={me} scope="console" />;
     case "/security/signing":
       return <SigningDevicesPage />;
-    default:
+    case "/apps":
       return <AppsPage />;
   }
+}
+
+/** Pages that draw their own header with breadcrumbs (the rest get the shell's trail). */
+const ownHeader = new Set<RoutePath>(["/", "/admin", "/connect", "/admin/connect"]);
+
+/** Applies the console split's moved paths in place; true when the URL changed. */
+function applyRedirect(roles: readonly string[]): boolean {
+  const target = redirectFor(window.location.pathname, roles);
+  if (!target) return false;
+  window.history.replaceState(window.history.state, "", target + window.location.search);
+  return true;
 }
 
 function Dashboard({
@@ -202,6 +241,7 @@ function Dashboard({
   onLogout: () => void;
   onMeChanged: () => Promise<void>;
 }) {
+  const isAdmin = me.roles.includes("admin");
   useEffect(() => {
     // Once per page load, even when React re-runs effects in development.
     const notice = pendingOAuthNotice;
@@ -209,17 +249,93 @@ function Dashboard({
     if (notice?.kind === "linked") toast.success("已連結帳號，之後可以用它登入。");
     else if (notice?.kind === "error") toast.error(notice.message);
   }, []);
-  const [route, setRoute] = useState<RoutePath>(currentRoute);
-  const parent = parentOf[route];
+  const [route, setRoute] = useState<RoutePath>(() => {
+    applyRedirect(me.roles);
+    if (isAdmin && window.location.pathname === "/" && rememberedContext() === "console")
+      window.history.replaceState(window.history.state, "", "/admin");
+    return currentRoute();
+  });
+  // The context last used (admins): shared pages stay in it, and the home page opens it.
+  const [remembered, setRemembered] = useState<ConsoleContext>(() =>
+    isAdmin ? contextOf(route, rememberedContext()) : "workspace",
+  );
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+  /** Shows a page; one that belongs to one context makes that the remembered context. */
+  function enter(next: RoutePath) {
+    setRoute(next);
+    if (!isAdmin) return;
+    setRemembered((previous) => {
+      const own = contextOf(next, previous);
+      if (own !== previous) rememberContext(own);
+      return own;
+    });
+  }
+  const context = isAdmin ? contextOf(route, remembered) : "workspace";
+  const trail = trailFor(route, context);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const returnTo = continuation();
-  // The tour moves between pages and into a section's own sub-pages (e.g. a new-route form).
-  function navigate(path: string) {
-    if (hasNewRelease()) return window.location.assign(path);
-    if (isRoutePath(path)) return goTo(path);
-    window.history.pushState(null, "", path);
-    window.dispatchEvent(new PopStateEvent("popstate"));
+
+  // Follow the URL: browser back/forward, and sections moving between their own pages.
+  useEffect(() => {
+    const onPopState = () => {
+      applyRedirect(me.roles);
+      const next = currentRoute();
+      void prepareRouteData(next, canOpenRoute(next, me.roles));
+      void prepareRouteComponent(next);
+      enter(next);
+      setPathname(window.location.pathname);
+    };
+    const onPath = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener(PATH_CHANGED, onPath);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener(PATH_CHANGED, onPath);
+    };
+    // `enter` only calls state setters; the listener follows the roles.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [me.roles]);
+  useEffect(() => {
+    document.title = `${routeLabel(route)} · HsuLab`;
+  }, [route]);
+  // ⌘K / Ctrl K opens the palette from anywhere (not over a ceremony, which owns the keys).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (document.querySelector("[data-focus-layout]")) return;
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** Any dashboard path, including a section's own sub-pages and a query. */
+  function navigate(href: string) {
+    // After a release, the page change itself loads the new build.
+    if (hasNewRelease()) return window.location.assign(href);
+    const [path = "/", query = ""] = href.split("?");
+    const target = (redirectFor(path, me.roles) ?? path) + (query ? `?${query}` : "");
+    const next = routeOf(target.split("?")[0]!);
+    const changed = next !== route;
+    // Begin the shared read immediately, without delaying the page's existing entrance.
+    void prepareRouteData(next, canOpenRoute(next, me.roles));
+    void prepareRouteComponent(next);
+    if (window.location.pathname + window.location.search !== target)
+      window.history.pushState(null, "", target);
+    enter(next);
+    setPathname(window.location.pathname);
+    window.dispatchEvent(new Event(LOCATION_CHANGED));
     scrollContentTo(0);
+    if (changed) document.getElementById("main-content")?.focus();
+  }
+  const goTo = (path: RoutePath) => navigate(path);
+  function switchContext(to: ConsoleContext) {
+    rememberContext(to);
+    setRemembered(to);
+    navigate(switchTarget(window.location.pathname, to));
   }
   // Not offered while an app's sign-in is waiting to continue.
   const tour = useTour({ me, navigate, autoOffer: returnTo === null });
@@ -227,33 +343,6 @@ function Dashboard({
   const [centerUsed, setCenterUsed] = useState(false);
   if (tour.centerOpen && !centerUsed) setCenterUsed(true);
   useNotificationWorker(navigate);
-
-  useEffect(() => {
-    const onPopState = () => {
-      const next = currentRoute();
-      void prepareRouteData(next, canOpenRoute(next, me.roles));
-      void prepareRouteComponent(next);
-      setRoute(next);
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [me.roles]);
-  useEffect(() => {
-    document.title = `${routeLabel(route)} · HsuLab`;
-  }, [route]);
-
-  function goTo(next: RoutePath) {
-    // After a release, the page change itself loads the new build.
-    if (hasNewRelease()) return window.location.assign(next);
-    // Begin the shared read immediately, without delaying the page's existing entrance.
-    void prepareRouteData(next, canOpenRoute(next, me.roles));
-    void prepareRouteComponent(next);
-    if (window.location.pathname !== next) window.history.pushState(null, "", next);
-    setRoute(next);
-    window.dispatchEvent(new Event(LOCATION_CHANGED));
-    scrollContentTo(0);
-    document.getElementById("main-content")?.focus();
-  }
 
   async function signOut() {
     setSigningOut(true);
@@ -268,88 +357,90 @@ function Dashboard({
   }
 
   return (
-    <ReauthProvider userId={me.id}>
-      <AppShell
-        me={me}
-        route={route}
-        goTo={goTo}
-        onSignOut={() => void signOut()}
-        signingOut={signingOut}
-        onOpenTour={tour.openCenter}
-      >
-        {returnTo && <SsoContinue href={returnTo} />}
-        <ViewTransition
-          viewKey={route}
-          depth={depthOf(route)}
-          viewportFixed={route === "/mailbox"}
-          sequential
-          className={wideRoutes.has(route) ? undefined : "max-w-3xl"}
+    <NavigateProvider navigate={navigate}>
+      <ReauthProvider userId={me.id}>
+        <AppShell
+          me={me}
+          route={route}
+          pathname={pathname}
+          context={context}
+          trail={trail}
+          navigate={navigate}
+          onSwitchContext={switchContext}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onSignOut={() => void signOut()}
+          signingOut={signingOut}
+          onOpenTour={tour.openCenter}
         >
-          {/* On wide screens the way back sits above the title; phones show it in the top bar. */}
-          {parent && (
-            <a
-              href={parent}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-                event.preventDefault();
-                goTo(parent);
-              }}
-              className="group mb-3 hidden items-center gap-1 rounded-full text-sm text-muted-foreground hover:text-foreground lg:inline-flex"
-            >
-              <ChevronLeft
-                className="size-4 transition-transform group-hover:-translate-x-0.5"
-                aria-hidden
-              />
-              {routeLabel(parent)}
-            </a>
-          )}
-          <RouteBoundary key={route}>
-            <Suspense fallback={<RoutePending route={route} />}>
-              <Screen
-                route={route}
+          {returnTo && <SsoContinue href={returnTo} />}
+          <ViewTransition
+            viewKey={route}
+            depth={Math.max(trail.length - 2, 0)}
+            viewportFixed={route === "/mailbox"}
+            sequential
+            className={wideRoutes.has(route) ? undefined : "max-w-3xl"}
+          >
+            {/* Wide screens: where the page sits; phones show its parent in the top bar. */}
+            {!ownHeader.has(route) && trail.length > 1 && route !== "/mailbox" && (
+              <Breadcrumbs items={trail} className="hidden sm:block" />
+            )}
+            <RouteBoundary key={route}>
+              <Suspense fallback={<RoutePending route={route} />}>
+                <Screen
+                  route={route}
+                  me={me}
+                  onLogout={onLogout}
+                  goTo={goTo}
+                  navigate={navigate}
+                  onMeChanged={onMeChanged}
+                />
+              </Suspense>
+            </RouteBoundary>
+          </ViewTransition>
+        </AppShell>
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          me={me}
+          context={context}
+          navigate={navigate}
+        />
+        <AnimatePresence>
+          {tour.offer && (
+            <Suspense key="tour-offer" fallback={null}>
+              <TourOffer
                 me={me}
-                onLogout={onLogout}
-                goTo={goTo}
-                navigate={navigate}
-                onMeChanged={onMeChanged}
+                onStart={() => tour.start()}
+                onPick={tour.openCenter}
+                onDismiss={tour.dismissOffer}
               />
             </Suspense>
-          </RouteBoundary>
-        </ViewTransition>
-      </AppShell>
-      <AnimatePresence>
-        {tour.offer && (
-          <Suspense key="tour-offer" fallback={null}>
-            <TourOffer
+          )}
+        </AnimatePresence>
+        {/* One suggestion per visit: the tour first; installing waits for a later visit. */}
+        <InstallPrompt hidden={tour.offeredThisVisit || tour.running || tour.centerOpen} />
+        {centerUsed && (
+          <Suspense fallback={null}>
+            <TourCenter
               me={me}
-              onStart={() => tour.start()}
-              onPick={tour.openCenter}
-              onDismiss={tour.dismissOffer}
+              open={tour.centerOpen}
+              memory={tour.memory}
+              onClose={tour.closeCenter}
+              onStart={tour.start}
+              onResume={tour.resume}
+              goTo={goTo}
             />
           </Suspense>
         )}
-      </AnimatePresence>
-      {/* One suggestion per visit: the tour first; installing waits for a later visit. */}
-      <InstallPrompt hidden={tour.offeredThisVisit || tour.running || tour.centerOpen} />
-      {centerUsed && (
-        <Suspense fallback={null}>
-          <TourCenter
-            me={me}
-            open={tour.centerOpen}
-            memory={tour.memory}
-            onClose={tour.closeCenter}
-            onStart={tour.start}
-            onResume={tour.resume}
-            goTo={goTo}
-          />
-        </Suspense>
-      )}
-    </ReauthProvider>
+      </ReauthProvider>
+    </NavigateProvider>
   );
 }
 
 /** Lists and tables that use the whole width; every other page is a centered column. */
 const wideRoutes = new Set<RoutePath>([
+  "/",
+  "/admin",
   "/apps",
   "/mailbox",
   "/status",

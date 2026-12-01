@@ -1,0 +1,181 @@
+import { describe, expect, test } from "bun:test";
+import {
+  activeChild,
+  contextOf,
+  navTree,
+  pagesOf,
+  productOf,
+  switchTarget,
+  trailFor,
+} from "../src/app/navigation";
+import { searchPalette, type PaletteItem } from "../src/app/palette";
+import {
+  canOpenRoute,
+  canUseServices,
+  isConsoleRoute,
+  redirectFor,
+  routeOf,
+  type RoutePath,
+} from "../src/app/routes";
+import { readListQuery, writeListQuery } from "../src/hooks/use-list-query";
+
+const member = ["member"];
+const admin = ["member", "admin"];
+const all = (context: "workspace" | "console", roles: string[], connect = "up" as const) =>
+  navTree(context, { roles, connect }).flatMap((group) => group.items.map((item) => item.path));
+
+describe("permission gating", () => {
+  test("members never open console pages; admins open everything", () => {
+    const console: RoutePath[] = [
+      "/admin",
+      "/admin/users",
+      "/admin/apps",
+      "/admin/routes",
+      "/admin/connect",
+      "/admin/tokens",
+      "/admin/system",
+    ];
+    for (const route of console) {
+      expect(isConsoleRoute(route)).toBe(true);
+      expect(canOpenRoute(route, member)).toBe(false);
+      expect(canOpenRoute(route, ["website:admin"])).toBe(false);
+      expect(canOpenRoute(route, admin)).toBe(true);
+    }
+  });
+
+  test("實驗室服務 and 服務狀態 need the member role; personal pages do not", () => {
+    expect(canUseServices(member)).toBe(true);
+    expect(canUseServices(["website:member"])).toBe(false);
+    for (const route of ["/services/apps", "/services/routes", "/connect", "/status"] as const) {
+      expect(canOpenRoute(route, member)).toBe(true);
+      expect(canOpenRoute(route, ["website:editor"])).toBe(false);
+    }
+    for (const route of ["/", "/apps", "/account", "/security"] as const)
+      expect(canOpenRoute(route, [])).toBe(true);
+  });
+
+  test("a member's sidebar has no console entries and no switcher context", () => {
+    expect(all("workspace", member).some(isConsoleRoute)).toBe(false);
+    expect(all("console", member).some(isConsoleRoute)).toBe(false);
+    expect(all("console", admin)).toContain("/admin/users");
+  });
+});
+
+describe("routes and redirects", () => {
+  test("sub-pages belong to their section; unknown paths open the overview", () => {
+    expect(routeOf("/services/routes/a/x")).toBe("/services/routes");
+    expect(routeOf("/admin/connect/m/gpu1/ssh")).toBe("/admin/connect");
+    expect(routeOf("/admin")).toBe("/admin");
+    expect(routeOf("/nowhere")).toBe("/");
+  });
+
+  test("members' old 應用目錄 / 應用路由 paths move to 實驗室服務, sub-path kept", () => {
+    expect(redirectFor("/admin/apps", member)).toBe("/services/apps");
+    expect(redirectFor("/admin/apps/a/123/sso", member)).toBe("/services/apps/a/123/sso");
+    expect(redirectFor("/admin/routes/new", member)).toBe("/services/routes/new");
+    expect(redirectFor("/admin/routes", admin)).toBeNull();
+    expect(redirectFor("/admin/users", member)).toBeNull();
+  });
+
+  test("Connect's old 全部 tab moves to the console (members: their own machines)", () => {
+    expect(redirectFor("/connect/all", admin)).toBe("/admin/connect");
+    expect(redirectFor("/connect/all", member)).toBe("/connect");
+    expect(redirectFor("/connect/allison", admin)).toBeNull();
+  });
+});
+
+describe("contexts", () => {
+  test("console pages are the console; shared pages stay in the remembered one", () => {
+    expect(contextOf("/admin/connect", "workspace")).toBe("console");
+    expect(contextOf("/connect", "console")).toBe("workspace");
+    expect(contextOf("/status", "console")).toBe("console");
+    expect(contextOf("/status", "workspace")).toBe("workspace");
+    expect(contextOf("/docs/gateway", "console")).toBe("console");
+  });
+
+  test("switching keeps the equivalent page, else lands on the overview", () => {
+    expect(switchTarget("/connect", "console")).toBe("/admin/connect");
+    expect(switchTarget("/connect/shared", "console")).toBe("/admin/connect");
+    expect(switchTarget("/admin/connect/m/gpu1", "workspace")).toBe("/connect");
+    expect(switchTarget("/services/routes", "console")).toBe("/admin/routes");
+    expect(switchTarget("/admin/apps/a/1", "workspace")).toBe("/services/apps");
+    expect(switchTarget("/status", "console")).toBe("/status");
+    expect(switchTarget("/mailbox", "console")).toBe("/admin");
+    expect(switchTarget("/admin/users", "workspace")).toBe("/");
+    expect(switchTarget("/", "console")).toBe("/admin");
+  });
+});
+
+describe("hierarchy", () => {
+  test("breadcrumbs: context › product › child", () => {
+    expect(trailFor("/", "workspace").map((crumb) => crumb.label)).toEqual(["我的工作區"]);
+    expect(trailFor("/security/passkeys", "workspace").map((crumb) => crumb.label)).toEqual([
+      "我的工作區",
+      "帳號安全",
+      "Passkey",
+    ]);
+    expect(trailFor("/admin/audit", "console").map((crumb) => crumb.href)).toEqual([
+      "/admin",
+      "/admin/audit",
+    ]);
+  });
+
+  test("簽名裝置 shows under Connect too, but belongs to 帳號安全", () => {
+    expect(productOf("workspace", "/security/signing")?.path).toBe("/security");
+    const connect = productOf("workspace", "/connect")!;
+    expect(activeChild(connect, "/connect/m/gpu1")?.label).toBe("機器");
+    expect(activeChild(connect, "/connect/shared")?.label).toBe("分享給我");
+    expect(activeChild(connect, "/connect/requests/abc")?.label).toBe("存取請求");
+  });
+});
+
+describe("command palette", () => {
+  const pages: PaletteItem[] = pagesOf(navTree("workspace", { roles: admin, connect: "up" })).map(
+    (page) => ({
+      id: page.href,
+      group: "頁面",
+      label: page.label,
+      hint: page.parent,
+      href: page.href,
+    }),
+  );
+  const items: PaletteItem[] = [
+    ...pages,
+    { id: "a", group: "動作", label: "加入機器", href: "/connect/add", keywords: "machine" },
+    { id: "m1", group: "機器", label: "gpu1", hint: "線上", href: "/connect/m/gpu1" },
+    { id: "m2", group: "機器", label: "lin-mbp", href: "/connect/m/lin-mbp", keywords: "macbook" },
+    { id: "x", group: "應用", label: "Jupyter", href: "https://x", external: true },
+  ];
+
+  test("no query: actions and pages only", () => {
+    const groups = new Set(searchPalette(items, "").map((item) => item.group));
+    expect(groups).toEqual(new Set(["動作", "頁面"]));
+  });
+
+  test("ranks whole and prefix matches first, and searches keywords", () => {
+    expect(searchPalette(items, "gpu")[0]?.label).toBe("gpu1");
+    expect(searchPalette(items, "macbook").map((item) => item.label)).toEqual(["lin-mbp"]);
+    expect(searchPalette(items, "passkey")[0]?.href).toBe("/security/passkeys");
+    expect(searchPalette(items, "zzz")).toEqual([]);
+  });
+
+  test("every word must match", () => {
+    expect(searchPalette(items, "gpu 線上").map((item) => item.label)).toEqual(["gpu1"]);
+    expect(searchPalette(items, "gpu 離線")).toEqual([]);
+  });
+});
+
+describe("list query in the URL", () => {
+  const defaults = { q: "", state: "all", sort: "name" };
+  test("reads known keys and drops defaults when writing", () => {
+    expect(readListQuery("?q=gpu&state=online&other=1", defaults)).toEqual({
+      q: "gpu",
+      state: "online",
+      sort: "name",
+    });
+    expect(writeListQuery("?other=1", { q: "gpu", state: "all", sort: "seen" }, defaults)).toBe(
+      "?other=1&q=gpu&sort=seen",
+    );
+    expect(writeListQuery("?q=gpu", { q: "", state: "all", sort: "name" }, defaults)).toBe("");
+  });
+});

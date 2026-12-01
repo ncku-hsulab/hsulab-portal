@@ -103,35 +103,33 @@ test("each screen size follows its own path: phones go through the tab bar and i
     steps.filter((step) => step.topic === topic).map((step) => step.anchors[0]);
   const desktop = plan("desktop", ["services", "admin"]);
   const mobile = plan("mobile", ["services", "admin"]);
+  // The console's pages: the switcher first, then its sidebar (the tour opens /admin).
   expect(anchors(desktop, "admin")).toEqual([
+    "context-switcher",
     "nav-admin-users",
     "nav-admin-mailboxes",
     "nav-admin-system",
   ]);
-  // Phones: the 管理 tab first, then the group inside the sheet it opens.
-  expect(anchors(mobile, "admin")).toEqual(["nav-services", "sheet-admin"]);
-  expect(anchors(desktop, "services")[0]).toBe("nav-admin-apps");
+  expect(
+    desktop.filter((step) => step.topic === "admin").every((step) => step.path === "/admin"),
+  ).toBe(true);
+  // Phones: the console's tab bar, then 「更多」.
+  expect(anchors(mobile, "admin")).toEqual(["nav-admin-users", "nav-more"]);
+  expect(anchors(desktop, "services")[0]).toBe("nav-services-apps");
   expect(anchors(mobile, "services").slice(0, 3)).toEqual([
-    "nav-services",
-    "sheet-admin-apps",
+    "nav-more",
+    "sheet-services-apps",
     "apps-new",
   ]);
-  const tabStep = mobile.find((step) => step.anchors[0] === "nav-services")!;
-  const sheetStep = mobile.find((step) => step.anchors[0] === "sheet-admin-apps")!;
+  const tabStep = mobile.find((step) => step.anchors[0] === "nav-more")!;
+  const sheetStep = mobile.find((step) => step.anchors[0] === "sheet-services-apps")!;
   // Tapping the tab and then the entry is the way on; the sheet closes when left.
   expect(tabStep.tap && sheetStep.tap).toBe(true);
-  expect(sheetStep.reveal).toEqual({ click: "nav-services", dismiss: "sheet-close" });
-  // The tab's name follows the role: members see 服務, admins 管理.
-  expect(tabStep.html).toContain("「服務」");
-  const admin = buildPlan(tourTopics, {
-    allows: access(["services", "admin"]),
-    viewport: "mobile",
-    facts: { ...facts, admin: true },
-  });
-  expect(admin.find((step) => step.anchors[0] === "nav-services")!.html).toContain("「管理」");
+  expect(sheetStep.reveal).toEqual({ click: "nav-more", dismiss: "sheet-close" });
+  expect(tabStep.html).toContain("「更多」");
   // The page steps after the sheet are shared with desktop.
   expect(anchors(mobile, "routes").slice(2)).toEqual(anchors(desktop, "routes").slice(1));
-  // NAS goes through 我的帳號 on both screens.
+  // NAS goes through 個人資料 (phones: in 「更多」).
   expect(anchors(plan("desktop", ["nas"]), "nas").slice(0, 2)).toEqual([
     "nav-account",
     "account-nas",
@@ -155,7 +153,7 @@ test("one topic numbers its own steps; the button says when a new unit follows",
     "5/5",
   ]);
   // Leaving the tour inside the new-route form goes back to the list.
-  expect(one.find((step) => step.anchors[0] === "route-host")?.exitTo).toBe("/admin/routes");
+  expect(one.find((step) => step.anchors[0] === "route-host")?.exitTo).toBe("/services/routes");
   expect(nextLabel(one, 0)).toBe("下一步");
   expect(nextLabel(one, 4)).toBe("完成");
   const whole = buildPlan([...tourTopics, closingTopic], {

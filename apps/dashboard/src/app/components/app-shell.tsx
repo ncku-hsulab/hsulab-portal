@@ -2,15 +2,16 @@ import {
   ChevronLeft,
   Compass,
   LogOut,
-  Settings2,
+  Search,
   Shield,
+  ShieldCheck,
   SquareTerminal,
   UserRound,
-  X,
 } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
+import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import {
   DropdownMenu,
@@ -20,147 +21,42 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { useConnectAvailability } from "@/features/connect/lib/availability";
+import { NotificationBell } from "@/features/notifications/notification-bell";
+import { AppLink } from "@/lib/navigate";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
-import {
-  bottomNav,
-  canOpenRoute,
-  canUseServices,
-  memberNav,
-  visibleServiceNav,
-  parentOf,
-  routeLabel,
-  sectionOf,
-  isRoutePath,
-  type NavItem,
-  type RoutePath,
-} from "../routes";
-import { BrandLockup } from "./brand-mark";
-import { keepOpenForTour, usePanelModal } from "@/features/onboarding/launcher";
-import { prepareRouteData } from "../route-data";
-import { prepareRouteComponent } from "../route-components";
-import { NotificationBell } from "@/features/notifications/notification-bell";
-import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { useFocusLayoutState } from "../focus-layout";
-
-type Navigate = (path: RoutePath) => void;
-
-/** The tour's anchor for a page link, e.g. /admin/routes → nav-admin-routes. */
-const tourAnchor = (path: RoutePath) => `nav-${path.slice(1).replaceAll("/", "-")}`;
-
-/** A same-tab link that navigates without reloading, but still works as a normal link. */
-function NavAnchor({
-  path,
-  goTo,
-  className,
-  children,
-  current,
-  tour,
-}: {
-  path: RoutePath;
-  goTo: Navigate;
-  className?: string;
-  children: ReactNode;
-  current: boolean;
-  /** A `data-tour` anchor for the guided tour. */
-  tour?: string;
-}) {
-  function click(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return;
-    event.preventDefault();
-    goTo(path);
-  }
-  return (
-    <a
-      href={path}
-      onClick={click}
-      aria-current={current ? "page" : undefined}
-      data-tour={tour}
-      className={className}
-    >
-      {children}
-    </a>
-  );
-}
-
-function SidebarGroup({
-  title,
-  items,
-  route,
-  goTo,
-}: {
-  title: string;
-  items: NavItem[];
-  route: RoutePath;
-  goTo: Navigate;
-}) {
-  const reduced = useReducedMotion();
-  return (
-    <div className="mt-5 first:mt-1">
-      <p className="mb-1 px-3 text-[11px] font-medium tracking-wider text-muted-foreground">
-        {title}
-      </p>
-      <ul className="grid gap-0.5">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = item.path === sectionOf(route);
-          return (
-            <li key={item.path}>
-              <NavAnchor
-                path={item.path}
-                goTo={goTo}
-                current={active}
-                tour={tourAnchor(item.path)}
-                className={cn(
-                  "relative flex h-9 items-center gap-3 rounded-full px-3 text-[13.5px] transition-colors",
-                  active
-                    ? "font-semibold text-primary-foreground"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-foreground",
-                )}
-              >
-                {active && (
-                  <m.span
-                    layoutId="sidebar-active"
-                    className="absolute inset-0 rounded-full bg-primary"
-                    transition={
-                      reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }
-                    }
-                  />
-                )}
-                <Icon className="relative size-4 shrink-0" aria-hidden />
-                <span className="relative truncate">{item.label}</span>
-              </NavAnchor>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
+import { contextHome, contextLabel, navTree, type ConsoleContext } from "../navigation";
+import { prepareRouteComponent } from "../route-components";
+import { prepareRouteData } from "../route-data";
+import { canOpenRoute, routeOf, type RoutePath } from "../routes";
+import { BrandLockup } from "./brand-mark";
+import { ContextSwitcher } from "./context-switcher";
+import { MobileTabBar, MoreSheet } from "./mobile-nav";
+import { SidebarNav } from "./sidebar-nav";
 
 function AccountMenu({
   me,
-  goTo,
+  context,
+  navigate,
+  onSwitch,
   onSignOut,
   signingOut,
   onOpenTour,
   compact,
 }: {
   me: Me;
-  goTo: Navigate;
+  context: ConsoleContext;
+  navigate: (href: string) => void;
+  onSwitch: (to: ConsoleContext) => void;
   onSignOut: () => void;
   signingOut: boolean;
   onOpenTour: () => void;
   compact?: boolean;
 }) {
+  const isAdmin = me.roles.includes("admin");
+  const other: ConsoleContext = context === "console" ? "workspace" : "console";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -190,15 +86,15 @@ function AccountMenu({
           <span className="block truncate text-xs text-muted-foreground">@{me.username}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => goTo("/account")}>
+        <DropdownMenuItem onSelect={() => navigate("/account")}>
           <UserRound />
-          我的帳號
+          個人資料
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => goTo("/security")}>
+        <DropdownMenuItem onSelect={() => navigate("/security")}>
           <Shield />
           帳號安全
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => goTo("/cli")}>
+        <DropdownMenuItem onSelect={() => navigate("/cli")}>
           <SquareTerminal />
           hsulab-cli
         </DropdownMenuItem>
@@ -206,6 +102,15 @@ function AccountMenu({
           <Compass />
           使用導覽
         </DropdownMenuItem>
+        {isAdmin && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => onSwitch(other)}>
+              {other === "console" ? <ShieldCheck /> : <UserRound />}
+              切換到{contextLabel[other]}
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={signingOut} onSelect={onSignOut}>
           <LogOut />
@@ -216,77 +121,24 @@ function AccountMenu({
   );
 }
 
-function MobileTabBar({
-  hidden,
-  route,
-  goTo,
-  isAdmin,
-  services,
-  onAdmin,
-}: {
-  /** A ceremony covers the screen: the bar stays in place but is inert underneath it. */
-  hidden?: boolean;
-  route: RoutePath;
-  goTo: Navigate;
-  isAdmin: boolean;
-  services: boolean;
-  onAdmin: () => void;
-}) {
-  const inAdmin = route.startsWith("/admin/");
-  return (
-    <nav
-      aria-label="快速導覽"
-      inert={hidden}
-      aria-hidden={hidden || undefined}
-      className="relative z-30 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
-    >
-      <ul className="mx-auto flex max-w-lg">
-        {memberNav
-          .filter((item) => item.tabBar !== false)
-          .map((item) => {
-            const Icon = item.icon;
-            return (
-              <li key={item.path} className="flex-1">
-                <NavAnchor
-                  path={item.path}
-                  goTo={goTo}
-                  current={sectionOf(route) === item.path}
-                  tour={tourAnchor(item.path)}
-                  className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
-                >
-                  <Icon className="size-5" aria-hidden />
-                  {item.short}
-                </NavAnchor>
-              </li>
-            );
-          })}
-        {services && (
-          <li className="flex-1">
-            <button
-              type="button"
-              onClick={onAdmin}
-              aria-current={inAdmin ? "page" : undefined}
-              data-tour="nav-services"
-              className="flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary"
-            >
-              <Settings2 className="size-5" aria-hidden />
-              {isAdmin ? "管理" : "服務"}
-            </button>
-          </li>
-        )}
-      </ul>
-    </nav>
-  );
-}
+/** ⌘K on Macs, Ctrl K elsewhere. */
+const shortcutLabel =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 /**
- * Signed-in frame: a sidebar on wide screens; on phones a top bar with the account menu,
- * a bottom tab bar and a sheet with the admin pages.
+ * Signed-in frame (docs/CONSOLE-IA.md §1–2): a sidebar with the context switcher and the
+ * context's tree on wide screens; on phones a top bar, a bottom tab bar and 「更多」. The
+ * console shows a thin accent bar and its name, so the mode is never in doubt.
  */
 export function AppShell({
   me,
   route,
-  goTo,
+  pathname,
+  context,
+  trail,
+  navigate,
+  onSwitchContext,
+  onOpenPalette,
   onSignOut,
   signingOut,
   onOpenTour,
@@ -294,7 +146,14 @@ export function AppShell({
 }: {
   me: Me;
   route: RoutePath;
-  goTo: Navigate;
+  /** The full path, for the active child entry (e.g. /connect/shared). */
+  pathname: string;
+  context: ConsoleContext;
+  /** The shell-level breadcrumbs of the page; phones show its parent in the top bar. */
+  trail: Crumb[];
+  navigate: (href: string) => void;
+  onSwitchContext: (to: ConsoleContext) => void;
+  onOpenPalette: () => void;
   onSignOut: () => void;
   signingOut: boolean;
   /** Opens the guided tour's topic list. */
@@ -302,36 +161,44 @@ export function AppShell({
   children: ReactNode;
 }) {
   const isAdmin = me.roles.includes("admin");
-  const services = canUseServices(me.roles);
-  const serviceItems = visibleServiceNav(useConnectAvailability());
-  const bottomGroup = bottomNav(isAdmin);
+  const connect = useConnectAvailability();
+  const groups = navTree(context, { roles: me.roles, connect });
   // A confirmation or binding step (ceremony) fills the screen: no bars, no sidebar.
   const [focus, withFocus] = useFocusLayoutState();
   const reduced = useReducedMotion();
-  const parent = parentOf[route];
-  const [adminOpen, setAdminOpen] = useState(false);
-  // While the tour points inside the sheet, its note must stay usable: no focus trap.
-  const sheetModal = usePanelModal(adminOpen);
-  const navigate = (path: RoutePath) => {
-    setAdminOpen(false);
-    goTo(path);
-  };
+  const parent = trail.length >= 3 ? trail[trail.length - 2] : undefined;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const inConsole = context === "console";
   const warmLink = (event: SyntheticEvent) => {
     if (!(event.target instanceof Element)) return;
     const href = event.target.closest("a")?.getAttribute("href");
-    if (href && isRoutePath(href)) {
-      void prepareRouteData(href, canOpenRoute(href, me.roles));
-      void prepareRouteComponent(href);
-    }
+    if (!href?.startsWith("/")) return;
+    const next = routeOf(href.split("?")[0]!);
+    void prepareRouteData(next, canOpenRoute(next, me.roles));
+    void prepareRouteComponent(next);
   };
+  const home = contextHome[context];
+  const accountMenu = (compact?: boolean) => (
+    <AccountMenu
+      me={me}
+      context={context}
+      navigate={navigate}
+      onSwitch={onSwitchContext}
+      onSignOut={onSignOut}
+      signingOut={signingOut}
+      onOpenTour={onOpenTour}
+      compact={compact}
+    />
+  );
   return withFocus(
     <div
       onPointerOver={warmLink}
       onFocusCapture={warmLink}
       onPointerDown={warmLink}
       data-focus-layout={focus || undefined}
+      data-context={context}
       className={cn(
-        "flex h-dvh flex-col overflow-hidden",
+        "relative flex h-dvh flex-col overflow-hidden",
         "lg:grid lg:grid-cols-[256px_minmax(0,1fr)]",
       )}
     >
@@ -341,6 +208,13 @@ export function AppShell({
       >
         跳到主要內容
       </a>
+      {/* The console's mode cue: a thin bar along the top edge (with the label in the nav). */}
+      {inConsole && !focus && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 z-40 h-[3px] bg-marker"
+        />
+      )}
 
       <aside
         aria-label="入口導覽"
@@ -349,37 +223,33 @@ export function AppShell({
         className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
       >
         <div className="flex h-16 items-center justify-between gap-2 pr-2.5 pl-4">
-          <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
+          <AppLink href={home} onNavigate={() => navigate(home)} className="rounded-md">
             <BrandLockup />
-          </NavAnchor>
+          </AppLink>
           <NotificationBell
             onOpen={() => navigate("/notifications")}
             current={route === "/notifications"}
           />
         </div>
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
-          <SidebarGroup title="個人" items={memberNav} route={route} goTo={navigate} />
-          {services && (
-            <SidebarGroup title="實驗室服務" items={serviceItems} route={route} goTo={navigate} />
-          )}
-          {services && (
-            <SidebarGroup
-              title={bottomGroup.title}
-              items={bottomGroup.items}
-              route={route}
-              goTo={navigate}
-            />
-          )}
-        </nav>
-        <div className="border-t border-sidebar-border p-3">
-          <AccountMenu
-            me={me}
-            goTo={navigate}
-            onSignOut={onSignOut}
-            signingOut={signingOut}
-            onOpenTour={onOpenTour}
-          />
+        <div className="grid gap-1 px-3 pb-2">
+          {isAdmin ? <ContextSwitcher context={context} onSwitch={onSwitchContext} /> : null}
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            data-tour="palette-open"
+            className="flex h-10 items-center gap-2.5 rounded-xl px-3 text-[13.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          >
+            <Search className="size-4 shrink-0" aria-hidden />
+            <span className="flex-1 text-left">搜尋</span>
+            <kbd className="rounded-md bg-background/70 px-1.5 font-sans text-[11px]">
+              {shortcutLabel}
+            </kbd>
+          </button>
         </div>
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
+          <SidebarNav groups={groups} route={route} pathname={pathname} onNavigate={navigate} />
+        </nav>
+        <div className="border-t border-sidebar-border p-3">{accountMenu()}</div>
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-dvh">
@@ -389,7 +259,7 @@ export function AppShell({
         <header
           inert={focus}
           aria-hidden={focus || undefined}
-          className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
+          className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
         >
           {/* The brand on first-level pages; on a second-level page, the way back to its parent. */}
           <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
@@ -402,44 +272,42 @@ export function AppShell({
                   exit={{ opacity: 0, x: 12 }}
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <NavAnchor
-                    path={parent}
-                    goTo={navigate}
-                    current={false}
+                  <AppLink
+                    href={parent.href}
+                    onNavigate={() => navigate(parent.href)}
                     className="-ml-2 flex h-10 items-center gap-0.5 rounded-full pr-3 pl-1 text-[15px] font-medium hover:bg-accent"
                   >
                     <ChevronLeft className="size-5" aria-hidden />
-                    {routeLabel(parent)}
-                  </NavAnchor>
+                    {parent.label}
+                  </AppLink>
                 </m.div>
               ) : (
                 <m.div
                   key="brand"
+                  className="flex min-w-0 items-center gap-2"
                   initial={reduced ? false : { opacity: 0, x: -12 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -12 }}
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <NavAnchor path="/apps" goTo={navigate} current={false} className="rounded-md">
+                  <AppLink href={home} onNavigate={() => navigate(home)} className="rounded-md">
                     <BrandLockup />
-                    <span className="sr-only">，回到應用列表</span>
-                  </NavAnchor>
+                    <span className="sr-only">，回到{contextLabel[context]}總覽</span>
+                  </AppLink>
                 </m.div>
               )}
             </AnimatePresence>
           </div>
+          {inConsole && (
+            <span className="shrink-0 rounded-full bg-marker px-2.5 py-1 text-[11.5px] font-semibold">
+              管理主控台
+            </span>
+          )}
           <NotificationBell
             onOpen={() => navigate("/notifications")}
             current={route === "/notifications"}
           />
-          <AccountMenu
-            me={me}
-            goTo={navigate}
-            onSignOut={onSignOut}
-            signingOut={signingOut}
-            onOpenTour={onOpenTour}
-            compact
-          />
+          {accountMenu(true)}
         </header>
         {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. */}
         <div
@@ -458,68 +326,23 @@ export function AppShell({
 
       <MobileTabBar
         hidden={focus}
+        context={context}
+        groups={groups}
         route={route}
-        goTo={navigate}
-        isAdmin={isAdmin}
-        services={services}
-        onAdmin={() => setAdminOpen(true)}
+        onNavigate={navigate}
+        onMore={() => setMoreOpen(true)}
       />
-      {services && (
-        <Sheet open={adminOpen} onOpenChange={setAdminOpen} modal={sheetModal}>
-          <SheetContent
-            side="bottom"
-            data-tour="sheet"
-            onInteractOutside={keepOpenForTour}
-            // Opened by the tour: focus stays on its note rather than the sheet's close button.
-            onOpenAutoFocus={(event) => !sheetModal && event.preventDefault()}
-            showCloseButton={false}
-            className="gap-0 rounded-t-[28px] border-0 px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
-          >
-            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
-            <SheetClose
-              aria-label="關閉"
-              data-tour="sheet-close"
-              className="absolute top-3 right-3 grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-4" aria-hidden />
-            </SheetClose>
-            <SheetTitle className="sr-only">
-              {isAdmin ? "實驗室服務與管理" : "實驗室服務"}
-            </SheetTitle>
-            <SheetDescription className="sr-only">
-              {isAdmin ? "實驗室服務與入口管理頁面" : "管理你建立的應用與路由"}
-            </SheetDescription>
-            {[{ title: "實驗室服務", items: serviceItems }, bottomGroup].map((group) => (
-              <section
-                key={group.title}
-                aria-label={group.title}
-                data-tour={group.title === "管理" ? "sheet-admin" : undefined}
-              >
-                <h2 className="px-2 pt-4 text-base font-semibold">{group.title}</h2>
-                <ul className="mt-3 grid grid-cols-2 gap-2">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <li key={item.path}>
-                        <NavAnchor
-                          path={item.path}
-                          goTo={navigate}
-                          current={sectionOf(route) === item.path}
-                          tour={`sheet-${item.path.slice(1).replaceAll("/", "-")}`}
-                          className="flex min-h-12 items-center gap-2.5 rounded-2xl bg-muted/70 px-3 text-sm font-medium aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-                        >
-                          <Icon className="size-4 text-muted-foreground" aria-hidden />
-                          <span className="truncate">{item.label}</span>
-                        </NavAnchor>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </SheetContent>
-        </Sheet>
-      )}
+      <MoreSheet
+        open={moreOpen}
+        onOpenChange={setMoreOpen}
+        context={context}
+        isAdmin={isAdmin}
+        groups={groups}
+        route={route}
+        onNavigate={navigate}
+        onSwitch={onSwitchContext}
+        onSearch={onOpenPalette}
+      />
     </div>,
   );
 }

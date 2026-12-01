@@ -133,7 +133,23 @@ const loadSigningDevicesPage = () =>
   }));
 export const SigningDevicesPage = lazy(loadSigningDevicesPage);
 
+const loadWorkspaceOverview = () =>
+  import("@/features/overview/workspace-overview").then((module) => ({
+    default: module.WorkspaceOverview,
+  }));
+export const WorkspaceOverview = lazy(loadWorkspaceOverview);
+const loadConsoleOverview = () =>
+  import("@/features/overview/console-overview").then((module) => ({
+    default: module.ConsoleOverview,
+  }));
+export const ConsoleOverview = lazy(loadConsoleOverview);
+
 const loaders: Record<RoutePath, () => Promise<unknown>> = {
+  "/": loadWorkspaceOverview,
+  "/admin": loadConsoleOverview,
+  "/services/apps": loadCatalogPage,
+  "/services/routes": loadCatalogPage,
+  "/admin/connect": loadConnectPage,
   "/apps": loadAppsPage,
   "/mailbox": loadMailboxLivePage,
   "/account": loadAccountPage,

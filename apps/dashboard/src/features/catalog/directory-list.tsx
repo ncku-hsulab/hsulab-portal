@@ -53,6 +53,7 @@ export function entryRow(
  * categories, with one filter bar. Every row opens the same entry page.
  */
 export function DirectoryList({
+  title = "應用目錄",
   apps,
   categories,
   viewer,
@@ -61,6 +62,8 @@ export function DirectoryList({
   create,
   reload,
 }: {
+  /** 應用目錄 in the console, 我的應用 in 我的工作區. */
+  title?: string;
   apps: AdminApp[];
   categories: string[];
   viewer: { id: string; isAdmin: boolean };
@@ -82,8 +85,8 @@ export function DirectoryList({
       <PageHeader
         title={
           <>
-            應用目錄
-            <InfoTip label="應用目錄" className="ml-1.5 -translate-y-0.5">
+            {title}
+            <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
               入口上的每個項目：書籤、單一登入的應用和路由，用同一份類別。新的應用先是未啟用的草稿，路由要按「套用」才生效。
               {viewer.isAdmin ? "" : "這裡只列出你建立的。"}
             </InfoTip>

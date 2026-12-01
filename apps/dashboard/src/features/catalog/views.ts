@@ -6,7 +6,9 @@ import { appSections, type AppSection } from "@/features/applications/lib/views"
  * detail page and its settings live below either list, so going back returns where one came
  * from.
  */
-export type CatalogBase = "/admin/apps" | "/admin/routes";
+export type CatalogBase = "/admin/apps" | "/admin/routes" | "/services/apps" | "/services/routes";
+/** 應用路由's list (in either context): its 新增 goes straight to a new route. */
+export const isRoutesBase = (base: CatalogBase) => base.endsWith("/routes");
 export type NewKind = "bookmark" | "sso" | "route";
 export const newKinds: readonly NewKind[] = ["bookmark", "sso", "route"];
 
@@ -30,7 +32,7 @@ const UUID = /^[0-9a-f-]{36}$/;
 export function parseCatalogView(base: CatalogBase, pathname: string): CatalogView {
   const parts = pathname.slice(base.length).split("/").filter(Boolean);
   if (parts[0] === "new") {
-    if (base === "/admin/routes") return { name: "new-kind", kind: "route" };
+    if (isRoutesBase(base)) return { name: "new-kind", kind: "route" };
     const kind = newKinds.find((value) => value === parts[1]);
     return kind ? { name: "new-kind", kind } : { name: "new" };
   }
@@ -56,7 +58,7 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
     case "new":
       return `${base}/new`;
     case "new-kind":
-      return base === "/admin/routes" ? `${base}/new` : `${base}/new/${view.kind}`;
+      return isRoutesBase(base) ? `${base}/new` : `${base}/new/${view.kind}`;
     case "item":
       return `${base}/a/${view.id}`;
     case "section":
@@ -99,7 +101,7 @@ export function parentCatalogView(base: CatalogBase, view: CatalogView): Catalog
     case "list":
       return null;
     case "new-kind":
-      return base === "/admin/routes" ? { name: "list" } : { name: "new" };
+      return isRoutesBase(base) ? { name: "list" } : { name: "new" };
     case "section":
     case "sso":
     case "sso-access":
@@ -131,15 +133,18 @@ export function viewUnderRoute(view: CatalogView, entryId: string): CatalogView 
   }
 }
 
-const parseApps = (pathname: string) => parseCatalogView("/admin/apps", pathname);
-const pathApps = (view: CatalogView) => catalogPath("/admin/apps", view);
-const parseRoutes = (pathname: string) => parseCatalogView("/admin/routes", pathname);
-const pathRoutes = (view: CatalogView) => catalogPath("/admin/routes", view);
+const pair = (base: CatalogBase) =>
+  [
+    (pathname: string) => parseCatalogView(base, pathname),
+    (view: CatalogView) => catalogPath(base, view),
+  ] as const;
 
-const pagesOf = {
-  "/admin/apps": [parseApps, pathApps],
-  "/admin/routes": [parseRoutes, pathRoutes],
-} as const;
+const pagesOf: Record<CatalogBase, ReturnType<typeof pair>> = {
+  "/admin/apps": pair("/admin/apps"),
+  "/admin/routes": pair("/admin/routes"),
+  "/services/apps": pair("/services/apps"),
+  "/services/routes": pair("/services/routes"),
+};
 
 /** The pages below one list, from and to the URL. */
 export function useCatalogPages(base: CatalogBase) {

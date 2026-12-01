@@ -14,16 +14,14 @@ export type TopicId = "apps" | "services" | "routes" | "mailbox" | "security" | 
 type Topic = TourTopic<TopicId, TourNeed, TourFacts>;
 type Step = TourStep<TourNeed, TourFacts>;
 
-/** On phones the lab services and admin pages live in a sheet behind one tab. */
-const servicesSheet: Reveal = { click: "nav-services", dismiss: "sheet-close" };
-/** The tab's own label: admins see 管理, members 服務. */
-const tabName = ({ admin }: TourFacts) => (admin ? "管理" : "服務");
+/** On phones every page beyond the tab bar lives in the 「更多」 sheet. */
+const servicesSheet: Reveal = { click: "nav-more", dismiss: "sheet-close" };
 
 const servicesTab: Step = {
-  anchor: "nav-services",
+  anchor: "nav-more",
   tap: true,
   title: "實驗室服務",
-  body: (facts) => `應用目錄和應用路由收在「${tabName(facts)}」分頁裡。`,
+  body: "我的應用和應用路由收在「更多」分頁裡。",
   action: "點它，選單會從下方展開。",
 };
 
@@ -60,22 +58,22 @@ const appsSteps: Step[] = [
 
 const directorySteps: Step[] = [
   {
-    path: "/admin/apps",
+    path: "/services/apps",
     anchor: "apps-new",
     title: "登記新的服務",
     body: "書籤、單一登入的應用和路由都從這裡新增，類別共用。",
     action: "按「新增」，先選要加哪一種。",
   },
   {
-    path: "/admin/apps/new",
-    exitTo: "/admin/apps",
+    path: "/services/apps/new",
+    exitTo: "/services/apps",
     anchor: "app-new-type",
     title: "選一種",
     body: "服務支援 OIDC 或 SAML，選單一登入應用，大家就用 HsuLab 帳號登入它。\n\n服務自己沒有登入功能，選路由，幫它取個網址，由入口先擋一層登入。只想放個連結，選書籤。",
     action: "這裡只是看看，不會建立任何東西。",
   },
   {
-    path: "/admin/apps",
+    path: "/services/apps",
     anchor: ["apps-first", "apps-directory"],
     title: "每一項都有標示",
     body: "名稱旁標著書籤、單一登入或路由。點開單一登入的應用，「SSO 設定與憑證」裡有 Client ID、Secret 和回呼網址。",
@@ -85,29 +83,29 @@ const directorySteps: Step[] = [
 
 const routeSteps: Step[] = [
   {
-    path: "/admin/routes",
+    path: "/services/routes",
     anchor: "routes-new",
     title: "新增路由",
     body: "依序填網址、要轉到哪個服務、誰可以開。",
     action: "從這裡開始。",
   },
   {
-    path: "/admin/routes/new",
-    exitTo: "/admin/routes",
+    path: "/services/routes/new",
+    exitTo: "/services/routes",
     anchor: "route-host",
     title: "網址",
     body: "後面的網域會跟著入口方式切換。",
     action: "取個短名稱，例如 notebook。",
   },
   {
-    path: "/admin/routes/new",
-    exitTo: "/admin/routes",
+    path: "/services/routes/new",
+    exitTo: "/services/routes",
     anchor: "route-ingress",
     title: "內網，還是對外",
     body: ingressCopy,
   },
   {
-    path: "/admin/routes",
+    path: "/services/routes",
     anchor: "routes-apply",
     title: "儲存就生效",
     body: "新增或修改的路由儲存後立即生效，這一列顯示閘道是否都已載入。",
@@ -224,17 +222,17 @@ export const tourTopics: Topic[] = [
   },
   {
     id: "services",
-    label: "應用目錄",
+    label: "我的應用",
     summary: "登記自己架的服務，接上 HsuLab 登入",
     needs: "services",
     desktop: [
       {
-        anchor: "nav-admin-apps",
+        anchor: "nav-services-apps",
         tap: true,
-        title: "打開應用目錄",
+        title: "打開我的應用",
         body: ({ admin }) =>
           admin
-            ? "實驗室的應用都在這裡登記和設定。你是管理員，看得到每個人建立的應用。"
+            ? "你架的服務在這裡登記，接上 HsuLab 帳號登入。所有人的應用在「管理主控台」的應用目錄。"
             : "你架的服務在這裡登記，接上 HsuLab 帳號登入。這裡只列出你建立的應用。",
       },
       ...directorySteps,
@@ -242,14 +240,13 @@ export const tourTopics: Topic[] = [
     mobile: [
       servicesTab,
       {
-        anchor: "sheet-admin-apps",
+        anchor: "sheet-services-apps",
         frame: "sheet",
         reveal: servicesSheet,
         tap: true,
-        title: "打開應用目錄",
-        body: ({ admin }) =>
-          admin ? "實驗室的應用都在這裡登記。" : "你架的服務在這裡登記，只會列出你建立的。",
-        action: "點「應用目錄」進去。",
+        title: "打開我的應用",
+        body: "你架的服務在這裡登記，只會列出你建立的。",
+        action: "點「我的應用」進去。",
       },
       ...directorySteps,
     ],
@@ -261,7 +258,7 @@ export const tourTopics: Topic[] = [
     needs: "services",
     desktop: [
       {
-        anchor: "nav-admin-routes",
+        anchor: "nav-services-routes",
         tap: true,
         title: "打開應用路由",
         body: "幫實驗室的服務取一個網址，決定誰能開。服務本身沒有登入功能的，也能在前面加上 HsuLab 登入。",
@@ -271,7 +268,7 @@ export const tourTopics: Topic[] = [
     mobile: [
       servicesTab,
       {
-        anchor: "sheet-admin-routes",
+        anchor: "sheet-services-routes",
         frame: "sheet",
         reveal: servicesSheet,
         tap: true,
@@ -340,18 +337,21 @@ export const tourTopics: Topic[] = [
       {
         anchor: "nav-account",
         tap: true,
-        title: "我的帳號",
-        body: "NAS 帳號收在「我的帳號」裡。",
+        title: "個人資料",
+        body: "NAS 帳號收在「個人資料」裡。",
         action: "點它進去。",
       },
       ...nasSteps,
     ],
     mobile: [
+      { ...servicesTab, title: "個人資料", body: "NAS 帳號收在「更多」裡的個人資料。" },
       {
-        anchor: "nav-account",
+        anchor: "sheet-account",
+        frame: "sheet",
+        reveal: servicesSheet,
         tap: true,
-        title: "我的帳號",
-        body: "NAS 帳號收在「帳號」分頁裡。",
+        title: "個人資料",
+        body: "NAS 帳號收在個人資料裡。",
         action: "點它進去。",
       },
       ...nasSteps,
@@ -359,40 +359,48 @@ export const tourTopics: Topic[] = [
   },
   {
     id: "admin",
-    label: "管理",
-    summary: "帳號與角色、信箱、系統",
+    label: "管理主控台",
+    summary: "成員、所有應用與路由、信箱、系統",
     needs: "admin",
     desktop: [
       {
+        path: "/admin",
+        anchor: "context-switcher",
+        title: "切換工作區",
+        body: "左上角可以切換「我的工作區」和「管理主控台」。所有人的資源和實驗室設定都在主控台裡。",
+      },
+      {
+        path: "/admin",
         anchor: "nav-admin-users",
-        title: "帳號與角色",
+        title: "成員",
         body: "新增成員、調整角色或停用帳號。角色決定每個人在入口看得到、開得了哪些應用。",
       },
       {
+        path: "/admin",
         anchor: "nav-admin-mailboxes",
         title: "信箱管理",
         body: "建立實驗室信箱，指定誰可以讀。",
       },
       {
+        path: "/admin",
         anchor: "nav-admin-system",
-        title: "系統",
-        body: "同步、服務狀態和稽核紀錄都在這裡。",
-        action: "出問題時，先從這裡看。",
+        title: "系統設定",
+        body: "同步、權杖和稽核紀錄在側邊欄的「維運」裡。",
+        action: "出問題時，先看總覽的「需要處理」。",
       },
     ],
     mobile: [
       {
-        ...servicesTab,
-        title: "打開管理選單",
-        body: "管理頁面也收在「管理」分頁裡。",
+        path: "/admin",
+        anchor: "nav-admin-users",
+        title: "主控台的分頁",
+        body: "這裡是管理主控台：成員、路由和 Connect 在下方分頁。在「更多」可以切回我的工作區。",
       },
       {
-        anchor: "sheet-admin",
-        frame: "sheet",
-        reveal: servicesSheet,
-        title: "管理頁面",
-        body: "帳號與角色、信箱管理和系統都在這一區。",
-        action: "出問題時，先看「系統」。",
+        path: "/admin",
+        anchor: "nav-more",
+        title: "其他管理頁面",
+        body: "信箱、NAS、權杖、同步、稽核和系統設定都在「更多」裡。",
       },
     ],
   },
