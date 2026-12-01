@@ -453,6 +453,9 @@
           },
           "publicKey": {
             "type": "string"
+          },
+          "canSign": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -464,7 +467,8 @@
           "createdAt",
           "lastUsedAt",
           "credentialId",
-          "publicKey"
+          "publicKey",
+          "canSign"
         ]
       },
       "PasskeyProvider": {

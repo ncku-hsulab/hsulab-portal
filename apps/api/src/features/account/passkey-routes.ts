@@ -1,3 +1,4 @@
+import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import { generateRegistrationOptions, verifyRegistrationResponse } from "@simplewebauthn/server";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -44,6 +45,7 @@ function passkeyView(credential: {
     lastUsedAt: credential.lastUsedAt?.toISOString() ?? null,
     credentialId: credential.credentialId,
     publicKey: Buffer.from(credential.publicKey).toString("base64url"),
+    canSign: passkeyCanSign(credential.publicKey),
   };
 }
 
@@ -162,6 +164,9 @@ export function registerAccountPasskeyRoutes(
         attestationType: "none",
         timeout: 60_000,
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
+        // ES256 first, then EdDSA: both sign in and can sign for Connect. RS256 stays for older
+        // Windows Hello; ML-DSA and other algorithms Connect cannot verify are not offered.
+        supportedAlgorithmIDs: [-7, -8, -257],
         excludeCredentials: credentials.map((credential) => ({
           id: credential.credentialId,
           transports: credential.transports,

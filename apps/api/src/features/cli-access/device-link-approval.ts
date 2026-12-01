@@ -12,6 +12,7 @@ import {
   deviceLinkRp,
   keyFingerprint,
   parseDeviceLink,
+  passkeyCanSign,
   passkeyKeyId,
   type DeviceLink,
   type WebAuthnSignature,
@@ -22,7 +23,12 @@ import {
  * for a request, and the server-side check of the passkey assertion it posts back.
  */
 
-export type LinkUnavailable = "invalid" | "other_account" | "no_passkey" | "not_here";
+export type LinkUnavailable =
+  | "invalid"
+  | "other_account"
+  | "no_passkey"
+  | "no_signing_passkey"
+  | "not_here";
 export type LinkOffer =
   | {
       kind: "offer";
@@ -55,17 +61,30 @@ export async function deviceLinkOffer(
   if (link.document.userId !== userId) return { kind: "unavailable", reason: "other_account" };
   const rp = deviceLinkRp(publicOrigin, pageOrigin);
   if (!rp) return { kind: "unavailable", reason: "not_here" };
-  const credentials = await db.passkeyCredential.findMany({
-    where: { userId },
-    select: { credentialId: true, transports: true },
-  });
-  if (!credentials.length) return { kind: "unavailable", reason: "no_passkey" };
+  const { all, signing: credentials } = await signingPasskeys(db, userId);
+  if (!all) return { kind: "unavailable", reason: "no_passkey" };
+  if (!credentials.length) return { kind: "unavailable", reason: "no_signing_passkey" };
   return {
     kind: "offer",
     link,
     rp,
     credentials: credentials.map((row) => ({ id: row.credentialId, transports: row.transports })),
     fingerprint: keyFingerprint(link.document.newKey.keyId),
+  };
+}
+
+/**
+ * The account's Passkeys that can sign for Connect (ES256 or EdDSA; Connect verifies nothing
+ * else), and how many Passkeys it has at all.
+ */
+async function signingPasskeys(db: Pick<Db, "passkeyCredential">, userId: string) {
+  const rows = await db.passkeyCredential.findMany({
+    where: { userId },
+    select: { credentialId: true, transports: true, publicKey: true },
+  });
+  return {
+    all: rows.length,
+    signing: rows.filter((row) => passkeyCanSign(new Uint8Array(row.publicKey))),
   };
 }
 
@@ -84,11 +103,9 @@ async function chainStartOffer(
     select: { connectChainCreatedAt: true },
   });
   if (!user || user.connectChainCreatedAt) return null;
-  const credentials = await db.passkeyCredential.findMany({
-    where: { userId },
-    select: { credentialId: true, transports: true },
-  });
-  if (!credentials.length) return null;
+  const { all, signing: credentials } = await signingPasskeys(db, userId);
+  if (!all) return null;
+  if (!credentials.length) return { kind: "unavailable", reason: "no_signing_passkey" };
   const link = parseDeviceLink(chainStartPayload(userId, key));
   if (!link) return null;
   return {

@@ -11,6 +11,7 @@ import {
   deviceLinkRp,
   keyFingerprint,
   parseDeviceLink,
+  passkeyCanSign,
   parseConnectKey,
   chainStartPayload,
   passkeyKeyId,
@@ -615,4 +616,18 @@ test("connect.chain_reset: strict data, security copy, signing page", () => {
     { reason: "reset" },
   ])
     assert.equal(connectChainReset.data.safeParse(bad).success, false, JSON.stringify(bad));
+});
+
+test("passkeys: only ES256 and EdDSA keys can sign for Connect", () => {
+  const hex = (value: string) => new Uint8Array(Buffer.from(value, "hex"));
+  const x32 = "11".repeat(32);
+  // {1: 2 (EC2), 3: -7 (ES256), -1: 1 (P-256), -2: x, -3: y}
+  assert.ok(passkeyCanSign(hex(`a5010203262001215820${x32}225820${x32}`)));
+  // {1: 1 (OKP), 3: -8 (EdDSA), -1: 6 (Ed25519), -2: x}
+  assert.ok(passkeyCanSign(hex(`a4010103272006215820${x32}`)));
+  // {1: 3 (RSA), 3: -257 (RS256), -1: n, -2: e}
+  assert.equal(passkeyCanSign(hex(`a401030339010020590100${"22".repeat(256)}2143010001`)), false);
+  // {1: 7, 3: -48 (ML-DSA-44)}
+  assert.equal(passkeyCanSign(hex("a2010703382f")), false);
+  assert.equal(passkeyCanSign(hex("ff00")), false, "not CBOR");
 });

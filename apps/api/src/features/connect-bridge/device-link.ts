@@ -1,3 +1,4 @@
+import { decodeCredentialPublicKey } from "@simplewebauthn/server/helpers";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "../app-routes/gateway-config.ts";
@@ -183,3 +184,20 @@ export type WebAuthnSignature = {
   clientDataJSON: string;
   signature: string;
 };
+
+/** COSE algorithms Connect verifies (PROTOCOL §2): ES256 (-7) and EdDSA (-8). */
+const SIGNING_ALGORITHMS = new Set([-7, -8]);
+
+/**
+ * Whether a stored Passkey (its COSE public key) can sign Connect documents. Passkeys made with
+ * other algorithms (RS256, ML-DSA) still sign in, but cannot approve or root a signing chain.
+ */
+export function passkeyCanSign(publicKey: Uint8Array): boolean {
+  try {
+    return SIGNING_ALGORITHMS.has(
+      Number(decodeCredentialPublicKey(new Uint8Array(publicKey)).get(3)),
+    );
+  } catch {
+    return false;
+  }
+}

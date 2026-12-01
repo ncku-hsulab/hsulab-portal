@@ -67,8 +67,11 @@ test("accepts safe Passkey metadata and rejects incomplete records", () => {
     lastUsedAt: null,
     credentialId: "Y3JlZC0x",
     publicKey: "pQECAyYgASFYIA",
+    canSign: true,
   };
   expect(parsePasskeys([passkey])).toEqual([passkey]);
+  // Only an explicit true counts: a passkey of unknown algorithm is treated as unable to sign.
+  expect(parsePasskeys([{ ...passkey, canSign: undefined }])[0]?.canSign).toBe(false);
   const named = {
     ...passkey,
     nickname: "工作用 Windows",

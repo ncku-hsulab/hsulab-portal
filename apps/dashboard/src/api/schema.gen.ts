@@ -11433,6 +11433,7 @@ export interface components {
             lastUsedAt: string | null;
             credentialId: string;
             publicKey: string;
+            canSign: boolean;
         };
         PasskeyProvider: {
             name: string;

@@ -98,6 +98,8 @@ export const passkeySchema = z
     credentialId: z.string(),
     /** The COSE public key exactly as stored, base64url; its SHA-256 is the chain key ID. */
     publicKey: z.string(),
+    /** It can sign for HsuLab Connect (ES256 or EdDSA); other algorithms only sign in. */
+    canSign: z.boolean(),
   })
   .openapi("Passkey");
 /** Trimmed, 1–40 characters, no control characters; null clears the name. */
