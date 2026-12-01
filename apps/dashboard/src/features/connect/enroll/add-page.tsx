@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Group, SubHeader } from "@/components/settings-page";
+import { PageHeader } from "@/components/page-layout";
+import { Group } from "@/components/settings-page";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { cn } from "@/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
@@ -19,11 +20,7 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
   }
   return (
     <>
-      <SubHeader
-        title="加入機器"
-        back="機器"
-        onBack={() => nav.back({ name: "machines", scope: "mine" })}
-      />
+      <PageHeader breadcrumbs={nav.crumbs([{ label: "加入機器", href: "" }])} title="加入機器" />
       <Group title="從筆電加入伺服器（建議）">
         <Terminal
           lines={["hsulab machine add --ssh user@host --name gpu1"]}
