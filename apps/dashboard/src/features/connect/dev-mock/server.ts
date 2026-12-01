@@ -1211,14 +1211,19 @@ createServer(async (req, res) => {
           roles: ["member"],
           status: "PENDING",
         },
-      ].map(({ id, username, displayName, email, roles, status }) => ({
+      ].map(({ id, username, displayName, email, roles, status }, index) => ({
         id,
         username,
         displayName,
         email,
         roles,
         status,
+        passkeys: status === "ACTIVE" && username !== people.wang.username ? 1 : 0,
+        createdAt: new Date(
+          Date.parse("2026-09-01T08:00:00Z") + index * 86_400_000 * 20,
+        ).toISOString(),
       })),
+      total: 3,
       nextCursor: null,
     });
   if (path === "/admin/audit")

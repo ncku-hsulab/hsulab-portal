@@ -396,7 +396,9 @@ function AuditRows({
             className="align-top transition-colors hover:bg-muted/40"
           >
             <td className="px-4 py-3 whitespace-nowrap text-muted-foreground tabular-nums">
-              {formatDate(event.createdAt)}
+              <time dateTime={event.createdAt} title={formatDate(event.createdAt)}>
+                {formatShortDate(event.createdAt)}
+              </time>
             </td>
             <td className="px-4 py-3 break-words">
               {event.actorId ? (
