@@ -47,17 +47,13 @@ export function SubHeader({
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold tracking-tight text-balance break-words lg:text-[28px]">
             {title}
-            {info && (
+            {/* No paragraph under a title (docs/UI-PATTERNS.md §6): it goes behind the ⓘ. */}
+            {(info ?? description) && (
               <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
-                {info}
+                {info ?? description}
               </InfoTip>
             )}
           </h1>
-          {description && (
-            <p className="mt-1.5 max-w-2xl text-sm text-pretty text-muted-foreground">
-              {description}
-            </p>
-          )}
         </div>
         {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
       </div>

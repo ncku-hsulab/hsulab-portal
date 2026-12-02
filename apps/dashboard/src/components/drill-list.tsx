@@ -1,8 +1,6 @@
-import { ChevronRight, type LucideIcon } from "lucide-react";
-import { m, useReducedMotion } from "motion/react";
-import type { MouseEvent, ReactNode } from "react";
-import { rowsClass } from "@/components/rows";
-import { cn } from "@/lib/utils";
+import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Row } from "./inset-group";
 
 export type DrillItem = {
   href: string;
@@ -16,8 +14,8 @@ export type DrillItem = {
 };
 
 /**
- * A list of sections, each opening its own page. Keeps a page to one line per topic and
- * moves the detail one level down, which suits phones.
+ * A group of rows, each opening its own page (docs/UI-PATTERNS.md §3): icon, title, a short
+ * value on the right, chevron. One line per topic; the detail is one level down.
  */
 export function DrillList({
   items,
@@ -28,54 +26,20 @@ export function DrillList({
   onOpen: (href: string) => void;
   label?: string;
 }) {
-  const reduced = useReducedMotion();
-  function open(event: MouseEvent<HTMLAnchorElement>, href: string) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return;
-    event.preventDefault();
-    onOpen(href);
-  }
   return (
-    <ul aria-label={label} className={rowsClass}>
-      {items.map((item, index) => {
-        const Icon = item.icon;
-        return (
-          <m.li
-            key={item.href}
-            initial={reduced ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.24, delay: index * 0.035, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <a
-              href={item.href}
-              onClick={(event) => open(event, item.href)}
-              data-tour={item.tour}
-              className="group flex min-h-16 items-center gap-3.5 px-4 py-3 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-foreground/80">
-                <Icon className="size-[18px]" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-medium">{item.title}</span>
-                {item.summary !== undefined && (
-                  <span
-                    className={cn(
-                      "mt-0.5 block truncate text-[13px]",
-                      item.tone === "good" ? "text-success" : "text-muted-foreground",
-                    )}
-                  >
-                    {item.summary}
-                  </span>
-                )}
-              </span>
-              <ChevronRight
-                className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                aria-hidden
-              />
-            </a>
-          </m.li>
-        );
-      })}
+    <ul aria-label={label} className="-mx-4 overflow-hidden bg-card sm:mx-0 sm:rounded-2xl">
+      {items.map((item) => (
+        <Row
+          key={item.href}
+          icon={item.icon}
+          label={item.title}
+          value={item.summary}
+          tone={item.tone}
+          href={item.href}
+          onNavigate={() => onOpen(item.href)}
+          tour={item.tour}
+        />
+      ))}
     </ul>
   );
 }

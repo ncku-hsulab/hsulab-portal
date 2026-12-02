@@ -1,25 +1,29 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { InfoTip } from "./info-tip";
 
 /**
- * The first line of a section tab (帳號安全 › Passkey): what the tab is for, and its own actions
- * on the right. The section's PageHeader above stays the same for every tab, so per-tab actions
- * live here instead of in the header.
+ * The top line of a section's sub-page (帳號安全 › Passkey): its own actions on the right. Any
+ * explanation sits behind an ⓘ (docs/UI-PATTERNS.md §6), never as a paragraph. Renders nothing
+ * when there is neither.
  */
 export function TabIntro({
   children,
   actions,
+  label = "這一頁",
   className,
 }: {
+  /** An explanation, shown behind the ⓘ. */
   children?: ReactNode;
   actions?: ReactNode;
+  /** What the explanation is about, for the ⓘ's name. */
+  label?: string;
   className?: string;
 }) {
+  if (!children && !actions) return null;
   return (
-    <div className={cn("mb-5 flex flex-wrap items-center gap-x-4 gap-y-3", className)}>
-      <div className="min-w-0 flex-1 basis-64 text-sm text-pretty text-muted-foreground">
-        {children}
-      </div>
+    <div className={cn("mb-4 flex min-h-10 items-center justify-between gap-3", className)}>
+      <div className="min-w-0">{children && <InfoTip label={label}>{children}</InfoTip>}</div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
   );

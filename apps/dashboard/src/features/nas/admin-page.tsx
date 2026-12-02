@@ -151,16 +151,9 @@ function Header({ data, refreshing }: { data: NasOverview; refreshing: boolean }
       breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
       title="NAS 帳號"
       refreshing={refreshing}
-      description={
-        <span className="inline-flex flex-wrap items-center gap-x-1.5">
-          <StatusText label={status.parts[0]} tone={status.tone} className="font-normal" />
-          {status.parts.slice(1).map((part) => (
-            <span key={part} className="before:mr-1.5 before:content-['·']">
-              {part}
-            </span>
-          ))}
-        </span>
-      }
+      // The connection beside the title; the rest (sync, counts) behind the ⓘ.
+      status={<StatusText label={status.parts[0]!} tone={status.tone} className="font-normal" />}
+      description={status.parts.slice(1).join(" · ") || undefined}
       className="lg:mb-6"
     />
   );

@@ -108,7 +108,7 @@ export function LinkTabs<T extends string>({
   const reduced = useReducedMotion();
   return (
     <nav aria-label={label} className="mb-5">
-      <ul className="no-scrollbar flex gap-1 overflow-x-auto">
+      <ul className="rail flex gap-1">
         {tabs.map((tab) => {
           const current = tab.value === value;
           return (

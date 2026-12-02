@@ -21,21 +21,25 @@ export type ToolbarFilter = {
 };
 
 /**
- * Search, filter chips and sort above a list (docs/CONSOLE-IA.md §3.4). Keep the state in the
- * URL with `useListQuery`; the list below stays `Rows` / `ResourceList`.
+ * Search, filter chips and sort above a list (docs/UI-PATTERNS.md §1a). Sticky: it stays under
+ * the nav bar while the list scrolls, so render it as a direct child of the page. Keep the
+ * state in the URL with `useListQuery`; the list below stays `Rows` / `ResourceList`.
  *
  * - `search`: `{ value, onChange, placeholder }`.
  * - `filters`: chip groups; one value each.
  * - `sort`: `{ value, options, onChange }`, a menu behind one button.
  * - `trailing`: e.g. a RefreshButton.
+ * - `tour`: a `data-tour` anchor on the bar.
  */
 export function ListToolbar({
   search,
   filters = [],
   sort,
   trailing,
+  tour,
   className,
 }: {
+  tour?: string;
   search?: { value: string; onChange: (value: string) => void; placeholder: string };
   filters?: ToolbarFilter[];
   sort?: { value: string; options: ToolbarOption[]; onChange: (value: string) => void };
@@ -44,7 +48,13 @@ export function ListToolbar({
 }) {
   const sortLabel = sort?.options.find((option) => option.value === sort.value)?.label;
   return (
-    <div className={cn("mb-4 grid gap-3", className)}>
+    <div
+      data-tour={tour}
+      className={cn(
+        "sticky top-[var(--sticky-top)] z-20 -mx-4 mb-3 grid gap-2.5 bg-background px-4 py-2 sm:mx-0 sm:px-0",
+        className,
+      )}
+    >
       <div className="flex items-center gap-2">
         {search && (
           <label className="relative flex h-10 min-w-0 flex-1 items-center rounded-full bg-muted/70 focus-within:ring-2 focus-within:ring-ring/40 sm:max-w-sm">
@@ -98,7 +108,7 @@ export function ListToolbar({
         {trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
       </div>
       {filters.length > 0 && (
-        <div className="no-scrollbar -mx-4 flex gap-x-4 gap-y-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+        <div className="rail -mx-4 flex gap-x-4 gap-y-2 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
           {filters.map((filter) => (
             <fieldset key={filter.label} className="m-0 flex shrink-0 gap-1 border-0 p-0">
               <legend className="sr-only">{filter.label}</legend>

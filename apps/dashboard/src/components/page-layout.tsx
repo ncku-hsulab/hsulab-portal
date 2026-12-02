@@ -1,23 +1,31 @@
 import { Check, CircleAlert, Copy, Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs, type Crumb } from "./breadcrumbs";
+import { InfoTip } from "./info-tip";
+import { claimNavBar, releaseNavBar, setNavBarCollapsed } from "./nav-bar-state";
 
 /**
- * The top of every page (docs/CONSOLE-IA.md §3): breadcrumbs, then the title with a one-line
- * description, primary and secondary actions on the right (below on phones). Resource pages
- * add a status pill and a copyable id. A refetch shows a small spinner next to the title
- * instead of a skeleton.
+ * The nav bar of every page (docs/UI-PATTERNS.md §2): a large title that collapses into a
+ * compact sticky bar once it scrolls away, iOS style. On phones and tablets the shell's top bar
+ * shows the compact title and the back link (the parent crumb); on wide screens this header
+ * draws its own compact bar. Wide screens also show the breadcrumbs above the title.
  *
- * - `breadcrumbs`: from the shell's trail plus the page's own levels; phones show the parent.
- * - `status`: a pill or StatusText beside the title.
- * - `resourceId`: `{ value, label? }`, shown in mono with a copy button.
- * - `refreshing`: a background read is running.
+ * - `description`: never shown as a paragraph; it sits behind an ⓘ next to the title.
+ * - `actions`: on the title's line, right-aligned (an 編輯 text button, a ⋯ menu, 新增).
+ * - `status`: a pill or StatusText beside the title. `resourceId`: copyable, in mono.
+ * - `refreshing`: a background read is running (a small spinner, never a skeleton).
+ * - `navTitle`: the compact bar's text when `title` is not plain text.
+ *
+ * Render it as a direct child of the page (not inside another box), so the compact bar can
+ * stick over the whole page.
  */
 export function PageHeader({
   title,
+  navTitle,
   description,
   eyebrow,
   actions,
@@ -28,6 +36,7 @@ export function PageHeader({
   className,
 }: {
   title: ReactNode;
+  navTitle?: string;
   description?: ReactNode;
   eyebrow?: ReactNode;
   actions?: ReactNode;
@@ -37,34 +46,95 @@ export function PageHeader({
   refreshing?: boolean;
   className?: string;
 }) {
+  const plain = navTitle ?? (typeof title === "string" ? title : undefined);
+  // A product's own page (我的工作區 › 帳號安全) has no back link; deeper pages do.
+  const back = breadcrumbs && breadcrumbs.length >= 3 ? breadcrumbs.at(-2) : undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The crumb's handler changes every render; the bar is re-claimed only when the target does.
+  const backRef = useRef(back);
+  useLayoutEffect(() => {
+    backRef.current = back;
+  });
+  const backKey = back ? `${back.href}\n${back.label}` : "";
+  const [collapsed, setCollapsed] = useState(false);
+  // The shell's bar follows this page: its back link now, its title once it has scrolled away.
+  useLayoutEffect(() => {
+    const token = claimNavBar(backRef.current, plain);
+    const node = heading.current;
+    const root = document.getElementById(SCROLL_ROOT_ID);
+    let observer: IntersectionObserver | undefined;
+    if (node && root && typeof IntersectionObserver === "function") {
+      const wide = window.matchMedia?.("(min-width: 1024px)").matches;
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          const away =
+            !entry!.isIntersecting &&
+            entry!.boundingClientRect.top < (entry!.rootBounds?.top ?? 0) + 1;
+          setCollapsed(away);
+          setNavBarCollapsed(token, away);
+        },
+        // On wide screens the compact bar (48 px) covers the top of the content.
+        { root, rootMargin: wide ? "-48px 0px 0px 0px" : "0px" },
+      );
+      observer.observe(node);
+    }
+    return () => {
+      observer?.disconnect();
+      releaseNavBar(token);
+    };
+  }, [backKey, plain]);
   return (
-    <header className={cn("mb-6 lg:mb-8", className)}>
-      {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-4 sm:items-end">
-        <div className="min-w-0">
-          {eyebrow && <p className="mb-1.5 text-xs font-medium text-muted-foreground">{eyebrow}</p>}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-balance break-words lg:text-[28px]">
-              {title}
-            </h1>
-            {status}
-            {refreshing && (
-              <Loader2
-                className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
-                aria-label="正在更新"
-              />
-            )}
-          </div>
-          {description && (
-            <div className="mt-1.5 max-w-2xl text-sm text-pretty text-muted-foreground">
-              {description}
-            </div>
+    <>
+      <div className="sticky top-0 z-30 hidden h-0 lg:block" aria-hidden={!collapsed}>
+        <div
+          inert={!collapsed}
+          className={cn(
+            "absolute inset-x-0 top-0 flex h-12 items-center gap-3 border-b border-border bg-background/90 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none",
+            collapsed ? "opacity-100" : "pointer-events-none opacity-0",
           )}
-          {resourceId && <CopyId {...resourceId} />}
+        >
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{plain}</span>
+          {refreshing && (
+            <Loader2
+              className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+              aria-hidden
+            />
+          )}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
-    </header>
+      <header className={cn("mb-6 lg:mb-8", className)}>
+        {breadcrumbs && <Breadcrumbs items={breadcrumbs} className="hidden sm:block" />}
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            {eyebrow && (
+              <p className="mb-1.5 text-xs font-medium text-muted-foreground">{eyebrow}</p>
+            )}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+              <h1
+                ref={heading}
+                className="text-[28px] leading-tight font-bold tracking-tight text-balance break-words lg:text-[30px]"
+              >
+                {title}
+              </h1>
+              {description && (
+                <InfoTip label={plain ?? "這一頁"} className="-ml-0.5">
+                  {description}
+                </InfoTip>
+              )}
+              {status}
+              {refreshing && (
+                <Loader2
+                  className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+                  aria-label="正在更新"
+                />
+              )}
+            </div>
+            {resourceId && <CopyId {...resourceId} />}
+          </div>
+          {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+        </div>
+      </header>
+    </>
   );
 }
 
@@ -97,6 +167,7 @@ function CopyId({ value, label = "ID" }: { value: string; label?: string }) {
   );
 }
 
+/** One line and at most one action (docs/UI-PATTERNS.md §1e); detail sits behind an ⓘ. */
 export function EmptyState({
   icon,
   title,
@@ -115,11 +186,11 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <p className="font-medium">{title}</p>
-      {description && (
-        <p className="mt-1 max-w-sm text-sm text-pretty text-muted-foreground">{description}</p>
-      )}
-      {action && <div className="mt-5">{action}</div>}
+      <p className="inline-flex items-center gap-1 text-[15px] text-muted-foreground">
+        {title}
+        {description && <InfoTip label="這裡">{description}</InfoTip>}
+      </p>
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
