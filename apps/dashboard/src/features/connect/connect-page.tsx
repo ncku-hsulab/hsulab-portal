@@ -1,11 +1,10 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { Inbox, PenLine, Plus, Server, Share2, type LucideIcon } from "lucide-react";
+import { Inbox, PenLine, Server, Share2, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
-import { PageHeader } from "@/components/page-layout";
+import { NavButton, PageHeader } from "@/components/page-layout";
 import { TabCount } from "@/components/resource-tabs";
 import { SectionLayout } from "@/components/section-layout";
-import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
 import { useNavigate } from "@/lib/navigate";
 import { useNestedPages } from "@/lib/nested-pages";
@@ -212,14 +211,9 @@ function ConnectSection({
         adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"
       }
       actions={
-        <Button
-          className="size-9 rounded-full sm:w-auto sm:px-3.5"
-          aria-label="加入機器"
-          onClick={() => nav.go({ name: "add" })}
-        >
-          <Plus aria-hidden />
-          <span className="max-sm:hidden">加入機器</span>
-        </Button>
+        <NavButton strong={false} onClick={() => nav.go({ name: "add" })}>
+          加入
+        </NavButton>
       }
     />
   );

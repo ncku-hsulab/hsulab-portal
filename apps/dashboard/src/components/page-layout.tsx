@@ -1,5 +1,13 @@
 import { Check, CircleAlert, Copy, Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
@@ -7,6 +15,13 @@ import { cn } from "@/lib/utils";
 import { Breadcrumbs, type Crumb } from "./breadcrumbs";
 import { InfoTip } from "./info-tip";
 import { claimNavBar, releaseNavBar, setNavBarCollapsed } from "./nav-bar-state";
+
+/**
+ * A section's own crumbs (up to and including the section), for its header on wide screens:
+ * the header's breadcrumbs end at the open tab, but the phone/tablet back link leads out of the
+ * section, not to the section itself (‹ 成員 on a member's 角色 tab, never ‹ 王小明).
+ */
+export const SectionCrumbs = createContext<Crumb[] | null>(null);
 
 /**
  * The nav bar of every page (docs/UI-PATTERNS.md §2): a large title that collapses into a
@@ -48,8 +63,12 @@ export function PageHeader({
 }) {
   const plain = navTitle ?? (typeof title === "string" ? title : undefined);
   // A product's own page (我的工作區 › 帳號安全) has no back link; deeper pages do.
-  const back = breadcrumbs && breadcrumbs.length >= 3 ? breadcrumbs.at(-2) : undefined;
+  const section = useContext(SectionCrumbs);
+  const trail = section ?? breadcrumbs;
+  const back = trail && trail.length >= 3 ? trail.at(-2) : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
+  const actionSlot = useRef<HTMLDivElement>(null);
+  const noticeSlot = useRef<HTMLDivElement>(null);
   // The crumb's handler changes every render; the bar is re-claimed only when the target does.
   const backRef = useRef(back);
   useLayoutEffect(() => {
@@ -59,7 +78,10 @@ export function PageHeader({
   const [collapsed, setCollapsed] = useState(false);
   // The shell's bar follows this page: its back link now, its title once it has scrolled away.
   useLayoutEffect(() => {
-    const token = claimNavBar(backRef.current, plain);
+    const token = claimNavBar(backRef.current, plain, {
+      actions: actionSlot.current,
+      notice: noticeSlot.current,
+    });
     const node = heading.current;
     const root = document.getElementById(SCROLL_ROOT_ID);
     let observer: IntersectionObserver | undefined;
@@ -89,14 +111,15 @@ export function PageHeader({
         <div
           inert={!collapsed}
           className={cn(
-            "absolute inset-x-0 top-0 flex h-12 items-center gap-3 border-b border-border bg-background/90 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none",
+            "absolute inset-x-0 top-0 flex h-12 items-center justify-center gap-2 border-b border-border bg-background/90 px-24 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none",
             collapsed ? "opacity-100" : "pointer-events-none opacity-0",
           )}
         >
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{plain}</span>
+          {/* Centred over the page, as an iOS / macOS compact title. */}
+          <span className="min-w-0 truncate text-[15px] font-semibold">{plain}</span>
           {refreshing && (
             <Loader2
-              className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+              className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
               aria-hidden
             />
           )}
@@ -131,8 +154,13 @@ export function PageHeader({
             </div>
             {resourceId && <CopyId {...resourceId} />}
           </div>
-          {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+          {/* Always present: a form further down may put its 儲存 or 下一步 here (SaveBar). */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {actions}
+            <div ref={actionSlot} className="contents" />
+          </div>
         </div>
+        <div ref={noticeSlot} className="mt-4 empty:hidden" />
       </header>
     </>
   );
@@ -319,6 +347,7 @@ export function NavButton({
   busy,
   disabled,
   strong = true,
+  tour,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -329,6 +358,8 @@ export function NavButton({
   disabled?: boolean;
   /** The confirming action (儲存, 完成) is bold; 取消 and 編輯 are not. */
   strong?: boolean;
+  /** A `data-tour` anchor for the guided tour. */
+  tour?: string;
 }) {
   return (
     <button
@@ -336,6 +367,7 @@ export function NavButton({
       form={form}
       onClick={onClick}
       disabled={disabled || busy}
+      data-tour={tour}
       className={cn(
         "-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:text-muted-foreground/60",
         strong && "font-semibold",

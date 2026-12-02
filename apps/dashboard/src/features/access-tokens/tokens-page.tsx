@@ -2,7 +2,14 @@ import { KeyRound, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
+import {
+  DataState,
+  EmptyState,
+  NavButton,
+  Notice,
+  PageHeader,
+  RefreshButton,
+} from "@/components/page-layout";
 import { Rows } from "@/components/rows";
 import { Group } from "@/components/settings-page";
 import { TabIntro } from "@/components/tab-intro";
@@ -236,10 +243,14 @@ function TokenList({
   const shown = filterTokens(data.items, query);
   const live = shown.filter((item) => !ended(item));
   const gone = shown.filter((item) => ended(item));
-  const createButton = (
+  const createButton = admin ? (
+    <NavButton strong={false} disabled={!data.routes.length} onClick={create}>
+      新增
+    </NavButton>
+  ) : (
     <Button className="rounded-full" disabled={!data.routes.length} onClick={create}>
       <Plus />
-      {admin ? "服務權杖" : "建立權杖"}
+      建立權杖
     </Button>
   );
   const intro = admin ? (

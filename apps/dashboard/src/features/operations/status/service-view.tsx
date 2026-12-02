@@ -1,4 +1,4 @@
-import { LayoutList, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
+import { ChevronsUpDown, LayoutList, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { FilterTabs } from "@/components/filter-tabs";
 import { InsetGroup, Row } from "@/components/inset-group";
@@ -6,6 +6,13 @@ import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, PageHeader } from "@/components/page-layout";
 import { Breakable } from "@/components/resource-list";
 import { TabCount } from "@/components/resource-tabs";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
@@ -260,15 +267,10 @@ function LatencyTab({ service }: { service: ServiceDetail }) {
   const shown = rangeLabel[service.range];
   return (
     <>
-      <FilterTabs
-        label="時間計算"
-        value={measure}
-        options={measureOptions}
-        onChange={setMeasure}
-        className="mb-4"
-      />
+      {/* One control row per page: the period above; which time is a menu on the caption. */}
       <InsetGroup
-        caption={measureLabel[measure]}
+        label={measureLabel[measure]}
+        caption={<MeasureMenu value={measure} onChange={setMeasure} />}
         info={latencyInfo}
         action={
           <span className="text-muted-foreground tabular-nums">
@@ -305,5 +307,29 @@ function LatencyTab({ service }: { service: ServiceDetail }) {
         </li>
       </InsetGroup>
     </>
+  );
+}
+
+/** 回應時間 or 總時間, as a menu on the chart's caption. */
+function MeasureMenu({ value, onChange }: { value: Measure; onChange: (value: Measure) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`時間計算：${measureLabel[value]}`}
+        className="-mx-1.5 inline-flex min-h-7 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-medium text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none data-[state=open]:bg-muted"
+      >
+        {measureLabel[value]}
+        <ChevronsUpDown className="size-3.5" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-40">
+        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next as Measure)}>
+          {measureOptions.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value}>
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

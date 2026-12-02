@@ -7,7 +7,13 @@ import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { FilterMenu } from "@/components/filter-menu";
 import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
+import {
+  DataState,
+  EmptyState,
+  NavButton,
+  PageHeader,
+  RefreshButton,
+} from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
 import { ResourceRow, rowsClass } from "@/components/rows";
 import { StatusBadge } from "@/components/status-badge";
@@ -143,10 +149,9 @@ function UserList({ go }: { go: (view: View) => void }) {
         }
         refreshing={list.status === "ready" && list.refreshing}
         actions={
-          <Button className="h-10 rounded-full" onClick={() => go({ name: "new" })}>
-            <Plus aria-hidden />
-            新增成員
-          </Button>
+          <NavButton strong={false} onClick={() => go({ name: "new" })}>
+            新增
+          </NavButton>
         }
       />
       <ListToolbar

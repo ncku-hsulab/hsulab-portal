@@ -12,7 +12,7 @@ Every page is one of these. If a page mixes two, split it (a drill-in or a separ
 | --- | --- | --- |
 | **a. List** | 應用, 機器, 成員, 路由, 權杖, 稽核 | Large title (collapses into the nav bar on scroll) · optional sticky search/filter bar · rows in inset groups |
 | **b. Detail / settings** | 帳號安全, 驗證器, a machine, an app, a user | Large title · inset grouped sections, each with a short caption and at most one footnote line · row = icon · label · value · chevron or switch |
-| **c. Form / edit** | rename, new route, new token | Large title · grouped fields (`FieldRow`) · Save/Done on the title's line (`NavButton`), or the sticky SaveBar for long forms |
+| **c. Form / edit** | rename, new route, new token | Large title · grouped fields (`FieldRow`) · Save/Done on the title's line (`NavButton`, or `SaveBar`, which also puts its button there) — never a bottom bar |
 | **d. Ceremony** | sign, approve, create a chain, reset | Full screen, no shell nav · one hero · one sentence (title) · at most one short line · one primary action · quiet exits |
 | **e. Empty state** | any list with nothing in it | One line · at most one action |
 

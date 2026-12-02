@@ -1,4 +1,4 @@
-import { AppWindow, Network, Plus, Waypoints } from "lucide-react";
+import { AppWindow, Network, Waypoints } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -13,7 +13,7 @@ import {
   type CreateApplicationInput,
 } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
-import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
+import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
 import { SectionLayout } from "@/components/section-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
@@ -247,24 +247,18 @@ export function CatalogPage({
         view.name === "networks" ? undefined : isRoutesBase(base) ? (
           <>
             <GatewayDocsButton />
-            <Button
-              className="h-10 rounded-full"
-              data-tour="routes-new"
+            <NavButton
+              strong={false}
+              tour="routes-new"
               onClick={() => go({ name: "new-kind", kind: "route" })}
             >
-              <Plus />
-              新增路由
-            </Button>
+              新增
+            </NavButton>
           </>
         ) : (
-          <Button
-            className="h-10 rounded-full"
-            data-tour="apps-new"
-            onClick={() => go({ name: "new" })}
-          >
-            <Plus />
+          <NavButton strong={false} tour="apps-new" onClick={() => go({ name: "new" })}>
             新增
-          </Button>
+          </NavButton>
         )
       }
     >

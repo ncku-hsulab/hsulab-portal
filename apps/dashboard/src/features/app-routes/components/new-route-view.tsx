@@ -1,7 +1,7 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { scrollContentTo } from "@/lib/scroll-root";
 import { routeSuffixes, suffixOf } from "../client";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -21,7 +21,6 @@ import {
   type MachineScope,
 } from "./route-fields";
 import { StepHeading, StepList } from "@/components/step-list";
-import { Button } from "@/components/ui/button";
 import { SaveBar } from "@/components/settings-page";
 import { ingressLabel, accessText, routeErrorMessage, upstreamText } from "./shared";
 
@@ -188,47 +187,35 @@ export function NewRouteView({
         onSelect={(index) => moveTo(index)}
       />
       <StepHeading title={current.title} info={current.info ?? undefined} />
-      <AnimatePresence mode="wait" initial={false} custom={direction}>
-        <m.div
-          key={step}
-          initial={reduced ? false : { opacity: 0, x: direction * 24 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={
-            reduced
-              ? { opacity: 0 }
-              : { opacity: 0, x: direction * -24, transition: { duration: 0.12 } }
-          }
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {Fields ? (
-            <>
-              <Fields {...props} />
-              {step === 0 && <IngressFields {...props} />}
-            </>
-          ) : (
-            <>
-              <Summary draft={draft} data={data} />
-              <AllowlistFields {...props} />
-              <ListingFields {...props} />
-            </>
-          )}
-        </m.div>
-      </AnimatePresence>
+      {/* Steps only enter (docs/UI-PATTERNS.md §5): a fast 下一步 never leaves a blank. */}
+      <m.div
+        key={step}
+        initial={reduced ? false : { opacity: 0, x: direction * 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {Fields ? (
+          <>
+            <Fields {...props} />
+            {step === 0 && <IngressFields {...props} />}
+          </>
+        ) : (
+          <>
+            <Summary draft={draft} data={data} />
+            <AllowlistFields {...props} />
+            <ListingFields {...props} />
+          </>
+        )}
+      </m.div>
       <SaveBar
         label={step < steps.length - 1 ? "下一步" : checking ? "測試連線中…" : "建立路由"}
         busy={busy || checking}
         disabled={step === 1 && !targetReady(draft)}
         error={error}
-        secondary={
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-11 rounded-full"
-            onClick={() => (step === 0 ? back() : moveTo(step - 1))}
-          >
-            {step === 0 ? "取消" : "上一步"}
-          </Button>
-        }
+        secondary={{
+          label: step === 0 ? "取消" : "上一步",
+          onClick: () => (step === 0 ? back() : moveTo(step - 1)),
+        }}
       />
       <ConfirmDialog
         open={unreachable !== null}

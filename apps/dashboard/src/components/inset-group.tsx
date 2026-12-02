@@ -1,9 +1,14 @@
 import { ChevronRight, Loader2, type LucideIcon } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { Switch } from "@/components/ui/switch";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "./info-tip";
+
+const InGroup = createContext(false);
+
+/** Whether rows render inside an InsetGroup's list (choice rows wrap themselves otherwise). */
+export const useInGroup = () => useContext(InGroup);
 
 /**
  * Settings-style groups (docs/UI-PATTERNS.md §1b, §3): a short caption, rows on one surface, at
@@ -40,7 +45,7 @@ export function InsetGroup({
   const captionText = typeof caption === "string" ? caption : label;
   return (
     <section aria-label={captionText} className={cn("mb-7 last:mb-0", className)}>
-      {(caption || action) && (
+      {(caption || action || info) && (
         <div
           className={cn(
             "mb-1.5 flex min-h-7 items-end justify-between gap-3",
@@ -49,7 +54,12 @@ export function InsetGroup({
         >
           <h2 className="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground">
             {caption}
-            {info && <InfoTip label={captionText ?? "這一組"}>{info}</InfoTip>}
+            {/* Without a caption the ⓘ stands alone, still on the caption line. */}
+            {info && (
+              <InfoTip label={captionText ?? "這一組"} className={caption ? undefined : "-ml-1"}>
+                {info}
+              </InfoTip>
+            )}
           </h2>
           {action && <div className="flex shrink-0 items-center gap-1 text-[13px]">{action}</div>}
         </div>
@@ -60,7 +70,7 @@ export function InsetGroup({
           inset ? "rounded-2xl" : "-mx-4 sm:mx-0 sm:rounded-2xl",
         )}
       >
-        {children}
+        <InGroup.Provider value>{children}</InGroup.Provider>
       </ul>
       {footnote && <Footnote className={inset ? "px-4" : undefined}>{footnote}</Footnote>}
     </section>

@@ -1,5 +1,4 @@
 import {
-  ChevronLeft,
   Compass,
   LogOut,
   Search,
@@ -27,13 +26,20 @@ import { AppLink } from "@/lib/navigate";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import { useFocusLayoutState } from "../focus-layout";
-import { contextHome, contextLabel, navTree, type ConsoleContext } from "../navigation";
+import {
+  contextHome,
+  contextLabel,
+  navTree,
+  type ConsoleContext,
+  type NavGroup,
+} from "../navigation";
 import { prepareRouteComponent } from "../route-components";
 import { prepareRouteData } from "../route-data";
 import { canOpenRoute, routeOf, type RoutePath } from "../routes";
 import { BrandLockup } from "./brand-mark";
 import { ContextSwitcher } from "./context-switcher";
 import { MobileTabBar, MoreSheet } from "./mobile-nav";
+import { PhoneNavBar } from "./phone-nav-bar";
 import { SidebarNav } from "./sidebar-nav";
 
 function AccountMenu({
@@ -119,6 +125,17 @@ function AccountMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** A product's tab-bar name (「Connect」 for HsuLab Connect), for the phone's back link. */
+function shortLabel(groups: NavGroup[], href: string): string | undefined {
+  const nodes = groups.flatMap((group) => group.items);
+  const node = nodes.find((item) => item.path === href);
+  if (!node || node.short === node.label) return undefined;
+  // 我的應用's 「應用」 would read as the launcher: keep the full name then.
+  return nodes.some((other) => other !== node && other.label === node.short)
+    ? undefined
+    : node.short;
 }
 
 /** ⌘K on Macs, Ctrl K elsewhere. */
@@ -257,58 +274,42 @@ export function AppShell({
         {/* iOS 26 blurs plain content at the top edge of an installed app; a sticky bar there is
             treated as the app's own toolbar instead (as on the website workspace). The inset
             padding covers layouts that run under the status bar. */}
-        <header
+        <PhoneNavBar
           inert={focus}
           aria-hidden={focus || undefined}
           className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
-        >
-          {/* iOS-style bar: the brand, or the way back to the parent page; the page's title
-              once its large title has scrolled away. */}
-          <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
-            {back ? (
-              <AppLink
-                key={`back-${back.href}`}
-                href={back.href}
-                onNavigate={back.onNavigate ?? (() => navigate(back.href))}
-                className="-ml-2 flex h-10 max-w-[55%] min-w-0 shrink-0 items-center gap-0.5 rounded-full pr-2 pl-1 text-[15px] text-primary hover:bg-accent motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2"
-              >
-                <ChevronLeft className="size-5 shrink-0" aria-hidden />
-                <span className="truncate">{back.label}</span>
-              </AppLink>
-            ) : (
-              <AppLink
-                href={home}
-                onNavigate={() => navigate(home)}
-                className={cn(
-                  "rounded-md transition-opacity duration-200 motion-reduce:transition-none",
-                  bar.collapsed && bar.title && "pointer-events-none opacity-0",
-                )}
-              >
-                <BrandLockup />
-                <span className="sr-only">，回到{contextLabel[context]}</span>
-              </AppLink>
-            )}
-            <span
-              aria-hidden
-              className={cn(
-                "pointer-events-none absolute inset-y-0 left-1/2 flex max-w-[46%] -translate-x-1/2 items-center transition-opacity duration-200 motion-reduce:transition-none",
-                bar.collapsed && bar.title ? "opacity-100" : "opacity-0",
+          back={back}
+          shortLabel={back ? shortLabel(groups, back.href) : undefined}
+          onBack={() => back && navigate(back.href)}
+          title={bar.title}
+          collapsed={bar.collapsed}
+          brand={
+            <AppLink href={home} onNavigate={() => navigate(home)} className="rounded-md">
+              <BrandLockup />
+              <span className="sr-only">，回到{contextLabel[context]}</span>
+            </AppLink>
+          }
+          trailing={
+            <>
+              {inConsole && (
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full bg-marker px-2.5 py-1 text-[11.5px] font-semibold transition-opacity duration-200 motion-reduce:transition-none",
+                    // The accent bar on the top edge keeps the mode in view under a title.
+                    bar.collapsed && bar.title && "opacity-0",
+                  )}
+                >
+                  管理主控台
+                </span>
               )}
-            >
-              <span className="truncate text-[16px] font-semibold">{bar.title}</span>
-            </span>
-          </div>
-          {inConsole && (
-            <span className="shrink-0 rounded-full bg-marker px-2.5 py-1 text-[11.5px] font-semibold">
-              管理主控台
-            </span>
-          )}
-          <NotificationBell
-            onOpen={() => navigate("/notifications")}
-            current={route === "/notifications"}
-          />
-          {accountMenu(true)}
-        </header>
+              <NotificationBell
+                onOpen={() => navigate("/notifications")}
+                current={route === "/notifications"}
+              />
+              {accountMenu(true)}
+            </>
+          }
+        />
         {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. */}
         <div
           id={SCROLL_ROOT_ID}

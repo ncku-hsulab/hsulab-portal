@@ -1,6 +1,6 @@
 import { Check, ChevronsUpDown, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { insetControl } from "@/components/inset-group";
+import { InsetGroup, insetControl, useInGroup } from "@/components/inset-group";
 import { cn } from "@/lib/utils";
 
 const rowClass =
@@ -56,21 +56,34 @@ export type Choice<T extends string> = {
 };
 
 /**
- * Choice rows (docs/UI-PATTERNS.md §3): one choice among a few, as rows of an InsetGroup with a check mark on the chosen one (iOS
- * style). Render inside an `InsetGroup`; the rows are its `li`s.
+ * Rows are `li`s of an InsetGroup's list. Outside a group (a wizard step that forgot one) they
+ * bring their own, so they never fall into a bare list with bullets.
+ */
+function Grouped({ label, children }: { label?: string; children: ReactNode }) {
+  if (useInGroup()) return children;
+  return <InsetGroup label={label}>{children}</InsetGroup>;
+}
+
+/**
+ * Choice rows (docs/UI-PATTERNS.md §3): one choice among a few, as rows of an InsetGroup with a
+ * check mark on the chosen one (iOS style). Inside an `InsetGroup` they are its rows; on their
+ * own they make a group of their own (`label` names it).
  */
 export function ChoiceRows<T extends string>({
   name,
   value,
   options,
   onChange,
+  label,
 }: {
   name: string;
   value: T;
   options: Choice<T>[];
   onChange: (value: T) => void;
+  /** The group's accessible name, when the rows are not inside an InsetGroup. */
+  label?: string;
 }) {
-  return options.map((option) => (
+  const rows = options.map((option) => (
     <li key={option.value}>
       <label className={cn(rowClass, option.disabled && disabledClass)}>
         <input
@@ -91,6 +104,7 @@ export function ChoiceRows<T extends string>({
       </label>
     </li>
   ));
+  return <Grouped label={label}>{rows}</Grouped>;
 }
 
 /** Several choices (roles): each row toggles, a check mark on the chosen ones. */
@@ -98,6 +112,7 @@ export function CheckRows({
   options,
   value,
   onChange,
+  label,
 }: {
   options: {
     key: string;
@@ -108,8 +123,10 @@ export function CheckRows({
   }[];
   value: readonly string[];
   onChange: (value: string[]) => void;
+  /** The group's accessible name, when the rows are not inside an InsetGroup. */
+  label?: string;
 }) {
-  return options.map((option) => {
+  const rows = options.map((option) => {
     const on = value.includes(option.key);
     return (
       <li key={option.key}>
@@ -128,6 +145,7 @@ export function CheckRows({
       </li>
     );
   });
+  return <Grouped label={label}>{rows}</Grouped>;
 }
 
 /** A native picker inside a FieldRow: no frame, an up-down chevron at the row's end. */

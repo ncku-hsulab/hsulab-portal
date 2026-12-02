@@ -6,7 +6,7 @@ import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 import type { Crumb } from "./breadcrumbs";
 import { InsetGroup, Row, type RowTone } from "./inset-group";
-import { PageHeader } from "./page-layout";
+import { PageHeader, SectionCrumbs } from "./page-layout";
 import { ViewTransition } from "./view-transition";
 
 export type SectionPage<T extends string> = {
@@ -152,7 +152,7 @@ export function SectionLayout<T extends string>({
   }
   return (
     <WideSection label={label} pages={pages} value={value} select={select} onPrefetch={onPrefetch}>
-      {header}
+      <SectionCrumbs.Provider value={crumbs}>{header}</SectionCrumbs.Provider>
       {children}
     </WideSection>
   );

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
-import { EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
+import { EmptyState, NavButton, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
 import { Breakable, Chip } from "@/components/resource-list";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { ResourceRow, RowIcon, Rows } from "@/components/rows";
@@ -86,10 +86,9 @@ export function MailboxList({
         description={`@${data.domain} 的收件地址與誰能讀。寄到沒有設定地址的信，一律收進隔離匣。`}
         refreshing={refreshing}
         actions={
-          <Button className="h-10 rounded-full" onClick={() => nav.go({ name: "new" })}>
-            <Plus aria-hidden />
-            新增信箱
-          </Button>
+          <NavButton strong={false} onClick={() => nav.go({ name: "new" })}>
+            新增
+          </NavButton>
         }
       />
       {!hasQuarantine && (

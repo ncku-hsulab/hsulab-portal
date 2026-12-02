@@ -6,8 +6,20 @@ import type { Crumb } from "./breadcrumbs";
  * back link on phones, and its title, which the bar shows once the large title has scrolled
  * away. One page header publishes at a time; a token keeps a page that is leaving from clearing
  * what the next one already set.
+ *
+ * The header also publishes two slots on its title's line, so a form further down the page (a
+ * wizard step, a tab's form) can put its 儲存 or 下一步 there (`SaveBar`) and its error under
+ * the title.
  */
-export type NavBarState = { back?: Crumb; title?: string; collapsed: boolean };
+export type NavBarState = {
+  back?: Crumb;
+  title?: string;
+  collapsed: boolean;
+  /** The title line's action area. */
+  actions?: HTMLElement | null;
+  /** Under the title: a form's one-line error. */
+  notice?: HTMLElement | null;
+};
 
 let state: NavBarState = { collapsed: false };
 let owner = 0;
@@ -15,9 +27,13 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
 /** Claims the bar for one page header; returns its token. */
-export function claimNavBar(back: Crumb | undefined, title: string | undefined): number {
+export function claimNavBar(
+  back: Crumb | undefined,
+  title: string | undefined,
+  slots: Pick<NavBarState, "actions" | "notice"> = {},
+): number {
   owner += 1;
-  state = { back, title, collapsed: false };
+  state = { back, title, collapsed: false, ...slots };
   emit();
   return owner;
 }

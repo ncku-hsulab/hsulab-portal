@@ -1,6 +1,9 @@
 import { ChevronLeft, Loader2, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { InfoTip } from "@/components/info-tip";
+import { useNavBarState } from "@/components/nav-bar-state";
+import { NavButton } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -85,7 +88,14 @@ export function Group({
   );
 }
 
-/** The primary action of a form page; stays in reach above the phone tab bar. */
+/**
+ * The primary action of a form page (docs/UI-PATTERNS.md §1c, §2): 儲存, 下一步 or 建立 on the
+ * page header's title line, iOS style, and the form's error under the title. Render it inside
+ * the form: it submits that form (checks and all), and Enter in a field still submits.
+ *
+ * `secondary` (上一步, 取消) sits before it as a quiet text action. A page without a header
+ * (none today) gets the old sticky bar at the bottom.
+ */
 export function SaveBar({
   label,
   busy,
@@ -97,27 +107,79 @@ export function SaveBar({
   busy: boolean;
   disabled?: boolean;
   error?: string;
-  secondary?: ReactNode;
+  secondary?: { label: string; onClick: () => void };
 }) {
-  return (
-    <div className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-6 bg-background/90 px-4 py-3 backdrop-blur lg:mx-0 lg:-mb-9 lg:px-0">
-      {error && (
-        <p role="alert" className="mb-2 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center gap-2">
-        {secondary}
-        <Button
-          type="submit"
-          className="ml-auto h-11 min-w-32 rounded-full"
-          disabled={busy || disabled}
-        >
-          {busy && <Loader2 className="animate-spin" />}
-          {label}
-        </Button>
+  const submitter = useRef<HTMLButtonElement>(null);
+  const { actions, notice } = useNavBarState();
+  const live = actions?.isConnected ? actions : null;
+  if (!live)
+    return (
+      <div className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-6 bg-background/90 px-4 py-3 backdrop-blur lg:mx-0 lg:-mb-9 lg:px-0">
+        {error && (
+          <p role="alert" className="mb-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex items-center gap-2">
+          {secondary && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 rounded-full"
+              onClick={secondary.onClick}
+            >
+              {secondary.label}
+            </Button>
+          )}
+          <Button
+            ref={submitter}
+            type="submit"
+            className="ml-auto h-11 min-w-32 rounded-full"
+            disabled={busy || disabled}
+          >
+            {busy && <Loader2 className="animate-spin" />}
+            {label}
+          </Button>
+        </div>
       </div>
-    </div>
+    );
+  return (
+    <>
+      {/* The form's own submit button: Enter in a field, and what the title-line action presses. */}
+      <button
+        ref={submitter}
+        type="submit"
+        disabled={busy || disabled}
+        tabIndex={-1}
+        aria-hidden
+        className="sr-only"
+      />
+      {createPortal(
+        <>
+          {secondary && (
+            <NavButton strong={false} disabled={busy} onClick={secondary.onClick}>
+              {secondary.label}
+            </NavButton>
+          )}
+          <NavButton
+            busy={busy}
+            disabled={disabled}
+            onClick={() => submitter.current?.form?.requestSubmit(submitter.current)}
+          >
+            {label}
+          </NavButton>
+        </>,
+        live,
+      )}
+      {error &&
+        notice?.isConnected &&
+        createPortal(
+          <p role="alert" className="text-[15px] text-destructive">
+            {error}
+          </p>,
+          notice,
+        )}
+    </>
   );
 }
 
