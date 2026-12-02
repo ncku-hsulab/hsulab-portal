@@ -86,6 +86,22 @@ export function SectionLayout<T extends string>({
   const current = pages.find((page) => page.value === value);
   const rootPage = pages.find((page) => page.value === root);
   const select = (page: SectionPage<T>) => (onSelect ? () => onSelect(page.value) : undefined);
+  // Drill-in is a depth change: opening a sub-page pushes, so browser back (and the nav bar's
+  // ‹) pops to the list, even when the section's router swaps pages in place.
+  const open = (page: SectionPage<T>) =>
+    onSelect
+      ? () => {
+          window.history.pushState({ inSection: true }, "", window.location.href);
+          onSelect(page.value);
+        }
+      : undefined;
+  const up = (page: SectionPage<T>) =>
+    onSelect
+      ? () => {
+          if (window.history.state?.inSection) window.history.back();
+          else onSelect(page.value);
+        }
+      : undefined;
 
   if (!wide) {
     const atRoot = value === root || !current;
@@ -106,7 +122,7 @@ export function SectionLayout<T extends string>({
                     tone={page.tone}
                     trailing={page.summary ? undefined : page.badge}
                     href={page.href}
-                    onNavigate={select(page)}
+                    onNavigate={open(page)}
                     tour={page.tour}
                   />
                 ))}
@@ -123,7 +139,7 @@ export function SectionLayout<T extends string>({
                 {
                   label: title,
                   href: rootPage?.href ?? crumbs.at(-1)?.href ?? "/",
-                  onNavigate: rootPage ? select(rootPage) : undefined,
+                  onNavigate: rootPage ? up(rootPage) : undefined,
                 },
                 { label: current.label, href: current.href },
               ]}

@@ -68,6 +68,7 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
 | ≥ 768 px, six or more sub-pages (`SPLIT_VIEW_PAGES`), or tabs that do not fit | **Split view** (iPadOS Settings): a sticky list of the sub-pages beside the content. 帳號安全, a machine and a member are split views on iPad and desktop. |
 
 - Every sub-page keeps its own URL. Deep links work, and browser back pops.
+  - On phones, opening a sub-page from the list always pushes a history entry, even when the section's own router swaps pages in place (`onSelect`); the nav bar's ‹ pops it. `SectionLayout` does this, so a section never needs its own rule.
 - `phoneRoot` says what the section's own URL shows on phones:
   - `"list"`: the list only;
   - `"content"`: the root page is itself the list, as with 帳號安全;
