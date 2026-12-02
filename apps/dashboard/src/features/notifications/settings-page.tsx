@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DataState, Notice } from "@/components/page-layout";
-import { TabIntro } from "@/components/tab-intro";
-import { Group, SwitchRow } from "@/components/settings-page";
+import { Moon } from "lucide-react";
+import { FieldRow, InsetGroup, ToggleRow } from "@/components/inset-group";
+import { DataState } from "@/components/page-layout";
 import {
   Select,
   SelectContent,
@@ -57,7 +57,6 @@ export function NotificationSettingsPage() {
 
   return (
     <>
-      <TabIntro>選擇每一類通知要從哪裡收到。站內通知會出現在鈴鐺裡。</TabIntro>
       {settings.status !== "ready" ? (
         <DataState
           status={settings.status}
@@ -98,77 +97,83 @@ function Matrix({
   saving: boolean;
   onChange: (row: CategoryRow, channel: Channel, enabled: boolean) => void;
 }) {
+  const required = settings.categories.filter((row) => row.required.includes("email"));
   return (
-    <Group title="通知方式">
-      {!settings.email.available ? (
-        <Notice className="mb-3">伺服器目前沒有設定寄信，Email 通知暫時不會寄出。</Notice>
-      ) : (
-        !settings.email.verified && (
-          <Notice tone="warning" className="mb-3">
-            信箱尚未驗證，驗證前不會寄送 Email 通知。
-          </Notice>
-        )
-      )}
-      <table className="w-full rounded-2xl bg-card">
-        <caption className="sr-only">每一類通知的接收方式</caption>
-        <thead>
-          <tr>
-            <th
-              scope="col"
-              className="px-4 pt-3 pb-1 text-left text-xs font-normal text-muted-foreground"
-            >
-              類別
-            </th>
-            {columns.map((column) => (
+    <InsetGroup
+      caption="通知方式"
+      info={[
+        "站內通知會出現在鈴鐺裡。",
+        ...settings.categories.map((row) => `${row.label}：${row.hint}。`),
+        required.length
+          ? `${required.map((row) => row.label).join("、")}一律寄 Email，保護帳號安全。`
+          : "",
+      ].join(" ")}
+      footnote={
+        !settings.email.available
+          ? "伺服器沒有設定寄信，Email 通知暫時不會寄出。"
+          : !settings.email.verified
+            ? "信箱驗證前，不會寄送 Email 通知。"
+            : undefined
+      }
+    >
+      <li>
+        <table className="w-full">
+          <caption className="sr-only">每一類通知的接收方式</caption>
+          <thead>
+            <tr>
               <th
-                key={column.channel}
                 scope="col"
-                className="w-12 pt-3 pb-1 text-center text-xs font-normal text-muted-foreground last:pr-2 sm:w-16"
+                className="px-4 pt-3 pb-1 text-left text-[13px] font-normal text-muted-foreground"
               >
-                {column.label}
+                類別
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {settings.categories.map((row) => (
-            <tr key={row.category}>
-              <th scope="row" className="px-4 py-3 text-left font-normal">
-                <span className="block text-[15px] font-medium">{row.label}</span>
-                <span className="block text-[13px] text-pretty text-muted-foreground">
-                  {row.hint}
-                  {row.required.includes("email") && "。Email 一律寄送，保護帳號安全"}
-                </span>
-              </th>
-              {columns.map((column) => {
-                const required = row.required.includes(column.channel);
-                // Not offered at all (e.g. mail is never copied into an email).
-                if (row.unavailable.includes(column.channel))
+              {columns.map((column) => (
+                <th
+                  key={column.channel}
+                  scope="col"
+                  className="w-14 pt-3 pb-1 text-center text-[13px] font-normal text-muted-foreground last:pr-2 sm:w-16"
+                >
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {settings.categories.map((row) => (
+              <tr key={row.category} className="[&+&>*]:border-t [&+&>*]:border-border/80">
+                <th scope="row" className="min-h-12 py-3 pl-4 text-left text-[15px] font-normal">
+                  {row.label}
+                </th>
+                {columns.map((column) => {
+                  const required = row.required.includes(column.channel);
+                  // Not offered at all (e.g. mail is never copied into an email).
+                  if (row.unavailable.includes(column.channel))
+                    return (
+                      <td
+                        key={column.channel}
+                        className="py-3 text-center align-middle text-muted-foreground last:pr-2"
+                      >
+                        <span aria-hidden>–</span>
+                        <span className="sr-only">{`${row.label}不提供${column.label}`}</span>
+                      </td>
+                    );
                   return (
-                    <td
-                      key={column.channel}
-                      className="py-3 text-center align-middle text-muted-foreground last:pr-2"
-                    >
-                      <span aria-hidden>–</span>
-                      <span className="sr-only">{`${row.label}不提供${column.label}`}</span>
+                    <td key={column.channel} className="py-3 text-center align-middle last:pr-2">
+                      <Switch
+                        aria-label={`${row.label}：${column.label}${required ? "（不能關閉）" : ""}`}
+                        checked={row.channels[column.channel]}
+                        disabled={required || saving}
+                        onCheckedChange={(enabled) => onChange(row, column.channel, enabled)}
+                      />
                     </td>
                   );
-                return (
-                  <td key={column.channel} className="py-3 text-center align-middle last:pr-2">
-                    <Switch
-                      aria-label={`${row.label}：${column.label}${required ? "（不能關閉）" : ""}`}
-                      checked={row.channels[column.channel]}
-                      disabled={required || saving}
-                      onCheckedChange={(enabled) => onChange(row, column.channel, enabled)}
-                    />
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Group>
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </li>
+    </InsetGroup>
   );
 }
 
@@ -185,18 +190,21 @@ function Quiet({
   const set = (patch: Partial<QuietHours>) =>
     onChange({ start: 22 * 60, end: 7 * 60, ...value, timeZone: zone, ...patch });
   return (
-    <Group title="勿擾時段">
-      <div className="rounded-2xl bg-card">
-        <SwitchRow
-          id="quiet-hours"
-          title="勿擾時段"
-          hint="這段時間的推播會延到結束後才送出；Email 照常寄出。"
-          checked={value !== null}
-          disabled={saving}
-          onChange={(on) => (on ? set({}) : onChange(null))}
-        />
-        {value && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-4">
+    <InsetGroup
+      label="勿擾時段"
+      info="這段時間的推播會延到結束後才送出；Email 照常寄出。"
+      footnote={value ? `時區 ${zone}` : undefined}
+    >
+      <ToggleRow
+        icon={Moon}
+        label="勿擾時段"
+        checked={value !== null}
+        busy={saving}
+        onChange={(on) => (on ? set({}) : onChange(null))}
+      />
+      {value && (
+        <>
+          <FieldRow label="開始">
             <TimeSelect
               label="開始"
               value={value.start}
@@ -204,9 +212,8 @@ function Quiet({
               exclude={value.end}
               onChange={(start) => set({ start })}
             />
-            <span className="text-sm text-muted-foreground" aria-hidden>
-              到
-            </span>
+          </FieldRow>
+          <FieldRow label="結束">
             <TimeSelect
               label="結束"
               value={value.end}
@@ -214,11 +221,10 @@ function Quiet({
               exclude={value.start}
               onChange={(end) => set({ end })}
             />
-            <span className="w-full text-[13px] text-muted-foreground">時區：{zone}</span>
-          </div>
-        )}
-      </div>
-    </Group>
+          </FieldRow>
+        </>
+      )}
+    </InsetGroup>
   );
 }
 
@@ -243,7 +249,10 @@ function TimeSelect({
       disabled={disabled}
       onValueChange={(next) => onChange(Number(next))}
     >
-      <SelectTrigger aria-label={label} className="w-28 rounded-full">
+      <SelectTrigger
+        aria-label={label}
+        className="ml-auto w-28 justify-end gap-1.5 border-0 bg-transparent px-0 text-[15px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

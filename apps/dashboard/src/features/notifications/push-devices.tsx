@@ -3,10 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { Notice } from "@/components/page-layout";
-import { Group } from "@/components/settings-page";
-import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
+import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { renameDevice, testDevice, type NotificationSettings, type PushDevice } from "./client";
@@ -103,56 +99,50 @@ export function PushDevices({
     }
   }
 
+  const enableRow =
+    publicKey && (state === "prompt" || state === "granted") && !thisDevice ? (
+      <Row
+        icon={BellRing}
+        label="在這個裝置開啟推播"
+        action
+        busy={busy}
+        onClick={() => void enable()}
+      />
+    ) : null;
   return (
-    <Group title="推播裝置">
-      {!publicKey ? (
-        <Notice>伺服器目前沒有設定推播，暫時只能使用站內通知與 Email。</Notice>
-      ) : state === "prompt" || state === "granted" ? (
-        !thisDevice && (
-          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl bg-card px-4 py-3">
-            <BellRing className="size-5 text-muted-foreground" aria-hidden />
-            <p className="min-w-0 flex-1 text-sm">這個裝置還沒有開啟推播。</p>
-            <Button className="rounded-full" disabled={busy} onClick={() => void enable()}>
-              開啟推播
-            </Button>
-          </div>
-        )
-      ) : (
-        <Notice tone={state === "denied" ? "warning" : "info"} className="mb-3">
-          {stateText[state]}
-        </Notice>
-      )}
-      {settings.devices.length > 0 && (
-        <ul className="rounded-2xl bg-card">
-          {settings.devices.map((device) => {
-            const Icon = isPhone(device.label) ? Smartphone : Monitor;
-            return (
-              <li key={device.id} className="flex items-center gap-3.5 px-4 py-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
-                  <Icon className="size-[18px]" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    <span className="truncate">{device.label}</span>
-                    {device.endpoint === here && <StatusBadge label="這個裝置" tone="good" />}
-                    {device.failing && <StatusBadge label="最近送不到" tone="warn" />}
-                  </p>
-                  <p className="truncate text-[13px] text-muted-foreground">
-                    {device.lastSuccessAt
-                      ? `上次送達 ${formatShortDate(device.lastSuccessAt)}`
-                      : `加入於 ${formatShortDate(device.createdAt)}`}
-                  </p>
-                </div>
+    <>
+      <InsetGroup
+        caption="推播裝置"
+        footnote={
+          !publicKey
+            ? "伺服器沒有設定推播，暫時只有站內通知與 Email。"
+            : state === "prompt" || state === "granted"
+              ? undefined
+              : stateText[state]
+        }
+      >
+        {settings.devices.map((device) => {
+          const Icon = isPhone(device.label) ? Smartphone : Monitor;
+          return (
+            <Row
+              key={device.id}
+              icon={Icon}
+              label={device.label}
+              detail={
+                device.failing
+                  ? "最近送不到"
+                  : device.lastSuccessAt
+                    ? `上次送達 ${formatShortDate(device.lastSuccessAt)}`
+                    : `${formatShortDate(device.createdAt)} 加入`
+              }
+              value={device.endpoint === here ? "這個裝置" : undefined}
+              trailing={
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="rounded-full"
-                      aria-label={`${device.label} 的操作`}
-                    >
-                      <MoreHorizontal />
-                    </Button>
+                  <DropdownMenuTrigger
+                    aria-label={`${device.label} 的操作`}
+                    className="-mr-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted data-[state=open]:bg-muted"
+                  >
+                    <MoreHorizontal className="size-5" aria-hidden />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={() => void test(device)}>
@@ -164,11 +154,13 @@ export function PushDevices({
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+              }
+            />
+          );
+        })}
+        {enableRow}
+        {settings.devices.length === 0 && !enableRow && <Row label="沒有裝置" disabled />}
+      </InsetGroup>
       <RenameSheet
         key={renaming?.id ?? "closed"}
         device={renaming}
@@ -192,7 +184,7 @@ export function PushDevices({
         }
         confirmLabel="移除"
       />
-    </Group>
+    </>
   );
 }
 
@@ -227,23 +219,24 @@ function RenameSheet({
       open={device !== null}
       onOpenChange={(open) => !open && onClose()}
       title="裝置名稱"
-      description="只用來分辨你的裝置。"
       submitLabel="儲存"
       busy={busy}
       disabled={!label.trim()}
       error={error}
       onSubmit={() => void save()}
     >
-      <Label htmlFor="device-label" className="mb-2 block">
-        名稱
-      </Label>
-      <Input
-        id="device-label"
-        value={label}
-        maxLength={100}
-        autoComplete="off"
-        onChange={(event) => setLabel(event.target.value)}
-      />
+      <InsetGroup inset label="裝置名稱">
+        <FieldRow id="device-label" label="名稱">
+          <Input
+            id="device-label"
+            value={label}
+            maxLength={100}
+            autoComplete="off"
+            onChange={(event) => setLabel(event.target.value)}
+            className={insetControl}
+          />
+        </FieldRow>
+      </InsetGroup>
     </EditSheet>
   );
 }

@@ -1,4 +1,4 @@
-import { Check, Circle, Eye, EyeOff, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
+import { Check, Circle, Eye, EyeOff, Loader2, PenLine, Sparkles, X } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { Crumb } from "@/components/breadcrumbs";
 import { Notice, PageHeader } from "@/components/page-layout";
 import { InfoTip } from "@/components/info-tip";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -133,29 +134,34 @@ export function PasswordView({
         }
       />
 
-      <div className="mb-6 flex gap-3 rounded-2xl bg-warning-soft px-4 py-3.5 text-warning">
-        <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
-        <div className="text-[14px] leading-relaxed">
-          <p className="font-semibold">這組密碼能直接登入 NAS，必須非常安全</p>
-          <p className="mt-0.5 opacity-90">建議直接產生隨機密碼，並存進密碼管理器。</p>
-        </div>
-      </div>
-
       {account.errorCode === "nas_password_result_unknown" && (
         <Notice tone="warning" className="mb-6">
           上次更新沒有確認結果。先用當時的新密碼試試，不行就重新設定。
         </Notice>
       )}
 
-      <Button
-        type="button"
-        className="h-12 w-full rounded-2xl text-[15px]"
-        disabled={busy || !active}
-        onClick={() => setConfirming(true)}
+      <InsetGroup
+        label="新密碼"
+        footnote="這組密碼能直接登入 NAS，建議用隨機密碼並存進密碼管理器。"
       >
-        {busy && !manual ? <Loader2 className="animate-spin" /> : <Sparkles />}
-        產生並設定新密碼
-      </Button>
+        <Row
+          icon={Sparkles}
+          label="產生並設定新密碼"
+          action
+          busy={busy && !manual}
+          disabled={busy || !active}
+          onClick={() => setConfirming(true)}
+        />
+        {!manual && (
+          <Row
+            icon={PenLine}
+            label="自己輸入密碼"
+            disabled={busy || !active}
+            onClick={() => setManual(true)}
+            chevron
+          />
+        )}
+      </InsetGroup>
       {error && !manual && (
         <p role="alert" className="mt-2 px-1 text-sm text-destructive">
           {error}
@@ -174,7 +180,7 @@ export function PasswordView({
         }}
       />
 
-      {manual ? (
+      {manual && (
         <ManualPassword
           account={account}
           busy={busy}
@@ -182,15 +188,6 @@ export function PasswordView({
           onSubmit={(password) => void run(() => password, 1)}
           onTyping={() => setError("")}
         />
-      ) : (
-        <button
-          type="button"
-          disabled={busy || !active}
-          onClick={() => setManual(true)}
-          className="mx-auto mt-4 block rounded-full px-3 py-2 text-[14px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
-        >
-          自己輸入密碼
-        </button>
       )}
     </div>
   );
@@ -350,7 +347,7 @@ function ManualPassword({
 
   return (
     <form onSubmit={submit} className="mt-8">
-      <div className="overflow-hidden rounded-2xl border border-border bg-card focus-within:ring-2 focus-within:ring-ring/40">
+      <div className="overflow-hidden rounded-2xl bg-card focus-within:ring-2 focus-within:ring-ring/40">
         <div className="flex items-center justify-between px-4 pt-3">
           <label htmlFor="nas-password" className="text-[12px] text-muted-foreground">
             自訂密碼

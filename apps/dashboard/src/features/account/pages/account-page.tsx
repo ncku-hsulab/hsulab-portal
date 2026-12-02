@@ -1,12 +1,10 @@
-import { Mail, Shield, UserRound } from "lucide-react";
+import { BadgeCheck, Hash, Mail, Shield, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
-import { DrillList } from "@/components/drill-list";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { rowsClass } from "@/components/rows";
-import { cn } from "@/lib/utils";
-import { StatusBadge } from "@/components/status-badge";
+import { InsetGroup, Row } from "@/components/inset-group";
+import { CopyButton } from "@/features/nas/copy-button";
 import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
 import { EmailEditor } from "../email/email-editor";
@@ -42,74 +40,54 @@ export function AccountPage({
   }
   return (
     <>
-      <section aria-label="帳號資料">
-        <div className="flex items-center gap-3.5 pb-4">
-          <InitialAvatar name={me.displayName} className="size-12 text-base" />
-          <div className="min-w-0">
-            <h2 className="truncate font-semibold">{me.displayName}</h2>
-            <p className="truncate text-sm text-muted-foreground">@{me.username}</p>
-          </div>
-        </div>
-        <dl className={cn(rowsClass, "border-t border-border text-sm")}>
-          <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">電子郵件</dt>
-            <dd className="min-w-0 truncate text-right">{me.email}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">狀態</dt>
-            <dd>
-              <StatusBadge
-                label={statusLabels[me.status]}
-                tone={me.status === "ACTIVE" ? "good" : "warn"}
-              />
-            </dd>
-          </div>
-          <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">平台角色</dt>
-            <dd className="min-w-0 text-right text-[13px]">
-              {me.roles.length ? roleText(me.roles) : "未提供角色資訊"}
-            </dd>
-          </div>
-          <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-            <dt className="shrink-0 whitespace-nowrap text-muted-foreground">帳號 ID</dt>
-            <dd className="min-w-0 truncate text-right font-mono text-xs text-muted-foreground">
-              {me.id}
-            </dd>
-          </div>
-        </dl>
-      </section>
-      <p className="mt-3 text-[13px] text-muted-foreground">
-        角色由入口平台管理；各應用內的資料權限依該應用設定。
-      </p>
-      <div ref={settings} className="mt-8">
-        <DrillList
-          label="相關設定"
-          onOpen={(href) =>
-            href === "#username" || href === "#email"
-              ? setEditing(href === "#username" ? "username" : "email")
-              : goTo(href as RoutePath)
-          }
-          items={[
-            {
-              href: "#username",
-              icon: UserRound,
-              title: "使用者名稱",
-              summary: `@${me.username}`,
-            },
-            {
-              href: "#email",
-              icon: Mail,
-              title: "Email",
-              summary: me.email,
-            },
-            {
-              href: "/security",
-              icon: Shield,
-              title: "帳號安全",
-              summary: "Passkey、驗證器、連結的帳號、登入裝置與存取權杖",
-            },
-          ]}
-        />
+      <div ref={settings}>
+        <InsetGroup label="帳號資料">
+          <Row
+            leading={<InitialAvatar name={me.displayName} className="size-12 text-base" />}
+            label={<span className="text-[17px] font-semibold">{me.displayName}</span>}
+            detail={`@${me.username}`}
+            value={statusLabels[me.status]}
+            tone={me.status === "ACTIVE" ? "good" : "warn"}
+          />
+        </InsetGroup>
+        <InsetGroup
+          caption="帳號"
+          info="帳號 ID 不會變；使用者名稱與 Email 改了，登入方式和 SSO 關聯照舊。"
+        >
+          <Row
+            icon={UserRound}
+            label="使用者名稱"
+            value={`@${me.username}`}
+            href="#username"
+            onNavigate={() => setEditing("username")}
+          />
+          <Row
+            icon={Mail}
+            label="Email"
+            value={me.email}
+            href="#email"
+            onNavigate={() => setEditing("email")}
+          />
+          <Row
+            icon={Hash}
+            label="帳號 ID"
+            value={<span className="font-mono text-[13px]">{me.id.slice(0, 8)}</span>}
+            trailing={<CopyButton value={me.id} label="帳號 ID" />}
+          />
+        </InsetGroup>
+        <InsetGroup caption="權限" info="角色由入口平台管理；各應用內的資料權限依該應用設定。">
+          <Row
+            icon={BadgeCheck}
+            label="角色"
+            value={me.roles.length ? roleText(me.roles) : "沒有"}
+          />
+          <Row
+            icon={Shield}
+            label="帳號安全"
+            href="/security"
+            onNavigate={() => goTo("/security")}
+          />
+        </InsetGroup>
       </div>
       <UsernameEditor
         open={editing === "username"}

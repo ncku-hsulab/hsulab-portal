@@ -1,14 +1,14 @@
-import { KeyRound } from "lucide-react";
-import { DataState, Notice } from "@/components/page-layout";
-import { LinkRow } from "@/components/resource-list";
+import { ArrowUpRight, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
+import { InsetGroup, Row } from "@/components/inset-group";
+import { DataState, EmptyState } from "@/components/page-layout";
 import { Group } from "@/components/settings-page";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
 import { accountCrumbs } from "@/features/account/crumbs";
-import { NasHero, NasHeroEmpty } from "./account-hero";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { ConnectGuide } from "./connect-guide";
+import { CopyButton } from "./copy-button";
 import { PasswordView } from "./password-view";
 import { SavedPassword } from "./saved-password";
 
@@ -60,9 +60,13 @@ export function NasAccountPage() {
       ) : (
         <>
           {!data.configured ? (
-            <NasHeroEmpty title="NAS 帳號服務尚未啟用" text="啟用後，這裡會顯示你的 NAS 帳號。" />
+            <EmptyState icon={<HardDrive />} title="NAS 帳號服務尚未啟用" />
           ) : !account ? (
-            <NasHeroEmpty title="還沒有 NAS 帳號" text="請管理員為你開通，開通後會收到通知。" />
+            <EmptyState
+              icon={<HardDrive />}
+              title="還沒有 NAS 帳號"
+              description="請管理員為你開通，開通後會收到通知。"
+            />
           ) : (
             <Overview
               account={account}
@@ -77,6 +81,24 @@ export function NasAccountPage() {
   );
 }
 
+const tiers = {
+  MEMBER: {
+    label: "實驗室成員",
+    info: "在 NAS 上屬於 hsulab_members 群組：可以使用個人的 home 與共享資料夾，實際權限由管理員在 NAS 設定。",
+  },
+  ADMIN: {
+    label: "NAS 管理員",
+    info: "在 NAS 上屬於 administrators 群組：可以管理 DSM 與所有共享資料夾。",
+  },
+} as const;
+
+const sync = {
+  ACTIVE: { label: "可以使用", tone: "good" },
+  APPLYING: { label: "同步中", tone: "default" },
+  DISABLED: { label: "已停用", tone: "muted" },
+  ERROR: { label: "同步沒完成", tone: "bad" },
+} as const;
+
 function Overview({
   account,
   dsmUrl,
@@ -89,15 +111,39 @@ function Overview({
   openPassword: () => void;
 }) {
   const active = account.status === "ACTIVE";
+  const tier = tiers[account.tier];
   return (
     <>
-      <NasHero account={account} dsmUrl={dsmUrl} />
-
-      {!active && (
-        <Notice tone="warning" className="mb-8">
-          帳號{nasStatus[account.status]}，暫時無法登入 NAS。需要協助請聯絡管理員。
-        </Notice>
-      )}
+      <InsetGroup
+        label="NAS 帳號"
+        info={tier.info}
+        footnote={
+          active
+            ? "網頁版用 HsuLab 帳號直接登入。"
+            : `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`
+        }
+      >
+        <Row
+          icon={HardDrive}
+          label={<span className="font-mono">{account.username}</span>}
+          detail={tier.label}
+          trailing={<CopyButton value={account.username} label="NAS 帳號" />}
+        />
+        <Row
+          icon={RefreshCcw}
+          label="狀態"
+          value={sync[account.status].label}
+          tone={sync[account.status].tone}
+        />
+        <Row
+          icon={ArrowUpRight}
+          label="開啟 NAS 網頁版"
+          action
+          href={dsmUrl}
+          external
+          tour="nas-account"
+        />
+      </InsetGroup>
 
       {smbPath && (
         <Group
@@ -108,38 +154,25 @@ function Overview({
         </Group>
       )}
 
-      <Group
-        title="SMB 密碼"
+      <InsetGroup
+        caption="SMB 密碼"
         info="只用於掛載資料夾，和 HsuLab 登入分開。設定後可用 Passkey 加密保存，之後在這裡再次查看。"
       >
-        <div className="-mx-4 sm:mx-0">
-          <PasswordRows account={account} openPassword={openPassword} />
-        </div>
-      </Group>
-    </>
-  );
-}
-
-function PasswordRows({
-  account,
-  openPassword,
-}: {
-  account: NasAccount;
-  openPassword: () => void;
-}) {
-  return (
-    <>
-      {account.passwordSetAt && account.status === "ACTIVE" && (
-        <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
-      )}
-      <LinkRow
-        href={viewPath({ name: "password" })}
-        icon={KeyRound}
-        title={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
-        tour="nas-password"
-        summary={account.passwordSetAt ? undefined : "尚未設定，掛載前需要先設定"}
-        onOpen={openPassword}
-      />
+        {account.passwordSetAt && account.status === "ACTIVE" && (
+          <li>
+            <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
+          </li>
+        )}
+        <Row
+          icon={KeyRound}
+          label={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
+          value={account.passwordSetAt ? undefined : "尚未設定"}
+          tone="warn"
+          href={viewPath({ name: "password" })}
+          onNavigate={openPassword}
+          tour="nas-password"
+        />
+      </InsetGroup>
     </>
   );
 }
