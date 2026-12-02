@@ -119,7 +119,7 @@ export function StatusPage({
               .map((item) => ({ value: item.value, label: item.label, href: item.path }))}
           />
         )}
-        <ViewTransition viewKey={tab} depth={0} sequential>
+        <ViewTransition viewKey={tab} depth={0}>
           {content}
         </ViewTransition>
       </>

@@ -69,11 +69,7 @@ export function AccountSection({
   return (
     // The tab pages route their own sub-pages, so an exiting copy would already show the new
     // page: the new view slides in without keeping the old one.
-    <ViewTransition
-      viewKey={atTab ? "tabs" : `below/${tab}`}
-      depth={atTab ? 0 : 1}
-      retainExit={false}
-    >
+    <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
       {atTab ? (
         <>
           <PageHeader

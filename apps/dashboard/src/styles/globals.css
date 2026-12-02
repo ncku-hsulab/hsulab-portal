@@ -124,6 +124,8 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
+    /* The canvas behind the shell (overscroll, the gap while iOS resizes the viewport). */
+    background: var(--background);
   }
   /* An app, not a document: the page never rubber-bands past its edges, and installed it
      never pinch-zooms (app-zoom-lock.ts sets data-installed). */

@@ -398,7 +398,6 @@ function Dashboard({
             viewKey={sectionOf(route)}
             depth={Math.max(trail.length - 2, 0)}
             viewportFixed={route === "/mailbox"}
-            sequential
             className={wideRoutes.has(route) ? undefined : "max-w-3xl"}
           >
             {/* Wide screens: where the page sits; phones show its parent in the top bar. */}
