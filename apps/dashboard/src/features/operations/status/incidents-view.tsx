@@ -1,12 +1,10 @@
-import { InfoTip } from "@/components/info-tip";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { DataState } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
 import { StateDot } from "./charts";
 import { loadIncidents } from "./client";
 import { byDay, clockText, durationText, incidentTotals } from "./model";
-import { inAppClick } from "./overview";
 
 const REFRESH_MS = 60_000;
 
@@ -18,36 +16,33 @@ type Incident = {
   serviceName?: string;
 };
 
-/** "依每 5 分鐘…": how incidents are derived, under every incident list. */
-export function IncidentNote({ stepSeconds }: { stepSeconds: number }) {
+/** How incidents are derived: behind the summary's ⓘ. */
+function incidentInfo(stepSeconds: number) {
   const minutes = Math.round(stepSeconds / 60);
-  return (
-    <p className="mt-5 inline-flex items-center gap-1 text-[12px] text-muted-foreground">
-      每 {minutes} 分鐘推算一次
-      <InfoTip label="中斷紀錄">
-        依每 {minutes} 分鐘內最差的一次檢查推算，時間誤差約 {minutes}{" "}
-        分鐘；單次檢查失敗也算一次中斷，沒有資料的期間不算。
-      </InfoTip>
-    </p>
-  );
+  return `依每 ${minutes} 分鐘內最差的一次檢查推算，誤差約 ${minutes} 分鐘；單次檢查失敗也算一次中斷，沒有資料的期間不算。`;
 }
 
-/** Totals in one line: "過去 30 天 3 次中斷，合計約 25 分鐘". */
-export function IncidentSummary({ incidents }: { incidents: readonly Incident[] }) {
+/** The last 30 days in a few rows: how many, how long, how many still down. */
+export function IncidentSummary({
+  incidents,
+  stepSeconds,
+  footnote,
+}: {
+  incidents: readonly Incident[];
+  stepSeconds: number;
+  footnote?: string;
+}) {
   const totals = incidentTotals(incidents);
-  if (totals.count === 0) return <p className="text-[15px]">過去 30 天沒有中斷。</p>;
   return (
-    <p className="text-[15px]">
-      過去 30 天 <span className="font-medium tabular-nums">{totals.count}</span> 次中斷，合計約{" "}
-      <span className="font-medium tabular-nums">{durationText(totals.seconds)}</span>
-      {totals.ongoing > 0 && (
-        <span className="text-destructive">，{totals.ongoing} 個仍在中斷</span>
-      )}
-    </p>
+    <InsetGroup caption="過去 30 天" info={incidentInfo(stepSeconds)} footnote={footnote}>
+      <Row label="中斷" value={totals.count ? `${totals.count} 次` : "沒有"} />
+      {totals.count > 0 && <Row label="合計" value={`約 ${durationText(totals.seconds)}`} />}
+      {totals.ongoing > 0 && <Row label="仍在中斷" value={`${totals.ongoing} 個`} tone="bad" />}
+    </InsetGroup>
   );
 }
 
-/** Newest first under a heading per day; with service names the names open the service. */
+/** Newest first, one group per day; with service names the rows open the service. */
 export function IncidentList({
   incidents,
   onOpen,
@@ -56,63 +51,35 @@ export function IncidentList({
   onOpen?: (id: string) => void;
 }) {
   if (incidents.length === 0) return null;
-  return (
-    <div className="mt-6 grid gap-6">
-      {byDay(incidents).map(({ day, items }) => (
-        <section key={day} aria-label={day}>
-          <h3 className="mb-1 text-[12px] font-medium text-muted-foreground">{day}</h3>
-          <ul className="-mx-4 grid sm:mx-0">
-            {items.map((incident) => {
-              const ongoing = incident.end === null;
-              const when = (
-                <span
-                  className={cn(
-                    "tabular-nums",
-                    ongoing ? "text-destructive" : "text-muted-foreground",
-                  )}
-                >
-                  {clockText(incident.start)}
-                  {ongoing ? " 起，仍在中斷" : ` – ${formatEnd(incident.start, incident.end!)}`}
+  return byDay(incidents).map(({ day, items }) => (
+    <InsetGroup key={day} caption={day}>
+      {items.map((incident) => {
+        const ongoing = incident.end === null;
+        const when = `${clockText(incident.start)}${
+          ongoing ? " 起，仍在中斷" : ` – ${formatEnd(incident.start, incident.end!)}`
+        }`;
+        const id = incident.serviceId;
+        return (
+          <Row
+            key={`${id ?? ""}:${incident.start}`}
+            leading={
+              incident.serviceName ? (
+                <span className="grid size-8 place-items-center">
+                  <StateDot tone={ongoing ? "bad" : "warn"} />
                 </span>
-              );
-              const body = (
-                <>
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    {incident.serviceName && <StateDot tone={ongoing ? "bad" : "warn"} />}
-                    <span className="min-w-0 flex-1 truncate text-[14px]">
-                      {incident.serviceName ?? when}
-                    </span>
-                    <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
-                      約 {durationText(incident.seconds)}
-                    </span>
-                  </span>
-                  {incident.serviceName && (
-                    <span className="mt-0.5 block pl-[18px] text-[13px]">{when}</span>
-                  )}
-                </>
-              );
-              const id = incident.serviceId;
-              return (
-                <li key={`${id ?? ""}:${incident.start}`}>
-                  {id && onOpen ? (
-                    <a
-                      href={`/status/${encodeURIComponent(id)}`}
-                      onClick={(event) => inAppClick(event, () => onOpen(id))}
-                      className="block px-4 py-2.5 transition-colors hover:bg-foreground/[0.035] focus-visible:bg-foreground/[0.035] focus-visible:outline-none sm:-mx-3 sm:rounded-xl sm:px-3"
-                    >
-                      {body}
-                    </a>
-                  ) : (
-                    <div className="px-4 py-2 sm:px-0">{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
+              ) : undefined
+            }
+            label={incident.serviceName ?? when}
+            detail={incident.serviceName ? when : undefined}
+            value={`約 ${durationText(incident.seconds)}`}
+            tone={ongoing ? "bad" : "default"}
+            href={id && onOpen ? `/status/${encodeURIComponent(id)}` : undefined}
+            onNavigate={id && onOpen ? () => onOpen(id) : undefined}
+          />
+        );
+      })}
+    </InsetGroup>
+  ));
 }
 
 /** The end as a time, or with its date when it fell on a later day. */
@@ -142,14 +109,12 @@ export function IncidentsView({ onOpen }: { onOpen: (id: string) => void }) {
   const log = resource.value;
   return (
     <>
-      <IncidentSummary incidents={log.incidents} />
+      <IncidentSummary
+        incidents={log.incidents}
+        stepSeconds={log.stepSeconds}
+        footnote={log.truncated ? `只列出最近 ${log.incidents.length} 次。` : undefined}
+      />
       <IncidentList incidents={log.incidents} onOpen={onOpen} />
-      {log.truncated && (
-        <p className="mt-4 text-[13px] text-muted-foreground">
-          只列出最近 {log.incidents.length} 次，較早的未顯示。
-        </p>
-      )}
-      <IncidentNote stepSeconds={log.stepSeconds} />
     </>
   );
 }

@@ -1,7 +1,7 @@
-import { LayoutList, Timer, TriangleAlert } from "lucide-react";
+import { LayoutList, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { FilterTabs } from "@/components/filter-tabs";
-import { InfoTip } from "@/components/info-tip";
+import { InsetGroup, Row } from "@/components/inset-group";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, PageHeader } from "@/components/page-layout";
 import { Breakable } from "@/components/resource-list";
@@ -10,9 +10,9 @@ import { SectionLayout, withIcons } from "@/components/section-layout";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
-import { HistoryStrip, LineChart, StateDot, toneText, useScrub } from "./charts";
+import { HistoryStrip, LineChart, StateDot, useScrub } from "./charts";
 import { loadServiceDetail, ranges, type Range, type ServiceDetail } from "./client";
-import { IncidentList, IncidentNote, IncidentSummary } from "./incidents-view";
+import { IncidentList, IncidentSummary } from "./incidents-view";
 import { PhaseBar } from "./phase-bar";
 import { serviceTabs, viewPath, type ServiceTab } from "./view-path";
 import {
@@ -39,14 +39,8 @@ const measureOptions = [
 ] as const satisfies readonly { value: Measure; label: string }[];
 
 /** Why 回應時間 is the headline and the probe's total looks slower than a browser feels. */
-function LatencyNote() {
-  return (
-    <InfoTip label="回應時間">
-      回應時間是伺服器處理與傳回內容的時間。每次檢測都會重新查詢 DNS 並建立新的 TLS
-      連線，所以總時間較長；瀏覽器通常會快取 DNS 並重用連線，實際感受接近回應時間。
-    </InfoTip>
-  );
-}
+const latencyInfo =
+  "伺服器處理與傳回內容的時間。每次檢測都重新查詢 DNS 並建立 TLS 連線，所以總時間較長；瀏覽器會重用連線，感受接近回應時間。";
 const rangeOptions = ranges.map((value) => ({ value, label: rangeLabel[value] }));
 
 /**
@@ -157,12 +151,13 @@ export function ServiceView({
           />
         }
       >
-        {" "}
         {tab === "incidents" ? (
           <section aria-label="中斷紀錄">
-            <IncidentSummary incidents={service.incidents} />
+            <IncidentSummary
+              incidents={service.incidents}
+              stepSeconds={service.incidentStepSeconds}
+            />
             <IncidentList incidents={service.incidents} />
-            <IncidentNote stepSeconds={service.incidentStepSeconds} />
           </section>
         ) : (
           <>
@@ -211,55 +206,46 @@ function OverviewTab({ service }: { service: ServiceDetail }) {
         );
   return (
     <>
-      <dl className="mb-8 grid grid-cols-3 gap-4">
-        {(
-          [
-            ["24 小時", service.uptime.day],
-            ["7 天", service.uptime.week],
-            ["30 天", service.uptime.month],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-[13px] text-muted-foreground">{label}可用率</dt>
-            <dd className="mt-0.5 text-xl font-semibold tabular-nums">{percent(value)}</dd>
-          </div>
-        ))}
-      </dl>
-      <section aria-labelledby="availability-title" className="mb-10">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="availability-title" className="text-[13px] font-medium text-muted-foreground">
-            {shown}可用率
-          </h2>
-          <p className="text-[13px] text-muted-foreground tabular-nums">
+      <InsetGroup
+        caption={`${shown}可用率`}
+        action={
+          <span className="text-muted-foreground tabular-nums">
             {slot ? windowText(slot.start, slot.end) : "整段"}{" "}
             <span className="font-medium text-foreground">
               {percent(slot ? (service.availability[scrub.index!] ?? null) : periodUptime)}
             </span>
+          </span>
+        }
+      >
+        <li className="px-4 pt-3.5 pb-2.5">
+          <HistoryStrip
+            history={service.availability}
+            end={service.checkedAt}
+            stepSeconds={service.stepSeconds}
+            scrub={scrub}
+            label={`${shown}可用率`}
+            className="h-8"
+          />
+          <p className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+            <span>{rangeStart[service.range]}</span>
+            <span>現在</span>
           </p>
-        </div>
-        <HistoryStrip
-          history={service.availability}
-          end={service.checkedAt}
-          stepSeconds={service.stepSeconds}
-          scrub={scrub}
-          label={`${shown}可用率`}
-          className="h-8"
+        </li>
+      </InsetGroup>
+      <InsetGroup caption="可用率">
+        <Row label="24 小時" value={percent(service.uptime.day)} />
+        <Row label="7 天" value={percent(service.uptime.week)} />
+        <Row label="30 天" value={percent(service.uptime.month)} />
+      </InsetGroup>
+      <InsetGroup caption="目前">
+        <Row icon={Timer} label="回應時間" value={latencyText(service.latencyMs)} />
+        <Row
+          icon={ShieldCheck}
+          label="TLS 憑證"
+          value={cert.text}
+          tone={cert.tone === "good" ? "default" : cert.tone === "bad" ? "bad" : "warn"}
         />
-        <p className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
-          <span>{rangeStart[service.range]}</span>
-          <span>現在</span>
-        </p>
-      </section>
-      <dl className="mb-10 grid gap-2 text-[14px]">
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-muted-foreground">目前回應時間</dt>
-          <dd>{latencyText(service.latencyMs)}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-muted-foreground">TLS 憑證</dt>
-          <dd className={cn(cert.tone !== "good" && toneText[cert.tone])}>{cert.text}</dd>
-        </div>
-      </dl>
+      </InsetGroup>
     </>
   );
 }
@@ -274,57 +260,50 @@ function LatencyTab({ service }: { service: ServiceDetail }) {
   const shown = rangeLabel[service.range];
   return (
     <>
-      <section aria-labelledby="latency-title" className="mb-10">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2
-            id="latency-title"
-            className="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground"
-          >
-            {measureLabel[measure]}
-            <LatencyNote />
-          </h2>
-          <p className="text-[13px] text-muted-foreground tabular-nums">
+      <FilterTabs
+        label="時間計算"
+        value={measure}
+        options={measureOptions}
+        onChange={setMeasure}
+        className="mb-4"
+      />
+      <InsetGroup
+        caption={measureLabel[measure]}
+        info={latencyInfo}
+        action={
+          <span className="text-muted-foreground tabular-nums">
             目前{" "}
             <span className="text-foreground">
               {latencyText(measure === "server" ? service.latencyMs : service.totalMs)}
             </span>
-          </p>
-        </div>
-        <FilterTabs
-          label="時間計算"
-          value={measure}
-          options={measureOptions}
-          onChange={setMeasure}
-          className="mb-4"
-        />
-        <LineChart
-          series={[
-            { label: "中位數", values: plotted.p50, tone: "ink" },
-            { label: "P95", values: plotted.p95, tone: "blue" },
-          ]}
-          ceiling={chartCeiling([...plotted.p50, ...plotted.p95])}
-          format={latencyText}
-          end={service.checkedAt}
-          stepSeconds={service.stepSeconds}
-          startLabel={rangeStart[service.range]}
-          summary={
-            median && p95
-              ? `${shown}${measureLabel[measure]}：中位數平均 ${latencyText(Math.round(median.mean))}，P95 最高 ${latencyText(p95.max)}`
-              : `${shown}沒有${measureLabel[measure]}資料`
-          }
-          scrub={scrub}
-        />
-      </section>
-      <section aria-labelledby="phases-title" className="mb-10">
-        <h2
-          id="phases-title"
-          className="mb-3 inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground"
-        >
-          {shown}每次檢測的時間組成（平均）
-          <LatencyNote />
-        </h2>
-        <PhaseBar values={service.phasesMs} />
-      </section>
+          </span>
+        }
+      >
+        <li className="px-4 py-3.5">
+          <LineChart
+            series={[
+              { label: "中位數", values: plotted.p50, tone: "ink" },
+              { label: "P95", values: plotted.p95, tone: "blue" },
+            ]}
+            ceiling={chartCeiling([...plotted.p50, ...plotted.p95])}
+            format={latencyText}
+            end={service.checkedAt}
+            stepSeconds={service.stepSeconds}
+            startLabel={rangeStart[service.range]}
+            summary={
+              median && p95
+                ? `${shown}${measureLabel[measure]}：中位數平均 ${latencyText(Math.round(median.mean))}，P95 最高 ${latencyText(p95.max)}`
+                : `${shown}沒有${measureLabel[measure]}資料`
+            }
+            scrub={scrub}
+          />
+        </li>
+      </InsetGroup>
+      <InsetGroup caption="時間組成" info={`${shown}每次檢測的平均時間組成。${latencyInfo}`}>
+        <li className="px-4 py-3.5">
+          <PhaseBar values={service.phasesMs} />
+        </li>
+      </InsetGroup>
     </>
   );
 }
