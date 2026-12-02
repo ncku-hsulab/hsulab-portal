@@ -1,17 +1,16 @@
-import { ArrowUpRight } from "lucide-react";
+import { HardDrive, KeyRound, Power, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { getUser, updateUser, type UpdateUserInput } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { InsetGroup, Row, ToggleRow } from "@/components/inset-group";
+import { Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
-import { Switch } from "@/components/ui/switch";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { formatDate } from "@/lib/format-date";
-import { AppLink } from "@/lib/navigate";
-import { FieldList, FieldRow } from "./admin-rows";
+import { formatShortDate } from "@/lib/format-date";
 import { describeNasError, type NasItem } from "./admin-model";
 import { CopyButton } from "./copy-button";
 import type { NasOverview } from "./client";
@@ -45,46 +44,42 @@ export function NasAccountDetail({
 
   return (
     <article aria-label={`${item.displayName} 的 NAS 帳號`} className="min-w-0">
-      <p className="mb-4">
-        <AppLink
-          href={`/admin/users/u/${encodeURIComponent(item.userId)}`}
-          className="inline-flex items-center gap-0.5 text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          成員頁面 @{item.portalUsername}
-          <ArrowUpRight className="size-3.5" aria-hidden />
-        </AppLink>
-      </p>
       <SyncState item={item} desired={desired} user={user} />
-
-      <FieldList label="NAS 帳號" className="mt-4">
-        <FieldRow label="NAS 帳號">
-          <code className="min-w-0 font-mono text-[14px] break-all">{item.username}</code>
-          <CopyButton value={item.username} label="NAS 帳號" />
-        </FieldRow>
-        <AccessRows
-          key={`${item.userId}:${desired ?? "none"}`}
-          item={item}
-          user={user}
-          desired={desired}
-          shownTier={shownTier}
-          self={self}
+      <InsetGroup
+        caption="帳號"
+        footnote={
+          !item.passwordSetAt && item.status === "ACTIVE"
+            ? "本人在「NAS 帳號」設定密碼後，才能用 SMB 或 DSM 登入。"
+            : undefined
+        }
+      >
+        <Row
+          icon={HardDrive}
+          label={<code className="font-mono text-[14px] break-all">{item.username}</code>}
+          trailing={<CopyButton value={item.username} label="NAS 帳號" className="-mr-2" />}
         />
-        <FieldRow label="群組">
-          <code className="min-w-0 font-mono text-[14px] [overflow-wrap:anywhere]">
-            {groups.join(" + ") || "—"}
-          </code>
-        </FieldRow>
-        <FieldRow label="密碼">
-          <span className={item.passwordSetAt ? undefined : "text-muted-foreground"}>
-            {item.passwordSetAt ? `已設定 · ${formatDate(item.passwordSetAt)}` : "尚未設定"}
-          </span>
-        </FieldRow>
-      </FieldList>
-      {!item.passwordSetAt && item.status === "ACTIVE" && (
-        <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
-          由本人在「NAS 帳號」頁設定密碼後，才能用 SMB 或 DSM 帳密登入。
-        </p>
-      )}
+        <Row
+          icon={KeyRound}
+          label="密碼"
+          value={item.passwordSetAt ? `${formatShortDate(item.passwordSetAt)} 設定` : "尚未設定"}
+          tone={item.passwordSetAt ? "default" : "muted"}
+        />
+        <Row
+          icon={UserRound}
+          label="成員"
+          value={`@${item.portalUsername}`}
+          href={`/admin/users/u/${encodeURIComponent(item.userId)}`}
+        />
+      </InsetGroup>
+      <AccessRows
+        key={`${item.userId}:${desired ?? "none"}`}
+        item={item}
+        user={user}
+        desired={desired}
+        shownTier={shownTier}
+        groups={groups}
+        self={self}
+      />
     </article>
   );
 }
@@ -107,20 +102,14 @@ function SyncState({
       (desired !== null && (item.status === "DISABLED" || desired !== item.tier)));
   let note: string | null = null;
   if (item.status === "ERROR") note = `${describeNasError(item.errorCode)}系統會自動重試。`;
-  else if (pendingUser) note = "Portal 帳號待啟用；完成 email 驗證後自動開通。";
-  else if (item.status === "APPLYING" || waiting) note = "已儲存，等待下次同步套用到 NAS。";
+  else if (pendingUser) note = "帳號待啟用，驗證 Email 後自動開通。";
+  else if (item.status === "APPLYING" || waiting) note = "已儲存，等待同步到 NAS。";
   // The state itself is in the page header; this says what happens next.
   if (!note) return null;
   return (
-    <p
-      className={
-        item.status === "ERROR"
-          ? "text-[13px] text-pretty text-destructive"
-          : "text-[13px] text-pretty text-muted-foreground"
-      }
-    >
+    <Notice tone={item.status === "ERROR" ? "error" : "info"} className="mb-6">
       {note}
-    </p>
+    </Notice>
   );
 }
 
@@ -130,12 +119,14 @@ function AccessRows({
   user,
   desired,
   shownTier,
+  groups,
   self,
 }: {
   item: NasItem;
   user: AdminUser | null;
   desired: Tier | null;
   shownTier: Tier;
+  groups: string[];
   self: boolean;
 }) {
   const reauth = useReauth();
@@ -149,7 +140,7 @@ function AccessRows({
     try {
       const input: UpdateUserInput = { nasTier: pending.tier, expectedNasTier: desired };
       await reauth(() => updateUser(item.userId, input));
-      toast.success("已儲存 NAS 權限，等待系統同步");
+      toast.success("已儲存，等待 NAS 同步");
       setPending(null);
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled))
@@ -165,39 +156,48 @@ function AccessRows({
     next === "ADMIN"
       ? "此人將能管理 DSM 與所有共享資料夾。"
       : next === null
-        ? "既有 NAS 帳號與檔案保留，系統將停用存取。"
-        : "依 NAS 成員群組權限存取。";
+        ? "既有帳號與檔案保留。"
+        : "";
   return (
     <>
-      <FieldRow label="身分">
-        <Segmented
-          label="NAS 身分"
-          value={shownTier}
-          disabled={!ready || desired === null}
-          options={[
-            { value: "MEMBER", label: "成員" },
-            { value: "ADMIN", label: "管理員" },
-          ]}
-          onChange={(tier) => tier !== desired && setPending({ tier })}
-        />
-      </FieldRow>
-      <FieldRow label="NAS 存取">
-        <span className="text-muted-foreground">{desired === null ? "已停用" : "允許"}</span>
-        <Switch
-          aria-label="允許 NAS 存取"
+      <InsetGroup caption="權限" info="與 Portal 角色分開設定；變更後系統自動同步到 NAS。">
+        <ToggleRow
+          icon={Power}
+          label="NAS 存取"
           checked={desired !== null}
           disabled={!ready}
-          onCheckedChange={(on) => setPending({ tier: on ? shownTier : null })}
+          onChange={(on) => setPending({ tier: on ? shownTier : null })}
         />
-      </FieldRow>
+        <Row
+          icon={ShieldCheck}
+          label="身分"
+          trailing={
+            <Segmented
+              label="NAS 身分"
+              value={shownTier}
+              disabled={!ready || desired === null}
+              options={[
+                { value: "MEMBER", label: "成員" },
+                { value: "ADMIN", label: "管理員" },
+              ]}
+              onChange={(tier) => tier !== desired && setPending({ tier })}
+            />
+          }
+        />
+        <Row
+          icon={UsersRound}
+          label="群組"
+          value={<code className="font-mono text-[14px]">{groups.join(" + ") || "—"}</code>}
+        />
+      </InsetGroup>
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
         busy={busy}
         destructive={next !== "MEMBER"}
         title={`變更「${item.displayName}」的 NAS 權限？`}
-        description={`NAS 權限：${accessLabel(desired)} → ${accessLabel(next)}。${consequence}系統會自動同步。${self ? "你也需要重新登入。" : "此人的所有裝置會登出。"}`}
-        confirmLabel="套用變更"
+        description={`${accessLabel(desired)} → ${accessLabel(next)}。${consequence}${self ? "你也要重新登入。" : "此人的所有裝置會登出。"}`}
+        confirmLabel="套用"
         onConfirm={() => void apply()}
       />
     </>

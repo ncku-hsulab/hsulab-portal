@@ -2,7 +2,6 @@ import { HardDrive } from "lucide-react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { ListToolbar } from "@/components/list-toolbar";
 import { EmptyState, RefreshButton } from "@/components/page-layout";
-import { Chip } from "@/components/resource-list";
 import { ResourceRow, Rows } from "@/components/rows";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
@@ -118,12 +117,7 @@ export function NasAccountList({
                 muted={item.status === "DISABLED"}
                 leading={<InitialAvatar name={item.displayName} className="size-10" />}
                 title={item.displayName}
-                trailing={
-                  <>
-                    {item.tier === "ADMIN" && <Chip label="管理員" tone="info" />}
-                    <StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />
-                  </>
-                }
+                trailing={<StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />}
                 meta={
                   <>
                     <span className="font-mono text-[12.5px]">{item.username}</span>
