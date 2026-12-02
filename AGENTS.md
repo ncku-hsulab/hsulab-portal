@@ -10,3 +10,7 @@
 - 寫入 Cloudflare、GitHub、DNS、路由或帳號前讀取精確目標、權限與現況。規格工作不等於實際套用基礎設施；不操作未授權的帳號或寄送邀請。
 - Traefik 原生 provider 負責路由；驗證元件負責身份／角色。未核可配置不發布，離線沿用已驗證配置；權限撤銷與憑證到期有明確時限，不能無限離線放行。
 - `devtools/` 是兩個 repo 的共用 skills、MCP 與開發規則來源。兩邊的符號連結必須維持一致，不能把秘密寫入共用檔。
+- 對外契約變更要讓接收端真的拿到新版：
+  - Connect P1 快照新增欄位或規則時，同一次發佈附帶提升 `ConnectDirectoryState.generation` 的 migration。
+  - 發佈後到正式環境確認接收端已有新欄位，例如 Connect `directory_users`，不能只看測試通過（2026-12-02 passkeyKeyIds 事故）。
+- 發佈前 `bun run check`、整合測試與 `deploy/k8s/check-*.mjs` 全綠；Flux 管理的資源改 infra repo，不直接 patch 叢集（會被還原）。

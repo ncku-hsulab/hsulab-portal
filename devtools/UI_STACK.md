@@ -11,6 +11,8 @@
 - Approved on 2026-10-05: Portal uses `@tanstack/react-query` 5.104.1 (MIT, React 19 compatible) for list caching and background refresh. Private cache stays in memory and is cleared on sign-out or session expiry.
 - 新的功能、UX、技術、資料或安全決策由主代理提出選項、建議及取捨，獲使用者確認後才實作依賴該決策的部分。小型例行實作不需逐項請示。
 
+- 2026-12-02 使用者核定：登入後介面（Portal、網站管理區）要像 iOS／iPadOS App，不像網頁。具體規則有 Apple 式短文案、設定式分組、手機點進子頁、iPad 分割畫面、sticky 導覽與分頁，以及不可左右滑的分頁列；詳細範本見 `portal/docs/UI-PATTERNS.md`，摘要在 `AGENTS.shared.md`。Portal「我的工作區」首頁是應用列表。
+
 ## 元件與互動：按需採用，不預裝全套
 
 | 用途 | 優先方向 | 使用邊界 |
