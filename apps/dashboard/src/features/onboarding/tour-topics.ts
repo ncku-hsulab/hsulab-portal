@@ -35,24 +35,24 @@ function ingressCopy({ suffixes }: TourFacts) {
 
 const appsSteps: Step[] = [
   {
-    path: "/apps",
+    path: "/",
     anchor: "apps-search",
     title: "找應用",
     body: "輸入名稱或用途的關鍵字，清單會跟著篩選。",
   },
   {
-    path: "/apps",
+    path: "/",
     anchor: "app-favorite",
     title: "收藏常用的",
     body: "收藏的應用會固定排在最前面。",
     action: "按星號收藏，再按一次取消。",
   },
   {
-    path: "/apps",
+    path: "/",
     anchor: "apps-recent",
     title: "最近使用",
-    body: "打開後，最近開過的應用會排在收藏後面。",
-    action: "用不到就關掉，只是把這一區藏起來。",
+    body: "最近開過的應用排在收藏後面。",
+    action: "不想看到，在 ⋯ 裡關掉。",
   },
 ];
 
@@ -134,7 +134,7 @@ const securitySteps: Step[] = [
     path: "/security",
     anchor: "security-passkey",
     title: "Passkey",
-    body: "用指紋、臉部辨識或裝置密碼登入，不必等驗證碼信。",
+    body: "用 Passkey 登入，不必等驗證碼信。",
     action: "常用的每台裝置各加一把。",
   },
   {
@@ -201,7 +201,7 @@ export const tourTopics: Topic[] = [
     summary: "開啟、搜尋、收藏常用的應用",
     desktop: [
       {
-        anchor: "nav-apps",
+        anchor: "nav-home",
         tap: true,
         title: "應用列表",
         body: "實驗室裡你能用的服務都列在這裡。",
@@ -211,10 +211,10 @@ export const tourTopics: Topic[] = [
     ],
     mobile: [
       {
-        anchor: "nav-apps",
+        anchor: "nav-home",
         tap: true,
         title: "應用列表",
-        body: "下方的「應用」分頁就是應用列表，你能用的服務都在這裡。",
+        body: "首頁就是應用列表，你能用的服務都在這裡。",
         action: "點卡片就會開啟。",
       },
       ...appsSteps,

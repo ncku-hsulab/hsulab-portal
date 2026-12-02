@@ -63,7 +63,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
     case "/admin/nas":
       reads.push(prepare(["nas", "admin"], getNasOverview));
       break;
-    case "/apps":
+    case "/":
       reads.push(prepare(["apps"], getApps));
       break;
     case "/mailbox": {

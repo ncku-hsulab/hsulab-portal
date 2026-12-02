@@ -55,28 +55,25 @@ export function workspaceAttention(
     items.push({
       id: "connect-requests",
       tone: "warn",
-      title: `${input.pendingRequests} 個存取請求等你核准`,
-      detail: "有人要使用你的機器。",
+      title: `${input.pendingRequests} 個存取請求待核准`,
       href: "/connect/requests",
-      action: "查看請求",
+      action: "查看",
     });
   if (input.signingMissing)
     items.push({
       id: "signing-device",
       tone: "warn",
-      title: "還沒有簽名裝置",
-      detail: "核准存取或變更機器設定前，需要先建立簽名鏈。",
+      title: "建立簽名鏈",
       href: "/security/signing",
-      action: "建立簽名鏈",
+      action: "建立",
     });
   if (input.passkeys === 0)
     items.push({
       id: "passkey",
       tone: "info",
-      title: "還沒有 Passkey",
-      detail: "用指紋或臉部辨識登入，比 Email 代碼更快也更安全。",
+      title: "新增 Passkey",
       href: "/security/passkeys",
-      action: "新增 Passkey",
+      action: "新增",
     });
   const expiring = input.tokens ? expiringTokens(input.tokens, now) : [];
   if (expiring.length)
@@ -85,11 +82,10 @@ export function workspaceAttention(
       tone: "warn",
       title:
         expiring.length === 1
-          ? `存取權杖「${expiring[0]!.name}」將在一週內到期`
-          : `${expiring.length} 個存取權杖將在一週內到期`,
-      detail: "到期後使用它的程式會無法連線。",
+          ? `權杖「${expiring[0]!.name}」快到期`
+          : `${expiring.length} 個權杖快到期`,
       href: "/security/tokens",
-      action: "查看權杖",
+      action: "查看",
     });
   return items;
 }
@@ -151,7 +147,6 @@ export function consoleAttention(
         id: "routes-unserved",
         tone: "bad",
         title: `${problems.routes} 條路由沒有生效`,
-        detail: "閘道沒有載入或拒絕了這些路由。",
         href: "/admin/routes",
         action: "查看路由",
       });
@@ -181,7 +176,6 @@ export function consoleAttention(
       id: `backup-${backup.name}`,
       tone: "bad",
       title: `${backup.name}${backup.age === "沒有成功紀錄" ? "沒有成功紀錄" : `上次成功是 ${backup.age}`}`,
-      detail: "備份排程沒有按時完成，請檢查備份工作。",
       href: "/admin/system",
       action: "查看備份",
     });
@@ -190,7 +184,6 @@ export function consoleAttention(
       id: "pending-users",
       tone: "info",
       title: `${input.pendingUsers} 個帳號待啟用`,
-      detail: "已建立、還沒完成首次登入。",
       href: "/admin/users?status=PENDING",
       action: "查看成員",
     });
@@ -199,7 +192,6 @@ export function consoleAttention(
       id: "passkeyless",
       tone: "info",
       title: `${input.passkeyless} 位成員還沒有 Passkey`,
-      detail: "他們只能用 Email 驗證碼登入；Passkey 需要本人新增。",
       href: "/admin/users?status=ACTIVE&passkey=no",
       action: "查看成員",
     });

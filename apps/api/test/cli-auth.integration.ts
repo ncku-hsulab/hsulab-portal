@@ -679,11 +679,7 @@ try {
   const deniedPage = await post("/device", { ...fields(await deniedConfirm.text()), abort: "yes" });
   const deniedHtml = await deniedPage.text();
   assert.match(deniedHtml, /已拒絕/);
-  assert.match(
-    deniedHtml,
-    /href="https:\/\/portal\.hsulab\.test\/apps"/,
-    "not from 裝置: 應用列表",
-  );
+  assert.match(deniedHtml, /href="https:\/\/portal\.hsulab\.test\/"/, "not from 裝置: 應用列表");
   const deniedAgainInput = await request(denied.verification_uri_complete);
   const deniedAgainXsrf =
     /name="xsrf" value="([^"]+)"/.exec(await deniedAgainInput.text())?.[1] ?? "";

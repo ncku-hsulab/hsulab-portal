@@ -19,8 +19,8 @@ test("pointer intent, navigation and the mounted page share one read", async () 
       complete = resolve;
     });
   };
-  const intent = prepareRouteData("/apps", false);
-  const navigation = prepareRouteData("/apps", false);
+  const intent = prepareRouteData("/", false);
+  const navigation = prepareRouteData("/", false);
   const page = new QueryObserver(queryClient, {
     queryKey: ["apps"],
     queryFn: ({ signal }) => getApps(signal),
@@ -31,7 +31,7 @@ test("pointer intent, navigation and the mounted page share one read", async () 
     complete(Response.json([]));
     await Promise.all([intent, navigation]);
     expect(page.getCurrentResult().data).toEqual([]);
-    await prepareRouteData("/apps", false);
+    await prepareRouteData("/", false);
     expect(calls).toBe(1);
   } finally {
     leave();
@@ -44,8 +44,8 @@ test("failed preparation exposes the API error without a second mount request", 
     calls++;
     return Response.json({ error: "forbidden" }, { status: 403 });
   };
-  await prepareRouteData("/apps", false);
-  await prepareRouteData("/apps", false);
+  await prepareRouteData("/", false);
+  await prepareRouteData("/", false);
   const page = new QueryObserver(queryClient, {
     queryKey: ["apps"],
     queryFn: ({ signal }) => getApps(signal),

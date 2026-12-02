@@ -6,6 +6,7 @@ import {
   pagesOf,
   productOf,
   switchTarget,
+  tabBarPaths,
   trailFor,
 } from "../src/app/navigation";
 import { searchPalette, type PaletteItem } from "../src/app/palette";
@@ -50,7 +51,7 @@ describe("permission gating", () => {
       expect(canOpenRoute(route, member)).toBe(true);
       expect(canOpenRoute(route, ["website:editor"])).toBe(false);
     }
-    for (const route of ["/", "/apps", "/account", "/security"] as const)
+    for (const route of ["/", "/account", "/security"] as const)
       expect(canOpenRoute(route, [])).toBe(true);
   });
 
@@ -77,6 +78,25 @@ describe("routes and redirects", () => {
     expect(redirectFor("/admin/users", member)).toBeNull();
   });
 
+  test("the launcher is the home page; /apps is its old address", () => {
+    expect(redirectFor("/apps", member)).toBe("/");
+    expect(redirectFor("/apps", admin)).toBe("/");
+    expect(routeOf("/")).toBe("/");
+    expect(all("workspace", member)[0]).toBe("/");
+    expect(all("console", admin)).toContain("/");
+  });
+
+  test("phone tab bar: 應用 · 信箱 · Connect · 安全, Connect only while it answers", () => {
+    const bar = (connect: "up" | "down") => {
+      const paths = navTree("workspace", { roles: member, connect }).flatMap((group) =>
+        group.items.map((item) => item.path),
+      );
+      return tabBarPaths.workspace.filter((path) => paths.includes(path));
+    };
+    expect(bar("up")).toEqual(["/", "/mailbox", "/connect", "/security"]);
+    expect(bar("down")).toEqual(["/", "/mailbox", "/security"]);
+  });
+
   test("Connect's old 全部 tab moves to the console (members: their own machines)", () => {
     expect(redirectFor("/connect/all", admin)).toBe("/admin/connect");
     expect(redirectFor("/connect/all", member)).toBe("/connect");
@@ -91,8 +111,9 @@ describe("contexts", () => {
     expect(contextOf("/status", "console")).toBe("console");
     expect(contextOf("/status", "workspace")).toBe("workspace");
     expect(contextOf("/docs/gateway", "console")).toBe("console");
-    expect(contextOf("/apps", "console")).toBe("console");
-    expect(contextOf("/apps", "workspace")).toBe("workspace");
+    // The launcher at / is shared: an admin keeps the console's sidebar on it.
+    expect(contextOf("/", "console")).toBe("console");
+    expect(contextOf("/", "workspace")).toBe("workspace");
   });
 
   test("switching keeps the equivalent page, else lands on the overview", () => {

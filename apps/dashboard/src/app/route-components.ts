@@ -97,11 +97,6 @@ const loadConnectPage = () =>
   import("@/features/connect/connect-page").then((module) => ({ default: module.ConnectPage }));
 export const ConnectPage = lazy(loadConnectPage);
 
-const loadWorkspaceOverview = () =>
-  import("@/features/overview/workspace-overview").then((module) => ({
-    default: module.WorkspaceOverview,
-  }));
-export const WorkspaceOverview = lazy(loadWorkspaceOverview);
 const loadConsoleOverview = () =>
   import("@/features/overview/console-overview").then((module) => ({
     default: module.ConsoleOverview,
@@ -109,12 +104,11 @@ const loadConsoleOverview = () =>
 export const ConsoleOverview = lazy(loadConsoleOverview);
 
 const loaders: Record<RoutePath, () => Promise<unknown>> = {
-  "/": loadWorkspaceOverview,
+  "/": loadAppsPage,
   "/admin": loadConsoleOverview,
   "/services/apps": loadCatalogPage,
   "/services/routes": loadCatalogPage,
   "/admin/connect": loadConnectPage,
-  "/apps": loadAppsPage,
   "/mailbox": loadMailboxLivePage,
   "/account": loadAccountSection,
   "/account/nas": loadAccountSection,

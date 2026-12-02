@@ -81,7 +81,6 @@ import {
   StatusPage,
   AuditPage,
   ConnectPage,
-  WorkspaceOverview,
   ConsoleOverview,
   prepareRouteComponent,
 } from "./route-components";
@@ -148,7 +147,7 @@ function Screen({
     );
   switch (route) {
     case "/":
-      return <WorkspaceOverview me={me} services={canUseServices(me.roles)} />;
+      return <AppsPage services={canUseServices(me.roles)} />;
     case "/admin":
       return <ConsoleOverview />;
     case "/mailbox":
@@ -204,8 +203,6 @@ function Screen({
       return <ConnectPage me={me} />;
     case "/admin/connect":
       return <ConnectPage me={me} scope="console" />;
-    case "/apps":
-      return <AppsPage />;
   }
 }
 
@@ -269,8 +266,6 @@ function Dashboard({
   }, []);
   const [route, setRoute] = useState<RoutePath>(() => {
     applyRedirect(me.roles);
-    if (isAdmin && window.location.pathname === "/" && rememberedContext() === "console")
-      window.history.replaceState(window.history.state, "", "/admin");
     return currentRoute();
   });
   // The context last used (admins): shared pages stay in it, and the home page opens it.
@@ -462,7 +457,6 @@ function Dashboard({
 const wideRoutes = new Set<RoutePath>([
   "/",
   "/admin",
-  "/apps",
   "/mailbox",
   "/status",
   "/admin/audit",

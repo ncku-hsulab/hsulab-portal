@@ -59,7 +59,7 @@ test("device result pages: a tab may be closed, the installed app goes back into
   const elsewhere = deviceResultPage({ kind: "used", portalOrigin, returnTo: "apps", nonce });
   assert.match(elsewhere, /這個代碼已用過/);
   assert.match(elsewhere, /hsulab auth login --device/);
-  assert.match(elsewhere, /href="https:\/\/portal\.hsulab\.test\/apps"/);
+  assert.match(elsewhere, /href="https:\/\/portal\.hsulab\.test\/"/);
   assert.doesNotMatch(elsewhere, /cli\/devices/);
   for (const [kind, title] of [
     ["denied", "已拒絕"],
@@ -98,13 +98,13 @@ test("the hand-over page continues to the CLI, or opens it in a tab from the ins
   assert.match(approved, /navigator\.standalone===true/);
   assert.match(
     approved,
-    /<span data-show="noapp">終端機已關閉的話，可以直接關閉這個頁面。<br><a class="link" href="https:\/\/portal\.hsulab\.test\/apps">回到單一入口<\/a><\/span>/,
+    /<span data-show="noapp">終端機已關閉的話，可以直接關閉這個頁面。<br><a class="link" href="https:\/\/portal\.hsulab\.test\/">回到單一入口<\/a><\/span>/,
   );
   assert.match(
     approved,
     /<span data-show="app" hidden>終端機已關閉的話，回到單一入口即可。<\/span>/,
   );
-  assert.match(approved, /<a class="btn ghost" data-show="app" hidden href="[^"]+\/apps">/);
+  assert.match(approved, /<a class="btn ghost" data-show="app" hidden href="[^"]+\/">/);
   const denied = handOverPage({ kind: "denied", callback, portalOrigin, nonce });
   assert.match(denied, /<h1>已拒絕<\/h1>/);
   assert.match(denied, /data-continue/, "a denial still reaches the CLI");
@@ -117,7 +117,7 @@ test("a used link and the confirmation page", () => {
   assert.match(used, /請在終端機重新執行 <code>hsulab auth login<\/code>。/);
   assert.match(
     used,
-    /data-show="app" hidden><a class="btn" href="https:\/\/portal\.hsulab\.test\/apps">/,
+    /data-show="app" hidden><a class="btn" href="https:\/\/portal\.hsulab\.test\/">/,
   );
   const confirm = cliConfirmPage({
     action: "/device",
