@@ -1,4 +1,4 @@
-import { Activity, LayoutList, Settings2 } from "lucide-react";
+import { Activity, AtSign, LayoutList, Mail, Settings2 } from "lucide-react";
 import { Inbox, MailX, Plus, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -9,11 +9,11 @@ import { EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page
 import { Breakable, Chip } from "@/components/resource-list";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { ResourceRow, RowIcon, Rows } from "@/components/rows";
-import { Group, SaveBar, SwitchRow } from "@/components/settings-page";
+import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
+import { SaveBar } from "@/components/settings-page";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { AuditActivity } from "@/features/operations/audit/activity";
 import { useListQuery } from "@/hooks/use-list-query";
 import { errorMessage } from "@/lib/errors";
@@ -261,6 +261,14 @@ export function MailboxScreen({
             value,
             label: mailboxTabLabel[value],
             href: viewPath(at(value)),
+            summary:
+              value === "access"
+                ? whoText(box, data)
+                : value === "settings"
+                  ? box.enabled
+                    ? "啟用中"
+                    : "已停用"
+                  : undefined,
           })),
           { overview: LayoutList, access: UsersRound, settings: Settings2, activity: Activity },
           LayoutList,
@@ -274,26 +282,18 @@ export function MailboxScreen({
             breadcrumbs={crumbs}
             title={box.label}
             status={
-              <span className="flex items-center gap-2">
-                <Chip label={kindMeta[box.kind].label} tone="info" />
-                <StatusText
-                  label={box.enabled ? "啟用中" : "已停用"}
-                  tone={box.enabled ? "good" : "quiet"}
-                />
-              </span>
+              <StatusText
+                label={box.enabled ? "啟用中" : "已停用"}
+                tone={box.enabled ? "good" : "quiet"}
+              />
             }
-            description={
-              <span className="font-mono text-[13px] [overflow-wrap:anywhere]">
-                <Breakable text={box.address ?? "寄到未知地址的信"} />
-              </span>
-            }
+            description={`${kindMeta[box.kind].label}信箱 · ${box.address ?? "收下寄到未知地址的信"}`}
             resourceId={{ value: box.id, label: "信箱 ID" }}
             refreshing={refreshing}
             className="lg:mb-6"
           />
         }
       >
-        {" "}
         {content}
       </SectionLayout>
     </>
@@ -303,33 +303,18 @@ export function MailboxScreen({
 function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: AdminMailbox }) {
   const Kind = kindMeta[box.kind].icon;
   return (
-    <dl className="-mx-4 divide-y divide-border sm:mx-0">
-      {(
-        [
-          ["收件地址", <Breakable key="a" text={box.address ?? "寄到未知地址的信"} />],
-          [
-            box.kind === "personal" ? "擁有者" : "誰可以讀",
-            <span key="w" className="inline-flex items-center gap-2">
-              <Kind className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              {whoText(box, data)}
-            </span>,
-          ],
-          ["信件", `${box.messages} 封`],
-          ["狀態", box.enabled ? "啟用中" : "已停用"],
-        ] as const
-      ).map(([label, value]) => (
-        <div
-          key={label}
-          className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-4 py-3.5 text-[15px] sm:px-1"
-        >
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="[overflow-wrap:anywhere]">{value}</dd>
-        </div>
-      ))}
-      {box.kind === "personal" && (
-        <p className="px-4 py-3 text-[13px] text-muted-foreground sm:px-1">只有擁有者能讀。</p>
-      )}
-    </dl>
+    <InsetGroup caption="信箱" footnote={box.kind === "personal" ? "只有擁有者能讀。" : undefined}>
+      <Row
+        icon={AtSign}
+        label={
+          <span className="font-mono text-[14px] wrap-anywhere">
+            {box.address ?? "寄到未知地址的信"}
+          </span>
+        }
+      />
+      {box.kind === "personal" && <Row icon={Kind} label="擁有者" value={whoText(box, data)} />}
+      <Row icon={Mail} label="信件" value={`${box.messages} 封`} />
+    </InsetGroup>
   );
 }
 
@@ -407,7 +392,8 @@ function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void })
     setBusy(true);
     setError("");
     try {
-      await updateMailbox(box.id, box.revision, { label: label.trim() });
+      if (!dirty) return;
+      await updateMailbox(box.id, box.revision, { label: next });
       toast.success("已儲存，立即生效");
       reload();
     } catch (failure) {
@@ -417,41 +403,50 @@ function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void })
       setBusy(false);
     }
   }
+  const next = label.trim();
+  const dirty = next !== "" && next !== box.label;
   return (
     <>
       {box.kind !== "quarantine" && (
-        <Group title="狀態" info="停用後新信改收進隔離匣；既有信件保留，成員暫時看不到。">
-          <div className="-mx-4 sm:mx-0">
-            <SwitchRow
-              id="mailbox-enabled"
-              title="啟用"
-              checked={box.enabled}
-              disabled={toggling}
-              onChange={(enabled) => void toggle(enabled)}
-            />
-          </div>
-        </Group>
+        <InsetGroup caption="狀態" info="停用後新信改收進隔離匣；既有信件保留，成員暫時看不到。">
+          <ToggleRow
+            label="啟用"
+            checked={box.enabled}
+            busy={toggling}
+            onChange={(enabled) => void toggle(enabled)}
+          />
+        </InsetGroup>
       )}
       <form onSubmit={(event) => void submit(event)}>
-        <Group title="名稱">
-          <Label htmlFor="mailbox-label" className="sr-only">
-            名稱
-          </Label>
-          <Input
-            id="mailbox-label"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            required
-            maxLength={80}
-            className="h-12 rounded-xl bg-card text-[15px]"
-          />
-        </Group>
-        <SaveBar
-          label="儲存名稱"
-          busy={busy}
-          disabled={!label.trim() || label.trim() === box.label}
-          error={error}
-        />
+        <InsetGroup
+          caption="名稱"
+          footnote={error ? <span className="text-destructive">{error}</span> : undefined}
+        >
+          <FieldRow id="mailbox-label" label="名稱">
+            <span className="flex items-center gap-2">
+              <Input
+                id="mailbox-label"
+                value={label}
+                onChange={(event) => {
+                  setLabel(event.target.value);
+                  setError("");
+                }}
+                required
+                maxLength={80}
+                className={insetControl}
+              />
+              {dirty && (
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="-mr-2 shrink-0 rounded-full px-2.5 py-2 text-[15px] font-semibold text-link hover:bg-muted disabled:opacity-50"
+                >
+                  儲存
+                </button>
+              )}
+            </span>
+          </FieldRow>
+        </InsetGroup>
       </form>
     </>
   );

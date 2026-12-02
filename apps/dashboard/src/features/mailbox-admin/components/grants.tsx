@@ -1,11 +1,9 @@
-import { Search, X } from "lucide-react";
+import { MinusCircle, Search } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Segmented } from "@/components/segmented";
-import { Group } from "@/components/settings-page";
-import { Rows } from "@/components/rows";
-import { cn } from "@/lib/utils";
+import { InsetGroup, Row, RowButton } from "@/components/inset-group";
 import type { MailboxAdminOverview, MemberGrant, RoleGrant } from "../client";
 
 type Level = "none" | "read" | "manage";
@@ -94,137 +92,123 @@ export function GrantsEditor({
     transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const },
   };
 
+  const noManager =
+    (roles.length > 0 || members.length > 0) &&
+    ![...roles, ...members].some((grant) => grant.canManage);
+
   return (
     <>
-      <Group
-        title="依角色"
-        info="擁有這個角色的人都能使用；之後拿到角色就自動可用，拿掉角色就同時失去存取。"
+      <InsetGroup
+        caption="角色"
+        info="有這個角色的人都能使用；拿到角色就自動可用，拿掉就失去存取。"
       >
-        <Rows>
-          {data.roles.map((role) => (
-            <li key={role.key} className="flex min-h-16 items-center gap-3 px-4 py-2.5">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium">{role.label}</span>
-                <span className="block truncate font-mono text-xs text-muted-foreground">
-                  {role.key}
-                </span>
-              </span>
+        {data.roles.map((role) => (
+          <li key={role.key} className={rowClass}>
+            <span className={bodyClass}>
+              <span className="min-w-0 flex-1 truncate text-[15px]">{role.label}</span>
               <LevelPicker
                 label={`${role.label} 的權限`}
                 value={levelOf(roles.find((grant) => grant.key === role.key))}
                 levels={["none", "read", "manage"]}
                 onChange={(level) => setRole(role.key, level)}
               />
-            </li>
-          ))}
-        </Rows>
-      </Group>
+            </span>
+          </li>
+        ))}
+      </InsetGroup>
 
-      <Group title={`指定成員 · ${members.length}`} info="不靠角色、個別加入的人。">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <ul className="divide-y divide-border">
-            <AnimatePresence initial={false}>
-              {members.map((member) => {
-                const person = data.people.find((item) => item.id === member.userId);
-                const name = person?.displayName ?? "未知帳號";
-                return (
-                  <m.li key={member.userId} {...rowMotion} className="overflow-hidden">
-                    <div className="flex min-h-16 items-center gap-3 px-4 py-2.5">
-                      <InitialAvatar name={name} className="size-9 text-xs" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-medium">{name}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {person?.status === "DISABLED" ? "已停用" : person?.username}
-                        </span>
+      <InsetGroup
+        caption="成員"
+        info="不靠角色、個別加入的人。"
+        footnote={noManager ? "沒有人可管理時，信件無法移到垃圾桶或刪除。" : undefined}
+      >
+        <AnimatePresence initial={false}>
+          {members.map((member) => {
+            const person = data.people.find((item) => item.id === member.userId);
+            const name = person?.displayName ?? "未知帳號";
+            return (
+              <m.li key={member.userId} {...rowMotion} className="overflow-hidden">
+                <div className={rowClass}>
+                  <InitialAvatar name={name} className="size-8 shrink-0 text-xs" />
+                  <span className={bodyClass}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px]">{name}</span>
+                      <span className="block truncate text-[13px] text-muted-foreground">
+                        {person?.status === "DISABLED" ? "已停用" : `@${person?.username ?? ""}`}
                       </span>
-                      <LevelPicker
-                        label={`${name} 的權限`}
-                        value={levelOf(member)}
-                        levels={["read", "manage"]}
-                        onChange={(level) =>
-                          onMembers(
-                            members.map((item) =>
-                              item.userId === member.userId
-                                ? { ...item, canManage: level === "manage" }
-                                : item,
-                            ),
-                          )
-                        }
-                      />
-                      <button
-                        type="button"
-                        aria-label={`移除 ${name}`}
-                        onClick={() =>
-                          onMembers(members.filter((item) => item.userId !== member.userId))
-                        }
-                        className="-mr-2 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
-                      >
-                        <X className="size-4" aria-hidden />
-                      </button>
-                    </div>
-                  </m.li>
-                );
-              })}
-            </AnimatePresence>
-          </ul>
-          <label
-            className={cn(
-              "flex min-h-14 items-center gap-3 px-4 text-[15px]",
-              members.length > 0 && "border-t border-border",
-            )}
-          >
-            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="sr-only">搜尋要加入的成員</span>
+                    </span>
+                    <LevelPicker
+                      label={`${name} 的權限`}
+                      value={levelOf(member)}
+                      levels={["read", "manage"]}
+                      onChange={(level) =>
+                        onMembers(
+                          members.map((item) =>
+                            item.userId === member.userId
+                              ? { ...item, canManage: level === "manage" }
+                              : item,
+                          ),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={`移除 ${name}`}
+                      onClick={() =>
+                        onMembers(members.filter((item) => item.userId !== member.userId))
+                      }
+                      className="-mr-2 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+                    >
+                      <MinusCircle className="size-5" aria-hidden />
+                    </button>
+                  </span>
+                </div>
+              </m.li>
+            );
+          })}
+        </AnimatePresence>
+        <li className={rowClass}>
+          <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-accent text-link">
+            <Search className="size-[18px]" aria-hidden />
+          </span>
+          <span className={bodyClass}>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="加入成員…"
+              aria-label="搜尋要加入的成員"
+              placeholder="加入成員"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              className="h-12 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+              className="h-11 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-link"
             />
-          </label>
-          {candidates.length > 0 && (
-            <ul aria-label="符合的帳號" className="border-t border-border">
-              {candidates.map((person) => (
-                <li key={person.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onMembers([...members, { userId: person.id, canManage: false }]);
-                      setQuery("");
-                    }}
-                    className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted"
-                  >
-                    <InitialAvatar name={person.displayName} className="size-8 text-xs" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {person.displayName}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {person.username}
-                      </span>
-                    </span>
-                    <span className="text-[13px] text-primary">加入</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {needle && candidates.length === 0 && (
-            <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
-              找不到符合的帳號
-            </p>
-          )}
-        </div>
-      </Group>
-      {(roles.length > 0 || members.length > 0) &&
-        ![...roles, ...members].some((grant) => grant.canManage) && (
-          <p className="-mt-2 px-1 text-[13px] text-muted-foreground">
-            目前沒有人「可管理」，信件無法移到垃圾桶或永久刪除。
-          </p>
-        )}
+          </span>
+        </li>
+        {candidates.map((person) => (
+          <Row
+            key={person.id}
+            leading={<InitialAvatar name={person.displayName} className="size-8 text-xs" />}
+            label={person.displayName}
+            detail={`@${person.username}`}
+            trailing={
+              <RowButton
+                label={`加入 ${person.displayName}`}
+                onClick={() => {
+                  onMembers([...members, { userId: person.id, canManage: false }]);
+                  setQuery("");
+                }}
+              >
+                加入
+              </RowButton>
+            }
+          />
+        ))}
+        {needle && candidates.length === 0 && <Row label="找不到符合的帳號" disabled />}
+      </InsetGroup>
     </>
   );
 }
+
+const rowClass = "flex w-full items-center gap-3 pr-4 pl-4";
+const bodyClass =
+  "flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 [li+li_&]:border-t [li+li_&]:border-border/80";
