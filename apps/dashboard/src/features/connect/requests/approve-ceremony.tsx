@@ -145,7 +145,7 @@ export function ApproveCeremony({
   const ssh = request.permissions.includes("SSH");
   const noAccounts = ssh && request.sshAccounts.length > 0 && accounts.length === 0;
   const blocked: ReactNode = !request.requesterDevice
-    ? "這個請求沒有裝置資訊，無法綁定到對方的電腦。可以拒絕，請對方從 hsulab 重新請求。"
+    ? "請求沒有裝置資訊。拒絕後請對方從 hsulab 重新請求。"
     : !request.requesterChainRootKeyId
       ? "no_chain"
       : device && !device.ok

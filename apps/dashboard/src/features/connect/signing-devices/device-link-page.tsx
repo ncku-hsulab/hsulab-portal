@@ -117,7 +117,7 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
   if (request.status === "error" && request.httpStatus === 404)
     return ending(
       "找不到這個代碼",
-      "代碼可能打錯，或屬於其他帳號。請在電腦上重新執行下面的指令，並用它開啟的網址。",
+      "在電腦上重新執行下面的指令，用它開啟的網址。",
       "quiet",
       terminal,
     );
@@ -224,7 +224,7 @@ function Pending({
         done={{
           tone: "stop",
           title: "已取消，沒有加入任何裝置",
-          line: "若不是你剛在電腦上執行的，可能有人在嘗試冒用你的帳號：請更改入口密碼，並查看簽名裝置。",
+          line: "不是你執行的？查看簽名裝置與登入裝置。",
           onDone: onBack,
         }}
       />
@@ -279,7 +279,7 @@ function Pending({
         lead={
           !draft
             ? "HsuLab Connect 沒有提供這個請求的簽署內容。重新整理後再試一次。"
-            : "你的簽名裝置裡沒有 Passkey，網頁無法簽署。在已加入的電腦上執行下面的指令，六個字一樣再輸入 y 並按 Enter。"
+            : "簽名裝置裡沒有 Passkey。在已加入的電腦上執行下面的指令。"
         }
         action={{ label: "完成", onClick: onBack }}
         quiet={[{ label: "不一樣，取消", onClick: () => setDifferent(true) }]}

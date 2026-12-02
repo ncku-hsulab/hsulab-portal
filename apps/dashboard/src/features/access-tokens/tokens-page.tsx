@@ -251,9 +251,7 @@ function TokenList({
       actions={createButton}
     />
   ) : (
-    <TabIntro actions={createButton}>
-      讓工具與腳本不經登入，直接呼叫應用的 API。你不能再使用某個應用時，權杖也立刻失效。
-    </TabIntro>
+    <TabIntro actions={createButton}>讓工具與腳本直接呼叫應用的 API。</TabIntro>
   );
   const rows = (items: typeof shown, label: string) => (
     <Rows label={label}>
@@ -273,11 +271,7 @@ function TokenList({
   return (
     <>
       {intro}
-      {!data.routes.length && (
-        <Notice className="mb-6">
-          目前沒有應用開放存取權杖。管理員可在「應用路由 → 路徑規則」為 API 路徑開啟。
-        </Notice>
-      )}
+      {!data.routes.length && <Notice className="mb-6">還沒有應用開放權杖。</Notice>}
       {data.items.length >= TOOLBAR_FROM && (
         <ListToolbar
           search={{

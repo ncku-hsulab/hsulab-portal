@@ -299,7 +299,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         title={`${finished.name} 已加入`}
         done={{
           title: `${finished.name} 已加入`,
-          line: "終端機接著會顯示簽署鏈的六個字。和下面一樣，再在終端機輸入 y 並按 Enter。",
+          line: "六個字相同時，在終端機輸入 y 並按 Enter。",
           quiet: [
             {
               label: `前往 ${finished.name}`,
@@ -467,7 +467,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
           notFound
             ? "代碼可能打錯或已過期。請在機器上重新執行 sudo hsulab machine add。"
             : state === "no-admin-signers"
-              ? "還沒有管理員建立簽名裝置，所以實驗室機器暫時無法加入。可以先改成個人機器。"
+              ? "管理員還沒有簽名裝置。可以先加入成個人機器。"
               : labOnly
                 ? "可以改成個人機器，只有你能為它簽署。"
                 : preview.status === "error"

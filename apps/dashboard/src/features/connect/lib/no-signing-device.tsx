@@ -13,8 +13,7 @@ export function NoSigningDevice({ name, after }: { name: string; after: string }
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-xl bg-muted/60 px-3.5 py-3 text-[13.5px] text-pretty">
       <p>
-        {name} 還沒有簽名裝置。對方可以在網頁的「帳號安全 › 簽名裝置」建立，或在電腦上執行{" "}
-        <code className={code}>hsulab auth login</code>。{after}
+        {name} 還沒有簽名裝置，請對方執行 <code className={code}>hsulab auth login</code>。{after}
       </p>
       <div className="flex min-h-10 items-center gap-1 rounded-lg bg-background pl-3">
         <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{url}</span>

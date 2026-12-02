@@ -51,7 +51,7 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
       <EmptyState
         icon={<Inbox />}
         title="沒有可讀的信箱"
-        description="在信箱管理把此人或其角色加入共用信箱，或替此人建立個人信箱。"
+        description="在信箱管理加入此人，或替他建立個人信箱。"
       />
     );
   return (

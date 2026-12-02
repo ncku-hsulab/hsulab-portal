@@ -181,7 +181,7 @@ export function networkDeletionLines({ network, unserved, relayed }: NetworkDele
     kept: [
       ...relayed.map((route) => `${route.hostname}：改經由 tunnel，照常運作`),
       unserved.length
-        ? "停止提供的路由會標示「目的地不在核准網段」；新增涵蓋它們的網段或改目的地後自動恢復"
+        ? "暫停的路由標示「目的地不在核准網段」，補上網段後恢復"
         : "沒有路由只靠這個網段，所有路由照常運作",
     ],
     hold: unserved.length > 0,

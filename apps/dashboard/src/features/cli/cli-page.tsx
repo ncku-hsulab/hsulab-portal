@@ -1,3 +1,4 @@
+import { InfoTip } from "@/components/info-tip";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -356,7 +357,7 @@ export function CliPage() {
                 steps={session}
                 active={active}
                 labels={stepLabels}
-                summary="終端機示範：安裝、登入、公開本機服務，最後由 agent 讀取使用指南。"
+                summary="終端機示範：安裝、登入、公開服務、交給 agent。"
               />
             </div>
           </div>
@@ -371,7 +372,7 @@ export function CliPage() {
         <div className="max-w-xl">
           <SectionHeading id="cli-agent-title">交給 AI agent</SectionHeading>
           <p className="mt-3 text-[15px] leading-relaxed text-pretty text-muted-foreground">
-            貼給 agent，在最後寫下任務。發布或刪除前，它會先問你。
+            貼給 agent，寫下任務。
           </p>
           <div className="mt-8">
             <CopyPill text={AGENT_PROMPT} label="複製提示詞" />
@@ -388,8 +389,10 @@ export function CliPage() {
             ))}
           </div>
           <p className="mt-4 text-[13.5px] leading-relaxed text-pretty text-muted-foreground">
-            或執行 <Code>hsulab agent skill install</Code>，之後不用再貼（Codex 加上{" "}
-            <Code>--target codex</Code>）。
+            或執行 <Code>hsulab agent skill install</Code>，之後不用再貼。
+            <InfoTip label="agent skill">
+              發布或刪除前，agent 會先問你。Codex 請加上 --target codex。
+            </InfoTip>
           </p>
         </div>
         <AgentPromptSheet />
@@ -403,8 +406,8 @@ export function CliPage() {
           更多
         </h2>
         <ul className="divide-y divide-border">
-          <MoreRow title="說明文件" note="安裝、登入與每個指令的說明" href={REPO} />
-          <MoreRow title="指令參考" note="由程式產生的完整指令清單" href={COMMANDS} />
+          <MoreRow title="說明文件" note="安裝與指令說明" href={REPO} />
+          <MoreRow title="指令參考" note="完整指令清單" href={COMMANDS} />
         </ul>
       </nav>
     </div>

@@ -171,7 +171,7 @@ export function PasswordView({
         open={confirming}
         onOpenChange={setConfirming}
         title="產生並設定新密碼？"
-        description="舊密碼會立刻失效，已儲存舊密碼的電腦要改用新密碼重新連線。新密碼只在設定成功後顯示。"
+        description="舊密碼立刻失效，電腦要用新密碼重新連線。"
         confirmLabel="產生並設定"
         onConfirm={() => {
           // Close first: re-verification may need its own dialog.

@@ -426,10 +426,7 @@ function CreateChain({
 function ResetNextStep({ onDone }: { onDone: () => void }) {
   return (
     <div className="grid gap-3">
-      <Notice tone="warning">
-        已確認是你本人。5
-        分鐘內在你的電腦上執行下面的指令，它會建立新的第一把金鑰並完成重設；在那之前沒有任何變更。
-      </Notice>
+      <Notice tone="warning">5 分鐘內在電腦上執行下面的指令，完成重設。</Notice>
       <Terminal lines={["hsulab auth login"]} copy="hsulab auth login" />
       <Button variant="ghost" className="h-10 justify-self-start rounded-full" onClick={onDone}>
         先不要重設
@@ -487,7 +484,7 @@ function ResetCeremony({
         lead={
           stage === "review"
             ? "所有裝置與 Passkey 都遺失時才使用。重設後無法復原。"
-            : "放開就取消。接著會確認是你本人，再到電腦上建立新的第一把金鑰。"
+            : "放開就取消。"
         }
         action={
           stage === "review"
@@ -530,7 +527,7 @@ function ResetCeremony({
         ]}
         done={{
           title: "已確認是你本人",
-          line: "5 分鐘內在你的電腦上執行下面的指令。它會建立新的第一把金鑰並完成重設；在那之前沒有任何變更。",
+          line: "5 分鐘內在電腦上執行下面的指令，完成重設。",
           onDone: close,
           children: <Terminal lines={["hsulab auth login"]} copy="hsulab auth login" />,
         }}
