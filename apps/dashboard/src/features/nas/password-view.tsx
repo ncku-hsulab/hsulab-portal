@@ -143,7 +143,7 @@ export function PasswordView({
 
       {account.errorCode === "nas_password_result_unknown" && (
         <Notice tone="warning" className="mb-6">
-          上次更新沒有確認結果。若還記得當時的新密碼，先試著用它連線；否則重新設定。
+          上次更新沒有確認結果。先用當時的新密碼試試，不行就重新設定。
         </Notice>
       )}
 

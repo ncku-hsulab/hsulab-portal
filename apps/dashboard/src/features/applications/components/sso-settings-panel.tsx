@@ -248,9 +248,7 @@ export function SsoPage({
       {view && (
         <>
           {view.revoked && (
-            <Notice tone="warn">
-              憑證已撤銷，應用已停用。重新產生後更新目的應用，再手動啟用。
-            </Notice>
+            <Notice tone="warn">憑證已撤銷，應用已停用。重新產生並更新應用後，再啟用。</Notice>
           )}
           {!view.available && (
             <Notice tone="warn">伺服器尚未完成此協定的設定，暫時無法變更。</Notice>

@@ -591,8 +591,7 @@ export function App() {
               role="status"
               className="mb-5 rounded-2xl border border-border bg-card p-4 text-sm leading-6"
             >
-              你的驗證器已由管理員重設。請重新設定驗證器並保存復原碼，完成後重新登入。
-              在此之前，應用與管理功能暫時無法使用。
+              管理員重設了你的驗證器。重新設定並保存復原碼後，再登入一次。
             </p>
             <Suspense fallback={<RoutePending route="/security/authenticator" />}>
               <AuthenticatorPage

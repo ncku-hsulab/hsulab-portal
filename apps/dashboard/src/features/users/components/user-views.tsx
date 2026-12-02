@@ -196,7 +196,7 @@ export function UserSecurityTab({
       )}
       {value?.passkeys === 0 && user.status === "ACTIVE" && (
         <p className="mt-3 px-1 text-[13px] text-pretty text-muted-foreground">
-          此人還沒有 Passkey，只能用 Email 驗證碼登入。Passkey 需要本人在自己的裝置上新增。
+          還沒有 Passkey，只能用 Email 驗證碼登入。
         </p>
       )}
       {value?.totpEnabled && user.id !== currentUserId && (
@@ -333,9 +333,7 @@ export function UserChangeForm({
           />
           <RoleChips label="角色" roles={roleChoices} value={roles} onChange={setRoles} />
           {otherRoles && (
-            <p className="mt-3 text-sm text-warning">
-              此帳號另有這裡不支援編輯的角色；為避免覆蓋，請改由主機管理者調整。
-            </p>
+            <p className="mt-3 text-sm text-warning">另有這裡不能改的角色，請由主機管理者調整。</p>
           )}
         </>
       )}

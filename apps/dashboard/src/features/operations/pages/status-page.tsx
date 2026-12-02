@@ -157,8 +157,7 @@ function Services({
         onOpen={onOpen}
       />
       <p className="mt-3 text-[12px] text-pretty text-muted-foreground">
-        曲線為 24 小時回應時間；右側為 30 天可用率，色條每格 8 小時。更新於{" "}
-        {formatShortDate(monitoring.checkedAt)}
+        更新於 {formatShortDate(monitoring.checkedAt)}
       </p>
       {isAdmin && <Dependencies />}
     </>

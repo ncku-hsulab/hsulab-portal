@@ -315,10 +315,7 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
             </span>,
           ],
           ["信件", `${box.messages} 封`],
-          [
-            "狀態",
-            box.enabled ? "啟用中" : "已停用：新信改收進隔離匣，既有信件保留，成員暫時看不到。",
-          ],
+          ["狀態", box.enabled ? "啟用中" : "已停用"],
         ] as const
       ).map(([label, value]) => (
         <div
@@ -330,9 +327,7 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
         </div>
       ))}
       {box.kind === "personal" && (
-        <p className="px-4 py-3 text-[13px] text-muted-foreground sm:px-1">
-          個人信箱只屬於擁有者，角色與管理員都不能讀；擁有者不能轉移。
-        </p>
+        <p className="px-4 py-3 text-[13px] text-muted-foreground sm:px-1">只有擁有者能讀。</p>
       )}
     </dl>
   );
@@ -370,9 +365,6 @@ function AccessForm({
   }
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <p className="mb-5 max-w-2xl text-sm text-pretty text-muted-foreground">
-        可讀：看信、標記已讀與星號。可管理：再加上移到垃圾桶、還原與永久刪除，影響所有成員。
-      </p>
       <GrantsEditor
         data={data}
         roles={roles}

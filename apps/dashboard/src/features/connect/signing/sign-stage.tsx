@@ -158,9 +158,7 @@ export function SignStage({
         )}
       </Notice>
     ) : state.phase === "ready" && state.note === "conflict" ? (
-      <Notice tone="warning">
-        {machine} 的設定剛被別人更新。下面已換成包含你這次變更的最新內容，請再確認一次。
-      </Notice>
+      <Notice tone="warning">{machine} 的設定剛被更新，已換成最新內容，請再確認一次。</Notice>
     ) : state.phase === "ready" && state.note === "cancelled" ? (
       <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
     ) : undefined;

@@ -80,7 +80,7 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
             copy="hsulab machine join-token --lab --count 10 --expires 1h"
           />
           <p className="mt-3 px-1 text-[13.5px] text-pretty text-muted-foreground">
-            用你的 CLI 裝置簽署一組加入權杖，交給要加入的伺服器。加入的機器一開始沒有任何人能使用。
+            簽署一組加入權杖，交給要加入的伺服器。
           </p>
         </Group>
       )}

@@ -232,7 +232,7 @@ export function NewRouteView({
         open={unreachable !== null}
         onOpenChange={(open) => !open && setUnreachable(null)}
         title={`目的服務沒有回應（${unreachable ?? ""}）· 仍要建立？`}
-        description="閘道連不到這個服務；建立後網址會先回應錯誤，直到服務開始監聽。"
+        description="閘道連不到這個服務；它開始監聽前，網址會回應錯誤。"
         confirmLabel="仍要建立"
         onConfirm={() => {
           setUnreachable(null);

@@ -17,7 +17,7 @@ export function ReauthContinuePage({ userId, returnTo }: { userId: string; retur
       <BrandMark className="mx-auto size-11" />
       <h1 className="mt-5 text-xl font-semibold">確認是你本人</h1>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        HsuLab CLI 要求重新驗證，才能執行需要確認本人的操作。完成後會回到核准頁面。
+        hsulab-cli 要你再驗證一次，完成後回到核准頁面。
       </p>
       {!asking && (
         <>

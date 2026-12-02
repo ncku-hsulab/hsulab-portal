@@ -195,11 +195,6 @@ export function MachinesPage({
 
   return (
     <>
-      {all && (
-        <p className="-mt-2 mb-4 text-[13px] text-pretty text-muted-foreground">
-          你可以查看所有機器、結束存取或移除機器；連線需擁有者允許。
-        </p>
-      )}
       {!machines.value.relayHealthy && (
         <Notice tone="warning" className="mb-4">
           連線服務異常，機器狀態可能不是最新。

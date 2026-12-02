@@ -34,9 +34,7 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
         <Button className="mb-2 h-10 rounded-full" onClick={() => setRequesting(true)}>
           請求存取
         </Button>
-        <Quiet title="你還沒有這台機器的存取權">
-          送出請求後，擁有者或簽署者核准，存取會在你選的時間後自動結束。
-        </Quiet>
+        <Quiet title="你還沒有這台機器的存取權">核准後，存取到你選的時間自動結束。</Quiet>
         <RequestSheet machine={machine} open={requesting} onOpenChange={setRequesting} />
       </>
     );

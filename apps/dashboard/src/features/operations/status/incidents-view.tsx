@@ -1,3 +1,4 @@
+import { InfoTip } from "@/components/info-tip";
 import { DataState } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
@@ -21,9 +22,12 @@ type Incident = {
 export function IncidentNote({ stepSeconds }: { stepSeconds: number }) {
   const minutes = Math.round(stepSeconds / 60);
   return (
-    <p className="mt-5 text-[12px] text-pretty text-muted-foreground">
-      依每 {minutes} 分鐘內最差的一次檢查推算，時間誤差約 {minutes}{" "}
-      分鐘；單次檢查失敗也會記為一次中斷。沒有檢查資料的期間不算中斷。
+    <p className="mt-5 inline-flex items-center gap-1 text-[12px] text-muted-foreground">
+      每 {minutes} 分鐘推算一次
+      <InfoTip label="中斷紀錄">
+        依每 {minutes} 分鐘內最差的一次檢查推算，時間誤差約 {minutes}{" "}
+        分鐘；單次檢查失敗也算一次中斷，沒有資料的期間不算。
+      </InfoTip>
     </p>
   );
 }
