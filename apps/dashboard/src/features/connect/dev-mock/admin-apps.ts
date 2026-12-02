@@ -1,0 +1,265 @@
+/**
+ * DEV ONLY. See admin.ts: the app catalog (應用目錄) and one app's pages: its SSO settings and
+ * credentials, links, deletion preview, and the audit events 活動 reads.
+ */
+import { HOUR, iso, ok, type MockContext, type MockReply, type MockRequest } from "./admin-shared";
+import { mockRouteApps } from "./admin-routes";
+
+type MockApp = Record<string, unknown> & { id: string; name: string; type: string };
+
+const appId = (index: number) => `5d4c3b2a-1000-4000-8000-00000000000${index}`;
+const linkId = (index: number) => `6e5d4c3b-2000-4000-8000-00000000000${index}`;
+
+let apps: MockApp[] | null = null;
+let categories = ["研究工具", "實驗室服務"];
+const ssoVersions = new Map<string, number>();
+
+function seed({ me }: MockContext): MockApp[] {
+  const base = {
+    description: "",
+    category: "研究工具",
+    managedBy: null,
+    enabled: true,
+    listed: true,
+    oidcClientId: null,
+    roles: [] as string[],
+    directoryRoles: ["member"],
+    iconId: null,
+    owner: null as { id: string; name: string } | null,
+    maintenance: null as { reason: string; alternativeUrl: string | null } | null,
+    links: [] as unknown[],
+    ssoApplicationId: null,
+    routeApplicationId: null,
+    linkable: false,
+    favorite: false,
+    lastOpenedAt: null,
+    updatedAt: iso(-HOUR),
+  };
+  return [
+    {
+      ...base,
+      id: appId(0),
+      slug: "jupyter",
+      name: "Jupyter",
+      url: "https://notebook.example.test",
+      type: "BOOKMARK",
+      sortOrder: 0,
+      favorite: true,
+      lastOpenedAt: iso(-HOUR),
+      owner: { id: me.id, name: me.displayName },
+      links: [
+        { id: linkId(0), label: "區網", url: "http://10.70.1.20:8888", roles: [] },
+        { id: linkId(1), label: "備用", url: "https://nb2.example.test", roles: ["admin"] },
+      ],
+    },
+    {
+      ...base,
+      id: appId(1),
+      slug: "gitlab",
+      name: "GitLab",
+      url: "https://git.example.test",
+      type: "OIDC",
+      category: "實驗室服務",
+      oidcClientId: "gitlab",
+      roles: ["member"],
+      sortOrder: 1,
+    },
+    {
+      ...base,
+      id: appId(2),
+      slug: "grafana",
+      name: "Grafana",
+      url: "https://grafana.example.test",
+      type: "BOOKMARK",
+      sortOrder: 2,
+      maintenance: { reason: "升級中，預計 18:00 恢復", alternativeUrl: null },
+    },
+    {
+      ...base,
+      id: appId(3),
+      slug: "wiki",
+      name: "Wiki",
+      url: "https://wiki.example.test",
+      type: "SAML",
+      enabled: false,
+      roles: ["member"],
+      sortOrder: 3,
+    },
+  ];
+}
+
+function ssoView(app: MockApp) {
+  const version = ssoVersions.get(app.id) ?? 1;
+  const host = "https://portal.example.test";
+  const configured = app.slug !== "wiki";
+  if (app.type === "SAML")
+    return {
+      version,
+      source: configured ? "database" : "unconfigured",
+      available: true,
+      revoked: false,
+      hasSecret: false,
+      settings: configured
+        ? { type: "SAML", spMetadata: "<EntityDescriptor …/>", nameId: "subject", encrypted: false }
+        : null,
+      issuer: host,
+      discoveryUrl: null,
+      jwksUrl: null,
+      clientId: null,
+      metadataUrl: `${host}/saml/${app.slug}/metadata`,
+      entityId: `${host}/saml/${app.slug}`,
+      ssoUrl: `${host}/saml/${app.slug}/sso`,
+      certificatePem: "-----BEGIN CERTIFICATE-----\nMIIB…\n-----END CERTIFICATE-----",
+      certificateFingerprint: "3F:A1:9C:…:7B",
+      certificateExpiresAt: iso(300 * 24 * HOUR),
+      metadataXml: "<EntityDescriptor …/>",
+    };
+  return {
+    version,
+    source: "database",
+    available: true,
+    revoked: false,
+    hasSecret: true,
+    settings: {
+      type: "OIDC",
+      redirectUris: [`${String(app.url)}/users/auth/openid_connect/callback`],
+      postLogoutRedirectUris: [],
+      authMethod: "client_secret_basic",
+      pkceRequired: true,
+      signingAlgorithm: "ES256",
+      scopes: ["openid", "profile", "email"],
+    },
+    issuer: host,
+    discoveryUrl: `${host}/.well-known/openid-configuration`,
+    jwksUrl: `${host}/oidc/jwks`,
+    clientId: app.oidcClientId,
+    metadataUrl: null,
+    entityId: null,
+    ssoUrl: null,
+    certificatePem: null,
+    certificateFingerprint: null,
+    certificateExpiresAt: null,
+    metadataXml: null,
+  };
+}
+
+const appEvents = () =>
+  (
+    [
+      ["application.update", 1, "success", -20],
+      ["application.sso.secret", 1, "success", -90],
+      ["application.enable", 1, "success", -24 * 60],
+      ["application.link.create", 0, "success", -50],
+      ["application.create", 0, "success", -3 * 24 * 60],
+      ["auth.login", null, "success", -5],
+      ["app_route.update", null, "success", -40],
+      ["user.create", null, "success", -120],
+      ["auth.login", null, "failure", -300],
+    ] as const
+  ).map(([action, app, outcome, minutes], index) => ({
+    id: `0b6d3c1a-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+    actorId: null,
+    actorName: index % 2 ? "林小華" : "王小明",
+    action,
+    targetType: app === null ? (action.startsWith("auth") ? "session" : "user") : "application",
+    targetId: app === null ? null : appId(app),
+    outcome,
+    createdAt: iso(minutes * 60_000),
+  }));
+
+export async function adminAppsMock(
+  request: MockRequest,
+  context: MockContext,
+): Promise<MockReply> {
+  const { path, method } = request;
+  apps ??= seed(context);
+  if (path === "/admin/app-categories") return ok({ categories });
+  // 活動 reads the unfiltered log page by page; filtered reads stay with server.ts.
+  if (path === "/admin/audit" && [...request.url.searchParams.keys()].length === 0)
+    return ok(appEvents());
+  if (path === "/admin/apps" && method === "GET") return ok([...apps, ...mockRouteApps(context)]);
+
+  const parts = path.split("/").filter(Boolean);
+  if (parts[0] !== "admin" || parts[1] !== "apps" || !parts[2]) return undefined;
+  const app = apps.find((item) => item.id === parts[2]);
+  // Route entries (admin-routes.ts) answer their own writes.
+  if (!app) return undefined;
+  const touch = () => {
+    app.updatedAt = iso();
+    return ok(app);
+  };
+  const [, , , what, sub, op] = parts;
+
+  if (!what && method === "PATCH") {
+    Object.assign(app, await request.json());
+    if (typeof app.category === "string" && !categories.includes(app.category))
+      categories = [...categories, app.category];
+    return touch();
+  }
+  if (what === "enable" || what === "disable") {
+    app.enabled = what === "enable";
+    return ok({ ok: true });
+  }
+  if (what === "deletion")
+    return ok({
+      app: { id: app.id, slug: app.slug, name: app.name, type: app.type },
+      route: null,
+      linkedSignIn: null,
+      signInFor: null,
+      sso: app.type === "OIDC" || app.type === "SAML" ? { protocol: app.type } : null,
+      links: (app.links as unknown[]).length,
+      accessRoles: (app.roles as unknown[]).length,
+      directoryRoles: (app.directoryRoles as unknown[]).length,
+      preferences: 2,
+      icon: app.iconId !== null,
+      warnings: [],
+    });
+  if (what === "delete") {
+    apps = apps.filter((item) => item !== app);
+    return ok({ removalPending: false });
+  }
+  if (what === "sso") {
+    if (!sub && method === "GET") return ok(ssoView(app));
+    if (!sub && method === "PUT") {
+      ssoVersions.set(app.id, (ssoVersions.get(app.id) ?? 1) + 1);
+      const body = await request.json();
+      return ok({ ...ssoView(app), settings: body.settings, source: "database" });
+    }
+    if (sub === "secret") return ok({ secret: "mock-secret-9f3a1c7e2b" });
+    if (sub === "rotate" || sub === "revoke") {
+      ssoVersions.set(app.id, (ssoVersions.get(app.id) ?? 1) + 1);
+      if (sub === "revoke") app.enabled = false;
+      return ok({ ...ssoView(app), revoked: sub === "revoke" });
+    }
+  }
+  if (what === "links") {
+    const links = app.links as { id: string; label: string; url: string; roles: string[] }[];
+    if (!sub && method === "POST") {
+      const body = await request.json();
+      links.push({
+        id: linkId(links.length + 5),
+        label: String(body.label),
+        url: String(body.url),
+        roles: (body.roles as string[]) ?? [],
+      });
+      return touch();
+    }
+    if (sub === "order") {
+      const body = await request.json();
+      const ids = body.ids as string[];
+      app.links = ids.map((id) => links.find((link) => link.id === id)).filter(Boolean);
+      return touch();
+    }
+    const link = links.find((item) => item.id === sub);
+    if (link && op === "delete") {
+      app.links = links.filter((item) => item !== link);
+      return ok({ ok: true });
+    }
+    if (link && method === "PATCH") {
+      Object.assign(link, await request.json());
+      return touch();
+    }
+  }
+  if (what === "icon") return ok({ ok: true });
+  return undefined;
+}

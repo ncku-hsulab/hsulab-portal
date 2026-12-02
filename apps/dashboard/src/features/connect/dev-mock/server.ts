@@ -27,6 +27,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { keyWords, signerChainWords } from "../signing/fingerprint";
+import { adminMock } from "./admin";
 import { canonicalize, type JsonObject } from "../signing/jcs";
 
 const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
@@ -1017,6 +1018,20 @@ const mockNotifications = [
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname.replace(/^\/api\/v1/, "");
+  if (path.startsWith("/admin/") || path.startsWith("/status/")) {
+    let parsed: Record<string, unknown> | undefined;
+    const reply = await adminMock(
+      {
+        path,
+        method: req.method ?? "GET",
+        url,
+        req,
+        json: async () => (parsed ??= await body(req)),
+      },
+      { me, people },
+    );
+    if (reply) return send(res, reply.status, reply.body);
+  }
   if (path === "/me") return send(res, 200, me);
   if (path === "/me/connect-token" && req.method === "POST")
     return send(res, 200, {

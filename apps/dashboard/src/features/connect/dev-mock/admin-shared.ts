@@ -1,0 +1,21 @@
+/** DEV ONLY. Types and helpers shared by the admin mock files (admin.ts). */
+import type { IncomingMessage } from "node:http";
+
+export type MockReply = { status: number; body: unknown } | undefined;
+export type MockRequest = {
+  path: string;
+  method: string;
+  url: URL;
+  req: IncomingMessage;
+  /** The JSON body (read once, on demand). */
+  json: () => Promise<Record<string, unknown>>;
+};
+export type MockPerson = { id: string; username: string; name: string };
+export type MockContext = {
+  me: { id: string; username: string; displayName: string; email: string; roles: string[] };
+  people: Record<string, MockPerson>;
+};
+
+export const HOUR = 3_600_000;
+export const iso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
+export const ok = (body: unknown, status = 200): MockReply => ({ status, body });
