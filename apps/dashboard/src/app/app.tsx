@@ -208,7 +208,6 @@ function Screen({
 
 /** Pages that draw their own header with breadcrumbs (the rest get the shell's trail). */
 const ownHeader = new Set<RoutePath>([
-  "/",
   "/admin",
   "/connect",
   "/admin/connect",
@@ -455,7 +454,6 @@ function Dashboard({
 
 /** Lists and tables that use the whole width; every other page is a centered column. */
 const wideRoutes = new Set<RoutePath>([
-  "/",
   "/admin",
   "/mailbox",
   "/status",

@@ -10,7 +10,7 @@ import {
   setShowRecentApps,
 } from "@/api/client";
 import type { DirectoryApp } from "@/api/contract";
-import { CardItem } from "@/components/filter-tabs";
+import { InsetGroup } from "@/components/inset-group";
 import { ListToolbar } from "@/components/list-toolbar";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import {
 import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { AppCard } from "../components/app-card";
+import { AppRow } from "../components/app-row";
 import { AttentionStrip } from "../components/attention-strip";
 
 const all = "全部";
@@ -92,24 +92,24 @@ export function AppsPage({ services }: { services: boolean }) {
     }
   }
 
-  function cards(items: DirectoryApp[]) {
+  /** One inset group per section (收藏, 最近使用, a category); `key` keeps each list apart. */
+  function group(caption: string, items: DirectoryApp[]) {
     return (
-      <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {items.map((app, index) => (
-          <CardItem key={app.id} index={index}>
-            <AppCard
-              app={app}
-              saving={savingId !== null}
-              onFavorite={() => void favorite(app)}
-              onOpen={() => {
-                void recordAppOpen(app.id)
-                  .then(reload)
-                  .catch(() => toast.error("最近使用未儲存；應用仍可正常開啟。"));
-              }}
-            />
-          </CardItem>
+      <InsetGroup key={caption} caption={caption}>
+        {items.map((app) => (
+          <AppRow
+            key={app.id}
+            app={app}
+            saving={savingId !== null}
+            onFavorite={() => void favorite(app)}
+            onOpen={() => {
+              void recordAppOpen(app.id)
+                .then(reload)
+                .catch(() => toast.error("最近使用未儲存；應用仍可正常開啟。"));
+            }}
+          />
         ))}
-      </ul>
+      </InsetGroup>
     );
   }
 
@@ -117,7 +117,6 @@ export function AppsPage({ services }: { services: boolean }) {
     <>
       <PageHeader
         title="應用"
-        description="收藏的排最前面，接著是最近開過的。"
         refreshing={resource.status === "ready" && resource.refreshing}
         actions={
           <DropdownMenu>
@@ -189,38 +188,16 @@ export function AppsPage({ services }: { services: boolean }) {
               }
             />
           ) : (
-            <div className="grid gap-8">
-              {favorites.length > 0 && (
-                <section aria-labelledby="favorite-apps">
-                  <h2
-                    id="favorite-apps"
-                    className="mb-3 text-sm font-semibold text-muted-foreground"
-                  >
-                    收藏
-                  </h2>
-                  {cards(favorites)}
-                </section>
+            <>
+              {favorites.length > 0 && group("收藏", favorites)}
+              {showRecent && recent.length > 0 && group("最近使用", recent)}
+              {groups.map((name) =>
+                group(
+                  name,
+                  filtered.filter((app) => app.category === name),
+                ),
               )}
-              {showRecent && recent.length > 0 && (
-                <section aria-labelledby="recent-apps">
-                  <h2 id="recent-apps" className="mb-3 text-sm font-semibold text-muted-foreground">
-                    最近使用
-                  </h2>
-                  {cards(recent)}
-                </section>
-              )}
-              {groups.map((name) => (
-                <section key={name} aria-labelledby={`category-${name}`}>
-                  <h2
-                    id={`category-${name}`}
-                    className="mb-3 text-sm font-semibold text-muted-foreground"
-                  >
-                    {name}
-                  </h2>
-                  {cards(filtered.filter((app) => app.category === name))}
-                </section>
-              ))}
-            </div>
+            </>
           )}
         </>
       )}
