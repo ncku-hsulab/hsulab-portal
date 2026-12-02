@@ -1,13 +1,10 @@
-import { Loader2, Network, Plus, Trash2 } from "lucide-react";
+import { Network, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
 import { EditSheet } from "@/components/edit-sheet";
-import { EmptyState } from "@/components/page-layout";
-import { Rows } from "@/components/rows";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FieldRow, InsetGroup, insetControl, Row, RowButton } from "@/components/inset-group";
+import { cn } from "@/lib/utils";
 import {
   addUpstreamNetwork,
   deleteUpstreamNetwork,
@@ -87,75 +84,51 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-start gap-3">
-        <p className="min-w-0 flex-1 text-sm text-pretty text-muted-foreground">
-          {data.allowAnyUpstream
-            ? "目前可直接指定 IPv4／IPv6，不需登錄網段；下面的網段已不限制目的地，可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。"
-            : "路由只能轉送到已核准網段內的 IP（公網或私網 IPv4／IPv6）。本機、叢集內部、metadata 與封鎖的位址永遠不允許。"}
-        </p>
-        <Button className="rounded-full" onClick={() => openAdd(true)}>
-          <Plus />
-          新增網段
-        </Button>
-      </div>
-      {data.networks.length === 0 ? (
-        <EmptyState
-          icon={<Network />}
-          title="尚未設定網段"
-          description={
-            data.allowAnyUpstream
-              ? "目前不需預先登錄網段，可直接建立 IP 路由。"
-              : "新增一個後，成員就能建立指向其中 IP 的路由。"
-          }
-        />
-      ) : (
-        <Rows label="可轉送網段">
-          {data.networks.map((network) => (
-            <li key={network.id} className="flex min-h-16 items-center gap-3.5 px-4 py-3">
-              <Network className="size-[18px] shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block font-mono text-[15px]">{network.cidr}</span>
-                <span className="block truncate text-[13px] text-muted-foreground">
-                  {network.label} · {network.routes ? `${network.routes} 條路由` : "未使用"}
-                </span>
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 rounded-full text-muted-foreground hover:text-destructive"
-                aria-label={`移除 ${network.cidr}`}
-                disabled={busy || removing?.network.id === network.id}
+      <InsetGroup
+        caption="可轉送網段"
+        info={
+          data.allowAnyUpstream
+            ? "目前可直接指定 IPv4／IPv6，不需登錄網段，這些網段可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。"
+            : "路由只能轉送到這些網段內的 IP（公網或私網 IPv4／IPv6）。本機、叢集內部、metadata 與封鎖的位址永遠不允許。"
+        }
+        footnote={data.allowAnyUpstream ? "目前不限制目的地。" : undefined}
+      >
+        {data.networks.map((network) => (
+          <Row
+            key={network.id}
+            icon={Network}
+            label={<span className="font-mono">{network.cidr}</span>}
+            detail={`${network.label} · ${network.routes ? `${network.routes} 條路由` : "未使用"}`}
+            trailing={
+              <RowButton
+                destructive
+                label={`移除 ${network.cidr}`}
+                busy={removing?.network.id === network.id && !removing.preview}
+                disabled={busy || removing !== null}
                 onClick={() => void review(network)}
               >
-                {removing?.network.id === network.id && !removing.preview ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                ) : (
-                  <Trash2 className="size-4" aria-hidden />
-                )}
-              </Button>
-            </li>
-          ))}
-        </Rows>
-      )}
+                移除
+              </RowButton>
+            }
+          />
+        ))}
+        <Row icon={Plus} label="新增網段" action onClick={() => openAdd(true)} />
+      </InsetGroup>
 
       <EditSheet
         open={adding}
         onOpenChange={openAdd}
         title="新增網段"
-        info="支援公網與私網 IPv4／IPv6 CIDR；網段位址不可帶主機位元。"
-        submitLabel="新增網段"
+        info="公網或私網 IPv4／IPv6 CIDR，網段位址不可帶主機位元。"
+        submitLabel="新增"
         busy={busy}
         disabled={!cidr || !label.trim()}
         error={error}
         onSubmit={() => void add()}
       >
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="network-cidr" className="text-[13px] text-muted-foreground">
-              網段（CIDR）
-            </Label>
-            <Input
+        <InsetGroup inset label="網段" footnote="例如 10.70.0.0/16、2001:db8::/32。">
+          <FieldRow id="network-cidr" label="CIDR">
+            <input
               id="network-cidr"
               value={cidr}
               onChange={(event) => {
@@ -166,26 +139,20 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
               autoCapitalize="off"
               inputMode="text"
               placeholder="10.70.0.0/16"
-              className="h-12 rounded-xl bg-card font-mono text-[15px]"
+              className={cn(insetControl, "font-mono")}
             />
-            <p className="text-[12px] text-muted-foreground">
-              例如 140.116.0.0/16、10.70.0.0/16、2001:db8::/32。
-            </p>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="network-label" className="text-[13px] text-muted-foreground">
-              說明
-            </Label>
-            <Input
+          </FieldRow>
+          <FieldRow id="network-label" label="說明">
+            <input
               id="network-label"
               value={label}
               onChange={(event) => setLabel(event.target.value)}
               maxLength={80}
-              placeholder="例如：實驗室伺服器"
-              className="h-12 rounded-xl bg-card text-[15px]"
+              placeholder="實驗室伺服器"
+              className={insetControl}
             />
-          </div>
-        </div>
+          </FieldRow>
+        </InsetGroup>
       </EditSheet>
 
       {removing?.preview && (

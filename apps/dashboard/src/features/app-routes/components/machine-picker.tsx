@@ -1,4 +1,5 @@
-import { Laptop, Plus, Server } from "lucide-react";
+import { Laptop, Plus, Server, Settings2, TriangleAlert } from "lucide-react";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { EmptyState, Notice } from "@/components/page-layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,7 @@ import { getMachine, listMachines } from "@/features/connect/api/client";
 import type { Machine } from "@/features/connect/api/types";
 import { useConnect } from "@/features/connect/lib/query";
 import { AppLink } from "@/lib/navigate";
-import { ChoiceList, Field } from "@/components/settings-page";
+import { ChoiceRows } from "@/components/choice-rows";
 
 /**
  * Whose machines a route may be attached to: the server lets a machine's owner or an admin
@@ -36,12 +37,15 @@ export function MachinePicker({
   scope,
   onChange,
   fallback,
+  inset,
 }: {
   target: MachineTarget;
   scope: MachineScope;
   onChange: (target: MachineTarget) => void;
   /** Shown instead when Connect is unreachable: the manual fields. */
   fallback: React.ReactNode;
+  /** Inside a sheet: rounded groups. */
+  inset?: boolean;
 }) {
   const [machines] = useConnect(["machines", scope], (signal) => listMachines(scope, signal));
   const [detail] = useConnect(
@@ -52,18 +56,15 @@ export function MachinePicker({
 
   if (machines.status === "loading")
     return (
-      <output className="grid gap-2" aria-label="正在讀取機器">
-        {[0, 1].map((key) => (
-          <Skeleton key={key} className="h-16 rounded-2xl" />
-        ))}
+      <output className="mb-7 grid gap-2" aria-label="正在讀取機器">
+        <Skeleton className="h-24 rounded-2xl" />
       </output>
     );
   if (machines.status === "error")
     return (
       <>
-        <Notice tone="warning">
-          暫時讀不到 HsuLab Connect 的機器列表（{machines.message}）。可以直接貼上機器 ID
-          與服務名稱。
+        <Notice tone="warning" className="mb-4">
+          讀不到 Connect 的機器列表，請直接填機器 ID 與服務。
         </Notice>
         {fallback}
       </>
@@ -76,12 +77,7 @@ export function MachinePicker({
     return (
       <EmptyState
         icon={<Laptop />}
-        title="還沒有可以附加的機器"
-        description={
-          scope === "all"
-            ? "還沒有機器。先加入一台，再回來選它的服務。"
-            : "沒有你能接上路由的機器。先在 Connect 加入一台。"
-        }
+        title="沒有可以附加的機器"
         action={
           <Button asChild className="rounded-full">
             <AppLink href="/connect/add">
@@ -96,10 +92,15 @@ export function MachinePicker({
   const services = detail.status === "ready" ? detail.value.services : [];
   const open = services.filter((service) => service.publicRoute);
   const closed = services.filter((service) => !service.publicRoute);
+  const servicesHref = chosen ? `/connect/m/${chosen.name}/services` : null;
   return (
     <>
-      <Field label="機器" info="只列出你可以附加路由的機器：自己的機器，管理員可選所有機器。">
-        <ChoiceList
+      <InsetGroup
+        caption="機器"
+        inset={inset}
+        info={scope === "all" ? "所有機器。" : "你擁有的機器。管理員在管理主控台可選所有機器。"}
+      >
+        <ChoiceRows
           name="route-machine"
           value={target.machineId}
           onChange={(machineId) => onChange({ machineId, service: "" })}
@@ -116,49 +117,61 @@ export function MachinePicker({
             icon: machine.kind === "LAB" ? Server : Laptop,
           }))}
         />
-      </Field>
+      </InsetGroup>
       {target.machineId !== "" && (
-        <Field label="服務" info="機器政策裡開放公開路由的服務。">
+        <InsetGroup
+          caption="服務"
+          inset={inset}
+          info="機器政策裡開放公開路由的服務。"
+          footnote={
+            detail.status === "ready" && closed.length > 0 && open.length > 0
+              ? `未開放：${closed.map((service) => service.name).join("、")}`
+              : undefined
+          }
+        >
           {detail.status === "loading" ? (
-            <Skeleton className="h-16 rounded-2xl" />
+            <li className="px-4 py-3">
+              <Skeleton className="h-6 rounded-lg" />
+            </li>
           ) : detail.status === "error" ? (
-            <Notice tone="error">{detail.message}</Notice>
+            <Row icon={TriangleAlert} label={detail.message} />
           ) : open.length === 0 ? (
-            <Notice tone="warning">
-              {chosen?.name ?? "這台機器"}還沒有開放公開路由的服務。
-              {closed.length > 0 &&
-                `（${closed.map((service) => service.name).join("、")} 未開放）`}
-              到機器的「服務」開放後再回來選。
-            </Notice>
+            <>
+              <Row
+                icon={TriangleAlert}
+                label="沒有開放公開路由的服務"
+                detail={
+                  closed.length
+                    ? `未開放：${closed.map((service) => service.name).join("、")}`
+                    : undefined
+                }
+              />
+              {servicesHref && <Row icon={Settings2} label="開放服務" action href={servicesHref} />}
+            </>
           ) : (
-            <ChoiceList
-              name="route-service"
-              value={target.service}
-              onChange={(service) => onChange({ ...target, service })}
-              options={open.map((service) => ({
-                value: service.name,
-                label: service.name,
-                hint: `${service.protocol} · 埠 ${service.port}${service.routes.length ? ` · 已有 ${service.routes.length} 條路由` : ""}`,
-              }))}
-            />
-          )}
-          {detail.status === "ready" && closed.length > 0 && open.length > 0 && (
-            <p className="px-1 text-[13px] text-muted-foreground">
-              未開放公開路由：{closed.map((service) => service.name).join("、")}
-              {chosen && (
-                <>
-                  {" · "}
-                  <AppLink
-                    href={`/connect/m/${chosen.name}/services`}
-                    className="text-link underline-offset-4 hover:underline"
-                  >
-                    到機器的「服務」開放
-                  </AppLink>
-                </>
+            <>
+              <ChoiceRows
+                name="route-service"
+                value={target.service}
+                onChange={(service) => onChange({ ...target, service })}
+                options={open.map((service) => ({
+                  value: service.name,
+                  label: <span className="font-mono">{service.name}</span>,
+                  hint: [
+                    service.protocol,
+                    `埠 ${service.port}`,
+                    service.routes.length ? `${service.routes.length} 條路由` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                }))}
+              />
+              {closed.length > 0 && servicesHref && (
+                <Row icon={Settings2} label="開放其他服務" action href={servicesHref} />
               )}
-            </p>
+            </>
           )}
-        </Field>
+        </InsetGroup>
       )}
     </>
   );

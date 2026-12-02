@@ -5,8 +5,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { rowsClass } from "@/components/rows";
-import { cn } from "@/lib/utils";
+import { InsetGroup } from "@/components/inset-group";
 import { createAppRoute, probeUpstream, type AppRoute, type AppRoutesOverview } from "../client";
 import { recordSave } from "../lib/route-saves";
 import {
@@ -23,7 +22,8 @@ import {
 } from "./route-fields";
 import { StepHeading, StepList } from "@/components/step-list";
 import { Button } from "@/components/ui/button";
-import { ingressLabel, accessText, routeErrorMessage, SaveBar, upstreamText } from "./shared";
+import { SaveBar } from "@/components/settings-page";
+import { ingressLabel, accessText, routeErrorMessage, upstreamText } from "./shared";
 
 /** The step whose fields a server refusal is about. */
 const stepOf: Record<string, number> = {
@@ -42,7 +42,7 @@ const stepOf: Record<string, number> = {
 
 const steps = [
   { title: "名稱與網址", info: null, Fields: GeneralFields },
-  { title: "目的服務", info: "實際提供服務的 IP 位址，或機器上的服務。", Fields: TargetFields },
+  { title: "目的服務", info: "提供服務的 IP 位址，或機器上的服務。", Fields: TargetFields },
   { title: "誰可以開啟", info: "之後隨時能改。", Fields: AccessFields },
   { title: "檢查並建立", info: "建立後網址立即開始運作；10 秒內可以復原。", Fields: null },
 ] as const;
@@ -52,20 +52,24 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
   const rows: [string, string][] = [
     ["名稱", input.name],
     ["網址", `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`],
-    ["入口方式", ingressLabel[input.ingress ?? "WAN"]],
+    ["入口", ingressLabel[input.ingress ?? "WAN"]],
     ["目的服務", upstreamText(input)],
     ["誰可以開啟", accessText(input, data.roles)],
     ...(input.listed ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]] : []),
   ];
   return (
-    <dl className={cn(rowsClass, "mb-6")}>
+    <InsetGroup label="摘要">
       {rows.map(([label, value]) => (
-        <div key={label} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-4 py-3 text-sm">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="font-medium break-words">{value}</dd>
-        </div>
+        <li key={label} className="pl-4">
+          <div className="flex min-h-12 items-baseline gap-3 py-3 pr-4 text-[15px] [li+li_&]:border-t [li+li_&]:border-border/80">
+            <span className="w-[6.5rem] shrink-0 sm:w-32">{label}</span>
+            <span className="min-w-0 flex-1 text-right break-words text-muted-foreground">
+              {value}
+            </span>
+          </div>
+        </li>
       ))}
-    </dl>
+    </InsetGroup>
   );
 }
 
@@ -197,17 +201,15 @@ export function NewRouteView({
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
           {Fields ? (
-            <div className="grid gap-6">
+            <>
               <Fields {...props} />
               {step === 0 && <IngressFields {...props} />}
-            </div>
+            </>
           ) : (
             <>
               <Summary draft={draft} data={data} />
-              <div className="grid gap-6">
-                <AllowlistFields {...props} />
-                <ListingFields {...props} />
-              </div>
+              <AllowlistFields {...props} />
+              <ListingFields {...props} />
             </>
           )}
         </m.div>
@@ -231,8 +233,8 @@ export function NewRouteView({
       <ConfirmDialog
         open={unreachable !== null}
         onOpenChange={(open) => !open && setUnreachable(null)}
-        title={`目的服務沒有回應（${unreachable ?? ""}）· 仍要建立？`}
-        description="閘道連不到這個服務；它開始監聽前，網址會回應錯誤。"
+        title={`目的服務沒有回應（${unreachable ?? ""}），仍要建立？`}
+        description="服務開始監聽前，網址會回應錯誤。"
         confirmLabel="仍要建立"
         onConfirm={() => {
           setUnreachable(null);

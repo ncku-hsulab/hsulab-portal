@@ -1,26 +1,20 @@
 import {
-  ArrowDown,
-  ArrowUpRight,
   CheckCircle2,
   CircleAlert,
   Clock3,
   Globe,
   Network,
+  Power,
   Server,
   Shield,
+  Timer,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeletionReview } from "@/components/deletion-review";
-import { DrillList } from "@/components/drill-list";
-import { Breakable, Chip } from "@/components/resource-list";
-import { Rows, rowsClass } from "@/components/rows";
-import { SwitchRow } from "@/components/settings-page";
-import { StatusText } from "@/components/status-text";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { InsetGroup, Row, ToggleRow, type RowTone } from "@/components/inset-group";
 import { formatDate } from "@/lib/format-date";
 import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
 import { leaseLabel, useNow } from "../lib/lease";
@@ -33,8 +27,7 @@ import { SectionSheet } from "./section-view";
 import {
   ingressLabel,
   accessMeta,
-  accessText,
-  Group,
+  roleNames,
   routeErrorMessage,
   machinePath,
   upstreamText,
@@ -119,7 +112,6 @@ export function RouteOverview({
   const save = useRouteSave(route.id);
   const status = useRouteStatus(data, route);
   const now = useNow();
-  const Access = accessMeta[route.access].icon;
 
   async function toggle(enabled: boolean) {
     if (busy) return;
@@ -137,93 +129,65 @@ export function RouteOverview({
   }
 
   const section = (name: RouteSection) => `${settingsHref}#${name}`;
+  const row = (name: RouteSection) => ({
+    href: section(name),
+    onNavigate: () => sheets.open(name),
+  });
   return (
     <>
-      {/* What this route does, at a glance. */}
-      <section aria-label="路由內容" className="mb-6">
-        <div className="flex flex-wrap gap-1.5">
-          <Chip label={ingressLabel[route.ingress]} />
-          {!route.enabled && <Chip label="已停用" />}
-          <Chip
-            label={accessText(route, data.roles)}
-            tone={route.access === "PUBLIC" ? "bad" : "info"}
-          />
-          {route.sourceAllowlist.length > 0 && <Chip label="限來源 IP" />}
-          {route.lease && (
-            <Chip
-              label={[leaseLabel(route.lease, now), route.lease.device].filter(Boolean).join(" · ")}
-            />
-          )}
-        </div>
-        <div className="pt-4">
-          <p className="text-[12px] text-muted-foreground">網址</p>
-          <a
-            href={`https://${route.hostname}/`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group mt-1 inline-flex items-start gap-1.5 font-mono text-[18px] font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
-          >
-            <span>
-              <Breakable text={route.hostname} />
-            </span>
-            <ArrowUpRight className="mt-1 size-4 shrink-0 opacity-60" aria-hidden />
-          </a>
-          <div className="my-3 flex items-center gap-2 text-muted-foreground">
-            <ArrowDown className="size-4" aria-hidden />
-            <span className="flex items-center gap-1.5 text-[12px]">
-              <Access className="size-3.5" aria-hidden />
-              {route.access === "PUBLIC" ? "任何人都能開啟" : "經 HsuLab 登入後"}
-            </span>
-          </div>
-          <p className="text-[12px] text-muted-foreground">目的服務</p>
-          <p className="mt-1 font-mono text-[15px] [overflow-wrap:anywhere]">
-            <Breakable text={upstreamText(route)} />
-          </p>
-          {route.machine && (
-            <p className="mt-1 text-[12px] text-muted-foreground">
-              目前路徑：訪客 → 閘道 → {machinePath(route.machine)}
-            </p>
-          )}
-        </div>
-        <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="pt-3" />
-        {!save && status.tone === "warn" && (
-          <p className="pt-3 text-[13px] text-warning">{status.hint}</p>
-        )}
-      </section>
-
-      <Group title="狀態" info="停用時，開啟網址會看到「服務暫停中」。">
-        <div className={rowsClass}>
-          <SwitchRow
-            id="route-enabled"
-            title="啟用"
-            checked={route.enabled}
-            disabled={busy}
-            onChange={(enabled) => void toggle(enabled)}
-          />
-        </div>
-      </Group>
-
-      <Group title="連線" info="儲存後立即生效，10 秒內可以復原；較早的版本可在「活動」還原。">
-        <DrillList
-          label="連線"
-          onOpen={(href) => sheets.open(href.split("#").at(-1) as RouteSection)}
-          items={[
-            { href: section("general"), icon: Globe, title: "網址", summary: route.hostname },
-            {
-              href: section("ingress"),
-              icon: Network,
-              title: "入口方式",
-              summary: `${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`,
-            },
-            {
-              href: section("target"),
-              icon: Server,
-              title: "目的服務",
-              summary: upstreamText(route),
-            },
-          ]}
+      <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
+      <InsetGroup
+        caption="連線"
+        info="儲存後立即生效，10 秒內可以復原；較早的版本在「活動」還原。"
+        footnote={
+          !save && status.tone === "warn"
+            ? status.hint
+            : route.machine
+              ? `目前${machinePath(route.machine)}`
+              : undefined
+        }
+      >
+        <Row
+          icon={Globe}
+          label="網址"
+          detail={<span className="font-mono">{route.hostname}</span>}
+          {...row("general")}
         />
-      </Group>
+        <Row
+          icon={Network}
+          label="入口"
+          value={`${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`}
+          {...row("ingress")}
+        />
+        <Row
+          icon={Server}
+          label="目的服務"
+          detail={
+            route.machine ? (
+              upstreamText(route)
+            ) : (
+              <span className="font-mono">{upstreamText(route)}</span>
+            )
+          }
+          {...row("target")}
+        />
+      </InsetGroup>
+      <InsetGroup caption="狀態" info="停用時，開啟網址會看到「服務暫停中」。">
+        <ToggleRow
+          icon={Power}
+          label="啟用"
+          checked={route.enabled}
+          busy={busy}
+          onChange={(enabled) => void toggle(enabled)}
+        />
+        {route.lease && (
+          <Row
+            icon={Timer}
+            label="租約"
+            value={[leaseLabel(route.lease, now), route.lease.device].filter(Boolean).join(" · ")}
+          />
+        )}
+      </InsetGroup>
       {sheets.sheet}
     </>
   );
@@ -238,32 +202,37 @@ export function RouteAccessSettings({
   settingsHref,
 }: RouteProps & { settingsHref: string }) {
   const sheets = useSectionSheets({ data, route, reload, machineScope });
-  const section = (name: RouteSection) => `${settingsHref}#${name}`;
+  const section = (name: RouteSection) => ({
+    href: `${settingsHref}#${name}`,
+    onNavigate: () => sheets.open(name),
+  });
   return (
-    <Group
-      title="誰可以開啟"
-      info="登入經 HsuLab SSO；路徑規則可以讓個別路徑不同。儲存後立即生效。"
-    >
-      <DrillList
-        label="誰可以開啟"
-        onOpen={(href) => sheets.open(href.split("#").at(-1) as RouteSection)}
-        items={[
-          {
-            href: section("access"),
-            icon: accessMeta[route.access].icon,
-            title: "誰可以開啟",
-            summary: accessText(route, data.roles),
-          },
-          {
-            href: section("allowlist"),
-            icon: Shield,
-            title: "來源 IP 限制",
-            summary: route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制",
-          },
-        ]}
-      />
+    <>
+      <InsetGroup
+        caption="誰可以開啟"
+        info="登入經 HsuLab SSO；「規則」可以讓個別路徑不同。儲存後立即生效。"
+      >
+        <Row
+          icon={accessMeta[route.access].icon}
+          label="可開啟"
+          value={accessMeta[route.access].label}
+          detail={
+            route.access === "SSO_ROLES"
+              ? `角色：${roleNames(route.accessRoles, data.roles)}`
+              : undefined
+          }
+          tone={route.access === "PUBLIC" ? "warn" : "default"}
+          {...section("access")}
+        />
+        <Row
+          icon={Shield}
+          label="來源 IP"
+          value={route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制"}
+          {...section("allowlist")}
+        />
+      </InsetGroup>
       {sheets.sheet}
-    </Group>
+    </>
   );
 }
 
@@ -286,69 +255,61 @@ export function RouteSync({
     status.state === "applied" ? CheckCircle2 : status.state === "syncing" ? Clock3 : CircleAlert;
   return (
     <>
-      <section aria-label="同步狀態" className="mb-6 flex items-start gap-3">
-        <Icon
-          className={
-            status.tone === "good"
-              ? "mt-0.5 size-5 shrink-0 text-success"
-              : status.tone === "warn"
-                ? "mt-0.5 size-5 shrink-0 text-warning"
-                : "mt-0.5 size-5 shrink-0 text-muted-foreground"
+      <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
+      <InsetGroup label="同步狀態" footnote={status.tone === "good" ? undefined : status.hint}>
+        <Row
+          icon={Icon}
+          label={
+            <span
+              className={
+                status.tone === "good"
+                  ? "text-success"
+                  : status.tone === "warn"
+                    ? "text-warning"
+                    : undefined
+              }
+            >
+              {status.label}
+            </span>
           }
-          aria-hidden
         />
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-medium">{status.label}</p>
-          <p className="mt-0.5 text-sm text-pretty text-muted-foreground">{status.hint}</p>
-          <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="pt-3" />
-        </div>
-      </section>
-      <Group title="閘道" info="每個閘道各自載入設定；離線的閘道上線後會自動同步。">
+      </InsetGroup>
+      <InsetGroup caption="閘道" info="每個閘道各自載入設定；離線的閘道上線後會自動同步。">
         {sync.agents.length === 0 ? (
-          <p className="px-1 text-sm text-muted-foreground">還沒有閘道連線過。</p>
+          <Row icon={Server} label="還沒有閘道連線過" />
         ) : (
-          <Rows label="閘道">
-            {sync.agents.map((agent) => {
-              const errors = agent.routeErrors.filter((error) => error.routeId === route.id);
-              const behind =
-                sync.configVersion !== null && (agent.appliedVersion ?? 0) < sync.configVersion;
-              return (
-                <li key={agent.agentId} className="flex min-h-16 items-center gap-3 px-4 py-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-mono text-[14px]">{agent.agentId}</span>
-                    <span className="block text-[13px] text-muted-foreground">
-                      {agent.online
-                        ? `設定第 ${agent.appliedVersion ?? "–"} 版`
-                        : `最後連線 ${formatDate(agent.lastSeenAt)}`}
-                      {errors.length > 0 && ` · ${errors.length} 個問題`}
-                    </span>
-                  </span>
-                  <StatusText
-                    label={
-                      !agent.online
-                        ? "離線"
-                        : errors.some((error) => error.code !== "direct_unavailable")
-                          ? "無法提供"
-                          : behind
-                            ? "同步中"
-                            : "已載入"
-                    }
-                    tone={
-                      !agent.online
-                        ? "quiet"
-                        : errors.some((error) => error.code !== "direct_unavailable")
-                          ? "warn"
-                          : behind
-                            ? "pending"
-                            : "good"
-                    }
-                  />
-                </li>
-              );
-            })}
-          </Rows>
+          sync.agents.map((agent) => {
+            const errors = agent.routeErrors.filter((error) => error.routeId === route.id);
+            const failing = errors.some((error) => error.code !== "direct_unavailable");
+            const behind =
+              sync.configVersion !== null && (agent.appliedVersion ?? 0) < sync.configVersion;
+            const [label, tone]: [string, RowTone] = !agent.online
+              ? ["離線", "muted"]
+              : failing
+                ? ["無法提供", "warn"]
+                : behind
+                  ? ["同步中", "muted"]
+                  : ["已載入", "good"];
+            return (
+              <Row
+                key={agent.agentId}
+                icon={Server}
+                label={<span className="font-mono text-[14px]">{agent.agentId}</span>}
+                detail={[
+                  agent.online
+                    ? `第 ${agent.appliedVersion ?? "–"} 版`
+                    : `最後連線 ${formatDate(agent.lastSeenAt)}`,
+                  errors.length > 0 ? `${errors.length} 個問題` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                value={label}
+                tone={tone}
+              />
+            );
+          })
         )}
-      </Group>
+      </InsetGroup>
     </>
   );
 }
@@ -393,18 +354,16 @@ export function DeleteRoute({
 
   const ssoName = `單一登入「${linkedSso?.name ?? route.name}」`;
   return (
-    <Group title="刪除">
-      <Button
-        variant="ghost"
-        className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"
+    <InsetGroup label="刪除路由">
+      <Row
+        icon={Trash2}
+        label="刪除路由"
+        destructive
         onClick={() => {
           setWithSso(false);
           setConfirm(true);
         }}
-      >
-        <Trash2 />
-        刪除這條路由
-      </Button>
+      />
       {linkedSso ? (
         <DeletionReview
           open={confirm}
@@ -422,13 +381,9 @@ export function DeleteRoute({
           onDelete={() => remove(withSso)}
         >
           {linkedSso.manageable && (
-            <label
-              htmlFor="delete-route-sso"
-              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-muted/60 px-4 py-2.5"
-            >
-              <span className="min-w-0 flex-1 text-[15px]">也刪除{ssoName}</span>
-              <Switch id="delete-route-sso" checked={withSso} onCheckedChange={setWithSso} />
-            </label>
+            <InsetGroup inset label="也刪除單一登入" className="mb-0">
+              <ToggleRow label={`也刪除${ssoName}`} checked={withSso} onChange={setWithSso} />
+            </InsetGroup>
           )}
         </DeletionReview>
       ) : (
@@ -446,6 +401,6 @@ export function DeleteRoute({
           }}
         />
       )}
-    </Group>
+    </InsetGroup>
   );
 }

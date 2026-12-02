@@ -141,6 +141,7 @@ export function SectionSheet({
           wanConfigured={data.wanConfigured}
           wanAddress={data.wanAddress}
           machineScope={machineScope}
+          inset
         />
       </EditSheet>
       <ConfirmDialog
@@ -150,14 +151,12 @@ export function SectionSheet({
         busy={busy}
         title={
           pending?.kind === "probe"
-            ? `目的服務沒有回應（${pending.reason}）· 仍要儲存？`
+            ? `目的服務沒有回應（${pending.reason}），仍要儲存？`
             : "這項變更會開放更多存取"
         }
         description={
           pending?.kind === "probe"
-            ? ["閘道連不到新的目的服務；儲存後網址會先回應錯誤，直到服務開始監聽。", ...lines].join(
-                " ",
-              )
+            ? ["服務開始監聽前，網址會回應錯誤。", ...lines].join(" ")
             : `${lines.join(" ")} 儲存後立即生效。`
         }
         confirmLabel={pending?.kind === "probe" ? "仍要儲存" : "儲存"}

@@ -1,14 +1,7 @@
 import { Globe, Lock, ShieldCheck, type LucideIcon } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { errorMessage } from "@/lib/errors";
-export {
-  ChoiceList,
-  Group,
-  RoleChips,
-  SaveBar,
-  SubHeader,
-  type Role,
-} from "@/components/settings-page";
+export type { Role } from "@/components/settings-page";
 import type { Role } from "@/components/settings-page";
 import { routeErrors, type AppRoute, type RouteAccess } from "../client";
 
@@ -103,4 +96,4 @@ export const accessOptions = (Object.keys(accessMeta) as RouteAccess[]).map((val
   ...accessMeta[value],
 }));
 
-export const ingressLabel = { INTERNAL: "內網／VPN", WAN: "公開網路（WAN）" } as const;
+export const ingressLabel = { INTERNAL: "內網／VPN", WAN: "公開網路" } as const;

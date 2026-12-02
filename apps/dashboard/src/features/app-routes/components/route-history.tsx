@@ -1,10 +1,10 @@
-import { History, Loader2, RotateCcw } from "lucide-react";
+import { Check, History, Pencil, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { rowsClass } from "@/components/rows";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row, RowButton } from "@/components/inset-group";
+import { DataState } from "@/components/page-layout";
 import {
   loadRouteHistory,
   revertAppRoute,
@@ -110,6 +110,7 @@ export function RouteHistory({
   const [revisions, setRevisions] = useState<RouteRevision[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [failed, setFailed] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<RouteRevision | null>(null);
   // What the confirm dialog shows; kept while it closes so the text does not blank out.
@@ -127,7 +128,7 @@ export function RouteHistory({
         if (!stop.signal.aborted) setFailed(routeErrorMessage(failure, "暫時無法讀取變更紀錄。"));
       });
     return () => stop.abort();
-  }, [route.id, route.revision]);
+  }, [route.id, route.revision, attempt]);
 
   async function more() {
     if (next === null) return;
@@ -178,85 +179,77 @@ export function RouteHistory({
         )
       : [];
 
+  const what = (revision: RouteRevision) => {
+    const fields = revision.changed.filter((field) => snapshotFieldLabel[field]);
+    if (revision.source === "MIGRATION") return "開始記錄時的設定";
+    if (fields.length === 0) return "建立路由";
+    return fields
+      .map((field) =>
+        revision.snapshot
+          ? `${snapshotFieldLabel[field]}：${fieldText(field, revision.snapshot, data)}`
+          : snapshotFieldLabel[field],
+      )
+      .join("；");
+  };
+  const who = (revision: RouteRevision) =>
+    revision.actor
+      ? revision.source === "WEB"
+        ? revision.actor.name
+        : `${revision.actor.name}（${sourceLabel[revision.source]}）`
+      : sourceLabel[revision.source];
+
   return (
     <>
-      <p className="mb-4 text-sm text-pretty text-muted-foreground">
-        保留最近 50 個版本，還原立即生效。
-      </p>
       {failed ? (
-        <p className="text-sm text-destructive">{failed}</p>
+        <DataState
+          status="error"
+          message={failed}
+          onRetry={() => {
+            setFailed("");
+            setAttempt((current) => current + 1);
+          }}
+        />
       ) : !revisions ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />
-          讀取中…
-        </p>
+        <DataState status="loading" onRetry={() => undefined} rows={3} />
       ) : (
-        <ol aria-label="版本" className={rowsClass}>
+        <InsetGroup caption="版本" info="保留最近 50 個版本。還原會成為一次新的變更，立即生效。">
           {revisions.map((revision) => {
             const current = revision.revision === route.revision;
-            const fields = revision.changed.filter((field) => snapshotFieldLabel[field]);
             return (
-              <li key={revision.revision} className="px-4 py-3">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
-                  <span className="font-semibold text-foreground">第 {revision.revision} 版</span>
-                  {current && <span className="text-success">目前</span>}
-                  <span>{when(revision.createdAt)}</span>
-                  <span>
-                    {revision.actor?.name ?? sourceLabel[revision.source]}
-                    {revision.actor && revision.source !== "WEB"
-                      ? ` · ${sourceLabel[revision.source]}`
-                      : ""}
-                  </span>
-                </div>
-                <p className="mt-1 text-[15px] [overflow-wrap:anywhere]">
-                  {revision.source === "MIGRATION"
-                    ? "開始記錄時的設定"
-                    : fields.length === 0
-                      ? "建立路由"
-                      : fields
-                          .map((field) =>
-                            revision.snapshot
-                              ? `${snapshotFieldLabel[field]}：${fieldText(field, revision.snapshot, data)}`
-                              : snapshotFieldLabel[field],
-                          )
-                          .join("；")}
-                </p>
-                {!current && revision.snapshot && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-3 mt-1 rounded-full"
-                    disabled={busy !== null}
-                    onClick={() => {
-                      if (!reasons(revision).length) return void restore(revision);
-                      setAsked(revision);
-                      setConfirm(revision);
-                    }}
-                  >
-                    {busy === revision.revision ? (
-                      <Loader2 className="motion-safe:animate-spin" aria-hidden />
-                    ) : (
-                      <RotateCcw aria-hidden />
-                    )}
-                    還原成這個版本
-                  </Button>
-                )}
-              </li>
+              <Row
+                key={revision.revision}
+                icon={current ? Check : revision.changed.length ? Pencil : Plus}
+                label={<span className="[overflow-wrap:anywhere]">{what(revision)}</span>}
+                detail={[
+                  `第 ${revision.revision} 版`,
+                  when(revision.createdAt),
+                  who(revision),
+                ].join(" · ")}
+                value={current ? "目前" : undefined}
+                tone="good"
+                trailing={
+                  !current && revision.snapshot ? (
+                    <RowButton
+                      label={`還原成第 ${revision.revision} 版`}
+                      busy={busy === revision.revision}
+                      disabled={busy !== null}
+                      onClick={() => {
+                        if (!reasons(revision).length) return void restore(revision);
+                        setAsked(revision);
+                        setConfirm(revision);
+                      }}
+                    >
+                      還原
+                    </RowButton>
+                  ) : undefined
+                }
+              />
             );
           })}
           {next !== null && (
-            <li>
-              <Button
-                variant="ghost"
-                className="w-full justify-start rounded-none px-4"
-                onClick={() => void more()}
-              >
-                <History aria-hidden />
-                更早的版本
-              </Button>
-            </li>
+            <Row icon={History} label="更早的版本" action onClick={() => void more()} />
           )}
-        </ol>
+        </InsetGroup>
       )}
       <ConfirmDialog
         open={confirm !== null}
