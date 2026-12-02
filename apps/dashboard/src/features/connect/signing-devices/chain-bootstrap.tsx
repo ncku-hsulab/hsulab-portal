@@ -9,7 +9,7 @@ import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
 import { createChainRoot, getDeviceChain, type PasskeyToLink } from "../api/client";
 import type { DeviceChain } from "../api/types";
-import { Ceremony, FlowHero, passkeyName, type StagePhase } from "../lib/ceremony-stage";
+import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
@@ -74,13 +74,12 @@ export function ChainBootstrap({
 }) {
   const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const client = useQueryClient();
-  const sensor = passkeyName();
   // Whether the same-layout placeholder was on screen: the loaded step then appears in place.
   const [placeholder] = useState(() => passkeys.status !== "ready");
   const hero = (phase: StagePhase = "idle", label = "Passkey") => (
     <FlowHero
       from={{ kind: "passkey", label }}
-      to={{ kind: "chain", label: "你的簽名裝置" }}
+      to={{ kind: "chain", label: "簽名鏈" }}
       link="建立"
       phase={phase}
     />
@@ -88,8 +87,8 @@ export function ChainBootstrap({
 
   // Loading looks exactly like the step it becomes (same sentence, the action not yet
   // available), so nothing flashes or moves when the Passkeys arrive. Only a real failure says so.
-  const lead = `用你的 Passkey 當第一把簽名裝置，接著就能${purpose}。`;
-  const actionLabel = `用 ${sensor} 建立簽名裝置`;
+  const lead = `建立後就能${purpose}。`;
+  const actionLabel = "用 Passkey 建立";
   if (passkeys.status !== "ready") {
     const failed = passkeys.status === "error";
     return (
@@ -99,12 +98,10 @@ export function ChainBootstrap({
         enterFrom={enterFrom}
         eyebrow={eyebrow}
         hero={hero()}
-        title="先建立你的簽名裝置"
-        lead={failed ? "暫時無法讀取你的 Passkey。請再試一次。" : lead}
+        title="建立簽名鏈"
+        lead={failed ? "讀不到你的 Passkey，請再試一次。" : lead}
         technical={
-          failed ? undefined : (
-            <p className="text-[13px] text-muted-foreground">正在讀取你的 Passkey…</p>
-          )
+          failed ? undefined : <p className="text-[13px] text-muted-foreground">正在讀取…</p>
         }
         action={
           failed
@@ -147,7 +144,7 @@ export function ChainBootstrap({
       eyebrow={eyebrow}
       machine="你的帳號"
       hero={(phase) => hero(phase, label)}
-      title="先建立你的簽名裝置"
+      title="建立簽名鏈"
       lead={lead}
       actionLabel={actionLabel}
       showResult={false}
@@ -164,7 +161,8 @@ export function ChainBootstrap({
           input,
           chain: signers,
           review: {
-            sentence: [{ text: `用 Passkey「${passkey.label}」建立你的簽名鏈。` }],
+            sentence: [{ text: "建立簽名鏈" }],
+            note: "之後加入電腦或新裝置時，用這把 Passkey 核准。",
             rows: [],
             also: [],
             risks: [],
@@ -223,11 +221,7 @@ export function AddPasskeyStep({
         // Breaks at the space or the comma, never inside 「支援」.
         <span className="[word-break:keep-all]">{addPasskeyTitle(unsupported)}</span>
       }
-      lead={`${
-        unsupported === 0
-          ? "你的帳號還沒有 Passkey。"
-          : `${unsupported === 1 ? "它" : "它們"}用的簽章方式 HsuLab Connect 無法驗證。`
-      }新增後它會成為你的第一把簽名裝置，接著就能${purpose}。`}
+      lead={`新增後就能${purpose}。`}
       notice={error && <Notice tone="error">{error}</Notice>}
       action={{
         label: adding ? "請在裝置上確認…" : "新增 Passkey",
@@ -251,8 +245,6 @@ export function AddPasskeyStep({
 
 /** The add-a-Passkey step's title, by how many unusable Passkeys there are. Pure, for tests. */
 export function addPasskeyTitle(unsupported: number) {
-  if (unsupported === 0) return "先新增一把 Passkey";
-  return unsupported === 1
-    ? "這把 Passkey 不支援簽署，請新增一把"
-    : "你的 Passkey 都不支援簽署，請新增一把";
+  if (unsupported === 0) return "先新增 Passkey";
+  return unsupported === 1 ? "這把 Passkey 不支援簽署" : "你的 Passkey 都不支援簽署";
 }

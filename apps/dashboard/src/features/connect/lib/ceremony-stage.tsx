@@ -52,27 +52,14 @@ export type StageAction = {
   tone?: "default" | "destructive";
 };
 
-/** 「Touch ID」 on Apple devices, 「Windows Hello」 on Windows, 「Passkey」 elsewhere. */
-export function passkeyName(
-  userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent,
-) {
-  if (/Macintosh|iPhone|iPad/.test(userAgent)) return "Touch ID";
-  return /Windows/.test(userAgent) ? "Windows Hello" : "Passkey";
-}
-
-/** The waiting copy every signature shares. */
-export function passkeyWaiting(uploading: boolean, sensor = passkeyName()) {
+/**
+ * The waiting copy every signature shares. It says Passkey, never a sensor (Touch ID, Face ID,
+ * Windows Hello): which one asks is up to the device (user decision, 2026-12-02).
+ */
+export function passkeyWaiting(uploading: boolean) {
   return uploading
-    ? { title: "正在送出…", hint: "請稍候，不要關閉這一頁" }
-    : {
-        title: "請在裝置上確認",
-        hint:
-          sensor === "Touch ID"
-            ? "把手指放在 Touch ID 上"
-            : sensor === "Windows Hello"
-              ? "依 Windows Hello 的提示確認"
-              : "依瀏覽器的提示使用 Passkey",
-      };
+    ? { title: "正在送出…", hint: "請不要關閉這一頁" }
+    : { title: "請用 Passkey 確認", hint: "依裝置的提示操作" };
 }
 
 export const primaryClass = "h-14 w-full rounded-full text-[16px] sm:w-72";
@@ -533,7 +520,7 @@ export function FlowHero({
 function HeroFigure({ node }: { node: HeroNode }) {
   const Icon = node.kind === "person" ? null : heroIcon[node.kind];
   return (
-    <figure className="grid w-24 shrink-0 justify-items-center gap-2">
+    <figure className="grid w-28 shrink-0 justify-items-center gap-2">
       {Icon ? (
         <span className="grid size-14 place-items-center rounded-2xl bg-foreground/[0.06] text-foreground/80">
           <Icon className="size-6" strokeWidth={1.6} />
@@ -543,7 +530,8 @@ function HeroFigure({ node }: { node: HeroNode }) {
       )}
       <figcaption
         className={cn(
-          "max-w-full truncate text-[13px] text-muted-foreground",
+          // Two lines that break between words (「iCloud 鑰匙圈」), never 「Apple 密碼（i…」.
+          "line-clamp-2 max-w-full text-center text-[13px] leading-snug text-balance text-muted-foreground [word-break:keep-all]",
           node.kind === "machine" && "font-mono",
         )}
       >

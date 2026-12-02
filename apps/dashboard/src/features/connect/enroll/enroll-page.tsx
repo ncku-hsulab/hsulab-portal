@@ -82,7 +82,7 @@ export async function draftMachineKey(preview: EnrollmentPreview): Promise<strin
 
 /**
  * The one document a method-A approval signs (T-B5): the server's bundle, checked against the
- * approver's chain, with the person's starting settings applied to the genesis. One Touch ID.
+ * approver's chain, with the person's starting settings applied to the genesis. One Passkey.
  */
 export async function prepareApproval(
   preview: EnrollmentPreview,

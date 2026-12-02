@@ -89,7 +89,7 @@ const lines = (review: Review) => [
 ];
 
 /**
- * One signature from review to upload: one Touch ID signs one document. `prepare` runs when the review opens and again after a
+ * One signature from review to upload: one Passkey signs one document. `prepare` runs when the review opens and again after a
  * 409 (never re-signed silently: the person signs the new version). `submit` uploads the
  * envelope; it is the policy upload, a request approval, an enrollment, and so on.
  */

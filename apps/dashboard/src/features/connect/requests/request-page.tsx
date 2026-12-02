@@ -13,7 +13,7 @@ import { ApproveCeremony, DeviceCompare, linkLabel, requestSentence } from "./ap
 
 /**
  * One access request (/connect/requests/<id>): the push and email target, as a ceremony in
- * every state. The approver's pending request is `ApproveCeremony` (review, Touch ID, done,
+ * every state. The approver's pending request is `ApproveCeremony` (review, Passkey, done,
  * 拒絕 with 復原); the rest are calm read-only endings, and the requester's own pending
  * request shows the six words to read to the approver.
  */

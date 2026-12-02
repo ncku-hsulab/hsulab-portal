@@ -15,7 +15,7 @@ export type PasskeyProviderKind = "platform" | "password_manager" | "browser";
 export type PasskeyProvider = { name: string; kind: PasskeyProviderKind };
 
 const providers: Record<string, PasskeyProvider> = {
-  "fbfc3007-154e-4ecc-8c0b-6e020557d7bd": { name: "Apple 密碼（iCloud 鑰匙圈）", kind: "platform" },
+  "fbfc3007-154e-4ecc-8c0b-6e020557d7bd": { name: "iCloud 鑰匙圈", kind: "platform" },
   "dd4ec289-e01d-41c9-bb89-70fa845d4bf2": { name: "iCloud 鑰匙圈（受管理）", kind: "platform" },
   "ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4": { name: "Google 密碼管理工具", kind: "platform" },
   "08987058-cadc-4b81-b6e1-30de50dcbe96": { name: "Windows Hello", kind: "platform" },

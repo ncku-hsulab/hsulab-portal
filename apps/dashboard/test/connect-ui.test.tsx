@@ -28,7 +28,7 @@ import {
   requestSentence,
   untilLabel,
 } from "../src/features/connect/requests/approve-ceremony";
-import { passkeyName } from "../src/features/connect/lib/ceremony-stage";
+import { passkeyWaiting } from "../src/features/connect/lib/ceremony-stage";
 import { deviceMismatchMessage } from "../src/features/connect/signing/requester-device";
 import {
   accountOperations,
@@ -466,7 +466,11 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
   test("the link review says where the computer goes, and roots an empty chain", () => {
     expect(describeDeviceLink("iMac", true, 1).rows[1]!.value).toContain("建立簽名鏈");
     expect(describeDeviceLink("iMac", false, 3).rows[1]!.value).toBe("第 4 把");
-    expect(describeChainRoot("iCloud 鑰匙圈").sentence[0]!.text).toContain("iCloud 鑰匙圈");
+    // One short title and one line; no 「位置 第一把」 row or warning paragraph (2026-12-02).
+    const root = describeChainRoot();
+    expect(root.sentence.map((phrase) => phrase.text).join("")).toBe("建立簽名鏈");
+    expect(root.note).toBe("之後加入電腦或新裝置時，用這把 Passkey 核准。");
+    expect([...root.rows, ...root.risks]).toEqual([]);
   });
 
   test("分享給我 shows owner, permissions, signer and the grant's time left", () => {
@@ -559,12 +563,10 @@ describe("approval ceremony (v2)", () => {
     expect(untilLabel(null, now)).toBe("不會自動結束");
   });
 
-  test("Touch ID on Apple devices, Passkey elsewhere", () => {
-    expect(passkeyName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("Touch ID");
-    expect(passkeyName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe("Touch ID");
-    expect(passkeyName("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("Windows Hello");
-    expect(passkeyName("Mozilla/5.0 (X11; Linux x86_64)")).toBe("Passkey");
-    expect(passkeyName("Mozilla/5.0 (Linux; Android 15; Pixel 9)")).toBe("Passkey");
+  test("signing prompts say Passkey, never a device sensor", () => {
+    const waiting = passkeyWaiting(false);
+    expect(`${waiting.title}${waiting.hint}`).toContain("Passkey");
+    expect(`${waiting.title}${waiting.hint}`).not.toMatch(/Touch ID|Face ID|Windows Hello|指紋/);
   });
 });
 
@@ -627,8 +629,8 @@ describe("first run: no signing chain is a step, not an error", () => {
   });
 
   test("the add-a-Passkey step says why: none yet, or none that can sign", () => {
-    expect(addPasskeyTitle(0)).toBe("先新增一把 Passkey");
-    expect(addPasskeyTitle(1)).toBe("這把 Passkey 不支援簽署，請新增一把");
-    expect(addPasskeyTitle(2)).toBe("你的 Passkey 都不支援簽署，請新增一把");
+    expect(addPasskeyTitle(0)).toBe("先新增 Passkey");
+    expect(addPasskeyTitle(1)).toBe("這把 Passkey 不支援簽署");
+    expect(addPasskeyTitle(2)).toBe("你的 Passkey 都不支援簽署");
   });
 });

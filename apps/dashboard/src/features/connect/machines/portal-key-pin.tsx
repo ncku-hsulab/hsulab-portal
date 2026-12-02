@@ -1,5 +1,4 @@
 import { KeyRound } from "lucide-react";
-import { passkeyName } from "../lib/ceremony-stage";
 import { useState } from "react";
 import { toast } from "sonner";
 import { request } from "@/api/client";
@@ -19,7 +18,7 @@ import { SigningSheet } from "../signing/signing-sheet";
  * Emergency Portal key re-pin (PROTOCOL.md 12.1, "Portal stream-key rotation"). After an
  * emergency rotation the old Portal stream keys are gone without an endorsement, so daemons stop
  * trusting Portal's directory and fail closed on role and admin decisions (owner and user grants
- * keep working). A signer signs one `hsulab.portal-key-pin/1` with Touch ID; the same envelope is
+ * keep working). A signer signs one `hsulab.portal-key-pin/1` with a Passkey; the same envelope is
  * sent to each of their affected machines, and daemons accept it from any pinned signer.
  */
 
@@ -70,10 +69,8 @@ export function PortalKeyPinBanner({
           </Button>
         }
       >
-        入口剛緊急更換了金鑰。
-        {names.length === 1 ? names[0] : `${names.length} 台機器`}
-        暫時不接受角色與管理員的存取，個人分享不受影響。用 {passkeyName()}{" "}
-        確認一次，套用到你的機器。
+        入口換了金鑰，{names.length === 1 ? names[0] : `${names.length} 台機器`}需要你用 Passkey
+        確認一次。
       </Notice>
       <SigningSheet
         open={open}
