@@ -1,14 +1,14 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { Activity } from "lucide-react";
 import { useState } from "react";
-import { DataState } from "@/components/page-layout";
-import { FilterTabs } from "@/components/filter-tabs";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row } from "@/components/inset-group";
+import { DataState, EmptyState } from "@/components/page-layout";
+import { Segmented } from "@/components/segmented";
 import { errorMessage } from "@/lib/errors";
 import { listActivity } from "../api/client";
 import type { ActivityEvent } from "../api/types";
 import { bytesText } from "@/features/operations/status/model";
 import { spanText } from "../signing/describe";
-import { Quiet } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 
 type Kind = "all" | "SSH" | "FORWARD" | "ROUTE";
@@ -51,8 +51,8 @@ export function line(event: ActivityEvent) {
     .join(" · ");
 }
 
-/** 最近連線 (proposal §2.7, O5): the 30-day audit trail, grouped by day. */
-export function ActivityPage({ machine, nav }: MachineProps) {
+/** 最近連線 (proposal §2.7, O5): the 30-day audit trail, one group per day. */
+export function ActivityPage({ machine }: MachineProps) {
   const [kind, setKind] = useState<Kind>("all");
   const query = useInfiniteQuery({
     queryKey: ["connect", "activity", machine.id],
@@ -70,19 +70,10 @@ export function ActivityPage({ machine, nav }: MachineProps) {
   }
   return (
     <>
-      <MachineHeader
-        machine={machine}
-        nav={nav}
-        title="最近連線"
-        description="最近 30 天，誰在什麼時候連線。"
-      />
-      <FilterTabs
-        label="連線類型"
-        value={kind}
-        options={kinds}
-        onChange={setKind}
-        className="mb-5"
-      />
+      <MachineHeader title="最近連線" />
+      <div className="sticky top-[var(--sticky-top)] z-10 -mx-4 mb-4 bg-background/95 px-4 py-2 backdrop-blur sm:mx-0 sm:px-0">
+        <Segmented label="連線類型" value={kind} onChange={setKind} options={kinds} />
+      </div>
       {query.status === "pending" ? (
         <DataState status="loading" onRetry={() => void query.refetch()} />
       ) : query.status === "error" ? (
@@ -92,40 +83,35 @@ export function ActivityPage({ machine, nav }: MachineProps) {
           onRetry={() => void query.refetch()}
         />
       ) : events.length === 0 ? (
-        <Quiet title="最近 30 天沒有連線" />
+        <EmptyState icon={<Activity />} title="最近 30 天沒有連線" />
       ) : (
-        <div className="grid gap-6">
+        <>
           {[...days].map(([day, items]) => (
-            <section key={day} aria-label={day}>
-              <h2 className="sticky top-0 z-10 -mx-4 bg-background/95 px-4 py-1.5 text-[13px] font-medium text-muted-foreground backdrop-blur sm:mx-0 sm:px-1">
-                {day}
-              </h2>
-              <ul className="-mx-4 divide-y divide-border sm:mx-0">
-                {items.map((event) => (
-                  <li key={event.id} className="flex gap-3 px-4 py-3 text-[14px] sm:px-1">
-                    <time
-                      dateTime={event.at}
-                      className="w-12 shrink-0 text-muted-foreground tabular-nums"
-                    >
+            <InsetGroup key={day} caption={day}>
+              {items.map((event) => (
+                <Row
+                  key={event.id}
+                  label={line(event)}
+                  value={
+                    <time dateTime={event.at} className="tabular-nums">
                       {timeFormat.format(new Date(event.at))}
                     </time>
-                    <span className="min-w-0 flex-1 text-pretty">{line(event)}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+                  }
+                />
+              ))}
+            </InsetGroup>
           ))}
           {query.hasNextPage && (
-            <Button
-              variant="ghost"
-              className="justify-self-start rounded-full"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              載入更早的連線
-            </Button>
+            <InsetGroup label="更早">
+              <Row
+                label="載入更早的連線"
+                action
+                busy={query.isFetchingNextPage}
+                onClick={() => void query.fetchNextPage()}
+              />
+            </InsetGroup>
           )}
-        </div>
+        </>
       )}
     </>
   );

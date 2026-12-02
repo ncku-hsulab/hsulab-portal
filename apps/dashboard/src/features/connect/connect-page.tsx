@@ -142,6 +142,7 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
           name={view.machine}
           page={view.page}
           cid={view.cid}
+          service={view.service}
           viewer={viewer}
           nav={nav}
         />

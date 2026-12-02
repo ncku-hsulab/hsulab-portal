@@ -1,10 +1,8 @@
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, Notice, RefreshButton } from "@/components/page-layout";
-import { Chip } from "@/components/resource-list";
-import { Group } from "@/components/settings-page";
-import { StatusText } from "@/components/status-text";
+import { InsetGroup, Row, RowButton } from "@/components/inset-group";
+import { DataState, Notice } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
 import { listMachines } from "../api/client";
@@ -12,7 +10,7 @@ import type { Machine } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { grantWordsFor, hasUpdate, left, machineMeta, presence } from "../lib/format";
 import { useConnect } from "../lib/query";
-import { LinkRowItem, Quiet, Rows, code, machineIcon } from "../lib/ui";
+import { Quiet, code, machineIcon } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
 import type { MachineScope } from "../views";
 import { filterMachines, isNarrowed, machineQueryDefaults, type MachineQuery } from "./filter";
@@ -54,14 +52,6 @@ export function MachinesPage({
   const [raw, setQuery] = useListQuery(machineQueryDefaults);
   const query = normalize(raw);
   const [requesting, setRequesting] = useState<Machine | null>(null);
-  // Rows rise in once, on the first load; later tab switches and filters show them at once.
-  const [settled, setSettled] = useState(machines.status === "ready");
-  useEffect(() => {
-    if (machines.status === "ready" && !settled) {
-      const timer = window.setTimeout(() => setSettled(true), 600);
-      return () => window.clearTimeout(timer);
-    }
-  }, [machines.status, settled]);
 
   if (machines.status !== "ready")
     return (
@@ -116,22 +106,14 @@ export function MachinesPage({
           { value: "seen", label: "最近上線" },
         ],
       }}
-      trailing={<RefreshButton onClick={reload} refreshing={machines.refreshing} />}
     />
   );
   const rows = (list: Machine[], label: string, detail?: (machine: Machine) => string) => (
-    <Rows label={label}>
-      {list.map((machine, index) => (
-        <MachineRow
-          key={machine.id}
-          machine={machine}
-          nav={nav}
-          index={index}
-          appear={!settled}
-          detail={detail?.(machine)}
-        />
+    <InsetGroup label={label}>
+      {list.map((machine) => (
+        <MachineRow key={machine.id} machine={machine} nav={nav} detail={detail?.(machine)} />
       ))}
-    </Rows>
+    </InsetGroup>
   );
   const noMatch = (
     <Quiet
@@ -159,7 +141,7 @@ export function MachinesPage({
     ) : !shown.length ? (
       noMatch
     ) : (
-      <ByOwner machines={shown} nav={nav} appear={!settled} />
+      <ByOwner machines={shown} nav={nav} />
     );
   else if (scope === "shared")
     content = (
@@ -217,39 +199,32 @@ export function MachinesPage({
 function MachineRow({
   machine,
   nav,
-  index,
   detail,
-  appear,
 }: {
   machine: Machine;
   nav: ConnectNav;
-  index: number;
   /** Replaces the meta line (who owns it, what you may do). */
   detail?: string;
-  appear: boolean;
 }) {
   const state = presence(machine);
   const view = { name: "machine", machine: machine.name, page: "overview" } as const;
-  const meta =
-    detail ?? [machineMeta(machine), hasUpdate(machine) && "有新版本"].filter(Boolean).join(" · ");
+  const pending = machine.pendingRequestCount ?? 0;
+  const meta = [
+    pending > 0 && `${pending} 個請求`,
+    machine.kind === "LAB" && "實驗室",
+    detail ?? [machineMeta(machine), hasUpdate(machine) && "有新版本"].filter(Boolean).join(" · "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <LinkRowItem
-      index={index}
-      appear={appear}
-      href={nav.href(view)}
-      onOpen={() => nav.go(view)}
+    <Row
       icon={machineIcon(machine.os)}
-      title={machine.name}
-      trailing={
-        <>
-          {(machine.pendingRequestCount ?? 0) > 0 && (
-            <Chip label={`${machine.pendingRequestCount} 個請求`} tone="warn" />
-          )}
-          {machine.kind === "LAB" && <Chip label="實驗室" tone="info" />}
-          <StatusText label={state.label} tone={state.tone} />
-        </>
-      }
-      meta={meta || undefined}
+      label={machine.name}
+      detail={meta || undefined}
+      value={machine.online ? "線上" : "離線"}
+      tone={state.tone === "good" ? "good" : "muted"}
+      href={nav.href(view)}
+      onNavigate={() => nav.go(view)}
     />
   );
 }
@@ -278,36 +253,20 @@ function LabMachines({
   );
   if (!lab.length) return null;
   return (
-    <div className="mt-8">
-      <Group title="實驗室機器">
-        <ul className="-mx-4 divide-y divide-border sm:mx-0">
-          {lab.map((machine) => (
-            <li key={machine.id} className="flex min-h-16 items-center gap-4 px-4 py-3 sm:px-3">
-              <span className="min-w-0 flex-1 text-[15px] font-medium">{machine.name}</span>
-              <Button
-                variant="outline"
-                className="h-9 rounded-full"
-                onClick={() => onRequest(machine)}
-              >
-                請求存取
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </Group>
-    </div>
+    <InsetGroup caption="實驗室機器" className="mt-7">
+      {lab.map((machine) => (
+        <Row
+          key={machine.id}
+          icon={machineIcon(machine.os)}
+          label={machine.name}
+          trailing={<RowButton onClick={() => onRequest(machine)}>請求存取</RowButton>}
+        />
+      ))}
+    </InsetGroup>
   );
 }
 
-function ByOwner({
-  machines,
-  nav,
-  appear,
-}: {
-  machines: Machine[];
-  nav: ConnectNav;
-  appear: boolean;
-}) {
+function ByOwner({ machines, nav }: { machines: Machine[]; nav: ConnectNav }) {
   const groups = new Map<string, Machine[]>();
   for (const machine of machines) {
     const owner = machine.mine ? "你" : (machine.ownerName ?? "其他成員");
@@ -316,19 +275,11 @@ function ByOwner({
   return (
     <>
       {[...groups].map(([owner, owned]) => (
-        <Group key={owner} title={owner}>
-          <Rows label={`${owner} 的機器`}>
-            {owned.map((machine, index) => (
-              <MachineRow
-                key={machine.id}
-                machine={machine}
-                nav={nav}
-                index={index}
-                appear={appear}
-              />
-            ))}
-          </Rows>
-        </Group>
+        <InsetGroup key={owner} caption={owner}>
+          {owned.map((machine) => (
+            <MachineRow key={machine.id} machine={machine} nav={nav} />
+          ))}
+        </InsetGroup>
       ))}
     </>
   );

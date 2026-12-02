@@ -1,4 +1,5 @@
-import { Check, Loader2, UserPlus } from "lucide-react";
+import { Check, Folder, Loader2, Server, UserPlus, UserRound, UsersRound } from "lucide-react";
+import { Footnote, InsetGroup, Row } from "@/components/inset-group";
 import { useEffect, useState } from "react";
 import { DataState, Notice } from "@/components/page-layout";
 import { Group } from "@/components/settings-page";
@@ -8,7 +9,7 @@ import { approveAccountConfirmation, getAccountConfirmation } from "../api/clien
 import type { AccountConfirmation } from "../api/types";
 import { inTime } from "../lib/format";
 import { useConnect } from "../lib/query";
-import { Terminal, code } from "../lib/ui";
+import { Terminal } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 
 /**
@@ -106,30 +107,31 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
   return (
     <>
       {back}
-      <p className="mb-6 text-[17px] leading-relaxed text-pretty">
-        要在 <span className="font-medium">{machine.name}</span> 建立帳號{" "}
-        <code className={`${code} text-[17px]`}>{value.account}</code> 給你嗎？
-      </p>
-      <Group title="hsulabd 只會執行這一步">
+      <InsetGroup
+        caption="hsulabd 只會執行這一步"
+        info={`之後要復原：在「本機帳號」刪除 ${value.account}，簽署後連同家目錄一起刪除；或在機器上執行 hsulab machine accounts remove ${value.account}。`}
+      >
+        <Row icon={Server} label="機器" value={machine.name} />
+        <Row
+          icon={UserRound}
+          label="帳號"
+          value={<span className="font-mono">{value.account}</span>}
+        />
+        <Row icon={Folder} label="家目錄" value={`/home/${value.account}`} />
+        <Row
+          icon={UsersRound}
+          label="群組"
+          value={groups.length ? groups.join("、") : "不加入"}
+          tone={groups.some((group) => privileged.includes(group)) ? "warn" : "default"}
+        />
+      </InsetGroup>
+      <Group title="指令">
         <Terminal lines={operations} />
-        <ul className="mt-3 grid gap-1.5 px-1 text-[14px]">
-          <li>家目錄 /home/{value.account}</li>
-          <li>{groups.length ? `加入群組 ${groups.join("、")}` : "不加入其他群組"}</li>
-          {groups.some((group) => privileged.includes(group)) ? (
-            <li className="text-warning">
-              群組 {groups.filter((group) => privileged.includes(group)).join("、")} 有管理權限。
-            </li>
-          ) : (
-            <li className="text-muted-foreground">不會給管理權限，也不會改動其他帳號。</li>
-          )}
-        </ul>
-      </Group>
-      <Group title="之後要復原">
-        <p className="px-1 text-[14px] text-pretty">
-          在 {machine.name} 的「本機帳號」刪除 {value.account}
-          ，會先列出家目錄大小，簽署後連同家目錄一起刪除。擁有者也可以在機器上執行{" "}
-          <code className={code}>hsulab machine accounts remove {value.account}</code>。
-        </p>
+        <Footnote>
+          {groups.some((group) => privileged.includes(group))
+            ? `群組 ${groups.filter((group) => privileged.includes(group)).join("、")} 有管理權限。`
+            : "不給管理權限，也不改動其他帳號。"}
+        </Footnote>
       </Group>
       <div aria-live="polite" className="mt-2 grid gap-4">
         {state === "pending" && (
@@ -156,9 +158,6 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
                 建立 {value.account}
               </Button>
             </div>
-            <p className="text-right text-[12px] text-muted-foreground">
-              不建立就關掉這頁，兩分鐘後自動失效。
-            </p>
           </>
         )}
         {state === "approved" && (

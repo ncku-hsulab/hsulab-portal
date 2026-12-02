@@ -1,14 +1,16 @@
-import { Group, SwitchRow } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
-import { left } from "../lib/format";
-import { sshAddress } from "../lib/format";
-import { Terminal, code } from "../lib/ui";
+import { BadgeCheck, Clock, SquareTerminal, UserRound } from "lucide-react";
+import { InfoTip } from "@/components/info-tip";
+import { InitialAvatar } from "@/components/initial-avatar";
+import { Footnote, InsetGroup, Row, RowButton, ToggleRow } from "@/components/inset-group";
+import { Group } from "@/components/settings-page";
+import { left, sshAddress } from "../lib/format";
+import { Terminal } from "../lib/ui";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, granteeAccount, useReductions } from "./reductions";
 
 /** SSH (proposal §2.5): how to connect, and (owner) how logins work. */
-export function SshPage({ machine, role, nav }: MachineProps) {
+export function SshPage({ machine, role }: MachineProps) {
   const signer = usePolicySigner(machine);
   const reducer = useReductions(machine);
   const effective = effectivePolicy(machine);
@@ -23,120 +25,100 @@ export function SshPage({ machine, role, nav }: MachineProps) {
   const localWindows = browserOnWindows();
   return (
     <>
-      <MachineHeader machine={machine} nav={nav} title="SSH" />
+      <MachineHeader title="SSH" />
       <Group title="連線方式">
         <Terminal
           lines={["hsulab ssh setup", `ssh ${host}`]}
           copy={`hsulab ssh setup\nssh ${host}`}
         />
-        <p className="mt-3 px-1 text-[13.5px] text-pretty text-muted-foreground">
-          每台電腦執行一次 <code className={code}>hsulab ssh setup</code>，它把連線設定寫進
-          ~/.ssh/config，重複執行不會改變；之後直接 <code className={code}>ssh {host}</code>。VS
-          Code 用 Remote-SSH 連到 <code className={code}>{host}</code>
-          {localWindows ? (
-            <>
-              ，並在這台 Windows 的 VS Code 設定把{" "}
-              <code className={code}>remote.SSH.useLocalServer</code>
-              {" 設為 false。"}
-            </>
-          ) : (
-            "。"
-          )}
-        </p>
-        {role.grantee && mine && (
-          <p className="mt-2 px-1 text-[14px]">
-            {mine.sshAccounts.length
-              ? `你可以用 ${mine.sshAccounts.join("、")} 登入`
-              : "用你在這台機器上的帳號登入"}
-            {mine.expiresAt ? `，${left(mine.expiresAt)}。` : "。"}
-          </p>
-        )}
+        <Footnote className="inline-flex items-center gap-1">
+          每台電腦設定一次，之後直接 ssh。
+          <InfoTip label="SSH 設定">
+            hsulab ssh setup 把連線設定寫進 ~/.ssh/config，重複執行不會改變。VS Code 用 Remote-SSH
+            連到 {host}
+            {localWindows ? "，並把這台 Windows 的 remote.SSH.useLocalServer 設為 false。" : "。"}
+          </InfoTip>
+        </Footnote>
       </Group>
+      {role.grantee && mine && (
+        <InsetGroup label="我的存取">
+          <Row
+            icon={UserRound}
+            label="登入帳號"
+            value={mine.sshAccounts.length ? mine.sshAccounts.join("、") : "你在這台的帳號"}
+          />
+          {mine.expiresAt && <Row icon={Clock} label="到期" value={left(mine.expiresAt)} />}
+        </InsetGroup>
+      )}
 
       {role.manage && ssh && (
         <>
-          <Group title="SSH 服務">
-            <div className="-mx-4 sm:mx-0">
-              <SwitchRow
-                id="ssh-enabled"
-                title="允許透過 HsuLab Connect 使用 SSH"
-                hint={
-                  effective.sshEnabled
-                    ? "關閉立即生效，不需要簽署；透過 Connect 的 SSH 連線會中斷。"
-                    : role.sign
-                      ? "開啟需要簽署。"
-                      : "已關閉。只有擁有者或簽署者可以重新開啟。"
+          <InsetGroup
+            label="SSH 服務"
+            info="開啟需要簽署；關閉立即生效，透過 Connect 的 SSH 連線會中斷。"
+          >
+            <ToggleRow
+              icon={SquareTerminal}
+              label="透過 Connect 使用 SSH"
+              detail={
+                !effective.sshEnabled && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined
+              }
+              checked={effective.sshEnabled}
+              busy={reducer.busy("disable_ssh")}
+              disabled={!effective.sshEnabled && !role.sign}
+              onChange={(value) =>
+                value
+                  ? signer.sign("開啟 SSH", { kind: "set-ssh", enabled: true })
+                  : void reducer.reduce("disable_ssh", `${machine.name} 的 SSH 已關閉`)
+              }
+            />
+          </InsetGroup>
+          <InsetGroup
+            caption="登入方式"
+            info="入口憑證用入口帳號登入，8 小時有效並自動更新。開啟需要簽署，關閉立即生效。"
+            footnote="你自己的金鑰與密碼一律可用。"
+          >
+            {machine.portalCertSupported === false || remoteWindows ? (
+              <Row icon={BadgeCheck} label="入口憑證" value="Windows 不支援" tone="muted" />
+            ) : (
+              <ToggleRow
+                icon={BadgeCheck}
+                label="入口憑證登入"
+                detail={
+                  !effective.portalCert && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined
                 }
-                checked={effective.sshEnabled}
-                disabled={reducer.busy("disable_ssh") || (!effective.sshEnabled && !role.sign)}
+                checked={effective.portalCert}
+                busy={reducer.busy("disable_portal_cert")}
+                disabled={!effective.portalCert && !role.sign}
                 onChange={(value) =>
                   value
-                    ? signer.sign("開啟 SSH", { kind: "set-ssh", enabled: true })
-                    : void reducer.reduce("disable_ssh", `${machine.name} 的 SSH 已關閉`)
+                    ? signer.sign("開啟入口憑證登入", { kind: "set-portal-cert", enabled: true })
+                    : void reducer.reduce("disable_portal_cert", "入口憑證登入已關閉")
                 }
               />
-            </div>
-          </Group>
-          <Group title="登入方式">
-            <p className="mb-1 px-1 text-[14px]">你自己的金鑰與密碼一律可用。</p>
-            <div className="-mx-4 sm:mx-0">
-              {machine.portalCertSupported === false || remoteWindows ? (
-                <p className="px-4 py-3 text-[13.5px] text-pretty text-muted-foreground">
-                  Windows 的 OpenSSH 不支援入口憑證登入，可用金鑰或密碼。
-                </p>
-              ) : (
-                <SwitchRow
-                  id="ssh-portal-cert"
-                  title="入口憑證登入"
-                  hint={
-                    effective.portalCert
-                      ? "用入口帳號登入，憑證 8 小時有效並自動更新。關閉立即生效。"
-                      : role.sign
-                        ? "用入口帳號登入，憑證 8 小時有效並自動更新。開啟需要簽署。"
-                        : "未開啟。只有擁有者或簽署者可以開啟。"
-                  }
-                  checked={effective.portalCert}
-                  disabled={
-                    reducer.busy("disable_portal_cert") || (!effective.portalCert && !role.sign)
-                  }
-                  onChange={(value) =>
-                    value
-                      ? signer.sign("開啟入口憑證登入", { kind: "set-portal-cert", enabled: true })
-                      : void reducer.reduce("disable_portal_cert", "入口憑證登入已關閉")
-                  }
-                />
-              )}
-            </div>
-          </Group>
+            )}
+          </InsetGroup>
           {effective.portalCert && (
-            <Group title="帳號對應">
+            <InsetGroup caption="帳號對應" info="沒有對應的人，用和入口帳號同名的本機帳號。">
               {effective.accountMap.length === 0 ? (
-                <p className="px-1 text-[13.5px] text-muted-foreground">
-                  沒有額外對應：每個人用和入口帳號同名的本機帳號。
-                </p>
+                <Row label="同名帳號" disabled />
               ) : (
-                <ul className="-mx-4 divide-y divide-border sm:mx-0">
-                  {effective.accountMap.flatMap((entry) =>
-                    entry.accounts.map((account) => {
-                      const target = granteeAccount(entry.grantee.id, account);
-                      const who = personName(machine, entry.grantee);
-                      return (
-                        <li
-                          key={`${entry.grantee.type}-${entry.grantee.id}-${account}`}
-                          className="flex min-h-12 items-center gap-3 px-4 py-2 text-[14px] sm:px-1"
-                        >
-                          <span className="min-w-0 flex-1">{who}</span>
-                          <span aria-hidden className="text-muted-foreground">
-                            →
-                          </span>
-                          <span className={account === "root" ? "text-warning" : undefined}>
-                            {account}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            className="h-9 rounded-full px-3 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                            disabled={reducer.busy("remove_grantee_account", target)}
-                            aria-label={`移除 ${who} 的 ${account} 對應`}
+                effective.accountMap.flatMap((entry) =>
+                  entry.accounts.map((account) => {
+                    const target = granteeAccount(entry.grantee.id, account);
+                    const who = personName(machine, entry.grantee);
+                    return (
+                      <Row
+                        key={`${entry.grantee.type}-${entry.grantee.id}-${account}`}
+                        leading={<InitialAvatar name={who} className="size-8 text-[13px]" />}
+                        label={who}
+                        value={`→ ${account}`}
+                        tone={account === "root" ? "warn" : "default"}
+                        trailing={
+                          <RowButton
+                            destructive
+                            busy={reducer.busy("remove_grantee_account", target)}
+                            label={`移除 ${who} 的 ${account} 對應`}
                             onClick={() =>
                               void reducer.reduce(
                                 "remove_grantee_account",
@@ -146,14 +128,14 @@ export function SshPage({ machine, role, nav }: MachineProps) {
                             }
                           >
                             移除
-                          </Button>
-                        </li>
-                      );
-                    }),
-                  )}
-                </ul>
+                          </RowButton>
+                        }
+                      />
+                    );
+                  }),
+                )
               )}
-            </Group>
+            </InsetGroup>
           )}
         </>
       )}

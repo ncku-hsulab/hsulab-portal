@@ -321,6 +321,7 @@ describe("Connect URLs", () => {
     "/connect/requests/c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e51",
     "/connect/m/gpu1",
     "/connect/m/gpu1/services",
+    "/connect/m/gpu1/services/jupyter",
     "/connect/m/gpu1/access/history",
     "/connect/m/gpu1/settings",
     "/connect/m/gpu1/accounts/confirm/c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e51",
@@ -355,6 +356,9 @@ describe("Connect URLs", () => {
       page: "overview",
     });
     expect(parentView({ name: "machine", machine: "gpu1", page: "history" }).name).toBe("machine");
+    expect(
+      parentView({ name: "machine", machine: "gpu1", page: "service", service: "jupyter" }),
+    ).toEqual({ name: "machine", machine: "gpu1", page: "services" });
   });
 });
 

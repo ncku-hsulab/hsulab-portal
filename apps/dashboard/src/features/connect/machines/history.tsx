@@ -1,10 +1,10 @@
-import { InfoTip } from "@/components/info-tip";
-import { DataState } from "@/components/page-layout";
+import { History } from "lucide-react";
+import { InsetGroup, Row } from "@/components/inset-group";
+import { DataState, EmptyState } from "@/components/page-layout";
 import { formatShortDate } from "@/lib/format-date";
 import { listPolicyVersions } from "../api/client";
 import type { PolicyVersion } from "../api/types";
 import { useConnect } from "../lib/query";
-import { Quiet } from "../lib/ui";
 import { headHashWords } from "../signing/fingerprint";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 
@@ -25,7 +25,7 @@ export function HistoryPage({ machine }: MachineProps) {
   );
   return (
     <>
-      <MachineHeader title="簽署紀錄" description={`${machine.name} 每一版簽署過的設定。`} />
+      <MachineHeader title="簽署紀錄" info="每一版簽署過的設定。要回到舊版，就再簽署一次。" />
       {versions.status !== "ready" ? (
         <DataState
           status={versions.status}
@@ -33,31 +33,37 @@ export function HistoryPage({ machine }: MachineProps) {
           onRetry={reload}
         />
       ) : versions.value.length === 0 ? (
-        <Quiet title="還沒有簽署紀錄" />
+        <EmptyState icon={<History />} title="還沒有簽署紀錄" />
       ) : (
-        <ol className="-mx-4 divide-y divide-border sm:mx-0">
+        <InsetGroup
+          label="簽署紀錄"
+          info={
+            versions.value.some((version) => version.source === "local_reset")
+              ? "「本機重設」：在機器上以 root 執行 sudo hsulab machine reset-lock，由機器金鑰簽署。"
+              : undefined
+          }
+        >
           {versions.value.map((version) => (
-            <li key={version.version} className="grid gap-1 px-4 py-3.5 sm:px-1">
-              <p className="text-[15px]">
-                <span className="mr-2 font-medium tabular-nums">v{version.version}</span>
-                {version.summary ?? (version.source === "local_reset" ? "簽署者換成新的鏈" : "")}
-              </p>
-              <p className="flex flex-wrap items-center gap-x-1 text-[13px] text-muted-foreground">
-                <span className={version.source === "local_reset" ? "text-warning" : undefined}>
-                  {signedBy(version)}
-                </span>
-                {version.source === "local_reset" && (
-                  <InfoTip label="本機重設">
-                    在機器上以 root 執行 sudo hsulab machine
-                    reset-lock，由機器金鑰簽署。只有能登入這台機器的人做得到。
-                  </InfoTip>
-                )}
-                <span>· {formatShortDate(version.signedAt)}</span>
-                <span className="ml-1 font-mono">{headHashWords(version.headHash).join(" ")}</span>
-              </p>
-            </li>
+            <Row
+              key={version.version}
+              label={
+                version.summary ?? (version.source === "local_reset" ? "簽署者換成新的鏈" : "設定")
+              }
+              detail={
+                <>
+                  <span className={version.source === "local_reset" ? "text-warning" : undefined}>
+                    {signedBy(version)}
+                  </span>
+                  {" · "}
+                  {formatShortDate(version.signedAt)}
+                  {" · "}
+                  <span className="font-mono">{headHashWords(version.headHash).join(" ")}</span>
+                </>
+              }
+              value={<span className="tabular-nums">v{version.version}</span>}
+            />
           ))}
-        </ol>
+        </InsetGroup>
       )}
     </>
   );

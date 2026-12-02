@@ -1,19 +1,14 @@
-import { History, Share2, TriangleAlert } from "lucide-react";
+import { History, Share2, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DrillList } from "@/components/drill-list";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Chip } from "@/components/resource-list";
-import { Group, SwitchRow } from "@/components/settings-page";
-import { StatusText } from "@/components/status-text";
-import { Button } from "@/components/ui/button";
+import { GroupAction, InsetGroup, Row, RowButton, ToggleRow } from "@/components/inset-group";
 import { errorMessage } from "@/lib/errors";
 import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";
-import { inTime, left, permissionLabel } from "../lib/format";
+import { grantWords, grantWordsFor, inTime, left } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { LinkRowItem, Quiet, Rows } from "../lib/ui";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
@@ -55,198 +50,161 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
     }
   }
 
+  const history = { name: "machine", machine: machine.name, page: "history" } as const;
   return (
     <>
-      <MachineHeader
-        machine={machine}
-        nav={nav}
-        title="存取與分享"
-        actions={
-          role.sign ? (
-            <Button className="h-10 rounded-full" onClick={() => setSharing(true)}>
-              <Share2 aria-hidden />
-              分享
-            </Button>
-          ) : undefined
-        }
-      />
+      <MachineHeader title="存取與分享" />
       {pending.length > 0 && (
-        <Group title="待核准的請求">
-          <Rows>
-            {pending.map((request, index) => {
-              const view = { name: "request", id: request.id } as const;
-              return (
-                <LinkRowItem
-                  key={request.id}
-                  index={index}
-                  href={nav.href(view)}
-                  onOpen={() => nav.go(view)}
-                  icon={Share2}
-                  title={`${request.requesterName ?? "成員"} 要求 ${
-                    request.permissions
-                      .filter((value) => value !== "VIEW")
-                      .map((value) => permissionLabel[value])
-                      .join("、") || "查看"
-                  }`}
-                  meta={`「${request.reason}」 · ${inTime(request.expiresAt)}過期`}
-                />
-              );
-            })}
-          </Rows>
-        </Group>
+        <InsetGroup caption="待核准">
+          {pending.map((request) => {
+            const view = { name: "request", id: request.id } as const;
+            return (
+              <Row
+                key={request.id}
+                leading={
+                  <InitialAvatar
+                    name={request.requesterName ?? "?"}
+                    className="size-8 text-[13px]"
+                  />
+                }
+                label={`${request.requesterName ?? "成員"} · ${grantWordsFor(request.permissions)}`}
+                detail={`「${request.reason}」 · ${inTime(request.expiresAt)}過期`}
+                href={nav.href(view)}
+                onNavigate={() => nav.go(view)}
+              />
+            );
+          })}
+        </InsetGroup>
       )}
 
-      <Group title="分享對象">
+      <InsetGroup
+        caption="分享對象"
+        action={
+          role.sign ? (
+            <GroupAction icon={Share2} onClick={() => setSharing(true)}>
+              分享
+            </GroupAction>
+          ) : undefined
+        }
+      >
         {grants.length === 0 ? (
-          <Quiet title="還沒有分享給任何人">
-            {role.sign ? "按「分享」選擇對象、權限與期限。" : "擁有者或簽署者可以分享。"}
-          </Quiet>
+          <Row label={role.sign ? "還沒有分享給任何人" : "沒有分享"} disabled />
         ) : (
-          <ul className="-mx-4 divide-y divide-border sm:mx-0">
-            {grants.map((grant) => {
-              const name = grant.granteeName ?? personName(machine, grant.grantee);
-              return (
-                <li key={grant.id} className="flex items-center gap-3.5 px-4 py-3.5 sm:px-1">
-                  <InitialAvatar name={name} className="size-9" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-medium">{name}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      {grant.permissions
-                        .filter((value) => value !== "VIEW" || grant.permissions.length === 1)
-                        .map((value) => (
-                          <Chip
-                            key={value}
-                            label={
-                              value === "SSH" && grant.sshAccounts.length
-                                ? `SSH · ${grant.sshAccounts.join("、")}`
-                                : permissionLabel[value]
-                            }
-                            tone={
-                              value === "SSH" && grant.sshAccounts.includes("root")
-                                ? "warn"
-                                : "neutral"
-                            }
-                          />
-                        ))}
-                      {grant.expiresAt ? (
-                        <span className="text-[13px] text-muted-foreground">
-                          {left(grant.expiresAt)}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[13px] text-warning">
-                          <TriangleAlert className="size-3.5" aria-hidden />
-                          永久
-                        </span>
-                      )}
-                      {grant.deviceLabel && (
-                        <span className="text-[13px] text-muted-foreground">
-                          限 {grant.deviceLabel}
-                        </span>
-                      )}
-                      {machine.appliedPolicyVersion !== null &&
-                        grant.policyVersion > machine.appliedPolicyVersion && (
-                          <StatusText
-                            label={machine.online ? "等待機器確認" : "等待機器上線"}
-                            tone="pending"
-                          />
-                        )}
-                    </div>
-                  </div>
-                  {role.manage && (
-                    <Button
-                      variant="ghost"
-                      className="h-9 shrink-0 rounded-full px-3.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          grants.map((grant) => {
+            const name = grant.granteeName ?? personName(machine, grant.grantee);
+            const waiting =
+              machine.appliedPolicyVersion !== null &&
+              grant.policyVersion > machine.appliedPolicyVersion;
+            return (
+              <Row
+                key={grant.id}
+                leading={<InitialAvatar name={name} className="size-8 text-[13px]" />}
+                label={name}
+                detail={[
+                  grantWords(grant),
+                  grant.expiresAt ? left(grant.expiresAt) : "永久",
+                  grant.deviceLabel && `限 ${grant.deviceLabel}`,
+                  waiting && (machine.online ? "等待機器確認" : "等待機器上線"),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                trailing={
+                  role.manage ? (
+                    <RowButton
+                      destructive
+                      label={`結束 ${name} 的存取`}
                       onClick={() => setEnding(grant)}
                     >
                       結束
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Group>
-
-      {admins && (
-        <Group title="管理員">
-          <div className="-mx-4 sm:mx-0">
-            {role.manage ? (
-              <SwitchRow
-                id="admins-allowed"
-                title="允許管理員連線"
-                hint={
-                  effective.adminsTunnel
-                    ? "管理員可以開轉發或 SSH。關閉立即生效，不需要簽署。"
-                    : role.sign
-                      ? "管理員看得到這台機器的資訊，但預設不能開轉發或 SSH。開啟需要簽署。"
-                      : "不允許。只有擁有者或簽署者可以開啟。"
-                }
-                checked={effective.adminsTunnel}
-                disabled={reducer.busy("disable_admins") || (!effective.adminsTunnel && !role.sign)}
-                onChange={(value) =>
-                  value
-                    ? signer.sign("允許管理員連線", {
-                        kind: "set-admins",
-                        tunnel: true,
-                        sshAccounts: admins.sshAccounts,
-                      })
-                    : void reducer.reduce("disable_admins", "管理員不能再連線到 " + machine.name)
+                    </RowButton>
+                  ) : undefined
                 }
               />
-            ) : (
-              <p className="px-4 py-3 text-[14px]">
-                {effective.adminsTunnel
-                  ? "管理員可以連線到這台機器。"
-                  : "管理員不能連線到這台機器（擁有者決定）。"}
-              </p>
-            )}
-          </div>
-        </Group>
+            );
+          })
+        )}
+      </InsetGroup>
+
+      {admins && (
+        <InsetGroup
+          caption="管理員"
+          info="管理員看得到這台機器的資訊；能不能開轉發或 SSH 由這裡決定。開啟需要簽署，關閉立即生效。"
+        >
+          {role.manage ? (
+            <ToggleRow
+              icon={ShieldCheck}
+              label="允許管理員連線"
+              detail={
+                !effective.adminsTunnel && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined
+              }
+              checked={effective.adminsTunnel}
+              busy={reducer.busy("disable_admins")}
+              disabled={!effective.adminsTunnel && !role.sign}
+              onChange={(value) =>
+                value
+                  ? signer.sign("允許管理員連線", {
+                      kind: "set-admins",
+                      tunnel: true,
+                      sshAccounts: admins.sshAccounts,
+                    })
+                  : void reducer.reduce("disable_admins", "管理員不能再連線到 " + machine.name)
+              }
+            />
+          ) : (
+            <Row
+              icon={ShieldCheck}
+              label="管理員連線"
+              value={effective.adminsTunnel ? "允許" : "不允許"}
+            />
+          )}
+        </InsetGroup>
       )}
 
       {machine.policy && (
-        <Group title="簽署者">
+        <InsetGroup caption="簽署者" info="只有簽署者能擴大這台機器的存取。">
           {machine.kind === "PERSONAL" ? (
-            <p className="px-1 text-[14px]">
-              {machine.mine
-                ? "你"
-                : machine.policy.signers[0]?.name || machine.ownerName || "擁有者"}
-              {machine.mine && (
-                <a
-                  href="/security/signing"
-                  className="ml-2 text-[13px] text-muted-foreground underline-offset-4 hover:underline"
-                >
-                  簽名裝置
-                </a>
-              )}
-            </p>
+            <Row
+              leading={
+                <InitialAvatar
+                  name={
+                    machine.mine
+                      ? "你"
+                      : machine.policy.signers[0]?.name || machine.ownerName || "?"
+                  }
+                  className="size-8 text-[13px]"
+                />
+              }
+              label={
+                machine.mine
+                  ? "你"
+                  : machine.policy.signers[0]?.name || machine.ownerName || "擁有者"
+              }
+              value={machine.mine ? "簽名裝置" : undefined}
+              href={machine.mine ? "/security/signing" : undefined}
+            />
           ) : (
-            <ul className="grid gap-2 px-1">
-              {machine.policy.signers.map((signerRef) => (
-                <li key={signerRef.userId} className="flex items-center gap-3 text-[14px]">
-                  <InitialAvatar name={signerRef.name || "?"} className="size-7 text-[12px]" />
-                  {signerRef.name || `成員 ${signerRef.userId.slice(0, 8)}`}
-                </li>
-              ))}
-            </ul>
+            machine.policy.signers.map((signerRef) => (
+              <Row
+                key={signerRef.userId}
+                leading={
+                  <InitialAvatar name={signerRef.name || "?"} className="size-8 text-[13px]" />
+                }
+                label={signerRef.name || `成員 ${signerRef.userId.slice(0, 8)}`}
+              />
+            ))
           )}
-        </Group>
+        </InsetGroup>
       )}
 
-      <Group>
-        <DrillList
-          items={[
-            {
-              href: nav.href({ name: "machine", machine: machine.name, page: "history" }),
-              icon: History,
-              title: "簽署紀錄",
-              summary: `目前 v${machine.policyVersion}`,
-            },
-          ]}
-          onOpen={() => nav.go({ name: "machine", machine: machine.name, page: "history" })}
+      <InsetGroup label="紀錄">
+        <Row
+          icon={History}
+          label="簽署紀錄"
+          value={`v${machine.policyVersion}`}
+          href={nav.href(history)}
+          onNavigate={() => nav.go(history)}
         />
-      </Group>
+      </InsetGroup>
 
       <ShareSheet machine={machine} open={sharing} onOpenChange={setSharing} />
       <ConfirmDialog

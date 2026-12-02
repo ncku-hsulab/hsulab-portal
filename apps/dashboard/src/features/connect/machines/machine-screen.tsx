@@ -32,7 +32,7 @@ import { AccountsPage } from "./accounts";
 import { ActivityPage } from "./activity";
 import { HistoryPage } from "./history";
 import { OverviewPage } from "./overview";
-import { ServicesPage } from "./services";
+import { ServicePage, ServicesPage } from "./services";
 import { SettingsPage } from "./settings";
 import { SshPage } from "./ssh";
 
@@ -93,6 +93,7 @@ export type MachineProps = {
 const pageLabels: Record<MachinePage, string> = {
   overview: "概覽",
   services: "服務",
+  service: "服務",
   access: "存取與分享",
   history: "簽署紀錄",
   ssh: "SSH",
@@ -110,9 +111,15 @@ const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   activity: Activity,
   settings: Settings2,
 };
-/** The tab a page sits under: 簽署紀錄 under 存取, an account confirmation under 本機帳號. */
+/** The tab a page sits under: 簽署紀錄 under 存取, a confirmation under 本機帳號, a service under 服務. */
 const tabOf = (page: MachinePage): MachinePage =>
-  page === "history" ? "access" : page === "confirm" ? "accounts" : page;
+  page === "history"
+    ? "access"
+    : page === "confirm"
+      ? "accounts"
+      : page === "service"
+        ? "services"
+        : page;
 
 /**
  * /connect/m/<name>/… (and /admin/connect/m/<name>/…): resolves the name (following a
@@ -123,12 +130,15 @@ export function MachineScreen({
   name,
   page,
   cid,
+  service,
   viewer,
   nav,
 }: {
   name: string;
   page: MachinePage;
   cid?: string;
+  /** The service's name, on its own page (…/services/<name>). */
+  service?: string;
   viewer: Viewer;
   nav: ConnectNav;
 }) {
@@ -143,8 +153,8 @@ export function MachineScreen({
   // D9: an old name lands on the current one, so the URL in the bar is the right one to share.
   const current = resolved.status === "ready" ? resolved.value.name : name;
   useEffect(() => {
-    if (current !== name) nav.replace({ name: "machine", machine: current, page, cid });
-  }, [current, name, page, cid, nav]);
+    if (current !== name) nav.replace({ name: "machine", machine: current, page, cid, service });
+  }, [current, name, page, cid, service, nav]);
 
   const machine = detail.status === "ready" ? detail.value : null;
   const list: ConnectView = {
@@ -164,8 +174,9 @@ export function MachineScreen({
     ...listCrumbs,
     { label: current, href: nav.href(at("overview")), onNavigate: () => nav.back(at("overview")) },
   ]);
-  // Pages below a tab (簽署紀錄 under 存取, a confirmation under 本機帳號).
-  const deep = page === "history" || page === "confirm";
+  // Pages below a tab (簽署紀錄 under 存取, a confirmation under 本機帳號, a service).
+  const deep = page === "history" || page === "confirm" || page === "service";
+  const deepTitle = page === "service" && service ? service : pageLabels[page];
   const crumbs = deep
     ? [
         ...machineCrumbs,
@@ -174,7 +185,7 @@ export function MachineScreen({
           href: nav.href(at(tabOf(page))),
           onNavigate: () => nav.back(at(tabOf(page))),
         },
-        { label: pageLabels[page], href: "" },
+        { label: deepTitle, href: "" },
       ]
     : machineCrumbs;
 
@@ -214,6 +225,9 @@ export function MachineScreen({
     case "services":
       content = <ServicesPage {...props} />;
       break;
+    case "service":
+      content = <ServicePage {...props} service={service ?? ""} />;
+      break;
     case "access":
       content = <AccessPage {...props} />;
       break;
@@ -241,7 +255,7 @@ export function MachineScreen({
   if (deep)
     return (
       <>
-        <PageHeader breadcrumbs={crumbs} title={pageLabels[page]} />
+        <PageHeader breadcrumbs={crumbs} title={deepTitle} />
         {content}
       </>
     );

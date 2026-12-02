@@ -1,10 +1,26 @@
-import { RotateCw, Trash2 } from "lucide-react";
+import {
+  Cpu,
+  Download,
+  Loader,
+  Radio,
+  RefreshCcw,
+  RotateCw,
+  Server,
+  Tag,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { Field, Group, settingsInput, SwitchRow } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import {
+  FieldRow,
+  InsetGroup,
+  insetControl,
+  Row,
+  RowButton,
+  ToggleRow,
+} from "@/components/inset-group";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
@@ -58,38 +74,25 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
 
   return (
     <>
-      <MachineHeader machine={machine} nav={nav} title="設定" />
-      <Group title="hsulabd">
-        <ul className="-mx-4 divide-y divide-border sm:mx-0">
-          <li className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-3 sm:px-1">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-medium">
-                版本 {machine.daemonVersion ?? "未知"}
-              </span>
-              <span className="block text-[13px] text-muted-foreground">
-                {update ? `有新版本 ${machine.latestVersion}` : "是最新版"}
-              </span>
-            </span>
-            {update && role.manage && (
-              <Button
-                className="h-10 rounded-full"
-                disabled={busy || Boolean(pending)}
-                onClick={() => setConfirm("update")}
-              >
-                更新 hsulabd
-              </Button>
-            )}
-          </li>
-          {pending && (
-            <li className="flex min-h-14 items-center gap-3 px-4 py-3 sm:px-1">
-              <span className="min-w-0 flex-1 text-[14px]">
-                {commandWords[pending.kind]}
-                {machine.online ? "執行中…" : " · 機器離線，上線後執行"}
-              </span>
-              {role.manage && (
-                <Button
-                  variant="ghost"
-                  className="h-9 rounded-full"
+      <MachineHeader title="設定" />
+      <InsetGroup
+        caption="hsulabd"
+        info="自動更新在沒有連線 10 分鐘後安裝，最晚 24 小時；每次都驗證發行簽章。重新啟動時連線會中斷幾秒。"
+      >
+        <Row
+          icon={Cpu}
+          label="版本"
+          value={update ? `有新版 ${machine.latestVersion}` : (machine.daemonVersion ?? "未知")}
+          tone={update ? "warn" : "default"}
+        />
+        {pending && (
+          <Row
+            icon={Loader}
+            label={commandWords[pending.kind]}
+            value={machine.online ? "執行中" : "上線後執行"}
+            trailing={
+              role.manage ? (
+                <RowButton
                   onClick={() =>
                     void cancelCommand(machine.id, pending.id).then(
                       () => void refresh(),
@@ -98,92 +101,92 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
                   }
                 >
                   取消
-                </Button>
-              )}
-            </li>
-          )}
-          {role.manage && (
-            <li>
-              <SwitchRow
-                id="auto-update"
-                title="自動更新"
-                hint="沒有連線 10 分鐘後安裝，最晚 24 小時。每次都會驗證發行簽章。"
-                checked={machine.autoUpdate ?? true}
-                disabled={busy}
-                onChange={(value) => {
-                  setBusy(true);
-                  setAutoUpdate(machine.id, value)
-                    .then(
-                      () => void refresh(),
-                      (failure: unknown) => toast.error(errorMessage(failure, "暫時無法變更。")),
-                    )
-                    .finally(() => setBusy(false));
-                }}
-              />
-            </li>
-          )}
-          {role.manage && (
-            <li className="flex min-h-16 items-center gap-3 px-4 py-3 sm:px-1">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-medium">重新啟動 hsulabd</span>
-                <span className="block text-[13px] text-muted-foreground">
-                  連線會中斷幾秒，之後自動回來。
-                </span>
-              </span>
-              <Button
-                variant="outline"
-                className="h-10 rounded-full"
-                disabled={busy || Boolean(pending)}
-                onClick={() => setConfirm("restart")}
-              >
-                <RotateCw aria-hidden />
-                重新啟動
-              </Button>
-            </li>
-          )}
-        </ul>
-      </Group>
+                </RowButton>
+              ) : undefined
+            }
+          />
+        )}
+        {update && role.manage && (
+          <Row
+            icon={Download}
+            label="更新 hsulabd"
+            action
+            disabled={busy || Boolean(pending)}
+            onClick={() => setConfirm("update")}
+          />
+        )}
+        {role.manage && (
+          <ToggleRow
+            icon={RefreshCcw}
+            label="自動更新"
+            checked={machine.autoUpdate ?? true}
+            busy={busy}
+            onChange={(value) => {
+              setBusy(true);
+              setAutoUpdate(machine.id, value)
+                .then(
+                  () => void refresh(),
+                  (failure: unknown) => toast.error(errorMessage(failure, "暫時無法變更。")),
+                )
+                .finally(() => setBusy(false));
+            }}
+          />
+        )}
+        {role.manage && (
+          <Row
+            icon={RotateCw}
+            label="重新啟動 hsulabd"
+            action
+            disabled={busy || Boolean(pending)}
+            onClick={() => setConfirm("restart")}
+          />
+        )}
+      </InsetGroup>
 
-      <Group title="連線">
-        <p className="px-1 text-[14px]">
-          {machine.online
-            ? `${machine.transport?.toUpperCase() ?? "已連線"}${machine.connectedAt ? ` · ${formatShortDate(machine.connectedAt)} 連上` : ""}`
-            : machine.lastOnlineAt
-              ? `離線 · 最後上線 ${formatShortDate(machine.lastOnlineAt)}`
-              : "離線"}
-        </p>
-      </Group>
+      <InsetGroup caption="連線">
+        <Row
+          icon={Radio}
+          label={machine.online ? "已連線" : "離線"}
+          detail={
+            machine.online
+              ? machine.connectedAt && `${formatShortDate(machine.connectedAt)} 連上`
+              : machine.lastOnlineAt && `最後上線 ${formatShortDate(machine.lastOnlineAt)}`
+          }
+          value={machine.online ? machine.transport?.toUpperCase() : undefined}
+          tone={machine.online ? "good" : "muted"}
+        />
+      </InsetGroup>
 
-      <Group title="名稱與類型">
-        <div className="flex min-h-14 flex-wrap items-center gap-3 px-1">
-          <span className="min-w-0 flex-1 text-[14px]">
-            <span className="font-mono">{machine.name}</span> ·{" "}
-            {machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
-          </span>
-          {role.manage && (
-            <Button variant="ghost" className="h-9 rounded-full" onClick={() => setRenaming(true)}>
-              改名
-            </Button>
-          )}
-        </div>
-      </Group>
+      <InsetGroup
+        caption="一般"
+        info="改名後，每個人的 hosts 與 SSH 設定約 1 秒內跟著更新；舊網址 30 天內會自動導向。"
+      >
+        <Row
+          icon={Tag}
+          label="名稱"
+          value={<span className="font-mono">{machine.name}</span>}
+          onClick={role.manage ? () => setRenaming(true) : undefined}
+          chevron={role.manage}
+        />
+        <Row
+          icon={Server}
+          label="類型"
+          value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
+        />
+      </InsetGroup>
 
       {role.manage && (
-        <Group title="移除機器">
-          <div className="flex flex-wrap items-center gap-3 px-1">
-            <p className="min-w-0 flex-1 text-[13.5px] text-pretty text-muted-foreground">
-              移除後，hsulabd 會停止並解除安裝，分享出去的存取與路由一起結束。
-            </p>
-            <Button
-              variant="ghost"
-              className="h-10 rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setRemoving(true)}
-            >
-              <Trash2 aria-hidden />
-              移除 {machine.name}
-            </Button>
-          </div>
-        </Group>
+        <InsetGroup
+          label="移除機器"
+          info="hsulabd 會停止並解除安裝，分享出去的存取與路由一起結束。"
+        >
+          <Row
+            icon={Trash2}
+            label={`移除 ${machine.name}`}
+            destructive
+            onClick={() => setRemoving(true)}
+          />
+        </InsetGroup>
       )}
 
       <ConfirmDialog
@@ -249,7 +252,7 @@ function RenameSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="改名"
-      description="每個人的 hosts 與 SSH 設定會在約 1 秒內跟著更新；舊網址 30 天內會自動導向。"
+      info="每個人的 hosts 與 SSH 設定會在約 1 秒內跟著更新；舊網址 30 天內會自動導向。"
       submitLabel="改名"
       busy={busy}
       disabled={!valid}
@@ -267,20 +270,25 @@ function RenameSheet({
           .finally(() => setBusy(false));
       }}
     >
-      <Field id="machine-name" label="名稱">
-        <Input
-          id="machine-name"
-          value={name}
-          onChange={(event) => setName(event.target.value.trim().toLowerCase())}
-          className={settingsInput}
-          autoComplete="off"
-        />
-        <p className="text-[12.5px] text-muted-foreground">
-          {name && !isDnsLabel(name)
+      <InsetGroup
+        inset
+        label="名稱"
+        footnote={
+          name && !isDnsLabel(name)
             ? "只能用小寫英文字母、數字與 -，最多 40 個字。"
-            : `SSH：${name || current}.ssh.hsulab.internal`}
-        </p>
-      </Field>
+            : `${name || current}.ssh.hsulab.internal`
+        }
+      >
+        <FieldRow id="machine-name" label="名稱">
+          <Input
+            id="machine-name"
+            value={name}
+            onChange={(event) => setName(event.target.value.trim().toLowerCase())}
+            className={`${insetControl} font-mono`}
+            autoComplete="off"
+          />
+        </FieldRow>
+      </InsetGroup>
     </EditSheet>
   );
 }

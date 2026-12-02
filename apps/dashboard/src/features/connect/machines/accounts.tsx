@@ -1,17 +1,15 @@
-import { Trash2 } from "lucide-react";
+import { UserRound, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
 import { DataState } from "@/components/page-layout";
-import { Group, SwitchRow } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row, RowButton, ToggleRow } from "@/components/inset-group";
 import { bytesText } from "@/features/operations/status/model";
 import { formatShortDate } from "@/lib/format-date";
 import { listLocalAccounts } from "../api/client";
 import type { LocalAccount } from "../api/types";
 import { removalFailure, removalPreparer, runRemoval } from "../deletion/account-removal";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Quiet } from "../lib/ui";
 import { absoluteTime } from "../signing/describe";
 import { SigningSheet } from "../signing/signing-sheet";
 import { MachineHeader, type MachineProps } from "./machine-screen";
@@ -19,7 +17,7 @@ import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
 
 /** 本機帳號 (proposal §2.6): accounts hsulabd created in shared-server mode, and undoing them. */
-export function AccountsPage({ machine, role, nav }: MachineProps) {
+export function AccountsPage({ machine, role }: MachineProps) {
   const linux = (machine.os ?? "").toLowerCase().match(/linux|ubuntu|debian|fedora|rocky|arch/);
   const [accounts, reload] = useConnect(
     ["local-accounts", machine.id],
@@ -36,91 +34,85 @@ export function AccountsPage({ machine, role, nav }: MachineProps) {
 
   return (
     <>
-      <MachineHeader machine={machine} nav={nav} title="本機帳號" />
+      <MachineHeader title="本機帳號" />
       {!linux ? (
-        <Quiet title="只有 Linux 支援共用伺服器模式" />
+        <InsetGroup label="本機帳號">
+          <Row icon={UsersRound} label="共用伺服器" value="只支援 Linux" tone="muted" />
+        </InsetGroup>
       ) : (
         <>
           {shared && (
-            <Group title="共用伺服器">
-              <div className="-mx-4 sm:mx-0">
-                {role.manage ? (
-                  <SwitchRow
-                    id="shared-server"
-                    title="共用伺服器模式"
-                    hint={
-                      sharedOn
-                        ? `連線的人沒有帳號時，經他本人確認後建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。關閉立即生效。`
-                        : role.sign
-                          ? "開啟後，連線的人沒有帳號時可以建立一個；需要簽署。"
-                          : "未開啟。只有擁有者或簽署者可以開啟。"
-                    }
-                    checked={sharedOn}
-                    disabled={reducer.busy("disable_shared_server") || (!sharedOn && !role.sign)}
-                    onChange={(value) =>
-                      value
-                        ? signer.sign("開啟共用伺服器模式", {
-                            kind: "set-shared-server",
-                            enabled: true,
-                            groups: shared.groups,
-                          })
-                        : void reducer.reduce("disable_shared_server", "共用伺服器模式已關閉")
+            <InsetGroup
+              label="共用伺服器"
+              info={`連線的人沒有帳號時，經他本人確認後建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
+            >
+              {role.manage ? (
+                <ToggleRow
+                  icon={UsersRound}
+                  label="共用伺服器模式"
+                  detail={!sharedOn && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined}
+                  checked={sharedOn}
+                  busy={reducer.busy("disable_shared_server")}
+                  disabled={!sharedOn && !role.sign}
+                  onChange={(value) =>
+                    value
+                      ? signer.sign("開啟共用伺服器模式", {
+                          kind: "set-shared-server",
+                          enabled: true,
+                          groups: shared.groups,
+                        })
+                      : void reducer.reduce("disable_shared_server", "共用伺服器模式已關閉")
+                  }
+                />
+              ) : (
+                <Row
+                  icon={UsersRound}
+                  label="共用伺服器模式"
+                  value={sharedOn ? "已開啟" : "未開啟"}
+                />
+              )}
+            </InsetGroup>
+          )}
+          {accounts.status !== "ready" ? (
+            <DataState
+              status={accounts.status}
+              message={accounts.status === "error" ? accounts.message : undefined}
+              onRetry={reload}
+              rows={2}
+            />
+          ) : (
+            <InsetGroup caption="hsulabd 建立的帳號">
+              {accounts.value.length === 0 ? (
+                <Row label="還沒有" disabled />
+              ) : (
+                accounts.value.map((account) => (
+                  <Row
+                    key={account.username}
+                    icon={UserRound}
+                    label={<span className="font-mono">{account.username}</span>}
+                    detail={[
+                      account.createdFor && `為 ${account.createdFor} 建立`,
+                      formatShortDate(account.createdAt),
+                      account.homeBytes !== null && bytesText(account.homeBytes),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trailing={
+                      role.sign ? (
+                        <RowButton
+                          destructive
+                          label={`刪除 ${account.username}`}
+                          onClick={() => setRemoving(account)}
+                        >
+                          刪除
+                        </RowButton>
+                      ) : undefined
                     }
                   />
-                ) : (
-                  <p className="px-4 py-3 text-[14px]">
-                    共用伺服器模式{sharedOn ? "已開啟" : "未開啟"}
-                  </p>
-                )}
-              </div>
-            </Group>
+                ))
+              )}
+            </InsetGroup>
           )}
-          <Group title="hsulabd 建立的帳號">
-            {accounts.status !== "ready" ? (
-              <DataState
-                status={accounts.status}
-                message={accounts.status === "error" ? accounts.message : undefined}
-                onRetry={reload}
-                rows={2}
-              />
-            ) : accounts.value.length === 0 ? (
-              <Quiet title="hsulabd 還沒有建立任何帳號" />
-            ) : (
-              <ul className="-mx-4 divide-y divide-border sm:mx-0">
-                {accounts.value.map((account) => (
-                  <li
-                    key={account.username}
-                    className="flex items-center gap-3 px-4 py-3.5 sm:px-1"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-mono text-[15px]">{account.username}</p>
-                      <p className="mt-0.5 text-[13px] text-muted-foreground">
-                        {[
-                          account.createdFor && `為 ${account.createdFor} 建立`,
-                          formatShortDate(account.createdAt),
-                          account.homeBytes !== null && `家目錄 ${bytesText(account.homeBytes)}`,
-                          account.groups.length && `群組 ${account.groups.join("、")}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </div>
-                    {role.sign && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="rounded-full text-muted-foreground hover:text-destructive"
-                        aria-label={`刪除 ${account.username}`}
-                        onClick={() => setRemoving(account)}
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Group>
         </>
       )}
       {removing && (

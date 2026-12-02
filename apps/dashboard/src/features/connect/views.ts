@@ -7,6 +7,7 @@ export type MachineScope = "mine" | "shared" | "all";
 export type MachinePage =
   | "overview"
   | "services"
+  | "service"
   | "access"
   | "history"
   | "ssh"
@@ -21,7 +22,7 @@ export type ConnectView =
   | { name: "enroll"; code: string }
   | { name: "requests"; box: "incoming" | "outgoing" }
   | { name: "request"; id: string }
-  | { name: "machine"; machine: string; page: MachinePage; cid?: string };
+  | { name: "machine"; machine: string; page: MachinePage; cid?: string; service?: string };
 
 /** 我的工作區 › HsuLab Connect, or 管理主控台 › HsuLab Connect (all machines). */
 export type ConnectBase = "/connect" | "/admin/connect";
@@ -57,6 +58,8 @@ export function parseConnectView(
   }
   if (parts[0] === "m" && parts[1] && label.test(parts[1])) {
     const machine = parts[1];
+    if (parts[2] === "services" && parts[3] && label.test(parts[3]))
+      return { name: "machine", machine, page: "service", service: parts[3] };
     if (parts[2] === "access" && parts[3] === "history")
       return { name: "machine", machine, page: "history" };
     // I4: the CLI without a TTY prints this page for the person to approve an account creation.
@@ -85,6 +88,7 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
       const root = `${base}/m/${view.machine}`;
       if (view.page === "overview") return root;
       if (view.page === "history") return `${root}/access/history`;
+      if (view.page === "service") return `${root}/services/${view.service ?? ""}`;
       if (view.page === "confirm") return `${root}/accounts/confirm/${view.cid ?? ""}`;
       return `${root}/${view.page}`;
     }
@@ -97,7 +101,7 @@ export function connectDepth(view: ConnectView): number {
   if (view.name === "machine")
     return view.page === "overview"
       ? 1
-      : view.page === "history" || view.page === "confirm"
+      : view.page === "history" || view.page === "confirm" || view.page === "service"
         ? 3
         : 2;
   if (view.name === "request") return 2;
@@ -112,6 +116,8 @@ export const inConsole = (view: ConnectView) =>
 export function parentView(view: ConnectView): ConnectView {
   if (view.name === "machine") {
     if (view.page === "history") return { ...view, page: "access" };
+    if (view.page === "service")
+      return { name: "machine", machine: view.machine, page: "services" };
     if (view.page === "confirm")
       return { name: "machine", machine: view.machine, page: "accounts" };
     if (view.page !== "overview") return { ...view, page: "overview" };

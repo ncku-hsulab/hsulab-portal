@@ -382,3 +382,28 @@ export function FieldRow({
 /** A control inside a FieldRow: no frame, no fill; the row is the field. */
 export const insetControl =
   "h-12 w-full min-w-0 rounded-none border-0 bg-transparent px-0 text-[15px] shadow-none outline-none placeholder:text-muted-foreground/70 focus-visible:ring-0 disabled:opacity-60 md:text-[15px] dark:bg-transparent";
+
+/** A text action in a group's caption line (「分享」, 「新增」): tinted, no frame. */
+export function GroupAction({
+  children,
+  onClick,
+  icon: Icon,
+  disabled,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  icon?: LucideIcon;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-[15px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:text-muted-foreground"
+    >
+      {Icon && <Icon className="size-4" aria-hidden />}
+      {children}
+    </button>
+  );
+}
