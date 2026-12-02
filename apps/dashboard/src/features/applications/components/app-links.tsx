@@ -9,11 +9,9 @@ import {
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { Field, Group, RoleChips, settingsInput } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { listClass, roleChoices, roleText } from "./app-shared";
+import { RoleRows, roleText } from "./app-shared";
 
 type Link = AdminApp["links"][number];
 /** Runs one change, reports it and reloads; true when it worked. */
@@ -47,74 +45,34 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
     const ids = links.map((link) => link.id);
     const [moved] = ids.splice(index, 1);
     ids.splice(index + by, 0, moved!);
-    void run(() => reorderApplicationLinks(app.id, ids), "已更新順序", "暫時無法調整順序。");
+    void run(
+      () => reorderApplicationLinks(app.id, ids),
+      "已更新順序",
+      "順序沒有變更，請再試一次。",
+    );
   };
 
+  const index = editing ? links.findIndex((link) => link.id === editing.id) : -1;
   return (
-    <Group
-      title="連結"
-      info="在我的應用的卡片上，主要網址之外的其他入口，例如區網位址。只決定顯示，不保護目的網址。"
+    <InsetGroup
+      caption="連結"
+      info="我的應用卡片上，主要網址之外的入口（例如區網位址）。只決定顯示，不保護目的網址。"
+      footnote={links.length >= MAX_LINKS ? `最多 ${MAX_LINKS} 個。` : undefined}
     >
-      {links.length > 0 && (
-        <ul aria-label="連結" className={`${listClass} mb-2`}>
-          {links.map((link, index) => (
-            <li key={link.id} className="flex min-h-16 items-center gap-1 pr-2">
-              <button
-                type="button"
-                onClick={() => open(link)}
-                className="flex min-w-0 flex-1 items-center gap-3.5 self-stretch px-4 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-foreground/80">
-                  <Link2 className="size-[18px]" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-medium">{link.label}</span>
-                  <span className="block truncate text-[13px] text-muted-foreground">
-                    <span className="font-mono">{hostOf(link.url)}</span>
-                    {link.roles.length > 0 && ` · ${roleText(link.roles)}`}
-                  </span>
-                </span>
-              </button>
-              {links.length > 1 && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-10 rounded-full text-muted-foreground"
-                    aria-label={`${link.label}往上移`}
-                    disabled={busy || index === 0}
-                    onClick={() => move(index, -1)}
-                  >
-                    <ArrowUp />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-10 rounded-full text-muted-foreground"
-                    aria-label={`${link.label}往下移`}
-                    disabled={busy || index === links.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    <ArrowDown />
-                  </Button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {links.length < MAX_LINKS ? (
-        <Button
-          variant="ghost"
-          className="w-full justify-start rounded-2xl px-4"
-          disabled={busy}
-          onClick={() => open(null)}
-        >
-          <Plus />
-          新增連結
-        </Button>
-      ) : (
-        <p className="px-1 text-xs text-muted-foreground">最多 {MAX_LINKS} 個連結。</p>
+      {links.map((link) => (
+        <Row
+          key={link.id}
+          icon={Link2}
+          label={link.label}
+          detail={[hostOf(link.url), link.roles.length > 0 && roleText(link.roles)]
+            .filter(Boolean)
+            .join(" · ")}
+          chevron
+          onClick={() => open(link)}
+        />
+      ))}
+      {links.length < MAX_LINKS && (
+        <Row icon={Plus} label="新增連結" action disabled={busy} onClick={() => open(null)} />
       )}
       <LinkSheet
         key={session}
@@ -123,9 +81,17 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
         open={editing !== undefined}
         busy={busy}
         run={run}
+        onMove={
+          editing && links.length > 1
+            ? {
+                up: index > 0 ? () => move(index, -1) : undefined,
+                down: index < links.length - 1 ? () => move(index, 1) : undefined,
+              }
+            : undefined
+        }
         onOpenChange={(next) => !next && setEditing(undefined)}
       />
-    </Group>
+    </InsetGroup>
   );
 }
 
@@ -135,6 +101,7 @@ function LinkSheet({
   open,
   busy,
   run,
+  onMove,
   onOpenChange,
 }: {
   app: AdminApp;
@@ -142,6 +109,8 @@ function LinkSheet({
   open: boolean;
   busy: boolean;
   run: Run;
+  /** Reordering, for an existing link among several. */
+  onMove?: { up?: () => void; down?: () => void };
   onOpenChange: (open: boolean) => void;
 }) {
   const [label, setLabel] = useState(link?.label ?? "");
@@ -170,7 +139,7 @@ function LinkSheet({
             })
           : createApplicationLink(app.id, input),
       link ? "已儲存連結" : "已新增連結",
-      "暫時無法儲存連結。",
+      "連結沒有儲存，請再試一次。",
     );
     if (done) onOpenChange(false);
   }
@@ -186,23 +155,19 @@ function LinkSheet({
         disabled={!changed || invalid}
         onSubmit={() => void save()}
       >
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-          <Field id="link-label" label="名稱">
+        <InsetGroup inset label="連結" footnote="區網位址可用 HTTP，其他一律 HTTPS。">
+          <FieldRow id="link-label" label="名稱">
             <Input
               id="link-label"
               value={label}
               maxLength={40}
               required
-              placeholder="例如：區網、外部網址"
+              placeholder="例如：區網"
               onChange={(event) => setLabel(event.target.value)}
-              className={settingsInput}
+              className={insetControl}
             />
-          </Field>
-          <Field
-            id="link-url"
-            label="網址"
-            info="完整網址或 IP:連接埠。區網位址可用 HTTP，其他一律 HTTPS。"
-          >
+          </FieldRow>
+          <FieldRow id="link-url" label="網址">
             <Input
               id="link-url"
               value={url}
@@ -214,50 +179,40 @@ function LinkSheet({
               spellCheck={false}
               placeholder="10.70.1.20:5000"
               onChange={(event) => setUrl(event.target.value)}
-              className={`${settingsInput} font-mono`}
+              className={`${insetControl} font-mono text-[14px] md:text-[14px]`}
             />
-          </Field>
-          <div className="grid gap-3">
-            <label
-              htmlFor="link-inherit"
-              className="flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl bg-card px-4 py-3"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-medium">誰看得到：與應用相同</span>
-                <span className="block text-[13px] text-muted-foreground">
-                  {roleText(app.directoryRoles)}
-                </span>
-              </span>
-              <Switch id="link-inherit" checked={inherit} onCheckedChange={setInherit} />
-            </label>
-            {!inherit && (
-              <Field label="只給這些角色">
-                <RoleChips
-                  label="只給這些角色"
-                  roles={roleChoices}
-                  value={roles}
-                  onChange={setRoles}
-                />
-                {otherRoles && (
-                  <p className="px-1 text-xs text-warning">
-                    含此介面不支援的角色，儲存會保留它們。
-                  </p>
-                )}
-              </Field>
+          </FieldRow>
+        </InsetGroup>
+        <InsetGroup
+          inset
+          caption="誰看得到"
+          footnote={otherRoles ? "含這裡不支援的角色，儲存會保留。" : undefined}
+        >
+          <ToggleRow
+            label="與應用相同"
+            detail={roleText(app.directoryRoles)}
+            checked={inherit}
+            onChange={setInherit}
+          />
+          {!inherit && <RoleRows name="link-roles" value={roles} onChange={setRoles} />}
+        </InsetGroup>
+        {link && (
+          <InsetGroup inset label="管理連結">
+            {onMove?.up && (
+              <Row icon={ArrowUp} label="往上移" action disabled={busy} onClick={onMove.up} />
             )}
-          </div>
-          {link && (
-            <Button
-              variant="ghost"
-              className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            {onMove?.down && (
+              <Row icon={ArrowDown} label="往下移" action disabled={busy} onClick={onMove.down} />
+            )}
+            <Row
+              icon={Trash2}
+              label="刪除連結"
+              destructive
               disabled={busy}
               onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 />
-              刪除這個連結
-            </Button>
-          )}
-        </div>
+            />
+          </InsetGroup>
+        )}
       </EditSheet>
       {link && (
         <ConfirmDialog
@@ -266,13 +221,13 @@ function LinkSheet({
           destructive
           busy={busy}
           title={`刪除連結「${link.label}」？`}
-          description="我的應用不再顯示這個入口；目的網址本身不受影響。"
+          description="我的應用不再顯示它；目的網址不受影響。"
           confirmLabel="刪除連結"
           onConfirm={() => {
             void run(
               () => deleteApplicationLink(app.id, link.id),
               "已刪除連結",
-              "暫時無法刪除連結。",
+              "連結沒有刪除，請再試一次。",
             ).then((done) => {
               if (!done) return;
               setConfirmDelete(false);

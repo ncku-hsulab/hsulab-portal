@@ -13,11 +13,11 @@ import type { AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InfoTip } from "@/components/info-tip";
-import { DrillList } from "@/components/drill-list";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
-import { Chip } from "@/components/resource-list";
-import { SectionLayout, withIcons } from "@/components/section-layout";
-import { Group } from "@/components/settings-page";
+import { DRILL_IN_QUERY, SectionLayout, withIcons } from "@/components/section-layout";
+import { ViewTransition } from "@/components/view-transition";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import type { AppRoute, AppRoutesOverview } from "@/features/app-routes/client";
@@ -98,24 +98,19 @@ export function tabsOf(app: AdminApp, console: boolean): EntryTab[] {
 /** A page below a tab: its own heading (the entry's name stays the page title). */
 function PaneHeading({ title, info }: { title: string; info?: ReactNode }) {
   return (
-    <h2 className="mb-5 text-lg font-semibold tracking-tight">
+    <h2 className="mb-4 inline-flex items-center gap-1 text-lg font-semibold tracking-tight">
       {title}
-      {info && (
-        <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
-          {info}
-        </InfoTip>
-      )}
+      {info && <InfoTip label={title}>{info}</InfoTip>}
     </h2>
   );
 }
 
 function RouteStatus({ data, route }: { data: AppRoutesOverview; route: AppRoute }) {
   const status = useRouteStatus(data, route);
-  return (
-    <span className="flex flex-wrap items-center gap-2">
-      {!route.enabled && <Chip label="已停用" />}
-      <StatusText label={status.label} tone={syncTone(status)} />
-    </span>
+  return route.enabled ? (
+    <StatusText label={status.label} tone={syncTone(status)} />
+  ) : (
+    <StatusText label="已停用" tone="quiet" />
   );
 }
 
@@ -180,6 +175,7 @@ export function EntryScreen({
   createSso: (input: CreateApplicationInput) => Promise<boolean>;
   createError: string;
 }) {
+  const wide = useMediaQuery(DRILL_IN_QUERY);
   const kind = kindOf(app);
   const isRoute = kind === "route";
   const tabs = tabsOf(app, console);
@@ -205,7 +201,7 @@ export function EntryScreen({
     <EmptyState
       icon={<AppWindow />}
       title={text}
-      description="可能已解除連結，或由其他人管理。"
+      description="可能已解除連結，或由別人管理。"
       action={
         <Button variant="outline" className="rounded-full" onClick={() => nav.replace(at(tab))}>
           回到{tabLabels[tab]}
@@ -239,7 +235,7 @@ export function EntryScreen({
     const target = isRoute ? linkedSso : app;
     sub = {
       title: "接入設定",
-      info: "只影響這個應用的登入；NAS 既有帳號、密碼、群組與檔案不會變更。",
+      info: "只影響這個應用的登入，不會變更 NAS 帳號或檔案。",
       content: target ? (
         <SsoPage
           key={target.id}
@@ -257,7 +253,7 @@ export function EntryScreen({
   } else if (view.name === "sso-access") {
     sub = {
       title: "誰能登入",
-      info: "服務用 HsuLab 登入時，誰可以登入；誰看得到入口項目在「存取」另外設定。",
+      info: "誰看得到入口項目在「存取」另外設定。",
       content: linkedSso ? (
         <AppSectionView
           key={`${linkedSso.id}:sign-in`}
@@ -277,8 +273,8 @@ export function EntryScreen({
     };
   } else if (view.name === "sso-new") {
     sub = {
-      title: "附加新的單一登入",
-      info: "名稱與網址從這個路由帶入；建立後附加在路由上，入口只顯示路由這一項。",
+      title: "新增單一登入",
+      info: "名稱與網址從這條路由帶入；建立後附加在路由上，入口只顯示路由。",
       content:
         ready && !app.ssoApplicationId ? (
           <NewAppView
@@ -298,8 +294,8 @@ export function EntryScreen({
     };
   } else if (view.name === "item" && view.tab === "sso" && isRoute) {
     sub = {
-      title: "單一登入設定與憑證",
-      info: "把下方的值填入服務。只影響這個服務的登入。",
+      title: "SSO 設定",
+      info: "把這些值填入服務；只影響這個服務的登入。",
       content: linkedSso ? (
         <SsoPage
           key={linkedSso.id}
@@ -352,20 +348,15 @@ export function EntryScreen({
               run={run}
               reload={reload}
             />
-            <Group title="入口顯示" info="只決定入口列表的可見性，不影響誰能開啟。">
-              <DrillList
-                label="入口顯示"
-                onOpen={() => nav.go({ name: "section", id: app.id, section: "visibility" })}
-                items={[
-                  {
-                    href: nav.hrefOf({ name: "section", id: app.id, section: "visibility" }),
-                    icon: UsersRound,
-                    title: "誰在入口看得到",
-                    summary: app.listed ? roleText(app.directoryRoles) : "不顯示在入口",
-                  },
-                ]}
+            <InsetGroup caption="入口顯示" info="只決定入口列表的可見性，不影響誰能開啟。">
+              <Row
+                icon={UsersRound}
+                label="誰看得到"
+                value={app.listed ? roleText(app.directoryRoles) : "不顯示"}
+                href={nav.hrefOf({ name: "section", id: app.id, section: "visibility" })}
+                onNavigate={() => nav.go({ name: "section", id: app.id, section: "visibility" })}
               />
-            </Group>
+            </InsetGroup>
           </>
         );
         break;
@@ -492,6 +483,15 @@ export function EntryScreen({
     ...(sub ? [{ label: sub.title, href: "" }] : []),
   ]);
 
+  // Phones: a page below a tab is its own screen, titled by itself, with the tab as its back link.
+  if (!wide && sub)
+    return (
+      <ViewTransition viewKey={`sub/${view.name}`} depth={2}>
+        <PageHeader breadcrumbs={crumbs} title={sub.title} description={sub.info} />
+        {sub.content}
+      </ViewTransition>
+    );
+
   return (
     <>
       <SectionLayout
@@ -538,13 +538,10 @@ export function EntryScreen({
                   <RouteStatus data={ready.data} route={ready.route} />
                 ) : undefined
               ) : (
-                <span className="flex flex-wrap items-center gap-2">
-                  <StatusText
-                    label={app.enabled ? "已啟用" : "未啟用"}
-                    tone={app.enabled ? "good" : "quiet"}
-                  />
-                  {app.maintenance && <Chip label="維護中" tone="warn" />}
-                </span>
+                <StatusText
+                  label={!app.enabled ? "未啟用" : app.maintenance ? "維護中" : "已啟用"}
+                  tone={!app.enabled ? "quiet" : app.maintenance ? "warn" : "good"}
+                />
               )
             }
             description={[
@@ -555,12 +552,15 @@ export function EntryScreen({
               .filter(Boolean)
               .join(" · ")}
             actions={
-              <Button asChild variant="outline" className="h-10 rounded-full">
-                <a href={app.url} target="_blank" rel="noopener noreferrer">
-                  開啟
-                  <ArrowUpRight aria-hidden />
-                </a>
-              </Button>
+              <a
+                href={app.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="-mr-2 inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+              >
+                開啟
+                <ArrowUpRight className="size-4" aria-hidden />
+              </a>
             }
             className="lg:mb-6"
           />

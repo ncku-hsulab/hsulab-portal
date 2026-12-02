@@ -1,10 +1,9 @@
-import { Loader2, Trash2, TriangleAlert } from "lucide-react";
+import { Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { DeletionReview } from "@/components/deletion-review";
-import { Group } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { errorMessage } from "@/lib/errors";
 import { appDeletionLines, deleteApp, getAppDeletion, type AppDeletion } from "./app-deletion";
 
@@ -22,7 +21,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
     try {
       setPreview(await getAppDeletion(app.id));
     } catch (failure) {
-      toast.error(errorMessage(failure, "暫時無法讀取刪除的影響範圍。"));
+      toast.error(errorMessage(failure, "讀不到刪除的影響範圍，請再試一次。"));
     } finally {
       setLoading(false);
     }
@@ -46,17 +45,8 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
 
   const lines = preview ? appDeletionLines(preview) : null;
   return (
-    <Group title="刪除">
-      <Button
-        variant="ghost"
-        className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"
-        disabled={loading}
-        aria-busy={loading || undefined}
-        onClick={() => void open()}
-      >
-        {loading ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
-        刪除這個項目
-      </Button>
+    <InsetGroup label="刪除">
+      <Row icon={Trash2} label="刪除項目" destructive busy={loading} onClick={() => void open()} />
       {preview && lines && (
         <DeletionReview
           open
@@ -65,11 +55,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
           removed={lines.removed}
           kept={lines.kept}
           hold={lines.hold}
-          summary={
-            preview.warnings.length
-              ? `「${preview.app.name}」是第一方應用，刪除會影響上面列出的服務。`
-              : undefined
-          }
+          summary={preview.warnings.length ? "第一方應用，刪除會影響下列服務。" : undefined}
           confirmLabel="刪除項目"
           onDelete={remove}
         >
@@ -77,7 +63,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
             <section aria-label="額外影響" className="grid gap-2 rounded-2xl bg-warning-soft p-4">
               <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-warning">
                 <TriangleAlert className="size-4" aria-hidden />
-                第一方應用，會影響其他服務
+                受影響的服務
               </h3>
               <ul className="grid gap-1.5 text-[14px] leading-relaxed text-foreground">
                 {preview.warnings.map((warning) => (
@@ -88,6 +74,6 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
           )}
         </DeletionReview>
       )}
-    </Group>
+    </InsetGroup>
   );
 }

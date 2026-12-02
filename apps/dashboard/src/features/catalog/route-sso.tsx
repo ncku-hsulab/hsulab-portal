@@ -1,17 +1,14 @@
-import { KeyRound, Link2Off, Plus, ShieldCheck, UsersRound } from "lucide-react";
+import { KeyRound, Link2Off, Plus, Power, ShieldCheck, UsersRound } from "lucide-react";
 import { useState } from "react";
 import type { AdminApp } from "@/api/contract";
 import { disableApplication, enableApplication } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DrillList } from "@/components/drill-list";
-import { rowsClass } from "@/components/rows";
 import { EditSheet } from "@/components/edit-sheet";
-import { ChoiceList, Group, SwitchRow } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row, ToggleRow } from "@/components/inset-group";
 import { toast } from "sonner";
 import { linkRouteSso, unlinkRouteSso } from "@/features/app-routes/client";
 import { routeErrorMessage } from "@/features/app-routes/components/shared";
-import { roleText } from "@/features/applications/components/app-shared";
+import { roleText, SelectRows } from "@/features/applications/components/app-shared";
 import { entryView, type CatalogView } from "./views";
 
 type Run = (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
@@ -60,13 +57,14 @@ export function RouteSso({
 
   if (!linkedId)
     return (
-      <Group
-        title="單一登入"
-        info="服務本身也用 HsuLab 帳號登入時，把它的 OIDC／SAML 應用附加在這裡，入口只會顯示這一項。"
+      <InsetGroup
+        caption="單一登入"
+        info="服務本身也用 HsuLab 帳號登入時，把它的 OIDC／SAML 應用附加在這裡，入口只顯示這一項。"
       >
-        <Button
-          variant="ghost"
-          className="w-full justify-start rounded-2xl px-4"
+        <Row
+          icon={Plus}
+          label="附加單一登入"
+          action
           disabled={busy}
           onClick={() => {
             if (candidates.length === 0) return go({ name: "sso-new", id: entryId });
@@ -74,15 +72,11 @@ export function RouteSso({
             setPickError("");
             setPicking(true);
           }}
-        >
-          <Plus />
-          附加單一登入
-        </Button>
+        />
         <EditSheet
           open={picking}
           onOpenChange={setPicking}
           title="附加單一登入"
-          description="選一個你管理的 OIDC／SAML 應用，或建立新的。"
           submitLabel={choice === NEW ? "下一步" : "附加"}
           busy={linking}
           error={pickError}
@@ -101,92 +95,73 @@ export function RouteSso({
               setPicking(false);
               reload();
             } catch (error) {
-              setPickError(routeErrorMessage(error, "暫時無法附加。"));
+              setPickError(routeErrorMessage(error, "附加失敗，請再試一次。"));
             } finally {
               setLinking(false);
             }
           }}
         >
-          <ChoiceList
-            name="route-sso"
-            value={choice}
-            onChange={setChoice}
-            options={[
-              ...candidates.map((app) => ({
-                value: app.id,
-                label: app.name,
-                hint: app.type === "OIDC" ? (app.oidcClientId ?? "OIDC") : `SAML · ${app.slug}`,
-                icon: app.type === "OIDC" ? KeyRound : ShieldCheck,
-              })),
-              {
-                value: NEW,
-                label: "建立新的單一登入",
-                hint: "名稱與網址從這個路由帶入",
-                icon: Plus,
-              },
-            ]}
-          />
+          <InsetGroup inset label="單一登入">
+            <SelectRows
+              name="route-sso"
+              value={choice}
+              onChange={setChoice}
+              options={[
+                ...candidates.map((app) => ({
+                  value: app.id,
+                  label: app.name,
+                  detail: app.type === "OIDC" ? (app.oidcClientId ?? "OIDC") : `SAML · ${app.slug}`,
+                  icon: app.type === "OIDC" ? KeyRound : ShieldCheck,
+                })),
+                { value: NEW, label: "建立新的", detail: "從這條路由帶入", icon: Plus },
+              ]}
+            />
+          </InsetGroup>
         </EditSheet>
-      </Group>
+      </InsetGroup>
     );
 
   return (
-    <Group
-      title="單一登入"
+    <InsetGroup
+      caption="單一登入"
       info="服務用這個應用向 HsuLab 登入。入口只顯示這個路由；登入資格照這裡的設定另外檢查。"
+      footnote={linked ? undefined : "設定由管理員管理。"}
     >
       {linked ? (
         <>
-          <DrillList
-            label="單一登入"
-            onOpen={(href) =>
-              go(
-                href.endsWith("/access")
-                  ? { name: "sso-access", id: entryId }
-                  : entryView(entryId, "sso"),
-              )
-            }
-            items={[
-              {
-                href: hrefOf(entryView(entryId, "sso")),
-                icon: linked.type === "OIDC" ? KeyRound : ShieldCheck,
-                title: `${linked.type} 設定與憑證`,
-                summary:
-                  linked.type === "OIDC" ? (linked.oidcClientId ?? "Client ID") : "SAML metadata",
-              },
-              {
-                href: hrefOf({ name: "sso-access", id: entryId }),
-                icon: UsersRound,
-                title: "誰能登入",
-                summary: roleText(linked.roles),
-              },
-            ]}
+          <Row
+            icon={linked.type === "OIDC" ? KeyRound : ShieldCheck}
+            label={`${linked.type} 設定`}
+            value={linked.type === "OIDC" ? (linked.oidcClientId ?? "Client ID") : "metadata"}
+            href={hrefOf(entryView(entryId, "sso"))}
+            onNavigate={() => go(entryView(entryId, "sso"))}
           />
-          <div className={rowsClass}>
-            <SwitchRow
-              id="route-sso-enabled"
-              title="允許登入"
-              hint={linked.enabled ? undefined : "目前停用，服務無法用 HsuLab 登入"}
-              checked={linked.enabled}
-              disabled={busy}
-              onChange={(next) => setConfirm(next ? "enable" : "disable")}
-            />
-          </div>
+          <Row
+            icon={UsersRound}
+            label="誰能登入"
+            value={roleText(linked.roles)}
+            href={hrefOf({ name: "sso-access", id: entryId })}
+            onNavigate={() => go({ name: "sso-access", id: entryId })}
+          />
+          <ToggleRow
+            icon={Power}
+            label="允許登入"
+            detail={linked.enabled ? undefined : "已停用"}
+            checked={linked.enabled}
+            disabled={busy}
+            onChange={(next) => setConfirm(next ? "enable" : "disable")}
+          />
         </>
       ) : (
-        <p className="px-1 text-[13px] text-muted-foreground">
-          已附加單一登入，它的設定由管理員管理。
-        </p>
+        <Row icon={KeyRound} label="單一登入" value="已附加" />
       )}
-      <Button
-        variant="ghost"
-        className="mt-2 w-full justify-start rounded-2xl px-4 text-muted-foreground"
+      <Row
+        icon={Link2Off}
+        label="解除連結"
+        action
         disabled={busy}
         onClick={() => setConfirm("unlink")}
-      >
-        <Link2Off />
-        解除連結
-      </Button>
+      />
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
@@ -201,22 +176,26 @@ export function RouteSso({
         }
         description={
           confirm === "unlink"
-            ? "它會變回應用目錄裡的獨立項目，登入設定與憑證不變。"
+            ? "它變回應用目錄裡的獨立項目，設定與憑證不變。"
             : confirm === "enable"
-              ? "伺服器會再檢查 SSO 設定。"
+              ? "伺服器會再檢查一次 SSO 設定。"
               : "服務之後無法再用 HsuLab 登入；路由照常運作。"
         }
         confirmLabel={confirm === "unlink" ? "解除連結" : confirm === "enable" ? "允許" : "停止"}
         onConfirm={async () => {
           const done =
             confirm === "unlink"
-              ? await run(() => unlinkRouteSso(routeId), "已解除連結", "暫時無法解除連結。")
+              ? await run(() => unlinkRouteSso(routeId), "已解除連結", "解除失敗，請再試一次。")
               : confirm === "enable"
-                ? await run(() => enableApplication(id), "已允許登入", "暫時無法啟用，請確認設定。")
-                : await run(() => disableApplication(id), "已停止登入", "暫時無法停用。");
+                ? await run(
+                    () => enableApplication(id),
+                    "已允許登入",
+                    "啟用失敗，請檢查 SSO 設定。",
+                  )
+                : await run(() => disableApplication(id), "已停止登入", "停用失敗，請再試一次。");
           if (done) setConfirm(null);
         }}
       />
-    </Group>
+    </InsetGroup>
   );
 }

@@ -1,15 +1,25 @@
-import { Download, Eye, EyeOff, Loader2, PencilLine, RefreshCw, ShieldOff } from "lucide-react";
+import {
+  CalendarClock,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  PencilLine,
+  RefreshCw,
+  ShieldOff,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Group, SaveBar } from "@/components/settings-page";
+import { InsetGroup, Row } from "@/components/inset-group";
+import { DataState, EmptyState, Notice } from "@/components/page-layout";
+import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { saveTextFile } from "@/lib/save-file";
-import { cn } from "@/lib/utils";
+import { formatShortDate } from "@/lib/format-date";
 import {
   changeCredential,
   getSso,
@@ -18,7 +28,7 @@ import {
   type SsoSettings,
   type SsoView,
 } from "../sso-client";
-import { CopyRow, listClass } from "./app-shared";
+import { CopyRow } from "./app-shared";
 import {
   initialSettings,
   normalizedSettings,
@@ -28,19 +38,6 @@ import {
 
 function download(value: string, name: string, type: string) {
   saveTextFile(name, value, type).catch(() => toast.error("無法儲存檔案，請改用複製。"));
-}
-
-function Notice({ tone = "muted", children }: { tone?: "muted" | "warn"; children: string }) {
-  return (
-    <p
-      className={cn(
-        "mb-5 rounded-2xl px-4 py-3 text-sm",
-        tone === "warn" ? "bg-warning-soft text-warning" : "bg-muted text-muted-foreground",
-      )}
-    >
-      {children}
-    </p>
-  );
 }
 
 /**
@@ -85,7 +82,8 @@ export function SsoPage({
         setError("");
       })
       .catch((cause) => {
-        if (!controller.signal.aborted) setError(errorMessage(cause, "無法載入 SSO 設定。"));
+        if (!controller.signal.aborted)
+          setError(errorMessage(cause, "讀不到 SSO 設定，請重新載入。"));
       });
     return () => {
       controller.abort();
@@ -135,7 +133,7 @@ export function SsoPage({
       return true;
     } catch (cause) {
       if (!(cause instanceof ReauthCancelled) && !controller?.signal.aborted)
-        setError(errorMessage(cause, "暫時無法更新 SSO 設定。"));
+        setError(errorMessage(cause, "SSO 設定沒有更新，請再試一次。"));
       return false;
     } finally {
       setBusy(false);
@@ -168,34 +166,35 @@ export function SsoPage({
         !secretRequest.current?.signal.aborted &&
         !(cause instanceof ReauthCancelled)
       )
-        setError(errorMessage(cause, "無法查看 secret。"));
+        setError(errorMessage(cause, "看不到 secret，請再試一次。"));
     } finally {
       setBusy(false);
     }
   }
 
   const errorBox = error && (
-    <div role="alert" className="mb-5 grid gap-3 rounded-2xl bg-destructive/10 px-4 py-3 text-sm">
-      <span className="text-destructive">{error}</span>
-      <Button
-        variant="outline"
-        className="w-fit rounded-full"
-        disabled={busy}
-        onClick={() => {
-          setSecret(null);
-          setRevision((value) => value + 1);
-        }}
-      >
-        重新載入
-      </Button>
-    </div>
+    <Notice
+      tone="error"
+      className="mb-6"
+      action={
+        <Button
+          variant="outline"
+          className="rounded-full"
+          disabled={busy}
+          onClick={() => {
+            setSecret(null);
+            setRevision((value) => value + 1);
+          }}
+        >
+          重新載入
+        </Button>
+      }
+    >
+      {error}
+    </Notice>
   );
   const loading = !view && !error && (
-    <div className="grid gap-3">
-      {[0, 1, 2].map((key) => (
-        <Skeleton key={key} className="h-16 rounded-2xl" />
-      ))}
-    </div>
+    <DataState status="loading" onRetry={() => setRevision((value) => value + 1)} />
   );
 
   if (editing)
@@ -216,10 +215,12 @@ export function SsoPage({
         {errorBox}
         {loading}
         {view && !view.available && (
-          <Notice tone="warn">伺服器尚未完成此協定的設定，暫時無法儲存。</Notice>
+          <Notice tone="warning" className="mb-6">
+            伺服器還沒設定這個協定，暫時不能儲存。
+          </Notice>
         )}
         {view?.source === "deployment" && (
-          <Notice>目前沿用部署設定；儲存後改由這裡管理這個應用。</Notice>
+          <Notice className="mb-6">目前沿用部署設定；儲存後改由這裡管理。</Notice>
         )}
         {draft && <SsoSettingsForm value={draft} onChange={setDraft} disabled={busy} />}
         <SaveBar
@@ -240,201 +241,164 @@ export function SsoPage({
   const settings = view?.settings ?? null;
   return (
     <>
-      <p className="mb-5 text-sm text-pretty text-muted-foreground">
-        把下方的值填入目的應用（{app.type}）。只影響這個應用的登入。
-      </p>
       {errorBox}
       {loading}
       {view && (
         <>
           {view.revoked && (
-            <Notice tone="warn">憑證已撤銷，應用已停用。重新產生並更新應用後，再啟用。</Notice>
+            <Notice tone="warning" className="mb-6">
+              憑證已撤銷，應用已停用。重新產生並更新應用後再啟用。
+            </Notice>
           )}
           {!view.available && (
-            <Notice tone="warn">伺服器尚未完成此協定的設定，暫時無法變更。</Notice>
+            <Notice tone="warning" className="mb-6">
+              伺服器還沒設定這個協定，暫時不能變更。
+            </Notice>
           )}
 
           {!settings ? (
-            <div className="mb-6 flex flex-col items-center px-6 py-10 text-center">
-              <p className="font-medium">尚未設定接入方式</p>
-              <p className="mt-1 mb-5 text-sm text-muted-foreground">
-                {app.type === "OIDC" ? "先填寫回呼網址。" : "先匯入 SP metadata。"}
-              </p>
-              <Button className="rounded-full" disabled={!view.available} onClick={goEdit}>
-                <PencilLine />
-                開始設定
-              </Button>
-            </div>
+            <EmptyState
+              icon={<PencilLine />}
+              title={app.type === "OIDC" ? "還沒填回呼網址" : "還沒匯入 SP metadata"}
+              action={
+                <Button className="rounded-full" disabled={!view.available} onClick={goEdit}>
+                  開始設定
+                </Button>
+              }
+            />
           ) : settings.type === "OIDC" ? (
             <>
-              <Group title="填入目的應用">
-                <ul className={listClass}>
-                  <CopyRow label="Issuer" value={view.issuer} />
-                  <CopyRow label="Discovery URL" value={view.discoveryUrl} />
-                  <CopyRow label="Client ID" value={view.clientId} />
-                  <CopyRow label="Redirect URI" value={settings.redirectUris.join("\n")} />
-                </ul>
-              </Group>
-              <Group
-                title="Client secret"
-                info="查看需要重新驗證身分並留下稽核紀錄；60 秒或離開視窗後自動隱藏。複製後請自行清除剪貼簿。"
+              <InsetGroup caption="填入目的應用" info="只影響這個應用的登入。">
+                <CopyRow label="Issuer" value={view.issuer} />
+                <CopyRow label="Discovery URL" value={view.discoveryUrl} />
+                <CopyRow label="Client ID" value={view.clientId} />
+                <CopyRow label="Redirect URI" value={settings.redirectUris.join("\n")} />
+              </InsetGroup>
+              <InsetGroup
+                caption="Client secret"
+                info="查看要重新驗證並留下稽核紀錄；60 秒或離開視窗後自動隱藏。"
               >
                 {view.hasSecret ? (
-                  <ul className={listClass}>
+                  <>
                     {secret !== null && <CopyRow label="Client secret" value={secret} />}
-                    <li>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={secret === null ? showSecret : () => setSecret(null)}
-                        className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-medium hover:bg-muted disabled:opacity-50"
-                      >
-                        {busy ? (
-                          <Loader2 className="size-4 animate-spin" aria-hidden />
-                        ) : secret === null ? (
-                          <Eye className="size-4" aria-hidden />
-                        ) : (
-                          <EyeOff className="size-4" aria-hidden />
-                        )}
-                        {secret === null ? "驗證身分並查看" : "隱藏"}
-                      </button>
-                    </li>
-                  </ul>
-                ) : (
-                  <p className="rounded-2xl bg-card px-4 py-4 text-sm text-muted-foreground">
-                    {view.revoked ? "已撤銷" : "公開 client 不使用 secret"}
-                  </p>
-                )}
-              </Group>
-              <Group title="其他參數" info="目的應用須支援 Authorization Code 與 PKCE S256。">
-                <ul className={listClass}>
-                  <CopyRow label="JWKS URL" value={view.jwksUrl} />
-                  <CopyRow label="Client 驗證方式" value={settings.authMethod} />
-                  <CopyRow label="Scopes" value={settings.scopes.join(" ")} />
-                  <CopyRow label="ID token 簽章" value={settings.signingAlgorithm} />
-                  <CopyRow label="帳號欄位" value="preferred_username" />
-                  {!!settings.postLogoutRedirectUris.length && (
-                    <CopyRow
-                      label="登出回呼網址"
-                      value={settings.postLogoutRedirectUris.join("\n")}
+                    <Row
+                      icon={secret === null ? Eye : EyeOff}
+                      label={secret === null ? "驗證並查看" : "隱藏"}
+                      action
+                      busy={busy}
+                      onClick={secret === null ? () => void showSecret() : () => setSecret(null)}
                     />
-                  )}
-                </ul>
-              </Group>
+                  </>
+                ) : (
+                  <Row
+                    icon={KeyRound}
+                    label="Client secret"
+                    value={view.revoked ? "已撤銷" : "公開 client 不用"}
+                  />
+                )}
+              </InsetGroup>
+              <InsetGroup
+                caption="其他參數"
+                info="目的應用須支援 Authorization Code 與 PKCE S256。"
+              >
+                <CopyRow label="JWKS URL" value={view.jwksUrl} />
+                <CopyRow label="Client 驗證方式" value={settings.authMethod} />
+                <CopyRow label="Scopes" value={settings.scopes.join(" ")} />
+                <CopyRow label="ID token 簽章" value={settings.signingAlgorithm} />
+                <CopyRow label="帳號欄位" value="preferred_username" />
+                {!!settings.postLogoutRedirectUris.length && (
+                  <CopyRow
+                    label="登出回呼網址"
+                    value={settings.postLogoutRedirectUris.join("\n")}
+                  />
+                )}
+              </InsetGroup>
             </>
           ) : (
             <>
-              <Group title="填入目的應用">
-                <ul className={listClass}>
-                  <CopyRow label="IdP Entity ID" value={view.entityId} />
-                  <CopyRow label="SSO URL（HTTP-Redirect）" value={view.ssoUrl} />
-                  <CopyRow label="IdP Metadata URL" value={view.metadataUrl} />
-                  <CopyRow label="NameID" value={settings.nameId} />
-                </ul>
-              </Group>
-              <Group
-                title="簽章憑證"
-                info="SAML 以公開憑證建立信任，不使用 client secret；IdP 私鑰保留在伺服器、無法下載。"
+              <InsetGroup caption="填入目的應用" info="只影響這個應用的登入。">
+                <CopyRow label="IdP Entity ID" value={view.entityId} />
+                <CopyRow label="SSO URL（HTTP-Redirect）" value={view.ssoUrl} />
+                <CopyRow label="IdP Metadata URL" value={view.metadataUrl} />
+                <CopyRow label="NameID" value={settings.nameId} />
+              </InsetGroup>
+              <InsetGroup
+                caption="簽章憑證"
+                info="SAML 用公開憑證建立信任，不用 client secret；IdP 私鑰留在伺服器，無法下載。"
               >
-                <ul className={listClass}>
-                  <CopyRow label="SHA-256 指紋" value={view.certificateFingerprint} />
-                  {view.certificateExpiresAt && (
-                    <li className="flex min-h-14 items-center px-4 py-2.5">
-                      <span>
-                        <span className="block text-[12px] text-muted-foreground">有效期限</span>
-                        <span className="text-[14px]">
-                          {new Date(view.certificateExpiresAt).toLocaleDateString()}
-                        </span>
-                      </span>
-                    </li>
-                  )}
-                </ul>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {view.certificatePem && (
-                    <Button
-                      variant="outline"
-                      className="rounded-full"
-                      onClick={() =>
-                        download(
-                          view.certificatePem!,
-                          `${app.slug}-idp.pem`,
-                          "application/x-pem-file",
-                        )
-                      }
-                    >
-                      <Download />
-                      公開憑證
-                    </Button>
-                  )}
-                  {view.metadataXml && (
-                    <Button
-                      variant="outline"
-                      className="rounded-full"
-                      onClick={() =>
-                        download(
-                          view.metadataXml!,
-                          `${app.slug}-idp-metadata.xml`,
-                          "application/samlmetadata+xml",
-                        )
-                      }
-                    >
-                      <Download />
-                      IdP metadata
-                    </Button>
-                  )}
-                </div>
-              </Group>
+                <CopyRow label="SHA-256 指紋" value={view.certificateFingerprint} />
+                {view.certificateExpiresAt && (
+                  <Row
+                    icon={CalendarClock}
+                    label="到期"
+                    value={formatShortDate(view.certificateExpiresAt)}
+                  />
+                )}
+                {view.certificatePem && (
+                  <Row
+                    icon={Download}
+                    label="下載公開憑證"
+                    action
+                    onClick={() =>
+                      download(
+                        view.certificatePem!,
+                        `${app.slug}-idp.pem`,
+                        "application/x-pem-file",
+                      )
+                    }
+                  />
+                )}
+                {view.metadataXml && (
+                  <Row
+                    icon={Download}
+                    label="下載 IdP metadata"
+                    action
+                    onClick={() =>
+                      download(
+                        view.metadataXml!,
+                        `${app.slug}-idp-metadata.xml`,
+                        "application/samlmetadata+xml",
+                      )
+                    }
+                  />
+                )}
+              </InsetGroup>
             </>
           )}
 
           {settings && (
             <>
-              <Group title="設定">
-                <ul className={listClass}>
-                  <li>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setSecret(null);
-                        goEdit();
-                      }}
-                      className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-medium hover:bg-muted"
-                    >
-                      <PencilLine className="size-4" aria-hidden />
-                      編輯接入設定
-                    </button>
-                  </li>
-                </ul>
-              </Group>
-              <Group title="憑證">
-                <ul className={listClass}>
-                  {(settings.type === "SAML" || settings.authMethod !== "none") && (
-                    <li>
-                      <button
-                        type="button"
-                        disabled={busy || !view.available}
-                        onClick={() => setConfirm("rotate")}
-                        className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-medium hover:bg-muted disabled:opacity-50"
-                      >
-                        <RefreshCw className="size-4" aria-hidden />
-                        重新產生{app.type === "OIDC" ? " secret" : "簽章憑證"}
-                      </button>
-                    </li>
-                  )}
-                  <li>
-                    <button
-                      type="button"
-                      disabled={busy || view.revoked || !view.available}
-                      onClick={() => setConfirm("revoke")}
-                      className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
-                    >
-                      <ShieldOff className="size-4" aria-hidden />
-                      撤銷登入憑證
-                    </button>
-                  </li>
-                </ul>
-              </Group>
+              <InsetGroup label="設定">
+                <Row
+                  icon={PencilLine}
+                  label="接入設定"
+                  value={settings.type}
+                  chevron
+                  disabled={busy}
+                  onClick={() => {
+                    setSecret(null);
+                    goEdit();
+                  }}
+                />
+              </InsetGroup>
+              <InsetGroup caption="憑證">
+                {(settings.type === "SAML" || settings.authMethod !== "none") && (
+                  <Row
+                    icon={RefreshCw}
+                    label={app.type === "OIDC" ? "重新產生 secret" : "重新產生簽章憑證"}
+                    action
+                    disabled={busy || !view.available}
+                    onClick={() => setConfirm("rotate")}
+                  />
+                )}
+                <Row
+                  icon={ShieldOff}
+                  label="撤銷登入憑證"
+                  destructive
+                  disabled={busy || view.revoked || !view.available}
+                  onClick={() => setConfirm("revoke")}
+                />
+              </InsetGroup>
             </>
           )}
 
@@ -446,10 +410,10 @@ export function SsoPage({
             title={confirm === "revoke" ? "撤銷這個應用的登入憑證？" : "重新產生憑證？"}
             description={
               confirm === "revoke"
-                ? "立即停止用於新的登入，應用也會停用。NAS 帳號與資料不會刪除。"
+                ? "新的登入立即停止，應用也會停用。帳號與資料不會刪除。"
                 : app.type === "OIDC"
-                  ? "舊 secret 立即失效，請把新的 secret 更新到目的應用。"
-                  : "舊簽章憑證立即停用，請把新的公開憑證更新到目的應用。"
+                  ? "舊 secret 立即失效，記得把新的填入目的應用。"
+                  : "舊憑證立即停用，記得把新的公開憑證填入目的應用。"
             }
             confirmLabel={confirm === "revoke" ? "撤銷" : "重新產生"}
             onConfirm={() => {

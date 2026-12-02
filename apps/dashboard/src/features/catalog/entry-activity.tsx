@@ -1,10 +1,9 @@
-import { ClipboardList, History, Loader2 } from "lucide-react";
+import { ClipboardList, History } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getAudit } from "@/api/client";
 import type { AuditEvent } from "@/api/contract";
-import { EmptyState, Notice } from "@/components/page-layout";
-import { Rows } from "@/components/rows";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row } from "@/components/inset-group";
+import { DataState, EmptyState } from "@/components/page-layout";
 import { errorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
 
@@ -77,7 +76,8 @@ export function EntryActivity({ appId }: { appId: string }) {
       setEvents((current) => (from ? [...current, ...found] : found));
       setCursor(next ?? null);
     } catch (failure) {
-      if (!controller.signal.aborted) setError(errorMessage(failure, "暫時無法讀取稽核紀錄。"));
+      if (!controller.signal.aborted)
+        setError(errorMessage(failure, "讀不到稽核紀錄，請再試一次。"));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -91,65 +91,41 @@ export function EntryActivity({ appId }: { appId: string }) {
   }, [appId]);
 
   if (error && events.length === 0)
-    return (
-      <Notice
-        tone="error"
-        action={
-          <Button variant="outline" className="rounded-full" onClick={() => void scan(undefined)}>
-            再試一次
-          </Button>
-        }
-      >
-        {error}
-      </Notice>
-    );
-  if (cursor === undefined)
-    return (
-      <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
-        <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />
-        讀取中…
-      </p>
-    );
+    return <DataState status="error" message={error} onRetry={() => void scan(undefined)} />;
+  if (cursor === undefined) return <DataState status="loading" onRetry={() => undefined} />;
   return (
     <>
       {events.length === 0 ? (
         <EmptyState
           icon={<ClipboardList />}
-          title={cursor === null ? "沒有紀錄" : "最近沒有這個項目的紀錄"}
+          title={cursor === null ? "沒有紀錄" : "最近沒有紀錄"}
           description={cursor === null ? undefined : "可以往前讀更早的稽核紀錄。"}
         />
       ) : (
-        <Rows label="活動">
+        <InsetGroup label="活動" footnote={error || undefined}>
           {events.map((event) => (
-            <li key={event.id} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px]">
-                  {actionLabels[event.action]}
-                  {event.outcome !== "success" && (
-                    <span className="ml-2 text-[13px] text-warning">
-                      {outcomeLabels[event.outcome] ?? "未完成"}
-                    </span>
-                  )}
-                </span>
-                <span className="block text-[13px] text-muted-foreground">
-                  {event.actorName ?? "系統"} · {formatDate(event.createdAt)}
-                </span>
-              </span>
-            </li>
+            <Row
+              key={event.id}
+              label={actionLabels[event.action]}
+              detail={`${event.actorName ?? "系統"} · ${formatDate(event.createdAt)}`}
+              value={
+                event.outcome === "success" ? undefined : (outcomeLabels[event.outcome] ?? "未完成")
+              }
+              tone="warn"
+            />
           ))}
-        </Rows>
+        </InsetGroup>
       )}
-      {error && <p className="mt-3 px-1 text-sm text-destructive">{error}</p>}
       {cursor !== null && (
-        <Button
-          variant="ghost"
-          className="mt-2 rounded-full"
-          disabled={loading}
-          onClick={() => void scan(cursor)}
-        >
-          {loading ? <Loader2 className="motion-safe:animate-spin" aria-hidden /> : <History />}
-          載入更早的紀錄
-        </Button>
+        <InsetGroup label="更早的紀錄">
+          <Row
+            icon={History}
+            label="載入更早的紀錄"
+            action
+            busy={loading}
+            onClick={() => void scan(cursor)}
+          />
+        </InsetGroup>
       )}
     </>
   );

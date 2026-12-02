@@ -3,22 +3,23 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
-import { CategoryField } from "@/components/category-field";
-import {
-  ChoiceList,
-  Field,
-  Group,
-  RoleChips,
-  SaveBar,
-  settingsInput,
-} from "@/components/settings-page";
+import { InfoTip } from "@/components/info-tip";
+import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
+import { SaveBar } from "@/components/settings-page";
 import { StepHeading, StepList } from "@/components/step-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { scrollContentTo } from "@/lib/scroll-root";
 import type { SsoSettings } from "../sso-client";
-import { listClass, roleChoices, roleText, typeMeta } from "./app-shared";
+import {
+  CategoryRows,
+  RoleRows,
+  roleText,
+  SelectRows,
+  textareaControl,
+  typeMeta,
+} from "./app-shared";
 import {
   initialSettings,
   normalizedSettings,
@@ -31,7 +32,7 @@ type SsoType = "OIDC" | "SAML";
 const ssoTypes: SsoType[] = ["OIDC", "SAML"];
 type Step = { key: "type" | "basics" | "sso" | "access" | "confirm"; title: string; info?: string };
 
-const urlInfo = "HTTPS；本機可用 HTTP。不可含帳密、查詢參數或片段。";
+const urlInfo = "HTTPS（本機可用 HTTP），不含帳密、查詢或片段。";
 
 /** A sign-in app for a route: prefilled from the route, never listed on its own. */
 export type RouteSsoDraft = {
@@ -85,25 +86,23 @@ export function NewAppView({
 
   const sso_ = type === "OIDC" || type === "SAML";
   const steps: Step[] = [
-    ...(sso_ ? [{ key: "type" as const, title: "OIDC 還是 SAML" }] : []),
+    ...(sso_ ? [{ key: "type" as const, title: "協定" }] : []),
     { key: "basics", title: "名稱與網址" },
     ...(sso_
       ? [
           {
             key: "sso" as const,
-            title: "SSO 接入",
-            info: "建立後還能修改。只影響這個應用的登入，不會建立或變更 NAS 帳號。",
+            title: "接入設定",
+            info: "建立後還能修改；只影響這個應用的登入。",
           },
         ]
       : []),
     {
       key: "access",
-      title: forRoute ? "誰能登入" : type === "BOOKMARK" ? "誰看得到" : "誰看得到、誰能登入",
-      info: forRoute
-        ? "入口只顯示路由；誰看得到在路由的「誰看得到」設定。"
-        : "入口顯示與登入資格分開檢查；隱藏入口不會取消登入資格。",
+      title: forRoute ? "誰能登入" : type === "BOOKMARK" ? "誰看得到" : "存取",
+      info: forRoute ? "入口只顯示路由；誰看得到在路由設定。" : "入口顯示與登入資格分開檢查。",
     },
-    { key: "confirm", title: "檢查並建立", info: "建立後是未啟用的草稿；確認設定後再啟用。" },
+    { key: "confirm", title: "檢查", info: "建立後是未啟用的草稿，確認後再啟用。" },
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const moveTo = (next: number) => {
@@ -158,101 +157,110 @@ export function NewAppView({
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
           {current.key === "type" && (
-            <ChoiceList
-              name="app-type"
-              value={type as SsoType}
-              onChange={(next) => {
-                setType(next);
-                setSso(initialSettings(next));
-              }}
-              options={ssoTypes.map((value) => ({
-                value,
-                label: typeMeta[value].label,
-                hint: typeMeta[value].hint,
-                icon: typeMeta[value].icon,
-              }))}
-            />
+            <InsetGroup label="協定">
+              <SelectRows
+                name="app-type"
+                value={type as SsoType}
+                onChange={(next) => {
+                  setType(next);
+                  setSso(initialSettings(next));
+                }}
+                options={ssoTypes.map((value) => ({
+                  value,
+                  label: typeMeta[value].label,
+                  detail: typeMeta[value].hint,
+                  icon: typeMeta[value].icon,
+                }))}
+              />
+            </InsetGroup>
           )}
           {current.key === "basics" && (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-              <Field id="new-name" label="名稱">
-                <Input
-                  id="new-name"
-                  required
-                  maxLength={120}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="例如：NAS"
-                  className={settingsInput}
-                />
-              </Field>
-              <Field
-                id="new-slug"
-                label="識別碼"
-                info="小寫英文字母開頭，後接小寫字母、數字或連字號，3–64 字；建立後不能更改。"
-              >
-                <Input
+            <>
+              <InsetGroup label="名稱與網址" footnote={urlInfo}>
+                <FieldRow id="new-name" label="名稱">
+                  <Input
+                    id="new-name"
+                    required
+                    maxLength={120}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="例如：NAS"
+                    className={insetControl}
+                  />
+                </FieldRow>
+                <FieldRow
                   id="new-slug"
-                  required
-                  maxLength={64}
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  value={slug}
-                  onChange={(event) =>
-                    setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+                  label={
+                    <span className="inline-flex items-center gap-0.5">
+                      識別碼
+                      <InfoTip label="識別碼">
+                        小寫英文字母開頭，接小寫字母、數字或連字號，3–64 字；建立後不能更改。
+                      </InfoTip>
+                    </span>
                   }
-                  placeholder="nas"
-                  className={`${settingsInput} font-mono`}
-                />
-              </Field>
-              <CategoryField
+                >
+                  <Input
+                    id="new-slug"
+                    required
+                    maxLength={64}
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    value={slug}
+                    onChange={(event) =>
+                      setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+                    }
+                    placeholder="nas"
+                    className={`${insetControl} font-mono text-[14px] md:text-[14px]`}
+                  />
+                </FieldRow>
+                <FieldRow id="new-url" label="網址">
+                  <Input
+                    id="new-url"
+                    required
+                    type="url"
+                    inputMode="url"
+                    maxLength={2048}
+                    placeholder="https://example.org"
+                    value={url}
+                    onChange={(event) => setUrl(event.target.value)}
+                    className={`${insetControl} font-mono text-[14px] md:text-[14px]`}
+                  />
+                </FieldRow>
+                <FieldRow id="new-description" label="說明" stacked>
+                  <Textarea
+                    id="new-description"
+                    maxLength={500}
+                    rows={2}
+                    placeholder="選填"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    className={textareaControl}
+                  />
+                </FieldRow>
+              </InsetGroup>
+              <CategoryRows
                 id="new-category"
                 value={category}
                 categories={categories}
                 onChange={setCategory}
               />
-              <Field id="new-url" label="網址" info={urlInfo}>
-                <Input
-                  id="new-url"
-                  required
-                  type="url"
-                  inputMode="url"
-                  maxLength={2048}
-                  placeholder="https://example.org"
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
-                  className={`${settingsInput} font-mono`}
-                />
-              </Field>
-              <Field id="new-description" label="說明（選填）">
-                <Textarea
-                  id="new-description"
-                  maxLength={500}
-                  rows={2}
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  className="rounded-xl bg-card text-[15px]"
-                />
-              </Field>
-            </div>
+            </>
           )}
           {current.key === "sso" && (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+            <>
               {type === "OIDC" && customClientId && (
-                <Field
-                  id="new-client"
-                  label="Client ID（選填）"
-                  info="留空會產生專用 ID；建立後不能更改。Secret 建立後在 SSO 設定中查看。"
-                >
-                  <Input
-                    id="new-client"
-                    maxLength={120}
-                    placeholder="留空自動產生"
-                    value={clientId}
-                    onChange={(event) => setClientId(event.target.value)}
-                    className={`${settingsInput} font-mono`}
-                  />
-                </Field>
+                <InsetGroup label="Client ID" footnote="留空會自動產生；建立後不能更改。">
+                  <FieldRow id="new-client" label="Client ID">
+                    <Input
+                      id="new-client"
+                      maxLength={120}
+                      placeholder="自動產生"
+                      value={clientId}
+                      onChange={(event) => setClientId(event.target.value)}
+                      className={`${insetControl} font-mono text-[14px] md:text-[14px]`}
+                    />
+                  </FieldRow>
+                </InsetGroup>
               )}
               <SsoSettingsForm
                 value={sso}
@@ -260,34 +268,28 @@ export function NewAppView({
                 disabled={busy}
                 redirectPlaceholder={forRoute?.redirectPlaceholder}
               />
-            </div>
+            </>
           )}
           {current.key === "access" && (
             <>
               {!forRoute && (
-                <Group title="誰在入口看得到">
-                  <RoleChips
-                    label="誰在入口看得到"
-                    roles={roleChoices}
+                <InsetGroup caption="誰看得到">
+                  <RoleRows
+                    name="new-directory-roles"
                     value={directoryRoles}
                     onChange={setDirectoryRoles}
                   />
-                </Group>
+                </InsetGroup>
               )}
               {type !== "BOOKMARK" && (
-                <Group title="誰能登入">
-                  <RoleChips
-                    label="誰能登入"
-                    roles={roleChoices}
-                    value={roles}
-                    onChange={setRoles}
-                  />
-                </Group>
+                <InsetGroup caption="誰能登入">
+                  <RoleRows name="new-roles" value={roles} onChange={setRoles} />
+                </InsetGroup>
               )}
             </>
           )}
           {current.key === "confirm" && (
-            <dl className={listClass}>
+            <InsetGroup label="檢查">
               {(
                 [
                   ["類型", typeMeta[type].label],
@@ -299,15 +301,9 @@ export function NewAppView({
                   ...(type === "BOOKMARK" ? [] : [["能登入", roleText(roles)]]),
                 ] as [string, string][]
               ).map(([label, value]) => (
-                <div
-                  key={label}
-                  className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 px-4 py-3 text-sm"
-                >
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="font-medium break-words">{value}</dd>
-                </div>
+                <Row key={label} label={label} value={value} />
               ))}
-            </dl>
+            </InsetGroup>
           )}
         </m.div>
       </AnimatePresence>

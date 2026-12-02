@@ -11,6 +11,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
+import { CheckRows, ChoiceRows } from "@/components/choice-rows";
+import { FieldRow, InsetGroup, insetControl } from "@/components/inset-group";
+import { Input } from "@/components/ui/input";
+import { roleChoices } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 export const typeMeta: Record<
@@ -51,40 +55,164 @@ export { roleChoices, roleText } from "@/lib/roles";
 
 export const isSso = (app: Pick<AdminApp, "type">) => app.type === "OIDC" || app.type === "SAML";
 
-/** One value to copy into the other application: label above, monospace value, copy button. */
+/**
+ * One value to copy into the other application, as a row of an InsetGroup: the label above,
+ * the value in mono (wrapping, never truncated), a copy button at the end.
+ */
 export function CopyRow({ label, value }: { label: string; value: string | null }) {
   const [copied, setCopied] = useState(false);
   if (value === null || value === "") return null;
   return (
-    <li className="flex min-h-14 items-center gap-3 px-4 py-2.5">
-      <span className="min-w-0 flex-1">
-        <span className="block text-[12px] text-muted-foreground">{label}</span>
-        <code className="block font-mono text-[13px] break-all whitespace-pre-wrap">{value}</code>
-      </span>
-      <button
-        type="button"
-        aria-label={`複製 ${label}`}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          } catch {
-            toast.error("無法存取剪貼簿，請手動複製。");
-          }
-        }}
-        className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted",
-          copied ? "text-success" : "text-muted-foreground",
-        )}
-      >
-        {copied ? (
-          <Check className="size-4" aria-hidden />
-        ) : (
-          <Copy className="size-4" aria-hidden />
-        )}
-      </button>
+    <li className="pl-4">
+      <div className="flex min-h-12 items-center gap-3 py-2.5 pr-2 [li+li_&]:border-t [li+li_&]:border-border/80">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] text-muted-foreground">{label}</span>
+          <code className="block font-mono text-[13px] break-all whitespace-pre-wrap">{value}</code>
+        </span>
+        <button
+          type="button"
+          aria-label={copied ? `已複製 ${label}` : `複製 ${label}`}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            } catch {
+              toast.error("無法複製，請手動選取。");
+            }
+          }}
+          className={cn(
+            "grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+            copied ? "text-success" : "text-link",
+          )}
+        >
+          {copied ? (
+            <Check className="size-4" aria-hidden />
+          ) : (
+            <Copy className="size-4" aria-hidden />
+          )}
+        </button>
+      </div>
     </li>
+  );
+}
+
+export type SelectOption<T extends string> = {
+  value: T;
+  label: string;
+  /** A few words under the label. */
+  detail?: string;
+  icon?: LucideIcon;
+  disabled?: boolean;
+};
+
+/**
+ * Choices as rows of an InsetGroup, iOS style: a check mark on the chosen ones. One choice
+ * (radio) or several (`multiple`, checkboxes). Native inputs carry the state for assistive tech.
+ */
+export function SelectRows<T extends string>({
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  name: string;
+  options: SelectOption<T>[];
+} & (
+  | { multiple?: false; value: T; onChange: (value: T) => void }
+  | { multiple: true; value: readonly T[]; onChange: (value: T[]) => void }
+)) {
+  const rows = options.map(({ detail, ...option }) => ({ ...option, hint: detail }));
+  if (!Array.isArray(value))
+    return (
+      <ChoiceRows
+        name={name}
+        options={rows}
+        value={value as T}
+        onChange={onChange as (value: T) => void}
+      />
+    );
+  return (
+    <CheckRows
+      options={rows.map(({ value: key, ...option }) => ({ ...option, key }))}
+      value={value}
+      onChange={onChange as (value: string[]) => void}
+    />
+  );
+}
+
+/** Roles to pick, as check rows (who sees an entry, who may sign in). */
+export function RoleRows({
+  name,
+  value,
+  onChange,
+}: {
+  name: string;
+  value: readonly string[];
+  onChange: (value: string[]) => void;
+}) {
+  return (
+    <SelectRows
+      name={name}
+      multiple
+      options={roleChoices.map((role) => ({ value: role.key, label: role.label }))}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
+
+/** A textarea inside a stacked FieldRow: no frame of its own. */
+export const textareaControl =
+  "min-h-0 w-full resize-none rounded-none border-0 bg-transparent px-0 py-1 text-[15px] shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent";
+
+const OTHER = "\u0000other";
+
+/**
+ * The category as its own group: the shared list as check rows, or 新類別 with a name field.
+ * Entries with the same category are listed together.
+ */
+export function CategoryRows({
+  id,
+  value,
+  categories,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  categories: readonly string[];
+  onChange: (value: string) => void;
+}) {
+  const [typing, setTyping] = useState(value !== "" && !categories.includes(value));
+  return (
+    <InsetGroup caption="類別" info="同類別的項目在列表中排在一起。">
+      <SelectRows
+        name={`${id}-choice`}
+        options={[
+          ...categories.map((category) => ({ value: category, label: category })),
+          { value: OTHER, label: "新類別" },
+        ]}
+        value={typing ? OTHER : value}
+        onChange={(next) => {
+          setTyping(next === OTHER);
+          onChange(next === OTHER ? (categories.includes(value) ? "" : value) : next);
+        }}
+      />
+      {typing && (
+        <FieldRow id={id} label="名稱">
+          <Input
+            id={id}
+            value={value}
+            required
+            maxLength={80}
+            placeholder="例如：研究工具"
+            onChange={(event) => onChange(event.target.value)}
+            onBlur={(event) => onChange(event.target.value.trim())}
+            className={insetControl}
+          />
+        </FieldRow>
+      )}
+    </InsetGroup>
   );
 }
 
