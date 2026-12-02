@@ -6,7 +6,6 @@ import {
   ClipboardList,
   HardDrive,
   Inbox,
-  House,
   Gauge,
   LayoutGrid,
   Network,
@@ -62,8 +61,8 @@ export type NavGroup = { title?: string; items: NavNode[] };
 const workspaceTree: NavGroup[] = [
   {
     items: [
-      { path: "/", label: "總覽", short: "總覽", icon: House },
-      { path: "/apps", label: "應用", short: "應用", icon: LayoutGrid },
+      // The home page is the launcher (2026-12-02); it is in both sidebars.
+      { path: "/", label: "應用", short: "應用", icon: LayoutGrid },
       {
         path: "/mailbox",
         label: "收件匣",
@@ -125,7 +124,7 @@ const workspaceTree: NavGroup[] = [
         short: "安全",
         icon: Shield,
         children: [
-          { href: "/security", label: "總覽" },
+          { href: "/security", label: "概覽" },
           { href: "/security/passkeys", label: "Passkey" },
           { href: "/security/authenticator", label: "驗證器" },
           { href: "/security/linked", label: "連結帳號" },
@@ -154,7 +153,7 @@ const consoleTree: NavGroup[] = [
     items: [
       { path: "/admin", label: "總覽", short: "總覽", icon: Gauge },
       // Shared with 我的工作區: the launcher stays one click away while administering.
-      { path: "/apps", label: "應用", short: "應用", icon: LayoutGrid },
+      { path: "/", label: "應用", short: "應用", icon: LayoutGrid },
       { path: "/admin/users", label: "成員", short: "成員", icon: UsersRound },
     ],
   },
@@ -221,7 +220,8 @@ export function navTree(context: ConsoleContext, options: NavOptions): NavGroup[
 
 /** The first entries of a context, for the phone tab bar; the rest are under 「更多」. */
 export const tabBarPaths: Record<ConsoleContext, RoutePath[]> = {
-  workspace: ["/", "/apps", "/mailbox", "/security"],
+  // Connect is left out while it does not answer (navTree drops it), and 更多 comes last.
+  workspace: ["/", "/mailbox", "/connect", "/security"],
   console: ["/admin", "/admin/users", "/admin/routes", "/admin/connect"],
 };
 
@@ -250,10 +250,10 @@ export function productOf(context: ConsoleContext, route: RoutePath): NavNode | 
 }
 
 /**
- * Pages everyone uses (the launcher, 服務狀態, 應用整合): in both sidebars, and opening one keeps
+ * Pages everyone uses (the launcher at /, 服務狀態, 應用整合): in both sidebars, and opening one keeps
  * the context one is in rather than switching (2026-12-02).
  */
-const sharedRoutes = new Set<RoutePath>(["/apps", "/status", "/docs/gateway"]);
+const sharedRoutes = new Set<RoutePath>(["/", "/status", "/docs/gateway"]);
 
 /** The context a page belongs to; shared pages stay in the one remembered. */
 export function contextOf(route: RoutePath, remembered: ConsoleContext): ConsoleContext {

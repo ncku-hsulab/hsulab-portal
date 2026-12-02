@@ -125,7 +125,7 @@ export function DirectoryList({
       <div data-tour="apps-directory">
         <PlainEmpty
           title={viewer.isAdmin ? "還沒有項目" : "你還沒有建立項目"}
-          hint="書籤、單一登入的應用和路由都從這裡開始；新的應用先是未啟用的草稿。"
+          hint="新的應用先是未啟用的草稿。"
           action={
             <Button className="rounded-full" onClick={create}>
               <Plus />

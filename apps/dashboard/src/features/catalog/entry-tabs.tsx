@@ -130,10 +130,6 @@ export function AppOverview({
           {console && <Fact label="負責人">{app.owner?.name ?? "管理員管理"}</Fact>}
           <Fact label="最後更新">{formatDate(app.updatedAt)}</Fact>
         </dl>
-        <p className="mt-2 px-1 text-[13px] text-muted-foreground">
-          {tabLink("access", "存取")}決定誰看得到與誰能登入；名稱、圖示與列表在
-          {tabLink("settings", "設定")}。
-        </p>
       </Group>
 
       <ConfirmDialog
@@ -185,19 +181,15 @@ export function NasNotice({ console }: { console: boolean }) {
 export function AppRoutesTab({ app, newRouteHref }: { app: AdminApp; newRouteHref: string }) {
   const kind = kindOf(app);
   if (app.routeApplicationId)
-    return (
-      <Notice>
-        這個應用是一條路由的單一登入；那條路由由其他人管理，在它的「存取」可以解除連結。
-      </Notice>
-    );
+    return <Notice>這是別人管理的路由的單一登入，在那條路由的「存取」解除。</Notice>;
   return (
     <EmptyState
       icon={<RouteIcon />}
       title="沒有路由使用這個應用"
       description={
         kind === "sso"
-          ? "服務需要實驗室網址時，先建立一條路由，再在路由的「存取」把這個應用附加為它的單一登入，入口只會顯示一項。"
-          : "書籤只是入口上的連結。要讓實驗室的服務有自己的網址並要求先登入，建立一條路由。"
+          ? "建立路由後，在路由的「存取」附加這個應用。"
+          : "要有實驗室網址並要求登入，建立一條路由。"
       }
       action={
         <Button asChild className="rounded-full">

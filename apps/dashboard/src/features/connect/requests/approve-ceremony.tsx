@@ -24,7 +24,6 @@ import type { AccessRequest, Permission, RequesterDevice } from "../api/types";
 import {
   Ceremony,
   FlowHero,
-  passkeyName,
   passkeyWaiting,
   SignedFingerprint,
   type StagePhase,
@@ -44,7 +43,7 @@ import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootst
 
 /*
  * 核准存取請求 (v2 ceremony, 2026-11-30): who gets what on which machine as one sentence, the
- * time as a chip, the requester's device words to compare, then one Touch ID. The signature
+ * time as a chip, the requester's device words to compare, then one Passkey. The signature
  * binds the grant to exactly the requester's device key (BE-1).
  */
 
@@ -105,7 +104,6 @@ export function ApproveCeremony({
   const who = request.requesterName ?? "成員";
   const machineName = request.machineName ?? "機器";
   const refresh = useConnectRefresh();
-  const sensor = passkeyName();
   const allowed: Duration[] = durations.filter(
     (option) =>
       request.durationSec === null ||
@@ -322,7 +320,7 @@ export function ApproveCeremony({
       technical={prepared && <SignedFingerprint words={prepared.words} />}
       notice={notice}
       action={{
-        label: state.phase === "error" ? "重新準備" : `用 ${sensor} 核准`,
+        label: state.phase === "error" ? "重新準備" : "用 Passkey 核准",
         icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
         disabled: state.phase === "error" ? false : !ready || denying,
         onClick: state.phase === "error" ? signing.retry : signing.sign,
@@ -332,7 +330,7 @@ export function ApproveCeremony({
         { label: "稍後再說", onClick: onClose },
       ]}
       exit={onClose}
-      waiting={passkeyWaiting(state.phase === "uploading", sensor)}
+      waiting={passkeyWaiting(state.phase === "uploading")}
       done={
         denied
           ? {

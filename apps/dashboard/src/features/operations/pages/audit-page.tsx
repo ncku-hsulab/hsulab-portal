@@ -185,7 +185,7 @@ function AuditFilterBar({
   ];
   return (
     <div className="mb-4 grid gap-3">
-      <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+      <div className="rail -mx-4 flex items-center gap-2 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         <FilterMenu
           label="操作者"
           allLabel="所有人"

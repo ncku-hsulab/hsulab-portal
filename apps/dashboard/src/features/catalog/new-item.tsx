@@ -29,9 +29,6 @@ export function NewItemChooser({
   }
   return (
     <>
-      <p className="mb-5 text-sm text-pretty text-muted-foreground">
-        三種都會出現在應用列表，類別共用；建立後在同一個頁面調整設定。
-      </p>
       <ul data-tour="app-new-type" aria-label="要新增什麼" className="grid gap-2.5">
         {choices.map(({ kind, title, hint }) => {
           const meta = kindMeta[kind];

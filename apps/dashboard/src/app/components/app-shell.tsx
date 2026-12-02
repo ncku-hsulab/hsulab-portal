@@ -8,11 +8,11 @@ import {
   SquareTerminal,
   UserRound,
 } from "lucide-react";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
+import { useNavBarState } from "@/components/nav-bar-state";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -165,8 +165,9 @@ export function AppShell({
   const groups = navTree(context, { roles: me.roles, connect });
   // A confirmation or binding step (ceremony) fills the screen: no bars, no sidebar.
   const [focus, withFocus] = useFocusLayoutState();
-  const reduced = useReducedMotion();
-  const parent = trail.length >= 3 ? trail[trail.length - 2] : undefined;
+  const bar = useNavBarState();
+  // The page header's parent, or (pages without one) the shell's trail.
+  const back: Crumb | undefined = bar.back ?? (trail.length >= 3 ? trail.at(-2) : undefined);
   const [moreOpen, setMoreOpen] = useState(false);
   const inConsole = context === "console";
   const warmLink = (event: SyntheticEvent) => {
@@ -261,42 +262,41 @@ export function AppShell({
           aria-hidden={focus || undefined}
           className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
         >
-          {/* The brand on first-level pages; on a second-level page, the way back to its parent. */}
+          {/* iOS-style bar: the brand, or the way back to the parent page; the page's title
+              once its large title has scrolled away. */}
           <div className="relative mr-auto flex h-full min-w-0 flex-1 items-center">
-            <AnimatePresence mode="popLayout" initial={false}>
-              {parent ? (
-                <m.div
-                  key="back"
-                  initial={reduced ? false : { opacity: 0, x: 12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 12 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <AppLink
-                    href={parent.href}
-                    onNavigate={() => navigate(parent.href)}
-                    className="-ml-2 flex h-10 items-center gap-0.5 rounded-full pr-3 pl-1 text-[15px] font-medium hover:bg-accent"
-                  >
-                    <ChevronLeft className="size-5" aria-hidden />
-                    {parent.label}
-                  </AppLink>
-                </m.div>
-              ) : (
-                <m.div
-                  key="brand"
-                  className="flex min-w-0 items-center gap-2"
-                  initial={reduced ? false : { opacity: 0, x: -12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -12 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <AppLink href={home} onNavigate={() => navigate(home)} className="rounded-md">
-                    <BrandLockup />
-                    <span className="sr-only">，回到{contextLabel[context]}總覽</span>
-                  </AppLink>
-                </m.div>
+            {back ? (
+              <AppLink
+                key={`back-${back.href}`}
+                href={back.href}
+                onNavigate={back.onNavigate ?? (() => navigate(back.href))}
+                className="-ml-2 flex h-10 max-w-[55%] min-w-0 shrink-0 items-center gap-0.5 rounded-full pr-2 pl-1 text-[15px] text-primary hover:bg-accent motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2"
+              >
+                <ChevronLeft className="size-5 shrink-0" aria-hidden />
+                <span className="truncate">{back.label}</span>
+              </AppLink>
+            ) : (
+              <AppLink
+                href={home}
+                onNavigate={() => navigate(home)}
+                className={cn(
+                  "rounded-md transition-opacity duration-200 motion-reduce:transition-none",
+                  bar.collapsed && bar.title && "pointer-events-none opacity-0",
+                )}
+              >
+                <BrandLockup />
+                <span className="sr-only">，回到{contextLabel[context]}</span>
+              </AppLink>
+            )}
+            <span
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute inset-y-0 left-1/2 flex max-w-[46%] -translate-x-1/2 items-center transition-opacity duration-200 motion-reduce:transition-none",
+                bar.collapsed && bar.title ? "opacity-100" : "opacity-0",
               )}
-            </AnimatePresence>
+            >
+              <span className="truncate text-[16px] font-semibold">{bar.title}</span>
+            </span>
           </div>
           {inConsole && (
             <span className="shrink-0 rounded-full bg-marker px-2.5 py-1 text-[11.5px] font-semibold">
@@ -312,7 +312,9 @@ export function AppShell({
         {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. */}
         <div
           id={SCROLL_ROOT_ID}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none]"
+          // --sticky-top: where sticky tab rows and filter bars pin (under the wide-screen
+          // compact title bar; phones and tablets have the shell's own bar outside this area).
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable] [--sticky-top:0px] lg:[--sticky-top:3rem]"
         >
           <main
             id="main-content"

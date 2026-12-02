@@ -79,8 +79,8 @@ export function MachinePicker({
         title="還沒有可以附加的機器"
         description={
           scope === "all"
-            ? "HsuLab Connect 裡還沒有任何機器。先把電腦或伺服器加入，再回來選它的服務。"
-            : "只有機器的擁有者或管理員可以把路由接到機器上的服務。先把你的電腦或伺服器加入 HsuLab Connect。"
+            ? "還沒有機器。先加入一台，再回來選它的服務。"
+            : "沒有你能接上路由的機器。先在 Connect 加入一台。"
         }
         action={
           <Button asChild className="rounded-full">

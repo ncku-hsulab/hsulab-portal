@@ -1,5 +1,5 @@
 import { sortCategories } from "@/lib/application-category";
-import { LayoutGrid, Search } from "lucide-react";
+import { Ellipsis, LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -12,23 +12,31 @@ import {
 import type { DirectoryApp } from "@/api/contract";
 import { CardItem } from "@/components/filter-tabs";
 import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
+import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { AppCard } from "../components/app-card";
+import { AttentionStrip } from "../components/attention-strip";
 
 const all = "全部";
-/** Search and category in the URL (`/apps?q=git&category=研究工具`), so back keeps them. */
+/** Search and category in the URL (`/?q=git&category=研究工具`), so back keeps them. */
 const launcherDefaults = { q: "", category: all };
 
 /**
- * 應用: the signed-in person's launcher. Pinned (收藏) and recent apps first, then every app by
- * category; search and the category filter live in the URL.
+ * 應用, the home page: the signed-in person's launcher. What waits on them first (only when
+ * something does), then pinned (收藏) and recent apps, then every app by category; search and
+ * the category filter live in the URL. The list re-reads on focus, so there is no refresh
+ * button; 顯示最近使用 sits in the ⋯ menu.
  */
-export function AppsPage() {
+export function AppsPage({ services }: { services: boolean }) {
   const [resource, reload] = useResource(getApps, ["apps"], true);
   const [list, setList] = useListQuery(launcherDefaults);
   const query = list.q;
@@ -109,29 +117,29 @@ export function AppsPage() {
     <>
       <PageHeader
         title="應用"
-        description="你可以使用的實驗室服務。收藏常用的，最近開過的列在前面。"
+        description="收藏的排最前面，接著是最近開過的。"
+        refreshing={resource.status === "ready" && resource.refreshing}
         actions={
-          <>
-            <label
-              htmlFor="show-recent-apps"
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="應用列表選項"
               data-tour="apps-recent"
-              className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground"
+              className="grid size-10 place-items-center rounded-full text-primary hover:bg-muted data-[state=open]:bg-muted"
             >
-              <Switch
-                id="show-recent-apps"
+              <Ellipsis className="size-5" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuCheckboxItem
                 checked={showRecent}
-                onCheckedChange={(next) => void toggleRecent(next)}
-                aria-label="顯示最近使用"
-              />
-              <span className="max-sm:sr-only">最近使用</span>
-            </label>
-            <RefreshButton
-              onClick={reload}
-              refreshing={resource.status === "ready" && resource.refreshing}
-            />
-          </>
+                onCheckedChange={(next) => void toggleRecent(next === true)}
+              >
+                顯示最近使用
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         }
       />
+      <AttentionStrip services={services} />
       {resource.status !== "ready" ? (
         <DataState
           status={resource.status}
@@ -140,42 +148,36 @@ export function AppsPage() {
         />
       ) : (
         <>
-          <div data-tour="apps-search">
-            <ListToolbar
-              className="mb-6"
-              search={{
-                value: query,
-                onChange: (q) => setList({ q }),
-                placeholder: "搜尋應用名稱或用途",
-              }}
-              filters={
-                categories.length > 2
-                  ? [
-                      {
-                        label: "依類別篩選",
-                        value: category,
-                        options: categories.map((name) => ({ value: name, label: name })),
-                        onChange: (next) => setList({ category: next }),
-                      },
-                    ]
-                  : []
-              }
-            />
-          </div>
+          <ListToolbar
+            tour="apps-search"
+            className="mb-4"
+            search={{
+              value: query,
+              onChange: (q) => setList({ q }),
+              placeholder: "搜尋應用名稱或用途",
+            }}
+            filters={
+              categories.length > 2
+                ? [
+                    {
+                      label: "依類別篩選",
+                      value: category,
+                      options: categories.map((name) => ({ value: name, label: name })),
+                      onChange: (next) => setList({ category: next }),
+                    },
+                  ]
+                : []
+            }
+          />
           <p className="sr-only" aria-live="polite">
             顯示 {filtered.length} 個應用
           </p>
           {apps.length === 0 ? (
-            <EmptyState
-              icon={<LayoutGrid />}
-              title="目前沒有可用的應用"
-              description="管理員尚未發佈應用，或目前帳號尚未獲得目錄存取權。"
-            />
+            <EmptyState icon={<LayoutGrid />} title="還沒有可用的應用" />
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<Search />}
               title={term ? `找不到「${query.trim()}」` : "沒有符合的應用"}
-              description="試著更換關鍵字或類別。"
               action={
                 <Button
                   variant="ghost"
@@ -219,9 +221,6 @@ export function AppsPage() {
                 </section>
               ))}
             </div>
-          )}
-          {apps.some((app) => app.type === "BOOKMARK") && (
-            <p className="mt-8 text-xs text-muted-foreground">外部連結的存取權由目的網站管理。</p>
           )}
         </>
       )}

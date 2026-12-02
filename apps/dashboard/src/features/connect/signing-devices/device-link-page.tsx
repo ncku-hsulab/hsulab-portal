@@ -50,7 +50,7 @@ export function describeDeviceLink(label: string, emptyChain: boolean, position:
 
 /**
  * /security/signing/link/<code> (PK-1): the computer that ran `hsulab device link` waits for this
- * page. Compare the six words, then one Touch ID signs the device link Connect drafted. On an
+ * page. Compare the six words, then one Passkey signs the device link Connect drafted. On an
  * empty chain the same passkey becomes the chain root.
  */
 export function DeviceLinkPage(props: { code: string; onBack: () => void }) {

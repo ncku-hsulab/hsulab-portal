@@ -13,7 +13,7 @@ import type { Prepared } from "./use-signing";
 
 /**
  * A change whose last step is a signature (2026-11-30): an optional form in the normal side
- * sheet, then the review and the Touch ID as a full-screen ceremony, then the result with one
+ * sheet, then the review and the Passkey as a full-screen ceremony, then the result with one
  * 完成. Esc and 取消 leave without any change; while the passkey prompt or the upload is in
  * progress nothing dismisses it. The name stays for its many callers.
  */

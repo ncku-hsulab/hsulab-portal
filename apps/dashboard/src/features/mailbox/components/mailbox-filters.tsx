@@ -319,7 +319,7 @@ export function MailboxPicker({
         )}
         <SheetTitle className="px-3 pt-4 text-base">信箱</SheetTitle>
         <SheetDescription className="px-3 pt-1 text-[13px]">
-          寄到下列地址的信會出現在對應信箱；可複製地址提供給寄件者。
+          寄到這些地址的信會出現在這裡。
         </SheetDescription>
         <div className="mt-3 min-h-0 overflow-y-auto">
           <ul className="grid gap-0.5">{list.filter((item) => !item.quarantine).map(option)}</ul>

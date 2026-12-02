@@ -181,8 +181,7 @@ export function RouteHistory({
   return (
     <>
       <p className="mb-4 text-sm text-pretty text-muted-foreground">
-        每次儲存都是一個版本，保留最近 50 個、最多 180
-        天。還原會把之後改過的設定改回當時的樣子，並立即生效。
+        保留最近 50 個版本，還原立即生效。
       </p>
       {failed ? (
         <p className="text-sm text-destructive">{failed}</p>

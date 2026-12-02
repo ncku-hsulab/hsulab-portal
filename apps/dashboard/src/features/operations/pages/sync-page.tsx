@@ -1,9 +1,11 @@
+import { Cloud, GitBranch, History } from "lucide-react";
 import { useIsFetching } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getSyncOverview } from "@/api/client";
 import type { SyncOverview } from "@/api/contract";
 import { DataState, PageHeader, RefreshButton } from "@/components/page-layout";
-import { ResourceTabs, TabCount } from "@/components/resource-tabs";
+import { TabCount } from "@/components/resource-tabs";
+import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
@@ -66,40 +68,53 @@ export function SyncPage() {
   const switchTab = (next: SyncTab) => setQuery({ ...syncQueryDefaults, tab: next });
   return (
     <>
-      <PageHeader
-        breadcrumbs={crumbs}
-        title="同步中心"
-        description={
-          overview ? (
-            <Overall overview={overview} now={now} />
-          ) : (
-            "GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"
-          )
-        }
-        refreshing={refreshing && overview !== null}
-        actions={<RefreshButton onClick={() => void reread()} refreshing={refreshing} />}
-        className="lg:mb-6"
-      />
-      <ResourceTabs
+      <SectionLayout
         label="同步來源"
         value={tab}
         onSelect={switchTab}
-        tabs={tabs.map((item) => ({
-          ...item,
-          badge: item.value === "github" ? <TabCount value={pending} /> : undefined,
-        }))}
-      />
-      {!overview ? (
-        <DataState
-          status={resource.status === "error" ? "error" : "loading"}
-          message={resource.status === "error" ? resource.message : undefined}
-          onRetry={reload}
-        />
-      ) : tab === "log" ? (
-        <SyncHistory jobs={overview.jobs} query={query} onQuery={setQuery} />
-      ) : (
-        <SourceTab provider={tab} overview={overview} now={now} query={query} onQuery={setQuery} />
-      )}
+        pages={withIcons(
+          tabs.map((item) => ({
+            ...item,
+            badge: item.value === "github" ? <TabCount value={pending} /> : undefined,
+          })),
+          { github: GitBranch, cloudflare: Cloud, log: History },
+          History,
+        )}
+        title="同步中心"
+        crumbs={crumbs}
+        root="github"
+        phoneRoot="list+content"
+        header={
+          <PageHeader
+            breadcrumbs={crumbs}
+            title="同步中心"
+            status={overview ? <Overall overview={overview} now={now} /> : undefined}
+            description="GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"
+            refreshing={refreshing && overview !== null}
+            actions={<RefreshButton onClick={() => void reread()} refreshing={refreshing} />}
+            className="lg:mb-6"
+          />
+        }
+      >
+        {" "}
+        {!overview ? (
+          <DataState
+            status={resource.status === "error" ? "error" : "loading"}
+            message={resource.status === "error" ? resource.message : undefined}
+            onRetry={reload}
+          />
+        ) : tab === "log" ? (
+          <SyncHistory jobs={overview.jobs} query={query} onQuery={setQuery} />
+        ) : (
+          <SourceTab
+            provider={tab}
+            overview={overview}
+            now={now}
+            query={query}
+            onQuery={setQuery}
+          />
+        )}
+      </SectionLayout>
     </>
   );
 }

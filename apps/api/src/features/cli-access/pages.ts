@@ -143,7 +143,7 @@ const unavailableText = {
 /** Where 回到單一入口 leads: the CLI 裝置 page when the sign-in started there, else 應用列表. */
 export type ReturnTo = "devices" | "apps";
 const returnPath = (portalOrigin: string, to: ReturnTo) =>
-  `${portalOrigin}${to === "devices" ? "/cli/devices" : "/apps"}`;
+  `${portalOrigin}${to === "devices" ? "/cli/devices" : "/"}`;
 
 /**
  * The closing lines of a result page: in a browser tab 「可以關閉這個分頁」 plus a quiet link;

@@ -4,7 +4,6 @@ import { DataState, Notice } from "@/components/page-layout";
 import type { Applied } from "../api/client";
 import {
   Ceremony,
-  passkeyName,
   passkeyWaiting,
   SignedFingerprint,
   type StagePhase,
@@ -15,7 +14,7 @@ import { useSigning, type Prepared, type SignState } from "./use-signing";
 
 /*
  * The signing step of any ceremony: the document as one plain sentence, what else it does, the
- * fingerprint behind 技術細節, and one 「用 Touch ID …」. Waiting shows the passkey prompt; the
+ * fingerprint behind 技術細節, and one 「用 Passkey …」. Waiting shows the passkey prompt; the
  * result is the seal and 完成 (or the host's own result screen, `showResult={false}`).
  */
 
@@ -44,7 +43,7 @@ export function extraRows(review: Pick<Review, "sentence" | "rows">) {
   });
 }
 
-/** 「用 Touch ID 加入」 from the old 「簽署並加入」 labels; plain 「簽署」 by default. */
+/** 「用 Passkey 加入」 from the old 「簽署並加入」 labels; plain 「簽署」 by default. */
 export function signVerb(label?: string) {
   const verb = (label ?? "")
     .replace(/^用 Passkey /, "")
@@ -97,7 +96,7 @@ export function SignStage({
   /** The host's own heading (a bootstrap or compare step); the document's sentence moves to the lead. */
   title?: ReactNode;
   lead?: ReactNode;
-  /** The primary action's whole label, instead of 「用 Touch ID …」. */
+  /** The primary action's whole label, instead of 「用 Passkey …」. */
   actionLabel?: string;
   stepKey?: string;
   enterFrom?: "right" | "left";
@@ -123,7 +122,6 @@ export function SignStage({
     if (state.phase === "done" && !showResult) finishRef.current(state.applied);
   }, [state, showResult]);
 
-  const sensor = passkeyName();
   const prepared = "prepared" in state ? state.prepared : undefined;
   const review = prepared?.review;
   const phase: StagePhase =
@@ -160,9 +158,7 @@ export function SignStage({
         )}
       </Notice>
     ) : state.phase === "ready" && state.note === "conflict" ? (
-      <Notice tone="warning">
-        {machine} 的設定剛被別人更新。下面已換成包含你這次變更的最新內容，請再確認一次。
-      </Notice>
+      <Notice tone="warning">{machine} 的設定剛被更新，已換成最新內容，請再確認一次。</Notice>
     ) : state.phase === "ready" && state.note === "cancelled" ? (
       <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
     ) : undefined;
@@ -219,10 +215,15 @@ export function SignStage({
       stepKey={stepKey}
       enterFrom={enterFrom}
       still={still}
-      eyebrow={eyebrow}
+      // An eyebrow that says what the title says is dropped (「建立簽名鏈」 twice).
+      eyebrow={
+        !title && typeof eyebrow === "string" && plain?.replace(/。$/, "") === eyebrow
+          ? undefined
+          : eyebrow
+      }
       hero={hero(phase)}
       title={title ?? sentence}
-      lead={title ? (lead ?? (review ? plain : undefined)) : lead}
+      lead={title ? (lead ?? (review ? plain : undefined)) : (lead ?? review?.note)}
       technical={
         prepared ? (
           <SignedFingerprint words={prepared.words} />
@@ -236,14 +237,14 @@ export function SignStage({
         label:
           state.phase === "error"
             ? "重新準備"
-            : (actionLabel ?? `用 ${sensor} ${signVerb(signLabel)}`),
+            : (actionLabel ?? `用 Passkey ${signVerb(signLabel)}`),
         icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
         disabled: state.phase !== "ready" && state.phase !== "error",
         onClick: state.phase === "error" ? signing.retry : signing.sign,
       }}
       quiet={[{ label: backLabel, onClick: onBack }]}
       exit={onBack}
-      waiting={passkeyWaiting(state.phase === "uploading", sensor)}
+      waiting={passkeyWaiting(state.phase === "uploading")}
       done={{
         title: resultTitle(state.phase === "done" ? state.applied : undefined, machine, doneTitle),
         line: plain,

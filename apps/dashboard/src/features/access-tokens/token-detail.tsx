@@ -1,3 +1,4 @@
+import { Activity, LayoutList } from "lucide-react";
 import { Ban, Clock, Info, KeyRound, Plus, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -5,7 +6,7 @@ import type { Crumb } from "@/components/breadcrumbs";
 import { DeletionReview } from "@/components/deletion-review";
 import { PageHeader } from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { SectionLayout, withIcons } from "@/components/section-layout";
 import { Rows } from "@/components/rows";
 import { ChoiceList, Group, settingsInput } from "@/components/settings-page";
 import { StatusText } from "@/components/status-text";
@@ -47,68 +48,80 @@ export function TokenView({
   const active = !token.revokedAt && !expired(token);
   return (
     <>
-      <PageHeader
-        breadcrumbs={crumbs}
-        title={token.name}
-        status={
-          <StatusText
-            label={active ? "使用中" : token.revokedAt ? "已撤銷" : "已過期"}
-            tone={active ? "good" : "quiet"}
-          />
-        }
-        resourceId={{ value: token.prefix, label: "權杖前綴" }}
-        actions={
-          active && (
-            <Button
-              variant="ghost"
-              className="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setRevoking(true)}
-            >
-              <Ban />
-              撤銷
-            </Button>
-          )
-        }
-      />
-      <ResourceTabs
+      <SectionLayout
         label="權杖頁面"
         value={page}
         onSelect={onPage}
-        tabs={[
-          { value: "overview", label: "概覽", href: pageHref("overview") },
-          { value: "activity", label: "活動", href: pageHref("activity") },
-        ]}
-      />
-      {page === "overview" ? (
-        <TokenOverview scope={scope} token={token} active={active} reload={reload} />
-      ) : (
-        <TokenActivity token={token} />
-      )}
-      <DeletionReview
-        open={revoking}
-        onOpenChange={setRevoking}
-        title={`撤銷「${token.name}」？`}
-        removed={[
-          "這個權杖，約一秒內在閘道失效",
-          ...token.routes.map((route) => `用它呼叫 ${route.name}（${route.hostname}）的工具`),
-        ]}
-        kept={["你的登入與其他權杖", "應用裡已經建立的資料"]}
-        hold
-        summary="撤銷後無法復原，需要時再建立新的權杖。"
-        confirmLabel="撤銷權杖"
-        onDelete={async () => {
-          try {
-            await revokeToken(scope, token.id);
-            toast.success("已撤銷，約一秒內在閘道失效");
-            reload();
-            onRevoked();
-            return true;
-          } catch (failed) {
-            toast.error(tokenFailure(failed, "暫時無法撤銷。"));
-            return false;
-          }
-        }}
-      />
+        pages={withIcons(
+          [
+            { value: "overview", label: "概覽", href: pageHref("overview") },
+            { value: "activity", label: "活動", href: pageHref("activity") },
+          ],
+          { overview: LayoutList, activity: Activity },
+          LayoutList,
+        )}
+        title={token.name}
+        crumbs={crumbs}
+        root="overview"
+        phoneRoot="list+content"
+        header={
+          <PageHeader
+            breadcrumbs={crumbs}
+            title={token.name}
+            status={
+              <StatusText
+                label={active ? "使用中" : token.revokedAt ? "已撤銷" : "已過期"}
+                tone={active ? "good" : "quiet"}
+              />
+            }
+            resourceId={{ value: token.prefix, label: "權杖前綴" }}
+            actions={
+              active && (
+                <Button
+                  variant="ghost"
+                  className="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setRevoking(true)}
+                >
+                  <Ban />
+                  撤銷
+                </Button>
+              )
+            }
+          />
+        }
+      >
+        {" "}
+        {page === "overview" ? (
+          <TokenOverview scope={scope} token={token} active={active} reload={reload} />
+        ) : (
+          <TokenActivity token={token} />
+        )}
+        <DeletionReview
+          open={revoking}
+          onOpenChange={setRevoking}
+          title={`撤銷「${token.name}」？`}
+          removed={[
+            "這個權杖，約一秒內在閘道失效",
+            ...token.routes.map((route) => `用它呼叫 ${route.name}（${route.hostname}）的工具`),
+          ]}
+          kept={["你的登入與其他權杖", "應用裡已經建立的資料"]}
+          hold
+          summary="撤銷後無法復原，需要時再建立新的權杖。"
+          confirmLabel="撤銷權杖"
+          onDelete={async () => {
+            try {
+              await revokeToken(scope, token.id);
+              toast.success("已撤銷，約一秒內在閘道失效");
+              reload();
+              onRevoked();
+              return true;
+            } catch (failed) {
+              toast.error(tokenFailure(failed, "暫時無法撤銷。"));
+              return false;
+            }
+          }}
+        />
+      </SectionLayout>
     </>
   );
 }

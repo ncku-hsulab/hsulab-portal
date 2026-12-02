@@ -81,7 +81,6 @@ import {
   StatusPage,
   AuditPage,
   ConnectPage,
-  WorkspaceOverview,
   ConsoleOverview,
   prepareRouteComponent,
 } from "./route-components";
@@ -148,7 +147,7 @@ function Screen({
     );
   switch (route) {
     case "/":
-      return <WorkspaceOverview me={me} services={canUseServices(me.roles)} />;
+      return <AppsPage services={canUseServices(me.roles)} />;
     case "/admin":
       return <ConsoleOverview />;
     case "/mailbox":
@@ -204,8 +203,6 @@ function Screen({
       return <ConnectPage me={me} />;
     case "/admin/connect":
       return <ConnectPage me={me} scope="console" />;
-    case "/apps":
-      return <AppsPage />;
   }
 }
 
@@ -269,8 +266,6 @@ function Dashboard({
   }, []);
   const [route, setRoute] = useState<RoutePath>(() => {
     applyRedirect(me.roles);
-    if (isAdmin && window.location.pathname === "/" && rememberedContext() === "console")
-      window.history.replaceState(window.history.state, "", "/admin");
     return currentRoute();
   });
   // The context last used (admins): shared pages stay in it, and the home page opens it.
@@ -398,7 +393,6 @@ function Dashboard({
             viewKey={sectionOf(route)}
             depth={Math.max(trail.length - 2, 0)}
             viewportFixed={route === "/mailbox"}
-            sequential
             className={wideRoutes.has(route) ? undefined : "max-w-3xl"}
           >
             {/* Wide screens: where the page sits; phones show its parent in the top bar. */}
@@ -463,7 +457,6 @@ function Dashboard({
 const wideRoutes = new Set<RoutePath>([
   "/",
   "/admin",
-  "/apps",
   "/mailbox",
   "/status",
   "/admin/audit",
@@ -598,8 +591,7 @@ export function App() {
               role="status"
               className="mb-5 rounded-2xl border border-border bg-card p-4 text-sm leading-6"
             >
-              你的驗證器已由管理員重設。請重新設定驗證器並保存復原碼，完成後重新登入。
-              在此之前，應用與管理功能暫時無法使用。
+              管理員重設了你的驗證器。重新設定並保存復原碼後，再登入一次。
             </p>
             <Suspense fallback={<RoutePending route="/security/authenticator" />}>
               <AuthenticatorPage

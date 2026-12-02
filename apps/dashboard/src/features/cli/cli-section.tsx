@@ -3,13 +3,18 @@ import { useEffect } from "react";
 import { getSessions } from "@/api/client";
 import type { RoutePath } from "@/app/routes";
 import { PageHeader } from "@/components/page-layout";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { Download, Laptop } from "lucide-react";
+import { SectionLayout } from "@/components/section-layout";
 import { CliDevicesPage } from "./cli-devices-page";
 import { CliPage } from "./cli-page";
 
-const tabs: { value: RoutePath; label: string }[] = [
-  { value: "/cli", label: "安裝與登入" },
-  { value: "/cli/devices", label: "裝置" },
+const tabs = [
+  { value: "/cli", label: "安裝與登入", href: "/cli", icon: Download },
+  { value: "/cli/devices", label: "裝置", href: "/cli/devices", icon: Laptop },
+] satisfies { value: RoutePath; label: string; href: string; icon: typeof Laptop }[];
+const crumbs = [
+  { label: "我的工作區", href: "/" },
+  { label: "hsulab-cli", href: "/cli" },
 ];
 
 /**
@@ -26,22 +31,24 @@ export function CliSection({ route }: { route: RoutePath }) {
     });
   }, [client]);
   return (
-    <>
-      <PageHeader
-        breadcrumbs={[
-          { label: "我的工作區", href: "/" },
-          { label: "hsulab-cli", href: "/cli" },
-        ]}
-        title="hsulab-cli"
-        description="在終端機公開服務、管理應用與路由，也能交給 AI agent。"
-        refreshing={route === "/cli/devices" && refreshing}
-      />
-      <ResourceTabs
-        label="hsulab-cli 頁面"
-        value={route}
-        tabs={tabs.map((tab) => ({ ...tab, href: tab.value }))}
-      />
+    <SectionLayout<RoutePath>
+      label="hsulab-cli 頁面"
+      title="hsulab-cli"
+      crumbs={crumbs}
+      header={
+        <PageHeader
+          breadcrumbs={crumbs}
+          title="hsulab-cli"
+          description="在終端機公開服務、管理應用與路由，也能交給 AI agent。"
+          refreshing={route === "/cli/devices" && refreshing}
+        />
+      }
+      pages={tabs}
+      value={route}
+      root="/cli"
+      phoneRoot="list+content"
+    >
       {route === "/cli/devices" ? <CliDevicesPage /> : <CliPage />}
-    </>
+    </SectionLayout>
   );
 }

@@ -1,9 +1,10 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Inbox, PenLine, Plus, Server, Share2, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { PageHeader } from "@/components/page-layout";
-import { ResourceTabs, TabCount } from "@/components/resource-tabs";
+import { TabCount } from "@/components/resource-tabs";
+import { SectionLayout } from "@/components/section-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
 import { useNavigate } from "@/lib/navigate";
@@ -45,10 +46,25 @@ export type ConnectNav = {
 };
 
 const listTabs = [
-  { value: "mine", label: "機器", view: { name: "machines", scope: "mine" } },
-  { value: "shared", label: "分享給我", view: { name: "machines", scope: "shared" } },
-  { value: "requests", label: "存取請求", view: { name: "requests", box: "incoming" } },
-] as const satisfies readonly { value: string; label: string; view: ConnectView }[];
+  { value: "mine", label: "機器", icon: Server, view: { name: "machines", scope: "mine" } },
+  {
+    value: "shared",
+    label: "分享給我",
+    icon: Share2,
+    view: { name: "machines", scope: "shared" },
+  },
+  {
+    value: "requests",
+    label: "存取請求",
+    icon: Inbox,
+    view: { name: "requests", box: "incoming" },
+  },
+] as const satisfies readonly {
+  value: string;
+  label: string;
+  icon: LucideIcon;
+  view: ConnectView;
+}[];
 type ListTab = (typeof listTabs)[number]["value"] | "signing";
 
 /** The tab a list-level view belongs to; null for pages below a list (a machine, 加入機器). */
@@ -183,48 +199,66 @@ function ConnectSection({
         queryFn: ({ signal }) => listRequests("incoming", signal),
       });
   };
+  const header = (
+    <PageHeader
+      // The crumbs stop at the section, so a phone's back link leads out of it rather than to
+      // a sibling tab.
+      breadcrumbs={nav.crumbs([])}
+      title="HsuLab Connect"
+      navTitle="Connect"
+      refreshing={refreshing}
+      description={
+        adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"
+      }
+      actions={
+        <Button
+          className="size-9 rounded-full sm:w-auto sm:px-3.5"
+          aria-label="加入機器"
+          onClick={() => nav.go({ name: "add" })}
+        >
+          <Plus aria-hidden />
+          <span className="max-sm:hidden">加入機器</span>
+        </Button>
+      }
+    />
+  );
+  // The console lists every machine on one page: no sub-pages.
+  if (adminScope)
+    return (
+      <>
+        {header}
+        {children}
+      </>
+    );
   return (
-    <>
-      <PageHeader
-        // The tab row says which list this is; the crumbs stop at the section, so a phone's
-        // back link leads out of it rather than to a sibling tab.
-        breadcrumbs={nav.crumbs([])}
-        title="HsuLab Connect"
-        refreshing={refreshing}
-        description={
-          adminScope
-            ? "實驗室所有成員的機器：狀態、擁有者與存取。"
-            : "你的電腦與實驗室伺服器：連線方式、誰可以使用，以及即時狀態。"
-        }
-        actions={
-          <Button className="h-10 rounded-full" onClick={() => nav.go({ name: "add" })}>
-            <Plus aria-hidden />
-            加入機器
-          </Button>
-        }
-      />
-      {!adminScope && (
-        <ResourceTabs
-          label="HsuLab Connect 頁面"
-          value={tab}
-          onPrefetch={prefetch}
-          onSelect={(value) => {
-            const target = listTabs.find((item) => item.value === value);
-            if (target) nav.replace(target.view);
-            else onNavigate("/security/signing");
-          }}
-          tabs={[
-            ...listTabs.map((item) => ({
-              value: item.value as ListTab,
-              label: item.label,
-              href: nav.href(item.view),
-              badge: item.value === "requests" ? <TabCount value={pending} /> : undefined,
-            })),
-            { value: "signing" as const, label: "簽名裝置", href: "/security/signing" },
-          ]}
-        />
-      )}
+    <SectionLayout
+      label="HsuLab Connect 頁面"
+      title="Connect"
+      crumbs={nav.crumbs([])}
+      header={header}
+      value={tab}
+      root="mine"
+      phoneRoot="list+content"
+      onPrefetch={prefetch}
+      onSelect={(value) => {
+        const target = listTabs.find((item) => item.value === value);
+        if (target) nav.replace(target.view);
+        else onNavigate("/security/signing");
+      }}
+      pages={[
+        ...listTabs.map((item) => ({
+          value: item.value as ListTab,
+          label: item.label,
+          icon: item.icon,
+          href: nav.href(item.view),
+          badge: item.value === "requests" ? <TabCount value={pending} /> : undefined,
+          summary: item.value === "requests" && pending ? `${pending} 個待核准` : undefined,
+          tone: "warn" as const,
+        })),
+        { value: "signing" as const, label: "簽名裝置", icon: PenLine, href: "/security/signing" },
+      ]}
+    >
       {children}
-    </>
+    </SectionLayout>
   );
 }

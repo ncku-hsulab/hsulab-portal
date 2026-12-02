@@ -51,7 +51,7 @@ function Host() {
           <Ceremony
             phase={busy ? "waiting" : "idle"}
             title="王小明 可以用 SSH 登入 gpu1"
-            action={{ label: "用 Touch ID 核准", onClick: () => {} }}
+            action={{ label: "用 Passkey 核准", onClick: () => {} }}
             quiet={[{ label: "稍後再說", onClick: () => log.exits++ }]}
             exit={() => log.exits++}
           >
@@ -62,7 +62,7 @@ function Host() {
         )}
       </div>
       <CeremonyOverlay open={overlay} busy={busy} onCancel={() => { log.cancels++; setOverlay(false); }}>
-        <Ceremony phase={busy ? "waiting" : "idle"} title="簽署" action={{ label: "用 Touch ID 簽署", onClick: () => {} }} quiet={[{ label: "取消", onClick: () => { log.cancels++; setOverlay(false); } }]} />
+        <Ceremony phase={busy ? "waiting" : "idle"} title="簽署" action={{ label: "用 Passkey 簽署", onClick: () => {} }} quiet={[{ label: "取消", onClick: () => { log.cancels++; setOverlay(false); } }]} />
       </CeremonyOverlay>
     </div>,
   );

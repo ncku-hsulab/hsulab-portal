@@ -3,8 +3,19 @@ import { useEffect } from "react";
 import { getOAuthProviders } from "@/api/client";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
+import {
+  Bot,
+  KeyRound,
+  LayoutList,
+  Link2,
+  MonitorSmartphone,
+  PenLine,
+  Smartphone,
+  type LucideIcon,
+} from "lucide-react";
 import { PageHeader } from "@/components/page-layout";
-import { ResourceTabs, TabCount } from "@/components/resource-tabs";
+import { TabCount } from "@/components/resource-tabs";
+import { SectionLayout } from "@/components/section-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { MyTokensPage } from "@/features/access-tokens/tokens-page";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
@@ -27,29 +38,54 @@ type SecurityTab =
   | "tokens"
   | "signing";
 
-/** The sub-nav; `tour` keeps the guided tour's anchors on the tabs themselves. */
-const tabs: { value: SecurityTab; label: string; href: RoutePath; tour?: string }[] = [
-  { value: "overview", label: "概覽", href: "/security" },
-  { value: "passkeys", label: "Passkey", href: "/security/passkeys", tour: "security-passkey" },
+/** The sub-pages; `tour` keeps the guided tour's anchors on the tabs themselves. */
+const tabs: {
+  value: SecurityTab;
+  label: string;
+  href: RoutePath;
+  icon: LucideIcon;
+  tour?: string;
+}[] = [
+  { value: "overview", label: "概覽", href: "/security", icon: LayoutList },
+  {
+    value: "passkeys",
+    label: "Passkey",
+    href: "/security/passkeys",
+    icon: KeyRound,
+    tour: "security-passkey",
+  },
   {
     value: "authenticator",
     label: "驗證器",
     href: "/security/authenticator",
+    icon: Smartphone,
     tour: "security-authenticator",
   },
-  { value: "linked", label: "連結帳號", href: "/security/linked", tour: "security-linked" },
-  { value: "sessions", label: "登入裝置", href: "/security/sessions", tour: "security-sessions" },
-  { value: "tokens", label: "存取權杖", href: "/security/tokens" },
-  { value: "signing", label: "簽名裝置", href: "/security/signing" },
+  {
+    value: "linked",
+    label: "連結帳號",
+    href: "/security/linked",
+    icon: Link2,
+    tour: "security-linked",
+  },
+  {
+    value: "sessions",
+    label: "登入裝置",
+    href: "/security/sessions",
+    icon: MonitorSmartphone,
+    tour: "security-sessions",
+  },
+  { value: "tokens", label: "存取權杖", href: "/security/tokens", icon: Bot },
+  { value: "signing", label: "簽名裝置", href: "/security/signing", icon: PenLine },
 ];
 
 const tabOf = (route: RoutePath): SecurityTab =>
   tabs.find((tab) => tab.href === route)?.value ?? "overview";
 
 /**
- * 帳號安全 (/security/**): one header and sub-nav over every tab, kept mounted while only the
- * content below changes. Pages below a tab (a Passkey, a token, 建立權杖) have their own header
- * and breadcrumbs instead, and slide in.
+ * 帳號安全 (/security/**), a SectionLayout: tabs (or a split view) on wide screens, a drill-in
+ * list on phones, where the section's own page is the settings-style overview. Pages below a
+ * tab (a Passkey, a token, 建立權杖) have their own header and breadcrumbs, and slide in.
  *
  * Every tab's read starts when the section opens, so switching tabs never waits.
  */
@@ -107,34 +143,31 @@ export function SecuritySection({
 
   const shown = tabs.filter((item) => item.value !== "signing" || connect || tab === "signing");
   return (
-    // The tab pages route their own sub-pages, so an exiting copy would already show the new
-    // page: the new view slides in without keeping the old one.
-    <ViewTransition
-      viewKey={atTab ? "tabs" : `below/${tab}`}
-      depth={atTab ? 0 : 1}
-      retainExit={false}
-    >
+    <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
       {atTab ? (
-        <>
-          <PageHeader
-            breadcrumbs={securityCrumbs()}
-            title="帳號安全"
-            description={`${me.displayName}（@${me.username}）的登入方式、登入中的裝置與存取權杖。`}
-            refreshing={refreshing}
-          />
-          <ResourceTabs
-            label="帳號安全頁面"
-            value={tab}
-            tabs={shown.map((item) => ({
-              value: item.value,
-              href: item.href,
-              label: item.tour ? <span data-tour={item.tour}>{item.label}</span> : item.label,
-              badge:
-                item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,
-            }))}
-          />
+        <SectionLayout
+          label="帳號安全頁面"
+          title="帳號安全"
+          crumbs={securityCrumbs()}
+          header={
+            <PageHeader
+              breadcrumbs={securityCrumbs()}
+              title="帳號安全"
+              description={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
+              refreshing={refreshing}
+            />
+          }
+          pages={shown.map((item) => ({
+            ...item,
+            badge:
+              item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,
+          }))}
+          value={tab}
+          root="overview"
+          phoneRoot="content"
+        >
           {content}
-        </>
+        </SectionLayout>
       ) : (
         content
       )}

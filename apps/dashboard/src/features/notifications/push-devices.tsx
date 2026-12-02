@@ -32,9 +32,8 @@ const isPhone = (label: string) => /iPhone|iPad|Android/.test(label);
 /** What this browser can do, in one sentence. */
 const stateText: Record<Exclude<PushState, "prompt" | "granted">, string> = {
   unsupported: "這個瀏覽器不支援推播通知。",
-  "install-first":
-    "在 iPhone 或 iPad 上，請先用 Safari 的「分享 › 加入主畫面」安裝單一入口，再從主畫面開啟並回到這裡開啟推播。",
-  denied: "這個瀏覽器已封鎖單一入口的通知。請在瀏覽器的網站設定中允許通知後再試。",
+  "install-first": "先用 Safari 的「分享 › 加入主畫面」安裝，再從主畫面開啟。",
+  denied: "這個瀏覽器封鎖了通知，請在網站設定允許後再試。",
 };
 
 /** Push for this browser, and every device that receives this account's push. */

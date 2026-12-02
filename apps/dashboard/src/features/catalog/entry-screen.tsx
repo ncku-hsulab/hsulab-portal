@@ -1,3 +1,12 @@
+import {
+  Activity,
+  KeyRound,
+  LayoutList,
+  ListChecks,
+  Network,
+  RefreshCcw,
+  Settings2,
+} from "lucide-react";
 import { AppWindow, ArrowUpRight, UsersRound } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
@@ -7,7 +16,7 @@ import { InfoTip } from "@/components/info-tip";
 import { DrillList } from "@/components/drill-list";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { SectionLayout, withIcons } from "@/components/section-layout";
 import { Group } from "@/components/settings-page";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
@@ -485,54 +494,81 @@ export function EntryScreen({
 
   return (
     <>
-      <PageHeader
-        breadcrumbs={crumbs}
-        title={app.name}
-        refreshing={refreshing}
-        resourceId={{ value: app.slug, label: "識別碼" }}
-        status={
-          isRoute ? (
-            ready ? (
-              <RouteStatus data={ready.data} route={ready.route} />
-            ) : undefined
-          ) : (
-            <span className="flex flex-wrap items-center gap-2">
-              <StatusText
-                label={app.enabled ? "已啟用" : "未啟用"}
-                tone={app.enabled ? "good" : "quiet"}
-              />
-              {app.maintenance && <Chip label="維護中" tone="warn" />}
-            </span>
-          )
-        }
-        description={[
-          kindLabel(app),
-          isRoute && ready ? ready.route.hostname : hostOf(app.url),
-          console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        actions={
-          <Button asChild variant="outline" className="h-10 rounded-full">
-            <a href={app.url} target="_blank" rel="noopener noreferrer">
-              開啟
-              <ArrowUpRight aria-hidden />
-            </a>
-          </Button>
-        }
-        className="lg:mb-6"
-      />
-      <ResourceTabs
+      <SectionLayout
         label={`${app.name} 的頁面`}
         value={tab}
         onSelect={(value) => nav.replace(at(value))}
-        tabs={tabs.map((value) => ({
-          value,
-          label: tabLabels[value],
-          href: nav.hrefOf(at(value)),
-        }))}
-      />
-      {content}
+        pages={withIcons(
+          tabs.map((value) => ({
+            value,
+            label: tabLabels[value],
+            href: nav.hrefOf(at(value)),
+          })),
+          {
+            overview: LayoutList,
+            sso: KeyRound,
+            routes: Network,
+            rules: ListChecks,
+            access: UsersRound,
+            sync: RefreshCcw,
+            activity: Activity,
+            settings: Settings2,
+          },
+          LayoutList,
+        )}
+        title={app.name}
+        crumbs={nav.crumbs([
+          {
+            label: app.name,
+            href: nav.hrefOf(at("overview")),
+            onNavigate: () => nav.replace(at("overview")),
+          },
+        ])}
+        root="overview"
+        phoneRoot="list+content"
+        header={
+          <PageHeader
+            breadcrumbs={crumbs}
+            title={app.name}
+            refreshing={refreshing}
+            resourceId={{ value: app.slug, label: "識別碼" }}
+            status={
+              isRoute ? (
+                ready ? (
+                  <RouteStatus data={ready.data} route={ready.route} />
+                ) : undefined
+              ) : (
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusText
+                    label={app.enabled ? "已啟用" : "未啟用"}
+                    tone={app.enabled ? "good" : "quiet"}
+                  />
+                  {app.maintenance && <Chip label="維護中" tone="warn" />}
+                </span>
+              )
+            }
+            description={[
+              kindLabel(app),
+              isRoute && ready ? ready.route.hostname : hostOf(app.url),
+              console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            actions={
+              <Button asChild variant="outline" className="h-10 rounded-full">
+                <a href={app.url} target="_blank" rel="noopener noreferrer">
+                  開啟
+                  <ArrowUpRight aria-hidden />
+                </a>
+              </Button>
+            }
+            className="lg:mb-6"
+          />
+        }
+      >
+        {" "}
+        {content}
+      </SectionLayout>
     </>
   );
 }

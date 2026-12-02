@@ -22,7 +22,7 @@ export function BackToPortal({
       variant={installed ? "default" : "ghost"}
       className={cn("rounded-full", installed && "h-12 w-full text-[15px]", className)}
     >
-      <a href="/apps">回到單一入口</a>
+      <a href="/">回到單一入口</a>
     </Button>
   );
 }

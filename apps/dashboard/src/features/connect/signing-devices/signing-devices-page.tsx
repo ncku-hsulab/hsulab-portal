@@ -286,13 +286,11 @@ function SigningDevicesList() {
             input,
             chain: chainKeys,
             review: {
-              sentence: [{ text: `把 Passkey「${passkey.label}」加入你的簽名裝置。` }],
-              rows: [
-                { label: "Passkey", value: passkey.label },
-                { label: "位置", value: `第 ${draft.chainSeq + 1} 把` },
-              ],
+              sentence: [{ text: `加入「${passkey.label}」` }],
+              note: "加入後，它也能開放你的機器給別人。",
+              rows: [],
               also: [],
-              risks: ["加入後，這把 Passkey 也能開放你的機器給別人。"],
+              risks: [],
               from: 0,
               to: 0,
             },
@@ -324,7 +322,7 @@ function SigningDevicesList() {
               signingInput(document),
               portalChainPasskeys([rootPasskey]),
             ]);
-            return { input, chain: signers, review: describeChainRoot(passkey.label) };
+            return { input, chain: signers, review: describeChainRoot() };
           }}
           submit={async (envelope) => {
             await createChainRoot(envelope);
@@ -361,15 +359,13 @@ function SigningDevicesList() {
 }
 
 /** The review of a chain root: one passkey, first in the chain. */
-export function describeChainRoot(label: string): Review {
+export function describeChainRoot(): Review {
   return {
-    sentence: [{ text: `用 Passkey「${label}」建立你的簽名鏈。` }],
-    rows: [
-      { label: "Passkey", value: label },
-      { label: "位置", value: "第一把" },
-    ],
+    sentence: [{ text: "建立簽名鏈" }],
+    note: "之後加入電腦或新裝置時，用這把 Passkey 核准。",
+    rows: [],
     also: [],
-    risks: ["之後加入的電腦與 Passkey，都要由簽名鏈裡的裝置核准。HsuLab Connect 會寄通知給你。"],
+    risks: [],
     from: 0,
     to: 0,
   };

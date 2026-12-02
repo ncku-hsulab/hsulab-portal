@@ -95,6 +95,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-marker: var(--marker);
+  --color-link: var(--link);
   --color-kind-bookmark: var(--kind-bookmark);
   --color-kind-sso: var(--kind-sso);
   --color-kind-route: var(--kind-route);
@@ -118,12 +119,27 @@
   }
 }
 
+/* A sideways rail (filter chips, a code line): it scrolls only sideways, never vertically, and
+   its end does not drag the page along (docs/UI-PATTERNS.md §5). */
+@utility rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   html {
     -webkit-text-size-adjust: 100%;
+    /* The canvas behind the shell (overscroll, the gap while iOS resizes the viewport). */
+    background: var(--background);
   }
   /* An app, not a document: the page never rubber-bands past its edges, and installed it
      never pinch-zooms (app-zoom-lock.ts sets data-installed). */

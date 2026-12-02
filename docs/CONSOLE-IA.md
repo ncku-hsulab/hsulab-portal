@@ -5,7 +5,9 @@ Approved by the user on 2026-12-02:
 - A top-left switcher separates **我的工作區** from **管理主控台**.
 - Implement directly, then send screenshots.
 
-The visual language stays as it is: no frames, full-bleed on phones, zh-Hant, CeremonyLayer for signing and confirmation steps. See ../../AGENTS.md, ../../UI_STACK.md and CODING_STYLE.md.
+The visual language stays as it is: no frames, full-bleed on phones, zh-Hant, CeremonyLayer for signing and confirmation steps. See ../../AGENTS.md, ../../UI_STACK.md and CODING_STYLE.md. Page templates, primitives, copy and the drill-in / tabs / split-view rules are in [UI-PATTERNS.md](UI-PATTERNS.md), which wins where the two differ.
+
+Updated 2026-12-02 (user feedback from an iPhone): the home page is the app list, there is no workspace 總覽, and tabs appear only when they fit on one line.
 
 ## 1. Two contexts
 
@@ -22,11 +24,10 @@ The visual language stays as it is: no frames, full-bleed on phones, zh-Hant, Ce
 
 ## 2. Navigation hierarchy (sidebar)
 
-Sidebar entries are grouped by product. A product with sub-pages expands in place: one level of children shows under the active product. Phones keep the bottom tab bar for the top 4–5 entries plus 「更多」.
+Sidebar entries are grouped by product. A product with sub-pages expands in place: one level of children shows under the active product. Phones keep the bottom tab bar: 應用 · 信箱 · Connect (only while Connect answers) · 安全 · 更多 in 我的工作區.
 
 **我的工作區**
-- 總覽 `/` — new home page, see §5
-- 應用 `/apps` — the launcher
+- 應用 `/` — the launcher is the home page (in both sidebars; `/apps` redirects here), see §5
 - 收件匣 `/mailbox` (with 通知 under it)
 - 實驗室服務
   - 我的應用 `/services/apps` (the apps I own; today's /admin/apps as seen by members)
@@ -40,6 +41,7 @@ Sidebar entries are grouped by product. A product with sub-pages expands in plac
 
 **管理主控台**
 - 總覽 `/admin` — health, firing alerts, pending approvals, sync problems, recent audit
+- 應用 `/` — the launcher, shared with 我的工作區 (stays in the console's sidebar)
 - 成員 `/admin/users`
 - 應用目錄 `/admin/apps` (all apps) · 應用路由 `/admin/routes` (all routes, networks)
 - HsuLab Connect `/admin/connect` → 所有機器 · 存取請求 · 稽核
@@ -51,13 +53,13 @@ Old paths that change get a client-side redirect: `/admin/apps` and `/admin/rout
 
 ## 3. Page anatomy (every page)
 
-1. **Breadcrumbs** at the top: 管理主控台 › HsuLab Connect › 機器 › gpu-01. Every crumb is a link and replaces ad-hoc back arrows; ceremony screens are exempt. On phones only the parent crumb shows, as a back link.
-2. **Page header**: title, one-line description, then primary and secondary actions on the right (phones: below). Resource pages add a status pill and a copyable id or name.
-3. **Resource detail**: a secondary nav. On desktop it is a horizontal tab row under the header (Cloudflare zone, GCP resource style); on phones it scrolls horizontally. Each tab is a URL.
+1. **Breadcrumbs** at the top on wide screens: 管理主控台 › HsuLab Connect › 機器 › gpu-01. Every crumb is a link and replaces ad-hoc back arrows; ceremony screens are exempt. On phones the parent shows as `‹ parent` in the nav bar (UI-PATTERNS.md §2).
+2. **Page header**: a large title that collapses into the nav bar on scroll; the description sits behind an ⓘ next to the title, never as a paragraph. Actions sit on the title's line (a ⋯ menu, 編輯, 新增). Resource pages add a status pill and a copyable id or name.
+3. **Sub-pages** (`SectionLayout`, UI-PATTERNS.md §4): phones drill in (a grouped list, then the sub-page slides in); wider screens show a sticky tab row only when every tab fits on one line, otherwise a split view with a sticky list beside the content. Tabs never scroll sideways. Each sub-page is a URL.
 4. **Lists** are tables or rows with:
-   - search, filter chips and sort;
+   - search, filter chips and sort, in a sticky bar (chips scroll sideways only, never vertically);
    - state kept in the URL query, so it's shareable and survives back;
-   - empty states that explain and offer the create action;
+   - empty states: one line and the create action;
    - row click opens the detail page; row actions sit in a trailing ⋯ menu;
    - bulk select only where bulk actions exist.
 5. **Create flows** are steppers (step list, then review, then create), ending on the new resource's page. Prerequisites are checked and fixed inline (memory: proactive UX).
@@ -72,14 +74,14 @@ Old paths that change get a client-side redirect: `/admin/apps` and `/admin/rout
 - No view-transition slide between tabs of the same page; slide only on depth changes.
 - Show a skeleton only on a first-ever load. A refetch shows a small spinner in the header.
 
-## 5. Overviews
+## 5. Home and overviews
 
-- **我的總覽**
-  - quick launch of pinned or recent apps;
-  - my machines with online state;
-  - things waiting on me: access requests to approve, invitations, signing-device setup if missing, passkey missing, expiring tokens;
-  - unread notifications;
-  - service health summary.
+- **Home (我的工作區)**: the 應用 launcher. No separate overview page. Above the search, a compact attention strip shows only when something waits on the person:
+  - access requests to approve;
+  - a missing signing chain or Passkey;
+  - expiring tokens.
+
+  Each item is one line, opens its fix, and can be dismissed. Machines, notifications and service health live on their own pages.
 - **管理總覽**
   - firing system alerts;
   - pending account requests;

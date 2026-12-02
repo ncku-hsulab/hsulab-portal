@@ -1,3 +1,4 @@
+import { Activity, LayoutList, Settings2 } from "lucide-react";
 import { Inbox, MailX, Plus, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -6,7 +7,7 @@ import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
 import { EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
 import { Breakable, Chip } from "@/components/resource-list";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { SectionLayout, withIcons } from "@/components/section-layout";
 import { ResourceRow, RowIcon, Rows } from "@/components/rows";
 import { Group, SaveBar, SwitchRow } from "@/components/settings-page";
 import { StatusText } from "@/components/status-text";
@@ -251,38 +252,50 @@ export function MailboxScreen({
   else content = <MailboxOverview data={data} box={box} />;
   return (
     <>
-      <PageHeader
-        breadcrumbs={crumbs}
-        title={box.label}
-        status={
-          <span className="flex items-center gap-2">
-            <Chip label={kindMeta[box.kind].label} tone="info" />
-            <StatusText
-              label={box.enabled ? "啟用中" : "已停用"}
-              tone={box.enabled ? "good" : "quiet"}
-            />
-          </span>
-        }
-        description={
-          <span className="font-mono text-[13px] [overflow-wrap:anywhere]">
-            <Breakable text={box.address ?? "寄到未知地址的信"} />
-          </span>
-        }
-        resourceId={{ value: box.id, label: "信箱 ID" }}
-        refreshing={refreshing}
-        className="lg:mb-6"
-      />
-      <ResourceTabs
+      <SectionLayout
         label={`${box.label} 的頁面`}
         value={tab}
         onSelect={(value) => nav.replace(at(value))}
-        tabs={tabs.map((value) => ({
-          value,
-          label: mailboxTabLabel[value],
-          href: viewPath(at(value)),
-        }))}
-      />
-      {content}
+        pages={withIcons(
+          tabs.map((value) => ({
+            value,
+            label: mailboxTabLabel[value],
+            href: viewPath(at(value)),
+          })),
+          { overview: LayoutList, access: UsersRound, settings: Settings2, activity: Activity },
+          LayoutList,
+        )}
+        title={box.label}
+        crumbs={tab === "overview" ? crumbs : crumbs.slice(0, -1)}
+        root="overview"
+        phoneRoot="list+content"
+        header={
+          <PageHeader
+            breadcrumbs={crumbs}
+            title={box.label}
+            status={
+              <span className="flex items-center gap-2">
+                <Chip label={kindMeta[box.kind].label} tone="info" />
+                <StatusText
+                  label={box.enabled ? "啟用中" : "已停用"}
+                  tone={box.enabled ? "good" : "quiet"}
+                />
+              </span>
+            }
+            description={
+              <span className="font-mono text-[13px] [overflow-wrap:anywhere]">
+                <Breakable text={box.address ?? "寄到未知地址的信"} />
+              </span>
+            }
+            resourceId={{ value: box.id, label: "信箱 ID" }}
+            refreshing={refreshing}
+            className="lg:mb-6"
+          />
+        }
+      >
+        {" "}
+        {content}
+      </SectionLayout>
     </>
   );
 }
@@ -302,10 +315,7 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
             </span>,
           ],
           ["信件", `${box.messages} 封`],
-          [
-            "狀態",
-            box.enabled ? "啟用中" : "已停用：新信改收進隔離匣，既有信件保留，成員暫時看不到。",
-          ],
+          ["狀態", box.enabled ? "啟用中" : "已停用"],
         ] as const
       ).map(([label, value]) => (
         <div
@@ -317,9 +327,7 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
         </div>
       ))}
       {box.kind === "personal" && (
-        <p className="px-4 py-3 text-[13px] text-muted-foreground sm:px-1">
-          個人信箱只屬於擁有者，角色與管理員都不能讀；擁有者不能轉移。
-        </p>
+        <p className="px-4 py-3 text-[13px] text-muted-foreground sm:px-1">只有擁有者能讀。</p>
       )}
     </dl>
   );
@@ -357,9 +365,6 @@ function AccessForm({
   }
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <p className="mb-5 max-w-2xl text-sm text-pretty text-muted-foreground">
-        可讀：看信、標記已讀與星號。可管理：再加上移到垃圾桶、還原與永久刪除，影響所有成員。
-      </p>
       <GrantsEditor
         data={data}
         roles={roles}

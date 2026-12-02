@@ -49,7 +49,7 @@ export const accountActivated = defineTopic({
   key: "account.activated",
   category: "account",
   data: z.object({ by: z.enum(["self", "admin"]) }),
-  url: () => "/apps",
+  url: () => "/",
   render: (data, context) => ({
     title: "帳號已啟用",
     body:

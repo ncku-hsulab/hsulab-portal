@@ -56,7 +56,7 @@ export function FilterTabs<T extends string>({
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
       <fieldset
         ref={list}
-        className="no-scrollbar m-0 flex border-0 p-0 min-w-0 flex-1 snap-x snap-proximity gap-1 overflow-x-auto overflow-y-hidden scroll-px-2"
+        className="rail m-0 flex min-w-0 flex-1 snap-x snap-proximity scroll-px-2 gap-1 border-0 p-0"
         style={{ maskImage: mask, WebkitMaskImage: mask }}
       >
         <legend className="sr-only">{label}</legend>

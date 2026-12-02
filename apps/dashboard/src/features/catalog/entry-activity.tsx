@@ -112,9 +112,6 @@ export function EntryActivity({ appId }: { appId: string }) {
     );
   return (
     <>
-      <p className="mb-4 text-sm text-pretty text-muted-foreground">
-        設定變更、啟用與停用、查看憑證與 SAML 登入，取自稽核紀錄。
-      </p>
       {events.length === 0 ? (
         <EmptyState
           icon={<ClipboardList />}

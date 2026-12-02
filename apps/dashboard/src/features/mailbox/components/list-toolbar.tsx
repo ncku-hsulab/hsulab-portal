@@ -167,9 +167,7 @@ export function ListToolbar({
 
       {status && <p className="text-xs text-pretty text-warning">{status}</p>}
       {folder === "trash" && (
-        <p className="text-xs text-pretty text-muted-foreground">
-          垃圾桶保留 30 天，可還原或立即永久刪除；共用信箱僅管理者可刪除與還原。
-        </p>
+        <p className="text-xs text-pretty text-muted-foreground">保留 30 天。</p>
       )}
     </div>
   );

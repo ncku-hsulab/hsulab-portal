@@ -110,7 +110,7 @@ function toSignature(credential: Credential | null, chain: ChainPasskey[]): WebA
   if (!(flags & UP) || !(flags & UV))
     throw new SigningError(
       "webauthn_user_verification_missing",
-      "Passkey 沒有驗證你的身分（指紋、臉部或 PIN），請再試一次。",
+      "Passkey 沒有確認是你本人，請再試一次。",
     );
   const rawId = toBase64Url(credential.rawId);
   const key = chain.find((entry) => entry.credentialId === rawId);

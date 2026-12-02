@@ -80,7 +80,7 @@ export function RecoveryCodesStep({
   return (
     <>
       <StepHeading index={index} title="保存復原碼">
-        手機遺失時，可以用一組復原碼代替驗證器登入；每組只能用一次，離開此頁後不會再顯示。
+        只會顯示這一次，每組用一次。
       </StepHeading>
       <RecoveryCodes codes={codes} />
       <Button className="mt-5 w-full rounded-full sm:w-auto" onClick={onFinished}>
@@ -151,7 +151,7 @@ export function TotpSetupFlow({
       onConfirmed?.();
     } catch (failure) {
       if (!(failure instanceof ReauthCancelled))
-        setError(errorMessage(failure, "代碼不正確，請確認驗證器上的最新代碼。"));
+        setError(errorMessage(failure, "代碼不對，請輸入最新的一組。"));
     } finally {
       setBusy(false);
     }
@@ -171,7 +171,7 @@ export function TotpSetupFlow({
     body = (
       <>
         <StepHeading index={1} title="加入驗證器 App">
-          用 Google Authenticator、1Password、Authy 等 App 掃描 QR code。
+          用驗證器 App 掃描。
         </StepHeading>
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-start">
           <div className="grid size-[180px] shrink-0 place-items-center rounded-xl border border-border bg-white p-2">
@@ -220,7 +220,7 @@ export function TotpSetupFlow({
         }}
       >
         <StepHeading index={2} title="輸入驗證器上的代碼">
-          代碼每 30 秒更新一次，輸入目前顯示的 6 位數。
+          輸入目前的 6 位數。
         </StepHeading>
         <Label htmlFor="totp-code" className="sr-only">
           6 位數代碼

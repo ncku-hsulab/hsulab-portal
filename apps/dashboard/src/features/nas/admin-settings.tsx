@@ -44,9 +44,6 @@ export function NasSettingsView({
 }) {
   return (
     <>
-      <p className="mb-6 max-w-2xl text-sm text-pretty text-muted-foreground">
-        Portal 只管理自己建立的 NAS 帳號與 NAS 單一登入；既有的 NAS 帳號、群組與資料夾權限不變。
-      </p>
       <FieldHeading>連線</FieldHeading>
       <FieldList label="連線">
         <FieldRow label="NAS API">
@@ -99,8 +96,7 @@ export function NasSettingsView({
         ))}
       </FieldList>
       <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
-        NAS 權限由管理員逐一指派，不跟 Portal 角色連動。Portal
-        只加入或移除這兩個群組；共享資料夾權限在 DSM 依群組設定。
+        資料夾權限在 DSM 依這兩個群組設定。
       </p>
     </>
   );

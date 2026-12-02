@@ -5,7 +5,6 @@
 
 export type RoutePath =
   | "/"
-  | "/apps"
   | "/status"
   | "/cli"
   | "/cli/devices"
@@ -38,8 +37,7 @@ export type RoutePath =
   | "/security/signing";
 
 const labels: Record<RoutePath, string> = {
-  "/": "總覽",
-  "/apps": "應用",
+  "/": "應用",
   "/status": "服務狀態",
   "/cli": "hsulab-cli",
   "/cli/devices": "裝置",
@@ -135,11 +133,13 @@ export const currentRoute = (): RoutePath => routeOf(window.location.pathname);
 
 /**
  * Paths that moved with the console split (2026-12-02). Members' 應用目錄 and 應用路由 now live
- * under 實驗室服務; Connect's lab-wide list lives in the console. Returns the new path (with its
+ * under 實驗室服務; Connect's lab-wide list lives in the console; /apps is the home page. Returns the new path (with its
  * sub-path and query), or null when the path stays.
  */
 export function redirectFor(pathname: string, roles: readonly string[]): string | null {
   const admin = roles.includes("admin");
+  // The launcher is the home page (2026-12-02): /apps is its old address.
+  if (pathname === "/apps" || pathname === "/apps/") return "/";
   const moved: [from: string, to: string][] = admin
     ? [["/connect/all", "/admin/connect"]]
     : [

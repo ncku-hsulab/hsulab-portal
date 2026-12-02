@@ -12,6 +12,8 @@ export type ReviewRow = { label: string; value: string; tone?: "warn" };
 export type Review = {
   /** The main change as one sentence; risky words are `strong`. */
   sentence: Phrase[];
+  /** One short line under it, when the sentence alone does not say what follows. */
+  note?: string;
   rows: ReviewRow[];
   /** Further changes in the same version, one line each. */
   also: string[];

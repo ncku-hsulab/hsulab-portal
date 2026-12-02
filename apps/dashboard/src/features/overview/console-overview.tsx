@@ -17,7 +17,7 @@ import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
 import { consoleAttention } from "./model";
 import { AttentionList, OverviewRow, OverviewSection, rowList, SectionState } from "./parts";
-import { ServiceSummaryRows } from "./workspace-overview";
+import { overallSummary } from "@/features/operations/status/model";
 
 /**
  * 管理總覽 (docs/CONSOLE-IA.md §5): firing alerts, routes and gateways out of sync, expiring
@@ -199,6 +199,36 @@ function LatestAudit() {
           title={auditActionLabel(event.action)}
           detail={[actorText(event), auditTargetLabel(event.targetType)].join(" · ")}
           trailing={formatShortDate(event.createdAt)}
+        />
+      ))}
+    </ul>
+  );
+}
+
+const toneOf = { good: "good", bad: "bad", none: "quiet", warn: "warn" } as const;
+
+function ServiceSummaryRows({
+  services,
+}: {
+  services: { id: string; name: string; state: "up" | "down" | "unknown" }[];
+}) {
+  const summary = overallSummary(services);
+  const down = services.filter((service) => service.state === "down");
+  return (
+    <ul className={rowList}>
+      <OverviewRow
+        href="/status"
+        tone={toneOf[summary.tone]}
+        title={summary.text}
+        detail={`${services.length} 個服務受監控`}
+      />
+      {down.slice(0, 4).map((service) => (
+        <OverviewRow
+          key={service.id}
+          href={`/status/${encodeURIComponent(service.id)}`}
+          tone="bad"
+          title={service.name}
+          detail="無法連線"
         />
       ))}
     </ul>

@@ -57,8 +57,7 @@ export function ClusterView() {
       <Volumes volumes={cluster.volumes} />
       <Pods pods={cluster.pods} />
       <p className="mt-8 text-[12px] text-pretty text-muted-foreground">
-        CPU 與網路為每 15 分鐘平均，工作負載每 30 分鐘一點。更新於{" "}
-        {formatShortDate(cluster.checkedAt)}
+        更新於 {formatShortDate(cluster.checkedAt)}
       </p>
     </>
   );

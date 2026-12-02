@@ -1,24 +1,30 @@
-import { Fingerprint, KeyRound, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
+import {
+  CalendarPlus,
+  Clock,
+  Cloud,
+  KeyRound,
+  PencilLine,
+  Plus,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { getPasskeys, renamePasskey, revokePasskey } from "@/api/client";
 import type { Passkey } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DrillList } from "@/components/drill-list";
-import { InfoTip } from "@/components/info-tip";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { DataState, EmptyState, Notice, PageHeader } from "@/components/page-layout";
-import { Field, Group, SaveBar, settingsInput } from "@/components/settings-page";
-import { TabIntro } from "@/components/tab-intro";
+import { Field, SaveBar, settingsInput } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
-import { rowsClass } from "@/components/rows";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { formatDate } from "@/lib/format-date";
+import { formatDate, formatShortDate } from "@/lib/format-date";
 import { useNestedPages } from "@/lib/nested-pages";
 import { securityCrumbs } from "../crumbs";
 
@@ -50,15 +56,6 @@ function viewPath(view: View): string {
   return `${BASE}/${view.id}`;
 }
 const depth = (view: View) => (view.name === "list" ? 0 : view.name === "passkey" ? 1 : 2);
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-14 items-center justify-between gap-4 px-4 py-3 text-[15px]">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right break-words">{children}</dd>
-    </div>
-  );
-}
 
 /**
  * The signed-in person's Passkeys: a short list, one page per Passkey (facts, rename, revoke)
@@ -123,11 +120,14 @@ export function PasskeysPage() {
       { label: "Passkey", href: BASE, onNavigate: () => back({ name: "list" }) },
       ...levels,
     );
-  const addButton = (
-    <Button onClick={() => void add()} disabled={registering} className="rounded-full">
-      {registering ? <Loader2 className="animate-spin" /> : <Plus />}
-      {registering ? "註冊中…" : "新增"}
-    </Button>
+  const addRow = (
+    <Row
+      icon={Plus}
+      label={registering ? "新增中…" : "新增 Passkey"}
+      action
+      busy={registering}
+      onClick={() => void add()}
+    />
   );
 
   let content: React.ReactNode;
@@ -139,8 +139,7 @@ export function PasskeysPage() {
           title="Passkey"
         />
         <EmptyState
-          title="找不到這把 Passkey"
-          description="它可能已經撤銷了。"
+          title="找不到這把 Passkey，可能已撤銷。"
           action={
             <Button
               variant="outline"
@@ -161,46 +160,41 @@ export function PasskeysPage() {
           title={passkeyTitle(passkey)}
           description={passkey.nickname && passkey.provider ? passkey.provider.name : undefined}
         />
-        <Group
-          title="資訊"
-          info="來源依驗證器註冊時回報的型號辨識，只供辨識，不影響登入權限。「已備份」是保存它的服務（例如 iCloud 鑰匙圈）回報的狀態，與網站或 NAS 的備份無關。"
+        <InsetGroup
+          caption="資訊"
+          info="來源依註冊時回報的型號辨識，只供辨識。「已備份」是保存它的服務（例如 iCloud 鑰匙圈）回報的狀態。"
         >
-          <dl className={rowsClass}>
-            <Fact label="類型">
-              {passkey.deviceType === "multiDevice" ? "可同步到其他裝置" : "只存在這台裝置"}
-            </Fact>
-            <Fact label="備份">{passkey.backedUp ? "已備份" : "未回報"}</Fact>
-            <Fact label="建立">{formatDate(passkey.createdAt)}</Fact>
-            <Fact label="上次使用">
-              {passkey.lastUsedAt ? formatDate(passkey.lastUsedAt) : "尚未用來登入"}
-            </Fact>
-          </dl>
-        </Group>
-        <Group title="設定">
-          <DrillList
-            label="Passkey 設定"
-            onOpen={() => go({ name: "rename", id: passkey.id })}
-            items={[
-              {
-                href: viewPath({ name: "rename", id: passkey.id }),
-                icon: PencilLine,
-                title: "名稱",
-                summary: passkey.nickname ?? "未命名",
-                tone: passkey.nickname ? "default" : "muted",
-              },
-            ]}
+          <Row
+            icon={passkey.deviceType === "multiDevice" ? Cloud : Smartphone}
+            label="類型"
+            value={passkey.deviceType === "multiDevice" ? "可同步" : "只在這台裝置"}
           />
-        </Group>
-        <Group>
-          <Button
-            variant="ghost"
-            className="w-full justify-start rounded-2xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          <Row icon={KeyRound} label="備份" value={passkey.backedUp ? "已備份" : "未回報"} />
+          <Row icon={CalendarPlus} label="建立" value={formatDate(passkey.createdAt)} />
+          <Row
+            icon={Clock}
+            label="上次使用"
+            value={passkey.lastUsedAt ? formatDate(passkey.lastUsedAt) : "還沒用過"}
+          />
+        </InsetGroup>
+        <InsetGroup label="名稱">
+          <Row
+            icon={PencilLine}
+            label="名稱"
+            value={passkey.nickname ?? "未命名"}
+            tone={passkey.nickname ? "default" : "muted"}
+            href={viewPath({ name: "rename", id: passkey.id })}
+            onNavigate={() => go({ name: "rename", id: passkey.id })}
+          />
+        </InsetGroup>
+        <InsetGroup label="撤銷">
+          <Row
+            icon={Trash2}
+            label="撤銷這把 Passkey"
+            destructive
             onClick={() => setRevoking(passkey)}
-          >
-            <Trash2 />
-            撤銷這把 Passkey
-          </Button>
-        </Group>
+          />
+        </InsetGroup>
       </>
     );
   else if (view.name === "rename" && passkey)
@@ -228,39 +222,29 @@ export function PasskeysPage() {
   else
     content = (
       <>
-        <TabIntro actions={items.length > 0 ? addButton : undefined}>
-          以裝置解鎖或安全金鑰登入，不必輸入驗證碼。
-          <InfoTip label="Passkey" className="ml-1 -translate-y-px">
-            撤銷 Passkey 不會結束已建立的登入，需要時到「登入裝置」登出。
-          </InfoTip>
-        </TabIntro>
         {error && (
           <Notice tone="error" className="mb-4">
             {error}
           </Notice>
         )}
-        {items.length === 0 ? (
-          <EmptyState
-            icon={<Fingerprint />}
-            title="尚未註冊 Passkey"
-            description="用指紋、臉部或裝置密碼登入"
-            action={addButton}
-          />
-        ) : (
-          <DrillList
-            label="Passkey"
-            onOpen={(href) => go({ name: "passkey", id: href.split("/").at(-1)! })}
-            items={items.map((item) => ({
-              href: viewPath({ name: "passkey", id: item.id }),
-              icon: KeyRound,
-              title: passkeyTitle(item),
-              summary: [
-                item.deviceType === "multiDevice" ? "可同步" : "單一裝置",
-                item.lastUsedAt ? `上次使用 ${formatDate(item.lastUsedAt)}` : "尚未使用",
-              ].join(" · "),
-            }))}
-          />
-        )}
+        <InsetGroup
+          label="Passkey"
+          footnote={
+            items.length > 0 ? "撤銷不會登出已登入的裝置。" : "用 Passkey 登入，不必等驗證碼。"
+          }
+        >
+          {items.map((item) => (
+            <Row
+              key={item.id}
+              icon={KeyRound}
+              label={passkeyTitle(item)}
+              detail={item.lastUsedAt ? `上次使用 ${formatShortDate(item.lastUsedAt)}` : "還沒用過"}
+              href={viewPath({ name: "passkey", id: item.id })}
+              onNavigate={() => go({ name: "passkey", id: item.id })}
+            />
+          ))}
+          {addRow}
+        </InsetGroup>
       </>
     );
 
@@ -276,7 +260,7 @@ export function PasskeysPage() {
         busy={working}
         onConfirm={() => void revoke()}
         title={revoking ? `撤銷「${passkeyTitle(revoking)}」？` : "撤銷這把 Passkey？"}
-        description="之後不能再用它登入，目前已登入的裝置不受影響。"
+        description="之後不能再用它登入；已登入的裝置不受影響。"
         confirmLabel="撤銷 Passkey"
       />
     </>
@@ -320,7 +304,7 @@ function RenameView({
       <PageHeader
         breadcrumbs={crumbs}
         title={created ? "幫它取個名字" : "名稱"}
-        description="只給你自己辨識用，例如「工作筆電」或「iPhone」。留空會改用來源名稱。"
+        description="只給你自己辨識。留空會用來源名稱。"
       />
       <Field id="passkey-name" label="名稱">
         <Input

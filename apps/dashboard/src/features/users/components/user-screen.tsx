@@ -1,3 +1,4 @@
+import { Activity, Inbox, KeyRound, LayoutList, ShieldCheck } from "lucide-react";
 import { HardDrive, Send, UserX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -6,7 +7,7 @@ import type { AdminUser } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { SectionLayout, withIcons } from "@/components/section-layout";
 import { ResourceRow, Rows } from "@/components/rows";
 import { StatusBadge } from "@/components/status-badge";
 import { StatusText } from "@/components/status-text";
@@ -193,32 +194,51 @@ export function UserScreen({
 
   return (
     <>
-      <PageHeader
-        breadcrumbs={crumbs}
-        title={
-          <span className="inline-flex items-center gap-3">
-            <InitialAvatar name={user.displayName} className="size-9 text-sm" />
-            {user.displayName}
-          </span>
-        }
-        status={<StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />}
-        description={`@${user.username} · ${user.email}`}
-        resourceId={{ value: user.id, label: "帳號 ID" }}
-        refreshing={resource.status === "ready" && resource.refreshing}
-        actions={user.status === "PENDING" ? <ResendInvitation user={user} /> : undefined}
-        className="lg:mb-6"
-      />
-      <ResourceTabs
+      <SectionLayout
         label={`${user.displayName} 的頁面`}
         value={tab}
         onSelect={(value) => nav.replace(at(value))}
-        tabs={userTabs.map((value) => ({
-          value,
-          label: userTabLabel[value],
-          href: viewPath(at(value)),
-        }))}
-      />
-      {content}
+        pages={withIcons(
+          userTabs.map((value) => ({
+            value,
+            label: userTabLabel[value],
+            href: viewPath(at(value)),
+          })),
+          {
+            overview: LayoutList,
+            roles: ShieldCheck,
+            security: KeyRound,
+            mailboxes: Inbox,
+            nas: HardDrive,
+            activity: Activity,
+          },
+          LayoutList,
+        )}
+        title={user.displayName}
+        crumbs={tab === "overview" ? crumbs : crumbs.slice(0, -1)}
+        root="overview"
+        phoneRoot="list+content"
+        header={
+          <PageHeader
+            breadcrumbs={crumbs}
+            title={
+              <span className="inline-flex items-center gap-3">
+                <InitialAvatar name={user.displayName} className="size-9 text-sm" />
+                {user.displayName}
+              </span>
+            }
+            status={<StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />}
+            description={`@${user.username} · ${user.email}`}
+            resourceId={{ value: user.id, label: "帳號 ID" }}
+            refreshing={resource.status === "ready" && resource.refreshing}
+            actions={user.status === "PENDING" ? <ResendInvitation user={user} /> : undefined}
+            className="lg:mb-6"
+          />
+        }
+      >
+        {" "}
+        {content}
+      </SectionLayout>
     </>
   );
 }

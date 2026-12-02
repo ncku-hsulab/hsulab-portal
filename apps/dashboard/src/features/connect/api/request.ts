@@ -51,7 +51,7 @@ const messages: Record<string, string> = {
   no_signer_chain: "你還沒有簽名裝置。先建立一把，再繼續。",
   signer_not_in_previous_set: "這把 Passkey 還不是這台機器的簽名裝置。",
   signer_revoked: "這把簽名裝置已移除，請改用其他裝置。",
-  webauthn_user_verification_missing: "Passkey 沒有驗證你的身分（指紋、臉部或 PIN），請再試一次。",
+  webauthn_user_verification_missing: "Passkey 沒有確認是你本人，請再試一次。",
   grant_resurrected: "已撤銷的存取不能重新加入。請重新分享。",
   command_pending: "已有指令等待中。",
   command_in_flight: "機器已經收到這個指令，無法取消。",
