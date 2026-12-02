@@ -13,7 +13,7 @@ export const tokenFailure = (error: unknown, fallback: string) =>
     : errorMessage(error, fallback);
 
 /** Days left when a working token expires within 14 days, else null. */
-function expiresSoon(token: AccessToken, now = Date.now()): number | null {
+export function expiresSoon(token: AccessToken, now = Date.now()): number | null {
   if (token.revokedAt || token.expiresAt === null) return null;
   const left = Date.parse(token.expiresAt) - now;
   return left > 0 && left <= 14 * 86_400_000 ? Math.ceil(left / 86_400_000) : null;

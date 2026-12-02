@@ -1,13 +1,12 @@
-import { Check, Copy, ShieldAlert } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { AppWindow, Check, Copy } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
-import { PageHeader } from "@/components/page-layout";
-import { Rows, rowsClass } from "@/components/rows";
-import { ChoiceList, Group, SaveBar, settingsInput } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
+import { NavButton, Notice, PageHeader } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
+import { CheckRows, ChoiceRows } from "@/components/choice-rows";
 import { cn } from "@/lib/utils";
 import { createToken, type AccessTokenList, type CreatedToken, type TokenScope } from "./client";
 import { tokenFailure } from "./token-rows";
@@ -16,7 +15,7 @@ const lifetimes = [
   { value: "30", label: "30 天" },
   { value: "90", label: "90 天" },
   { value: "365", label: "1 年" },
-  { value: "never", label: "永不過期", hint: "外洩時只能手動撤銷" },
+  { value: "never", label: "永不過期" },
 ] as const;
 type Lifetime = (typeof lifetimes)[number]["value"];
 
@@ -35,6 +34,7 @@ export function NewTokenView({
   crumbs: Crumb[];
   onCreated: (created: CreatedToken) => void;
 }) {
+  const formId = useId();
   const reauth = useReauth();
   const admin = scope === "admin";
   const [step, setStep] = useState<"form" | "review">("form");
@@ -85,164 +85,119 @@ export function NewTokenView({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)}>
+    <>
       <PageHeader
         breadcrumbs={crumbs}
-        title={admin ? "建立服務權杖" : "建立權杖"}
+        title={step === "review" ? "確認" : admin ? "建立服務權杖" : "建立權杖"}
+        navTitle={admin ? "建立服務權杖" : "建立權杖"}
         description={
           step === "review"
-            ? "確認以下內容。建立後權杖只會顯示一次。"
+            ? "建立後權杖只會顯示一次。"
             : admin
               ? "服務權杖不屬於任何人，給實驗室的服務或排程使用。"
-              : "權杖能以你的身分使用選定的應用，請只交給你信任的工具。"
+              : "權杖能以你的身分使用選定的應用，只交給你信任的工具。"
         }
-      />
-      <ol aria-label="步驟" className="mb-6 flex gap-4 text-[13px]">
-        {(["填寫", "確認"] as const).map((label, index) => {
-          const current = (step === "form" ? 0 : 1) === index;
-          return (
-            <li
-              key={label}
-              aria-current={current ? "step" : undefined}
-              className={cn(
-                "flex items-center gap-2",
-                current ? "font-medium text-foreground" : "text-muted-foreground",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-6 place-items-center rounded-full text-[12px] tabular-nums",
-                  current ? "bg-primary text-primary-foreground" : "bg-muted",
-                )}
-              >
-                {index + 1}
-              </span>
-              {label}
-            </li>
-          );
-        })}
-      </ol>
-      {step === "review" ? (
-        <Group title="內容">
-          <Rows as="dl">
-            <ReviewFact label="名稱">{name.trim()}</ReviewFact>
-            <ReviewFact label="可以使用">{chosen.map((route) => route.name).join("、")}</ReviewFact>
-            <ReviewFact label="有效期限">{lifetimeLabel}</ReviewFact>
-            {admin && (
-              <ReviewFact label="限流">{limited ? `每分鐘 ${rate} 次` : "不限"}</ReviewFact>
+        actions={
+          <>
+            {step === "review" && (
+              <NavButton strong={false} disabled={busy} onClick={() => setStep("form")}>
+                返回
+              </NavButton>
             )}
-          </Rows>
-        </Group>
-      ) : (
-        <>
-          <Group title="名稱">
-            <Input
-              aria-label="名稱"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={80}
-              placeholder={admin ? "例如：每日報表排程" : "例如：筆電上的 Open WebUI"}
-              className={settingsInput}
-            />
-          </Group>
-          <Group title="可以使用的應用">
-            <div className={rowsClass}>
-              {data.routes.map((route) => {
-                const on = routes.includes(route.id);
-                return (
-                  <label
-                    key={route.id}
-                    className={cn(
-                      "flex min-h-16 cursor-pointer items-center gap-3 px-4 py-3 has-focus-visible:ring-2 has-focus-visible:ring-ring/40",
-                      on && "bg-accent/60",
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={route.name}
-                      checked={on}
-                      onChange={() =>
-                        setRoutes((current) =>
-                          on ? current.filter((id) => id !== route.id) : [...current, route.id],
-                        )
-                      }
-                      className="size-5 shrink-0 accent-primary"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-medium">{route.name}</span>
-                      <span className="block font-mono text-[12px] [overflow-wrap:anywhere] text-muted-foreground">
-                        {route.hostname}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </Group>
-          <Group title="有效期限">
-            <ChoiceList
-              name="token-lifetime"
-              value={lifetime}
-              onChange={setLifetime}
-              options={[...lifetimes]}
-            />
-          </Group>
-          {admin && (
-            <Group title="限流" info="超過上限的請求會收到 429，不影響其他權杖與瀏覽器的使用。">
-              <ChoiceList
-                name="token-limit"
-                value={limited ? "on" : "off"}
-                onChange={(value) => setLimited(value === "on")}
-                options={[
-                  { value: "off", label: "不限" },
-                  { value: "on", label: "每分鐘上限" },
-                ]}
-              />
-              {limited && (
-                <Input
-                  aria-label="每分鐘請求上限"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={100_000}
-                  value={limit}
-                  onChange={(event) => setLimit(event.target.value)}
-                  className={cn(settingsInput, "mt-2")}
-                />
-              )}
-            </Group>
-          )}
-        </>
-      )}
-      <SaveBar
-        label={step === "form" ? "下一步" : "建立"}
-        busy={busy}
-        disabled={!valid}
-        error={error}
-        secondary={
-          step === "review" && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 rounded-full"
-              disabled={busy}
-              onClick={() => setStep("form")}
-            >
-              返回修改
-            </Button>
-          )
+            <NavButton type="submit" form={formId} busy={busy} disabled={!valid}>
+              {step === "form" ? "下一步" : "建立"}
+            </NavButton>
+          </>
         }
       />
-    </form>
-  );
-}
-
-function ReviewFact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-12 items-start justify-between gap-4 px-4 py-3 text-[15px] sm:px-1">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{children}</dd>
-    </div>
+      {error && (
+        <Notice tone="error" className="mb-4">
+          {error}
+        </Notice>
+      )}
+      <form id={formId} onSubmit={(event) => void submit(event)}>
+        {step === "review" ? (
+          <>
+            <InsetGroup caption="內容">
+              <Row label="名稱" value={name.trim()} />
+              <Row label="有效期限" value={lifetimeLabel} />
+              {admin && <Row label="限流" value={limited ? `每分鐘 ${rate} 次` : "不限"} />}
+            </InsetGroup>
+            <InsetGroup caption="可以使用的應用">
+              {chosen.map((route) => (
+                <Row key={route.id} icon={AppWindow} label={route.name} detail={route.hostname} />
+              ))}
+            </InsetGroup>
+          </>
+        ) : (
+          <>
+            <InsetGroup label="名稱">
+              <FieldRow id={`${formId}-name`} label="名稱">
+                <Input
+                  id={`${formId}-name`}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={80}
+                  placeholder={admin ? "每日報表排程" : "筆電上的 Open WebUI"}
+                  className={insetControl}
+                />
+              </FieldRow>
+            </InsetGroup>
+            <InsetGroup caption="可以使用的應用">
+              {data.routes.length ? (
+                <CheckRows
+                  options={data.routes.map((route) => ({
+                    key: route.id,
+                    label: route.name,
+                    hint: route.hostname,
+                  }))}
+                  value={routes}
+                  onChange={setRoutes}
+                />
+              ) : (
+                <Row label="沒有可以用權杖的應用" disabled />
+              )}
+            </InsetGroup>
+            <InsetGroup
+              caption="有效期限"
+              footnote={lifetime === "never" ? "永不過期的權杖外洩時只能手動撤銷。" : undefined}
+            >
+              <ChoiceRows
+                name="token-lifetime"
+                value={lifetime}
+                onChange={setLifetime}
+                options={lifetimes.map(({ value, label }) => ({ value, label }))}
+              />
+            </InsetGroup>
+            {admin && (
+              <InsetGroup
+                caption="限流"
+                info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。"
+              >
+                <ToggleRow label="每分鐘上限" checked={limited} onChange={setLimited} />
+                {limited && (
+                  <FieldRow id={`${formId}-limit`} label="上限">
+                    <span className="flex items-center gap-2">
+                      <Input
+                        id={`${formId}-limit`}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={100_000}
+                        value={limit}
+                        onChange={(event) => setLimit(event.target.value)}
+                        className={insetControl}
+                      />
+                      <span className="shrink-0 text-[15px] text-muted-foreground">次／分</span>
+                    </span>
+                  </FieldRow>
+                )}
+              </InsetGroup>
+            )}
+          </>
+        )}
+      </form>
+    </>
   );
 }
 
@@ -284,36 +239,33 @@ export function CreatedView({
   const example = `curl https://${host}/ \\\n  -H "Authorization: Bearer ${created.token}"`;
   return (
     <>
-      <PageHeader breadcrumbs={crumbs} title="權杖已建立" />
-      <div className="mb-5 flex gap-3 rounded-2xl bg-warning-soft px-4 py-3.5 text-warning">
-        <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
-        <p className="text-[14px] leading-relaxed">
-          <span className="font-semibold">只會顯示這一次。</span>
-          請現在複製並存到密碼管理器或工具的設定裡。
-        </p>
-      </div>
-      <Group title={created.item.name}>
-        <div className="flex items-center gap-2 rounded-2xl bg-muted py-2 pr-2 pl-4">
+      <PageHeader
+        breadcrumbs={crumbs}
+        title="權杖已建立"
+        actions={<NavButton onClick={done}>完成</NavButton>}
+      />
+      <Notice tone="warning" className="mb-6">
+        只會顯示這一次，請現在複製保存。
+      </Notice>
+      <InsetGroup caption={created.item.name}>
+        <li className="flex items-center gap-2 py-1.5 pr-2 pl-4">
           <code className="min-w-0 flex-1 font-mono text-[14px] [overflow-wrap:anywhere] select-all">
             {created.token}
           </code>
           <CopyButton value={created.token} label="複製權杖" />
-        </div>
-      </Group>
-      <Group
-        title="用法"
-        info="在工具的「API key」欄位貼上權杖即可；若路由設定了自訂標頭，改用那個標頭。"
+        </li>
+      </InsetGroup>
+      <InsetGroup
+        caption="用法"
+        info="在工具的「API key」欄位貼上權杖；路由設了自訂標頭時，改用那個標頭。"
       >
-        <div className="flex items-start gap-2 rounded-2xl bg-muted py-2 pr-2 pl-4">
+        <li className="flex items-start gap-2 py-1.5 pr-2 pl-4">
           <pre className="min-w-0 flex-1 overflow-x-auto py-1.5 font-mono text-[12px] leading-relaxed">
             {example}
           </pre>
           <CopyButton value={example.replace("\\\n  ", "")} label="複製範例指令" />
-        </div>
-      </Group>
-      <Button className="mt-2 h-11 w-full rounded-full sm:w-auto sm:px-8" onClick={done}>
-        我已保存，前往權杖
-      </Button>
+        </li>
+      </InsetGroup>
     </>
   );
 }
