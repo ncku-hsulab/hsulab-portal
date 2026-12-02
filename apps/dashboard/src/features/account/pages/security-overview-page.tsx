@@ -1,29 +1,32 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, Info, Loader2 } from "lucide-react";
+import {
+  Bot,
+  CircleAlert,
+  KeyRound,
+  Link2,
+  MonitorSmartphone,
+  PenLine,
+  Plus,
+  Smartphone,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
-import { Rows } from "@/components/rows";
-import { TabIntro } from "@/components/tab-intro";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row } from "@/components/inset-group";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { useSigningState } from "@/features/connect/signing-devices/signing-row";
 import { useResource } from "@/hooks/use-resource";
-import { AppLink, useNavigate } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
+import { useNavigate } from "@/lib/navigate";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
-import {
-  pendingChecks,
-  securityChecks,
-  type CheckState,
-  type SecurityCheck,
-} from "../security-checks";
+import { securityChecks, type SecurityCheck } from "../security-checks";
 
 const value = <T,>(resource: { status: string; value?: T }) =>
   resource.status === "ready" ? resource.value : undefined;
 
-/** The reads behind the checklist; shared with the section's 概覽 count. */
+/** The section's reads: the checks (what to fix) and the plain values for each row. */
 export function useSecurityChecks() {
   const [passkeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [mfa] = useResource(getMfaStatus, ["account", "mfa"]);
@@ -34,39 +37,33 @@ export function useSecurityChecks() {
   const loading = [passkeys, mfa, identities, sessions].some(
     (resource) => resource.status === "loading",
   );
-  const checks = securityChecks({
+  const input = {
     passkeys: value(passkeys),
     mfa: value(mfa),
     identities: value(identities),
     sessions: value(sessions),
     tokens: value(tokens)?.items,
     signing: signing ?? undefined,
-  });
-  return { checks, loading };
+  };
+  return { checks: securityChecks(input), loading, input };
 }
 
-const stateIcon: Record<
-  CheckState,
-  { icon: typeof CircleCheck; className: string; label: string }
-> = {
-  done: { icon: CircleCheck, className: "text-success", label: "已完成" },
-  todo: { icon: CircleDashed, className: "text-primary", label: "建議設定" },
-  warn: { icon: CircleAlert, className: "text-warning", label: "需要處理" },
-  info: { icon: Info, className: "text-muted-foreground", label: "提醒" },
-};
+/** Checks that ask for something, shown first as one action row each. */
+const actionable = (check: SecurityCheck) =>
+  (check.state === "todo" || check.state === "warn") && check.fix !== undefined;
 
 /**
- * 帳號安全 › 概覽: a checklist of the account's protections, most urgent first. Each missing one
- * is fixed from its row: a Passkey is added right here, the others open their tab with the
- * step already started.
+ * 帳號安全's own page (its 概覽 tab; on phones the section's list): settings-style groups, one
+ * row per sub-page with its state on the right. What needs doing comes first, as action rows.
  */
 export function SecurityOverviewPage() {
-  const { checks, loading } = useSecurityChecks();
-  const pending = pendingChecks(checks);
+  const { checks, loading, input } = useSecurityChecks();
+  const connect = useConnectAvailability() === "up";
   const reauth = useReauth();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);
+  const [now] = useState(() => Date.now());
 
   async function addPasskey() {
     if (adding) return;
@@ -84,83 +81,104 @@ export function SecurityOverviewPage() {
     }
   }
 
-  return (
-    <>
-      <TabIntro>
-        {loading && checks.length === 0
-          ? "正在檢查帳號的保護…"
-          : pending > 0
-            ? `還有 ${pending} 項建議處理，可以直接在這裡完成。`
-            : "登入方式都已設定好。定期看看登入裝置，認不得的就登出。"}
-      </TabIntro>
-      <Rows label="安全檢查">
-        {checks.map((check) => (
-          <CheckRow
-            key={check.id}
-            check={check}
-            busy={adding && check.fix?.action.kind === "add-passkey"}
-            onFix={() => {
-              const action = check.fix?.action;
-              if (action?.kind === "add-passkey") void addPasskey();
-              else if (action?.kind === "open") navigate(action.href);
-            }}
-          />
-        ))}
-      </Rows>
-    </>
-  );
-}
-
-function CheckRow({
-  check,
-  busy,
-  onFix,
-}: {
-  check: SecurityCheck;
-  busy: boolean;
-  onFix: () => void;
-}) {
-  const state = stateIcon[check.state];
-  const Icon = state.icon;
-  const body = (
-    <>
-      <Icon className={cn("mt-0.5 size-5 shrink-0", state.className)} aria-label={state.label} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium">{check.title}</span>
-        <span className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">
-          {check.detail}
-        </span>
-      </span>
-    </>
-  );
-  if (check.fix)
+  if (loading && checks.length === 0)
     return (
-      <li className="flex items-start gap-3.5 px-4 py-3.5 sm:px-3">
-        {body}
-        <Button
-          size="sm"
-          variant={check.state === "todo" ? "default" : "outline"}
-          className="shrink-0 self-center rounded-full"
-          disabled={busy}
-          onClick={onFix}
-        >
-          {busy && <Loader2 className="animate-spin" />}
-          {check.fix.label}
-        </Button>
-      </li>
+      <output aria-label="正在讀取" className="grid gap-3">
+        <Skeleton className="h-36 rounded-2xl" />
+        <Skeleton className="h-36 rounded-2xl" />
+      </output>
     );
+
+  const todo = checks.filter(actionable);
+  const { passkeys, mfa, identities, sessions, tokens, signing } = input;
+  const liveTokens = tokens?.filter(
+    (token) => !token.revokedAt && (token.expiresAt === null || Date.parse(token.expiresAt) > now),
+  );
+  const toneOf = (id: SecurityCheck["id"]) => {
+    const state = checks.find((check) => check.id === id)?.state;
+    return state === "warn" ? "warn" : state === "todo" ? "warn" : "default";
+  };
   return (
-    <li>
-      <AppLink
-        href={check.href}
-        className="group flex items-start gap-3.5 px-4 py-3.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:rounded-2xl sm:px-3"
-      >
-        {body}
-        <ChevronRight
-          className="size-4 shrink-0 self-center text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-          aria-hidden
+    <>
+      {todo.length > 0 && (
+        <InsetGroup caption="建議處理">
+          {todo.map((check) =>
+            check.fix?.action.kind === "add-passkey" ? (
+              <Row
+                key={check.id}
+                icon={Plus}
+                label="新增 Passkey"
+                action
+                busy={adding}
+                onClick={() => void addPasskey()}
+              />
+            ) : (
+              <Row
+                key={check.id}
+                icon={CircleAlert}
+                label={check.title}
+                value={check.fix?.label}
+                tone="warn"
+                href={check.fix?.action.kind === "open" ? check.fix.action.href : check.href}
+              />
+            ),
+          )}
+        </InsetGroup>
+      )}
+      <InsetGroup caption="登入方式">
+        <Row
+          icon={KeyRound}
+          label="Passkey"
+          value={passkeys ? (passkeys.length ? `${passkeys.length} 把` : "未設定") : undefined}
+          tone={toneOf("passkey")}
+          href="/security/passkeys"
+          tour="security-passkey"
         />
-      </AppLink>
-    </li>
+        {mfa?.available !== false && (
+          <Row
+            icon={Smartphone}
+            label="驗證器"
+            value={mfa ? (mfa.totpEnabled ? "已開啟" : "未開啟") : undefined}
+            tone={mfa && mfa.recoveryCodesRemaining <= 3 && mfa.totpEnabled ? "warn" : "default"}
+            href="/security/authenticator"
+            tour="security-authenticator"
+          />
+        )}
+        <Row
+          icon={Link2}
+          label="連結帳號"
+          value={
+            identities ? (identities.length ? `${identities.length} 個` : "未連結") : undefined
+          }
+          href="/security/linked"
+          tour="security-linked"
+        />
+      </InsetGroup>
+      <InsetGroup caption="裝置與權杖">
+        <Row
+          icon={MonitorSmartphone}
+          label="登入裝置"
+          value={sessions ? `${sessions.length} 台` : undefined}
+          href="/security/sessions"
+          tour="security-sessions"
+        />
+        <Row
+          icon={Bot}
+          label="存取權杖"
+          value={liveTokens ? (liveTokens.length ? `${liveTokens.length} 個` : "無") : undefined}
+          tone={toneOf("tokens")}
+          href="/security/tokens"
+        />
+        {(connect || signing) && (
+          <Row
+            icon={PenLine}
+            label="簽名裝置"
+            value={signing === "chain" ? "已建立" : signing === "missing" ? "未建立" : undefined}
+            tone={signing === "missing" ? "warn" : "default"}
+            href="/security/signing"
+          />
+        )}
+      </InsetGroup>
+    </>
   );
 }

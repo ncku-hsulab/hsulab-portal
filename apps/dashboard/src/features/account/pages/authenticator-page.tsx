@@ -1,12 +1,11 @@
-import { CheckCircle2, Loader2, ShieldCheck, Smartphone } from "lucide-react";
+import { KeyRound, RefreshCw, ShieldCheck, ShieldOff, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { disableTotp, getMfaStatus, regenerateRecoveryCodes, startTotpSetup } from "@/api/client";
 import type { TotpSetup } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { TabIntro } from "@/components/tab-intro";
-import { Button } from "@/components/ui/button";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -76,7 +75,7 @@ export function AuthenticatorPage({
       if (confirming === "disable") {
         await reauth(disableTotp);
         reload();
-        toast.success("驗證器已停用，復原碼也已失效。");
+        toast.success("已停用驗證器");
       } else {
         go({ name: "codes", codes: await reauth(regenerateRecoveryCodes) });
         reload();
@@ -127,88 +126,80 @@ export function AuthenticatorPage({
       />
     );
   else if (!status.value.available)
-    body = <Notice tone="info">驗證器服務暫時無法使用，請聯絡管理員。</Notice>;
+    body = <Notice tone="info">驗證器暫時無法使用，請聯絡管理員。</Notice>;
   else if (!status.value.totpEnabled)
     body = (
-      <div className="py-2">
-        <span className="mb-3 grid size-11 place-items-center rounded-full bg-muted">
-          <Smartphone className="size-5" aria-hidden />
-        </span>
-        <h2 className="font-semibold">尚未啟用驗證器</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          啟用後，用電子郵件或 GitHub／Discord 登入時，還需要輸入驗證器上的代碼；Passkey
-          登入不受影響。
-        </p>
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <Button className="mt-5 rounded-full" onClick={() => void begin()} disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-          設定驗證器
-        </Button>
-      </div>
+      <>
+        <InsetGroup
+          label="驗證器"
+          footnote="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼。"
+          info="Passkey 登入不受影響。"
+        >
+          <Row icon={Smartphone} label="驗證器" value="未開啟" />
+          <Row
+            icon={ShieldCheck}
+            label="設定驗證器"
+            action
+            busy={busy}
+            onClick={() => void begin()}
+          />
+        </InsetGroup>
+        {error && <Notice tone="error">{error}</Notice>}
+      </>
     );
-  else
+  else {
+    const left = status.value.recoveryCodesRemaining;
     body = (
       <>
-        <div className="flex items-center gap-3.5 py-2">
-          <CheckCircle2 className="size-6 shrink-0 text-success" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">驗證器已啟用</p>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {status.value.confirmedAt && `啟用於 ${formatShortDate(status.value.confirmedAt)}`}
-            </p>
-          </div>
-        </div>
-        <h2 className="mt-7 mb-2 px-1 text-[13px] font-medium text-muted-foreground">復原碼</h2>
-        <div className="flex flex-wrap items-center gap-3 py-2">
-          <p className="min-w-0 flex-1 text-sm">
-            剩{" "}
-            <span className="font-semibold tabular-nums">
-              {status.value.recoveryCodesRemaining}
-            </span>{" "}
-            組可用
-            {status.value.recoveryCodesRemaining <= 3 && (
-              <span className="mt-0.5 block text-[13px] text-warning">
-                快用完了，建議重新產生。
-              </span>
-            )}
-          </p>
-          <Button
-            variant="outline"
-            className="rounded-full"
+        <InsetGroup
+          label="驗證器"
+          footnote={
+            status.value.confirmedAt
+              ? `${formatShortDate(status.value.confirmedAt)} 開啟`
+              : undefined
+          }
+        >
+          <Row icon={Smartphone} label="驗證器" value="已開啟" tone="good" />
+        </InsetGroup>
+        <InsetGroup
+          caption="復原碼"
+          info="手機遺失時，用一組復原碼代替驗證器的代碼。每組只能用一次。"
+          footnote={left <= 3 ? "快用完了，重新產生一組。" : undefined}
+        >
+          <Row
+            icon={KeyRound}
+            label="剩餘"
+            value={`${left} 組`}
+            tone={left <= 3 ? "warn" : "default"}
+          />
+          <Row
+            icon={RefreshCw}
+            label="重新產生復原碼"
+            action
             onClick={() => setConfirming("regenerate")}
-          >
-            重新產生
-          </Button>
-        </div>
+          />
+        </InsetGroup>
         {error && (
-          <Notice tone="error" className="mt-4">
+          <Notice tone="error" className="mb-7">
             {error}
           </Notice>
         )}
-        <Button
-          variant="ghost"
-          className="mt-6 rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => setConfirming("disable")}
-        >
-          停用驗證器
-        </Button>
+        <InsetGroup label="停用">
+          <Row
+            icon={ShieldOff}
+            label="停用驗證器"
+            destructive
+            onClick={() => setConfirming("disable")}
+          />
+        </InsetGroup>
       </>
     );
+  }
 
   return (
     <>
       {/* The recovery screen stands alone; in 帳號安全 the section header names the page. */}
-      {recovery ? (
-        <PageHeader title="驗證器與復原碼" />
-      ) : (
-        <TabIntro>
-          用 Email 或 GitHub／Discord 登入時的第二步驗證，以及手機遺失時用的復原碼。
-        </TabIntro>
-      )}
+      {recovery && <PageHeader title="驗證器與復原碼" />}
       <StepSlide stepKey={step.name} direction={direction}>
         {body}
       </StepSlide>
@@ -220,9 +211,7 @@ export function AuthenticatorPage({
         onConfirm={() => void confirmAction()}
         title={confirming === "disable" ? "停用驗證器？" : "重新產生復原碼？"}
         description={
-          confirming === "disable"
-            ? "停用後，登入只需要第一步；所有復原碼也會失效。"
-            : "舊的復原碼會全部失效，請保存新的一組。"
+          confirming === "disable" ? "登入只剩第一步，復原碼也會失效。" : "舊的會全部失效。"
         }
         confirmLabel={confirming === "disable" ? "停用" : "重新產生"}
       />

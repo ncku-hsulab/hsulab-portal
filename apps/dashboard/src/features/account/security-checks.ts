@@ -56,14 +56,14 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
             id: "passkey",
             state: "done",
             title: "Passkey",
-            detail: `已註冊 ${passkeys.length} 把，可用指紋、臉部或裝置密碼登入`,
+            detail: `${passkeys.length} 把`,
             href: "/security/passkeys",
           }
         : {
             id: "passkey",
             state: "todo",
             title: "新增 Passkey",
-            detail: "用指紋、臉部或裝置密碼登入，不會被釣魚網站騙走",
+            detail: "未設定",
             fix: { label: "新增", action: { kind: "add-passkey" } },
             href: "/security/passkeys",
           },
@@ -76,14 +76,14 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
             id: "authenticator",
             state: "done",
             title: "驗證器",
-            detail: "用 Email 或 GitHub／Discord 登入時需要第二步驗證",
+            detail: "已開啟",
             href: "/security/authenticator",
           }
         : {
             id: "authenticator",
             state: "todo",
             title: "設定驗證器",
-            detail: "用 Email 或 GitHub／Discord 登入時，多一道驗證碼",
+            detail: "未開啟",
             fix: {
               label: "設定",
               action: { kind: "open", href: "/security/authenticator?setup=1" },
@@ -95,8 +95,8 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
       checks.push({
         id: "recovery",
         state: "warn",
-        title: "復原碼快用完了",
-        detail: `只剩 ${mfa.recoveryCodesRemaining} 組，手機遺失時可能無法登入`,
+        title: "復原碼快用完",
+        detail: `剩 ${mfa.recoveryCodesRemaining} 組`,
         fix: { label: "重新產生", action: { kind: "open", href: "/security/authenticator" } },
         href: "/security/authenticator",
       });
@@ -110,7 +110,7 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
         id: "fallback",
         state: "info",
         title: "備用登入方式",
-        detail: "只有一種登入方式；連結 GitHub 或 Discord，或在另一台裝置加一把 Passkey",
+        detail: "只有一種登入方式",
         fix: { label: "連結帳號", action: { kind: "open", href: "/security/linked" } },
         href: "/security/linked",
       });
@@ -124,10 +124,7 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
       id: "sessions",
       state: others.length > 0 ? "info" : "done",
       title: "登入裝置",
-      detail:
-        others.length > 0
-          ? `還有 ${others.length} 個其他裝置登入中；認不得的請登出`
-          : "只有這個裝置登入中",
+      detail: others.length > 0 ? `另有 ${others.length} 台` : "只有這台",
       href: "/security/sessions",
     });
   }
@@ -145,10 +142,10 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
       checks.push({
         id: "tokens",
         state: "warn",
-        title: "存取權杖",
+        title: "檢查存取權杖",
         detail: [
-          expiring.length > 0 && `${expiring.length} 個將在 ${EXPIRY_WARNING_DAYS} 天內到期`,
-          idle.length > 0 && `${idle.length} 個超過 90 天未使用，建議撤銷`,
+          expiring.length > 0 && `${expiring.length} 個快到期`,
+          idle.length > 0 && `${idle.length} 個閒置`,
         ]
           .filter(Boolean)
           .join("；"),
@@ -169,7 +166,7 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
         id: "tokens",
         state: "done",
         title: "存取權杖",
-        detail: `${active.length} 個使用中，沒有快到期或閒置的`,
+        detail: `${active.length} 個`,
         href: "/security/tokens",
       });
   }
@@ -181,14 +178,14 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
             id: "signing",
             state: "done",
             title: "簽名裝置",
-            detail: "可以為 HsuLab Connect 的機器簽署變更",
+            detail: "已建立",
             href: "/security/signing",
           }
         : {
             id: "signing",
             state: "todo",
             title: "建立簽名鏈",
-            detail: "建立後才能為 HsuLab Connect 的機器核准存取或修改設定",
+            detail: "未建立",
             fix: { label: "建立", action: { kind: "open", href: "/security/signing" } },
             href: "/security/signing",
           },

@@ -1071,7 +1071,36 @@ createServer(async (req, res) => {
       recoveryCodesRemaining: 8,
     });
   if (path === "/me/identities") return send(res, 200, []);
-  if (path === "/me/sessions") return send(res, 200, []);
+  if (path === "/me/sessions")
+    return send(res, 200, [
+      {
+        id: "s-1",
+        authMethod: "PASSKEY",
+        device: "iPhone · Safari",
+        ipAddress: "10.70.0.21",
+        createdAt: iso(-2 * HOUR),
+        expiresAt: iso(29 * 24 * HOUR),
+        current: true,
+      },
+      {
+        id: "s-2",
+        authMethod: "PASSKEY",
+        device: "macOS · Chrome",
+        ipAddress: "10.70.0.33",
+        createdAt: iso(-26 * HOUR),
+        expiresAt: iso(28 * 24 * HOUR),
+        current: false,
+      },
+      {
+        id: "s-3",
+        authMethod: "EMAIL",
+        device: "Windows · Edge",
+        ipAddress: null,
+        createdAt: iso(-6 * 24 * HOUR),
+        expiresAt: iso(24 * 24 * HOUR),
+        current: false,
+      },
+    ]);
   if (path === "/notifications/unread-count") return send(res, 200, { unread: 2 });
   if (path === "/notifications") {
     // The overviews' unread notifications and firing alerts (console).
