@@ -1,10 +1,12 @@
+import { LayoutList, Timer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { FilterTabs } from "@/components/filter-tabs";
 import { InfoTip } from "@/components/info-tip";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, PageHeader } from "@/components/page-layout";
 import { Breakable } from "@/components/resource-list";
-import { ResourceTabs, TabCount } from "@/components/resource-tabs";
+import { TabCount } from "@/components/resource-tabs";
+import { SectionLayout, withIcons } from "@/components/section-layout";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
@@ -100,76 +102,90 @@ export function ServiceView({
   const stale = service.range !== range;
   return (
     <>
-      <PageHeader
-        breadcrumbs={trail}
-        title={service.name}
-        refreshing={resource.status === "ready" && resource.refreshing}
-        status={
-          <span className="inline-flex items-center gap-2 text-[14px]">
-            <StateDot tone={tone} className="size-2.5" />
-            <span className={cn("font-medium", tone === "bad" && "text-destructive")}>
-              {stateLabel[service.state]}
-            </span>
-            {service.lastChangeAt && (
-              <span className="text-[13px] text-muted-foreground">
-                自 {formatShortDate(service.lastChangeAt)}
-              </span>
-            )}
-          </span>
-        }
-        description={
-          service.url ? (
-            <a
-              href={service.url}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-[13px] [overflow-wrap:anywhere] hover:text-foreground"
-            >
-              <Breakable text={service.url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
-            </a>
-          ) : undefined
-        }
-        className="lg:mb-6"
-      />
-      <ResourceTabs
+      <SectionLayout
         label={`${service.name} 的頁面`}
         value={tab}
         onSelect={onTab}
-        tabs={serviceTabs.map((item) => ({
-          value: item.value,
-          label: item.label,
-          href: viewPath({ name: "service", id, range, tab: item.value }),
-          badge:
-            item.value === "incidents" ? <TabCount value={service.incidents.length} /> : undefined,
-        }))}
-      />
-      {tab === "incidents" ? (
-        <section aria-label="中斷紀錄">
-          <IncidentSummary incidents={service.incidents} />
-          <IncidentList incidents={service.incidents} />
-          <IncidentNote stepSeconds={service.incidentStepSeconds} />
-        </section>
-      ) : (
-        <>
-          <FilterTabs
-            label="期間"
-            value={range}
-            options={rangeOptions}
-            onChange={onRange}
-            className="mb-6"
+        pages={withIcons(
+          serviceTabs.map((item) => ({
+            value: item.value,
+            label: item.label,
+            href: viewPath({ name: "service", id, range, tab: item.value }),
+            badge:
+              item.value === "incidents" ? (
+                <TabCount value={service.incidents.length} />
+              ) : undefined,
+          })),
+          { overview: LayoutList, latency: Timer, incidents: TriangleAlert },
+          LayoutList,
+        )}
+        title={name}
+        crumbs={tab === "overview" ? trail : trail.slice(0, -1)}
+        root="overview"
+        phoneRoot="list+content"
+        header={
+          <PageHeader
+            breadcrumbs={trail}
+            title={service.name}
+            refreshing={resource.status === "ready" && resource.refreshing}
+            status={
+              <span className="inline-flex items-center gap-2 text-[14px]">
+                <StateDot tone={tone} className="size-2.5" />
+                <span className={cn("font-medium", tone === "bad" && "text-destructive")}>
+                  {stateLabel[service.state]}
+                </span>
+                {service.lastChangeAt && (
+                  <span className="text-[13px] text-muted-foreground">
+                    自 {formatShortDate(service.lastChangeAt)}
+                  </span>
+                )}
+              </span>
+            }
+            description={
+              service.url ? (
+                <a
+                  href={service.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono text-[13px] [overflow-wrap:anywhere] hover:text-foreground"
+                >
+                  <Breakable text={service.url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
+                </a>
+              ) : undefined
+            }
+            className="lg:mb-6"
           />
-          <div
-            className={cn("transition-opacity duration-150", stale && "opacity-50")}
-            aria-busy={stale || undefined}
-          >
-            {tab === "latency" ? (
-              <LatencyTab service={service} />
-            ) : (
-              <OverviewTab service={service} />
-            )}
-          </div>
-        </>
-      )}
+        }
+      >
+        {" "}
+        {tab === "incidents" ? (
+          <section aria-label="中斷紀錄">
+            <IncidentSummary incidents={service.incidents} />
+            <IncidentList incidents={service.incidents} />
+            <IncidentNote stepSeconds={service.incidentStepSeconds} />
+          </section>
+        ) : (
+          <>
+            <FilterTabs
+              label="期間"
+              value={range}
+              options={rangeOptions}
+              onChange={onRange}
+              className="mb-6"
+            />
+            <div
+              className={cn("transition-opacity duration-150", stale && "opacity-50")}
+              aria-busy={stale || undefined}
+            >
+              {tab === "latency" ? (
+                <LatencyTab service={service} />
+              ) : (
+                <OverviewTab service={service} />
+              )}
+            </div>
+          </>
+        )}
+      </SectionLayout>
     </>
   );
 }

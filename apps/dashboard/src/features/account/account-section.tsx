@@ -3,7 +3,8 @@ import { useEffect } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { PageHeader } from "@/components/page-layout";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { Bell, HardDrive, UserRound, type LucideIcon } from "lucide-react";
+import { SectionLayout } from "@/components/section-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { getMyNas } from "@/features/nas/client";
 import { NasAccountPage } from "@/features/nas/account-page";
@@ -16,10 +17,16 @@ import { AccountPage } from "./pages/account-page";
 
 type AccountTab = "profile" | "notifications" | "nas";
 
-const tabs: { value: AccountTab; label: string; href: RoutePath; tour?: string }[] = [
-  { value: "profile", label: "個人資料", href: "/account" },
-  { value: "notifications", label: "通知設定", href: "/account/notifications" },
-  { value: "nas", label: "NAS 帳號", href: "/account/nas", tour: "account-nas" },
+const tabs: {
+  value: AccountTab;
+  label: string;
+  href: RoutePath;
+  icon: LucideIcon;
+  tour?: string;
+}[] = [
+  { value: "profile", label: "個人資料", href: "/account", icon: UserRound },
+  { value: "notifications", label: "通知設定", href: "/account/notifications", icon: Bell },
+  { value: "nas", label: "NAS 帳號", href: "/account/nas", icon: HardDrive, tour: "account-nas" },
 ];
 
 const tabOf = (route: RoutePath): AccountTab =>
@@ -67,28 +74,27 @@ export function AccountSection({
       <AccountPage me={me} goTo={navigate} onMeChanged={onMeChanged} />
     );
   return (
-    // The tab pages route their own sub-pages, so an exiting copy would already show the new
-    // page: the new view slides in without keeping the old one.
     <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
       {atTab ? (
-        <>
-          <PageHeader
-            breadcrumbs={accountCrumbs()}
-            title="個人資料"
-            description="你的帳號資料、通知方式與 NAS 帳號。"
-            refreshing={refreshing}
-          />
-          <ResourceTabs
-            label="個人資料頁面"
-            value={tab}
-            tabs={tabs.map((item) => ({
-              value: item.value,
-              href: item.href,
-              label: item.tour ? <span data-tour={item.tour}>{item.label}</span> : item.label,
-            }))}
-          />
+        <SectionLayout
+          label="個人資料頁面"
+          title="個人資料"
+          crumbs={accountCrumbs()}
+          header={
+            <PageHeader
+              breadcrumbs={accountCrumbs()}
+              title="個人資料"
+              description="帳號資料、通知方式與 NAS 帳號。"
+              refreshing={refreshing}
+            />
+          }
+          pages={tabs}
+          value={tab}
+          root="profile"
+          phoneRoot="list+content"
+        >
           {content}
-        </>
+        </SectionLayout>
       ) : (
         content
       )}

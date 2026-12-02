@@ -1,12 +1,11 @@
 import { useIsFetching } from "@tanstack/react-query";
-import { Activity } from "lucide-react";
+import { Activity, Boxes, Server, TriangleAlert } from "lucide-react";
 import type { Crumb } from "@/components/breadcrumbs";
-import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
+import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
 import { useNestedPages } from "@/lib/nested-pages";
-import { queryClient } from "@/lib/query-client";
 import { loadServiceStatus } from "../client";
 import { StateDot } from "../status/charts";
 import { loadMonitoring, type Monitoring } from "../status/client";
@@ -14,7 +13,7 @@ import { ClusterView } from "../status/cluster-view";
 import { IncidentsView } from "../status/incidents-view";
 import { ServiceRows, SummaryLine } from "../status/overview";
 import { ServiceView } from "../status/service-view";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { SectionLayout, withIcons } from "@/components/section-layout";
 import { parseView, statusTabs, viewPath } from "../status/view-path";
 
 const REFRESH_MS = 60_000;
@@ -44,11 +43,6 @@ export function StatusPage({
   const open = (id: string) => go({ name: "service", id, range: "24h" });
   const fetching =
     useIsFetching({ queryKey: ["status"] }) + useIsFetching({ queryKey: ["admin", "status"] }) > 0;
-  // Every tab's reading, not only the summary: the open tab is the one being looked at.
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["status"] });
-    if (isAdmin) void queryClient.invalidateQueries({ queryKey: ["admin", "status"] });
-  };
   // The cluster (node, namespace and pod names) is for administrators only.
   const asked = view.name === "tab" ? view.tab : "services";
   const tab = asked === "cluster" && !isAdmin ? "services" : asked;
@@ -87,41 +81,50 @@ export function StatusPage({
         <EmptyState
           icon={<Activity />}
           title="尚未設定監控"
-          description="Portal 需要 PROMETHEUS_URL 才能顯示可用率與回應時間；設定後會在這裡列出各服務。"
+          description="設定 PROMETHEUS_URL 後，這裡會列出各服務。"
         />
       );
     else if (tab === "services")
       content = <Services monitoring={resource.value} onOpen={open} isAdmin={isAdmin} />;
     else if (tab === "cluster") content = <ClusterView />;
     else content = <IncidentsView onOpen={open} />;
-    body = (
-      <>
-        <PageHeader
-          breadcrumbs={trail}
-          title="服務狀態"
-          description={
-            monitoring?.configured ? (
-              <SummaryLine services={monitoring.services} className="text-[14px] text-foreground" />
-            ) : (
-              "實驗室服務的可用率、回應時間與中斷紀錄。"
-            )
-          }
-          refreshing={fetching && monitoring !== null}
-          actions={<RefreshButton onClick={refresh} refreshing={fetching && monitoring !== null} />}
-        />
-        {monitoring?.configured && (
-          <ResourceTabs
-            label="服務狀態分頁"
-            value={tab}
-            onSelect={(next) => replace({ name: "tab", tab: next })}
-            tabs={statusTabs
-              .filter((item) => isAdmin || item.value !== "cluster")
-              .map((item) => ({ value: item.value, label: item.label, href: item.path }))}
-          />
+    const header = (
+      <PageHeader
+        breadcrumbs={trail}
+        title="服務狀態"
+        status={
+          monitoring?.configured ? (
+            <SummaryLine services={monitoring.services} className="text-[14px] text-foreground" />
+          ) : undefined
+        }
+        description="實驗室服務的可用率、回應時間與中斷紀錄。"
+        refreshing={fetching && monitoring !== null}
+      />
+    );
+    body = monitoring?.configured ? (
+      <SectionLayout
+        label="服務狀態分頁"
+        title="服務狀態"
+        crumbs={trail}
+        header={header}
+        value={tab}
+        root="services"
+        phoneRoot="list+content"
+        onSelect={(next) => replace({ name: "tab", tab: next })}
+        pages={withIcons(
+          statusTabs
+            .filter((item) => isAdmin || item.value !== "cluster")
+            .map((item) => ({ value: item.value, label: item.label, href: item.path })),
+          { services: Boxes, cluster: Server, incidents: TriangleAlert },
+          Boxes,
         )}
-        <ViewTransition viewKey={tab} depth={0}>
-          {content}
-        </ViewTransition>
+      >
+        {content}
+      </SectionLayout>
+    ) : (
+      <>
+        {header}
+        {content}
       </>
     );
   }

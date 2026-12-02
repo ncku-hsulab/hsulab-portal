@@ -1,4 +1,4 @@
-import { AppWindow, Network, Plus } from "lucide-react";
+import { AppWindow, Network, Plus, Waypoints } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -14,7 +14,7 @@ import {
 } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { SectionLayout } from "@/components/section-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
 import type { RoutePath } from "@/app/routes";
@@ -555,28 +555,38 @@ function ListSection({
   children: ReactNode;
 }) {
   const withNetworks = base === "/admin/routes";
+  const header = (
+    <PageHeader
+      breadcrumbs={crumbs}
+      title={title}
+      description={description}
+      actions={actions}
+      refreshing={refreshing}
+    />
+  );
+  if (!withNetworks)
+    return (
+      <>
+        {header}
+        {children}
+      </>
+    );
   return (
-    <>
-      <PageHeader
-        breadcrumbs={crumbs}
-        title={title}
-        description={description}
-        actions={actions}
-        refreshing={refreshing}
-        className={withNetworks ? "lg:mb-6" : undefined}
-      />
-      {withNetworks && (
-        <ResourceTabs
-          label="應用路由頁面"
-          value={tab}
-          onSelect={onTab}
-          tabs={[
-            { value: "list", label: "路由", href: hrefOf({ name: "list" }) },
-            { value: "networks", label: "網段", href: hrefOf({ name: "networks" }) },
-          ]}
-        />
-      )}
+    <SectionLayout
+      label="應用路由頁面"
+      title={title}
+      crumbs={crumbs}
+      header={header}
+      value={tab}
+      root="list"
+      phoneRoot="list+content"
+      onSelect={onTab}
+      pages={[
+        { value: "list", label: "路由", icon: Network, href: hrefOf({ name: "list" }) },
+        { value: "networks", label: "網段", icon: Waypoints, href: hrefOf({ name: "networks" }) },
+      ]}
+    >
       {children}
-    </>
+    </SectionLayout>
   );
 }

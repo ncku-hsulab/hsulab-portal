@@ -2,7 +2,8 @@ import { useIsFetching } from "@tanstack/react-query";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { ResourceTabs } from "@/components/resource-tabs";
+import { Settings2, UsersRound } from "lucide-react";
+import { SectionLayout } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
@@ -104,32 +105,38 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
     } else
       content = (
         <>
-          <Header data={data} refreshing={refreshing} />
-          <ResourceTabs
+          <SectionLayout
             label="NAS 帳號頁面"
+            title="NAS 帳號"
+            crumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
+            header={<Header data={data} refreshing={refreshing} />}
             value={nasTabOf(view)}
+            root="accounts"
+            phoneRoot="list+content"
             onSelect={(tab) =>
               replace(tab === "accounts" ? { name: "list" } : { name: "settings" })
             }
-            tabs={(["accounts", "settings"] as const).map((tab) => ({
+            pages={(["accounts", "settings"] as const).map((tab) => ({
               value: tab,
               label: tabLabel[tab],
+              icon: tab === "accounts" ? UsersRound : Settings2,
               href: nasViewPath(tab === "accounts" ? { name: "list" } : { name: "settings" }),
             }))}
-          />
-          {view.name === "settings" ? (
-            <NasSettingsView data={data} goSso={() => go({ name: "sso" })} reload={reload} />
-          ) : (
-            <>
-              <PageNotice data={data} openSettings={() => replace({ name: "settings" })} />
-              <NasAccountList
-                items={data.items}
-                onOpen={(id) => go({ name: "account", id })}
-                reload={reload}
-                refreshing={refreshing}
-              />
-            </>
-          )}
+          >
+            {view.name === "settings" ? (
+              <NasSettingsView data={data} goSso={() => go({ name: "sso" })} reload={reload} />
+            ) : (
+              <>
+                <PageNotice data={data} openSettings={() => replace({ name: "settings" })} />
+                <NasAccountList
+                  items={data.items}
+                  onOpen={(id) => go({ name: "account", id })}
+                  reload={reload}
+                  refreshing={refreshing}
+                />
+              </>
+            )}
+          </SectionLayout>
         </>
       );
   }

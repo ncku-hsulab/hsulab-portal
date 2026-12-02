@@ -1,10 +1,21 @@
-import { KeyRound } from "lucide-react";
+import {
+  Activity,
+  Boxes,
+  KeyRound,
+  LayoutList,
+  Settings2,
+  Share2,
+  SquareTerminal,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InfoTip } from "@/components/info-tip";
 import { DataState, PageHeader } from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
-import { ResourceTabs, TabCount } from "@/components/resource-tabs";
+import { TabCount } from "@/components/resource-tabs";
+import { SectionLayout } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { getMachine, getMachineByName } from "../api/client";
@@ -90,6 +101,15 @@ const pageLabels: Record<MachinePage, string> = {
   activity: "最近連線",
   settings: "設定",
 };
+const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
+  overview: LayoutList,
+  services: Boxes,
+  access: Share2,
+  ssh: SquareTerminal,
+  accounts: UsersRound,
+  activity: Activity,
+  settings: Settings2,
+};
 /** The tab a page sits under: 簽署紀錄 under 存取, an account confirmation under 本機帳號. */
 const tabOf = (page: MachinePage): MachinePage =>
   page === "history" ? "access" : page === "confirm" ? "accounts" : page;
@@ -140,20 +160,23 @@ export function MachineScreen({
     machine: current,
     page: target,
   });
-  const crumbs = nav.crumbs([
+  const machineCrumbs = nav.crumbs([
     ...listCrumbs,
     { label: current, href: nav.href(at("overview")), onNavigate: () => nav.back(at("overview")) },
-    ...(page === "history" || page === "confirm"
-      ? [
-          {
-            label: pageLabels[tabOf(page)],
-            href: nav.href(at(tabOf(page))),
-            onNavigate: () => nav.back(at(tabOf(page))),
-          },
-        ]
-      : []),
-    ...(page === "overview" ? [] : [{ label: pageLabels[page], href: "" }]),
   ]);
+  // Pages below a tab (簽署紀錄 under 存取, a confirmation under 本機帳號).
+  const deep = page === "history" || page === "confirm";
+  const crumbs = deep
+    ? [
+        ...machineCrumbs,
+        {
+          label: pageLabels[tabOf(page)],
+          href: nav.href(at(tabOf(page))),
+          onNavigate: () => nav.back(at(tabOf(page))),
+        },
+        { label: pageLabels[page], href: "" },
+      ]
+    : machineCrumbs;
 
   if (resolved.status === "error" && resolved.httpStatus === 404)
     return (
@@ -215,58 +238,72 @@ export function MachineScreen({
     default:
       content = <OverviewPage {...props} />;
   }
+  if (deep)
+    return (
+      <>
+        <PageHeader breadcrumbs={crumbs} title={pageLabels[page]} />
+        {content}
+      </>
+    );
+  const header = (
+    <PageHeader
+      breadcrumbs={machineCrumbs}
+      title={machine.name}
+      resourceId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
+      refreshing={detail.status === "ready" && detail.refreshing}
+      status={
+        <span className="flex flex-wrap items-center gap-2">
+          {machine.kind === "LAB" && <Chip label="實驗室" tone="info" />}
+          <StatusText label={state.label} tone={state.tone} />
+        </span>
+      }
+      description={[
+        `擁有者 ${owner}`,
+        machine.os,
+        machine.daemonVersion && `hsulabd ${machine.daemonVersion}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      actions={
+        role.grantee && page !== "ssh" ? (
+          <Button variant="outline" className="h-9 rounded-full" onClick={() => nav.go(at("ssh"))}>
+            <KeyRound aria-hidden />
+            連線方式
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+  if (tabs.length === 0)
+    return (
+      <>
+        {header}
+        {content}
+      </>
+    );
+  const pending = machine.pendingRequestCount ?? 0;
   return (
-    <>
-      <PageHeader
-        breadcrumbs={crumbs}
-        title={machine.name}
-        resourceId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
-        refreshing={detail.status === "ready" && detail.refreshing}
-        status={
-          <span className="flex flex-wrap items-center gap-2">
-            {machine.kind === "LAB" && <Chip label="實驗室" tone="info" />}
-            <StatusText label={state.label} tone={state.tone} />
-          </span>
-        }
-        description={[
-          `擁有者 ${owner}`,
-          machine.os,
-          machine.daemonVersion && `hsulabd ${machine.daemonVersion}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        actions={
-          role.grantee && page !== "ssh" ? (
-            <Button
-              variant="outline"
-              className="h-10 rounded-full"
-              onClick={() => nav.go(at("ssh"))}
-            >
-              <KeyRound aria-hidden />
-              連線方式
-            </Button>
-          ) : undefined
-        }
-        className="lg:mb-6"
-      />
-      {tabs.length > 0 && (
-        <ResourceTabs
-          label={`${machine.name} 的頁面`}
-          value={tabOf(page)}
-          onSelect={(value) => nav.replace(at(value))}
-          tabs={tabs.map((value) => ({
-            value,
-            label: value === "access" ? "存取" : value === "activity" ? "活動" : pageLabels[value],
-            href: nav.href(at(value)),
-            badge:
-              value === "access" ? (
-                <TabCount value={machine.pendingRequestCount ?? 0} />
-              ) : undefined,
-          }))}
-        />
-      )}
+    <SectionLayout
+      label={`${machine.name} 的頁面`}
+      title={machine.name}
+      crumbs={machineCrumbs}
+      header={header}
+      value={tabOf(page)}
+      root="overview"
+      phoneRoot="list+content"
+      onSelect={(value) => nav.replace(at(value))}
+      pages={tabs.map((value) => ({
+        value,
+        label: value === "access" ? "存取" : value === "activity" ? "活動" : pageLabels[value],
+        icon: pageIcons[value] ?? LayoutList,
+        href: nav.href(at(value)),
+        badge: value === "access" ? <TabCount value={pending} /> : undefined,
+        summary: value === "access" && pending ? `${pending} 個請求` : undefined,
+        tone: "warn" as const,
+      }))}
+    >
       {content}
-    </>
+    </SectionLayout>
   );
 }
 
@@ -284,23 +321,14 @@ export function MachineHeader({
   actions?: React.ReactNode;
   info?: React.ReactNode;
 }) {
+  // The nav bar or the tab already names the page: the heading is for screen readers, and
+  // the explanation sits behind an ⓘ (docs/UI-PATTERNS.md §6).
+  const explanation = info ?? description;
+  if (!explanation && !actions) return <h2 className="sr-only">{title}</h2>;
   return (
-    <div className="mb-5 flex flex-wrap items-end gap-3">
-      <div className="min-w-0 flex-1">
-        <h2 className="text-lg font-semibold tracking-tight">
-          {title}
-          {info && (
-            <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
-              {info}
-            </InfoTip>
-          )}
-        </h2>
-        {description && (
-          <div className="mt-1 max-w-2xl text-sm text-pretty text-muted-foreground">
-            {description}
-          </div>
-        )}
-      </div>
+    <div className="mb-4 flex min-h-10 items-center justify-between gap-3">
+      <h2 className="sr-only">{title}</h2>
+      <div className="min-w-0">{explanation && <InfoTip label={title}>{explanation}</InfoTip>}</div>
       {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
     </div>
   );

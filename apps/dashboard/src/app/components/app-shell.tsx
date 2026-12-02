@@ -270,7 +270,7 @@ export function AppShell({
                 key={`back-${back.href}`}
                 href={back.href}
                 onNavigate={back.onNavigate ?? (() => navigate(back.href))}
-                className="-ml-2 flex h-10 max-w-[40%] min-w-0 shrink-0 items-center gap-0.5 rounded-full pr-2 pl-1 text-[15px] text-primary hover:bg-accent motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2"
+                className="-ml-2 flex h-10 max-w-[55%] min-w-0 shrink-0 items-center gap-0.5 rounded-full pr-2 pl-1 text-[15px] text-primary hover:bg-accent motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2"
               >
                 <ChevronLeft className="size-5 shrink-0" aria-hidden />
                 <span className="truncate">{back.label}</span>

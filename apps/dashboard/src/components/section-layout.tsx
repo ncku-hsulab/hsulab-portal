@@ -98,7 +98,7 @@ export function SectionLayout<T extends string>({
                     label={page.label}
                     value={page.summary}
                     tone={page.tone}
-                    trailing={page.badge}
+                    trailing={page.summary ? undefined : page.badge}
                     href={page.href}
                     onNavigate={select(page)}
                     tour={page.tour}
@@ -267,4 +267,13 @@ function WideSection<T extends string>({
       )}
     </>
   );
+}
+
+/** Adds each sub-page's icon from a map by value (a section whose tabs come from data). */
+export function withIcons<T extends string, P extends Omit<SectionPage<T>, "icon">>(
+  pages: P[],
+  icons: Partial<Record<T, LucideIcon>>,
+  fallback: LucideIcon,
+): (P & { icon: LucideIcon })[] {
+  return pages.map((page) => ({ ...page, icon: icons[page.value] ?? fallback }));
 }
