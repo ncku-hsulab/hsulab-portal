@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, Fingerprint, Loader2, Mail } from "lucide-react";
+import { PasskeyIcon } from "@/components/passkey-icon";
+import { ArrowLeft, ArrowRight, Loader2, Mail } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -338,7 +339,7 @@ export function LoginPage({
                             disabled={busy !== null}
                             className="mt-8 h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
                           >
-                            <Fingerprint className="size-[18px]" />
+                            <PasskeyIcon className="size-[18px]" />
                             使用 Passkey 登入
                           </Button>
                         </div>

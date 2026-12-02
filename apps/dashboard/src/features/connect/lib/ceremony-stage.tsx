@@ -1,14 +1,5 @@
-import {
-  Check,
-  Fingerprint,
-  Info,
-  KeyRound,
-  Laptop,
-  Minus,
-  Server,
-  UserRound,
-  X,
-} from "lucide-react";
+import { PasskeyIcon } from "@/components/passkey-icon";
+import { Check, Info, KeyRound, Laptop, Minus, Server, UserRound, X } from "lucide-react";
 import { m, useIsPresent, useReducedMotion } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -449,7 +440,7 @@ export type HeroNode =
 const heroIcon = {
   machine: Server,
   computer: Laptop,
-  passkey: Fingerprint,
+  passkey: PasskeyIcon,
   account: UserRound,
   chain: KeyRound,
 } as const;
@@ -563,7 +554,7 @@ function PasskeyRing({ reduced }: { reduced: boolean }) {
         animate={reduced ? undefined : { scale: [1, 1.05, 1] }}
         transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
       >
-        <Fingerprint className="size-8" strokeWidth={1.7} />
+        <PasskeyIcon className="size-8" strokeWidth={1.7} />
       </m.span>
     </span>
   );

@@ -1,4 +1,5 @@
-import { KeyRound, Plus, UsersRound } from "lucide-react";
+import { PasskeyIcon } from "@/components/passkey-icon";
+import { Plus, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { UserListItem } from "@/api/contract";
 import { AutoLoadRow } from "@/components/auto-load-row";
@@ -276,7 +277,7 @@ function UserRow({ user, go }: { user: UserListItem; go: (view: View) => void })
           {user.roles.includes("admin") && <Chip label="管理員" tone="info" />}
           {user.status === "ACTIVE" && user.passkeys === 0 && (
             <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground">
-              <KeyRound className="size-3.5" aria-hidden />
+              <PasskeyIcon className="size-3.5" aria-hidden />
               無 Passkey
             </span>
           )}

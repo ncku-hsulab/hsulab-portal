@@ -1,4 +1,5 @@
-import { Fingerprint, Laptop, Server, Trash2 } from "lucide-react";
+import { PasskeyIcon } from "@/components/passkey-icon";
+import { Laptop, Server, Trash2 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -141,7 +142,7 @@ function SigningDevicesList() {
                   })
               }
             >
-              <Fingerprint aria-hidden />
+              <PasskeyIcon aria-hidden />
               新增 Passkey
             </Button>
           }
@@ -160,7 +161,7 @@ function SigningDevicesList() {
               {[...signers]
                 .sort((a, b) => a.chainSeq - b.chainSeq)
                 .map((key) => {
-                  const Icon = key.kind === "PASSKEY" ? Fingerprint : Laptop;
+                  const Icon = key.kind === "PASSKEY" ? PasskeyIcon : Laptop;
                   const signer = key.signedById ? byId.get(key.signedById) : undefined;
                   return (
                     <li key={key.id} className="flex items-center gap-4 px-4 py-3.5 sm:px-1">
@@ -215,7 +216,7 @@ function SigningDevicesList() {
                     key={passkey.credentialId}
                     className="flex min-h-16 items-center gap-4 px-4 py-3 sm:px-1"
                   >
-                    <Fingerprint className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                    <PasskeyIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="min-w-0 flex-1 text-[15px]">{passkey.label}</span>
                     <Button
                       variant="outline"
@@ -403,12 +404,12 @@ function CreateChain({
             hint: passkey.lastUsedAt
               ? `上次使用 ${formatShortDate(passkey.lastUsedAt)}`
               : `${formatShortDate(passkey.createdAt)} 新增`,
-            icon: Fingerprint,
+            icon: PasskeyIcon,
           }))}
         />
       )}
       <Button className="h-11 justify-self-start rounded-full" onClick={onCreate}>
-        <Fingerprint aria-hidden />
+        <PasskeyIcon aria-hidden />
         {passkeys.length > 1
           ? "用這把建立簽名鏈"
           : `用「${linkablePasskey(passkeys[0]!).label}」建立簽名鏈`}

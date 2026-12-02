@@ -1,5 +1,6 @@
+import { PasskeyIcon } from "@/components/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fingerprint } from "lucide-react";
+
 import { useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
@@ -108,7 +109,7 @@ export function ChainBootstrap({
             ? { label: "再試一次", onClick: reloadPasskeys }
             : {
                 label: actionLabel,
-                icon: <Fingerprint aria-hidden />,
+                icon: <PasskeyIcon aria-hidden />,
                 disabled: true,
                 onClick: () => undefined,
               }

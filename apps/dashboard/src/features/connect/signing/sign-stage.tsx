@@ -1,4 +1,5 @@
-import { Fingerprint, TriangleAlert } from "lucide-react";
+import { PasskeyIcon } from "@/components/passkey-icon";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { DataState, Notice } from "@/components/page-layout";
 import type { Applied } from "../api/client";
@@ -238,7 +239,7 @@ export function SignStage({
           state.phase === "error"
             ? "重新準備"
             : (actionLabel ?? `用 Passkey ${signVerb(signLabel)}`),
-        icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
+        icon: state.phase === "error" ? undefined : <PasskeyIcon aria-hidden />,
         disabled: state.phase !== "ready" && state.phase !== "error",
         onClick: state.phase === "error" ? signing.retry : signing.sign,
       }}

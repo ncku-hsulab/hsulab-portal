@@ -1,4 +1,5 @@
-import { ChevronDown, Fingerprint } from "lucide-react";
+import { PasskeyIcon } from "@/components/passkey-icon";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Notice } from "@/components/page-layout";
@@ -321,7 +322,7 @@ export function ApproveCeremony({
       notice={notice}
       action={{
         label: state.phase === "error" ? "重新準備" : "用 Passkey 核准",
-        icon: state.phase === "error" ? undefined : <Fingerprint aria-hidden />,
+        icon: state.phase === "error" ? undefined : <PasskeyIcon aria-hidden />,
         disabled: state.phase === "error" ? false : !ready || denying,
         onClick: state.phase === "error" ? signing.retry : signing.sign,
       }}

@@ -1,12 +1,5 @@
-import {
-  AlertCircle,
-  ChevronDown,
-  Fingerprint,
-  KeyRound,
-  Loader2,
-  Mail,
-  Smartphone,
-} from "lucide-react";
+import { PasskeyIcon } from "@/components/passkey-icon";
+import { AlertCircle, ChevronDown, KeyRound, Loader2, Mail, Smartphone } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -426,7 +419,7 @@ export function ReauthDialog({
 function MethodIcon({ method }: { method: ReauthMethod }) {
   const Icon =
     method === "passkey"
-      ? Fingerprint
+      ? PasskeyIcon
       : method === "email"
         ? Mail
         : method === "totp"

@@ -1,3 +1,4 @@
+import { PasskeyIcon } from "@/components/passkey-icon";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { getOAuthProviders } from "@/api/client";
@@ -5,7 +6,6 @@ import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import {
   Bot,
-  KeyRound,
   LayoutList,
   Link2,
   MonitorSmartphone,
@@ -51,7 +51,7 @@ const tabs: {
     value: "passkeys",
     label: "Passkey",
     href: "/security/passkeys",
-    icon: KeyRound,
+    icon: PasskeyIcon,
     tour: "security-passkey",
   },
   {

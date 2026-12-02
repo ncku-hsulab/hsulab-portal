@@ -1,8 +1,8 @@
+import { PasskeyIcon } from "@/components/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
   CircleAlert,
-  KeyRound,
   Link2,
   MonitorSmartphone,
   PenLine,
@@ -127,7 +127,7 @@ export function SecurityOverviewPage() {
       )}
       <InsetGroup caption="登入方式">
         <Row
-          icon={KeyRound}
+          icon={PasskeyIcon}
           label="Passkey"
           value={passkeys ? (passkeys.length ? `${passkeys.length} 把` : "未設定") : undefined}
           tone={toneOf("passkey")}

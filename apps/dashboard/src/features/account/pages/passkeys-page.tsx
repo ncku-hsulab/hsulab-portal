@@ -1,3 +1,4 @@
+import { PasskeyIcon } from "@/components/passkey-icon";
 import {
   CalendarPlus,
   Clock,
@@ -236,7 +237,7 @@ export function PasskeysPage() {
           {items.map((item) => (
             <Row
               key={item.id}
-              icon={KeyRound}
+              icon={PasskeyIcon}
               label={passkeyTitle(item)}
               detail={item.lastUsedAt ? `上次使用 ${formatShortDate(item.lastUsedAt)}` : "還沒用過"}
               href={viewPath({ name: "passkey", id: item.id })}
