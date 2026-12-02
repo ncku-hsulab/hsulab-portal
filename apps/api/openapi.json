@@ -8766,7 +8766,6 @@
                   "route": {
                     "type": "string",
                     "enum": [
-                      "/apps",
                       "/mailbox",
                       "/account",
                       "/account/nas",

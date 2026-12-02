@@ -72,6 +72,8 @@ test("client diagnostics require a session and origin, reject raw data and cap w
   signedIn = true;
   assert.equal((await request(detail, "https://attacker.example")).status, 403);
   assert.equal((await request({ ...detail, rawMessage: "private data" })).status, 400);
+  // /apps is no longer a page (it redirects to the launcher at /).
+  assert.equal((await request({ ...detail, route: "/apps" })).status, 400);
   assert.equal(
     (await request({ ...detail, asset: "https://attacker.example/payload.js" })).status,
     400,

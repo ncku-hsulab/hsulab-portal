@@ -4,7 +4,6 @@ import { errorSchema, okSchema } from "../../http/contracts.ts";
 
 const reportSchema = z.strictObject({
   route: z.enum([
-    "/apps",
     "/mailbox",
     "/account",
     "/account/nas",
