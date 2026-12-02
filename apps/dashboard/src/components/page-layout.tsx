@@ -306,3 +306,43 @@ export function RefreshButton({
     </Button>
   );
 }
+
+/**
+ * A text action on the nav bar's line (docs/UI-PATTERNS.md §1c): 儲存, 完成, 編輯. A form page
+ * puts its submit here (`type="submit"` with `form`), not in a box at the bottom.
+ */
+export function NavButton({
+  children,
+  onClick,
+  type = "button",
+  form,
+  busy,
+  disabled,
+  strong = true,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  type?: "button" | "submit";
+  /** The form's id, for a submit outside the form element. */
+  form?: string;
+  busy?: boolean;
+  disabled?: boolean;
+  /** The confirming action (儲存, 完成) is bold; 取消 and 編輯 are not. */
+  strong?: boolean;
+}) {
+  return (
+    <button
+      type={type}
+      form={form}
+      onClick={onClick}
+      disabled={disabled || busy}
+      className={cn(
+        "-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:text-muted-foreground/60",
+        strong && "font-semibold",
+      )}
+    >
+      {busy && <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+      {children}
+    </button>
+  );
+}

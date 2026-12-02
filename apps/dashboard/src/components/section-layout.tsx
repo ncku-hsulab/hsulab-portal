@@ -28,14 +28,20 @@ export type SectionPage<T extends string> = {
 export const DRILL_IN_QUERY = "(min-width: 768px)";
 
 /**
+ * A section with this many sub-pages or more is a split view on wide screens, like iPadOS
+ * Settings (帳號安全, a machine, a member): a row of six or more tabs is a menu, not tabs.
+ */
+export const SPLIT_VIEW_PAGES = 6;
+
+/**
  * A section with sub-pages (docs/UI-PATTERNS.md §4): 帳號安全, a machine, an app, a user…
  *
  * - **Phones (< 768 px)**: drill-in, like iOS Settings. The section's own URL shows its header
  *   and a grouped list of the sub-pages (icon, label, value, chevron); a sub-page slides in
  *   with a back link named after the section. Browser back pops.
- * - **Tablets and desktops**: a sticky tab row when every tab fits on one line; otherwise a
- *   split view with a sticky list of the sub-pages beside the content. Tabs never scroll
- *   sideways.
+ * - **Tablets and desktops**: a sticky tab row when there are a few sub-pages and every tab
+ *   fits on one line; a split view with a sticky list of the sub-pages beside the content when
+ *   there are many (`SPLIT_VIEW_PAGES`) or the tabs do not fit. Tabs never scroll sideways.
  *
  * `root` is the sub-page at the section's own URL. On phones, `phoneRoot` says what that URL
  * shows under the header: `"list"` (the list only; the root page is the overview on wider
@@ -156,7 +162,9 @@ function WideSection<T extends string>({
   const reduced = useReducedMotion();
   const probe = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLUListElement>(null);
-  const [fits, setFits] = useState(true);
+  const many = pages.length >= SPLIT_VIEW_PAGES;
+  const [fitsLine, setFits] = useState(true);
+  const fits = fitsLine && !many;
   // Tabs only when every one fits on one line at this width; otherwise the split view.
   useLayoutEffect(() => {
     const box = probe.current;

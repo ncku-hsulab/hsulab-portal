@@ -1,5 +1,6 @@
 import { ChevronRight, Loader2, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { Switch } from "@/components/ui/switch";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "./info-tip";
@@ -17,6 +18,7 @@ export function InsetGroup({
   action,
   footnote,
   label,
+  inset = false,
   children,
   className,
 }: {
@@ -30,6 +32,8 @@ export function InsetGroup({
   footnote?: ReactNode;
   /** Accessible name when there is no caption. */
   label?: string;
+  /** Always rounded and inset, never edge to edge (inside a sheet or a dialog). */
+  inset?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -37,7 +41,12 @@ export function InsetGroup({
   return (
     <section aria-label={captionText} className={cn("mb-7 last:mb-0", className)}>
       {(caption || action) && (
-        <div className="mb-1.5 flex min-h-7 items-end justify-between gap-3 px-0 sm:px-4">
+        <div
+          className={cn(
+            "mb-1.5 flex min-h-7 items-end justify-between gap-3",
+            inset ? "px-4" : "px-0 sm:px-4",
+          )}
+        >
           <h2 className="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground">
             {caption}
             {info && <InfoTip label={captionText ?? "這一組"}>{info}</InfoTip>}
@@ -45,8 +54,15 @@ export function InsetGroup({
           {action && <div className="flex shrink-0 items-center gap-1 text-[13px]">{action}</div>}
         </div>
       )}
-      <ul className="-mx-4 overflow-hidden bg-card sm:mx-0 sm:rounded-2xl">{children}</ul>
-      {footnote && <Footnote>{footnote}</Footnote>}
+      <ul
+        className={cn(
+          "overflow-hidden bg-card",
+          inset ? "rounded-2xl" : "-mx-4 sm:mx-0 sm:rounded-2xl",
+        )}
+      >
+        {children}
+      </ul>
+      {footnote && <Footnote className={inset ? "px-4" : undefined}>{footnote}</Footnote>}
     </section>
   );
 }
@@ -257,3 +273,112 @@ export function RowButton({
     </button>
   );
 }
+
+/** A setting that applies at once: label (and a short second line) · switch. */
+export function ToggleRow({
+  icon: Icon,
+  label,
+  detail,
+  checked,
+  disabled,
+  busy,
+  onChange,
+}: {
+  icon?: LucideIcon;
+  label: ReactNode;
+  /** A few words; longer explanations go behind the group's ⓘ. */
+  detail?: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <li>
+      <label htmlFor={id} className="flex w-full cursor-pointer items-center gap-3 pr-4 pl-4">
+        {Icon && (
+          <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-muted text-foreground/75">
+            <Icon className="size-[18px]" aria-hidden />
+          </span>
+        )}
+        <span className="flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2.5 [li+li_&]:border-t [li+li_&]:border-border/80">
+          <span className="min-w-0 flex-1">
+            <span
+              className={cn("block text-[15px]", disabled && !checked && "text-muted-foreground")}
+            >
+              {label}
+            </span>
+            {detail && (
+              <span className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">
+                {detail}
+              </span>
+            )}
+          </span>
+          {busy && (
+            <Loader2
+              className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+              aria-label="處理中"
+            />
+          )}
+          <Switch
+            id={id}
+            checked={checked}
+            disabled={disabled || busy}
+            onCheckedChange={onChange}
+          />
+        </span>
+      </label>
+    </li>
+  );
+}
+
+/**
+ * A form field as a row of a group (docs/UI-PATTERNS.md §1c): the label on the left, the
+ * control on the right, iOS style. `stacked` puts the label above (a long text, a picker).
+ * Give the control `insetControl` so it has no frame of its own.
+ */
+export function FieldRow({
+  id,
+  label,
+  stacked = false,
+  hint,
+  children,
+}: {
+  /** The control's id, for the label. */
+  id?: string;
+  label: ReactNode;
+  stacked?: boolean;
+  /** A few words under the control (a format, an error). */
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <li className="pl-4">
+      <div
+        className={cn(
+          "min-w-0 pr-4 [li+li_&]:border-t [li+li_&]:border-border/80",
+          stacked ? "grid gap-1 py-2.5" : "flex min-h-12 items-center gap-3",
+        )}
+      >
+        <label
+          htmlFor={id}
+          className={cn(
+            "shrink-0",
+            stacked ? "text-[13px] text-muted-foreground" : "w-[6.5rem] text-[15px] sm:w-32",
+          )}
+        >
+          {label}
+        </label>
+        <div className="min-w-0 flex-1">
+          {children}
+          {hint && <p className="pb-2 text-[13px] text-muted-foreground">{hint}</p>}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** A control inside a FieldRow: no frame, no fill; the row is the field. */
+export const insetControl =
+  "h-12 w-full min-w-0 rounded-none border-0 bg-transparent px-0 text-[15px] shadow-none outline-none placeholder:text-muted-foreground/70 focus-visible:ring-0 disabled:opacity-60 md:text-[15px] dark:bg-transparent";
