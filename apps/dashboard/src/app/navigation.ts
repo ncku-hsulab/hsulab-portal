@@ -55,6 +55,11 @@ export type NavNode = {
   children?: NavChild[];
   /** Shown only while HsuLab Connect answers (internal testing, 2026-11-30). */
   connect?: boolean;
+  /**
+   * The page draws its own sub-page navigation (SectionLayout: tabs, split view or drill-in), so
+   * the sidebar does not repeat the children (2026-12-02: they showed twice at iPad widths).
+   */
+  ownNav?: true;
 };
 export type NavGroup = { title?: string; items: NavNode[] };
 
@@ -92,6 +97,7 @@ const workspaceTree: NavGroup[] = [
       {
         path: "/connect",
         label: "HsuLab Connect",
+        ownNav: true,
         short: "Connect",
         icon: Cable,
         connect: true,
@@ -110,6 +116,7 @@ const workspaceTree: NavGroup[] = [
       {
         path: "/account",
         label: "個人資料",
+        ownNav: true,
         short: "帳號",
         icon: UserRound,
         children: [
@@ -121,6 +128,7 @@ const workspaceTree: NavGroup[] = [
       {
         path: "/security",
         label: "帳號安全",
+        ownNav: true,
         short: "安全",
         icon: Shield,
         children: [
@@ -136,6 +144,7 @@ const workspaceTree: NavGroup[] = [
       {
         path: "/cli",
         label: "hsulab-cli",
+        ownNav: true,
         short: "CLI",
         icon: SquareTerminal,
         children: [
@@ -174,6 +183,7 @@ const consoleTree: NavGroup[] = [
       {
         path: "/admin/connect",
         label: "HsuLab Connect",
+        ownNav: true,
         short: "Connect",
         icon: Cable,
         connect: true,

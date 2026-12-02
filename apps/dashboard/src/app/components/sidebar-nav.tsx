@@ -23,7 +23,7 @@ function NavEntry({
   const reduced = useReducedMotion();
   const Icon = node.icon;
   const active = holds(node, route);
-  const children = active && node.children ? node.children : [];
+  const children = active && node.children && !node.ownNav ? node.children : [];
   const current = children.length ? activeChild(node, pathname) : undefined;
   return (
     <li>
