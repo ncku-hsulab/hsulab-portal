@@ -73,7 +73,7 @@ export function UsersPage({
         <PageHeader
           breadcrumbs={nav.crumbs([{ label: "新增成員", href: "" }])}
           title="新增成員"
-          description="填好資料、選擇角色與 NAS 存取，確認後建立並寄出啟用通知。"
+          description="建立後寄出啟用通知。"
         />
         <NewUserView
           onCreated={(user) => {
@@ -84,15 +84,15 @@ export function UsersPage({
       </>
     );
   else content = <UserList go={go} />;
-  // One key per account: its tabs and changes keep the header mounted.
+  // One key per account: its tabs keep the header mounted; a change is a page one level down.
   const viewKey =
-    view.name === "user" || view.name === "section" ? `user/${view.id}` : viewPath(view);
+    view.name === "user"
+      ? `user/${view.id}`
+      : view.name === "section"
+        ? `user/${view.id}/${view.section}`
+        : viewPath(view);
   return (
-    <ViewTransition
-      viewKey={viewKey}
-      depth={view.name === "section" ? 1 : viewDepth(view)}
-      className="max-w-3xl"
-    >
+    <ViewTransition viewKey={viewKey} depth={viewDepth(view)} className="max-w-3xl">
       {content}
     </ViewTransition>
   );

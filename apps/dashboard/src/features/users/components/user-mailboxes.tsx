@@ -1,12 +1,10 @@
 import { Inbox, MailX, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import type { AdminUser } from "@/api/contract";
+import { InsetGroup, Row } from "@/components/inset-group";
 import { DataState, EmptyState } from "@/components/page-layout";
-import { Chip } from "@/components/resource-list";
 import { useResource } from "@/hooks/use-resource";
 import { loadMailboxAdmin, type AdminMailbox } from "@/features/mailbox-admin/client";
-import { ResourceRow, RowIcon, Rows } from "@/components/rows";
 import { roleText } from "@/lib/roles";
-import { SectionTitle } from "./section-title";
 
 export type MailboxAccess = { box: AdminMailbox; how: string; manage: boolean };
 
@@ -27,7 +25,7 @@ export function mailboxesOf(
     const manage = Boolean(member?.canManage) || roles.some((grant) => grant.canManage);
     access.push({
       box,
-      how: member ? "直接授權" : `透過角色 ${roleText(roles.map((grant) => grant.key))}`,
+      how: member ? "直接授權" : `角色 ${roleText(roles.map((grant) => grant.key))}`,
       manage,
     });
   }
@@ -48,42 +46,27 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
       />
     );
   const access = mailboxesOf(user, resource.value.mailboxes);
-  return (
-    <>
-      <SectionTitle
-        title="信箱"
-        description="此人可以讀的信箱。共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。"
+  if (access.length === 0)
+    return (
+      <EmptyState
+        icon={<Inbox />}
+        title="沒有可讀的信箱"
+        description="在信箱管理把此人或其角色加入共用信箱，或替此人建立個人信箱。"
       />
-      {access.length === 0 ? (
-        <EmptyState
-          icon={<Inbox />}
-          title="沒有可以讀的信箱"
-          description="在信箱管理把此人或其角色加入共用信箱，或替此人建立個人信箱。"
+    );
+  return (
+    <InsetGroup caption="可讀的信箱" info="共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。">
+      {access.map(({ box, how, manage }) => (
+        <Row
+          key={box.id}
+          icon={box.enabled ? icons[box.kind] : MailX}
+          label={box.label}
+          detail={[box.address ?? "未知收件人", how, manage && "可管理", !box.enabled && "已停用"]
+            .filter(Boolean)
+            .join(" · ")}
+          href={`/admin/mailboxes/m/${box.id}`}
         />
-      ) : (
-        <Rows label="可以讀的信箱">
-          {access.map(({ box, how, manage }, index) => {
-            const href = `/admin/mailboxes/m/${box.id}`;
-            return (
-              <ResourceRow
-                key={box.id}
-                index={index}
-                href={href}
-                leading={<RowIcon icon={box.enabled ? icons[box.kind] : MailX} />}
-                muted={!box.enabled}
-                title={box.label}
-                trailing={
-                  <>
-                    {manage && <Chip label="可管理" tone="info" />}
-                    {!box.enabled && <Chip label="已停用" />}
-                  </>
-                }
-                meta={[box.address ?? "未知收件人", how].join(" · ")}
-              />
-            );
-          })}
-        </Rows>
-      )}
-    </>
+      ))}
+    </InsetGroup>
   );
 }
