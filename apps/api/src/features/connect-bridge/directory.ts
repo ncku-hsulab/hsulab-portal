@@ -165,6 +165,8 @@ export async function directoryIn(
   });
   const suffixes = routeSuffixes(config);
   return {
+    // Changing what a snapshot contains (a new field, a new rule) needs a migration that bumps
+    // ConnectDirectoryState.generation; otherwise Connect keeps the older snapshot (2026-12-02).
     format: 1,
     generation,
     keyId: key.kid,

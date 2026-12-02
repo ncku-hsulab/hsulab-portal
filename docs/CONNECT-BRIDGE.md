@@ -132,6 +132,9 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   re-verification use). Per the 2026-11-30 decision their signing chain is then rooted in a
   passkey; without one, the first CLI key is trusted on first use. Registering or removing a
   passkey bumps the generation (`PasskeyCredential` trigger).
+  **Changing the snapshot's content** (a new field or rule) ships with a migration that bumps
+  `ConnectDirectoryState.generation`, or Connect keeps the snapshot it has. Missing that bump left
+  `passkeyKeyIds` empty in Connect after v0.1.74, so every chain root was refused (fixed 2026-12-02).
   `passkeyKeyIds` (decided 2026-12-01, passkey root proof) lists the person's passkeys that can
   sign for Connect (`passkeyCanSign`: COSE algorithm ES256 `-7` or EdDSA `-8`), each as
   `"sha256:" + hex(SHA-256(COSE public key bytes as stored))` (the same key ID as
