@@ -153,6 +153,8 @@ const consoleTree: NavGroup[] = [
   {
     items: [
       { path: "/admin", label: "總覽", short: "總覽", icon: Gauge },
+      // Shared with 我的工作區: the launcher stays one click away while administering.
+      { path: "/apps", label: "應用", short: "應用", icon: LayoutGrid },
       { path: "/admin/users", label: "成員", short: "成員", icon: UsersRound },
     ],
   },
@@ -247,8 +249,11 @@ export function productOf(context: ConsoleContext, route: RoutePath): NavNode | 
   return tree.flatMap((group) => group.items).find((node) => holds(node, route));
 }
 
-/** Pages that are in both contexts take the context one is in. */
-const sharedRoutes = new Set<RoutePath>(["/status", "/docs/gateway"]);
+/**
+ * Pages everyone uses (the launcher, 服務狀態, 應用整合): in both sidebars, and opening one keeps
+ * the context one is in rather than switching (2026-12-02).
+ */
+const sharedRoutes = new Set<RoutePath>(["/apps", "/status", "/docs/gateway"]);
 
 /** The context a page belongs to; shared pages stay in the one remembered. */
 export function contextOf(route: RoutePath, remembered: ConsoleContext): ConsoleContext {

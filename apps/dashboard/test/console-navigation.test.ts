@@ -91,6 +91,8 @@ describe("contexts", () => {
     expect(contextOf("/status", "console")).toBe("console");
     expect(contextOf("/status", "workspace")).toBe("workspace");
     expect(contextOf("/docs/gateway", "console")).toBe("console");
+    expect(contextOf("/apps", "console")).toBe("console");
+    expect(contextOf("/apps", "workspace")).toBe("workspace");
   });
 
   test("switching keeps the equivalent page, else lands on the overview", () => {
