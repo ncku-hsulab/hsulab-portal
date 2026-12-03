@@ -108,6 +108,8 @@ async function register(): Promise<SessionRecord | undefined> {
         payload: record.payload,
         signatures: [{ type: "webauthn", keyId: passkeyKeyId, ...withoutId(record.assertion) }],
       },
+      // On an empty chain this Passkey becomes the root; Connect keeps only key IDs, so it is named.
+      passkeyRoot: { credentialId: passkey.credentialId, publicKey: passkey.publicKey },
     },
   })) as { id?: unknown };
   const next = { ...record, passkeyKeyId, registeredId: String(created.id ?? "") };

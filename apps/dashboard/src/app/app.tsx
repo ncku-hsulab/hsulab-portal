@@ -505,10 +505,15 @@ export function App() {
     if (session.status !== "ready") document.title = "單一入口 · HsuLab";
     // The sign-in Passkey also authorized this browser to sign (PROTOCOL.md 12.3): hand its
     // delegation to Connect once. Connect may be away; signing tries again later.
-    if (session.status === "ready")
+    if (session.status === "ready") {
       void import("@/features/connect/session/binding")
         .then(({ registerSessionKey }) => registerSessionKey())
         .catch(() => undefined);
+      // Push to this browser is tied to its session, so its own requests skip it.
+      void import("@/features/notifications/push")
+        .then(({ refreshPushHere }) => refreshPushHere())
+        .catch(() => undefined);
+    }
   }, [session.status]);
   useEffect(() => {
     const controller = new AbortController();

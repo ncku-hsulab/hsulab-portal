@@ -9,6 +9,18 @@ import { removeDevice, subscribeDevice } from "./client";
 const WORKER = "/notifications-sw.js";
 export const NAVIGATE_MESSAGE = "hsulab:navigate";
 
+/**
+ * Pages Portal serves itself, not the app: a notification that links there (the CLI sign-in's
+ * /device confirmation) loads the page instead of routing inside the app.
+ */
+export const isServerPage = (url: string) => /^\/device(?:[/?]|$)/.test(url);
+
+/** Follows a notification's link: inside the app, or a full load for a server page. */
+export function followLink(url: string, navigate: (path: string) => void) {
+  if (isServerPage(url)) window.location.assign(url);
+  else navigate(url);
+}
+
 export type PushState =
   /** No service worker or Push API (or not a secure context). */
   | "unsupported"
@@ -112,6 +124,25 @@ export async function enablePushHere(publicKey: string): Promise<string> {
     applicationServerKey: keyBytes(publicKey),
   });
   return subscribeDevice({
+    endpoint: subscription.endpoint,
+    keys: {
+      p256dh: base64url(subscription.getKey("p256dh")),
+      auth: base64url(subscription.getKey("auth")),
+    },
+    label: guessDeviceLabel(),
+  });
+}
+
+/**
+ * After a sign-in: re-registers this browser's existing subscription, so Portal ties it to the
+ * new session and can leave it out of pushes this session asked for itself (another-device
+ * approvals). Does nothing without permission or a subscription.
+ */
+export async function refreshPushHere(): Promise<void> {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const subscription = await currentSubscription();
+  if (!subscription) return;
+  await subscribeDevice({
     endpoint: subscription.endpoint,
     keys: {
       p256dh: base64url(subscription.getKey("p256dh")),

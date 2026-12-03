@@ -25,6 +25,7 @@ import {
   type InboxItem,
 } from "./client";
 import { inboxKey, unreadKey } from "./notification-bell";
+import { followLink } from "./push";
 
 type Filter = "all" | Category;
 
@@ -168,7 +169,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
     }
     event.preventDefault();
     if (!item.readAt) void markRead([item.id]).then(refresh, () => undefined);
-    navigate(item.url);
+    followLink(item.url, navigate);
   }
 
   async function readAll() {

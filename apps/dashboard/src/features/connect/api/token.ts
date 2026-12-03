@@ -11,10 +11,10 @@ import type { components } from "@/api/schema.gen";
 
 /** The Connect API origin; development points it at a local mock (`VITE_CONNECT_ORIGIN`). */
 export const CONNECT_ORIGIN: string =
-  (import.meta.env.VITE_CONNECT_ORIGIN as string | undefined) || "https://connect.hsulab.net";
+  (import.meta.env?.VITE_CONNECT_ORIGIN as string | undefined) || "https://connect.hsulab.net";
 /** The token audience (Portal's fixed resource allowlist). */
 export const CONNECT_AUDIENCE: string =
-  (import.meta.env.VITE_CONNECT_AUDIENCE as string | undefined) || "https://connect.hsulab.net";
+  (import.meta.env?.VITE_CONNECT_AUDIENCE as string | undefined) || "https://connect.hsulab.net";
 
 export type ConnectToken = { accessToken: string; expiresAt: number };
 

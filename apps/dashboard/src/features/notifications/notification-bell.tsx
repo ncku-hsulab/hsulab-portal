@@ -3,7 +3,7 @@ import { Bell } from "lucide-react";
 import { useEffect, useRef, type MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 import { getUnreadCount } from "./client";
-import { NAVIGATE_MESSAGE, registerNotificationsWorker } from "./push";
+import { NAVIGATE_MESSAGE, followLink, registerNotificationsWorker } from "./push";
 
 export const unreadKey = ["notifications", "unread"] as const;
 export const inboxKey = ["notifications", "inbox"] as const;
@@ -45,7 +45,7 @@ export function useNotificationWorker(navigate: (path: string) => void): void {
         data.url.startsWith("/") &&
         !data.url.startsWith("//")
       )
-        follow.current(data.url);
+        followLink(data.url, follow.current);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);

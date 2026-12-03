@@ -90,13 +90,19 @@ self.addEventListener("push", (event) => {
   const forward = forwardEntries(payload, actions);
   // A button shows only when it can work: Portal's with its token, forwards with their entry.
   const shown = actions.filter((item) =>
-    item.kind === "open" ? true : item.kind === "forward" ? Boolean(forward[item.action]) : Boolean(token),
+    item.kind === "open"
+      ? true
+      : item.kind === "forward"
+        ? Boolean(forward[item.action])
+        : Boolean(token),
   );
   event.waitUntil(
     // Open dashboard windows refresh their unread badge.
     self.clients
       .matchAll({ type: "window" })
-      .then((windows) => windows.forEach((client) => client.postMessage({ type: "hsulab:notified" })))
+      .then((windows) =>
+        windows.forEach((client) => client.postMessage({ type: "hsulab:notified" })),
+      )
       .catch(() => undefined),
   );
   event.waitUntil(
@@ -110,7 +116,9 @@ self.addEventListener("push", (event) => {
       data: {
         url: safePath(payload.url),
         token,
-        actions: token ? shown.filter((item) => item.kind === "portal").map((item) => item.action) : [],
+        actions: token
+          ? shown.filter((item) => item.kind === "portal").map((item) => item.action)
+          : [],
         forward,
       },
     }),
@@ -120,6 +128,12 @@ self.addEventListener("push", (event) => {
 async function openPage(path) {
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+  // Portal serves /device itself (the CLI sign-in's confirmation): load it, never route in the app.
+  if (open && /^\/device(?:[/?]|$)/.test(path)) {
+    await open.focus();
+    await open.navigate(path);
+    return;
+  }
   if (open) {
     // The app moves there without a reload; a page that does not answer still gets focus.
     open.postMessage({ type: "hsulab:navigate", url: path });
@@ -195,7 +209,12 @@ self.addEventListener("notificationclick", (event) => {
   const data = notification.data ?? {};
   notification.close();
   const forward = event.action && data.forward ? data.forward[event.action] : undefined;
-  if (event.action && data.token && Array.isArray(data.actions) && data.actions.includes(event.action))
+  if (
+    event.action &&
+    data.token &&
+    Array.isArray(data.actions) &&
+    data.actions.includes(event.action)
+  )
     event.waitUntil(act(data, event.action, notification));
   else if (forward) event.waitUntil(forwardAct(data, forward, notification));
   else event.waitUntil(openPage(safePath(data.url)));
