@@ -1,29 +1,71 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
-version=${1:-}
-if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || (( $# > 2 )) || [[ ${2:-} != "" && ${2:-} != "--dry-run" ]]; then
-  echo "Usage: ./release.sh v1.2.3 [--dry-run]" >&2
-  exit 2
-fi
-[[ -z $(git status --porcelain) ]] || { echo "Commit all changes before releasing." >&2; exit 1; }
-[[ $(git remote get-url origin) =~ ncku-hsulab/hsulab-portal(\.git)?$ ]] || { echo "Unexpected origin." >&2; exit 1; }
-git fetch origin main --tags
-git merge-base --is-ancestor HEAD origin/main || { echo "Push this commit to origin/main first." >&2; exit 1; }
-! git rev-parse --verify "refs/tags/$version" >/dev/null 2>&1 || { echo "Version already exists." >&2; exit 1; }
-commit=$(git rev-parse HEAD)
-# Reuse the latest main push CI for this exact commit; Actions builds release artifacts.
-verified=$(gh run list --repo ncku-hsulab/hsulab-portal --workflow ci.yml --branch main --event push \
-  --commit "$commit" --limit 1 --json headSha,status,conclusion \
-  --jq '.[] | select(.status == "completed" and .conclusion == "success") | .headSha')
-[[ "$verified" == "$commit" ]] || { echo "The latest main push CI for $commit must pass before releasing." >&2; exit 1; }
-[[ -z $(git status --porcelain) && $(git rev-parse HEAD) == "$commit" ]] || { echo "The checkout changed while checking CI; retry the release." >&2; exit 1; }
-if [[ ${2:-} == "--dry-run" ]]; then
-  echo "Ready to publish $version at $commit (GitHub CI passed)"
-  exit 0
-fi
-git tag -a "$version" "$commit" -m "Release $version"
-git push origin "refs/tags/$version"
-# If publication is interrupted, retry only: gh release create <version> --verify-tag --generate-notes
-gh release create "$version" --repo ncku-hsulab/hsulab-portal --verify-tag --generate-notes
-echo "Release published; follow Actions for image build and production deployment."
+repo=ncku-hsulab/hsulab-portal
+# How long to wait for CI on the commit, and how often to look.
+ci_timeout=${RELEASE_CI_TIMEOUT:-1800}
+ci_interval=${RELEASE_CI_INTERVAL:-15}
+
+# Prints "<status>|<conclusion>|<url>" of the newest CI run for a commit, or nothing yet.
+# Looked up by SHA alone: adding --branch makes GitHub return [] for some commits.
+ci_run() {
+  gh run list --repo "$repo" --commit "$1" --limit 20 \
+    --json headSha,workflowName,status,conclusion,url \
+    --jq "[.[] | select(.headSha == \"$1\" and .workflowName == \"CI\")][0]
+      | select(. != null) | \"\(.status)|\(.conclusion)|\(.url)\""
+}
+
+# Waits until CI for the commit passes; fails when it fails or does not finish in time.
+wait_for_ci() {
+  local commit=$1 deadline=$((SECONDS + ci_timeout)) run state conclusion url
+  while :; do
+    # A failed lookup (e.g. the network) counts as "not yet" until the deadline.
+    run=$(ci_run "$commit") || { echo "Could not reach GitHub; retrying." >&2; run=""; }
+    IFS="|" read -r state conclusion url <<<"$run" || true
+    if [[ $state == completed ]]; then
+      [[ $conclusion == success ]] && { echo "CI passed for $commit ($url)"; return 0; }
+      echo "CI for $commit finished with \"$conclusion\": $url" >&2
+      return 1
+    fi
+    if ((SECONDS >= deadline)); then
+      if [[ -n $run ]]; then
+        echo "CI for $commit is still \"$state\" after ${ci_timeout}s: $url" >&2
+      else
+        echo "No CI run found for $commit after ${ci_timeout}s; check that it was pushed to main." >&2
+      fi
+      return 1
+    fi
+    echo "Waiting for CI on $commit (${state:-not started})…"
+    sleep "$ci_interval"
+  done
+}
+
+main() {
+  cd "$(dirname "$0")"
+  local version=${1:-}
+  if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || (($# > 2)) || [[ ${2:-} != "" && ${2:-} != "--dry-run" ]]; then
+    echo "Usage: ./release.sh v1.2.3 [--dry-run]" >&2
+    exit 2
+  fi
+  [[ -z $(git status --porcelain) ]] || { echo "Commit all changes before releasing." >&2; exit 1; }
+  [[ $(git remote get-url origin) =~ ${repo}(\.git)?$ ]] || { echo "Unexpected origin." >&2; exit 1; }
+  git fetch origin main --tags
+  git merge-base --is-ancestor HEAD origin/main || { echo "Push this commit to origin/main first." >&2; exit 1; }
+  ! git rev-parse --verify "refs/tags/$version" >/dev/null 2>&1 || { echo "Version already exists." >&2; exit 1; }
+  local commit
+  commit=$(git rev-parse HEAD)
+  # Reuse the main push CI for this exact commit; Actions builds release artifacts.
+  wait_for_ci "$commit" || exit 1
+  [[ -z $(git status --porcelain) && $(git rev-parse HEAD) == "$commit" ]] || { echo "The checkout changed while checking CI; retry the release." >&2; exit 1; }
+  if [[ ${2:-} == "--dry-run" ]]; then
+    echo "Ready to publish $version at $commit (GitHub CI passed)"
+    exit 0
+  fi
+  git tag -a "$version" "$commit" -m "Release $version"
+  git push origin "refs/tags/$version"
+  # If publication is interrupted, retry only: gh release create <version> --verify-tag --generate-notes
+  gh release create "$version" --repo "$repo" --verify-tag --generate-notes
+  echo "Release published; follow Actions for image build and production deployment."
+}
+
+# Sourcing the script only defines the functions (to check the CI lookup without releasing).
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
