@@ -31,7 +31,8 @@ esac`,
         `printf 'gh %s\\n' "$*" >> "$RELEASE_LOG"
 if [ "$1 $2" = "run list" ]; then
   [ "$RELEASE_API_FAIL" != "1" ] || exit 1
-  printf '%s\\n' "$RELEASE_CI_COMMIT"
+  # Like the script's --jq filter: a finished CI run only for the exact commit asked about.
+  case " $* " in *" --commit $RELEASE_CI_COMMIT "*) [ -z "$RELEASE_CI_COMMIT" ] || echo "completed|success|https://ci.test/1" ;; esac
 fi`,
       ],
       ["mise", `echo 'mise invoked' >> "$RELEASE_LOG"; exit 99`],
@@ -60,6 +61,9 @@ fi`,
             RELEASE_CI_COMMIT: scenario.ciCommit,
             RELEASE_DIRTY: scenario.dirty,
             RELEASE_API_FAIL: scenario.apiFail,
+            // A missing or unfinished CI run is reported at once here, not after the real 30-minute wait.
+            RELEASE_CI_TIMEOUT: "0",
+            RELEASE_CI_INTERVAL: "0",
           },
         },
       );
@@ -76,11 +80,8 @@ fi`,
       if (!scenario.dirty)
         for (const filter of [
           "--repo ncku-hsulab/hsulab-portal",
-          "--workflow ci.yml",
-          "--branch main",
-          "--event push",
           `--commit ${commit}`,
-          "--limit 1",
+          "--json headSha,workflowName,status,conclusion,url",
         ])
           assert.ok(calls.includes(filter), `Missing CI filter: ${filter}`);
     }
