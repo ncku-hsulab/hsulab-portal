@@ -59,6 +59,10 @@ export async function rememberBinding(bound: BoundOptions, credential: PublicKey
   if (!bound.sessionKey) return;
   const pending = await readSession("pending");
   if (!pending || pending.payload !== bound.sessionKey) return;
+  // A new sign-in made a new key: this browser's previous one is retired once the new one is in.
+  const previous = await readSession();
+  const retire =
+    previous?.registeredId && previous.keyId !== pending.keyId ? previous.registeredId : null;
   const response = credential.response as {
     authenticatorData: string;
     clientDataJSON: string;
@@ -75,7 +79,13 @@ export async function rememberBinding(bound: BoundOptions, credential: PublicKey
     },
   });
   await deleteSession("pending");
-  void registerSessionKey();
+  void registerSessionKey().then((record) => {
+    if (retire && record?.registeredId)
+      void connectRequest(`/session-keys/${encodeURIComponent(retire)}/revoke`, {
+        method: "POST",
+        body: {},
+      }).catch(() => undefined);
+  });
 }
 
 let registering: Promise<SessionRecord | undefined> | null = null;
