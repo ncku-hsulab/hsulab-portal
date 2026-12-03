@@ -9,6 +9,7 @@ import { isHighRisk } from "../signing/high-risk";
 import { isObject, parseStrict, type JsonObject } from "../signing/jcs";
 import { openPolicyDraft, signingInput, SigningError, POLICY_TYPE } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
+import { kidWords } from "../machines/portal-key-pin";
 import {
   denySigningRequest,
   getSigningRequest,
@@ -118,6 +119,14 @@ async function prepareApproval(request: SigningRequest) {
     to: 0,
   };
   let base: JsonObject | null = null;
+  // Keys to trust: the same six words per key that the asking screen shows.
+  if (document.type === "hsulab.portal-key-pin/1" && Array.isArray(document.kids))
+    review = {
+      ...review,
+      rows: document.kids
+        .filter((kid): kid is string => typeof kid === "string")
+        .map((kid, index) => ({ label: `金鑰 ${index + 1}`, value: kidWords(kid) })),
+    };
   if (document.type === POLICY_TYPE && typeof document.machineId === "string") {
     base = await openPolicyDraft(await getPolicyDraft(document.machineId));
     review = describeChange(base, document, {

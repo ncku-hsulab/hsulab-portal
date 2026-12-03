@@ -141,7 +141,16 @@ export function Ceremony({
   quiet?: QuietAction[];
   /** What Esc does while idle (the side-effect-free exit). */
   exit?: () => void;
-  waiting?: { title: string; hint: string };
+  /**
+   * The waiting screen. `icon` replaces the Passkey mark when nothing asks for a Passkey (this
+   * browser signing, another device approving); `cancel` is the one way out of a long wait.
+   */
+  waiting?: {
+    title: string;
+    hint: string;
+    icon?: ReactNode;
+    cancel?: { label: string; onClick: () => void };
+  };
   done?: {
     title: ReactNode;
     line?: ReactNode;
@@ -282,9 +291,18 @@ export function Ceremony({
               transition={{ duration: 0.22 }}
               className="flex flex-col items-center gap-3 text-center"
             >
-              <PasskeyRing reduced={reduced} />
+              <PasskeyRing reduced={reduced} icon={waiting.icon} />
               <p className="text-[17px] font-semibold">{waiting.title}</p>
               <p className="text-[14px] text-muted-foreground">{waiting.hint}</p>
+              {waiting.cancel && (
+                <button
+                  type="button"
+                  className="mt-1 h-11 rounded-full px-5 text-[15px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  onClick={waiting.cancel.onClick}
+                >
+                  {waiting.cancel.label}
+                </button>
+              )}
             </m.output>
           ) : (
             <m.div
@@ -536,7 +554,7 @@ function HeroFigure({ node }: { node: HeroNode }) {
  * The waiting prompt: a fingerprint inside two rings that breathe outwards, clearly visible on
  * the light background; still under reduced motion.
  */
-function PasskeyRing({ reduced }: { reduced: boolean }) {
+function PasskeyRing({ reduced, icon }: { reduced: boolean; icon?: ReactNode }) {
   return (
     <span aria-hidden className="relative mb-1 grid size-20 place-items-center">
       {!reduced &&
@@ -554,7 +572,7 @@ function PasskeyRing({ reduced }: { reduced: boolean }) {
         animate={reduced ? undefined : { scale: [1, 1.05, 1] }}
         transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
       >
-        <PasskeyIcon className="size-8" strokeWidth={1.7} />
+        {icon ?? <PasskeyIcon className="size-8" strokeWidth={1.7} />}
       </m.span>
     </span>
   );

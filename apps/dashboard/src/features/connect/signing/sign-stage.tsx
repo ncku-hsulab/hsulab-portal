@@ -1,5 +1,5 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
-import { TriangleAlert } from "lucide-react";
+import { PenLine, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { DataState, Notice } from "@/components/page-layout";
 import type { Applied } from "../api/client";
@@ -57,10 +57,20 @@ const isBusy = (state: SignState) =>
   state.phase === "waiting" || state.phase === "uploading" || state.phase === "elsewhere";
 
 /** What the waiting screen says: a Passkey prompt, this browser signing, or another device. */
-export function signWaiting(state: SignState, signer: "session" | "passkey" | undefined) {
+export function signWaiting(
+  state: SignState,
+  signer: "session" | "passkey" | undefined,
+  cancel?: () => void,
+) {
   if (state.phase === "elsewhere")
-    return { title: "在另一台裝置核准", hint: "已通知你登入中的裝置與 hsulab approve" };
-  if (state.phase === "uploading" || signer === "session") return passkeyWaiting(true);
+    return {
+      title: "在另一台裝置核准",
+      hint: "已通知你登入中的裝置與 hsulab approve",
+      icon: <Smartphone className="size-8" strokeWidth={1.7} />,
+      ...(cancel && { cancel: { label: "取消", onClick: cancel } }),
+    };
+  if (state.phase === "uploading" || signer === "session")
+    return { ...passkeyWaiting(true), icon: <PenLine className="size-8" strokeWidth={1.7} /> };
   return passkeyWaiting(false);
 }
 
@@ -278,7 +288,11 @@ export function SignStage({
             ]
       }
       exit={state.phase === "elsewhere" ? signing.stopElsewhere : onBack}
-      waiting={signWaiting(state, state.phase === "ready" ? state.signer : lastSigner.current)}
+      waiting={signWaiting(
+        state,
+        state.phase === "ready" ? state.signer : lastSigner.current,
+        signing.stopElsewhere,
+      )}
       done={{
         title: resultTitle(state.phase === "done" ? state.applied : undefined, machine, doneTitle),
         line: plain,
