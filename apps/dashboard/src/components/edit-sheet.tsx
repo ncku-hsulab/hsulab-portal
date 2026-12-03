@@ -81,7 +81,7 @@ export function EditSheet({
             {side === "bottom" && (
               <span aria-hidden className="mx-auto -mt-2 mb-2 h-1 w-10 rounded-full bg-muted" />
             )}
-            <SheetTitle className="flex items-center gap-1 pr-8 text-[19px]">
+            <SheetTitle className="pr-8 text-[19px]">
               {title}
               {info && <InfoTip label={title}>{info}</InfoTip>}
             </SheetTitle>

@@ -10,6 +10,7 @@ import { keepOpenForTour, usePanelModal } from "@/features/onboarding/launcher";
 import { AppLink } from "@/lib/navigate";
 import { holds, tabBarPaths, type ConsoleContext, type NavGroup } from "../navigation";
 import type { RoutePath } from "../routes";
+import { cn } from "@/lib/utils";
 import { ContextSwitcher } from "./context-switcher";
 import { tourAnchor } from "./sidebar-nav";
 
@@ -117,16 +118,10 @@ export function MoreSheet({
         className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-[28px] border-0 px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
       >
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
-        <SheetClose
-          aria-label="關閉"
-          data-tour="sheet-close"
-          className="absolute top-3 right-3 grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <X className="size-4" aria-hidden />
-        </SheetClose>
         <SheetTitle className="sr-only">更多頁面</SheetTitle>
         <SheetDescription className="sr-only">這個工作區的所有頁面</SheetDescription>
-        <div className="mt-4 flex items-center gap-2 pr-11">
+        {/* One row of equal-height controls: switcher, search, then close in the same muted style. */}
+        <div className="mt-4 flex items-center gap-2">
           {isAdmin && (
             <ContextSwitcher
               context={context}
@@ -143,11 +138,21 @@ export function MoreSheet({
               onOpenChange(false);
               onSearch();
             }}
-            className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-muted/70 px-3 text-sm text-muted-foreground"
+            className={cn(
+              "flex h-10 items-center gap-2 rounded-xl bg-muted/70 px-3 text-sm text-muted-foreground",
+              isAdmin ? "shrink-0" : "min-w-0 flex-1",
+            )}
           >
             <Search className="size-4" aria-hidden />
             搜尋
           </button>
+          <SheetClose
+            aria-label="關閉"
+            data-tour="sheet-close"
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden />
+          </SheetClose>
         </div>
         {groups.map((group, index) => (
           <section

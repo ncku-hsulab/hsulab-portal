@@ -31,7 +31,7 @@ export function SshPage({ machine, role }: MachineProps) {
           lines={["hsulab ssh setup", `ssh ${host}`]}
           copy={`hsulab ssh setup\nssh ${host}`}
         />
-        <Footnote className="inline-flex items-center gap-1">
+        <Footnote>
           每台電腦設定一次，之後直接 ssh。
           <InfoTip label="SSH 設定">
             hsulab ssh setup 把連線設定寫進 ~/.ssh/config，重複執行不會改變。VS Code 用 Remote-SSH
@@ -54,7 +54,7 @@ export function SshPage({ machine, role }: MachineProps) {
       {role.manage && ssh && (
         <>
           <InsetGroup
-            label="SSH 服務"
+            caption="SSH 服務"
             info="開啟需要簽署；關閉立即生效，透過 Connect 的 SSH 連線會中斷。"
           >
             <ToggleRow

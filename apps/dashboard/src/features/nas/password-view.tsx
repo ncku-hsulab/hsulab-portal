@@ -5,7 +5,6 @@ import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { Crumb } from "@/components/breadcrumbs";
 import { Notice, PageHeader } from "@/components/page-layout";
-import { InfoTip } from "@/components/info-tip";
 import { InsetGroup, Row } from "@/components/inset-group";
 import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
@@ -147,15 +146,8 @@ export function PasswordView({
     <div>
       <PageHeader
         breadcrumbs={crumbs}
-        title={
-          <>
-            SMB 密碼
-            <InfoTip label="SMB 密碼" className="ml-1.5 -translate-y-0.5">
-              只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入
-              DSM，所以要和其他服務的密碼不同。
-            </InfoTip>
-          </>
-        }
+        title="SMB 密碼"
+        description="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
       />
 
       {account.errorCode === "nas_password_result_unknown" && (

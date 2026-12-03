@@ -98,7 +98,7 @@ export function tabsOf(app: AdminApp, console: boolean): EntryTab[] {
 /** A page below a tab: its own heading (the entry's name stays the page title). */
 function PaneHeading({ title, info }: { title: string; info?: ReactNode }) {
   return (
-    <h2 className="mb-4 inline-flex items-center gap-1 text-lg font-semibold tracking-tight">
+    <h2 className="mb-4 text-lg font-semibold tracking-tight">
       {title}
       {info && <InfoTip label={title}>{info}</InfoTip>}
     </h2>

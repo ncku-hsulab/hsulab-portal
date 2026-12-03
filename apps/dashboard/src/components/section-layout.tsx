@@ -1,12 +1,13 @@
 import type { LucideIcon } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 import type { Crumb } from "./breadcrumbs";
 import { InsetGroup, Row, type RowTone } from "./inset-group";
 import { PageHeader, SectionCrumbs } from "./page-layout";
+import { SubPage } from "./tab-intro";
 import { ViewTransition } from "./view-transition";
 
 export type SectionPage<T extends string> = {
@@ -85,6 +86,12 @@ export function SectionLayout<T extends string>({
   const wide = useMediaQuery(DRILL_IN_QUERY);
   const current = pages.find((page) => page.value === value);
   const rootPage = pages.find((page) => page.value === root);
+  // What the sub-page's ⓘ follows (TabIntro): its large title on phones, a small heading else.
+  const currentLabel = current?.label;
+  const subPage = useMemo(
+    () => (currentLabel ? { title: currentLabel, wide } : null),
+    [currentLabel, wide],
+  );
   const select = (page: SectionPage<T>) => (onSelect ? () => onSelect(page.value) : undefined);
   // Drill-in is a depth change: opening a sub-page pushes, so browser back (and the nav bar's
   // ‹) pops to the list, even when the section's router swaps pages in place.
@@ -128,7 +135,11 @@ export function SectionLayout<T extends string>({
                 ))}
               </InsetGroup>
             )}
-            {phoneRoot !== "list" && <div className="mt-7">{children}</div>}
+            {phoneRoot !== "list" && (
+              <div className="mt-7">
+                <SubPage.Provider value={subPage}>{children}</SubPage.Provider>
+              </div>
+            )}
           </>
         ) : (
           <>
@@ -144,7 +155,7 @@ export function SectionLayout<T extends string>({
                 { label: current.label, href: current.href },
               ]}
             />
-            {children}
+            <SubPage.Provider value={subPage}>{children}</SubPage.Provider>
           </>
         )}
       </ViewTransition>
@@ -153,7 +164,7 @@ export function SectionLayout<T extends string>({
   return (
     <WideSection label={label} pages={pages} value={value} select={select} onPrefetch={onPrefetch}>
       <SectionCrumbs.Provider value={crumbs}>{header}</SectionCrumbs.Provider>
-      {children}
+      <SubPage.Provider value={subPage}>{children}</SubPage.Provider>
     </WideSection>
   );
 }

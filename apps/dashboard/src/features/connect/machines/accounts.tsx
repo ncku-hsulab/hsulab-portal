@@ -43,7 +43,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
         <>
           {shared && (
             <InsetGroup
-              label="共用伺服器"
+              caption="共用伺服器"
               info={`連線的人沒有帳號時，經他本人確認後建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
             >
               {role.manage ? (

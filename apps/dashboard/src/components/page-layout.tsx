@@ -69,6 +69,7 @@ export function PageHeader({
   const heading = useRef<HTMLHeadingElement>(null);
   const actionSlot = useRef<HTMLDivElement>(null);
   const noticeSlot = useRef<HTMLDivElement>(null);
+  const infoSlot = useRef<HTMLSpanElement>(null);
   // The crumb's handler changes every render; the bar is re-claimed only when the target does.
   const backRef = useRef(back);
   useLayoutEffect(() => {
@@ -81,6 +82,7 @@ export function PageHeader({
     const token = claimNavBar(backRef.current, plain, {
       actions: actionSlot.current,
       notice: noticeSlot.current,
+      info: infoSlot.current,
     });
     const node = heading.current;
     const root = document.getElementById(SCROLL_ROOT_ID);
@@ -133,17 +135,18 @@ export function PageHeader({
               <p className="mb-1.5 text-xs font-medium text-muted-foreground">{eyebrow}</p>
             )}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-              <h1
-                ref={heading}
-                className="text-[28px] leading-tight font-bold tracking-tight text-balance break-words lg:text-[30px]"
-              >
-                {title}
-              </h1>
-              {description && (
-                <InfoTip label={plain ?? "這一頁"} className="-ml-0.5">
-                  {description}
-                </InfoTip>
-              )}
+              {/* The ⓘ follows the title's text inline (InfoTip), so it stays on its last line. */}
+              <div className="min-w-0 text-[28px] leading-tight font-bold tracking-tight text-balance break-words lg:text-[30px]">
+                <h1 ref={heading} className="inline">
+                  {title}
+                </h1>
+                {description ? (
+                  <InfoTip label={plain ?? "這一頁"}>{description}</InfoTip>
+                ) : (
+                  // A sub-page further down may put its ⓘ here (TabIntro).
+                  <span ref={infoSlot} className="contents" />
+                )}
+              </div>
               {status}
               {refreshing && (
                 <Loader2
@@ -214,7 +217,7 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <p className="inline-flex items-center gap-1 text-[15px] text-muted-foreground">
+      <p className="text-[15px] text-muted-foreground">
         {title}
         {description && <InfoTip label="這裡">{description}</InfoTip>}
       </p>

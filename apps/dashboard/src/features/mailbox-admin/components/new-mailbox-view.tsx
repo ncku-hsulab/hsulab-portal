@@ -216,11 +216,7 @@ export function NewMailboxView({
       </ol>
       <h2 className="mb-5 text-lg font-semibold tracking-tight">
         {current.title}
-        {current.info && (
-          <InfoTip label={current.title} className="ml-1.5 -translate-y-0.5">
-            {current.info}
-          </InfoTip>
-        )}
+        {current.info && <InfoTip label={current.title}>{current.info}</InfoTip>}
       </h2>
       {/* Steps only enter (docs/UI-PATTERNS.md §5): a fast 下一步 never leaves a blank. */}
       <m.div

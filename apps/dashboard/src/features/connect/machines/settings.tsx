@@ -177,7 +177,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
 
       {role.manage && (
         <InsetGroup
-          label="移除機器"
+          caption="移除機器"
           info="hsulabd 會停止並解除安裝，分享出去的存取與路由一起結束。"
         >
           <Row

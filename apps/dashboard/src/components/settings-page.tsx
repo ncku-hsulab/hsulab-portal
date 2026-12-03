@@ -51,11 +51,7 @@ export function SubHeader({
           <h1 className="text-2xl font-semibold tracking-tight text-balance break-words lg:text-[28px]">
             {title}
             {/* No paragraph under a title (docs/UI-PATTERNS.md §6): it goes behind the ⓘ. */}
-            {(info ?? description) && (
-              <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
-                {info ?? description}
-              </InfoTip>
-            )}
+            {(info ?? description) && <InfoTip label={title}>{info ?? description}</InfoTip>}
           </h1>
         </div>
         {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
@@ -78,7 +74,7 @@ export function Group({
   return (
     <section className="mb-6">
       {title && (
-        <h2 className="mb-2 flex min-h-6 items-center gap-0.5 px-1 text-[13px] font-medium text-muted-foreground">
+        <h2 className="mb-2 min-h-6 px-1 text-[13px] font-medium text-muted-foreground">
           {title}
           {info && <InfoTip label={title}>{info}</InfoTip>}
         </h2>
@@ -325,8 +321,8 @@ export function Field({
 }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <div className="flex min-h-6 items-center gap-0.5">
-        <Label htmlFor={id} className="text-[13px] text-muted-foreground">
+      <div className="min-h-6 text-[13px] leading-6">
+        <Label htmlFor={id} className="inline text-[13px] leading-6 text-muted-foreground">
           {label}
         </Label>
         {info && <InfoTip label={label}>{info}</InfoTip>}

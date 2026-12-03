@@ -132,8 +132,7 @@ export function AuthenticatorPage({
       <>
         <InsetGroup
           label="驗證器"
-          footnote="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼。"
-          info="Passkey 登入不受影響。"
+          footnote="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼；Passkey 登入不受影響。"
         >
           <Row icon={Smartphone} label="驗證器" value="未開啟" />
           <Row

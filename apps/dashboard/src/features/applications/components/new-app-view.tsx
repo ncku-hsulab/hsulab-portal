@@ -185,7 +185,7 @@ export function NewAppView({
               <FieldRow
                 id="new-slug"
                 label={
-                  <span className="inline-flex items-center gap-0.5">
+                  <span>
                     識別碼
                     <InfoTip label="識別碼">
                       小寫英文字母開頭，接小寫字母、數字或連字號，3–64 字；建立後不能更改。

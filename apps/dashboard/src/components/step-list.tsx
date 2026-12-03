@@ -96,11 +96,7 @@ export function StepHeading({ title, info }: { title: string; info?: ReactNode }
   return (
     <h2 className="mb-5 text-lg font-semibold tracking-tight">
       {title}
-      {info && (
-        <InfoTip label={title} className="ml-1.5 -translate-y-0.5">
-          {info}
-        </InfoTip>
-      )}
+      {info && <InfoTip label={title}>{info}</InfoTip>}
     </h2>
   );
 }

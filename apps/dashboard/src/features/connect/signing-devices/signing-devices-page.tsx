@@ -187,7 +187,7 @@ function SigningDevicesList({ onOpenCode }: { onOpenCode: (code: string) => void
         </Quiet>
       ) : (
         <>
-          <Group title="簽名裝置">
+          <Group title="已加入">
             <ul className="-mx-4 divide-y divide-border sm:mx-0">
               {[...signers]
                 .sort((a, b) => a.chainSeq - b.chainSeq)
@@ -312,7 +312,7 @@ function SigningDevicesList({ onOpenCode }: { onOpenCode: (code: string) => void
           <Group title="重設">
             {
               <div className="flex flex-wrap items-center gap-3 px-1">
-                <p className="min-w-0 flex-1 text-[13.5px] text-pretty text-muted-foreground">
+                <p className="min-w-64 flex-1 text-[13.5px] text-pretty text-muted-foreground">
                   所有裝置與 Passkey 都遺失時使用。分享給你的存取需要重新核准。
                 </p>
                 <Button

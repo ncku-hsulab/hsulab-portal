@@ -25,7 +25,15 @@ export function HistoryPage({ machine }: MachineProps) {
   );
   return (
     <>
-      <MachineHeader title="簽署紀錄" info="每一版簽署過的設定。要回到舊版，就再簽署一次。" />
+      <MachineHeader
+        title="簽署紀錄"
+        info={
+          versions.status === "ready" &&
+          versions.value.some((version) => version.source === "local_reset")
+            ? "每一版簽署過的設定。要回到舊版，就再簽署一次。「本機重設」：在機器上以 root 執行 sudo hsulab machine reset-lock，由機器金鑰簽署。"
+            : "每一版簽署過的設定。要回到舊版，就再簽署一次。"
+        }
+      />
       {versions.status !== "ready" ? (
         <DataState
           status={versions.status}
@@ -35,14 +43,7 @@ export function HistoryPage({ machine }: MachineProps) {
       ) : versions.value.length === 0 ? (
         <EmptyState icon={<History />} title="還沒有簽署紀錄" />
       ) : (
-        <InsetGroup
-          label="簽署紀錄"
-          info={
-            versions.value.some((version) => version.source === "local_reset")
-              ? "「本機重設」：在機器上以 root 執行 sudo hsulab machine reset-lock，由機器金鑰簽署。"
-              : undefined
-          }
-        >
+        <InsetGroup label="簽署紀錄">
           {versions.value.map((version) => (
             <Row
               key={version.version}

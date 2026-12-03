@@ -60,7 +60,7 @@ that adds the computer continues in the same tab (`/security/signing/link?key=�
 Primitives: `apps/dashboard/src/components/inset-group.tsx`.
 
 - `InsetGroup`
-  - Props: `caption`, `info` (ⓘ next to the caption), `action`, `footnote`, `label`.
+  - Props: `caption`, `info` (ⓘ right after the caption; only with a caption), `action`, `footnote`, `label`.
   - One surface (`bg-card`). It is edge to edge on phones, and inset and rounded from `sm` up. It has no border; hairlines separate the rows.
 - `Row`: icon · label · value · chevron.
   - `href`: opens a page.
@@ -130,6 +130,13 @@ Never:
 - a sensor icon. Every Passkey (a row, a 「用 Passkey …」 button, a ceremony hero) uses `PasskeyIcon` (`components/passkey-icon.tsx`, a person with a key), never a fingerprint or a face.
 
 Every explanation that matters still exists: it moves behind ⓘ. `InfoTip` opens by tap, click or keyboard.
+
+Where the ⓘ goes:
+
+- Always straight after a visible label's text, on the same line: a page title, a sub-page title, a group caption, a field label. Never alone on a row, never at the far edge.
+- `InfoTip` brings its own spacing and centres itself on the line it sits in, at any text size; put it inline after the text, not in a flex row with a gap, and give it no extra margin or offset.
+- A sub-page's explanation goes in `TabIntro`. On phones its ⓘ joins the sub-page's large title; on wider screens, where the tab or the split-view list is the only title, `TabIntro` shows the sub-page's name as a small heading with the ⓘ after it.
+- A group without a caption has no ⓘ: give it a caption, move the explanation to the sub-page's ⓘ, or fold it into the group's one-line footnote.
 
 ## 7. Home
 

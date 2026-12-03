@@ -11,12 +11,12 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
-import { InfoTip } from "@/components/info-tip";
 import { DataState, PageHeader } from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
 import { TabCount } from "@/components/resource-tabs";
 import { SectionLayout } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
+import { TabIntro } from "@/components/tab-intro";
 import { Button } from "@/components/ui/button";
 import { getMachine, getMachineByName } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
@@ -335,15 +335,10 @@ export function MachineHeader({
   actions?: React.ReactNode;
   info?: React.ReactNode;
 }) {
-  // The nav bar or the tab already names the page: the heading is for screen readers, and
-  // the explanation sits behind an ⓘ (docs/UI-PATTERNS.md §6).
-  const explanation = info ?? description;
-  if (!explanation && !actions) return <h2 className="sr-only">{title}</h2>;
+  // The explanation follows the sub-page's title (docs/UI-PATTERNS.md §6).
   return (
-    <div className="mb-4 flex min-h-10 items-center justify-between gap-3">
-      <h2 className="sr-only">{title}</h2>
-      <div className="min-w-0">{explanation && <InfoTip label={title}>{explanation}</InfoTip>}</div>
-      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
-    </div>
+    <TabIntro title={title} actions={actions}>
+      {info ?? description}
+    </TabIntro>
   );
 }

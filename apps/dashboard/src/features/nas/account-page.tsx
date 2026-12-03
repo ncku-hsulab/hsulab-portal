@@ -2,6 +2,7 @@ import { ArrowUpRight, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
 import { InsetGroup, Row } from "@/components/inset-group";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { Group } from "@/components/settings-page";
+import { TabIntro } from "@/components/tab-intro";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
@@ -114,9 +115,9 @@ function Overview({
   const tier = tiers[account.tier];
   return (
     <>
+      <TabIntro>{tier.info}</TabIntro>
       <InsetGroup
         label="NAS 帳號"
-        info={tier.info}
         footnote={
           active
             ? "網頁版用 HsuLab 帳號直接登入。"

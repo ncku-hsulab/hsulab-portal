@@ -7,9 +7,9 @@ import type { Crumb } from "./breadcrumbs";
  * away. One page header publishes at a time; a token keeps a page that is leaving from clearing
  * what the next one already set.
  *
- * The header also publishes two slots on its title's line, so a form further down the page (a
+ * The header also publishes slots on its title's line, so a form further down the page (a
  * wizard step, a tab's form) can put its 儲存 or 下一步 there (`SaveBar`) and its error under
- * the title.
+ * the title, and a sub-page can put its ⓘ right after the title (`TabIntro`).
  */
 export type NavBarState = {
   back?: Crumb;
@@ -19,6 +19,8 @@ export type NavBarState = {
   actions?: HTMLElement | null;
   /** Under the title: a form's one-line error. */
   notice?: HTMLElement | null;
+  /** Right after the title's text, for the page's ⓘ; null when the header has its own. */
+  info?: HTMLElement | null;
 };
 
 let state: NavBarState = { collapsed: false };
@@ -30,7 +32,7 @@ const emit = () => listeners.forEach((listener) => listener());
 export function claimNavBar(
   back: Crumb | undefined,
   title: string | undefined,
-  slots: Pick<NavBarState, "actions" | "notice"> = {},
+  slots: Pick<NavBarState, "actions" | "notice" | "info"> = {},
 ): number {
   owner += 1;
   state = { back, title, collapsed: false, ...slots };

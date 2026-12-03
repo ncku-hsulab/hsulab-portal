@@ -26,11 +26,22 @@ export function InsetGroup({
   inset = false,
   children,
   className,
-}: {
-  /** A few words above the group (「登入方式」). */
-  caption?: ReactNode;
-  /** Longer explanation of the group, behind an ⓘ next to the caption. */
-  info?: ReactNode;
+}: (
+  | {
+      /** A few words above the group (「登入方式」). */
+      caption: ReactNode;
+      /** Longer explanation of the group, behind an ⓘ right after the caption. */
+      info?: ReactNode;
+    }
+  | {
+      caption?: undefined;
+      /**
+       * Never without a caption: an ⓘ always follows a visible label. Give the group a caption,
+       * put the explanation behind the page's ⓘ (TabIntro), or use the one-line footnote.
+       */
+      info?: undefined;
+    }
+) & {
   /** A text action at the caption's right (「新增」). */
   action?: ReactNode;
   /** One line under the group. */
@@ -45,21 +56,16 @@ export function InsetGroup({
   const captionText = typeof caption === "string" ? caption : label;
   return (
     <section aria-label={captionText} className={cn("mb-7 last:mb-0", className)}>
-      {(caption || action || info) && (
+      {(caption || action) && (
         <div
           className={cn(
             "mb-1.5 flex min-h-7 items-end justify-between gap-3",
             inset ? "px-4" : "px-0 sm:px-4",
           )}
         >
-          <h2 className="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground">
+          <h2 className="min-w-0 text-[13px] font-medium text-muted-foreground">
             {caption}
-            {/* Without a caption the ⓘ stands alone, still on the caption line. */}
-            {info && (
-              <InfoTip label={captionText ?? "這一組"} className={caption ? undefined : "-ml-1"}>
-                {info}
-              </InfoTip>
-            )}
+            {caption && info && <InfoTip label={captionText ?? "這一組"}>{info}</InfoTip>}
           </h2>
           {action && <div className="flex shrink-0 items-center gap-1 text-[13px]">{action}</div>}
         </div>

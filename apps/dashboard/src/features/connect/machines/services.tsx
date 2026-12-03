@@ -131,41 +131,46 @@ export function ServicePage({
         <Row label="協定" value={service.protocol} />
         {role.manage && <Row label="可使用" value={`${service.users} 人`} />}
       </InsetGroup>
-      {service.routes.length > 0 && (
-        <InsetGroup caption="應用路由">
+      {(service.routes.length > 0 || (role.manage && service.protocol === "HTTP")) && (
+        <InsetGroup
+          caption="應用路由"
+          info={
+            role.manage && service.protocol === "HTTP"
+              ? "開啟需要簽署；關閉立即生效，已接上的路由會停止。"
+              : undefined
+          }
+        >
+          {role.manage && service.protocol === "HTTP" && (
+            <ToggleRow
+              icon={Route}
+              label="允許應用路由指向它"
+              detail={!service.publicRoute && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined}
+              checked={service.publicRoute}
+              busy={reducer.busy("unpublish_route", service.name)}
+              disabled={!service.publicRoute && !role.sign}
+              onChange={(value) =>
+                value
+                  ? signer.sign(`允許路由指向 ${service.name}`, {
+                      kind: "set-public-route",
+                      name: service.name,
+                      value: true,
+                    })
+                  : void reducer.reduce(
+                      "unpublish_route",
+                      `${service.name} 的應用路由已停止`,
+                      service.name,
+                    )
+              }
+            />
+          )}
           {service.routes.map((route) => (
             <Row key={route.host} icon={Route} label={route.host} />
           ))}
         </InsetGroup>
       )}
-      {role.manage && service.protocol === "HTTP" && (
-        <InsetGroup label="應用路由" info="開啟需要簽署；關閉立即生效，已接上的路由會停止。">
-          <ToggleRow
-            icon={Route}
-            label="允許應用路由指向它"
-            detail={!service.publicRoute && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined}
-            checked={service.publicRoute}
-            busy={reducer.busy("unpublish_route", service.name)}
-            disabled={!service.publicRoute && !role.sign}
-            onChange={(value) =>
-              value
-                ? signer.sign(`允許路由指向 ${service.name}`, {
-                    kind: "set-public-route",
-                    name: service.name,
-                    value: true,
-                  })
-                : void reducer.reduce(
-                    "unpublish_route",
-                    `${service.name} 的應用路由已停止`,
-                    service.name,
-                  )
-            }
-          />
-        </InsetGroup>
-      )}
       {role.grantee && (
         <InsetGroup
-          label="我的電腦"
+          caption="我的電腦"
           info="套用到你所有已登入的電腦；hsulab connect off 可以單獨關閉一台。"
         >
           <MountSwitch machineId={machine.id} service={service} onChanged={() => void refresh()} />
@@ -315,7 +320,7 @@ function PublishSheet({
             </FieldRow>
           </InsetGroup>
           {protocol === "HTTP" && (
-            <InsetGroup inset label="應用路由" info="之後可以在應用路由把公開網址接到這個服務。">
+            <InsetGroup inset caption="應用路由" info="之後可以在應用路由把公開網址接到這個服務。">
               <ToggleRow
                 label="允許應用路由指向它"
                 checked={publicRoute}
