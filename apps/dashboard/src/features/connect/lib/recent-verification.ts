@@ -9,9 +9,11 @@ import { getConnectToken, invalidateConnectToken } from "../api/token";
  * (ReauthProvider), then asks for a new token, which carries the new `auth_time`.
  */
 
+/**
+ * Connect's own window, with no extra margin of the dashboard's (signing UX, 2026-12-03): a
+ * margin turned a 4-minute-old sign-in into one more 確認是你本人 that Connect did not need.
+ */
 const WINDOW_SECONDS = 5 * 60;
-/** Leaves time to finish the step after the check. */
-const MARGIN_SECONDS = 60;
 
 /** `auth_time` from the token's claims, without verifying it (Connect does that). */
 export function authTime(token: string): number | null {
@@ -29,7 +31,7 @@ export function authTime(token: string): number | null {
 
 export const isRecent = (token: string, now = Date.now()) => {
   const at = authTime(token);
-  return at !== null && now / 1000 - at < WINDOW_SECONDS - MARGIN_SECONDS;
+  return at !== null && now / 1000 - at < WINDOW_SECONDS;
 };
 
 /** Portal's re-verification signal, so `useReauth()` opens its dialog. */

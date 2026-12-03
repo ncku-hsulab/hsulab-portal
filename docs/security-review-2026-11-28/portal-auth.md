@@ -17,7 +17,7 @@
 | B1 | Medium | 重新驗證 TOTP／復原碼失敗計數為 check-then-act，並發請求可繞過 5 次／15 分鐘上限 | 程式碼已確認 |
 | B2 | Medium（隱私） | 成員自建的 OIDC client／閘道路由可在無同意畫面下取得任何受准成員的 email、姓名、username | 程式碼已確認；是否接受屬政策 |
 | B3 | Low–Medium | 個人 access token 預設永不過期，且不隨「登出全部」、email 變更、MFA 重設而撤銷 | 程式碼已確認 |
-| B4 | Low–Medium（政策分歧） | 已啟用 TOTP 的帳號只用 email 碼即可取得「近期驗證」，進而停用 TOTP；與 REQUIREMENTS §3.3 文字不符 | 程式碼已確認；政策待確認 |
+| B4 | Low–Medium（政策分歧） | 已啟用 TOTP 的帳號只用 email 碼即可取得「近期驗證」，進而停用 TOTP；與 REQUIREMENTS §3.3 文字不符 | 2026-12-03 使用者確認一種方法即可；REQUIREMENTS §3.3 已改，結案 |
 | B5 | Low | sign-in 碼與 reauth 碼同表無 purpose，可互換使用 | 程式碼已確認 |
 | B6 | Low | 公開端點全域限流（OAuth 300/分、Passkey 1000/分）可被單一來源耗盡造成全站登入 DoS；記憶體限流每副本獨立、可被 `hits.clear()` 重置 | 程式碼已確認；Cloudflare 待確認 |
 | B7 | Low（條件式） | 閘道路徑規則以 Traefik 大小寫敏感前綴比對；預設 PUBLIC、子路徑較嚴時，上游若大小寫不敏感或吃 `;` 參數可繞過 | 正式設定待查 |
@@ -147,7 +147,7 @@
 ### B4　已啟用 TOTP 時只用 email 碼即可重新驗證（Low–Medium，政策分歧）
 - **檔案**：`reauth-routes.ts:269-304` 的 email reauth 不檢查 TOTP；檔頭註解寫「approved 2026-11-26: one method is enough」。但 `REQUIREMENTS.md` §3.3 寫的是「已啟用驗證器時須同時輸入驗證器代碼或復原碼」，且 REQUIREMENTS 中找不到 2026-11-26 對此的核定紀錄。
 - **影響**：持有 session 與信箱的攻擊者可直接停用 TOTP（`account/mfa-routes.ts:213-240`，只要求 recent）。
-- **處理**：確認政策後擇一調整：更新 REQUIREMENTS，或讓 email reauth 在已啟用 TOTP 時要求兩者。**政策待確認**。
+- **處理**：確認政策後擇一調整：更新 REQUIREMENTS，或讓 email reauth 在已啟用 TOTP 時要求兩者。**2026-12-03 使用者確認：一種方法即可。REQUIREMENTS §3.3 已改為「任一種即可」，程式不變，結案。**
 
 ### B5　sign-in 與 reauth 共用 challenge（Low）
 - `EmailChallenge` 沒有 purpose 欄位。由 `/me/reauth/email/start` 觸發的碼可用於 `/auth/email/verify` 登入，反之亦然。目前寄送對象相同，直接風險低，但這讓 A1、A2 的配額與作廢邏輯更難推理。修法同 A1 修法 2 的 `purpose` 欄位。

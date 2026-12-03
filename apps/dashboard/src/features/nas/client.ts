@@ -74,13 +74,18 @@ export async function getNasOverview(signal?: AbortSignal): Promise<NasOverview>
     }),
   };
 }
+/**
+ * Sets the SMB password. With `vault` (the encrypted copy and the Passkey assertion that sealed
+ * it) the copy is stored in the same request, and that one assertion is also the re-check.
+ */
 export async function changeNasPassword(
   account: NasAccount,
   password: string,
+  vault?: { challengeId: string; credential: PublicKeyCredentialJSON; sealed: SealedPassword },
 ): Promise<NasAccount> {
   return parseAccount(
     await request("/me/nas/password", {
-      ...jsonBody("PUT", { version: account.version, password }),
+      ...jsonBody("PUT", { version: account.version, password, ...(vault && { vault }) }),
       invalidate: false,
     }),
   );

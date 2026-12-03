@@ -7,14 +7,23 @@ import {
   nasAccountSchema,
   nasLinksSchema,
   nasOverviewSchema,
-  nasPasswordSchema,
+  nasPasswordChangeSchema,
   nasStrengthInput,
   nasStrengthSchema,
 } from "./contracts.ts";
 import { nasConfigured, NasError, passwordStrength, withDsm } from "./dsm.ts";
-import { clearNasVault } from "./vault.ts";
+import { clearNasVault, NAS_VAULT_PURPOSE, Stale, vaultAssertionVerifier } from "./vault.ts";
 
-export function registerNasRoutes({ app, db, config, authenticateRequest }: RouteContext): void {
+const raw = (value: string) => Buffer.from(value, "base64url");
+
+export function registerNasRoutes({
+  app,
+  db,
+  config,
+  origin,
+  authenticateRequest,
+}: RouteContext): void {
+  const verifyVault = vaultAssertionVerifier(db, new URL(config.PUBLIC_ORIGIN).hostname, origin);
   const errors = {
     400: json(errorSchema),
     401: json(errorSchema),
@@ -175,75 +184,139 @@ export function registerNasRoutes({ app, db, config, authenticateRequest }: Rout
     createRoute({
       method: "put",
       path: "/api/v1/me/nas/password",
-      request: { body: json(nasPasswordSchema) },
+      request: { body: json(nasPasswordChangeSchema) },
       responses: { 200: json(nasAccountSchema), ...errors },
     }),
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
+      const { password, version, vault } = c.req.valid("json");
+      // The Passkey assertion that sealed the copy is also the re-check: one prompt, not two.
+      const verified = vault ? await verifyVault(auth, NAS_VAULT_PURPOSE, vault) : null;
+      if (verified === "prf_output_sent") return c.json({ error: "prf_output_sent" }, 400);
+      if (vault && !verified) return c.json({ error: "invalid_credential" }, 400);
+      const recent = isRecentlyVerified(auth);
+      if (!recent && !verified) return c.json({ error: "recent_login_required" }, 403);
       if (!(await budget(auth.user.id))) return c.json({ error: "rate_limited" }, 429);
       const userId = auth.user.id;
-      const { password, version } = c.req.valid("json");
-      const result = await db.$transaction(
-        async (tx) => {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`nas-account:${userId}`}, 0))::text`;
-          await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
-          const owner = await tx.user.findUnique({ where: { id: userId } });
-          const account = await tx.nasAccount.findUnique({ where: { userId } });
-          if (!account) return { error: "not_found" };
-          if (!owner || owner.status !== "ACTIVE" || owner.nasTier !== account.tier)
-            return { error: "nas_account_disabled" };
-          if (account.version !== version) return { error: "nas_version_conflict" };
-          let errorCode: string | null = null;
-          try {
-            await withDsm(config, (sid) =>
-              setNasPassword(config, sid, account, password, [
-                auth.user.username,
-                auth.user.email,
-                auth.user.displayName,
-              ]),
-            );
-          } catch (error) {
-            errorCode = error instanceof NasError ? error.message : "nas_invalid_response";
-          }
-          await tx.auditEvent.create({
-            data: {
-              actorId: userId,
-              action: "nas.password",
-              targetType: "user",
-              targetId: userId,
-              outcome:
-                errorCode === "nas_password_result_unknown"
-                  ? "uncertain"
-                  : errorCode
-                    ? "failed"
-                    : "success",
-              detail: { errorCode },
-            },
-          });
-          if (errorCode) {
-            if (errorCode === "nas_password_result_unknown") {
-              // The stored copy may no longer match what DSM has.
-              await clearNasVault(tx, userId);
-              await tx.nasAccount.update({
-                where: { userId },
-                data: { errorCode, version: { increment: 1 } },
+      const result = await db
+        .$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`nas-account:${userId}`}, 0))::text`;
+            await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+            if (verified) {
+              await verified.consume(tx);
+              if (!recent) {
+                // As 確認是你本人 with a Passkey: renews this session's verification time.
+                const now = new Date();
+                const renewed = await tx.session.updateMany({
+                  where: { id: auth.sessionId, userId, revokedAt: null, expiresAt: { gt: now } },
+                  data: { verifiedAt: now },
+                });
+                if (renewed.count !== 1) return { error: "unauthorized" };
+                await tx.auditEvent.create({
+                  data: {
+                    actorId: userId,
+                    action: "auth.reauth",
+                    targetType: "session",
+                    targetId: auth.sessionId,
+                    outcome: "success",
+                    detail: { factor: "passkey", purpose: "nas.password" },
+                  },
+                });
+              }
+            }
+            const owner = await tx.user.findUnique({ where: { id: userId } });
+            const account = await tx.nasAccount.findUnique({ where: { userId } });
+            if (!account) return { error: "not_found" };
+            if (!owner || owner.status !== "ACTIVE" || owner.nasTier !== account.tier)
+              return { error: "nas_account_disabled" };
+            if (account.version !== version) return { error: "nas_version_conflict" };
+            let errorCode: string | null = null;
+            try {
+              await withDsm(config, (sid) =>
+                setNasPassword(config, sid, account, password, [
+                  auth.user.username,
+                  auth.user.email,
+                  auth.user.displayName,
+                ]),
+              );
+            } catch (error) {
+              errorCode = error instanceof NasError ? error.message : "nas_invalid_response";
+            }
+            await tx.auditEvent.create({
+              data: {
+                actorId: userId,
+                action: "nas.password",
+                targetType: "user",
+                targetId: userId,
+                outcome:
+                  errorCode === "nas_password_result_unknown"
+                    ? "uncertain"
+                    : errorCode
+                      ? "failed"
+                      : "success",
+                detail: { errorCode },
+              },
+            });
+            if (errorCode) {
+              if (errorCode === "nas_password_result_unknown") {
+                // The stored copy may no longer match what DSM has.
+                await clearNasVault(tx, userId);
+                await tx.nasAccount.update({
+                  where: { userId },
+                  data: { errorCode, version: { increment: 1 } },
+                });
+              }
+              return { error: errorCode };
+            }
+            // With `vault`, the new encrypted copy is stored now; otherwise the browser stores
+            // one afterwards, if the Passkey supports it.
+            await clearNasVault(tx, userId);
+            if (verified && vault) {
+              const { sealed } = vault;
+              await tx.nasPasswordVault.create({
+                data: {
+                  userId,
+                  ciphertext: raw(sealed.ciphertext),
+                  iv: raw(sealed.iv),
+                  wraps: {
+                    create: {
+                      passkeyId: verified.passkeyId,
+                      prfSalt: raw(sealed.prfSalt),
+                      wrappedKey: raw(sealed.wrappedKey),
+                      iv: raw(sealed.wrapIv),
+                    },
+                  },
+                },
+              });
+              await tx.auditEvent.create({
+                data: {
+                  actorId: userId,
+                  action: "nas.password.vault",
+                  targetType: "passkey",
+                  targetId: verified.passkeyId,
+                  outcome: "success",
+                },
               });
             }
-            return { error: errorCode };
-          }
-          // The browser stores a new encrypted copy afterwards, if the Passkey supports it.
-          await clearNasVault(tx, userId);
-          return {
-            account: await tx.nasAccount.update({
-              where: { userId },
-              data: { passwordSetAt: new Date(), errorCode: null, version: { increment: 1 } },
-            }),
-          };
-        },
-        { timeout: 60000 },
-      );
+            return {
+              account: await tx.nasAccount.update({
+                where: { userId },
+                data: { passwordSetAt: new Date(), errorCode: null, version: { increment: 1 } },
+              }),
+            };
+          },
+          { timeout: 60000 },
+        )
+        // A challenge or Passkey counter that moved meanwhile: the assertion was used elsewhere.
+        .catch((error: unknown) => {
+          if (error instanceof Stale)
+            return { error: "invalid_credential" as string, account: undefined };
+          throw error;
+        });
+      if (result.error === "invalid_credential") return c.json({ error: result.error }, 400);
+      if (result.error === "unauthorized") return c.json({ error: result.error }, 401);
       if (result.error)
         return c.json(
           { error: result.error },

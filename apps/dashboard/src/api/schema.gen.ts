@@ -7038,7 +7038,7 @@ export interface paths {
             /** @description OK */
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["NasPassword"];
+                    "application/json": components["schemas"]["NasPasswordChange"];
                 };
             };
             responses: {
@@ -12720,9 +12720,41 @@ export interface components {
             entropy: number;
             acceptable: boolean;
         };
-        NasPassword: {
+        NasPasswordChange: {
             version: number;
             password: string;
+            vault?: {
+                /** Format: uuid */
+                challengeId: string;
+                credential: {
+                    id: string;
+                    rawId: string;
+                    /** @enum {string} */
+                    type: "public-key";
+                    response: {
+                        clientDataJSON: string;
+                        attestationObject?: string;
+                        authenticatorData?: string;
+                        signature?: string;
+                        transports?: string[];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                    clientExtensionResults: {
+                        [key: string]: unknown;
+                    };
+                } & {
+                    [key: string]: unknown;
+                };
+                sealed: components["schemas"]["NasPasswordSealed"];
+            };
+        };
+        NasPasswordSealed: {
+            ciphertext: string;
+            iv: string;
+            prfSalt: string;
+            wrappedKey: string;
+            wrapIv: string;
         };
         NasVaultOptions: {
             /** Format: uuid */
@@ -12734,13 +12766,6 @@ export interface components {
                 credentialId: string;
                 prfSalt: string;
             }[];
-        };
-        NasPasswordSealed: {
-            ciphertext: string;
-            iv: string;
-            prfSalt: string;
-            wrappedKey: string;
-            wrapIv: string;
         };
         Onboarding: {
             version: number;

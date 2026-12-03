@@ -5264,7 +5264,7 @@
           "acceptable"
         ]
       },
-      "NasPassword": {
+      "NasPasswordChange": {
         "type": "object",
         "properties": {
           "version": {
@@ -5275,6 +5275,83 @@
             "type": "string",
             "minLength": 16,
             "maxLength": 127
+          },
+          "vault": {
+            "type": "object",
+            "properties": {
+              "challengeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "credential": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "public-key"
+                    ]
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string"
+                      },
+                      "attestationObject": {
+                        "type": "string"
+                      },
+                      "authenticatorData": {
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      },
+                      "transports": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "clientDataJSON"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "id",
+                  "rawId",
+                  "type",
+                  "response",
+                  "clientExtensionResults"
+                ],
+                "additionalProperties": {}
+              },
+              "sealed": {
+                "$ref": "#/components/schemas/NasPasswordSealed"
+              }
+            },
+            "required": [
+              "challengeId",
+              "credential",
+              "sealed"
+            ]
           }
         },
         "required": [
@@ -5282,6 +5359,38 @@
           "password"
         ],
         "additionalProperties": false
+      },
+      "NasPasswordSealed": {
+        "type": "object",
+        "properties": {
+          "ciphertext": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]*$"
+          },
+          "iv": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]*$"
+          },
+          "prfSalt": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]*$"
+          },
+          "wrappedKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]*$"
+          },
+          "wrapIv": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]*$"
+          }
+        },
+        "required": [
+          "ciphertext",
+          "iv",
+          "prfSalt",
+          "wrappedKey",
+          "wrapIv"
+        ]
       },
       "NasVaultOptions": {
         "type": "object",
@@ -5324,38 +5433,6 @@
           "challengeId",
           "options",
           "salts"
-        ]
-      },
-      "NasPasswordSealed": {
-        "type": "object",
-        "properties": {
-          "ciphertext": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]*$"
-          },
-          "iv": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]*$"
-          },
-          "prfSalt": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]*$"
-          },
-          "wrappedKey": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]*$"
-          },
-          "wrapIv": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]*$"
-          }
-        },
-        "required": [
-          "ciphertext",
-          "iv",
-          "prfSalt",
-          "wrappedKey",
-          "wrapIv"
         ]
       },
       "Onboarding": {
@@ -14197,7 +14274,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NasPassword"
+                "$ref": "#/components/schemas/NasPasswordChange"
               }
             }
           }

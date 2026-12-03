@@ -5,6 +5,7 @@ import {
   Cloud,
   KeyRound,
   PencilLine,
+  PenLine,
   Plus,
   Smartphone,
   Trash2,
@@ -28,6 +29,9 @@ import { errorMessage } from "@/lib/errors";
 import { formatDate, formatShortDate } from "@/lib/format-date";
 import { useNestedPages } from "@/lib/nested-pages";
 import { securityCrumbs } from "../crumbs";
+
+/** Whether HsuLab Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). */
+const passkeyCanSign = (passkey: Passkey) => passkey.canSign !== false;
 
 /** What to call a Passkey: the owner's name, else its known source, else a neutral label. */
 export function passkeyTitle(passkey: Passkey): string {
@@ -178,6 +182,18 @@ export function PasskeysPage() {
             value={passkey.lastUsedAt ? formatDate(passkey.lastUsedAt) : "還沒用過"}
           />
         </InsetGroup>
+        <InsetGroup
+          label="簽署"
+          info="HsuLab Connect 只驗證 ES256 與 EdDSA 的簽章。不支援的 Passkey 仍可登入；簽署時改用其他 Passkey 或已加入的電腦。"
+          footnote={passkeyCanSign(passkey) ? undefined : "這把只能登入，不能為機器簽署。"}
+        >
+          <Row
+            icon={PenLine}
+            label="為機器簽署"
+            value={passkeyCanSign(passkey) ? "支援" : "不支援"}
+            tone={passkeyCanSign(passkey) ? "default" : "muted"}
+          />
+        </InsetGroup>
         <InsetGroup label="名稱">
           <Row
             icon={PencilLine}
@@ -239,7 +255,12 @@ export function PasskeysPage() {
               key={item.id}
               icon={PasskeyIcon}
               label={passkeyTitle(item)}
-              detail={item.lastUsedAt ? `上次使用 ${formatShortDate(item.lastUsedAt)}` : "還沒用過"}
+              detail={[
+                passkeyCanSign(item) ? null : "只能登入",
+                item.lastUsedAt ? `上次使用 ${formatShortDate(item.lastUsedAt)}` : "還沒用過",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               href={viewPath({ name: "passkey", id: item.id })}
               onNavigate={() => go({ name: "passkey", id: item.id })}
             />

@@ -501,6 +501,7 @@ export function parseDeviceLinkRequest(value: unknown): DeviceLinkRequest {
   const draft = status === "PENDING" ? obj(data.draft) : null;
   return {
     code: str(data.code),
+    kind: data.kind === "PASSKEY" ? "PASSKEY" : "CLI",
     label: str(data.label),
     words: list(data.words, str),
     publicKey: str(data.publicKey),

@@ -1,13 +1,11 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { Laptop, Server, Trash2 } from "lucide-react";
-import { useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import { HoldButton } from "@/components/hold-button";
 import { EditSheet } from "@/components/edit-sheet";
-import { DataState, Notice } from "@/components/page-layout";
+import { DataState } from "@/components/page-layout";
 import { TabIntro } from "@/components/tab-intro";
 import { ChoiceList, Group, SwitchRow } from "@/components/settings-page";
 import { Segmented } from "@/components/segmented";
@@ -22,6 +20,8 @@ import { formatShortDate } from "@/lib/format-date";
 import {
   addDeviceKey,
   createChainRoot,
+  createPendingPasskeyLink,
+  resetChain,
   getDeviceChain,
   getKeyGrants,
   getPasskeyLinkDraft,
@@ -33,42 +33,60 @@ import type { DeviceKey } from "../api/types";
 import { ConnectUnavailable } from "../connect-gate";
 import { grantWordsFor, left } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { ensureRecentVerification } from "../lib/recent-verification";
-import { afterRelease } from "../lib/release";
 import { CeremonyOverlay } from "../lib/ceremony";
-import { Ceremony, FlowHero } from "../lib/ceremony-stage";
+import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
+import { SignStage } from "../signing/sign-stage";
 import { Quiet, Terminal, code } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
 import { chainRootDocument, LINK_TYPE, openSignable, signingInput } from "../signing/document";
 import { SigningSheet } from "../signing/signing-sheet";
-import { DeviceLinkPage } from "./device-link-page";
+import { DeviceLinkByKey, DeviceLinkPage } from "./device-link-page";
 
 export { linkablePasskey } from "./chain-bootstrap";
 import { addPasskeyTitle, linkablePasskey, signingPasskeys } from "./chain-bootstrap";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 
-type SigningView = { name: "list" } | { name: "link"; code: string };
+type SigningView =
+  | { name: "list" }
+  | { name: "link"; code: string }
+  | { name: "link-key"; key: string };
 const BASE = "/security/signing";
+const KEY_ID = /^sha256:[0-9a-f]{64}$/;
 const parseSigningView = (pathname: string): SigningView => {
   const match = pathname.match(/^\/security\/signing\/link\/([A-Za-z0-9-]{1,16})\/?$/);
-  return match ? { name: "link", code: match[1]! } : { name: "list" };
+  if (match) return { name: "link", code: match[1]! };
+  const key = new URLSearchParams(window.location.search).get("key") ?? "";
+  if (/^\/security\/signing\/link\/?$/.test(pathname) && KEY_ID.test(key))
+    return { name: "link-key", key };
+  return { name: "list" };
 };
 const signingPath = (view: SigningView) =>
-  view.name === "link" ? `${BASE}/link/${view.code}` : BASE;
+  view.name === "link"
+    ? `${BASE}/link/${view.code}`
+    : view.name === "link-key"
+      ? `${BASE}/link?key=${encodeURIComponent(view.key)}`
+      : BASE;
 
 /**
- * 帳號安全 › 簽名裝置, and the pending-link page `/security/signing/link/<code>` that
- * `hsulab device link` opens (PK-1).
+ * 帳號安全 › 簽名裝置; the pending-link page `/security/signing/link/<code>` that
+ * `hsulab device link` opens (PK-1); and `/security/signing/link?key=<keyId>`, where the tab
+ * that approved a CLI sign-in goes on to add that computer (signing UX, 2026-12-03).
  */
 export function SigningDevicesPage() {
-  const { view, back } = useNestedPages(parseSigningView, signingPath);
+  const { view, go, back, replace } = useNestedPages(parseSigningView, signingPath);
   return (
-    <ViewTransition viewKey={signingPath(view)} depth={view.name === "link" ? 1 : 0}>
+    <ViewTransition viewKey={signingPath(view)} depth={view.name === "list" ? 0 : 1}>
       {view.name === "link" ? (
         <DeviceLinkPage code={view.code} onBack={() => back({ name: "list" })} />
+      ) : view.name === "link-key" ? (
+        <DeviceLinkByKey
+          keyId={view.key}
+          onFound={(code) => replace({ name: "link", code })}
+          onBack={() => back({ name: "list" })}
+        />
       ) : (
-        <SigningDevicesList />
+        <SigningDevicesList onOpenCode={(code) => go({ name: "link", code })} />
       )}
     </ViewTransition>
   );
@@ -79,15 +97,15 @@ export function SigningDevicesPage() {
  * exists (D7); removing a key reduces access, so it needs no signature. With no chain and a
  * Portal passkey, the passkey can root the chain here (「有 passkey 就用」).
  */
-function SigningDevicesList() {
+function SigningDevicesList({ onOpenCode }: { onOpenCode: (code: string) => void }) {
   const [chain, reload] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
   const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [removing, setRemoving] = useState<DeviceKey | null>(null);
   const [linking, setLinking] = useState<PasskeyToLink | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
   const [rooting, setRooting] = useState(false);
   const [rootChoice, setRootChoice] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
-  const [resetReady, setResetReady] = useState(false);
   const reauth = useReauth();
   const refresh = useConnectRefresh();
 
@@ -103,6 +121,17 @@ function SigningDevicesList() {
   const joinable = portalPasskeys
     .map(linkablePasskey)
     .filter((passkey) => !linked.has(passkey.credentialId));
+  // A chain started by the CLI has no Passkey to sign with here: a computer in it approves the
+  // Passkey instead (`hsulab device approve`, signing UX 2026-12-03).
+  const chainHasPasskey = signers.some((key) => key.kind === "PASSKEY");
+  const join = (passkey: PasskeyToLink) => {
+    if (chainHasPasskey) return setLinking(passkey);
+    setAsking(passkey.credentialId);
+    createPendingPasskeyLink(passkey)
+      .then((created) => onOpenCode(created.code))
+      .catch((failure: unknown) => toast.error(errorMessage(failure, "暫時無法建立代碼。")))
+      .finally(() => setAsking(null));
+  };
   // The passkey that roots a new chain: the one picked, else the most recently used.
   const rootPasskey =
     portalPasskeys.find((passkey) => passkey.id === rootChoice) ??
@@ -221,9 +250,10 @@ function SigningDevicesList() {
                     <Button
                       variant="outline"
                       className="h-9 rounded-full"
-                      onClick={() => setLinking(passkey)}
+                      disabled={asking !== null}
+                      onClick={() => join(passkey)}
                     >
-                      加入簽名裝置
+                      {asking === passkey.credentialId ? "請稍候…" : "加入簽名裝置"}
                     </Button>
                   </li>
                 ))}
@@ -231,9 +261,7 @@ function SigningDevicesList() {
             </Group>
           )}
           <Group title="重設">
-            {resetReady ? (
-              <ResetNextStep onDone={() => setResetReady(false)} />
-            ) : (
+            {
               <div className="flex flex-wrap items-center gap-3 px-1">
                 <p className="min-w-0 flex-1 text-[13.5px] text-pretty text-muted-foreground">
                   所有裝置與 Passkey 都遺失時使用。分享給你的存取需要重新核准。
@@ -246,7 +274,7 @@ function SigningDevicesList() {
                   重設簽名裝置
                 </Button>
               </div>
-            )}
+            }
           </Group>
         </>
       )}
@@ -331,30 +359,22 @@ function SigningDevicesList() {
           onDone={() => void refresh()}
         />
       )}
-      <ResetCeremony
-        open={resetting}
-        onClose={() => setResetting(false)}
-        removed={[
-          `目前的 ${signers.length} 把簽名裝置${machines.length ? `與 ${machines.length} 個機器金鑰` : ""}`,
-          "它們簽署或綁定的存取，分享給你的需要重新核准",
-        ]}
-        kept={[
-          "你的入口帳號、Passkey 與登入方式",
-          "你的機器：在每台機器上執行 sudo hsulab machine reset-lock，換成新的簽署者",
-        ]}
-        onConfirm={async () => {
-          try {
-            await afterRelease();
-            await ensureRecentVerification(reauth);
-            setResetReady(true);
-            return true;
-          } catch (failure) {
-            if (!(failure instanceof ReauthCancelled))
-              toast.error(errorMessage(failure, "暫時無法確認，沒有任何變更。"));
-            return false;
-          }
-        }}
-      />
+      {resetting && chain.status === "ready" && (
+        <ResetCeremony
+          userId={chain.value.userId}
+          passkey={rootPasskey}
+          onClose={() => setResetting(false)}
+          onReset={() => void refresh()}
+          removed={[
+            `目前的 ${signers.length} 把簽名裝置${machines.length ? `與 ${machines.length} 個機器金鑰` : ""}`,
+            "它們簽署或綁定的存取，分享給你的需要重新核准",
+          ]}
+          kept={[
+            "你的入口帳號、Passkey 與登入方式",
+            "你的機器：在每台機器上執行 sudo hsulab machine reset-lock，換成新的簽署者",
+          ]}
+        />
+      )}
     </>
   );
 }
@@ -419,126 +439,109 @@ function CreateChain({
 }
 
 /**
- * The chain root must be a CLI Ed25519 key that signs its own link (pkg/policy), so the browser
- * cannot create it. After 確認是你本人, the reset finishes in the CLI within 5 minutes.
- * TODO(product): confirm the CLI step; the CLI's token carries this verification as `auth_time`.
- */
-function ResetNextStep({ onDone }: { onDone: () => void }) {
-  return (
-    <div className="grid gap-3">
-      <Notice tone="warning">5 分鐘內在電腦上執行下面的指令，完成重設。</Notice>
-      <Terminal lines={["hsulab auth login"]} copy="hsulab auth login" />
-      <Button variant="ghost" className="h-10 justify-self-start rounded-full" onClick={onDone}>
-        先不要重設
-      </Button>
-    </div>
-  );
-}
-
-/**
- * 重設簽名裝置 as a ceremony: what goes and what stays, press and hold, 確認是你本人 (a passkey),
- * then the one step left on the computer. Nothing changes before the CLI finishes it.
+ * 重設簽名裝置 as a ceremony: what goes and what stays, then one step that resets. With a Passkey
+ * that can sign, that step is the Passkey itself: it signs the new chain root, and its fresh
+ * signature is the recent check (no separate 確認是你本人). Without one, the reset runs on a
+ * computer with `hsulab device reset`, which signs in again there when needed.
  */
 function ResetCeremony({
-  open,
+  userId,
+  passkey,
   onClose,
+  onReset,
   removed,
   kept,
-  onConfirm,
 }: {
-  open: boolean;
+  userId: string;
+  passkey: Passkey | undefined;
   onClose: () => void;
+  onReset: () => void;
   removed: string[];
   kept: string[];
-  onConfirm: () => Promise<boolean>;
 }) {
-  const reduced = Boolean(useReducedMotion());
-  const [stage, setStage] = useState<"review" | "hold" | "next">("review");
-  const [phase, setPhase] = useState<"idle" | "working" | "done">("idle");
-  const [early, setEarly] = useState(false);
-  const busy = phase === "working";
-  const close = () => {
-    onClose();
-    setStage("review");
-    setPhase("idle");
-    setEarly(false);
-  };
-  const exit = stage === "hold" ? () => setStage("review") : close;
-  const hero = (
+  const [stage, setStage] = useState<"review" | "sign" | "terminal">("review");
+  const [busy, setBusy] = useState(false);
+  const exitRef = useRef<() => void>(onClose);
+  const hero = (phase: StagePhase = "idle") => (
     <FlowHero
       from={{ kind: "chain", label: "目前的簽名鏈" }}
-      to={{ kind: "computer", label: "新的第一把金鑰" }}
+      to={
+        passkey
+          ? { kind: "passkey", label: linkablePasskey(passkey).label }
+          : { kind: "computer", label: "這台電腦" }
+      }
       link="重設"
-      phase="idle"
+      phase={phase}
       severed
     />
   );
+  const exit = stage === "review" ? onClose : () => setStage("review");
   return (
-    <CeremonyOverlay open={open} busy={busy} onCancel={exit}>
-      <Ceremony
-        phase={stage === "next" ? "done" : "idle"}
-        stepKey={stage}
-        eyebrow="簽名裝置"
-        hero={hero}
-        title={stage === "review" ? "重設你的簽名裝置" : "按住按鈕重設"}
-        lead={
-          stage === "review"
-            ? "所有裝置與 Passkey 都遺失時才使用。重設後無法復原。"
-            : "放開就取消。"
-        }
-        action={
-          stage === "review"
-            ? { label: "繼續", tone: "destructive", onClick: () => setStage("hold") }
-            : undefined
-        }
-        actionNode={
-          stage === "hold" ? (
-            <div className="w-full sm:w-72 [&>button]:h-14 [&>button]:w-full [&>button]:rounded-full [&>button]:text-[16px]">
-              <HoldButton
-                label="按住重設"
-                status={phase}
-                describedBy="reset-hold-hint"
-                reduced={reduced}
-                onEarlyRelease={() => setEarly(true)}
-                onConfirm={() => {
-                  setPhase("working");
-                  void onConfirm().then((ok) => {
-                    setPhase("idle");
-                    if (ok) setStage("next");
-                  });
-                }}
-              />
+    <CeremonyOverlay
+      open
+      busy={busy}
+      onCancel={() => (stage === "sign" ? exitRef.current() : exit())}
+    >
+      {stage === "sign" && passkey ? (
+        <SignStage
+          stepKey="sign"
+          enterFrom="right"
+          eyebrow="簽名裝置"
+          machine="你的帳號"
+          hero={hero}
+          title="用 Passkey 重設"
+          lead="這把 Passkey 會成為新簽名鏈的第一把。"
+          actionLabel="用 Passkey 重設"
+          doneTitle="已重設簽名裝置"
+          backLabel="返回"
+          onBack={() => setStage("review")}
+          onBusy={setBusy}
+          exitRef={exitRef}
+          prepare={async () => {
+            const root = linkablePasskey(passkey);
+            const [input, signers] = await Promise.all([
+              signingInput(chainRootDocument(userId, root)),
+              portalChainPasskeys([passkey]),
+            ]);
+            return { input, chain: signers, review: describeChainRoot() };
+          }}
+          submit={async (envelope) => {
+            await resetChain({ chainRoot: envelope });
+          }}
+          onFinish={() => {
+            onReset();
+            onClose();
+          }}
+        />
+      ) : (
+        <Ceremony
+          phase={stage === "terminal" ? "done" : "idle"}
+          stepKey={stage}
+          eyebrow="簽名裝置"
+          hero={hero()}
+          title="重設你的簽名裝置"
+          lead="所有裝置都遺失時才使用。重設後無法復原。"
+          action={{
+            label: "繼續",
+            tone: "destructive",
+            onClick: () => setStage(passkey ? "sign" : "terminal"),
+          }}
+          quiet={[{ label: "取消", onClick: exit }]}
+          done={{
+            title: "在電腦上完成重設",
+            line: "執行下面的指令，這台電腦會成為新簽名鏈的第一把。",
+            onDone: onClose,
+            children: <Terminal lines={["hsulab device reset"]} copy="hsulab device reset" />,
+          }}
+        >
+          {stage === "review" && (
+            <div className="grid gap-6 text-left">
+              <ResetLines heading="一起移除" lines={removed} dot="bg-destructive" />
+              <ResetLines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
             </div>
-          ) : undefined
-        }
-        notice={
-          stage === "hold" && early ? (
-            <p id="reset-hold-hint" className="text-center text-[14px] text-destructive">
-              放開了，沒有重設。要按住到填滿。
-            </p>
-          ) : undefined
-        }
-        quiet={[
-          {
-            label: stage === "hold" ? "返回" : "取消",
-            disabled: busy,
-            onClick: exit,
-          },
-        ]}
-        done={{
-          title: "已確認是你本人",
-          line: "5 分鐘內在電腦上執行下面的指令，完成重設。",
-          onDone: close,
-          children: <Terminal lines={["hsulab auth login"]} copy="hsulab auth login" />,
-        }}
-      >
-        {stage === "review" && (
-          <div className="grid gap-6 text-left">
-            <ResetLines heading="一起移除" lines={removed} dot="bg-destructive" />
-            <ResetLines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
-          </div>
-        )}
-      </Ceremony>
+          )}
+        </Ceremony>
+      )}
     </CeremonyOverlay>
   );
 }

@@ -366,6 +366,8 @@ export type DeleteOptions = { accountRemovalId?: string; accounts?: "keep" | "qu
 /** `GET /device-link-requests/{code}`: a CLI key waiting for a signature (PK-1). */
 export type DeviceLinkRequest = {
   code: string;
+  /** CLI: a computer's key. PASSKEY: a Passkey another signing device approves. */
+  kind: "CLI" | "PASSKEY";
   label: string;
   words: string[];
   publicKey: string;

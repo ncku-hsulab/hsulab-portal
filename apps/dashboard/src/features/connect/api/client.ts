@@ -376,13 +376,42 @@ export async function addDeviceKey(passkey: PasskeyToLink, link: Envelope) {
 }
 
 /**
- * Starts a new chain generation with a new self-signed CLI root. Needs a verification within
- * 5 minutes (403 `recent_verification_required`).
+ * Starts a new chain generation. `chainRoot`: a Passkey-signed `hsulab.chain-root/1`, whose fresh
+ * `issuedAt` is itself the recent check (one Passkey prompt, no separate 確認是你本人).
+ * `root`: a self-signed CLI root, which needs `auth_time` within 5 minutes.
  */
-export async function resetChain(root: Envelope) {
-  return parseDeviceKey(
-    await connectRequest("/device-keys/reset", { method: "POST", body: { root } }),
+export async function resetChain(body: { chainRoot: Envelope } | { root: Envelope }) {
+  return parseDeviceKey(await connectRequest("/device-keys/reset", { method: "POST", body }));
+}
+
+/**
+ * A pending request for one of this account's Passkeys, for a chain with no Passkey yet: another
+ * signing device (`hsulab device approve <code>`) signs its link.
+ */
+export async function createPendingPasskeyLink(passkey: PasskeyToLink) {
+  const data = obj(
+    await connectRequest("/device-keys/pending", {
+      method: "POST",
+      body: { kind: "PASSKEY", ...passkey },
+    }),
   );
+  return { code: str(data.code), words: list(data.words, str), expiresAt: str(data.expiresAt) };
+}
+
+/** The caller's open device-link requests, newest first. */
+export async function listPendingLinks(signal?: AbortSignal) {
+  const data = obj(await connectRequest("/device-link-requests", { signal }));
+  return list(data.items, (item) => {
+    const row = obj(item);
+    return {
+      code: str(row.code),
+      kind: row.kind === "PASSKEY" ? ("PASSKEY" as const) : ("CLI" as const),
+      label: str(row.label),
+      keyId: str(row.keyId),
+      words: list(row.words, str),
+      expiresAt: str(row.expiresAt),
+    };
+  });
 }
 
 /** Stores a MACHINE device link under the owner's live chain (owner only). */

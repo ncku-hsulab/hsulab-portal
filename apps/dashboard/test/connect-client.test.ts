@@ -23,6 +23,10 @@ import {
   searchPeople,
   setAutoUpdate,
   setServiceMount,
+  createPendingPasskeyLink,
+  getDeviceLinkRequest,
+  listPendingLinks,
+  resetChain,
 } from "../src/features/connect/api/client";
 import { authTime, isRecent } from "../src/features/connect/lib/recent-verification";
 import { createSseParser } from "../src/features/connect/api/live";
@@ -383,6 +387,61 @@ describe("final contract paths (openapi.yaml)", () => {
     body: calls[index]!.init.body ? JSON.parse(String(calls[index]!.init.body)) : undefined,
   });
 
+  test("signing UX: a Passkey request, the open requests, and a Passkey-rooted reset", async () => {
+    const passkey = { label: "iCloud 鑰匙圈", publicKey: "cose", credentialId: "cred" };
+    answers.push(() =>
+      json(201, { code: "ABCD-EFGH", words: ["a", "b"], expiresAt: "2026-12-03T10:00:00Z" }),
+    );
+    expect((await createPendingPasskeyLink(passkey)).code).toBe("ABCD-EFGH");
+    expect(sent(0)).toEqual({
+      url: "/device-keys/pending",
+      method: "POST",
+      body: { kind: "PASSKEY", ...passkey },
+    });
+    answers.push(() =>
+      json(200, {
+        items: [
+          {
+            code: "K7QM-3XPD",
+            kind: "CLI",
+            label: "laptop",
+            keyId: "sha256:00",
+            words: ["a"],
+            expiresAt: "t",
+          },
+        ],
+      }),
+    );
+    const open = await listPendingLinks();
+    expect(open[0]).toMatchObject({ code: "K7QM-3XPD", kind: "CLI", keyId: "sha256:00" });
+    expect(sent(1)).toMatchObject({ url: "/device-link-requests", method: "GET" });
+    // A request without `kind` (an older Connect) is a computer's.
+    answers.push(() =>
+      json(200, {
+        code: "K7QM-3XPD",
+        label: "laptop",
+        words: [],
+        publicKey: "pk",
+        status: "LINKED",
+        expiresAt: "t",
+      }),
+    );
+    expect((await getDeviceLinkRequest("K7QM-3XPD")).kind).toBe("CLI");
+    const chainRoot = { payload: "p", signatures: [] };
+    answers.push(() =>
+      json(201, {
+        id: "k",
+        kind: "PASSKEY",
+        label: "Passkey",
+        chainSeq: 0,
+        publicKey: "cose",
+        createdAt: "t",
+      }),
+    );
+    await resetChain({ chainRoot });
+    expect(sent(3)).toEqual({ url: "/device-keys/reset", method: "POST", body: { chainRoot } });
+  });
+
   test("machine detail reads the T-B2 fields", async () => {
     answers.push(() => json(200, detail));
     const read = await getMachine(machine.id);
@@ -691,12 +750,14 @@ describe("final contract paths (openapi.yaml)", () => {
 describe("recent verification", () => {
   const token = (claims: object) =>
     `h.${btoa(JSON.stringify(claims)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}.s`;
-  test("reads auth_time and allows a minute to finish the step", () => {
+  test("reads auth_time and uses Connect's window as it is", () => {
     const now = Date.parse("2026-11-29T12:00:00Z");
     expect(authTime(token({ auth_time: 100 }))).toBe(100);
     expect(authTime("not-a-jwt")).toBeNull();
     expect(isRecent(token({ auth_time: now / 1000 - 120 }), now)).toBe(true);
-    expect(isRecent(token({ auth_time: now / 1000 - 250 }), now)).toBe(false);
+    // Connect's 5 minutes, with no margin of the dashboard's own.
+    expect(isRecent(token({ auth_time: now / 1000 - 250 }), now)).toBe(true);
+    expect(isRecent(token({ auth_time: now / 1000 - 301 }), now)).toBe(false);
     expect(isRecent(token({}), now)).toBe(false);
   });
 });

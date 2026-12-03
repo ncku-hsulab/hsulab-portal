@@ -3,7 +3,12 @@ import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
 import { DataState } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
-import { getDeviceChain, getDeviceLinkRequest, linkPendingDevice } from "../api/client";
+import {
+  getDeviceChain,
+  getDeviceLinkRequest,
+  linkPendingDevice,
+  listPendingLinks,
+} from "../api/client";
 import type { DeviceChain, DeviceLinkRequest } from "../api/types";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
@@ -15,6 +20,7 @@ import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
 import { openDeviceLinkDraft, ownerChain, signingInput } from "../signing/document";
 import { keyWords } from "../signing/fingerprint";
+import { keyIdOf } from "../signing/bytes";
 
 /** `XXXX-XXXX`, as the CLI prints it, from whatever was typed or linked. */
 export function normalizeLinkCode(code: string) {
@@ -265,10 +271,15 @@ function Pending({
   ) : (
     <DataState status="loading" rows={1} onRetry={() => undefined} />
   );
-  const title = `比對「${request.label}」終端機上的 6 個字`;
+  const title =
+    request.kind === "PASSKEY"
+      ? `加入 Passkey「${request.label}」`
+      : `比對「${request.label}」終端機上的 6 個字`;
 
   // The chain has keys but none of them is a Passkey: the browser cannot sign; the computer can.
-  if (!draft || (!emptyChain && !chainHasPasskey))
+  // A Passkey request is always approved from a computer of the chain (`hsulab device approve`).
+  const passkeyRequest = request.kind === "PASSKEY";
+  if (!draft || passkeyRequest || (!emptyChain && !chainHasPasskey))
     return (
       <Ceremony
         phase="idle"
@@ -279,7 +290,9 @@ function Pending({
         lead={
           !draft
             ? "HsuLab Connect 沒有提供這個請求的簽署內容。重新整理後再試一次。"
-            : "簽名裝置裡沒有 Passkey。在已加入的電腦上執行下面的指令。"
+            : passkeyRequest
+              ? "在已加入的電腦上執行下面的指令，終端機會顯示同樣的字。"
+              : "簽名裝置裡沒有 Passkey。在已加入的電腦上執行下面的指令。"
         }
         action={{ label: "完成", onClick: onBack }}
         quiet={[{ label: "不一樣，取消", onClick: () => setDifferent(true) }]}
@@ -354,5 +367,128 @@ function Pending({
     >
       {wordsBlock}
     </SignStage>
+  );
+}
+
+/** How long the hand-off page waits for the computer's request before it says what to run. */
+const HAND_OFF_WAIT_MS = 3 * 60_000;
+
+/**
+ * `/security/signing/link?key=<keyId>`: the tab that approved a CLI sign-in comes here (the CLI's
+ * page sends it). The computer asks for a code right after its tokens arrive; this page opens that
+ * request as soon as it exists, so the person stays on one page (signing UX, 2026-12-03). When the
+ * computer joins on its own (a first chain without a Passkey) or was already in, it says so.
+ */
+export function DeviceLinkByKey(props: {
+  keyId: string;
+  onFound: (code: string) => void;
+  onBack: () => void;
+}) {
+  return (
+    <CeremonyRoute>
+      <ByKeyFlow {...props} />
+    </CeremonyRoute>
+  );
+}
+
+function ByKeyFlow({
+  keyId,
+  onFound,
+  onBack,
+}: {
+  keyId: string;
+  onFound: (code: string) => void;
+  onBack: () => void;
+}) {
+  const [pending, reloadPending] = useConnect(
+    ["device-link-requests"],
+    (signal) => listPendingLinks(signal),
+    { refreshMs: 2_000 },
+  );
+  const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
+    refreshMs: 2_000,
+  });
+  const [inChain, setInChain] = useState(false);
+  const [started] = useState(() => Date.now());
+  const [now, setNow] = useState(started);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const found =
+    pending.status === "ready"
+      ? pending.value.find((item) => item.kind === "CLI" && item.keyId === keyId)
+      : undefined;
+  useEffect(() => {
+    if (found) onFound(found.code);
+  }, [found, onFound]);
+  useEffect(() => {
+    if (chain.status !== "ready") return;
+    let live = true;
+    const active = chain.value.keys.filter((key) => !key.revokedAt);
+    void Promise.all(active.map((key) => keyIdOf(key.publicKey))).then((ids) => {
+      if (live && ids.includes(keyId)) setInChain(true);
+    });
+    return () => void (live = false);
+  }, [chain, keyId]);
+
+  const eyebrow = "簽名裝置";
+  const hero = (
+    <FlowHero
+      from={{ kind: "computer", label: "這台電腦" }}
+      to={{ kind: "chain", label: "你的簽名鏈" }}
+      link="加入"
+      phase="idle"
+    />
+  );
+  if (inChain)
+    return (
+      <Ceremony
+        phase="done"
+        stepKey="in-chain"
+        eyebrow={eyebrow}
+        title="這台電腦已能簽署"
+        done={{
+          tone: "good",
+          title: "這台電腦已能簽署",
+          line: "可以回到終端機。",
+          onDone: onBack,
+        }}
+      />
+    );
+  if (now - started > HAND_OFF_WAIT_MS)
+    return (
+      <Ceremony
+        phase="done"
+        stepKey="no-request"
+        eyebrow={eyebrow}
+        title="沒有收到這台電腦的請求"
+        done={{
+          tone: "quiet",
+          title: "沒有收到這台電腦的請求",
+          line: "在電腦上執行下面的指令，用它開啟的網址。",
+          onDone: onBack,
+          children: <Terminal lines={["hsulab device link"]} copy="hsulab device link" />,
+        }}
+      />
+    );
+  return (
+    <Ceremony
+      phase="idle"
+      stepKey="waiting"
+      eyebrow={eyebrow}
+      hero={hero}
+      title="正在等待終端機…"
+      lead={
+        pending.status === "error" && pending.unreachable
+          ? "HsuLab Connect 暫時無法連線。我們會自動重試。"
+          : "終端機會顯示 6 個字，下一步在這裡比對。"
+      }
+      action={
+        pending.status === "error" ? { label: "再試一次", onClick: reloadPending } : undefined
+      }
+      quiet={[{ label: "關閉", onClick: onBack }]}
+      exit={onBack}
+    />
   );
 }

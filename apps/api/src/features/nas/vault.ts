@@ -28,66 +28,18 @@ export async function dropUnopenableNasVault(tx: Prisma.TransactionClient, userI
   await tx.nasPasswordVault.deleteMany({ where: { userId, wraps: { none: {} } } });
 }
 
-class Stale extends Error {}
+export class Stale extends Error {}
+
+export const NAS_VAULT_PURPOSE = "NAS_VAULT";
 
 /**
- * Stores and returns the SMB password only as browser-made ciphertext. Writing and reading
- * both need a fresh, server-verified Passkey assertion of the account owner; the key that
- * opens the copy comes from that Passkey's PRF output, which never reaches the server.
+ * Verifies an assertion by one of the account's own Passkeys for an unconsumed challenge of a
+ * purpose. Returns a step that consumes the challenge inside the caller's transaction, null when
+ * the assertion is not acceptable, or "prf_output_sent" when the browser leaked the PRF output.
+ * The NAS password change uses it too: its PRF assertion is also the re-check (signing UX, 2026-12-03).
  */
-export function registerNasVaultRoutes({
-  app,
-  db,
-  config,
-  origin,
-  authenticateRequest,
-}: RouteContext) {
-  const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
-  const errors = {
-    400: json(errorSchema),
-    401: json(errorSchema),
-    404: json(errorSchema),
-    409: json(errorSchema),
-    429: json(errorSchema),
-  };
-  const activeAccount = (auth: Authenticated) =>
-    auth.user.status === "ACTIVE" && auth.user.nasTier
-      ? db.nasAccount.findFirst({
-          where: { userId: auth.user.id, status: "ACTIVE", tier: auth.user.nasTier },
-        })
-      : null;
-
-  async function issue(
-    auth: Authenticated,
-    purpose: string,
-    credentials: { credentialId: string; transports: string[] }[],
-  ) {
-    const options = await generateAuthenticationOptions({
-      rpID,
-      userVerification: "required",
-      timeout: 60_000,
-      allowCredentials: credentials.map((credential) => ({
-        id: credential.credentialId,
-        transports: credential.transports,
-      })),
-    });
-    const challenge = await db.passkeyChallenge.create({
-      data: {
-        userId: auth.user.id,
-        purpose,
-        challenge: options.challenge,
-        expiresAt: new Date(Date.now() + 120_000),
-      },
-    });
-    return { challengeId: challenge.id, options };
-  }
-
-  /**
-   * Verifies an assertion by one of this account's own Passkeys for an unconsumed challenge
-   * of this purpose. Returns a step that consumes the challenge inside the caller's
-   * transaction, or null when the assertion is not acceptable.
-   */
-  async function verifyOwner(
+export function vaultAssertionVerifier(db: RouteContext["db"], rpID: string, origin: string) {
+  return async function verifyOwner(
     auth: Authenticated,
     purpose: string,
     input: z.infer<typeof passkeyResponseSchema>,
@@ -143,7 +95,62 @@ export function registerNasVaultRoutes({
         if (consumed.count !== 1 || used.count !== 1) throw new Stale();
       },
     };
+  };
+}
+
+/**
+ * Stores and returns the SMB password only as browser-made ciphertext. Writing and reading
+ * both need a fresh, server-verified Passkey assertion of the account owner; the key that
+ * opens the copy comes from that Passkey's PRF output, which never reaches the server.
+ */
+export function registerNasVaultRoutes({
+  app,
+  db,
+  config,
+  origin,
+  authenticateRequest,
+}: RouteContext) {
+  const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
+  const errors = {
+    400: json(errorSchema),
+    401: json(errorSchema),
+    404: json(errorSchema),
+    409: json(errorSchema),
+    429: json(errorSchema),
+  };
+  const activeAccount = (auth: Authenticated) =>
+    auth.user.status === "ACTIVE" && auth.user.nasTier
+      ? db.nasAccount.findFirst({
+          where: { userId: auth.user.id, status: "ACTIVE", tier: auth.user.nasTier },
+        })
+      : null;
+
+  async function issue(
+    auth: Authenticated,
+    purpose: string,
+    credentials: { credentialId: string; transports: string[] }[],
+  ) {
+    const options = await generateAuthenticationOptions({
+      rpID,
+      userVerification: "required",
+      timeout: 60_000,
+      allowCredentials: credentials.map((credential) => ({
+        id: credential.credentialId,
+        transports: credential.transports,
+      })),
+    });
+    const challenge = await db.passkeyChallenge.create({
+      data: {
+        userId: auth.user.id,
+        purpose,
+        challenge: options.challenge,
+        expiresAt: new Date(Date.now() + 120_000),
+      },
+    });
+    return { challengeId: challenge.id, options };
   }
+
+  const verifyOwner = vaultAssertionVerifier(db, rpID, origin);
 
   app.openapi(
     createRoute({

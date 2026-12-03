@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { passkeyResponseSchema } from "../auth/passkey.ts";
 
 export const nasAccountSchema = z
   .object({
@@ -98,6 +99,19 @@ export const nasVaultSealedSchema = z
     ...wrapFields,
   })
   .openapi("NasPasswordSealed");
+/**
+ * PUT /me/nas/password. `vault` (optional) is the encrypted copy with the Passkey assertion whose
+ * PRF output sealed it. That one assertion is also the re-check (signing UX, 2026-12-03): a
+ * session older than 5 minutes needs no separate 確認是你本人 before it.
+ */
+export const nasPasswordChangeSchema = z
+  .object({
+    version: z.number().int().min(1),
+    password: nasPasswordValue,
+    vault: passkeyResponseSchema.extend({ sealed: nasVaultSealedSchema }).optional(),
+  })
+  .strict()
+  .openapi("NasPasswordChange");
 export const nasVaultOptionsSchema = z
   .object({
     challengeId: z.uuid(),

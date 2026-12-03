@@ -9,8 +9,9 @@
  *
  * Ports default to 3011 (Portal) and 3012 (Connect) so a real local API on 3001 keeps running;
  * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them. MOCK_CHAIN=empty starts
- * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link);
- * `curl -X POST localhost:3012/__mock/chain?mode=empty|default` switches while running and puts
+ * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link); MOCK_CHAIN=cli
+ * starts with a chain of computers only (a Passkey joins through `hsulab device approve`);
+ * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|default` switches while running and puts
  * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_TAMPER_WORDS=1 serves wrong
@@ -19,7 +20,8 @@
  * the Passkey list, for the loading frames.
  *
  * Pending device links (PK-1): /security/signing/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
- * M2CE-8VBA (expired). Method A enrollment code: WDJB-MJHT.
+ * M2CE-8VBA (expired). The CLI sign-in hand-off finds K7QM-3XPD by its key:
+ * /security/signing/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJB-MJHT.
  *
  * All names and machines below are made up for the review; passkey signatures are accepted
  * without verification (the real Connect verifies them, PROTOCOL.md §3.4).
@@ -222,7 +224,14 @@ appendLink("CLI", "實驗室桌機", b64(sha("cli-2")), {
 });
 appendLink("MACHINE", "lin-mbp", b64(sha("lin-mbp machine")), { ageMs: 20 * 24 * HOUR });
 const defaultChain = [...chainState.keys];
+/** A chain started by the CLI, with no Passkey in it: its first two computers. */
+const cliChain = () => {
+  const [first] = defaultChain;
+  const second = { ...defaultChain[2]!, chainSeq: 1, signedById: first!.id };
+  return [first!, second];
+};
 if (process.env.MOCK_CHAIN === "empty") chainState.keys = [];
+if (process.env.MOCK_CHAIN === "cli") chainState.keys = cliChain();
 const myRoot = () => (chainState.keys[0] ? keyIdOf(chainState.keys[0].publicKey) : "");
 const linksTo = (key: MockKey) =>
   chainState.keys.slice(0, key.chainSeq + 1).map((item) => ({
@@ -831,6 +840,8 @@ const removals = new Map<
 // Pending device links (PK-1): one waiting, one already linked, one expired.
 type PendingLink = {
   code: string;
+  kind?: "CLI" | "PASSKEY";
+  credentialId?: string;
   label: string;
   publicKey: string;
   noiseKey: string;
@@ -876,11 +887,11 @@ function pendingDraft(pending: PendingLink) {
       prevHash,
       newKey: {
         keyId: keyIdOf(pending.publicKey),
-        type: "ed25519",
+        type: pending.kind === "PASSKEY" ? "webauthn" : "ed25519",
         publicKey: pending.publicKey,
         label: pending.label,
       },
-      noiseKey: pending.noiseKey,
+      ...(pending.kind === "PASSKEY" ? {} : { noiseKey: pending.noiseKey }),
       label: pending.label,
     }),
     chainSeq,
@@ -1335,13 +1346,16 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname.replace(/^\/api\/v1/, "");
   if (path === "/__mock/chain" && req.method === "POST") {
-    chainState.keys = url.searchParams.get("mode") === "empty" ? [] : [...defaultChain];
+    const mode = url.searchParams.get("mode");
+    chainState.keys = mode === "empty" ? [] : mode === "cli" ? cliChain() : [...defaultChain];
     for (const [code, link] of seedLinks()) pendingLinks.set(code, link);
     enrollment.approved = false;
     const created = machines.findIndex((item) => item.id === enrollment.id);
     if (created >= 0) machines.splice(created, 1);
     return send(res, 200, { keys: chainState.keys.length });
   }
+  if (path === "/__mock/handoff-key")
+    return send(res, 200, { keyId: keyIdOf(pendingLinks.get("K7QM-3XPD")!.publicKey) });
   if (path === "/__mock/connect" && req.method === "POST") {
     connectDown = url.searchParams.get("state") === "down";
     return send(res, 200, { down: connectDown });
@@ -1769,6 +1783,53 @@ createServer(async (req, res) => {
     });
     return send(res, 201, keyJson(key));
   }
+  if (path === "/device-link-requests" && !post)
+    return send(res, 200, {
+      items: await Promise.all(
+        [...pendingLinks.values()]
+          .filter((item) => item.status === "PENDING" && Date.parse(item.expiresAt) > Date.now())
+          .map(async (item) => ({
+            code: item.code,
+            kind: item.kind ?? "CLI",
+            label: item.label,
+            keyId: keyIdOf(item.publicKey),
+            words: await keyWords(item.publicKey),
+            expiresAt: item.expiresAt,
+          })),
+      ),
+    });
+  if (path === "/device-keys/pending" && post) {
+    const input = await body(req);
+    if (input.kind !== "PASSKEY") return problem(res, 422, "device_key_kind");
+    if (!chainState.keys.length) return problem(res, 409, "chain_empty");
+    const code = `P${Math.random().toString(36).slice(2, 5).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const created: PendingLink = {
+      code,
+      kind: "PASSKEY",
+      credentialId: String(input.credentialId),
+      label: String(input.label),
+      publicKey: String(input.publicKey),
+      noiseKey: "",
+      status: "PENDING",
+      expiresAt: iso(10 * 60_000),
+      linkedAt: null,
+    };
+    pendingLinks.set(code, created);
+    // The CLI's `hsulab device approve` signs it a few seconds later.
+    setTimeout(() => {
+      if (created.status !== "PENDING") return;
+      appendLink("PASSKEY", created.label, created.publicKey, {
+        credentialId: created.credentialId,
+      });
+      created.status = "LINKED";
+      created.linkedAt = iso();
+    }, 8_000);
+    return send(res, 201, {
+      code,
+      words: await keyWords(created.publicKey),
+      expiresAt: created.expiresAt,
+    });
+  }
   if (parts[0] === "device-link-requests" && parts[1] && !post) {
     const pending = pendingLinks.get(decodeURIComponent(parts[1]).toUpperCase());
     if (!pending) return problem(res, 404, "not_found");
@@ -1778,6 +1839,7 @@ createServer(async (req, res) => {
         : pending.status;
     return send(res, 200, {
       code: pending.code,
+      kind: pending.kind ?? "CLI",
       label: pending.label,
       words: await keyWords(pending.publicKey),
       publicKey: pending.publicKey,
@@ -1829,6 +1891,29 @@ createServer(async (req, res) => {
     return send(res, 201, keyJson(key));
   }
   if (path === "/device-keys/reset" && post) {
+    const input = await body(req);
+    // A Passkey-signed root is its own recent check; a CLI root needs auth_time.
+    if (input.chainRoot) {
+      const payload = String((input.chainRoot as { payload: string }).payload);
+      const doc = JSON.parse(Buffer.from(payload, "base64url").toString()) as {
+        credentialId: string;
+        publicKey: string;
+      };
+      for (const key of chainState.keys) key.revokedAt = iso();
+      chainState.generation++;
+      chainState.keys = [];
+      const key = appendEntry({
+        kind: "PASSKEY",
+        label:
+          portalPasskeys.find((item) => item.credentialId === doc.credentialId)?.nickname ??
+          "Passkey",
+        publicKey: doc.publicKey,
+        credentialId: doc.credentialId,
+        payload,
+        hash: b64(sha(Buffer.from(payload, "base64url"))),
+      });
+      return send(res, 201, keyJson(key));
+    }
     if (Date.now() / 1000 - authTimeOf(req) > 300)
       return problem(res, 403, "recent_verification_required");
     return problem(res, 422, "root_invalid");

@@ -404,6 +404,94 @@ try {
     "nas_password_not_stored",
   );
 
+  // One Passkey prompt (signing UX, 2026-12-03): the PRF assertion that seals the new copy goes
+  // with the password change and is also its re-check, so an older session needs nothing else.
+  await db.session.updateMany({
+    where: { userId: owner.user.id },
+    data: { verifiedAt: new Date(Date.now() - 3_600_000) },
+  });
+  await expectError(
+    await owner.call(
+      "/me/nas/password",
+      { version: await version(), password: "Hv3!nQ8#sW5@yB1%kD7+" },
+      "PUT",
+    ),
+    403,
+    "recent_login_required",
+  );
+  {
+    const options = (await (await owner.call("/me/nas/password/vault/options")).json()) as {
+      challengeId: string;
+      options: { challenge: string };
+    };
+    // Another account's Passkey is not a re-check of this one.
+    await expectError(
+      await owner.call(
+        "/me/nas/password",
+        {
+          version: await version(),
+          password: "Hv3!nQ8#sW5@yB1%kD7+",
+          vault: {
+            challengeId: options.challengeId,
+            credential: assertion(theirs, options.options.challenge),
+            sealed: sealed(4),
+          },
+        },
+        "PUT",
+      ),
+      400,
+      "invalid_credential",
+    );
+    const before = passwordsSet;
+    const changedWithVault = await owner.call(
+      "/me/nas/password",
+      {
+        version: await version(),
+        password: "Hv3!nQ8#sW5@yB1%kD7+",
+        vault: {
+          challengeId: options.challengeId,
+          credential: assertion(mine, options.options.challenge),
+          sealed: sealed(4),
+        },
+      },
+      "PUT",
+    );
+    assert.equal(changedWithVault.status, 200);
+    assert.equal(passwordsSet, before + 1);
+    const stored = await db.nasPasswordWrap.findFirstOrThrow({ where: { userId: owner.user.id } });
+    assert.equal(stored.passkeyId, ownerPasskey.id);
+    const session = await db.session.findFirstOrThrow({ where: { userId: owner.user.id } });
+    assert.ok(
+      Date.now() - session.verifiedAt.getTime() < 60_000,
+      "the assertion renewed the session",
+    );
+    assert.equal(
+      await db.auditEvent.count({
+        where: { actorId: owner.user.id, action: "auth.reauth", outcome: "success" },
+      }),
+      1,
+    );
+    // The same assertion cannot be used twice.
+    await expectError(
+      await owner.call(
+        "/me/nas/password",
+        {
+          version: await version(),
+          password: "Hv3!nQ8#sW5@yB1%kD7+",
+          vault: {
+            challengeId: options.challengeId,
+            credential: assertion(mine, options.options.challenge),
+            sealed: sealed(4),
+          },
+        },
+        "PUT",
+      ),
+      400,
+      "invalid_credential",
+    );
+  }
+  process.stdout.write("NAS password change: one Passkey seals the copy and is the re-check.\n");
+
   // Removing the only wrapping Passkey removes the copy nothing can open any more.
   assert.equal((await store(mine, 2)).status, 200);
   const spare = authenticator();

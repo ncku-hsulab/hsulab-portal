@@ -113,6 +113,33 @@ export async function storePassword(
 }
 
 /**
+ * Seals a password that is about to be set, with one Passkey assertion whose PRF output wraps
+ * the key. The assertion goes with the password change itself and is also its re-check, so
+ * setting a password and keeping its copy is one Passkey prompt (signing UX, 2026-12-03).
+ * Pass options fetched ahead (`ready`) so the request starts inside the click.
+ */
+export async function sealForChange(
+  input: { userId: string; password: string },
+  ready: VaultOptions | null = null,
+) {
+  try {
+    const issued = ready ?? (await getVaultOptions());
+    const prfSalt = randomBytes(32);
+    const assertion = await prfAssertion(issued, { eval: { first: prfSalt } });
+    const sealed = await sealPassword({
+      password: input.password,
+      userId: input.userId,
+      credentialId: assertion.credentialId,
+      prfOutput: assertion.prfOutput,
+      prfSalt,
+    });
+    return { challengeId: issued.challengeId, credential: assertion.credential, sealed };
+  } catch (error) {
+    throw apiProblem(error);
+  }
+}
+
+/**
  * Asks for the Passkey that holds a wrapped key and decrypts the copy here. With options
  * fetched ahead (`ready`), the Passkey request starts synchronously inside the click, which
  * WebKit needs to open its sheet.

@@ -17,7 +17,7 @@ import { changeNasPassword, checkNasPassword, getVaultOptions, type NasAccount }
 import { CopyLine } from "./copy-button";
 import { randomPassword } from "./password";
 import { RisingMark } from "./rising-mark";
-import { storePassword, VaultError, vaultMessages } from "./vault";
+import { sealForChange, storePassword, VaultError, vaultMessages } from "./vault";
 
 type Strength = Awaited<ReturnType<typeof checkNasPassword>>;
 type Check = "ok" | "bad" | "wait" | "idle";
@@ -55,8 +55,31 @@ export function PasswordView({
   const [applied, setApplied] = useState<Applied | null>(null);
   const active = account.status === "ACTIVE";
 
-  /** Sets the password on the NAS; only a confirmed success is ever shown as usable. */
-  async function apply(password: string) {
+  // Fetched ahead, so the Passkey request starts inside the click (WebKit). Without a Passkey
+  // the fetch fails, and the change falls back to 確認是你本人.
+  const changeChallenge = useChallengeCache(getVaultOptions, active && !applied);
+
+  /**
+   * Sets the password on the NAS; only a confirmed success is ever shown as usable. With a
+   * Passkey that supports it, one prompt seals the copy and counts as the re-check. `sealed`
+   * is false after a first try that already used that prompt.
+   */
+  async function apply(password: string, sealed = true) {
+    if (sealed) {
+      let vault: Awaited<ReturnType<typeof sealForChange>> | null = null;
+      try {
+        vault = await sealForChange({ userId: account.userId, password }, changeChallenge.take());
+      } catch (failure) {
+        // A cancelled prompt cancels the change; no Passkey or no PRF takes the other path.
+        if (failure instanceof VaultError && failure.problem === "cancelled")
+          throw new ReauthCancelled();
+      }
+      if (vault) {
+        const saved = await changeNasPassword(account, password, vault);
+        setApplied({ password, username: saved.username, vault: "saved", retry: null });
+        return;
+      }
+    }
     const saved = await reauth(() => changeNasPassword(account, password));
     setApplied({ password, username: saved.username, vault: "saving", retry: null });
     await keep(storePassword({ userId: saved.userId, version: saved.version, password }), saved);
@@ -100,7 +123,8 @@ export function PasswordView({
     try {
       for (let attempt = 1; ; attempt++) {
         try {
-          await apply(make());
+          // Only the first try seals with the Passkey; a redrawn password stores its copy after.
+          await apply(make(), attempt === 1);
           return;
         } catch (failure) {
           // A generated password the NAS still refuses (it contained a name) is simply redrawn.
