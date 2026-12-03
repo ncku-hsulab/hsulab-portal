@@ -5,6 +5,18 @@ project=${1:-}; mode=${2:-}
 [[ $project == web || $project == portal ]] || exit 2
 [[ $mode == maintenance || $mode == k8s ]] || exit 2
 if [[ $project == web ]]; then host=hsulab.net; else host=portal.hsulab.net; fi
+route=$(kubectl -n hsulab-production get ingressroute hsulab-public --ignore-not-found -o json)
+if [[ -n $route ]]; then
+ # The shared Traefik IngressRoute: every rule for this host must reach this project's Service.
+ jq -e --arg host "$host" --arg project "$project" '
+   [.spec.routes[] | select(.match | startswith("Host(`" + $host + "`)"))] as $rules |
+   ($rules | length) > 0 and
+   ($rules | all(.services == [{name: $project, port: 8080}]))
+ ' <<< "$route" >/dev/null || { echo "Unexpected public IngressRoute for $host." >&2; exit 1; }
+ # On direct ingress, the receiver stops and restores Service endpoints for maintenance.
+ echo "$host route: Traefik IngressRoute ($mode)"
+ exit 0
+fi
 ingress=$(kubectl -n hsulab-production get ingress hsulab-public --ignore-not-found -o json)
 if [[ -n $ingress ]]; then
  jq -e --arg host "$host" --arg project "$project" '
