@@ -437,10 +437,12 @@ test("connect.grant_added: strict data, link, fingerprint and channels", () => {
       JSON.stringify(bad).slice(0, 80),
     );
   assert.ok(connectTopics.has("connect.grant_added"));
-  // Push and email are on by default in the category (with the inbox); each can be turned off.
+  // Push and the inbox are on by default; email is opt-in like every category.
   assert.equal(connectGrantAdded.category, "connect");
-  for (const channel of ["push", "email", "inbox"] as const)
+  for (const channel of ["push", "inbox"] as const)
     assert.equal(channelEnabled("connect", channel, undefined), true);
+  assert.equal(channelEnabled("connect", "email", undefined), false);
+  assert.equal(channelEnabled("connect", "email", { email: true }), true);
   assert.equal(categories.connect.required, undefined);
 });
 

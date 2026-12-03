@@ -1,4 +1,4 @@
-import { ArrowUpDown, Search, X } from "lucide-react";
+import { ArrowUpDown, ChevronDown, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   DropdownMenu,
@@ -108,33 +108,76 @@ export function ListToolbar({
         {trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
       </div>
       {filters.length > 0 && (
-        <div className="rail -mx-4 flex gap-x-4 gap-y-2 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {filters.map((filter) => (
-            <fieldset key={filter.label} className="m-0 flex shrink-0 gap-1 border-0 p-0">
-              <legend className="sr-only">{filter.label}</legend>
-              {filter.options.map((option) => {
-                const on = option.value === filter.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => filter.onChange(option.value)}
-                    className={cn(
-                      "h-8 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9",
-                      on
-                        ? "bg-accent font-medium text-accent-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </fieldset>
+            <div key={filter.label} className="contents">
+              {/* On a phone a long group is one menu pill, so the row fits without sideways scrolling. */}
+              {filter.options.length > PHONE_CHIPS && <FilterMenu filter={filter} />}
+              <fieldset
+                className={cn(
+                  "m-0 flex-wrap gap-1 border-0 p-0",
+                  filter.options.length > PHONE_CHIPS ? "hidden sm:flex" : "flex",
+                )}
+              >
+                <legend className="sr-only">{filter.label}</legend>
+                {filter.options.map((option) => {
+                  const on = option.value === filter.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => filter.onChange(option.value)}
+                      className={cn(
+                        "h-8 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9",
+                        on
+                          ? "bg-accent font-medium text-accent-foreground"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </fieldset>
+            </div>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+/** Groups with more options than this show as a menu on phones. */
+const PHONE_CHIPS = 3;
+
+function FilterMenu({ filter }: { filter: ToolbarFilter }) {
+  const current = filter.options.find((option) => option.value === filter.value);
+  const filtered = filter.value !== filter.options[0]?.value;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${filter.label}：${current?.label ?? ""}`}
+        className={cn(
+          "inline-flex h-9 max-w-full min-w-0 items-center gap-1 rounded-full px-3 text-[13px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted sm:hidden",
+          filtered ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground",
+        )}
+      >
+        <span className="truncate">{current?.label}</span>
+        <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-48">
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          {filter.label}
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={filter.value} onValueChange={filter.onChange}>
+          {filter.options.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value}>
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

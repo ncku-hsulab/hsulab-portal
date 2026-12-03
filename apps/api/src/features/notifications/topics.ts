@@ -33,17 +33,18 @@ export type CategoryInfo = {
   adminOnly?: boolean;
 };
 
+// Email is opt-in everywhere: the inbox and push carry notifications, and the only mail a person gets
+// without asking is a sign-in or verification code (sent by auth, not by this module). 2026-12-03 decision.
 export const categories: Record<Category, CategoryInfo> = {
   account: {
     label: "帳號與權限",
     hint: "帳號開通、角色變更、NAS 開通或停用",
-    defaults: { inbox: true, email: true, push: true },
+    defaults: { inbox: true, email: false, push: true },
   },
   security: {
     label: "安全",
     hint: "新裝置登入、Passkey 與驗證方式變更、存取權杖快到期",
-    defaults: { inbox: true, email: true, push: true },
-    required: ["email"],
+    defaults: { inbox: true, email: false, push: true },
   },
   membership: {
     label: "成員與應用",
@@ -61,19 +62,18 @@ export const categories: Record<Category, CategoryInfo> = {
   connect: {
     label: "HsuLab Connect",
     hint: "機器的存取請求、核准結果、授權快到期或結束",
-    defaults: { inbox: true, email: true, push: true },
+    defaults: { inbox: true, email: false, push: true },
   },
   alerts: {
     label: "系統告警",
     hint: "監控發現的問題與恢復：備份過時、網站無法連線、憑證快到期、部署失敗、磁碟快滿",
-    // Email cannot follow severity: preferences are per category, so it stays opt-in here.
     defaults: { inbox: true, email: false, push: true },
     adminOnly: true,
   },
   system: {
     label: "Portal 背景工作",
     hint: "同步失敗、NAS 錯誤、閘道異常、背景工作持續失敗",
-    defaults: { inbox: true, email: true, push: false },
+    defaults: { inbox: true, email: false, push: false },
     adminOnly: true,
   },
 };

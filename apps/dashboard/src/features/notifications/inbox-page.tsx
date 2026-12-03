@@ -292,7 +292,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
           />
         )
       ) : (
-        <ul ref={listRef} className="-mx-2 grid gap-0.5">
+        <ul ref={listRef} className="-mx-2 grid grid-cols-[minmax(0,1fr)] gap-0.5">
           {visible.map((item, index) => (
             <li
               key={item.id}
@@ -328,7 +328,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
                       {when(item.createdAt, now)}
                     </time>
                   </span>
-                  <span className="mt-0.5 line-clamp-2 text-[13.5px] text-muted-foreground">
+                  <span className="mt-0.5 line-clamp-2 text-[13.5px] [overflow-wrap:anywhere] text-muted-foreground">
                     {item.body}
                   </span>
                 </span>

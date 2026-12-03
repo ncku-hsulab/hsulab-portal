@@ -449,8 +449,9 @@ const inventory = {
   resources: limits("256Mi", "500m"),
   securityContext: security,
   livenessProbe: {
-    exec: { command: ["node", "apps/api/src/features/inventory/worker.ts", "--healthcheck"] },
+    exec: { command: ["node", "apps/api/src/features/inventory/healthcheck.ts"] },
     initialDelaySeconds: 180,
+    timeoutSeconds: 5,
     periodSeconds: 30,
     failureThreshold: 3,
   },

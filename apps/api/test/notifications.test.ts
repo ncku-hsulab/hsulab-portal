@@ -17,7 +17,11 @@ import {
   nextAttempt,
   quietUntil,
 } from "../src/features/notifications/schedule.ts";
-import { channelEnabled, visibleCategories } from "../src/features/notifications/topics.ts";
+import {
+  categories,
+  channelEnabled,
+  visibleCategories,
+} from "../src/features/notifications/topics.ts";
 import { isPushEndpoint } from "../src/features/notifications/web-push.ts";
 import { notificationFakes } from "./notification-fakes.ts";
 
@@ -64,11 +68,14 @@ test("quiet hours hold push until they end, across midnight and in the recipient
   assert.equal(quietUntil(new Date(), { ...daytime, timeZone: "Not/AZone" }), null);
 });
 
-test("security email cannot be switched off; other channels follow the saved switch or default", () => {
-  assert.equal(channelEnabled("security", "email", { email: false }), true);
+test("email is opt-in in every category; every channel follows the saved switch or default", () => {
+  for (const category of visibleCategories(true)) {
+    assert.equal(channelEnabled(category, "email", undefined), false, category);
+    assert.equal(categories[category].required, undefined, category);
+  }
+  assert.equal(channelEnabled("security", "email", { email: true }), true);
   assert.equal(channelEnabled("security", "push", { push: false }), false);
   assert.equal(channelEnabled("account", "email", { email: false }), false);
-  assert.equal(channelEnabled("account", "email", undefined), true);
   assert.equal(channelEnabled("membership", "email", undefined), false);
   assert.equal(channelEnabled("membership", "email", { email: true }), true);
   assert.deepEqual(visibleCategories(false), [
@@ -108,13 +115,8 @@ test("notify writes one row per recipient, skips the actor, and dedupes retries"
       ["b", "security.mfa_changed:test:b"],
     ],
   );
-  // Security defaults: email and push deliveries for each recipient.
-  assert.deepEqual(fakes.deliveries.map((row) => row.channel).sort(), [
-    "EMAIL",
-    "EMAIL",
-    "PUSH",
-    "PUSH",
-  ]);
+  // Security defaults: push only, no email, for each recipient.
+  assert.deepEqual(fakes.deliveries.map((row) => row.channel).sort(), ["PUSH", "PUSH"]);
   await assert.rejects(
     notify(tx, newSignIn, { ...input, data: { device: "" } as never }),
     "invalid data never reaches the table",
