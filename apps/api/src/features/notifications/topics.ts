@@ -43,7 +43,7 @@ export const categories: Record<Category, CategoryInfo> = {
   },
   security: {
     label: "安全",
-    hint: "新裝置登入、Passkey 與驗證方式變更、存取權杖快到期",
+    hint: "新裝置登入、Passkey 與驗證方式變更、簽署與核准請求、存取權杖快到期",
     defaults: { inbox: true, email: false, push: true },
   },
   membership: {
@@ -114,6 +114,13 @@ export type TopicDefinition<Data> = {
   category: Category;
   /** Only administrators receive it, even in a category members see. */
   adminOnly?: boolean;
+  /**
+   * Fixed channels for this topic, whatever the category's switches say: a person's own
+   * signing and approval prompts always reach the bell and their devices, and never email.
+   */
+  fixedChannels?: readonly Channel[];
+  /** A Portal session whose push subscriptions this notification skips (the requester's). */
+  skipSession?(data: Data): string | undefined;
   /** Validates the data before it is stored, and again before it is rendered. */
   data: z.ZodType<Data>;
   /** Dashboard-relative deep link, e.g. /security/sessions. */
@@ -139,6 +146,16 @@ export type Topic<Data = unknown> = TopicDefinition<Data>;
 export function defineTopic<Data>(definition: TopicDefinition<Data>): Topic<Data> {
   if (!/^[a-z]+(\.[a-z_]+)+$/.test(definition.key)) throw new Error("Invalid topic key");
   return definition;
+}
+
+/** Whether a channel is on for a topic: its fixed channels, else as for its category. */
+export function topicChannelEnabled(
+  topic: Pick<Topic<unknown>, "category" | "fixedChannels">,
+  channel: Channel,
+  saved: Partial<Record<Channel, boolean>> | undefined,
+): boolean {
+  if (topic.fixedChannels) return topic.fixedChannels.includes(channel);
+  return channelEnabled(topic.category, channel, saved);
 }
 
 /** Whether a channel is on for a category: required, the saved switch, or the default. */

@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { sessionKeyField } from "./session-key.ts";
 
 /** WebAuthn request and response shapes shared by Passkey sign-in and registration. */
 export const optionsSchema = z.object({
@@ -25,3 +26,11 @@ export const passkeyResponseSchema = z.object({
     })
     .passthrough(),
 });
+
+/**
+ * A sign-in or re-verification assertion that may also authorize this browser's session key
+ * (`hsulab.session-key/1`, see session-key.ts).
+ */
+export const passkeyAssertionSchema = passkeyResponseSchema
+  .extend({ sessionKey: sessionKeyField.optional() })
+  .openapi("PasskeyAssertion");

@@ -14,7 +14,7 @@ import {
 } from "./channels.ts";
 import { adminRecipients, notify } from "./notify.ts";
 import { isStale, nextAttempt, quietUntil } from "./schedule.ts";
-import { channelEnabled, isCategory, type Channel, type Topic } from "./topics.ts";
+import { isCategory, topicChannelEnabled, type Channel, type Topic } from "./topics.ts";
 import { createPushSender, pushPublicKey } from "./web-push.ts";
 
 /*
@@ -59,7 +59,7 @@ async function load(db: Db, ids: string[]) {
               notificationSettings: true,
               notificationPrefs: true,
               pushSubscriptions: {
-                select: { id: true, endpoint: true, p256dh: true, auth: true },
+                select: { id: true, endpoint: true, p256dh: true, auth: true, sessionId: true },
               },
             },
           },
@@ -152,10 +152,20 @@ async function attempt(
       .filter((preference) => preference.category === row.category)
       .map((preference) => [preference.channel.toLowerCase(), preference.enabled]),
   );
-  if (!channelEnabled(rendered.topic.category, channel, saved))
+  if (!topicChannelEnabled(rendered.topic, channel, saved))
     return { state: "SKIPPED", code: "turned_off" };
   const adapter = options.channels[delivery.channel];
-  if (adapter.respectsQuietHours && settings?.quietStart != null && settings.quietEnd != null) {
+  // The requesting session's own devices are left out (an approval asked for elsewhere).
+  const devices = rendered.skipSession
+    ? recipient.pushSubscriptions.filter((device) => device.sessionId !== rendered.skipSession)
+    : recipient.pushSubscriptions;
+  // A prompt the person just started (fixed channels) is not held for quiet hours.
+  if (
+    adapter.respectsQuietHours &&
+    !rendered.topic.fixedChannels &&
+    settings?.quietStart != null &&
+    settings.quietEnd != null
+  ) {
     const until = quietUntil(now, {
       start: settings.quietStart,
       end: settings.quietEnd,
@@ -165,7 +175,7 @@ async function attempt(
   }
   let buttons: PushButtons = {};
   const actions = rendered.topic.actions;
-  if (delivery.channel === "PUSH" && actions && recipient.pushSubscriptions.length) {
+  if (delivery.channel === "PUSH" && actions && devices.length) {
     const context = {
       recipientId: recipient.id,
       subject: { type: row.subjectType, id: row.subjectId },
@@ -180,7 +190,7 @@ async function attempt(
       };
   }
   const remote = rendered.topic.remoteActions;
-  if (delivery.channel === "PUSH" && remote && recipient.pushSubscriptions.length) {
+  if (delivery.channel === "PUSH" && remote && devices.length) {
     const extra = await remoteButtons(db, row.id, remote, options.forwardSecret, now);
     if (extra.actions.length)
       buttons = {
@@ -193,7 +203,7 @@ async function attempt(
     {
       id: recipient.id,
       email: recipient.emailVerifiedAt ? recipient.email : null,
-      devices: recipient.pushSubscriptions,
+      devices,
     },
     {
       title: rendered.title,

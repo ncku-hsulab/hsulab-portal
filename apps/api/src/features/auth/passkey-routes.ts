@@ -8,17 +8,20 @@ import { setCookie } from "hono/cookie";
 import { isTransactionWriteConflict } from "../../lib/db.ts";
 import { errorSchema, userSchema } from "../../http/contracts.ts";
 import {
+  RECOVERY_SESSION_SECONDS,
   sessionCookieName,
   sessionDigest,
   sessionToken,
   SESSION_SECONDS,
 } from "../../lib/security.ts";
+import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { finalizePasskeyLogin } from "./passkey-flow.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import { optionsSchema, passkeyResponseSchema } from "./passkey.ts";
+import { optionsSchema, passkeyAssertionSchema } from "./passkey.ts";
+import { checkSessionKey } from "./session-key.ts";
 
 /** Passkey sign-in (WebAuthn assertion). */
 export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteContext): void {
@@ -73,7 +76,9 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
     createRoute({
       method: "post",
       path: "/api/v1/auth/passkey/verify",
-      request: { body: json(passkeyResponseSchema) },
+      description:
+        "Signs in with a Passkey. With `sessionKey`, the same assertion also authorizes this browser's session key (hsulab-connect PROTOCOL §12.3.2): the challenge it signs is base64url(SHA-256(the document's bytes)) and the document's `nonce` is the issued challenge. 400 `invalid_session_key` when the document is not canonical, names another challenge, is not issued within 2 minutes of now, outlives 30 days or the session, or has a bad key; 400 `passkey_cannot_sign` when this Passkey cannot sign Connect documents (sign in without `sessionKey`).",
+      request: { body: json(passkeyAssertionSchema) },
       responses: { 200: json(userSchema), 400: json(errorSchema), 401: json(errorSchema) },
     }),
     async (c) => {
@@ -92,11 +97,27 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
       });
       if (!challenge || !credential || credential.user.status !== "ACTIVE")
         return c.json({ error: "invalid_credential" }, 401);
+      const now = new Date();
+      const sessionEnds = new Date(
+        now.getTime() +
+          (credential.user.mfaRecoveryRequired ? RECOVERY_SESSION_SECONDS : SESSION_SECONDS) * 1000,
+      );
+      // With a session key, the assertion signs its document; the challenge is its nonce.
+      let expectedChallenge = challenge.challenge;
+      if (input.sessionKey !== undefined) {
+        const checked = checkSessionKey(input.sessionKey, {
+          nonce: challenge.challenge,
+          now,
+          sessionExpiresAt: sessionEnds,
+        });
+        if (!checked.ok) return c.json({ error: "invalid_session_key" }, 400);
+        expectedChallenge = checked.challenge;
+      }
       let verification;
       try {
         verification = await verifyAuthenticationResponse({
           response: input.credential as unknown as AuthenticationResponseJSON,
-          expectedChallenge: challenge.challenge,
+          expectedChallenge,
           expectedOrigin: origin,
           expectedRPID: rpID,
           requireUserVerification: true,
@@ -111,6 +132,9 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
         return c.json({ error: "invalid_credential" }, 401);
       }
       if (!verification.verified) return c.json({ error: "invalid_credential" }, 401);
+      // Checked after the assertion, so it says nothing about a credential the caller cannot use.
+      if (input.sessionKey !== undefined && !passkeyCanSign(new Uint8Array(credential.publicKey)))
+        return c.json({ error: "passkey_cannot_sign" }, 400);
       const token = sessionToken();
       const saved = await finalizePasskeyLogin(db, {
         challengeId: challenge.id,
@@ -119,7 +143,7 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
         oldCounter: credential.counter,
         newCounter: verification.authenticationInfo.newCounter,
         tokenHash: sessionDigest(token),
-        expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
+        expiresAt: sessionEnds,
         ...clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS),
       });
       if (!saved) return c.json({ error: "invalid_credential" }, 401);

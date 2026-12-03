@@ -1,5 +1,11 @@
 import type { NotificationChannel, Prisma } from "../../generated/prisma/client.ts";
-import { channelEnabled, type Category, type Channel, type Subject, type Topic } from "./topics.ts";
+import {
+  topicChannelEnabled,
+  type Category,
+  type Channel,
+  type Subject,
+  type Topic,
+} from "./topics.ts";
 
 /**
  * The one way features send a notification (transactional outbox). Call it inside the same
@@ -67,7 +73,7 @@ export async function notify<Data>(
   const now = new Date();
   const planned = recipients.flatMap((recipientId) => {
     const on = (channel: Channel) =>
-      channelEnabled(topic.category, channel, saved.get(recipientId));
+      topicChannelEnabled(topic as Topic<unknown>, channel, saved.get(recipientId));
     const outside = (["email", "push"] as const).filter(on);
     if (!on("inbox") && !outside.length) return [];
     return [{ recipientId, inbox: on("inbox"), outside }];

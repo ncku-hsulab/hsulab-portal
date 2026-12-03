@@ -149,7 +149,7 @@ export const cleanLabel = (label: string) =>
 export async function registerPushSubscription(
   db: Db,
   userId: string,
-  input: { endpoint: string; p256dh: string; auth: string; label: string },
+  input: { endpoint: string; p256dh: string; auth: string; label: string; sessionId?: string },
 ): Promise<{ id: string } | "invalid" | "taken" | "too_many"> {
   if (
     input.endpoint.length > 2000 ||
@@ -170,14 +170,26 @@ export async function registerPushSubscription(
       if (existing) {
         await tx.pushSubscription.update({
           where: { id: existing.id },
-          data: { p256dh: input.p256dh, auth: input.auth, failures: 0 },
+          data: {
+            p256dh: input.p256dh,
+            auth: input.auth,
+            failures: 0,
+            ...(input.sessionId && { sessionId: input.sessionId }),
+          },
         });
         return { id: existing.id };
       }
       if ((await tx.pushSubscription.count({ where: { userId } })) >= MAX_DEVICES)
         return "too_many" as const;
       const created = await tx.pushSubscription.create({
-        data: { userId, endpoint: input.endpoint, p256dh: input.p256dh, auth: input.auth, label },
+        data: {
+          userId,
+          endpoint: input.endpoint,
+          p256dh: input.p256dh,
+          auth: input.auth,
+          label,
+          sessionId: input.sessionId ?? null,
+        },
         select: { id: true },
       });
       return created;

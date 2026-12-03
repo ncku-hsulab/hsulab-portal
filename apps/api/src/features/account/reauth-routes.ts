@@ -19,7 +19,9 @@ import { json, isRecentlyVerified } from "../../http/context.ts";
 import { mfaKey } from "../../lib/mfa.ts";
 import { RECENT_SIGN_IN_MS } from "../../lib/security.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "../auth/email-code.ts";
-import { optionsSchema, passkeyResponseSchema } from "../auth/passkey.ts";
+import { optionsSchema, passkeyAssertionSchema } from "../auth/passkey.ts";
+import { checkSessionKey } from "../auth/session-key.ts";
+import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { consumeSecondFactor } from "../auth/second-factor.ts";
 
 const REAUTH_PURPOSE = "REAUTHENTICATE";
@@ -167,7 +169,9 @@ export function registerReauthRoutes({
     createRoute({
       method: "post",
       path: "/api/v1/me/reauth/passkey/verify",
-      request: { body: json(passkeyResponseSchema) },
+      description:
+        "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2), with the same checks and errors as Passkey sign-in; its `expiresAt` may not outlive this session.",
+      request: { body: json(passkeyAssertionSchema) },
       responses: {
         200: json(reauthResultSchema),
         400: json(errorSchema),
@@ -192,11 +196,29 @@ export function registerReauthRoutes({
         where: { credentialId: input.credential.id, userId: auth.user.id },
       });
       if (!challenge || !credential) return c.json({ error: "invalid_credential" }, 400);
+      // The re-bind: the assertion signs the session-key document instead of the challenge.
+      let expectedChallenge = challenge.challenge;
+      if (input.sessionKey !== undefined) {
+        const session = await db.session.findUnique({
+          where: { id: auth.sessionId },
+          select: { expiresAt: true },
+        });
+        if (!session) return c.json({ error: "unauthorized" }, 401);
+        const checked = checkSessionKey(input.sessionKey, {
+          nonce: challenge.challenge,
+          now: new Date(),
+          sessionExpiresAt: session.expiresAt,
+        });
+        if (!checked.ok) return c.json({ error: "invalid_session_key" }, 400);
+        if (!passkeyCanSign(new Uint8Array(credential.publicKey)))
+          return c.json({ error: "passkey_cannot_sign" }, 400);
+        expectedChallenge = checked.challenge;
+      }
       let verification;
       try {
         verification = await verifyAuthenticationResponse({
           response: input.credential as unknown as AuthenticationResponseJSON,
-          expectedChallenge: challenge.challenge,
+          expectedChallenge,
           expectedOrigin: origin,
           expectedRPID: rpID,
           requireUserVerification: true,

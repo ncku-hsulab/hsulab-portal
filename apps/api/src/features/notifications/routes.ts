@@ -315,15 +315,17 @@ export function registerNotificationRoutes({
       },
     }),
     async (c) => {
-      const me = await viewer(c);
-      if (!me) return c.json({ error: "unauthorized" }, 401);
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!pushEnabled) return c.json({ error: "push_not_configured" }, 503);
       const input = c.req.valid("json");
-      const result = await registerPushSubscription(db, me.userId, {
+      // The sign-in it belongs to, so a prompt this session asked for skips its own devices.
+      const result = await registerPushSubscription(db, auth.user.id, {
         endpoint: input.endpoint,
         p256dh: input.keys.p256dh,
         auth: input.keys.auth,
         label: input.label,
+        sessionId: auth.sessionId,
       });
       if (result === "invalid") return c.json({ error: "invalid_subscription" }, 400);
       if (result === "taken") return c.json({ error: "subscription_taken" }, 409);

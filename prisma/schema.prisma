@@ -96,48 +96,48 @@ enum AppType {
 }
 
 model User {
-  id                   String                   @id @default(uuid()) @db.Uuid
-  username             String                   @unique
-  email                String                   @unique
-  displayName          String
-  status               UserStatus               @default(PENDING)
-  emailVerifiedAt      DateTime?
-  mfaRecoveryRequired  Boolean                  @default(false)
-  nasTier              NasTier?
-  nasAccessUpdatedAt   DateTime?
+  id                    String                   @id @default(uuid()) @db.Uuid
+  username              String                   @unique
+  email                 String                   @unique
+  displayName           String
+  status                UserStatus               @default(PENDING)
+  emailVerifiedAt       DateTime?
+  mfaRecoveryRequired   Boolean                  @default(false)
+  nasTier               NasTier?
+  nasAccessUpdatedAt    DateTime?
   /// Whether 我的應用 lists 最近使用 (people with few apps may turn it off).
-  showRecentApps       Boolean                  @default(true)
+  showRecentApps        Boolean                  @default(true)
   /// When Connect first reported a signing chain for this person (P3 connect.chain_created),
   /// cleared by connect.chain_reset. Null: no chain known, so sign-in may offer to start one.
   connectChainCreatedAt DateTime?
-  createdAt            DateTime                 @default(now())
-  updatedAt            DateTime                 @updatedAt
-  roles                UserRole[]
-  sessions             Session[]
-  emailChallenges      EmailChallenge[]
-  passkeys             PasskeyCredential[]
-  passkeyChallenges    PasskeyChallenge[]
-  gatewayCodes         GatewayCode[]
-  identities           ExternalIdentity[]
-  totp                 TotpCredential?
-  recoveryCodes        RecoveryCode[]
-  mfaChallenges        MfaChallenge[]
-  appPreferences       ApplicationPreference[]
-  mailboxAccess        MailboxAccess[]
-  mailStates           MailUserState[]
-  ownedMailboxes       Mailbox[]                @relation("MailOwner")
-  nasAccount           NasAccount?
-  gatewaySessions      GatewaySession[]
-  accessTokens         AccessToken[]            @relation("AccessTokenOwner")
-  createdAccessTokens  AccessToken[]            @relation("AccessTokenCreator")
-  onboarding           OnboardingProgress?
-  ownedApplications    Application[]            @relation("ApplicationOwner")
-  notifications        Notification[]
-  notificationPrefs    NotificationPreference[]
-  notificationSettings NotificationSettings?
-  pushSubscriptions    PushSubscription[]
-  emailChanges         EmailChange[]
-  gatewayProbes        GatewayProbe[]
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  roles                 UserRole[]
+  sessions              Session[]
+  emailChallenges       EmailChallenge[]
+  passkeys              PasskeyCredential[]
+  passkeyChallenges     PasskeyChallenge[]
+  gatewayCodes          GatewayCode[]
+  identities            ExternalIdentity[]
+  totp                  TotpCredential?
+  recoveryCodes         RecoveryCode[]
+  mfaChallenges         MfaChallenge[]
+  appPreferences        ApplicationPreference[]
+  mailboxAccess         MailboxAccess[]
+  mailStates            MailUserState[]
+  ownedMailboxes        Mailbox[]                @relation("MailOwner")
+  nasAccount            NasAccount?
+  gatewaySessions       GatewaySession[]
+  accessTokens          AccessToken[]            @relation("AccessTokenOwner")
+  createdAccessTokens   AccessToken[]            @relation("AccessTokenCreator")
+  onboarding            OnboardingProgress?
+  ownedApplications     Application[]            @relation("ApplicationOwner")
+  notifications         Notification[]
+  notificationPrefs     NotificationPreference[]
+  notificationSettings  NotificationSettings?
+  pushSubscriptions     PushSubscription[]
+  emailChanges          EmailChange[]
+  gatewayProbes         GatewayProbe[]
 }
 
 enum OnboardingOutcome {
@@ -245,21 +245,22 @@ model UserRole {
 }
 
 model Session {
-  id              String           @id @default(uuid()) @db.Uuid
-  tokenHash       String           @unique
-  userId          String           @db.Uuid
-  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  authMethod      AuthMethod
-  recoveryOnly    Boolean          @default(false)
+  id                String             @id @default(uuid()) @db.Uuid
+  tokenHash         String             @unique
+  userId            String             @db.Uuid
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authMethod        AuthMethod
+  recoveryOnly      Boolean            @default(false)
   /// Device identification shown in the sign-in list: raw User-Agent (truncated) and client IP.
-  userAgent       String?
-  ipAddress       String?
-  verifiedAt      DateTime         @default(now())
-  expiresAt       DateTime
-  revokedAt       DateTime?
-  createdAt       DateTime         @default(now())
-  gatewayCodes    GatewayCode[]
-  gatewaySessions GatewaySession[]
+  userAgent         String?
+  ipAddress         String?
+  verifiedAt        DateTime           @default(now())
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  gatewayCodes      GatewayCode[]
+  gatewaySessions   GatewaySession[]
+  pushSubscriptions PushSubscription[]
 
   @@index([userId, expiresAt])
 }
@@ -1072,11 +1073,16 @@ model PushSubscription {
   p256dh        String    @db.VarChar(200)
   auth          String    @db.VarChar(100)
   label         String    @db.VarChar(100)
+  /// The sign-in that registered (or last renewed) it, so a prompt can skip the requesting
+  /// session's own devices; null once that session is gone or for older subscriptions.
+  sessionId     String?   @db.Uuid
+  session       Session?  @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   createdAt     DateTime  @default(now())
   lastSuccessAt DateTime?
   failures      Int       @default(0)
 
   @@index([userId])
+  @@index([sessionId])
 }
 
 /// A one-time credential for a push action button; only the SHA-256 of the token is kept.

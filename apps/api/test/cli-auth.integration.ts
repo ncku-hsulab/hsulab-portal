@@ -696,6 +696,99 @@ try {
   });
   assert.equal(((await deniedPoll.json()) as { error: string }).error, "access_denied");
 
+  // Device flow: number matching when the CLI names the account (login_hint, PROTOCOL §12.3.6).
+  // A fresh browser session, so its code entries stay under the per-session limit.
+  const matcher = await browserSession();
+  jar.set(cookieName, { value: matcher.token, path: "/" });
+  const hinted = await deviceAuthorization("match-box", { login_hint: user.email });
+  const unknownHint = await deviceAuthorization("match-ghost", {
+    login_hint: "nobody@hsulab.test",
+  });
+  const matchOf = (body: object) => (body as { hsulab_match?: unknown }).hsulab_match;
+  for (const body of [hinted, unknownHint]) {
+    assert.equal(typeof matchOf(body), "number");
+    assert.ok((matchOf(body) as number) >= 10 && (matchOf(body) as number) <= 99);
+  }
+  assert.deepEqual(
+    Object.keys(hinted).sort(),
+    Object.keys(unknownHint).sort(),
+    "an unknown account answers the same",
+  );
+  assert.equal(matchOf(device), undefined, "no hint, no number");
+  // The prompt is queued after the response, for the hinted account only.
+  let prompts: { url: string }[] = [];
+  for (let wait = 0; wait < 50 && !prompts.length; wait++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    prompts = await db.notification.findMany({
+      where: { topic: "cli.login_request" },
+      select: { url: true },
+    });
+  }
+  assert.deepEqual(prompts, [{ url: `/device?user_code=${hinted.user_code}&match=1` }]);
+  const pickPage = async (userCode: string, address: string) => {
+    const input = await request(`${issuer}/device?user_code=${userCode}&match=1`);
+    const inputXsrf = /name="xsrf" value="([^"]+)"/.exec(await input.text())?.[1] ?? "";
+    const page = await post("/device", { xsrf: inputXsrf, user_code: userCode }, address);
+    const html = await page.text();
+    const picks = [...html.matchAll(/name="match" value="(\d{2})"/g)].map((m) => Number(m[1]));
+    assert.equal(picks.length, 3, "three numbers to pick from");
+    assert.equal(new Set(picks).size, 3);
+    assert.doesNotMatch(html, /type="submit">核准<\/button>/);
+    return { html, picks };
+  };
+  // A wrong pick denies the code.
+  const ghost = await pickPage(unknownHint.user_code, "198.51.100.3");
+  assert.ok(ghost.picks.includes(matchOf(unknownHint) as number));
+  const wrongPick = ghost.picks.find((pick) => pick !== matchOf(unknownHint))!;
+  const wrongPage = await post(
+    "/device",
+    { ...fields(ghost.html), confirm: "yes", match: String(wrongPick) },
+    "198.51.100.3",
+  );
+  assert.match(await wrongPage.text(), /已拒絕/);
+  const ghostPoll = await token({
+    grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    device_code: unknownHint.device_code,
+  });
+  assert.equal(((await ghostPoll.json()) as { error: string }).error, "access_denied");
+  // No pick at all is a denial too.
+  const bare = await deviceAuthorization("match-bare", { login_hint: user.email });
+  const barePage = await pickPage(bare.user_code, "198.51.100.4");
+  const bareDenied = await post(
+    "/device",
+    { ...fields(barePage.html), confirm: "yes" },
+    "198.51.100.4",
+  );
+  assert.match(await bareDenied.text(), /已拒絕/);
+  const barePoll = await token({
+    grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    device_code: bare.device_code,
+  });
+  assert.equal(((await barePoll.json()) as { error: string }).error, "access_denied");
+  // The right pick approves.
+  const right = await pickPage(hinted.user_code, "198.51.100.5");
+  const rightPage = await post(
+    "/device",
+    { ...fields(right.html), confirm: "yes", match: String(matchOf(hinted)) },
+    "198.51.100.5",
+  );
+  let rightNext = new URL(rightPage.headers.get("location") ?? "", issuer).href;
+  let rightHtml = rightPage.status === 200 ? await rightPage.text() : "";
+  for (let step = 0; step < 6 && !rightHtml && rightNext.startsWith(issuer); step++) {
+    const response = await request(rightNext);
+    if (response.status === 200) rightHtml = await response.text();
+    else rightNext = new URL(response.headers.get("location") ?? "", rightNext).href;
+  }
+  assert.match(rightHtml, /已核准/);
+  const rightTokens = (await (
+    await token({
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+      device_code: hinted.device_code,
+    })
+  ).json()) as Tokens;
+  assert.ok(rightTokens.refresh_token, JSON.stringify(rightTokens));
+  await db.notification.deleteMany();
+
   // Device flow: expire.
   const expiring = await deviceAuthorization("late-box");
   await db.$executeRaw`UPDATE "OidcArtifact" SET "expiresAt" = now() - interval '1 second' WHERE "kind" = 'DeviceCode'`;

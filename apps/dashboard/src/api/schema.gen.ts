@@ -289,6 +289,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Signs in with a Passkey. With `sessionKey`, the same assertion also authorizes this browser's session key (hsulab-connect PROTOCOL §12.3.2): the challenge it signs is base64url(SHA-256(the document's bytes)) and the document's `nonce` is the issued challenge. 400 `invalid_session_key` when the document is not canonical, names another challenge, is not issued within 2 minutes of now, outlives 30 days or the session, or has a bad key; 400 `passkey_cannot_sign` when this Passkey cannot sign Connect documents (sign in without `sessionKey`). */
         post: {
             parameters: {
                 query?: never;
@@ -299,30 +300,7 @@ export interface paths {
             /** @description OK */
             requestBody?: {
                 content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        challengeId: string;
-                        credential: {
-                            id: string;
-                            rawId: string;
-                            /** @enum {string} */
-                            type: "public-key";
-                            response: {
-                                clientDataJSON: string;
-                                attestationObject?: string;
-                                authenticatorData?: string;
-                                signature?: string;
-                                transports?: string[];
-                            } & {
-                                [key: string]: unknown;
-                            };
-                            clientExtensionResults: {
-                                [key: string]: unknown;
-                            };
-                        } & {
-                            [key: string]: unknown;
-                        };
-                    };
+                    "application/json": components["schemas"]["PasskeyAssertion"];
                 };
             };
             responses: {
@@ -2319,6 +2297,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2), with the same checks and errors as Passkey sign-in; its `expiresAt` may not outlive this session. */
         post: {
             parameters: {
                 query?: never;
@@ -2329,30 +2308,7 @@ export interface paths {
             /** @description OK */
             requestBody?: {
                 content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        challengeId: string;
-                        credential: {
-                            id: string;
-                            rawId: string;
-                            /** @enum {string} */
-                            type: "public-key";
-                            response: {
-                                clientDataJSON: string;
-                                attestationObject?: string;
-                                authenticatorData?: string;
-                                signature?: string;
-                                transports?: string[];
-                            } & {
-                                [key: string]: unknown;
-                            };
-                            clientExtensionResults: {
-                                [key: string]: unknown;
-                            };
-                        } & {
-                            [key: string]: unknown;
-                        };
-                    };
+                    "application/json": components["schemas"]["PasskeyAssertion"];
                 };
             };
             responses: {
@@ -11550,6 +11506,32 @@ export interface components {
         VerifyEmail: {
             identity: string;
             code: string;
+        };
+        PasskeyAssertion: {
+            /** Format: uuid */
+            challengeId: string;
+            credential: {
+                id: string;
+                rawId: string;
+                /** @enum {string} */
+                type: "public-key";
+                response: {
+                    clientDataJSON: string;
+                    attestationObject?: string;
+                    authenticatorData?: string;
+                    signature?: string;
+                    transports?: string[];
+                } & {
+                    [key: string]: unknown;
+                };
+                clientExtensionResults: {
+                    [key: string]: unknown;
+                };
+            } & {
+                [key: string]: unknown;
+            };
+            /** @description Optional. base64url of the canonical JCS bytes of a `hsulab.session-key/1` document; the assertion's challenge is then base64url(SHA-256(those bytes)) and the document's nonce is this challenge's value. */
+            sessionKey?: string;
         };
         MfaVerify: {
             code?: string;

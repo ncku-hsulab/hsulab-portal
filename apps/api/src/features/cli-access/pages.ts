@@ -62,6 +62,9 @@ label{display:block;margin:26px 0 8px;font-size:14px;font-weight:600}
 input.entry{width:100%;min-height:56px;border:0;border-radius:16px;padding:0 16px;background:rgb(33 60 46/.06);color:#191c18;font:600 24px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-align:center;text-transform:uppercase}
 code{color:#191c18;font:.92em ui-monospace,SFMono-Regular,Menlo,monospace}
 .error{color:#9b2c1f;font-size:14px}
+.picks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.pick{width:100%;min-height:64px;border:0;border-radius:18px;background:rgb(33 60 46/.07);color:#191c18;font:600 28px/1 ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
+.pick:hover{background:rgb(33 60 46/.13)}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid #4b7a5c;outline-offset:3px}
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important}.glyph path{stroke-dashoffset:0}}`;
@@ -196,6 +199,11 @@ export function cliConfirmPage(options: {
   stepUp?: boolean | undefined;
   /** The CLI also asked to join the signer chain (D6). */
   link?: ConfirmLink | undefined;
+  /**
+   * Number matching (the request named an account): three numbers, one of them shown in the
+   * terminal. Each posts the approve fields with `match`; only the right one approves.
+   */
+  matchChoices?: readonly number[] | undefined;
 }): string {
   const fields = (values: Record<string, string>) =>
     Object.entries(values)
@@ -216,12 +224,23 @@ export function cliConfirmPage(options: {
       ? `<p class="note">${unavailableText[link.reason]}</p>`
       : "";
   const approveLabel = offer ? "只登入" : "核准";
+  const picks = options.matchChoices?.length
+    ? `<h2 class="sub">選擇終端機顯示的數字</h2><p class="note">選錯會拒絕這次登入。</p><div class="picks">${options.matchChoices
+        .map(
+          (choice) =>
+            `<form method="post" action="${action}">${fields({ ...options.approve, match: String(choice) })}<button class="pick" type="submit" aria-label="核准，數字 ${choice}">${choice}</button></form>`,
+        )
+        .join("")}</div>`
+    : "";
+  const approveForm = picks
+    ? ""
+    : `<form method="post" action="${action}">${fields(options.approve)}<button class="btn"${offer ? " data-login" : ""} type="submit">${approveLabel}</button></form>`;
   const linkForm = offer
     ? `<form method="post" action="${action}" id="link-form">${fields(offer.fields)}<input type="hidden" name="credential" value=""><button class="btn" type="button" data-link hidden>核准並加入簽名裝置</button></form><p class="error" id="link-error" role="alert" hidden>Passkey 沒有完成，可以再試一次，或只登入。</p>${jsonBlock("link-options", offer.options)}`
     : "";
   return shell(
     "核准 HsuLab CLI？",
-    `<h1>核准 HsuLab CLI？</h1>${code}<dl><dt>裝置名稱</dt><dd>${escapeHtml(options.deviceName ?? "未提供")}</dd><dt>要求來源</dt><dd>${escapeHtml(options.ipAddress ?? "未記錄")}</dd><dt>要求時間</dt><dd>${escapeHtml(time)}</dd><dt>登入帳號</dt><dd>${escapeHtml(options.username)}</dd></dl>${options.stepUp ? '<p class="note">這次核准是重新驗證：之後 5 分鐘內，這個裝置可以執行需要確認本人的操作。</p>' : ""}<p class="note">核准後，這個裝置可使用你在網頁上的所有權限。只在你自己啟動登入時核准。</p>${linkSection}<div class="actions">${linkForm}<form method="post" action="${action}">${fields(options.approve)}<button class="btn"${offer ? " data-login" : ""} type="submit">${approveLabel}</button></form><form method="post" action="${action}">${fields(options.deny)}<button class="btn ghost" type="submit">拒絕</button></form></div>`,
+    `<h1>核准 HsuLab CLI？</h1>${code}<dl><dt>裝置名稱</dt><dd>${escapeHtml(options.deviceName ?? "未提供")}</dd><dt>要求來源</dt><dd>${escapeHtml(options.ipAddress ?? "未記錄")}</dd><dt>要求時間</dt><dd>${escapeHtml(time)}</dd><dt>登入帳號</dt><dd>${escapeHtml(options.username)}</dd></dl>${options.stepUp ? '<p class="note">這次核准是重新驗證：之後 5 分鐘內，這個裝置可以執行需要確認本人的操作。</p>' : ""}<p class="note">核准後，這個裝置可使用你在網頁上的所有權限。只在你自己啟動登入時核准。</p>${linkSection}${picks}<div class="actions">${linkForm}${approveForm}<form method="post" action="${action}">${fields(options.deny)}<button class="btn ghost" type="submit">拒絕</button></form></div>`,
     options.nonce,
     offer ? linkScript : "",
   );

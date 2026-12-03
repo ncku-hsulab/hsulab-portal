@@ -594,6 +594,103 @@ export const connectMachineOffline = defineTopic({
   }),
 });
 
+// Signing with a session key and approval on another device (PROTOCOL §12.3). Both reach the
+// bell and the person's devices whatever the switches say, and never email.
+
+const signingDevice = z
+  .string()
+  .min(1)
+  .max(80)
+  .refine((value) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(value), "control characters");
+const documentKind = z.enum(["machine-policy", "account-removal", "portal-key-pin", "other"]);
+const documentText = (kind: z.infer<typeof documentKind>, machine: string | undefined) =>
+  ({
+    "machine-policy": `${machineText(machine)} 的存取設定`,
+    "account-removal": "移除帳號",
+    "portal-key-pin": "單一入口的 SSH 金鑰",
+    other: "一項變更",
+  })[kind];
+
+/** Every document a session key signed (decision 1: every signature notifies). */
+export const connectSessionSigned = defineTopic({
+  key: "connect.session_signed",
+  category: "security",
+  fixedChannels: ["inbox", "push"],
+  data: z
+    .object({
+      deviceLabel: signingDevice,
+      documentKind,
+      machineName: machineName.optional(),
+      highRisk: z.boolean(),
+    })
+    .strict(),
+  url: () => "/security/signing",
+  render: (data) => ({
+    title: `${data.deviceLabel} 剛簽署了變更`,
+    body: `${documentText(data.documentKind, data.machineName)}${
+      data.highRisk ? "（高風險）" : ""
+    }。不是你，請撤銷這個裝置。`,
+  }),
+});
+
+/**
+ * Another of the person's devices asks them to approve a signature. The page signs on this
+ * device; nothing is approved from the notification itself. The requesting session's own
+ * devices are skipped (`excludeSid`, the Portal session that asked).
+ */
+export const connectSigningRequest = defineTopic({
+  key: "connect.signing_request",
+  category: "security",
+  fixedChannels: ["inbox", "push"],
+  data: z
+    .object({
+      requestId: z.uuid(),
+      deviceLabel: signingDevice,
+      documentKind,
+      machineName: machineName.optional(),
+      excludeSid: z.uuid().optional(),
+    })
+    .strict(),
+  url: (_subject, data) => `/connect/approve/${data.requestId}`,
+  tag: (_subject, data) => `connect.signing_request:${data.requestId}`,
+  skipSession: (data) => data.excludeSid,
+  render: (data) => ({
+    title: `核准「${data.deviceLabel}」的簽署？`,
+    body: `${documentText(data.documentKind, data.machineName)} · 5 分鐘內有效`,
+  }),
+  remoteActions: { view: { title: "查看", kind: "open" } },
+});
+
+/** CLI user codes as the device flow shows them (base-20, ****-****). */
+export const cliUserCode = z
+  .string()
+  .regex(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
+
+/**
+ * `hsulab auth login --device --login-hint …` (PROTOCOL §12.3.6, Q-S3): asks the named account's
+ * signed-in devices to approve. The page asks for the number the terminal shows, so the push
+ * never carries it. The user code is in the data only to build the link to /device.
+ */
+export const cliLoginRequest = defineTopic({
+  key: "cli.login_request",
+  category: "security",
+  fixedChannels: ["inbox", "push"],
+  data: z
+    .object({
+      userCode: cliUserCode,
+      deviceName: z.string().min(1).max(64).nullable(),
+    })
+    .strict(),
+  url: (_subject, data) => `/device?user_code=${encodeURIComponent(data.userCode)}&match=1`,
+  tag: (_subject, data) => `cli.login_request:${data.userCode}`,
+  render: (data) => ({
+    title: data.deviceName
+      ? `要讓 hsulab 在「${data.deviceName}」登入？`
+      : "要讓 hsulab 在新裝置登入？",
+    body: "核准時選擇終端機顯示的數字。不是你，請忽略。",
+  }),
+});
+
 type ConnectData = Record<string, unknown>;
 /** The topics Connect may send through the bridge: subject and actor of each. */
 export const connectTopics = new Map<
@@ -669,6 +766,20 @@ export const connectTopics = new Map<
       subject: (data) => ({ type: "connect_machine", id: String(data.machineId) }),
     },
   ],
+  [
+    connectSessionSigned.key,
+    {
+      topic: connectSessionSigned,
+      subject: (data) => ({ type: "connect_session_key", id: String(data.deviceLabel) }),
+    },
+  ],
+  [
+    connectSigningRequest.key,
+    {
+      topic: connectSigningRequest,
+      subject: (data) => ({ type: "connect_signing_request", id: String(data.requestId) }),
+    },
+  ],
 ]);
 
 const all: readonly Topic<unknown>[] = [
@@ -694,6 +805,9 @@ const all: readonly Topic<unknown>[] = [
   connectChainCreated,
   connectChainReset,
   connectMachineOffline,
+  connectSessionSigned,
+  connectSigningRequest,
+  cliLoginRequest,
   nasSyncError,
   inventoryFailed,
   gatewayAgentUnhealthy,
@@ -721,7 +835,7 @@ export function renderStored(
   row: StoredNotification,
   context: RenderContext,
   topics: Catalog = catalog,
-): (Rendered & { topic: Topic<unknown>; tag: string }) | null {
+): (Rendered & { topic: Topic<unknown>; tag: string; skipSession?: string | undefined }) | null {
   const topic = topics.get(row.topic);
   if (!topic) return null;
   const parsed = topic.data.safeParse(row.data);
@@ -731,5 +845,6 @@ export function renderStored(
     ...topic.render(parsed.data, context),
     topic,
     tag: topic.tag?.(subject, parsed.data) ?? `${row.topic}:${row.subjectId}`,
+    skipSession: topic.skipSession?.(parsed.data),
   };
 }

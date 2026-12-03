@@ -19,6 +19,15 @@ import {
   sanitizeDeviceName,
 } from "./client.ts";
 import {
+  isMatchNumber,
+  loginHint,
+  matchChoices,
+  matchDecision,
+  matchNumber,
+  MATCH_RESPONSE_PARAM,
+  promptLoginApproval,
+} from "./login-request.ts";
+import {
   cliConfirmPage,
   cliPageCsp,
   deviceInputPage,
@@ -33,7 +42,38 @@ export const DEVICE_VERIFICATION_PATH = "/device";
 const USER_CODE = /^[A-Za-z0-9 -]{1,16}$/;
 const INVALID_CODE = "代碼不正確，請確認後重新輸入。";
 
-type DeviceInfo = { ip?: unknown; name?: unknown; requestedAt?: unknown; stepUp?: unknown };
+type DeviceInfo = {
+  ip?: unknown;
+  name?: unknown;
+  requestedAt?: unknown;
+  stepUp?: unknown;
+  /** The number the terminal shows when the request named an account (`login_hint`). */
+  match?: unknown;
+};
+const MAX_FORM_BYTES = 16 * 1024;
+
+/** The url-encoded form of a POST, read once; oidc-provider then reads it from `req.body`. */
+async function readForm(req: IncomingMessage): Promise<Record<string, string | string[]> | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_FORM_BYTES) return null;
+    chunks.push(chunk as Buffer);
+  }
+  const parsed = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+  const form: Record<string, string | string[]> = {};
+  for (const [key, value] of parsed) {
+    const previous = form[key];
+    form[key] =
+      previous === undefined
+        ? value
+        : Array.isArray(previous)
+          ? [...previous, value]
+          : [previous, value];
+  }
+  return form;
+}
 
 /** The signed-in central session behind this browser request, if it may approve a sign-in. */
 async function approver(db: Db, config: Config, req: IncomingMessage) {
@@ -123,6 +163,8 @@ export function cliDeviceFlow(
       requestedAt: Date.now(),
       // `max_age=0` (re-verification): oidc-provider turns it into a login prompt.
       stepUp: ctx.oidc.prompts.has("login"),
+      // Named an account: number matching (PROTOCOL §12.3.6). Kept whether or not it exists.
+      ...(loginHint(ctx.oidc.params?.login_hint) !== null && { match: matchNumber() }),
     }),
     userCodeInputSource: (ctx, form, _out, err) => {
       const { action, xsrf } = formParts(form);
@@ -181,6 +223,7 @@ export function cliDeviceFlow(
           ipAddress: typeof info.ip === "string" ? info.ip : null,
           requestedAt: typeof info.requestedAt === "number" ? new Date(info.requestedAt) : null,
           username: session.user.username,
+          ...(isMatchNumber(info.match) && { matchChoices: matchChoices(info.match) }),
         }),
       );
     },
@@ -199,8 +242,21 @@ export function cliDeviceFlow(
 export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, issuer: string) {
   const perAddress = createRateLimiter(10, 60_000);
   const perSession = createRateLimiter(10, 60_000);
-  provider.on("device_authorization.success", (_ctx, body: Record<string, unknown>) => {
+  provider.on("device_authorization.success", (ctx, body: Record<string, unknown>) => {
     body.interval = CLI_POLL_INTERVAL_SECONDS;
+    const code = ctx.oidc.entities.DeviceCode;
+    const info = code?.deviceInfo as DeviceInfo | undefined;
+    const match = info?.match;
+    const hint = loginHint(ctx.oidc.params?.login_hint);
+    if (!isMatchNumber(match) || hint === null) return;
+    body[MATCH_RESPONSE_PARAM] = match;
+    // After the response, and silent: nobody learns whether the hint named an account.
+    const userCode = typeof body.user_code === "string" ? body.user_code : "";
+    void promptLoginApproval(db, {
+      hint,
+      userCode,
+      deviceName: sanitizeDeviceName(info?.name),
+    }).catch(() => process.stderr.write("CLI sign-in prompt failed.\n"));
   });
   provider.use(async (ctx, next) => {
     if (ctx.path !== DEVICE_VERIFICATION_PATH) return next();
@@ -237,7 +293,32 @@ export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, iss
         ctx.set("Retry-After", "60");
         return render(ctx, result(ctx, config, issuer, "limited"), 429);
       }
+      if (ctx.is("application/x-www-form-urlencoded")) {
+        const form = await readForm(ctx.req);
+        if (!form) return render(ctx, result(ctx, config, issuer, "failed"), 413);
+        await checkMatch(provider, form);
+        // oidc-provider reads an already-read body from here.
+        (ctx.req as IncomingMessage & { body?: unknown }).body = form;
+      }
     }
     return next();
   });
+}
+
+/**
+ * Number matching on 核准: for a code with a match number, a confirm without the right pick
+ * becomes a denial (oidc-provider's `abort`), so the code cannot be tried again.
+ */
+async function checkMatch(provider: Provider, form: Record<string, string | string[]>) {
+  const userCode = form.user_code;
+  if (typeof userCode !== "string" || form.confirm === undefined || !USER_CODE.test(userCode))
+    return;
+  const code = await provider.DeviceCode.findByUserCode(userCode.toUpperCase().replace(/\W/g, ""), {
+    ignoreExpiration: true,
+  });
+  const match = (code?.deviceInfo as DeviceInfo | undefined)?.match;
+  if (!isMatchNumber(match)) return;
+  if (matchDecision(match, form.match) === "approve") return;
+  delete form.confirm;
+  form.abort = "yes";
 }
