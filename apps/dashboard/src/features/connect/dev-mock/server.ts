@@ -224,11 +224,11 @@ appendLink("CLI", "實驗室桌機", b64(sha("cli-2")), {
 });
 appendLink("MACHINE", "lin-mbp", b64(sha("lin-mbp machine")), { ageMs: 20 * 24 * HOUR });
 const defaultChain = [...chainState.keys];
-/** A chain started by the CLI, with no Passkey in it: its first two computers. */
+/** A chain started by the CLI, with no Passkey in it: its first computer and one it approved. */
 const cliChain = () => {
-  const [first] = defaultChain;
-  const second = { ...defaultChain[2]!, chainSeq: 1, signedById: first!.id };
-  return [first!, second];
+  chainState.keys = [defaultChain[0]!];
+  appendLink("CLI", "實驗室桌機", b64(sha("cli-2")), { ageMs: 3 * 24 * HOUR });
+  return [...chainState.keys];
 };
 if (process.env.MOCK_CHAIN === "empty") chainState.keys = [];
 if (process.env.MOCK_CHAIN === "cli") chainState.keys = cliChain();

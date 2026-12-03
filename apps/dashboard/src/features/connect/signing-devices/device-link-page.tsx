@@ -72,7 +72,8 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
   const [request, reload] = useConnect(
     ["device-link", normalized],
     (signal) => getDeviceLinkRequest(normalized, signal),
-    { refreshMs: 15_000 },
+    // The CLI usually approves within seconds; the page follows it closely.
+    { refreshMs: 3_000 },
   );
   const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
   const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
@@ -83,9 +84,10 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
   }, []);
   const eyebrow = `簽名裝置${normalized ? ` · 代碼 ${normalized}` : ""}`;
   const label = request.status === "ready" ? request.value.label : "這台電腦";
+  const passkeyRequest = request.status === "ready" && request.value.kind === "PASSKEY";
   const hero = (phase: StagePhase = "idle") => (
     <FlowHero
-      from={{ kind: "computer", label }}
+      from={{ kind: passkeyRequest ? "passkey" : "computer", label }}
       to={{ kind: "chain", label: "你的簽名鏈" }}
       link="加入"
       phase={phase}
@@ -158,7 +160,11 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
   const value = request.value;
   const state = linkState(value, now);
   if (state === "linked")
-    return ending(`「${value.label}」已加入你的簽名裝置`, "電腦上的 hsulab 會自動繼續。", "good");
+    return ending(
+      `「${value.label}」已加入你的簽名裝置`,
+      value.kind === "PASSKEY" ? "之後可以直接用它簽署。" : "電腦上的 hsulab 會自動繼續。",
+      "good",
+    );
   if (state === "expired")
     return ending(
       "這個代碼已過期",
