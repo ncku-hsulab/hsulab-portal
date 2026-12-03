@@ -183,7 +183,7 @@ export function PasskeysPage() {
           />
         </InsetGroup>
         <InsetGroup
-          label="簽署"
+          caption="簽署"
           info="HsuLab Connect 只驗證 ES256 與 EdDSA 的簽章。不支援的 Passkey 仍可登入；簽署時改用其他 Passkey 或已加入的電腦。"
           footnote={passkeyCanSign(passkey) ? undefined : "這把只能登入，不能為機器簽署。"}
         >
