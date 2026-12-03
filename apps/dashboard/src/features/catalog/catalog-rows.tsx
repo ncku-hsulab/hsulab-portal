@@ -19,7 +19,8 @@ export type CatalogRow = {
   /** Aligned columns on wide screens (type, ingress, access); read out on phones. */
   columns?: { label: string; sub?: string; tone?: Tone }[];
   /** States worth noticing (待套用, 未啟用), as small text at the end. */
-  status?: { label: string; tone?: Tone }[];
+  /** `title` is the full wording when the label is a shortened one. */
+  status?: { label: string; tone?: Tone; title?: string }[];
   /** Switched off: dimmed. */
   muted?: boolean;
 };
@@ -95,23 +96,24 @@ export function CatalogRows({
                   {column.sub && <span className="text-muted-foreground"> {column.sub}</span>}
                 </Cell>
               ))}
-              <span className="flex shrink-0 flex-col items-end gap-0.5 text-[12px] leading-tight sm:w-24 sm:items-start">
+              <span className="flex max-w-32 min-w-0 shrink-0 flex-col items-end gap-0.5 text-[12px] leading-tight sm:w-28 sm:items-start">
                 {row.status?.map((state) => (
                   <span
                     key={state.label}
+                    title={state.title}
                     className={cn(
-                      "inline-flex items-center gap-1.5 whitespace-nowrap",
+                      "inline-flex max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap",
                       state.tone ? toneText[state.tone] : "text-muted-foreground",
                     )}
                   >
                     <span
                       className={cn(
-                        "size-1.5 rounded-full",
+                        "size-1.5 shrink-0 rounded-full",
                         state.tone ? toneDot[state.tone] : "bg-muted-foreground/40",
                       )}
                       aria-hidden
                     />
-                    {state.label}
+                    <span className="truncate">{state.label}</span>
                   </span>
                 ))}
               </span>

@@ -24,6 +24,15 @@ export function leaseLabel(lease: Lease, now: number): string {
   return left > 0 ? `臨時 · 剩 ${left} 分鐘` : "臨時 · 即將移除";
 }
 
+/** The same in a list's narrow status column: 「服務 · 3 分鐘前」, 「臨時 · 剩 2 分」. */
+export function leaseShortLabel(lease: Lease, now: number): string {
+  if (lease.kind === "SERVICE")
+    return lease.lastSeenAt ? `服務 · ${ago(lease.lastSeenAt, now)}` : "服務";
+  if (!lease.expiresAt) return "臨時";
+  const left = Math.ceil((Date.parse(lease.expiresAt) - now) / 60_000);
+  return left > 0 ? `臨時 · 剩 ${left} 分` : "臨時 · 即將移除";
+}
+
 /** The current time, refreshed every 30 s so lease labels stay true while the page is open. */
 export function useNow(intervalMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());

@@ -4,7 +4,7 @@ import { RefreshButton } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import type { AppRoute, AppRoutesOverview, GatewaySync } from "@/features/app-routes/client";
 import { accessMeta, upstreamText } from "@/features/app-routes/components/shared";
-import { leaseLabel, useNow } from "@/features/app-routes/lib/lease";
+import { leaseLabel, leaseShortLabel, useNow } from "@/features/app-routes/lib/lease";
 import { useGatewaySync } from "@/features/app-routes/lib/route-saves";
 import { latestTarget, syncStatus } from "@/features/app-routes/lib/sync-status";
 import { useListQuery } from "@/hooks/use-list-query";
@@ -273,7 +273,11 @@ export function RoutesList({
                     });
                   else if (syncOf(route) === "syncing") status.push({ label: "同步中" });
                   if (!route.enabled) status.push({ label: "已停用" });
-                  if (route.lease) status.push({ label: leaseLabel(route.lease, now) });
+                  if (route.lease)
+                    status.push({
+                      label: leaseShortLabel(route.lease, now),
+                      title: leaseLabel(route.lease, now),
+                    });
                   return {
                     id: route.id,
                     href: hrefOf(route.applicationId),
