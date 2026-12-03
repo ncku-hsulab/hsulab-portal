@@ -11,6 +11,7 @@ import type { Viewer } from "../connect-page";
 import { useConnectRefresh } from "../lib/query";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import { digestWords } from "../signing/fingerprint";
+import { sessionFor } from "../session/daemon-gate";
 import { portalKeyPinDocument, signingInput } from "../signing/document";
 import { SigningSheet } from "../signing/signing-sheet";
 
@@ -94,7 +95,10 @@ export function PortalKeyPinBanner({
             chain: passkeys,
             chains,
             // Pinning Portal's SSH keys grants SSH through Portal: high-risk (PROTOCOL.md 12.3).
-            session: { highRisk: true },
+            session: await sessionFor(
+              machines.map((machine) => machine.id),
+              { highRisk: true },
+            ),
             documentKind: "portal-key-pin",
             review: {
               sentence: [

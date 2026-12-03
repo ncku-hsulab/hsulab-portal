@@ -24,7 +24,8 @@ A signing ceremony asks for the least that is safe, in this order (hsulab-connec
 
 1. **This browser.** The sign-in Passkey also authorized this browser for the whole sign-in. The primary action is a
    plain verb (「簽署」「核准」), with no Passkey mark and no prompt. Granting SSH or administration uses it only within
-   10 minutes of the sign-in.
+   10 minutes of the sign-in. Every machine the change is for must run hsulabd 0.1.10 or later
+   (`MIN_SESSION_DAEMON`); an older daemon cannot verify it, so a Passkey signs instead.
 2. **Passkey.** 「用 Passkey …」 with `PasskeyIcon`: one prompt. Adding a computer or a Passkey to the signing chain
    always takes this step (a chain link is permanent; a browser's authorization is not).
 3. **Another device.** The quiet action 「用其他裝置核准」 sends the change to the person's other signed-in devices and

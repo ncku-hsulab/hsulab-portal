@@ -10,6 +10,7 @@ import { isObject, parseStrict, type JsonObject } from "../signing/jcs";
 import { openPolicyDraft, signingInput, SigningError, POLICY_TYPE } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
 import { kidWords } from "../machines/portal-key-pin";
+import { sessionFor } from "../session/daemon-gate";
 import {
   denySigningRequest,
   getSigningRequest,
@@ -139,6 +140,12 @@ async function prepareApproval(request: SigningRequest) {
     chain: passkeys,
     chains,
     review,
-    session: { highRisk: document.type === POLICY_TYPE ? isHighRisk(base, document) : true },
+    // Only when the machine's daemon accepts this device's browser signature (MIN_SESSION_DAEMON).
+    session:
+      typeof document.machineId === "string"
+        ? await sessionFor([document.machineId], {
+            highRisk: document.type === POLICY_TYPE ? isHighRisk(base, document) : true,
+          })
+        : undefined,
   };
 }

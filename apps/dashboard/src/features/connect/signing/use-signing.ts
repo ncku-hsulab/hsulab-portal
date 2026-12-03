@@ -32,6 +32,7 @@ import {
   type SessionUse,
 } from "../session/signer";
 import type { SessionRecord } from "../session/store";
+import { sessionFor } from "../session/daemon-gate";
 
 /** Everything the click needs, computed before it (WebKit user activation). */
 export type Prepared = {
@@ -104,7 +105,7 @@ export function policyPreparer(
       chain,
       chains: draft.chains,
       words,
-      session: { highRisk: isHighRisk(base, next) },
+      session: await sessionFor([machineId], { highRisk: isHighRisk(base, next) }),
       documentKind: "machine-policy",
       machineId,
     };

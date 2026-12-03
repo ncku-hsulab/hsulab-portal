@@ -1,4 +1,5 @@
 import { awaitAccountRemoval, getDeviceChain, submitAccountRemoval } from "../api/client";
+import { sessionFor } from "../session/daemon-gate";
 import type { AccountRemovalStatus, MachineDetail } from "../api/types";
 import { chainPasskeys, ownerChainProof, type Envelope } from "../signing/ceremony";
 import { accountRemovalDocument, signingInput } from "../signing/document";
@@ -32,7 +33,7 @@ export function removalPreparer(
       chains,
       review: review(usernames),
       // Removing accounts reduces access: this browser's key may sign it (PROTOCOL.md 12.3).
-      session: { highRisk: false },
+      session: await sessionFor([machine.id], { highRisk: false }),
       documentKind: "account-removal",
       machineId: machine.id,
     };
