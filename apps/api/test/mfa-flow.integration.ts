@@ -259,6 +259,10 @@ try {
   );
 
   // An administrator resets it: authenticator and codes gone, every session ended, notice sent.
+  // Email is opt-in; alice and the unverified member below opted in for security notices.
+  await db.notificationPreference.create({
+    data: { userId: alice.user.id, category: "security", channel: "EMAIL", enabled: true },
+  });
   const view = await app.request(`/api/v1/admin/users/${alice.user.id}/security`, {
     headers: { cookie: admin.cookie },
   });
@@ -289,6 +293,9 @@ try {
   // A stored but unverified address must never receive an account security notice.
   const unverified = await member("unverified");
   await db.user.update({ where: { id: unverified.user.id }, data: { emailVerifiedAt: null } });
+  await db.notificationPreference.create({
+    data: { userId: unverified.user.id, category: "security", channel: "EMAIL", enabled: true },
+  });
   const withoutNotice = await post(
     `/api/v1/admin/users/${unverified.user.id}/mfa/reset`,
     admin.cookie,

@@ -911,7 +911,7 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
   for (const row of rows) {
     assert.equal(row.url, "/connect/m/gpu1/access");
     assert.equal(row.category, "connect");
-    assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["EMAIL", "PUSH"]);
+    assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["PUSH"], "email is opt-in");
     assert.equal(row.forwards.length, 0);
   }
 }
@@ -1727,7 +1727,7 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
   });
   assert.equal(row.recipientId, member.user.id);
   assert.equal(row.url, "/security/signing");
-  assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["EMAIL", "PUSH"]);
+  assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["PUSH"], "email is opt-in");
   assert.equal(row.forwards.length, 0);
   // A batch carrying a recipient list instead of one user is malformed as a whole.
   await resetLimits();

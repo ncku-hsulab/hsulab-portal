@@ -106,8 +106,9 @@ try {
   // ── notify(): dedupe and preference resolution ──
   await db.notificationPreference.createMany({
     data: [
-      // Security email cannot be switched off, even by a saved row.
-      { userId: member.id, category: "security", channel: "EMAIL", enabled: false },
+      // Email is opt-in everywhere; this member opted in for security and account notices.
+      { userId: member.id, category: "security", channel: "EMAIL", enabled: true },
+      { userId: member.id, category: "account", channel: "EMAIL", enabled: true },
       { userId: member.id, category: "security", channel: "PUSH", enabled: false },
       { userId: member.id, category: "account", channel: "INBOX", enabled: false },
     ],
@@ -127,7 +128,7 @@ try {
   assert.deepEqual(
     security.deliveries.map((row) => row.channel),
     ["EMAIL"],
-    "email forced on; push switched off",
+    "email opted in; push switched off",
   );
   await notify(db, nasEnabled, {
     recipients: [member.id],
@@ -392,7 +393,7 @@ try {
     if ((await act({ token: "y".repeat(43), action: "approve" })).status === 429) limited++;
   assert.ok(limited > 0, "rate limited per client");
 
-  // ── producer: passkey added (security, email forced) ──
+  // ── producer: passkey added (security; this member opted in to email) ──
   const challenge = await db.passkeyChallenge.create({
     data: {
       userId: member.id,
@@ -635,15 +636,21 @@ try {
   const securityRow = prefs.categories.find(
     (row: { category: string }) => row.category === "security",
   );
-  assert.deepEqual(securityRow.required, ["email"]);
-  assert.equal(securityRow.channels.email, true);
+  assert.deepEqual(securityRow.required, []);
+  assert.equal(securityRow.channels.email, true, "opted in");
+  const otherPrefs = await (
+    await call("/me/notification-preferences", { token: other.token })
+  ).json();
+  for (const row of otherPrefs.categories as { category: string; channels: { email: boolean } }[])
+    assert.equal(row.channels.email, false, `${row.category}: email is opt-in`);
   assert.equal(prefs.quietHours.start, 22 * 60);
   const put = (body: unknown, token = member.token) =>
     call("/me/notification-preferences", { method: "PUT", token, body });
   assert.equal(
     (await put({ preferences: [{ category: "security", channel: "email", enabled: false }] }))
       .status,
-    400,
+    200,
+    "security email can be switched off",
   );
   assert.equal(
     (await put({ preferences: [{ category: "system", channel: "push", enabled: true }] })).status,
