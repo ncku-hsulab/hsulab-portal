@@ -911,7 +911,11 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
   for (const row of rows) {
     assert.equal(row.url, "/connect/m/gpu1/access");
     assert.equal(row.category, "connect");
-    assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["PUSH"], "email is opt-in");
+    assert.deepEqual(
+      row.deliveries.map((item) => item.channel).sort(),
+      ["PUSH"],
+      "email is opt-in",
+    );
     assert.equal(row.forwards.length, 0);
   }
 }

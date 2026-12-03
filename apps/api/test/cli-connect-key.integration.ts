@@ -377,7 +377,11 @@ try {
     include: { deliveries: true },
   });
   assert.equal(resetNotice.url, "/security/signing");
-  assert.deepEqual(resetNotice.deliveries.map((row) => row.channel).sort(), ["PUSH"], "email is opt-in");
+  assert.deepEqual(
+    resetNotice.deliveries.map((row) => row.channel).sort(),
+    ["PUSH"],
+    "email is opt-in",
+  );
 
   // connect_link wins over connect_key: an invalid link only shows its note, no offer.
   const both = await login(
