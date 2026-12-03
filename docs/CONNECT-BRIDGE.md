@@ -490,3 +490,20 @@ database check `AppRoute_target_check`). API: `upstream: null` plus
 - **Leases:** persistent machine routes (no lease, or `SERVICE`) never expire; only `TEMPORARY`
   routes do, renewed by P4. `POST /admin/app-routes/{id}/heartbeat` stays for the released CLI
   (it still sends it) until the CLI's S8 change ships.
+
+## Login-bound browser signing (2026-12-03)
+
+hsulab-connect PROTOCOL.md §12.3 (approved). Portal's part is small on purpose: it never vouches for a signing key.
+
+- **Sign-in and re-check.** `POST /api/v1/auth/passkey/verify` and `POST /api/v1/me/reauth/passkey/verify` accept an
+  optional `sessionKey`: base64url of the canonical `hsulab.session-key/1` bytes. Its `nonce` must be the challenge
+  Portal issued for that `challengeId`; the WebAuthn expected challenge is then `base64url(SHA-256(sessionKey bytes))`.
+  Portal checks the document's shape and times and that the Passkey can sign, stores nothing new and returns nothing
+  new. The browser keeps the assertion and registers it with Connect (`POST /session-keys`), which verifies the
+  Passkey's signature itself.
+- **P3 topics.** `connect.session_signed` (security, always on, push: every signature by a browser key) and
+  `connect.signing_request` (push to the person's other devices, opening `/connect/approve/<id>`; `excludeSid` keeps
+  it off the asking session).
+- **CLI sign-in from an app.** A device authorization with `login_hint` returns `hsulab_match` (two digits) and
+  pushes `cli.login_request` to that account's signed-in devices. `/device` then shows three numbers; only the one the
+  terminal shows approves, a wrong one denies the code. Unknown accounts get the same response and no push.

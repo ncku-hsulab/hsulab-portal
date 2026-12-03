@@ -18,6 +18,23 @@ Every page is one of these. If a page mixes two, split it (a drill-in or a separ
 
 Different kinds of item never stack on one long page: they go in separate groups, or one level down.
 
+### Ceremony signers (signing UX, 2026-12-03)
+
+A signing ceremony asks for the least that is safe, in this order (hsulab-connect PROTOCOL.md 12.3):
+
+1. **This browser.** The sign-in Passkey also authorized this browser for the whole sign-in. The primary action is a
+   plain verb (「簽署」「核准」), with no Passkey mark and no prompt. Granting SSH or administration uses it only within
+   10 minutes of the sign-in.
+2. **Passkey.** 「用 Passkey …」 with `PasskeyIcon`: one prompt. Adding a computer or a Passkey to the signing chain
+   always takes this step (a chain link is permanent; a browser's authorization is not).
+3. **Another device.** The quiet action 「用其他裝置核准」 sends the change to the person's other signed-in devices and
+   `hsulab approve`. The waiting screen says 「在另一台裝置核准」, one line under it, and 「取消」. The approving device
+   opens `/connect/approve/<id>`: the summary comes from the signed bytes themselves, 「核准」 signs with that device's
+   own signer, and 「拒絕」 closes the request.
+
+Never stack a re-check in front of a Passkey prompt that is itself the proof (NAS password, chain reset). A CLI sign-in
+that adds the computer continues in the same tab (`/security/signing/link?key=…`); never send the person to a second page.
+
 ## 2. Nav bar and large title
 
 - `PageHeader` (`apps/dashboard/src/components/page-layout.tsx`) is the nav bar of every page.
