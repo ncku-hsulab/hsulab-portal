@@ -43,7 +43,8 @@ export async function bindOptions(issued: IssuedOptions, rebind = false): Promis
         expiresAt: String(document.expiresAt),
         pending: true,
         assertion: undefined,
-        registeredId: rebind ? record.registeredId : undefined,
+        // A re-bind is registered again: Connect replaces the delegation, with its new issuedAt.
+        registeredId: undefined,
       },
       "pending",
     );

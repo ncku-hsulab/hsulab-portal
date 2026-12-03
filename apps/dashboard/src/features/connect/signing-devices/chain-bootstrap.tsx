@@ -6,7 +6,15 @@ import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
 import { Notice } from "@/components/page-layout";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
+import {
+  getBoundReauthOptions,
+  passkeyError,
+  registerPasskey,
+  reverifyWithPasskey,
+} from "@/features/auth/lib/passkeys";
+import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
+import { registerSessionKey } from "../session/binding";
+import { sessionKeysSupported } from "../session/store";
 import { useResource } from "@/hooks/use-resource";
 import { createChainRoot, getDeviceChain, type PasskeyToLink } from "../api/client";
 import type { DeviceChain } from "../api/types";
@@ -137,6 +145,25 @@ export function ChainBootstrap({
     );
 
   const label = linkablePasskey(root).label;
+  // One Passkey roots the chain and authorizes this browser (PROTOCOL.md 12.3.4): the action that
+  // follows then signs with no prompt. A browser that cannot keep a key signs the root document.
+  if (sessionKeysSupported())
+    return (
+      <BindStep
+        stepKey={stepKey}
+        enterFrom={enterFrom}
+        eyebrow={eyebrow}
+        hero={hero}
+        label={label}
+        lead={lead}
+        actionLabel={actionLabel}
+        cancelLabel={cancelLabel}
+        onReady={() => {
+          void client.invalidateQueries({ queryKey: ["connect", "device-keys"] }).then(onReady);
+        }}
+        onCancel={onCancel}
+      />
+    );
   return (
     <SignStage
       stepKey={stepKey}
@@ -178,6 +205,78 @@ export function ChainBootstrap({
       onFinish={() => {
         void client.invalidateQueries({ queryKey: ["connect", "device-keys"] }).then(onReady);
       }}
+    />
+  );
+}
+
+/**
+ * 建立簽名鏈 with this browser's key: one Passkey re-check signs this browser's delegation, and
+ * Connect roots the empty chain with that Passkey when the delegation is registered. Right after
+ * a new Passkey is created this is the second and last prompt (decision 4, 2026-12-03).
+ */
+function BindStep({
+  stepKey,
+  enterFrom,
+  eyebrow,
+  hero,
+  label,
+  lead,
+  actionLabel,
+  cancelLabel,
+  onReady,
+  onCancel,
+}: {
+  stepKey: string;
+  enterFrom?: "right" | "left";
+  eyebrow?: ReactNode;
+  hero: (phase?: StagePhase, label?: string) => ReactNode;
+  label: string;
+  lead: string;
+  actionLabel: string;
+  cancelLabel: string;
+  onReady: () => void;
+  onCancel: () => void;
+}) {
+  const challenge = useChallengeCache(getBoundReauthOptions, true);
+  const [phase, setPhase] = useState<StagePhase>("idle");
+  const [error, setError] = useState("");
+  return (
+    <Ceremony
+      phase={phase === "done" ? "idle" : phase}
+      stepKey={stepKey}
+      enterFrom={enterFrom}
+      eyebrow={eyebrow}
+      hero={hero(phase, label)}
+      title="建立簽名鏈"
+      lead={lead}
+      notice={error && <Notice tone="error">{error}</Notice>}
+      action={{
+        label: actionLabel,
+        icon: <PasskeyIcon aria-hidden />,
+        disabled: phase === "waiting",
+        // Straight from the click: the Passkey request starts before any await (WebKit).
+        onClick: () => {
+          setError("");
+          setPhase("waiting");
+          void reverifyWithPasskey(challenge.take())
+            .then(() => registerSessionKey())
+            .then((record) => {
+              if (!record?.registeredId) throw new Error("not registered");
+              onReady();
+            })
+            .catch((failure: unknown) => {
+              setPhase("idle");
+              setError(
+                failure instanceof Error && failure.message === "not registered"
+                  ? "HsuLab Connect 暫時沒有回應，請再試一次。"
+                  : passkeyError(failure),
+              );
+            });
+        },
+      }}
+      quiet={[{ label: cancelLabel, onClick: onCancel, disabled: phase === "waiting" }]}
+      exit={phase === "waiting" ? undefined : onCancel}
+      waiting={{ title: "請用 Passkey 確認", hint: "依裝置的提示操作" }}
     />
   );
 }
