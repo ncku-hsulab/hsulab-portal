@@ -276,7 +276,27 @@ export async function getDeviceChain(signal?: AbortSignal): Promise<DeviceChain>
     userId: str(data.userId),
     chainRootKeyId: str(data.chainRootKeyId),
     keys: list(data.items, parseDeviceKey),
+    // An older Connect has no session keys: an empty list.
+    sessionKeys: Array.isArray(data.sessionKeys)
+      ? list(data.sessionKeys, (item) => {
+          const row = obj(item);
+          return {
+            id: str(row.id),
+            keyId: str(row.keyId),
+            label: str(row.label),
+            issuedAt: str(row.issuedAt),
+            expiresAt: str(row.expiresAt),
+            lastUsedAt: typeof row.lastUsedAt === "string" ? row.lastUsedAt : null,
+            current: row.current === true,
+          };
+        })
+      : [],
   };
+}
+
+/** Ends one browser's signing (POST /session-keys/{id}/revoke). */
+export async function revokeSessionKey(sessionKeyId: string) {
+  await connectRequest(`/session-keys/${id(sessionKeyId)}/revoke`, { method: "POST", body: {} });
 }
 
 export async function listDeviceKeys(signal?: AbortSignal) {

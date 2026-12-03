@@ -7,6 +7,11 @@ import {
   verifyReauthPasskey,
 } from "@/api/client";
 import type { Me, Passkey, ReauthResult } from "@/api/contract";
+import {
+  bindOptions,
+  rememberBinding,
+  type BoundOptions,
+} from "@/features/connect/session/binding";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 
 function ensureWebAuthn(): void {
@@ -27,7 +32,16 @@ function credentialJSON(value: Credential | null): PublicKeyCredentialJSON {
   return value.toJSON();
 }
 
-export type IssuedChallenge = { challengeId: string; options: unknown };
+export type IssuedChallenge = BoundOptions;
+
+/**
+ * Sign-in options with this browser's signing key bound in (PROTOCOL.md 12.3.2): the one Passkey
+ * of the sign-in also lets this browser sign for Connect. Fetch them ahead with useChallengeCache.
+ */
+export const getBoundLoginOptions = () => getPasskeyLoginOptions().then((o) => bindOptions(o));
+/** Re-check options that also renew this browser's signing key (a re-bind). */
+export const getBoundReauthOptions = () =>
+  getReauthPasskeyOptions().then((o) => bindOptions(o, true));
 
 function requestOptions(issued: IssuedChallenge): PublicKeyCredentialRequestOptions {
   return PublicKeyCredential.parseRequestOptionsFromJSON(
@@ -43,11 +57,13 @@ function requestOptions(issued: IssuedChallenge): PublicKeyCredentialRequestOpti
  */
 export async function loginWithPasskey(ready: IssuedChallenge | null = null): Promise<Me> {
   ensureWebAuthn();
-  const issued = ready ?? (await getPasskeyLoginOptions());
+  const issued = ready ?? (await getBoundLoginOptions());
   const credential = credentialJSON(
     await navigator.credentials.get({ publicKey: requestOptions(issued) }),
   );
-  return verifyPasskeyLogin(issued.challengeId, credential);
+  const me = await verifyPasskeyLogin(issued.challengeId, credential, issued.sessionKey);
+  await rememberBinding(issued, credential).catch(() => undefined);
+  return me;
 }
 
 /**
@@ -72,7 +88,7 @@ export async function conditionalPasskeyLogin(
   try {
     // A challenge fetched ahead registers the request at once, before the person can pick an
     // account in the browser's list; fetching it here leaves a moment where a pick does nothing.
-    issued = ready ?? (await getPasskeyLoginOptions());
+    issued = ready ?? (await getBoundLoginOptions());
   } catch {
     return null;
   }
@@ -91,7 +107,10 @@ export async function conditionalPasskeyLogin(
       return null;
     throw error;
   }
-  return verifyPasskeyLogin(issued.challengeId, credentialJSON(credential));
+  const json = credentialJSON(credential);
+  const me = await verifyPasskeyLogin(issued.challengeId, json, issued.sessionKey);
+  await rememberBinding(issued, json).catch(() => undefined);
+  return me;
 }
 
 export async function registerPasskey(): Promise<Passkey> {
@@ -115,11 +134,13 @@ export async function reverifyWithPasskey(
   ready: IssuedChallenge | null = null,
 ): Promise<ReauthResult> {
   ensureWebAuthn();
-  const issued = ready ?? (await getReauthPasskeyOptions());
+  const issued = ready ?? (await getBoundReauthOptions());
   const credential = credentialJSON(
     await navigator.credentials.get({ publicKey: requestOptions(issued) }),
   );
-  return verifyReauthPasskey(issued.challengeId, credential);
+  const result = await verifyReauthPasskey(issued.challengeId, credential, issued.sessionKey);
+  await rememberBinding(issued, credential).catch(() => undefined);
+  return result;
 }
 
 /**

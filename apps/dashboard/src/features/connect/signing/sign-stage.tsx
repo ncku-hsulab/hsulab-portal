@@ -53,7 +53,16 @@ export function signVerb(label?: string) {
   return !verb || verb === "生效" || verb === "簽署並生效" ? "簽署" : verb;
 }
 
-const isBusy = (state: SignState) => state.phase === "waiting" || state.phase === "uploading";
+const isBusy = (state: SignState) =>
+  state.phase === "waiting" || state.phase === "uploading" || state.phase === "elsewhere";
+
+/** What the waiting screen says: a Passkey prompt, this browser signing, or another device. */
+export function signWaiting(state: SignState, signer: "session" | "passkey" | undefined) {
+  if (state.phase === "elsewhere")
+    return { title: "在另一台裝置核准", hint: "已通知你登入中的裝置與 hsulab approve" };
+  if (state.phase === "uploading" || signer === "session") return passkeyWaiting(true);
+  return passkeyWaiting(false);
+}
 
 export function SignStage({
   eyebrow,
@@ -125,6 +134,10 @@ export function SignStage({
 
   const prepared = "prepared" in state ? state.prepared : undefined;
   const review = prepared?.review;
+  // This browser's key signs with no prompt: the button is a plain verb, no Passkey mark.
+  const bySession = state.phase === "ready" && state.signer === "session";
+  const lastSigner = useRef<"session" | "passkey" | undefined>(undefined);
+  if (state.phase === "ready") lastSigner.current = state.signer;
   const phase: StagePhase =
     state.phase === "done" && showResult ? "done" : isBusy(state) ? "waiting" : "idle";
   // A heading, not a paragraph: no closing 「。」.
@@ -162,6 +175,14 @@ export function SignStage({
       <Notice tone="warning">{machine} 的設定剛被更新，已換成最新內容，請再確認一次。</Notice>
     ) : state.phase === "ready" && state.note === "cancelled" ? (
       <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
+    ) : state.phase === "ready" && state.note === "denied" ? (
+      <p className="text-center text-[14px] text-muted-foreground">
+        另一台裝置拒絕了，沒有任何變更。
+      </p>
+    ) : state.phase === "ready" && state.note === "expired" ? (
+      <p className="text-center text-[14px] text-muted-foreground">
+        5 分鐘內沒有核准，沒有任何變更。
+      </p>
     ) : undefined;
 
   // Only what is there: an empty details block would still add its spacing.
@@ -238,14 +259,26 @@ export function SignStage({
         label:
           state.phase === "error"
             ? "重新準備"
-            : (actionLabel ?? `用 Passkey ${signVerb(signLabel)}`),
-        icon: state.phase === "error" ? undefined : <PasskeyIcon aria-hidden />,
+            : bySession
+              ? signVerb(signLabel)
+              : (actionLabel ?? `用 Passkey ${signVerb(signLabel)}`),
+        icon: state.phase === "error" || bySession ? undefined : <PasskeyIcon aria-hidden />,
         disabled: state.phase !== "ready" && state.phase !== "error",
         onClick: state.phase === "error" ? signing.retry : signing.sign,
       }}
-      quiet={[{ label: backLabel, onClick: onBack }]}
-      exit={onBack}
-      waiting={passkeyWaiting(state.phase === "uploading")}
+      quiet={
+        state.phase === "elsewhere"
+          ? [{ label: "取消", onClick: signing.stopElsewhere }]
+          : [
+              // Without a Passkey here (or without this browser's key), another device signs.
+              ...(state.phase === "ready" && state.prepared.documentKind
+                ? [{ label: "用其他裝置核准", onClick: signing.askElsewhere }]
+                : []),
+              { label: backLabel, onClick: onBack },
+            ]
+      }
+      exit={state.phase === "elsewhere" ? signing.stopElsewhere : onBack}
+      waiting={signWaiting(state, state.phase === "ready" ? state.signer : lastSigner.current)}
       done={{
         title: resultTitle(state.phase === "done" ? state.applied : undefined, machine, doneTitle),
         line: plain,

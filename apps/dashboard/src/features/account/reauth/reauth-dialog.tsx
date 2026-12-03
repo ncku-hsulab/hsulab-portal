@@ -5,7 +5,6 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   ApiError,
-  getReauthPasskeyOptions,
   getReauthStatus,
   startReauthEmail,
   verifyReauthEmail,
@@ -24,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import {
+  getBoundReauthOptions,
   passkeyError,
   PRESS_AGAIN,
   refusedWithoutSheet,
@@ -144,7 +144,7 @@ export function ReauthDialog({
 
   // Ready before the click, so get() runs inside it (WebKit needs the user activation).
   const passkeyChallenge = useChallengeCache(
-    getReauthPasskeyOptions,
+    getBoundReauthOptions,
     open && step.name === "ready" && step.status.passkey,
   );
 

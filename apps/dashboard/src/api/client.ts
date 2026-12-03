@@ -330,11 +330,19 @@ export async function getReauthPasskeyOptions(): Promise<{
   return parsePasskeyOptions(await post("/me/reauth/passkey/options"));
 }
 
+/** `sessionKey`: the delegation this re-check also signs (a re-bind, PROTOCOL.md 12.3.2). */
 export async function verifyReauthPasskey(
   challengeId: string,
   credential: PublicKeyCredentialJSON,
+  sessionKey?: string,
 ): Promise<ReauthResult> {
-  return parseReauthResult(await post("/me/reauth/passkey/verify", { challengeId, credential }));
+  return parseReauthResult(
+    await post("/me/reauth/passkey/verify", {
+      challengeId,
+      credential,
+      ...(sessionKey && { sessionKey }),
+    }),
+  );
 }
 
 export async function startReauthEmail(): Promise<void> {
@@ -460,17 +468,29 @@ export async function regenerateRecoveryCodes(): Promise<string[]> {
 
 export async function logout(): Promise<void> {
   parseOk(await post("/auth/logout"));
+  // This browser's signing key ends with the sign-in (PROTOCOL.md 12.3.1).
+  await import("@/features/connect/session/binding").then(({ forgetSessionKey }) =>
+    forgetSessionKey(),
+  );
 }
 
 export async function getPasskeyLoginOptions(): Promise<{ challengeId: string; options: unknown }> {
   return parsePasskeyOptions(await post("/auth/passkey/options"));
 }
 
+/** `sessionKey`: the delegation the sign-in Passkey also signs for this browser (12.3.2). */
 export async function verifyPasskeyLogin(
   challengeId: string,
   credential: PublicKeyCredentialJSON,
+  sessionKey?: string,
 ): Promise<Me> {
-  return parseMe(await post("/auth/passkey/verify", { challengeId, credential }));
+  return parseMe(
+    await post("/auth/passkey/verify", {
+      challengeId,
+      credential,
+      ...(sessionKey && { sessionKey }),
+    }),
+  );
 }
 
 export async function getPasskeyRegistrationOptions(): Promise<{

@@ -6,7 +6,6 @@ import {
   ApiError,
   getMe,
   getOAuthProviders,
-  getPasskeyLoginOptions,
   startEmailLogin,
   startOAuth,
   verifyEmailLogin,
@@ -34,6 +33,7 @@ import { useChallengeCache } from "../lib/passkey-challenge";
 import { BLOCKED_TEXT, useProviderHop, WAITING_TEXT } from "../lib/use-provider-hop";
 import {
   conditionalPasskeyLogin,
+  getBoundLoginOptions,
   loginWithPasskey,
   passkeyError,
   PRESS_AGAIN,
@@ -187,7 +187,7 @@ export function LoginPage({
   const ceremonyOpen = useRef(false);
   // Its own ready challenge, so focusing the field registers the request immediately.
   const autofillChallenge = useChallengeCache(
-    getPasskeyLoginOptions,
+    getBoundLoginOptions,
     step === "identity" && !welcome,
   );
   useEffect(() => {
@@ -233,7 +233,7 @@ export function LoginPage({
 
   // A challenge is kept ready so the click reaches navigator.credentials.get() without
   // awaiting the network: WebKit opens the sheet only within the click's user activation.
-  const loginChallenge = useChallengeCache(getPasskeyLoginOptions, step === "identity" && !welcome);
+  const loginChallenge = useChallengeCache(getBoundLoginOptions, step === "identity" && !welcome);
 
   async function passkeyLogin() {
     // Everything up to loginWithPasskey() runs synchronously inside the click. The autofill

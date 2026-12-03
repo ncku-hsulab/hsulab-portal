@@ -874,6 +874,39 @@ const seedLinks = () =>
     } satisfies PendingLink,
   ]);
 const pendingLinks = new Map<string, PendingLink>(seedLinks());
+// Browsers the sign-in Passkey authorized (PROTOCOL.md 12.3) and requests to another device.
+type MockSessionKey = {
+  id: string;
+  keyId: string;
+  label: string;
+  issuedAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+};
+const sessionKeys: MockSessionKey[] = [
+  {
+    id: randomUUID(),
+    keyId: `sha256:${sha("ipad").toString("hex")}`,
+    label: "HsuLab App · iPad",
+    issuedAt: iso(-2 * 24 * HOUR),
+    expiresAt: iso(28 * 24 * HOUR),
+    lastUsedAt: iso(-3 * HOUR),
+  },
+];
+let currentSessionKey: string | null = null;
+type MockSigningRequest = {
+  id: string;
+  payload: string;
+  documentKind: string;
+  machineName?: string;
+  deviceLabel: string;
+  createdAt: string;
+  expiresAt: string;
+  status: "PENDING" | "SIGNED" | "DENIED" | "EXPIRED";
+  signature?: unknown;
+  chains?: unknown[];
+};
+const signingRequests = new Map<string, MockSigningRequest>();
 /** The link Connect drafts for a pending key, at the current head (implicit root when empty). */
 function pendingDraft(pending: PendingLink) {
   const emptyChain = chainState.keys.length === 0;
@@ -1354,6 +1387,20 @@ createServer(async (req, res) => {
     if (created >= 0) machines.splice(created, 1);
     return send(res, 200, { keys: chainState.keys.length });
   }
+  if (path === "/__mock/sign-request" && req.method === "POST") {
+    const request = signingRequests.get(url.searchParams.get("id") ?? "");
+    if (!request) return send(res, 404, {});
+    Object.assign(request, {
+      status: "SIGNED",
+      signature: {
+        type: "ed25519",
+        keyId: keyIdOf(chainState.keys[0]?.publicKey ?? ""),
+        signature: b64(sha("mock")),
+      },
+      chains: [],
+    });
+    return send(res, 200, { status: request.status });
+  }
   if (path === "/__mock/handoff-key")
     return send(res, 200, { keyId: keyIdOf(pendingLinks.get("K7QM-3XPD")!.publicKey) });
   if (path === "/__mock/connect" && req.method === "POST") {
@@ -1730,7 +1777,87 @@ createServer(async (req, res) => {
       userId: me.id,
       chainRootKeyId: myRoot(),
       items: chainState.keys.map(keyJson),
+      sessionKeys: sessionKeys.map((key) => ({ ...key, current: key.id === currentSessionKey })),
     });
+  if (path === "/session-keys" && post) {
+    const input = await body(req);
+    const delegation = input.delegation as { payload: string };
+    const doc = JSON.parse(Buffer.from(delegation.payload, "base64url").toString()) as {
+      keyId: string;
+      label: string;
+      issuedAt: string;
+      expiresAt: string;
+    };
+    const existing = sessionKeys.find((key) => key.keyId === doc.keyId);
+    const row = existing ?? {
+      id: randomUUID(),
+      keyId: doc.keyId,
+      label: doc.label,
+      issuedAt: doc.issuedAt,
+      expiresAt: doc.expiresAt,
+      lastUsedAt: null,
+    };
+    Object.assign(row, { issuedAt: doc.issuedAt, expiresAt: doc.expiresAt });
+    if (!existing) sessionKeys.push(row);
+    currentSessionKey = row.id;
+    return send(res, 201, {
+      id: row.id,
+      keyId: row.keyId,
+      label: row.label,
+      issuedAt: row.issuedAt,
+      expiresAt: row.expiresAt,
+    });
+  }
+  if (parts[0] === "session-keys" && parts[2] === "revoke" && post) {
+    const at = sessionKeys.findIndex((key) => key.id === parts[1]);
+    if (at < 0) return problem(res, 404, "not_found");
+    sessionKeys.splice(at, 1);
+    return send(res, 200, {});
+  }
+  if (path === "/signing-requests" && post) {
+    const input = await body(req);
+    const machine = machines.find((item) => item.id === input.machineId);
+    const request: MockSigningRequest = {
+      id: randomUUID(),
+      payload: String(input.payload),
+      documentKind: String(input.documentKind),
+      machineName: machine?.name,
+      deviceLabel: sessionKeys.find((key) => key.id === currentSessionKey)?.label ?? "另一個瀏覽器",
+      createdAt: iso(),
+      expiresAt: iso(5 * 60_000),
+      status: "PENDING",
+    };
+    signingRequests.set(request.id, request);
+    return send(res, 201, { id: request.id, expiresAt: request.expiresAt });
+  }
+  if (path === "/signing-requests" && !post)
+    return send(res, 200, {
+      items: [...signingRequests.values()]
+        .filter((item) => item.status === "PENDING")
+        .map(({ payload: _payload, signature: _signature, chains: _chains, ...item }) => item),
+    });
+  if (parts[0] === "signing-requests" && parts[1] && !parts[2] && !post) {
+    const request = signingRequests.get(parts[1]);
+    return request ? send(res, 200, request) : problem(res, 404, "not_found");
+  }
+  if (
+    parts[0] === "signing-requests" &&
+    parts[1] &&
+    (parts[2] === "signature" || parts[2] === "deny") &&
+    post
+  ) {
+    const request = signingRequests.get(parts[1]);
+    if (!request) return problem(res, 404, "not_found");
+    if (request.status !== "PENDING") return problem(res, 409, "request_decided");
+    const input = await body(req);
+    Object.assign(
+      request,
+      parts[2] === "deny"
+        ? { status: "DENIED" }
+        : { status: "SIGNED", signature: input.signature, chains: input.chains },
+    );
+    return send(res, 200, { status: request.status });
+  }
   if (path === "/device-keys/link-draft" && post) {
     const input = await body(req);
     const keys = chainState.keys;

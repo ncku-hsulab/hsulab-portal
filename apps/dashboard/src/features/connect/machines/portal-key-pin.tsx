@@ -93,6 +93,9 @@ export function PortalKeyPinBanner({
             input,
             chain: passkeys,
             chains,
+            // Pinning Portal's SSH keys grants SSH through Portal: high-risk (PROTOCOL.md 12.3).
+            session: { highRisk: true },
+            documentKind: "portal-key-pin",
             review: {
               sentence: [
                 { text: "從現在起，" },

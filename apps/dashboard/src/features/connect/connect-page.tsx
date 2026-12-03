@@ -16,6 +16,7 @@ import { useConnect } from "./lib/query";
 import { MachinesPage } from "./machines/list";
 import { MachineScreen } from "./machines/machine-screen";
 import { RequestPage } from "./requests/request-page";
+import { ApprovePage } from "./approve/approve-page";
 import { RequestsPage } from "./requests/inbox";
 import {
   connectDepth,
@@ -134,6 +135,11 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
       break;
     case "request":
       content = <RequestPage id={view.id} nav={nav} />;
+      break;
+    case "approve":
+      content = (
+        <ApprovePage id={view.id} onDone={() => nav.back({ name: "machines", scope: "mine" })} />
+      );
       break;
     case "machine":
       content = (

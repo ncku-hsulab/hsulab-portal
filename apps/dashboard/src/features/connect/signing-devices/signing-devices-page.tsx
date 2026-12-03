@@ -1,5 +1,5 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
-import { Laptop, Server, Trash2 } from "lucide-react";
+import { Globe, Laptop, Server, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { getPasskeys } from "@/api/client";
@@ -22,6 +22,7 @@ import {
   createChainRoot,
   createPendingPasskeyLink,
   resetChain,
+  revokeSessionKey,
   getDeviceChain,
   getKeyGrants,
   getPasskeyLinkDraft,
@@ -42,6 +43,7 @@ import type { Review } from "../signing/describe";
 import { chainRootDocument, LINK_TYPE, openSignable, signingInput } from "../signing/document";
 import { SigningSheet } from "../signing/signing-sheet";
 import { DeviceLinkByKey, DeviceLinkPage } from "./device-link-page";
+import { forgetSessionKey } from "../session/binding";
 
 export { linkablePasskey } from "./chain-bootstrap";
 import { addPasskeyTitle, linkablePasskey, signingPasskeys } from "./chain-bootstrap";
@@ -232,6 +234,53 @@ function SigningDevicesList({ onOpenCode }: { onOpenCode: (code: string) => void
                     <span className="text-[13px] text-muted-foreground">
                       {formatShortDate(key.createdAt)}
                     </span>
+                  </li>
+                ))}
+              </ul>
+            </Group>
+          )}
+          {chain.value.sessionKeys.length > 0 && (
+            <Group
+              title="瀏覽器"
+              info="用 Passkey 登入的瀏覽器，在登入期間可以直接簽署，每次簽署都會通知你。授予 SSH 或管理權限只在登入後 10 分鐘內可以。登出或移除即失效。"
+            >
+              <ul className="-mx-4 divide-y divide-border sm:mx-0">
+                {chain.value.sessionKeys.map((key) => (
+                  <li key={key.id} className="flex min-h-16 items-center gap-4 px-4 py-3 sm:px-1">
+                    <Globe className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[15px] font-medium">{key.label}</p>
+                      <p className="mt-0.5 text-[13px] text-muted-foreground">
+                        {[
+                          key.current ? "這個瀏覽器" : null,
+                          key.lastUsedAt
+                            ? `上次簽署 ${formatShortDate(key.lastUsedAt)}`
+                            : `${formatShortDate(key.issuedAt)} 登入`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="rounded-full text-muted-foreground hover:text-destructive"
+                      aria-label={`移除 ${key.label}`}
+                      onClick={() =>
+                        void revokeSessionKey(key.id)
+                          .then(async () => {
+                            // This browser's own key: it is gone here too; the next sign-in makes a new one.
+                            if (key.current) await forgetSessionKey();
+                            toast.success(`${key.label} 不能再簽署`);
+                            void refresh();
+                          })
+                          .catch((failure: unknown) =>
+                            toast.error(errorMessage(failure, "暫時無法移除。")),
+                          )
+                      }
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
                   </li>
                 ))}
               </ul>

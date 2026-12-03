@@ -20,6 +20,18 @@ import {
   type SigningInput,
 } from "./document";
 import { isObject, type JsonObject } from "./jcs";
+import { isHighRisk } from "./high-risk";
+import {
+  createSigningRequest,
+  denySigningRequest,
+  getSigningRequest,
+  sessionMaySign,
+  sessionSignature,
+  usableSession,
+  withDelegation,
+  type SessionUse,
+} from "../session/signer";
+import type { SessionRecord } from "../session/store";
 
 /** Everything the click needs, computed before it (WebKit user activation). */
 export type Prepared = {
@@ -33,17 +45,35 @@ export type Prepared = {
   chains?: unknown[];
   /** The six words shown under the review; by default those of the payload. */
   words?: string[];
+  /**
+   * Set when this browser's session key may sign this kind of document (PROTOCOL.md 12.3): never
+   * for a chain link or an enrollment bundle. `highRisk` limits it to 10 minutes after sign-in.
+   */
+  session?: SessionUse;
+  /** For an approval on another device: what kind of document, and for which machine. */
+  documentKind?: string;
+  machineId?: string;
 };
+
+/** Who signs when the button is pressed: this browser's key (no prompt) or a Passkey. */
+export type Signer = "session" | "passkey";
 
 export type SignState =
   | { phase: "preparing" }
   | {
       phase: "ready";
       prepared: Prepared & { words: string[] };
-      note?: "cancelled" | "conflict";
+      note?: "cancelled" | "conflict" | "denied" | "expired";
       fresh?: Set<string>;
+      signer?: Signer;
     }
   | { phase: "waiting" | "uploading"; prepared: Prepared & { words: string[] } }
+  | {
+      phase: "elsewhere";
+      prepared: Prepared & { words: string[] };
+      requestId: string;
+      expiresAt: string;
+    }
   | { phase: "done"; prepared: Prepared & { words: string[] }; applied: Applied | void }
   | {
       phase: "error";
@@ -68,7 +98,16 @@ export function policyPreparer(
       chainPasskeys(keys),
       applied.kind === "add-grant" ? addedGrantWords(next, applied.grant.id) : undefined,
     ]);
-    return { input, review: describeChange(base, next, names), chain, chains: draft.chains, words };
+    return {
+      input,
+      review: describeChange(base, next, names),
+      chain,
+      chains: draft.chains,
+      words,
+      session: { highRisk: isHighRisk(base, next) },
+      documentKind: "machine-policy",
+      machineId,
+    };
   };
 }
 
@@ -99,6 +138,8 @@ export function useSigning(
 ) {
   const [state, setState] = useState<SignState>({ phase: "preparing" });
   const round = useRef(0);
+  const session = useRef<SessionRecord | null>(null);
+  const polling = useRef<number | null>(null);
   const submitRef = useRef(submit);
   useEffect(() => {
     submitRef.current = submit;
@@ -109,14 +150,21 @@ export function useSigning(
       if (!prepare) return;
       const mine = ++round.current;
       try {
-        const base = await prepare();
+        const [base, record] = await Promise.all([prepare(), usableSession().catch(() => null)]);
         const prepared = { ...base, words: base.words ?? (await payloadWords(base.input.payload)) };
+        // Decided before the click: a Passkey prompt must start inside it (WebKit).
+        const signer: Signer =
+          sessionMaySign(record, base.session) && (await withDelegation(base.chains, record!))
+            ? "session"
+            : "passkey";
+        session.current = signer === "session" ? record : null;
         if (mine !== round.current) return;
         const before = previous ? new Set(lines(previous)) : null;
         setState({
           phase: "ready",
           prepared,
           note,
+          signer,
           fresh: before
             ? new Set(lines(prepared.review).filter((line) => !before.has(line)))
             : undefined,
@@ -134,7 +182,10 @@ export function useSigning(
     void load();
     const rounds = round;
     // Anything still on its way is discarded.
-    return () => void rounds.current++;
+    return () => {
+      rounds.current++;
+      if (polling.current !== null) window.clearInterval(polling.current);
+    };
   }, [load]);
 
   const reload = (note?: "conflict", previous?: Review) => {
@@ -142,23 +193,41 @@ export function useSigning(
     void load(note, previous);
   };
 
-  /** Call straight from the click: the passkey prompt opens before any await. */
+  /** Uploads one envelope and settles the state. */
+  function finish(prepared: Prepared & { words: string[] }, envelope: Envelope) {
+    setState({ phase: "uploading", prepared });
+    return submitRef
+      .current(envelope)
+      .then((applied) => setState({ phase: "done", prepared, applied }));
+  }
+
+  /**
+   * Call straight from the click: the passkey prompt opens before any await. With this browser's
+   * session key there is no prompt at all.
+   */
   function sign() {
     if (state.phase !== "ready") return;
     const { prepared } = state;
-    const pending = requestSignature(prepared.input.challengeBytes, prepared.chain);
+    const record = session.current;
+    const pending =
+      state.signer === "session" && record
+        ? sessionSignature(record, prepared.input.payload, prepared.chains).then((signed) => {
+            if (!signed) throw new SigningError("not_in_chain", "這個瀏覽器還不能簽署這項變更。");
+            return { signature: signed.signature, chains: signed.chains as unknown[] };
+          })
+        : requestSignature(prepared.input.challengeBytes, prepared.chain).then((signature) => ({
+            signature,
+            chains: prepared.chains,
+          }));
     setState({ phase: "waiting", prepared });
     void pending
-      .then(async (signature) => {
-        const envelope: Envelope = {
+      .then(({ signature, chains }) =>
+        finish(prepared, {
           payload: prepared.input.payload,
           signatures: [signature],
-          ...(prepared.chains?.length ? { chains: prepared.chains } : {}),
-        };
-        setState({ phase: "uploading", prepared });
-        const applied = await submitRef.current(envelope);
-        setState({ phase: "done", prepared, applied });
-      })
+          ...(chains?.length ? { chains } : {}),
+        }),
+      )
       .catch((failure: unknown) => {
         if (failure instanceof CeremonyCancelled)
           return setState({ phase: "ready", prepared, note: "cancelled" });
@@ -181,6 +250,72 @@ export function useSigning(
       });
   }
 
+  /**
+   * Approval on another device (PROTOCOL.md 12.3.6): the payload goes to the person's other
+   * signed-in devices and `hsulab approve`; one of them signs it, and this page uploads it.
+   */
+  function askElsewhere() {
+    if (state.phase !== "ready" || !state.prepared.documentKind) return;
+    const { prepared } = state;
+    setState({ phase: "waiting", prepared });
+    createSigningRequest({
+      payload: prepared.input.payload,
+      documentKind: prepared.documentKind!,
+      ...(prepared.machineId ? { machineId: prepared.machineId } : {}),
+    })
+      .then((created) => {
+        setState({
+          phase: "elsewhere",
+          prepared,
+          requestId: created.id,
+          expiresAt: created.expiresAt,
+        });
+        polling.current = window.setInterval(() => {
+          void getSigningRequest(created.id)
+            .then((request) => {
+              if (request.status === "PENDING") return;
+              window.clearInterval(polling.current!);
+              polling.current = null;
+              if (request.status !== "SIGNED" || !request.signature)
+                return setState({
+                  phase: "ready",
+                  prepared,
+                  note: request.status === "DENIED" ? "denied" : "expired",
+                });
+              return finish(prepared, {
+                payload: prepared.input.payload,
+                signatures: [request.signature],
+                ...(request.chains?.length ? { chains: request.chains } : {}),
+              });
+            })
+            .catch(() => undefined);
+        }, 2_000);
+      })
+      .catch((failure: unknown) =>
+        setState({
+          phase: "error",
+          prepared,
+          message: errorMessage(failure, "暫時無法通知其他裝置。"),
+        }),
+      );
+  }
+
+  /** Stops waiting for another device; the request is closed so nobody signs it later. */
+  function stopElsewhere() {
+    if (state.phase !== "elsewhere") return;
+    if (polling.current !== null) window.clearInterval(polling.current);
+    polling.current = null;
+    void denySigningRequest(state.requestId).catch(() => undefined);
+    setState({ phase: "ready", prepared: state.prepared, note: "cancelled" });
+  }
+
   const prepared = "prepared" in state ? state.prepared : undefined;
-  return { state, sign, retry: () => reload(), fingerprint: prepared?.words ?? [] };
+  return {
+    state,
+    sign,
+    askElsewhere,
+    stopElsewhere,
+    retry: () => reload(),
+    fingerprint: prepared?.words ?? [],
+  };
 }

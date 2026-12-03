@@ -22,6 +22,8 @@ export type ConnectView =
   | { name: "enroll"; code: string }
   | { name: "requests"; box: "incoming" | "outgoing" }
   | { name: "request"; id: string }
+  /** Approve a signature another of the person's devices asked for (PROTOCOL.md 12.3.6). */
+  | { name: "approve"; id: string }
   | { name: "machine"; machine: string; page: MachinePage; cid?: string; service?: string };
 
 /** 我的工作區 › HsuLab Connect, or 管理主控台 › HsuLab Connect (all machines). */
@@ -51,6 +53,8 @@ export function parseConnectView(
   if (parts[0] === "add") return { name: "add" };
   if (parts[0] === "enroll")
     return { name: "enroll", code: new URLSearchParams(search).get("code") ?? "" };
+  if (parts[0] === "approve" && parts[1] && uuid.test(parts[1]))
+    return { name: "approve", id: parts[1] };
   if (parts[0] === "requests") {
     if (parts[1] === "sent") return { name: "requests", box: "outgoing" };
     if (parts[1] && uuid.test(parts[1])) return { name: "request", id: parts[1] };
@@ -84,6 +88,8 @@ export function connectPath(view: ConnectView, base: ConnectBase = BASE): string
       return view.box === "incoming" ? `${BASE}/requests` : `${BASE}/requests/sent`;
     case "request":
       return `${BASE}/requests/${view.id}`;
+    case "approve":
+      return `${BASE}/approve/${view.id}`;
     case "machine": {
       const root = `${base}/m/${view.machine}`;
       if (view.page === "overview") return root;
@@ -104,7 +110,7 @@ export function connectDepth(view: ConnectView): number {
       : view.page === "history" || view.page === "confirm" || view.page === "service"
         ? 3
         : 2;
-  if (view.name === "request") return 2;
+  if (view.name === "request" || view.name === "approve") return 2;
   return 1;
 }
 

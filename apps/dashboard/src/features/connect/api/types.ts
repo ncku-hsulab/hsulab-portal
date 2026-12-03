@@ -242,7 +242,23 @@ export type DeviceKey = {
   links: unknown[];
 };
 
-export type DeviceChain = { userId: string; chainRootKeyId: string; keys: DeviceKey[] };
+/** A browser that the sign-in Passkey authorized to sign (PROTOCOL.md 12.3); not a chain member. */
+export type SessionKey = {
+  id: string;
+  keyId: string;
+  label: string;
+  issuedAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  /** Registered by this browser's sign-in. */
+  current: boolean;
+};
+export type DeviceChain = {
+  userId: string;
+  chainRootKeyId: string;
+  keys: DeviceKey[];
+  sessionKeys: SessionKey[];
+};
 
 /** `DeviceKeyGrant`: a still-active grant bound to a key or introduced by it. */
 export type KeyGrant = {

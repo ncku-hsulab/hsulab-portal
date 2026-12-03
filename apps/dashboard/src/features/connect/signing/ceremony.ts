@@ -10,9 +10,11 @@ export type WebAuthnSignature = {
   clientDataJSON: string;
   signature: string;
 };
+/** A browser session key's signature (PROTOCOL.md 12.3.3), or another device's (any type). */
+export type OtherSignature = { type: string; keyId: string; signature?: string };
 export type Envelope = {
   payload: string;
-  signatures: WebAuthnSignature[];
+  signatures: (WebAuthnSignature | OtherSignature)[];
   /** Device-link chains: the draft's proof as sent, or the complete owner chain. */
   chains?: unknown[];
 };
