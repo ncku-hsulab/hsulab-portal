@@ -41,6 +41,9 @@ import { registerDirectoryRoutes } from "./features/directory/routes.ts";
 import { registerClientDiagnostics } from "./features/client-diagnostics/routes.ts";
 import { registerInventoryRoutes } from "./features/inventory/routes.ts";
 import { registerGateway } from "./features/gateway/gateway.ts";
+import { createGuestService } from "./features/gateway-guests/service.ts";
+import { registerGuestSignInRoutes } from "./features/gateway-guests/sign-in-routes.ts";
+import { guestDirectory } from "./features/gateway-guests/directory.ts";
 import { registerRoutePlanner } from "./features/route-planner/routes.ts";
 import { registerMailboxAdminRoutes } from "./features/mailbox/admin-routes.ts";
 import { registerMailRoutes } from "./features/mailbox/routes.ts";
@@ -189,7 +192,8 @@ export function createApp({
   registerAccountIdentityRoutes(context, enabledProviders);
   registerAccountMfaRoutes(context);
   registerReauthRoutes(context);
-  registerAppRouteRoutes(context, machineServices);
+  const guests = createGuestService(db, config, mailer);
+  registerAppRouteRoutes(context, machineServices, guests);
   registerAppDeletionRoutes(context);
   registerRouteSsoRoutes(context);
   registerDirectoryRoutes(context);
@@ -206,7 +210,7 @@ export function createApp({
   registerNasVaultRoutes(context);
   registerOnboardingRoutes(context);
   registerAccessTokenRoutes(context);
-  registerAppDirectoryRoutes(context);
+  registerAppDirectoryRoutes(context, guestDirectory(guests));
   registerIconRoutes(context, iconStorage);
   registerDestinationRoutes(context, iconStorage);
   registerRoutePlanner(app, db, config.PUBLIC_ORIGIN, authenticateRequest);
@@ -220,7 +224,8 @@ export function createApp({
     info: { title: "HsuLab Portal API", version: "1.0.0" },
   });
   registerApiDocsRoutes(app);
-  registerGateway(app, config, db);
+  registerGateway(app, config, db, guests);
+  registerGuestSignInRoutes(app, db, config, guests);
   app.onError((error) =>
     error instanceof InvalidBearerToken
       ? new Response(JSON.stringify({ error: "invalid_token" }), {

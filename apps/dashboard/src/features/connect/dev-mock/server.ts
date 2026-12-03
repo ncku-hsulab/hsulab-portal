@@ -30,6 +30,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { keyWords, signerChainWords } from "../signing/fingerprint";
 import { adminMock } from "./admin";
+import { guestPublicMock } from "./admin-guests";
 import { canonicalize, type JsonObject } from "../signing/jcs";
 
 const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
@@ -1086,6 +1087,22 @@ createServer(async (req, res) => {
     );
     if (reply) return send(res, reply.status, reply.body);
   }
+  const asGuest = (req.headers.cookie ?? "").includes("mock_as=guest");
+  if (path.startsWith("/gateway/") || path.startsWith("/guest/")) {
+    let parsed: Record<string, unknown> | undefined;
+    const reply = await guestPublicMock(
+      {
+        path,
+        method: req.method ?? "GET",
+        url,
+        req,
+        json: async () => (parsed ??= await body(req)),
+      },
+      asGuest,
+    );
+    if (reply) return send(res, reply.status, reply.body);
+  }
+  if (path === "/me" && asGuest) return send(res, 401, { error: "unauthorized" });
   if (path === "/me") return send(res, 200, me);
   if (path === "/me/connect-token" && req.method === "POST")
     return send(res, 200, {

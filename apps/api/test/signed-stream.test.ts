@@ -104,6 +104,7 @@ test("a generation's snapshot is the same bytes whatever the row order or the ti
   const isolation: unknown[] = [];
   const reader = {
     gatewayAuthState: { findUnique: async () => ({ id: 1, generation: 7n }) },
+    externalSession: { findMany: async () => [] },
     gatewaySession: { findMany: async () => tables.sessions },
     accessToken: { findMany: async () => tables.tokens },
     appRoute: { findMany: async () => tables.routes },
@@ -195,6 +196,7 @@ test("housekeeping deletes expired gateway sessions only when there are any", as
   const calls: string[] = [];
   let expired = true;
   const db = {
+    externalSession: { findMany: async () => [] },
     gatewaySession: {
       findFirst: async ({ where }: { where: unknown }) => {
         calls.push(`find ${JSON.stringify(where)}`);

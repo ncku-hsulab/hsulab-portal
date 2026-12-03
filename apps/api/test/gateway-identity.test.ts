@@ -446,6 +446,7 @@ function fakeDb() {
   };
   const readers = {
     gatewayAuthState: { findUnique: async () => ({ id: 1, generation }) },
+    externalSession: { findMany: async () => [] },
     gatewaySession: { findMany: async () => [] },
     accessToken: { findMany: async () => [] },
     appRoute: { findMany: async () => [] },

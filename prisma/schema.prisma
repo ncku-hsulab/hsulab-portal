@@ -592,18 +592,25 @@ model SamlRequest {
 }
 
 model GatewayCode {
-  codeHash   String      @id
-  stateHash  String
-  userId     String      @db.Uuid
-  appId      String      @db.Uuid
-  sessionId  String?     @db.Uuid
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  app        Application @relation(fields: [appId], references: [id], onDelete: Cascade)
-  session    Session?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  returnUrl  String
-  expiresAt  DateTime
-  consumedAt DateTime?
-  createdAt  DateTime    @default(now())
+  codeHash       String                 @id
+  stateHash      String
+  /// A member's sign-in; null for an external person's (then the guest fields are set).
+  userId         String?                @db.Uuid
+  appId          String                 @db.Uuid
+  sessionId      String?                @db.Uuid
+  user           User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  personId       String?                @db.Uuid
+  person         ExternalPerson?        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  grantId        String?                @db.Uuid
+  grant          ExternalGrant?         @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  guestSessionId String?                @db.Uuid
+  guestSession   ExternalPortalSession? @relation(fields: [guestSessionId], references: [id], onDelete: Cascade)
+  app            Application            @relation(fields: [appId], references: [id], onDelete: Cascade)
+  session        Session?               @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  returnUrl      String
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime               @default(now())
 
   @@index([expiresAt])
   @@index([sessionId])
@@ -745,33 +752,33 @@ enum AppRouteLeaseKind {
 
 /// `<label>.<suffix>` served by the apps gateway and forwarded to one approved private IP.
 model AppRoute {
-  id                     String             @id @default(uuid()) @db.Uuid
-  hostnameLabel          String             @unique @db.VarChar(63)
-  ingress                AppRouteIngress    @default(INTERNAL)
+  id                     String                  @id @default(uuid()) @db.Uuid
+  hostnameLabel          String                  @unique @db.VarChar(63)
+  ingress                AppRouteIngress         @default(INTERNAL)
   /// The IP upstream; null exactly when the route points at a HsuLab Connect machine.
-  upstreamScheme         String?            @db.VarChar(5)
+  upstreamScheme         String?                 @db.VarChar(5)
   /// An IP literal only (no names), so DNS cannot redirect the route elsewhere.
-  upstreamHost           String?            @db.VarChar(45)
+  upstreamHost           String?                 @db.VarChar(45)
   upstreamPort           Int?
   /// HTTPS upstreams with self-signed certificates; plaintext stays inside the lab network.
-  upstreamInsecure       Boolean            @default(false)
-  enabled                Boolean            @default(true)
+  upstreamInsecure       Boolean                 @default(false)
+  enabled                Boolean                 @default(true)
   /// PUBLIC: anyone may open it; an audience below only decides who may sign in (optional).
-  accessMode             AppRouteAccessMode @default(SIGN_IN)
+  accessMode             AppRouteAccessMode      @default(SIGN_IN)
   /// HsuLab accounts may sign in; `memberRolesOnly` limits them to the app's roles.
-  membersEnabled         Boolean            @default(true)
-  memberRolesOnly        Boolean            @default(true)
+  membersEnabled         Boolean                 @default(true)
+  memberRolesOnly        Boolean                 @default(true)
   /// External people (email sign-in) may sign in, as the route's external policy admits them.
-  externalsEnabled       Boolean            @default(false)
+  externalsEnabled       Boolean                 @default(false)
   /// Client CIDRs allowed to connect; empty means anywhere.
   sourceAllowlist        String[]
-  applicationId          String             @unique @db.Uuid
-  application            Application        @relation("RouteApplication", fields: [applicationId], references: [id], onDelete: Restrict)
+  applicationId          String                  @unique @db.Uuid
+  application            Application             @relation("RouteApplication", fields: [applicationId], references: [id], onDelete: Restrict)
   /// The OIDC/SAML app the service behind the route signs people in with; shown as one entry.
-  ssoApplicationId       String?            @unique @db.Uuid
-  ssoApplication         Application?       @relation("RouteSso", fields: [ssoApplicationId], references: [id], onDelete: SetNull)
+  ssoApplicationId       String?                 @unique @db.Uuid
+  ssoApplication         Application?            @relation("RouteSso", fields: [ssoApplicationId], references: [id], onDelete: SetNull)
   /// Where access tokens are read: null for `Authorization: Bearer`, otherwise this header.
-  tokenHeader            String?            @db.VarChar(64)
+  tokenHeader            String?                 @db.VarChar(64)
   /// Null for routes managed by hand; set when `hsulab expose` created the route.
   leaseKind              AppRouteLeaseKind?
   /// TEMPORARY only: the route is deleted after this, unless a heartbeat extends it.
@@ -779,24 +786,29 @@ model AppRoute {
   /// The last heartbeat from the computer that exposes the service.
   lastSeenAt             DateTime?
   /// The computer that created the lease, as the CLI named it (its host name).
-  leaseDevice            String?            @db.VarChar(120)
+  leaseDevice            String?                 @db.VarChar(120)
   /// HsuLab Connect machine upstream (S2; routing uses it from S2R on). Machines live in
   /// Connect's own database, so this is a plain UUID, not a foreign key. All three or none.
-  machineId              String?            @db.Uuid
-  machineService         String?            @db.VarChar(40)
+  machineId              String?                 @db.Uuid
+  machineService         String?                 @db.VarChar(40)
   machineMode            MachineRouteMode?
   /// Where the gateway can reach the machine's service directly (`ip:port` or `[ipv6]:port`),
   /// as Connect last reported it (P5) and Portal validated it; null for tunnel only.
-  machineDirectCandidate String?            @db.VarChar(60)
+  machineDirectCandidate String?                 @db.VarChar(60)
   rules                  AppRouteRule[]
   gatewaySessions        GatewaySession[]
   accessTokens           AccessTokenRoute[]
   revisions              AppRouteRevision[]
   subjectLinks           AppSubjectLink[]
+  externalPolicy         ExternalAccessPolicy?
+  externalGrants         ExternalGrant[]
+  externalRequests       ExternalAccessRequest[]
+  externalSessions       ExternalSession[]
+  externalFlows          ExternalSignInFlow[]
   /// The newest AppRouteRevision; every saved change increments it.
-  revision               Int                @default(1)
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
+  revision               Int                     @default(1)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
 
   @@index([leaseExpiresAt])
 }
@@ -1288,4 +1300,187 @@ model SystemAlert {
   updatedAt   DateTime          @updatedAt
 
   @@index([status, updatedAt])
+}
+
+enum ExternalNameMode {
+  OFF
+  OPTIONAL
+  REQUIRED
+}
+
+/// How external people sign in to one route (gateway access v2): sign-in page, durations, requests.
+model ExternalAccessPolicy {
+  routeId               String                 @id @db.Uuid
+  route                 AppRoute               @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// People who are not admitted may ask the route's owner (admins when it has none).
+  requestAccess         Boolean                @default(false)
+  /// The longest a guest may choose to stay signed in (at most the global 30 days).
+  maxSessionSeconds     Int                    @default(604800)
+  defaultSessionSeconds Int                    @default(86400)
+  nameMode              ExternalNameMode       @default(OPTIONAL)
+  welcomeText           String?                @db.VarChar(500)
+  contactEmail          String?                @db.VarChar(254)
+  /// Default expiry, in days, of invitations and approvals; null never.
+  defaultGrantDays      Int?
+  patterns              ExternalEmailPattern[]
+  updatedAt             DateTime               @updatedAt
+}
+
+enum PatternEffect {
+  ALLOW
+  DENY
+}
+
+/// `*@ncku.edu.tw`, `*@*.edu.tw` or one address; normalized (lower case, punycode domain).
+model ExternalEmailPattern {
+  id          String               @id @default(uuid()) @db.Uuid
+  routeId     String               @db.Uuid
+  policy      ExternalAccessPolicy @relation(fields: [routeId], references: [routeId], onDelete: Cascade)
+  effect      PatternEffect
+  pattern     String               @db.VarChar(254)
+  note        String?              @db.VarChar(120)
+  createdById String?              @db.Uuid
+  createdAt   DateTime             @default(now())
+
+  @@unique([routeId, effect, pattern])
+}
+
+/// Not an account: a verified email and an optional self-entered name. No password, no dashboard.
+model ExternalPerson {
+  id             String                  @id @default(uuid()) @db.Uuid
+  email          String                  @unique @db.VarChar(254)
+  displayName    String?                 @db.VarChar(80)
+  lastSeenAt     DateTime?
+  createdAt      DateTime                @default(now())
+  grants         ExternalGrant[]
+  sessions       ExternalSession[]
+  portalSessions ExternalPortalSession[]
+  requests       ExternalAccessRequest[]
+  gatewayCodes   GatewayCode[]
+}
+
+enum GrantSource {
+  LIST
+  PATTERN
+  REQUEST
+  INVITE
+}
+
+enum GrantStatus {
+  ACTIVE
+  REVOKED
+}
+
+/// One email on one route's guest list. REVOKED rows are deliberate per-person deny tombstones.
+model ExternalGrant {
+  id           String            @id @default(uuid()) @db.Uuid
+  routeId      String            @db.Uuid
+  route        AppRoute          @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  email        String            @db.VarChar(254)
+  /// The per-app subject apps see (`external:…`): HMAC of route and email, never reused elsewhere.
+  subject      String            @db.VarChar(40)
+  personId     String?           @db.Uuid
+  person       ExternalPerson?   @relation(fields: [personId], references: [id], onDelete: SetNull)
+  source       GrantSource
+  status       GrantStatus       @default(ACTIVE)
+  expiresAt    DateTime?
+  note         String?           @db.VarChar(500)
+  createdById  String?           @db.Uuid
+  revokedById  String?           @db.Uuid
+  revokedAt    DateTime?
+  lastSignInAt DateTime?
+  createdAt    DateTime          @default(now())
+  sessions     ExternalSession[]
+  gatewayCodes GatewayCode[]
+
+  @@unique([routeId, email])
+  @@unique([routeId, subject])
+  @@index([expiresAt])
+  @@index([personId])
+}
+
+enum RequestStatus {
+  PENDING
+  DECLINED
+}
+
+/// A request to use one route; approval deletes it and adds a grant.
+model ExternalAccessRequest {
+  id          String         @id @default(uuid()) @db.Uuid
+  routeId     String         @db.Uuid
+  route       AppRoute       @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  personId    String         @db.Uuid
+  person      ExternalPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  message     String?        @db.VarChar(500)
+  status      RequestStatus  @default(PENDING)
+  /// PENDING: when it lapses (14 days); DECLINED: when the person may ask again (7 days).
+  expiresAt   DateTime
+  decidedById String?        @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@unique([routeId, personId])
+  @@index([expiresAt])
+}
+
+/// One 「寄送」: the code and link sent to an email; also the per-email and per-route quota.
+model ExternalSignInFlow {
+  id          String    @id @default(uuid()) @db.Uuid
+  routeId     String    @db.Uuid
+  route       AppRoute  @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  email       String    @db.VarChar(254)
+  codeHash    String
+  linkHash    String    @unique
+  /// sha256 of the requesting browser's flow cookie: the link works only there.
+  browserHash String
+  /// The signed chooser flow (route, return URL, agent state): not a secret.
+  flow        String
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@index([routeId, createdAt])
+  @@index([createdAt])
+}
+
+/// A guest's sign-in on the Portal origin; never accepted for the dashboard, OIDC or SAML.
+model ExternalPortalSession {
+  id           String            @id @default(uuid()) @db.Uuid
+  tokenHash    String            @unique
+  personId     String            @db.Uuid
+  person       ExternalPerson    @relation(fields: [personId], references: [id], onDelete: Cascade)
+  /// False: 「只在這次」, a browser-session cookie with a 12-hour server limit.
+  persistent   Boolean
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  userAgent    String?           @db.VarChar(300)
+  createdAt    DateTime          @default(now())
+  appSessions  ExternalSession[]
+  gatewayCodes GatewayCode[]
+
+  @@index([personId])
+  @@index([expiresAt])
+}
+
+/// A guest's session on one app host, like GatewaySession for members.
+model ExternalSession {
+  id              String                @id @default(uuid()) @db.Uuid
+  tokenHash       String                @unique
+  personId        String                @db.Uuid
+  person          ExternalPerson        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  routeId         String                @db.Uuid
+  route           AppRoute              @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  grantId         String                @db.Uuid
+  grant           ExternalGrant         @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  portalSessionId String                @db.Uuid
+  portalSession   ExternalPortalSession @relation(fields: [portalSessionId], references: [id], onDelete: Cascade)
+  /// The earliest of the chosen stay, the route's maximum, the grant's and the Portal session's.
+  expiresAt       DateTime
+  createdAt       DateTime              @default(now())
+
+  @@index([expiresAt])
+  @@index([routeId])
+  @@index([grantId])
 }

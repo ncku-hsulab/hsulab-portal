@@ -4,11 +4,12 @@
  * path it does not answer, and the Portal handler falls through to its own reads.
  */
 import { adminAppsMock } from "./admin-apps";
+import { adminGuestsMock } from "./admin-guests";
 import { adminRoutesMock } from "./admin-routes";
 import type { MockContext, MockReply, MockRequest } from "./admin-shared";
 import { adminUsersMock } from "./admin-users";
 
-const handlers = [adminUsersMock, adminAppsMock, adminRoutesMock];
+const handlers = [adminUsersMock, adminAppsMock, adminGuestsMock, adminRoutesMock];
 
 export async function adminMock(request: MockRequest, context: MockContext): Promise<MockReply> {
   for (const handle of handlers) {

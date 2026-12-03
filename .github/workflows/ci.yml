@@ -216,6 +216,17 @@ jobs:
       - run: node apps/api/test/reauth-flow.integration.ts
       - run: node apps/api/test/app-routes-flow.integration.ts
       - run: node apps/api/test/gateway-probe.integration.ts
+      - name: Check external people sign-in, guest lists and requests on isolated data
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_guests_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_guests_test bun run db:deploy
+          node apps/api/test/gateway-guests.integration.ts
       - name: Check a route and its sign-in app as one entry, and the migration's data step
         run: |
           node --input-type=module <<'NODE'

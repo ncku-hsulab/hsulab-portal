@@ -289,7 +289,11 @@ export function RoutesList({
                     columns: [
                       { label: route.ingress === "WAN" ? "外部" : "內網" },
                       {
-                        label: accessMeta[route.access].label,
+                        label: !route.accessPolicy.externals.enabled
+                          ? accessMeta[route.access].label
+                          : route.accessPolicy.members.enabled || route.access === "PUBLIC"
+                            ? `${accessMeta[route.access].label}＋外部`
+                            : "只限外部人員",
                         sub: route.sourceAllowlist.length ? "· 限 IP" : undefined,
                         tone: route.access === "PUBLIC" ? "bad" : undefined,
                       },

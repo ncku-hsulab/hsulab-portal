@@ -13,6 +13,7 @@ import { canonicalJson, signConfig } from "../app-routes/gateway-config.ts";
 import { contentDigest, SignedStream } from "./signed-stream.ts";
 import { endRotationOverlaps } from "../access-tokens/tokens.ts";
 import { pruneSubjectLinks } from "../app-directory/directory.ts";
+import { pruneGuests } from "../gateway-guests/store.ts";
 
 /**
  * The gateway's access state as Portal builds it: who may use each routed app. The content of a
@@ -68,6 +69,27 @@ export async function accessContentIn(
       session: { select: { expiresAt: true } },
     },
   });
+  // External people: sessions whose grant and guest Portal sign-in still stand. Times are not
+  // filtered here (the agent checks them); housekeeping deletes what ran out.
+  const guestSessions = await tx.externalSession.findMany({
+    where: { grant: { status: "ACTIVE" }, portalSession: { revokedAt: null } },
+    select: {
+      tokenHash: true,
+      routeId: true,
+      expiresAt: true,
+      portalSession: { select: { expiresAt: true } },
+      grant: {
+        select: {
+          id: true,
+          routeId: true,
+          subject: true,
+          email: true,
+          expiresAt: true,
+          person: { select: { displayName: true } },
+        },
+      },
+    },
+  });
   // Only tokens the gateway accepts; directory-only tokens never reach an agent.
   const tokens = await tx.accessToken.findMany({
     where: { revokedAt: null, scopes: { has: "GATEWAY" } },
@@ -116,13 +138,29 @@ export async function accessContentIn(
     : null;
   return accessContent(
     generation,
-    { sessions, tokens, routes, users },
+    { sessions, tokens, routes, users, guestSessions },
     identity !== null,
     key && { kid: key.kid, sealed: key.sealed },
   );
 }
 
+type GuestSessionRow = {
+  tokenHash: string;
+  routeId: string;
+  expiresAt: Date;
+  portalSession: { expiresAt: Date };
+  grant: {
+    id: string;
+    routeId: string;
+    subject: string;
+    email: string;
+    expiresAt: Date | null;
+    person: { displayName: string | null } | null;
+  };
+};
+
 type Rows = {
+  guestSessions?: GuestSessionRow[];
   sessions: {
     tokenHash: string;
     userId: string;
@@ -183,16 +221,39 @@ export function accessContent(
         ...(withNames && { name: user.displayName }),
       }))
       .sort(byKey((row) => row.id)),
-    guests: [],
-    sessions: rows.sessions
-      .map((row) => ({
+    guests: [
+      ...new Map(
+        (rows.guestSessions ?? []).map((row) => [
+          row.grant.id,
+          {
+            id: row.grant.id,
+            route: row.grant.routeId,
+            sub: row.grant.subject,
+            email: row.grant.email,
+            // Names are the guest's own; sent only to agents that sign identities.
+            ...(withNames &&
+              row.grant.person?.displayName && { name: row.grant.person.displayName }),
+            expiresAt: row.grant.expiresAt?.getTime() ?? null,
+          },
+        ]),
+      ).values(),
+    ].sort(byKey((row) => row.id)),
+    sessions: [
+      ...rows.sessions.map((row) => ({
         hash: row.tokenHash,
         route: row.routeId,
         kind: "member",
         principal: row.userId,
         expiresAt: Math.min(row.expiresAt.getTime(), row.session.expiresAt.getTime()),
-      }))
-      .sort(byKey((row) => row.hash)),
+      })),
+      ...(rows.guestSessions ?? []).map((row) => ({
+        hash: row.tokenHash,
+        route: row.routeId,
+        kind: "guest",
+        principal: row.grant.id,
+        expiresAt: Math.min(row.expiresAt.getTime(), row.portalSession.expiresAt.getTime()),
+      })),
+    ].sort(byKey((row) => row.hash)),
     tokens: rows.tokens
       .flatMap((row) => [
         token(row, row.tokenHash, row.expiresAt),
@@ -320,5 +381,6 @@ export function startGatewayHousekeeping(db: Db): ScheduledJob {
     // A rotated token's old secret stops working when its overlap ends.
     await endRotationOverlaps(db);
     await pruneSubjectLinks(db);
+    await pruneGuests(db);
   });
 }

@@ -30,12 +30,27 @@ const TourCenter = lazy(() =>
 import { useDeviceSetup } from "@/features/device-setup/use-device-setup";
 import { setupHoldsTour, useDeviceSetupLauncher } from "@/features/device-setup/launcher";
 // 設定這台裝置 loads when it first opens.
+// External people's pages load only for them.
+const GuestSignInScreen = lazy(() =>
+  import("@/features/guest-access/guest-sign-in-screen").then((module) => ({
+    default: module.GuestSignInScreen,
+  })),
+);
+const GuestLinkScreen = lazy(() =>
+  import("@/features/guest-access/guest-link-screen").then((module) => ({
+    default: module.GuestLinkScreen,
+  })),
+);
+const GuestHome = lazy(() =>
+  import("@/features/guest-access/guest-home").then((module) => ({ default: module.GuestHome })),
+);
 const DeviceSetupScreen = lazy(() =>
   import("@/features/device-setup/device-setup-screen").then((module) => ({
     default: module.DeviceSetupScreen,
   })),
 );
 import { useNotificationWorker } from "@/features/notifications/notification-bell";
+import type { GuestMe } from "@/features/guest-access/client";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { hasNewRelease } from "@/lib/chunk-recovery";
@@ -485,6 +500,9 @@ function CenteredScreen({ children }: { children: ReactNode }) {
 
 export function App() {
   const [session, setSession] = useState<Session>({ status: "loading" });
+  /** The external person signed in on this browser: undefined while unknown, null for none. */
+  const [guestMe, setGuestMe] = useState<GuestMe | null | undefined>(undefined);
+  const [wantsMemberLogin, setWantsMemberLogin] = useState(false);
   const [revision, setRevision] = useState(0);
   // Signed out here: the sign-in page says so, instead of looking like nothing happened.
   const [signedOut, setSignedOut] = useState(false);
@@ -554,9 +572,29 @@ export function App() {
     return () => controller.abort();
   }, [revision]);
 
+  // Signed out of Portal: an external person signed in on this browser sees only their own page.
+  useEffect(() => {
+    if (session.status !== "guest" || guestMe !== undefined) return;
+    void import("@/features/guest-access/client").then(({ guestApi }) =>
+      guestApi.me().then((answer) => setGuestMe(answer.ok ? answer.data : null)),
+    );
+  }, [session.status, guestMe]);
+
   let screen: ReactNode;
+  const path = window.location.pathname;
   // A confirmation link from an email: the same page signed in or not.
-  if (window.location.pathname === "/email-change") screen = <EmailChangeConfirmPage />;
+  if (path === "/email-change") screen = <EmailChangeConfirmPage />;
+  // External people signing in to a routed app, and the link in their email.
+  else if (path === "/gateway/sign-in" || path.startsWith("/g/l/"))
+    screen = (
+      <Suspense fallback={null}>
+        {path === "/gateway/sign-in" ? (
+          <GuestSignInScreen />
+        ) : (
+          <GuestLinkScreen token={path.slice("/g/l/".length)} />
+        )}
+      </Suspense>
+    );
   else if (session.status === "loading")
     screen = (
       <CenteredScreen>
@@ -588,6 +626,19 @@ export function App() {
         </div>
       </CenteredScreen>
     );
+  else if (session.status === "guest" && guestMe && !wantsMemberLogin)
+    screen = (
+      <Suspense fallback={null}>
+        <GuestHome
+          me={guestMe}
+          onSignedOut={() => {
+            setGuestMe(null);
+            setWantsMemberLogin(true);
+          }}
+        />
+      </Suspense>
+    );
+  else if (session.status === "guest" && guestMe === undefined) screen = null;
   else if (session.status === "guest")
     screen = (
       <LoginPage

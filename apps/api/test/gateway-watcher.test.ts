@@ -61,6 +61,7 @@ test("the state endpoint answers 204 for unchanged and a signed state once the g
         return { id: 1, generation };
       },
     },
+    externalSession: { findMany: async () => [] },
     gatewaySession: { findMany: async () => [] },
     accessToken: { findMany: async () => [] },
     appRoute: { findMany: async () => [] },

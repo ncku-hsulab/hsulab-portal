@@ -30,13 +30,13 @@ Portal 產生並輪替簽章金鑰，私鑰以只有閘道 agent 能解開的方
 | 標頭                                | 內容                                                                                                    | 何時出現                                          |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `X-HsuLab-Identity`                 | ES256 compact JWS，見下方 claims                                                                        | 登入或權杖通過的請求                              |
-| `X-Auth-Request-User`               | 帳號 ID（UUID），與 `sub` 相同                                                                          | 有帳號時（瀏覽器登入、個人權杖）                  |
+| `X-Auth-Request-User`               | 與 `sub` 相同：成員是帳號 ID（UUID），外部人員是 `external:…`                                           | 有身分時（瀏覽器登入、個人權杖）                  |
 | `X-Auth-Request-Preferred-Username` | 使用者名稱                                                                                              | 同上                                              |
 | `X-Auth-Request-Email`              | Email                                                                                                   | 同上                                              |
 | `X-Auth-Request-Name`               | 顯示名稱，UTF-8 再 percent-encode（`decodeURIComponent` / `urllib.parse.unquote` / `url.PathUnescape`） | 同上                                              |
 | `X-Auth-Request-Groups`             | Portal 角色，逗號分隔（例如 `member,website:admin`）                                                    | 有角色時                                          |
 | `X-Auth-Request-Picture`            | 頭像的絕對 https 網址                                                                                   | 帳號有頭像時（Portal 目前尚未提供頭像，暫不出現） |
-| `X-Auth-Request-Kind`               | 身分類型，目前固定 `member`                                                                             | 有帳號身分時                                      |
+| `X-Auth-Request-Kind`               | `member`（HsuLab 成員）或 `external`（外部人員）                                                        | 有身分時                                          |
 | `X-HsuLab-Token-Id`                 | 存取權杖 ID                                                                                             | 以存取權杖通過的請求                              |
 
 HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳送；簽章裡的 `name` 是一般 UTF-8 字串。閘道不轉送 `Authorization` 中的 `hsl_` 存取權杖與閘道 cookie；應用自己的 cookie 與其他 `Authorization` 照常保留。
@@ -56,12 +56,14 @@ HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳
 | -------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
 | `iss`                | string                      | Portal 網址 `https://portal.hsulab.net`                                                      |
 | `aud`                | string                      | 路由網址，例如 `example.apps.hsulab.net`；只對這個應用有效                                   |
-| `kind`               | `"member"`                  | 身分類型。目前只有 HsuLab 成員；之後會加入外部人員（`"external"`），請先檢查這個值           |
-| `sub`                | string                      | 帳號 ID；服務權杖沒有                                                                        |
+| `kind`               | `"member"` \| `"external"`  | HsuLab 成員，或用 email 登入的外部人員。請先檢查這個值                                       |
+| `sub`                | string                      | 成員：帳號 ID。外部人員：`external:` 加 26 字，每個應用不同（無法跨應用比對）；服務權杖沒有  |
+| `email_verified`     | `true`                      | 只在外部人員：信箱已用驗證碼或登入連結證明                                                   |
+| `sid`                | string                      | 這次瀏覽器登入的 ID，可用來對應應用自己的 session；權杖請求沒有                              |
 | `preferred_username` | string                      | 使用者名稱                                                                                   |
 | `email`              | string                      | Email                                                                                        |
-| `name`               | string                      | 顯示名稱                                                                                     |
-| `roles`              | string[]                    | Portal 角色（簽發當下）                                                                      |
+| `name`               | string                      | 顯示名稱。外部人員的名字是自己填的，未經驗證，也可能沒有                                     |
+| `roles`              | string[]                    | Portal 角色（簽發當下）；外部人員沒有，也沒有 `preferred_username`                           |
 | `picture`            | string                      | 頭像網址，只在帳號有頭像時出現                                                               |
 | `token_id`           | string                      | 存取權杖 ID，只在以權杖存取時出現                                                            |
 | `token_kind`         | `"personal"` \| `"service"` | 個人權杖（`sub` 為擁有者）或服務權杖（沒有 `sub`）                                           |
@@ -385,6 +387,19 @@ curl -s -H "Authorization: Bearer $HSULAB_TOKEN" https://example.apps.hsulab.net
 # 只解碼、不驗證：除錯時檢視 claims
 printf '%s' "$JWS" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
 ```
+
+## 應用的登入連結（`/_hsulab/`）
+
+每個路由網址底下都有這幾個路徑，由閘道直接回答，不會轉給應用：
+
+| 路徑                                          | 用途                                                                                                           |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `GET /_hsulab/login?return=/path`             | 「登入」連結。免登入路由也能用；登入後回到 `return`（只接受站內相對路徑）                                      |
+| `GET /_hsulab/login?return=/path&prompt=none` | 不顯示任何頁面：已登入就帶身分回來，否則回到 `return?hsulab_login=none`                                        |
+| `POST /_hsulab/logout?return=/path`           | 登出這個應用（只接受同站表單或 `fetch`；`GET` 只顯示確認按鈕）                                                 |
+| `GET /_hsulab/me`                             | `{signedIn, kind, sub, email, name, roles?, sid, expiresAt}` 或 `{signedIn:false, login}`；不快取、不開放 CORS |
+
+免登入路由上，已登入的人進入時會帶著身分（標頭與 JWS），未登入的人照常進入但沒有身分標頭。
 
 ## 金鑰輪替
 

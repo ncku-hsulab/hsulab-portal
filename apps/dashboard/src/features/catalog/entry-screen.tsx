@@ -38,6 +38,14 @@ import {
   MembersPage,
 } from "@/features/app-routes/components/access-pages";
 import { ServiceTokensPage } from "@/features/app-routes/components/service-tokens-page";
+import {
+  ExternalsPage,
+  GuestPage,
+  GuestsPage,
+  PatternsPage,
+  RequestsPage,
+  SignInSettingsPage,
+} from "@/features/app-routes/components/externals-pages";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { roleText } from "@/features/applications/components/app-shared";
 import {
@@ -344,6 +352,12 @@ export function EntryScreen({
     const titles: Partial<Record<AccessPage, [string, string | undefined]>> = {
       mode: ["存取方式", "需要登入，或任何人都能開啟。"],
       members: ["HsuLab 成員", "所有成員，或只限指定角色。"],
+      externals: ["外部人員", "實驗室以外的人用 email 收驗證碼登入。"],
+      patterns: ["可以登入的信箱", "允許整個網域，或排除特定信箱。"],
+      guests: ["訪客名單", undefined],
+      guest: ["訪客", undefined],
+      requests: ["申請", undefined],
+      "sign-in": ["登入頁與期限", undefined],
       preview: ["存取預覽", "輸入信箱與路徑，看閘道會怎麼決定。"],
       tokens: ["服務權杖", undefined],
     };
@@ -358,16 +372,43 @@ export function EntryScreen({
       <AccessPreviewPage key={`${app.id}:preview`} {...props} />
     ) : page === "tokens" ? (
       <ServiceTokensPage key={`${app.id}:tokens`} route={props.route} />
+    ) : page === "externals" ? (
+      <ExternalsPage
+        key={`${app.id}:externals`}
+        {...props}
+        hrefOf={(next) => nav.hrefOf(accessView(next))}
+        go={(next) => nav.go(accessView(next))}
+      />
+    ) : page === "patterns" ? (
+      <PatternsPage key={`${app.id}:patterns`} {...props} />
+    ) : page === "guests" ? (
+      <GuestsPage
+        key={`${app.id}:guests`}
+        {...props}
+        hrefOf={(grantId) => nav.hrefOf(accessView("guest", grantId))}
+        go={(grantId) => nav.go(accessView("guest", grantId))}
+      />
+    ) : page === "guest" && view.key ? (
+      <GuestPage
+        key={`${app.id}:guest:${view.key}`}
+        {...props}
+        grantId={view.key}
+        back={() => nav.back(accessView("guests"))}
+      />
+    ) : page === "requests" ? (
+      <RequestsPage key={`${app.id}:requests`} {...props} />
+    ) : page === "sign-in" ? (
+      <SignInSettingsPage key={`${app.id}:sign-in`} {...props} />
     ) : (
-      missing("這個頁面還沒有開放")
+      missing("找不到這個頁面")
     );
-    const parent = accessParent(view);
-    sub = {
-      title,
-      info,
-      content: body,
-      parents: parent.name === "access" ? [{ title: "外部人員", view: parent }] : [],
-    };
+    // The levels between the tab and this page (外部人員 › 訪客名單 › a guest).
+    const parents: { title: string; view: CatalogView }[] = [];
+    for (let parent = accessParent(view); parent.name === "access";) {
+      parents.unshift({ title: titles[parent.page]?.[0] ?? "存取", view: parent });
+      parent = accessParent(parent);
+    }
+    sub = { title, info, content: body, parents };
   }
 
   let content: ReactNode;
@@ -395,7 +436,7 @@ export function EntryScreen({
               settingsHref={nav.hrefOf(at("access"))}
               pageHref={(page) => nav.hrefOf(accessView(page))}
               goPage={(page) => nav.go(accessView(page))}
-              externals={false}
+              externals
             />
             <RouteSso
               entryId={app.id}

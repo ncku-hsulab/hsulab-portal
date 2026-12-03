@@ -44,6 +44,7 @@ function harness() {
   };
   const readers = {
     gatewayAuthState: { findUnique: async () => ({ id: 1, generation: state.generation }) },
+    externalSession: { findMany: async () => [] },
     gatewaySession: {
       findMany: async () => {
         state.builds++;

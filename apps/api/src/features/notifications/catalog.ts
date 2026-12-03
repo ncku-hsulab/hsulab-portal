@@ -239,6 +239,29 @@ export const appOwnerTransferred = defineTopic({
   }),
 });
 
+/** An external person asks to use a route (gateway access v2); its owner, or admins, decide. */
+export const guestAccessRequested = defineTopic({
+  key: "membership.guest_access_requested",
+  category: "membership",
+  data: z
+    .object({
+      app: label,
+      email: z.string().max(254),
+      name: z.string().max(80).nullable(),
+      entryId: z.uuid(),
+      /** Admins decide for routes without an owner: their link opens the console. */
+      console: z.boolean(),
+    })
+    .strict(),
+  url: (_subject, data) =>
+    `/${data.console ? "admin" : "services"}/routes/a/${data.entryId}/access/requests`,
+  tag: (subject) => `guest_request:${subject.id}`,
+  render: (data) => ({
+    title: `${data.name ?? data.email} 想使用「${data.app}」`,
+    body: `${data.name ? `${data.email} · ` : ""}外部人員的申請，到「申請」核准或拒絕。`,
+  }),
+});
+
 // 系統告警（管理員）
 
 export const nasSyncError = defineTopic({
@@ -796,6 +819,7 @@ const all: readonly Topic<unknown>[] = [
   userCreated,
   userActivated,
   appOwnerTransferred,
+  guestAccessRequested,
   mailboxNewMessage,
   connectAccessRequest,
   connectAccessDecided,

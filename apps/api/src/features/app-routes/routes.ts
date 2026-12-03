@@ -56,6 +56,9 @@ import { answerChange } from "./change-response.ts";
 import type { MachineServicePolicy } from "./machine-target.ts";
 import { registerRevisionRoutes } from "./revision-routes.ts";
 import { registerAccessRoutes } from "./access-routes.ts";
+import type { GuestService } from "../gateway-guests/service.ts";
+import { registerExternalOwnerRoutes } from "../gateway-guests/owner-routes.ts";
+import { isMemberEmail, previewGuest, revokeRouteGuestSessions } from "../gateway-guests/store.ts";
 import { registerServiceTokenRoutes } from "./service-token-routes.ts";
 import { gatewaySync } from "./sync.ts";
 import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
@@ -77,6 +80,7 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
 export function registerAppRouteRoutes(
   context: RouteContext,
   machineServices?: MachineServicePolicy,
+  guests: GuestService | null = null,
 ): void {
   const { app, db, config, authenticateRequest } = context;
   const suffixes = routeSuffixes(config);
@@ -766,8 +770,21 @@ export function registerAppRouteRoutes(
   registerAccessRoutes(context, {
     manager,
     manageableRoute,
-    // Phase 3 (external people) replaces these two.
-    guestPreview: async () => ({ admitted: false, reason: "externals_off" }),
-    revokeGuestSessions: async () => 0,
+    guestPreview: async (tx, route, email) =>
+      (await isMemberEmail(tx, email))
+        ? { admitted: false, reason: "member_email" }
+        : previewGuest(
+            tx,
+            {
+              id: route.id,
+              externalPolicy: await tx.externalAccessPolicy.findUnique({
+                where: { routeId: route.id },
+                include: { patterns: true },
+              }),
+            },
+            email,
+          ),
+    revokeGuestSessions: (routeId) => revokeRouteGuestSessions(db, routeId),
   });
+  if (guests) registerExternalOwnerRoutes(context, { manager, manageableRoute, guests });
 }
