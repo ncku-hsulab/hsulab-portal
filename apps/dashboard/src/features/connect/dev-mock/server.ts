@@ -1035,6 +1035,16 @@ const mockApps = [
   iconId: null,
   links: [],
 }));
+/** Push devices the mock account has (the device setup adds this browser). */
+const pushDevices: {
+  id: string;
+  endpoint: string;
+  label: string;
+  createdAt: string;
+  lastSuccessAt: string | null;
+  failing: boolean;
+}[] = [];
+
 const mockNotifications = [
   {
     id: "9e8d7c6b-0000-4000-8000-000000000001",
@@ -1160,6 +1170,47 @@ createServer(async (req, res) => {
         current: false,
       },
     ]);
+  // Notification settings and push devices (the device setup's step 2). MOCK_PUSH=off: no keys.
+  if (path === "/me/notification-preferences")
+    return send(res, 200, {
+      categories: [
+        {
+          category: "security",
+          label: "帳號安全",
+          hint: "",
+          required: ["inbox"],
+          unavailable: [],
+          channels: { inbox: true, email: true, push: true },
+        },
+      ],
+      quietHours: null,
+      email: { available: true, verified: true },
+      push: {
+        publicKey:
+          process.env.MOCK_PUSH === "off"
+            ? null
+            : "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U",
+      },
+      devices: pushDevices,
+    });
+  if (path === "/me/push-subscriptions" && req.method === "POST") {
+    const input = await body(req);
+    const endpoint = String(input.endpoint ?? "");
+    const existing = pushDevices.find((device) => device.endpoint === endpoint);
+    if (existing) return send(res, 200, { id: existing.id });
+    const id = `push-${pushDevices.length + 1}`;
+    pushDevices.push({
+      id,
+      endpoint,
+      label: String(input.label ?? "瀏覽器"),
+      createdAt: iso(0),
+      lastSuccessAt: null,
+      failing: false,
+    });
+    return send(res, 201, { id });
+  }
+  if (/^\/me\/push-subscriptions\/[^/]+\/test$/.test(path) && req.method === "POST")
+    return send(res, 200, { sent: true });
   if (path === "/notifications/unread-count") return send(res, 200, { unread: 2 });
   if (path === "/notifications") {
     // The overviews' unread notifications and firing alerts (console).

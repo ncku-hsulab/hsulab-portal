@@ -135,6 +135,9 @@ function parseSettings(value: unknown): NotificationSettings {
   };
 }
 
+/** The settings read's cache key; the settings page and the device setup share it. */
+export const notificationSettingsKey = ["notifications", "settings"] as const;
+
 export async function getNotificationSettings(signal?: AbortSignal) {
   return parseSettings(await request("/me/notification-preferences", { signal }));
 }

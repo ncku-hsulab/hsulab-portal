@@ -141,6 +141,12 @@ Every explanation that matters still exists: it moves behind ⓘ. `InfoTip` open
 
 Each item is one line that opens its fix, and can be dismissed. Dismissing lasts until the item's text changes.
 
+Device setup (2026-12-03), in `features/device-setup/`:
+
+- After the first sign-in on a device, 設定這台裝置 opens once as a ceremony: 加入主畫面, then 開啟通知. Steps already done are skipped. It never opens over a sign-in step, a ceremony or a dialog; it waits until they close.
+- In LINE, Facebook, Instagram, Messenger or WeChat, it shows 用 Safari 開啟 (Android: 用 Chrome 開啟) and 複製連結 instead.
+- Until the device is set up, the home page shows the card 完成這台裝置的設定 above the attention strip. The card reopens the screen. ✕ hides it on this device for 7 days.
+
 ## 8. Verification
 
 Before a UI change is done:

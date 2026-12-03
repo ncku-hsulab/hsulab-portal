@@ -27,7 +27,14 @@ const TourOffer = lazy(() =>
 const TourCenter = lazy(() =>
   import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourCenter })),
 );
-import { InstallPrompt } from "@/features/install/install-prompt";
+import { useDeviceSetup } from "@/features/device-setup/use-device-setup";
+import { setupHoldsTour, useDeviceSetupLauncher } from "@/features/device-setup/launcher";
+// 設定這台裝置 loads when it first opens.
+const DeviceSetupScreen = lazy(() =>
+  import("@/features/device-setup/device-setup-screen").then((module) => ({
+    default: module.DeviceSetupScreen,
+  })),
+);
 import { useNotificationWorker } from "@/features/notifications/notification-bell";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
@@ -350,8 +357,14 @@ function Dashboard({
     setRemembered(to);
     navigate(switchTarget(window.location.pathname, to));
   }
+  // 設定這台裝置 comes first on a new device; the tour's offer waits for it to close.
+  const setup = useDeviceSetup();
   // Not offered while an app's sign-in is waiting to continue.
-  const tour = useTour({ me, navigate, autoOffer: returnTo === null });
+  const tour = useTour({ me, navigate, autoOffer: returnTo === null && !setupHoldsTour(setup) });
+  useDeviceSetupLauncher(setup, returnTo !== null || tour.running || tour.centerOpen);
+  // Mounted from the first opening on, so closing keeps the dialog's own close.
+  const [setupUsed, setSetupUsed] = useState(false);
+  if (setup.open && !setupUsed) setSetupUsed(true);
   // Mounted from the first opening on, so closing keeps the dialog's exit animation.
   const [centerUsed, setCenterUsed] = useState(false);
   if (tour.centerOpen && !centerUsed) setCenterUsed(true);
@@ -432,8 +445,11 @@ function Dashboard({
             </Suspense>
           )}
         </AnimatePresence>
-        {/* One suggestion per visit: the tour first; installing waits for a later visit. */}
-        <InstallPrompt hidden={tour.offeredThisVisit || tour.running || tour.centerOpen} />
+        {setupUsed && (
+          <Suspense fallback={null}>
+            <DeviceSetupScreen setup={setup} />
+          </Suspense>
+        )}
         {centerUsed && (
           <Suspense fallback={null}>
             <TourCenter

@@ -16,6 +16,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {
   getNotificationSettings,
+  notificationSettingsKey,
   saveNotificationSettings,
   type CategoryRow,
   type Channel,
@@ -24,7 +25,7 @@ import {
 } from "./client";
 import { PushDevices } from "./push-devices";
 
-export const settingsKey = ["notifications", "settings"] as const;
+export const settingsKey = notificationSettingsKey;
 
 const columns: { channel: Channel; label: string }[] = [
   { channel: "inbox", label: "站內" },

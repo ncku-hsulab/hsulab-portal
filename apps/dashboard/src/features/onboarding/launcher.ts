@@ -140,12 +140,6 @@ export function useTour({
   }, [version]);
 
   const offer = autoOffer && Boolean(saved?.show) && !offerClosed && !running && !centerOpen;
-  // The install suggestion waits for another visit once the tour has been offered.
-  const [offeredThisVisit, setOfferedThisVisit] = useState(false);
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- latch: once offered, stays offered
-    if (offer) setOfferedThisVisit(true);
-  }, [offer]);
 
   function record(outcome: "completed" | "dismissed") {
     if (!saved || (outcome === "dismissed" && saved.outcome !== null)) return;
@@ -207,8 +201,6 @@ export function useTour({
   return {
     /** The small first-visit card: while the server says the tour is due. */
     offer,
-    /** The tour was offered on this visit: other suggestions wait for the next one. */
-    offeredThisVisit,
     dismissOffer: () => {
       setOfferClosed(true);
       record("dismissed");

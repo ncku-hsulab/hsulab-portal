@@ -7,11 +7,13 @@ import { queryClient } from "@/lib/query-client";
 import { lockZoomWhenInstalled } from "@/lib/app-zoom-lock";
 import { installChunkRecovery, watchForNewRelease } from "@/lib/chunk-recovery";
 import { reportRouteFailure } from "@/lib/route-diagnostics";
+import { captureInstallPrompt } from "@/features/device-setup/store";
 import "@/styles/globals.css";
 
 installChunkRecovery();
 watchForNewRelease();
 lockZoomWhenInstalled();
+captureInstallPrompt();
 window.addEventListener("vite:preloadError", (event) => {
   if ("payload" in event) reportRouteFailure(event.payload);
 });
