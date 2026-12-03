@@ -60,6 +60,11 @@ test.skipIf(!chrome)(
           ingress: "INTERNAL",
           upstream: { scheme: "http", host: "192.0.2.10", port: 8080, insecure: false },
           enabled: true,
+          accessPolicy: {
+            mode: "SIGN_IN",
+            members: { enabled: true, rolesOnly: false },
+            externals: { enabled: false },
+          },
           access: "SSO",
           accessRoles: [],
           sourceAllowlist: [],

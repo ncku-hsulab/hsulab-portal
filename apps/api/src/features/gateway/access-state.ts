@@ -1,10 +1,18 @@
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
-import { accessStateSchema, type AccessState } from "../app-routes/gateway-access.ts";
+import {
+  accessDeltaSchema,
+  applyToContent,
+  diffAccess,
+  type AccessContent,
+} from "../app-routes/access-delta.ts";
+import { accessStateSchema } from "../app-routes/gateway-access.ts";
 import { sealFingerprint } from "../app-routes/gateway-identity.ts";
-import { signConfig } from "../app-routes/gateway-config.ts";
-import { SignedStream } from "./signed-stream.ts";
+import { canonicalJson, signConfig } from "../app-routes/gateway-config.ts";
+import { contentDigest, SignedStream } from "./signed-stream.ts";
+import { endRotationOverlaps } from "../access-tokens/tokens.ts";
+import { pruneSubjectLinks } from "../app-directory/directory.ts";
 
 /**
  * The gateway's access state as Portal builds it: who may use each routed app. The content of a
@@ -13,7 +21,7 @@ import { SignedStream } from "./signed-stream.ts";
  * state when housekeeping deletes them (which bumps the generation).
  */
 
-export type AccessContent = Omit<AccessState, "issuedAt">;
+export type { AccessContent };
 type Client = Db | Prisma.TransactionClient;
 
 export async function currentGeneration(db: Client): Promise<number> {
@@ -60,21 +68,24 @@ export async function accessContentIn(
       session: { select: { expiresAt: true } },
     },
   });
+  // Only tokens the gateway accepts; directory-only tokens never reach an agent.
   const tokens = await tx.accessToken.findMany({
-    where: { revokedAt: null },
+    where: { revokedAt: null, scopes: { has: "GATEWAY" } },
     select: {
       id: true,
       tokenHash: true,
       ownerId: true,
       rateLimit: true,
       expiresAt: true,
+      previousHash: true,
+      previousValidUntil: true,
       routes: { select: { routeId: true } },
     },
   });
   const routes = await tx.appRoute.findMany({
     select: {
       id: true,
-      access: true,
+      memberRolesOnly: true,
       application: { select: { roles: { select: { role: { select: { key: true } } } } } },
     },
   });
@@ -125,9 +136,15 @@ type Rows = {
     ownerId: string | null;
     rateLimit: number | null;
     expiresAt: Date | null;
+    previousHash?: string | null;
+    previousValidUntil?: Date | null;
     routes: { routeId: string }[];
   }[];
-  routes: { id: string; access: string; application: { roles: { role: { key: string } }[] } }[];
+  routes: {
+    id: string;
+    memberRolesOnly: boolean;
+    application: { roles: { role: { key: string } }[] };
+  }[];
   users: {
     id: string;
     username: string;
@@ -144,17 +161,18 @@ export function accessContent(
   withNames: boolean,
   key: { kid: string; sealed: string } | null,
 ): AccessContent {
+  const token = (row: Rows["tokens"][number], hash: string, expiresAt: Date | null) => ({
+    id: row.id,
+    hash,
+    owner: row.ownerId,
+    routes: row.routes.map((link) => link.routeId).sort(),
+    rateLimit: row.rateLimit,
+    expiresAt: expiresAt?.getTime() ?? null,
+  });
+  const earlier = (a: Date | null, b: Date) => (a && a < b ? a : b);
   const state = accessStateSchema.omit({ issuedAt: true }).parse({
-    format: 1,
+    format: 2,
     generation,
-    sessions: rows.sessions
-      .map((row) => ({
-        hash: row.tokenHash,
-        user: row.userId,
-        route: row.routeId,
-        expiresAt: Math.min(row.expiresAt.getTime(), row.session.expiresAt.getTime()),
-      }))
-      .sort(byKey((row) => row.hash)),
     users: rows.users
       .map((user) => ({
         id: user.id,
@@ -165,23 +183,31 @@ export function accessContent(
         ...(withNames && { name: user.displayName }),
       }))
       .sort(byKey((row) => row.id)),
-    tokens: rows.tokens
+    guests: [],
+    sessions: rows.sessions
       .map((row) => ({
-        id: row.id,
         hash: row.tokenHash,
-        owner: row.ownerId,
-        routes: row.routes.map((link) => link.routeId).sort(),
-        rateLimit: row.rateLimit,
-        expiresAt: row.expiresAt?.getTime() ?? null,
+        route: row.routeId,
+        kind: "member",
+        principal: row.userId,
+        expiresAt: Math.min(row.expiresAt.getTime(), row.session.expiresAt.getTime()),
       }))
-      .sort(byKey((row) => row.id)),
+      .sort(byKey((row) => row.hash)),
+    tokens: rows.tokens
+      .flatMap((row) => [
+        token(row, row.tokenHash, row.expiresAt),
+        // A rotated token's old secret, until its overlap ends (housekeeping then clears it).
+        ...(row.previousHash && row.previousValidUntil
+          ? [token(row, row.previousHash, earlier(row.expiresAt, row.previousValidUntil))]
+          : []),
+      ])
+      .sort(byKey((row) => row.hash)),
     routes: rows.routes
       .map((route) => ({
         id: route.id,
-        roles:
-          route.access === "SSO_ROLES"
-            ? route.application.roles.map((row) => row.role.key).sort()
-            : null,
+        roles: route.memberRolesOnly
+          ? route.application.roles.map((row) => row.role.key).sort()
+          : null,
       }))
       .sort(byKey((row) => row.id)),
     ...(withNames && key && { identityKey: key }),
@@ -189,17 +215,87 @@ export function accessContent(
   return state;
 }
 
+/** A signed delta as sent: `access` in a stream reply, with `delta: true`. */
+export type SignedDelta = {
+  generation: number;
+  digest: string;
+  body: string;
+  signature: string;
+  delta: true;
+};
+
+/**
+ * Signed deltas between the snapshots the stream keeps. One per (from, to) pair, reused for a
+ * few seconds, so agents waiting on the same change share one diff and one signature. An
+ * empty delta (same generation) only renews the age of an agent's copy.
+ */
+export class AccessDeltas {
+  private readonly cache = new Map<string, { at: number; value: SignedDelta }>();
+  private readonly stream: SignedStream<AccessContent>;
+  private readonly sign: (body: string) => string;
+  private readonly now: () => number;
+  private readonly reuseMs: number;
+  constructor(
+    stream: SignedStream<AccessContent>,
+    sign: (body: string) => string,
+    now: () => number = Date.now,
+    reuseMs = 5_000,
+  ) {
+    this.stream = stream;
+    this.sign = sign;
+    this.now = now;
+    this.reuseMs = reuseMs;
+  }
+  /** Null when the agent's state is not one this process kept: it needs a full snapshot. */
+  async from(held: { generation: number; digest: string }, atLeast: number) {
+    const base = this.stream.recent(held.generation);
+    if (!base || base.digest !== held.digest) return null;
+    const target = await this.stream.snapshot(Math.max(atLeast, held.generation));
+    if (target.generation < held.generation) return null;
+    const key = `${held.generation}:${target.generation}`;
+    const now = this.now();
+    const kept = this.cache.get(key);
+    if (kept && now - kept.at >= 0 && now - kept.at < this.reuseMs) return kept.value;
+    const delta = accessDeltaSchema.parse({
+      format: 2,
+      kind: "delta",
+      from: base.generation,
+      fromDigest: base.digest,
+      generation: target.generation,
+      digest: target.digest,
+      issuedAt: new Date(now).toISOString(),
+      ...diffAccess(base.content, target.content),
+    });
+    // Only a delta that reproduces the target exactly is ever sent.
+    if (contentDigest(applyToContent(base.content, delta)) !== target.digest) return null;
+    const body = canonicalJson(delta);
+    const value: SignedDelta = {
+      generation: target.generation,
+      digest: target.digest,
+      body,
+      signature: this.sign(body),
+      delta: true,
+    };
+    this.cache.set(key, { at: now, value });
+    for (const [cached, entry] of this.cache)
+      if (now - entry.at >= this.reuseMs) this.cache.delete(cached);
+    return value;
+  }
+}
+
 /** The access state stream for agents that sign identities, and one for those that do not. */
 export function createAccessStreams(db: Db, signingKey: string, agentToken: string) {
   const sign = (body: string) => signConfig(body, signingKey);
   const readGeneration = () => currentGeneration(db);
   const fingerprint = sealFingerprint(agentToken);
+  const identity = new SignedStream({
+    readGeneration,
+    sign,
+    project: () => readAccessContent(db, { fingerprint }),
+  });
   return {
-    identity: new SignedStream({
-      readGeneration,
-      sign,
-      project: () => readAccessContent(db, { fingerprint }),
-    }),
+    identity,
+    deltas: new AccessDeltas(identity, sign),
     plain: new SignedStream({ readGeneration, sign, project: () => readAccessContent(db, null) }),
   };
 }
@@ -221,5 +317,8 @@ export async function pruneExpiredGatewaySessions(db: Db, now = new Date()): Pro
 export function startGatewayHousekeeping(db: Db): ScheduledJob {
   return every("Gateway housekeeping", 60_000, async () => {
     await pruneExpiredGatewaySessions(db);
+    // A rotated token's old secret stops working when its overlap ends.
+    await endRotationOverlaps(db);
+    await pruneSubjectLinks(db);
   });
 }

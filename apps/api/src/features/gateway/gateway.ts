@@ -16,6 +16,12 @@ import { registerAgentStream } from "./agent-stream.ts";
 import { GenerationWatcher } from "./signed-stream.ts";
 
 export const WAIT_MS = 25_000;
+
+/** External people's app sessions (gateway access v2, phase 3); a no-op until they exist. */
+let revokeGuestSessions = async (_db: Db, _hashes: string[]): Promise<void> => {};
+export function setGuestSessionRevoker(revoke: (db: Db, hashes: string[]) => Promise<void>) {
+  revokeGuestSessions = revoke;
+}
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 /** A small page for browsers, in place of a JSON error. */
@@ -29,6 +35,14 @@ const redeemSchema = z
     state: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/),
     routeId: z.uuid(),
     host: z.string().max(253),
+  })
+  .strict();
+const revokeSchema = z
+  .object({
+    hashes: z
+      .array(z.string().regex(/^[0-9a-f]{64}$/))
+      .min(1)
+      .max(500),
   })
   .strict();
 const usageSchema = z
@@ -108,6 +122,13 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
     });
     const place = route && onRoute(route, returnTo);
     if (!route || !route.enabled || !place) return c.json({ error: "route_not_found" }, 403);
+    // `prompt=none` (the app's silent sign-in): never a page; back without identity instead.
+    const silent = c.req.query("prompt") === "none";
+    const notSignedIn = () => {
+      const back = new URL(place.target);
+      back.searchParams.set("hsulab_login", "none");
+      return c.redirect(back.href, 303);
+    };
     const token = getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN));
     const session = token
       ? await db.session.findUnique({
@@ -116,6 +137,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
         })
       : null;
     if (!isActiveSession(session)) {
+      if (silent || !route.membersEnabled) return notSignedIn();
       const resume = new URL("/api/v1/gateway/authorize", config.PUBLIC_ORIGIN);
       resume.searchParams.set("route", routeId);
       resume.searchParams.set("returnTo", returnTo);
@@ -127,9 +149,10 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
     }
     const roles = new Set(session.user.roles.map((row) => row.role.key));
     if (
-      route.access === "SSO_ROLES" &&
-      !route.application.roles.some((rule) => roles.has(rule.role.key))
-    )
+      !route.membersEnabled ||
+      (route.memberRolesOnly && !route.application.roles.some((rule) => roles.has(rule.role.key)))
+    ) {
+      if (silent) return notSignedIn();
       return c.html(
         page(
           "沒有使用權限",
@@ -137,6 +160,7 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
         ),
         403,
       );
+    }
     const code = randomBytes(32).toString("base64url");
     await db.gatewayCode.create({
       data: {
@@ -218,7 +242,12 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
   });
 
   if (streams)
-    registerAgentStream(app, config, db, { access: streams.identity, probeWatcher, agentAllowed });
+    registerAgentStream(app, config, db, {
+      access: streams.identity,
+      deltas: streams.deltas,
+      probeWatcher,
+      agentAllowed,
+    });
 
   /** Exchanges a sign-in code for a gateway session on the agent's behalf. */
   app.post("/api/v1/gateway-agent/redeem", async (c) => {
@@ -254,8 +283,8 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
       record.session.revokedAt ||
       record.session.recoveryOnly ||
       record.session.expiresAt <= now ||
-      (route.access === "SSO_ROLES" &&
-        !record.app.roles.some((rule) => roles.includes(rule.role.key))) ||
+      !route.membersEnabled ||
+      (route.memberRolesOnly && !record.app.roles.some((rule) => roles.includes(rule.role.key))) ||
       !onRoute(route, record.returnUrl)
     )
       return c.json({ error: "invalid_code" }, 400);
@@ -278,6 +307,18 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
           expiresAt: record.session!.expiresAt,
         },
       });
+      // The app has now seen this person (the directory API answers about them from here on).
+      await tx.appSubjectLink.upsert({
+        where: { routeId_subject: { routeId: route.id, subject: record.userId } },
+        create: {
+          routeId: route.id,
+          subject: record.userId,
+          kind: "MEMBER",
+          userId: record.userId,
+          lastSeenAt: now,
+        },
+        update: { lastSeenAt: now, lostAccessAt: null },
+      });
       // The insert's trigger bumped the generation in this transaction (the row stays locked
       // until commit): every access state at this generation or later has decided this session.
       return { session, generation: await currentGeneration(tx) };
@@ -290,16 +331,32 @@ export function registerGateway(app: OpenAPIHono, config: Config, db: Db): void 
         expiresAt: created.session.expiresAt.getTime(),
         generation: created.generation,
         returnUrl: record.returnUrl,
-        user: {
-          id: record.user.id,
-          username: record.user.username,
-          email: record.user.email,
-          roles,
-          name: record.user.displayName,
+        persistent: true,
+        principal: {
+          kind: "member",
+          user: {
+            id: record.user.id,
+            username: record.user.username,
+            email: record.user.email,
+            roles: [...roles].sort(),
+            name: record.user.displayName,
+          },
         },
       },
       200,
     );
+  });
+
+  /** Sign-outs at an app (`/_hsulab/logout`): the agent ended them already; the rest follow. */
+  app.post("/api/v1/gateway-agent/sessions/revoke", async (c) => {
+    if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
+    const parsed = revokeSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const where = { tokenHash: { in: parsed.data.hashes } };
+    const members = await db.gatewaySession.findMany({ where, select: { id: true } });
+    if (members.length) await db.gatewaySession.deleteMany({ where });
+    await revokeGuestSessions(db, parsed.data.hashes);
+    return c.json({ ok: true }, 200);
   });
 
   /** Token usage, counted by the agent and sent once a minute. */

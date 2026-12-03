@@ -108,7 +108,8 @@ function fixture(now = Date.now()) {
     ],
   };
   const state: AccessState = {
-    format: 1,
+    format: 2,
+    guests: [],
     generation: 4,
     issuedAt: config.issuedAt,
     users: [
@@ -120,7 +121,15 @@ function fixture(now = Date.now()) {
         name: "許 同學",
       },
     ],
-    sessions: [{ hash: digestHex("session"), user: userId, route: routeId, expiresAt: now + 6e5 }],
+    sessions: [
+      {
+        hash: digestHex("session"),
+        route: routeId,
+        kind: "member",
+        principal: userId,
+        expiresAt: now + 6e5,
+      },
+    ],
     routes: [
       { id: routeId, roles: null },
       { id: publicRouteId, roles: null },

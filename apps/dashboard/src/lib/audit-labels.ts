@@ -45,6 +45,7 @@ const actions: Record<string, string> = {
   // 存取權杖
   "access_token.create": "建立存取權杖",
   "access_token.revoke": "撤銷存取權杖",
+  "access_token.rotate": "輪替存取權杖",
   "access_token.limit": "存取權杖達到限流",
   // 應用
   "application.create": "建立應用",
@@ -70,6 +71,7 @@ const actions: Record<string, string> = {
   "app_route.update": "變更應用路由",
   "app_route.delete": "刪除應用路由",
   "app_route.revert": "還原應用路由",
+  "app_route.sessions_revoke": "登出應用路由的所有人",
   "app_route.probe": "檢測應用路由",
   "app_route.lease_expired": "臨時路由到期",
   "app_route.machine_address": "更新路由的機器位址",

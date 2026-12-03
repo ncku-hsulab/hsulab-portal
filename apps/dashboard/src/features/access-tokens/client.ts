@@ -14,7 +14,7 @@ const parseRoute = (value: unknown): TokenRoute => {
   const data = record(value);
   return { id: text(data.id), name: text(data.name), hostname: text(data.hostname) };
 };
-function parseToken(value: unknown): AccessToken {
+export function parseToken(value: unknown): AccessToken {
   const data = record(value);
   const owner = data.owner === null ? null : record(data.owner);
   return {
@@ -28,11 +28,17 @@ function parseToken(value: unknown): AccessToken {
       username: text(owner.username),
     },
     routes: items(data.routes, parseRoute),
-    rateLimit: data.rateLimit === null ? null : integer(data.rateLimit),
+    scopes: items(data.scopes ?? ["GATEWAY"], (scope) =>
+      choice(scope, ["GATEWAY", "DIRECTORY"] as const),
+    ),
+    rateLimit: data.rateLimit == null ? null : integer(data.rateLimit),
+    directoryRateLimit: data.directoryRateLimit == null ? null : integer(data.directoryRateLimit),
     expiresAt: maybe(data.expiresAt),
     revokedAt: maybe(data.revokedAt),
     lastUsedAt: maybe(data.lastUsedAt),
     useCount: integer(data.useCount),
+    rotatedAt: maybe(data.rotatedAt),
+    previousValidUntil: maybe(data.previousValidUntil),
     createdAt: text(data.createdAt),
   };
 }

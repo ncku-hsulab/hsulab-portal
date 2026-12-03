@@ -129,6 +129,7 @@ model User {
   nasAccount            NasAccount?
   gatewaySessions       GatewaySession[]
   accessTokens          AccessToken[]            @relation("AccessTokenOwner")
+  appSubjectLinks       AppSubjectLink[]
   createdAccessTokens   AccessToken[]            @relation("AccessTokenCreator")
   onboarding            OnboardingProgress?
   ownedApplications     Application[]            @relation("ApplicationOwner")
@@ -723,10 +724,17 @@ enum AppRouteIngress {
   WAN
 }
 
-enum AppRouteAccess {
+/// A route's own requirement: open to anyone (sign-in optional) or sign-in required.
+enum AppRouteAccessMode {
   PUBLIC
-  SSO
-  SSO_ROLES
+  SIGN_IN
+}
+
+/// Who a path rule's sign-in may come from.
+enum RuleAudience {
+  ANY
+  MEMBERS
+  EXTERNALS
 }
 
 /// A route a CLI keeps alive: TEMPORARY ones go when heartbeats stop; SERVICE ones only show last seen.
@@ -748,7 +756,13 @@ model AppRoute {
   /// HTTPS upstreams with self-signed certificates; plaintext stays inside the lab network.
   upstreamInsecure       Boolean            @default(false)
   enabled                Boolean            @default(true)
-  access                 AppRouteAccess     @default(SSO_ROLES)
+  /// PUBLIC: anyone may open it; an audience below only decides who may sign in (optional).
+  accessMode             AppRouteAccessMode @default(SIGN_IN)
+  /// HsuLab accounts may sign in; `memberRolesOnly` limits them to the app's roles.
+  membersEnabled         Boolean            @default(true)
+  memberRolesOnly        Boolean            @default(true)
+  /// External people (email sign-in) may sign in, as the route's external policy admits them.
+  externalsEnabled       Boolean            @default(false)
   /// Client CIDRs allowed to connect; empty means anywhere.
   sourceAllowlist        String[]
   applicationId          String             @unique @db.Uuid
@@ -778,6 +792,7 @@ model AppRoute {
   gatewaySessions        GatewaySession[]
   accessTokens           AccessTokenRoute[]
   revisions              AppRouteRevision[]
+  subjectLinks           AppSubjectLink[]
   /// The newest AppRouteRevision; every saved change increments it.
   revision               Int                @default(1)
   createdAt              DateTime           @default(now())
@@ -856,6 +871,7 @@ model AppRouteRule {
   /// Empty means every method.
   methods  String[]
   mode     AppRouteRuleMode
+  audience RuleAudience     @default(ANY)
   position Int
 
   @@unique([routeId, position])
@@ -885,28 +901,67 @@ enum AccessTokenKind {
 
 /// A credential for tools calling routed apps without single sign-on. Shown once; only the hash is kept.
 model AccessToken {
-  id          String             @id @default(uuid()) @db.Uuid
-  tokenHash   String             @unique
+  id                 String             @id @default(uuid()) @db.Uuid
+  tokenHash          String             @unique
   /// The first characters, so people can tell their tokens apart.
-  prefix      String             @db.VarChar(16)
-  name        String             @db.VarChar(80)
-  kind        AccessTokenKind
+  prefix             String             @db.VarChar(16)
+  name               String             @db.VarChar(80)
+  kind               AccessTokenKind
   /// Personal tokens act as their owner and stop working when the owner loses access.
-  ownerId     String?            @db.Uuid
-  owner       User?              @relation("AccessTokenOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  createdById String?            @db.Uuid
-  createdBy   User?              @relation("AccessTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  routes      AccessTokenRoute[]
+  ownerId            String?            @db.Uuid
+  owner              User?              @relation("AccessTokenOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdById        String?            @db.Uuid
+  createdBy          User?              @relation("AccessTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  routes             AccessTokenRoute[]
   /// Requests per minute; null is unlimited.
-  rateLimit   Int?
+  rateLimit          Int?
   /// Null never expires.
-  expiresAt   DateTime?
-  revokedAt   DateTime?
-  lastUsedAt  DateTime?
-  useCount    BigInt             @default(0)
-  createdAt   DateTime           @default(now())
+  expiresAt          DateTime?
+  revokedAt          DateTime?
+  lastUsedAt         DateTime?
+  useCount           BigInt             @default(0)
+  /// GATEWAY: accepted by the apps gateway; DIRECTORY: reads the app directory API of its one
+  /// route (SERVICE tokens only).
+  scopes             AccessTokenScope[] @default([GATEWAY])
+  /// Directory API requests per minute; null uses the default.
+  directoryRateLimit Int?
+  /// Rotation overlap: the previous secret keeps working until previousValidUntil.
+  previousHash       String?            @unique
+  previousValidUntil DateTime?
+  rotatedAt          DateTime?
+  createdAt          DateTime           @default(now())
 
   @@index([ownerId])
+}
+
+enum AccessTokenScope {
+  GATEWAY
+  DIRECTORY
+}
+
+enum SubjectKind {
+  MEMBER
+  EXTERNAL
+}
+
+/// Someone an app has actually seen (a gateway sign-in): their last visit, and when they lost
+/// access, so the app directory still answers about them for 90 days.
+model AppSubjectLink {
+  routeId      String      @db.Uuid
+  route        AppRoute    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// The user id, or the per-app `external:…` subject.
+  subject      String      @db.VarChar(64)
+  kind         SubjectKind
+  userId       String?     @db.Uuid
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  firstSeenAt  DateTime    @default(now())
+  lastSeenAt   DateTime?
+  /// Set when a lookup finds they can no longer open the app; the row goes 90 days later.
+  lostAccessAt DateTime?
+
+  @@id([routeId, subject])
+  @@index([lostAccessAt])
+  @@index([userId])
 }
 
 model AccessTokenRoute {

@@ -343,7 +343,7 @@ test("the stream query carries the acks and what not to send again", () => {
         probe: 3,
       }),
     ),
-    { agent: "gw-1", probe: "3", config: "4", access: "17", digest },
+    { agent: "gw-1", probe: "3", config: "4", access: "17", digest, delta: "1" },
   );
   assert.equal(
     parse(streamQuery({ agentId: "gw-1", applied: 4, seen: 5, access: null, probe: 0 })).seen,
@@ -368,12 +368,21 @@ test("a local sign-in stays until a state at its generation decides it, whenever
   const now = Date.now();
   const state = (generation: number, issuedAt: number, withSession: boolean) =>
     new AccessIndex({
-      format: 1,
+      format: 2,
       generation,
       issuedAt: new Date(issuedAt).toISOString(),
       users: withSession ? [user] : [],
+      guests: [],
       sessions: withSession
-        ? [{ hash: "a".repeat(64), user: user.id, route, expiresAt: now + 60_000 }]
+        ? [
+            {
+              hash: "a".repeat(64),
+              route,
+              kind: "member",
+              principal: user.id,
+              expiresAt: now + 60_000,
+            },
+          ]
         : [],
       tokens: [],
       routes: [{ id: route, roles: null }],
@@ -384,8 +393,14 @@ test("a local sign-in stays until a state at its generation decides it, whenever
       {
         generation: 8,
         at: now,
-        row: { hash: "a".repeat(64), user: user.id, route, expiresAt: now + 60_000 },
-        user,
+        row: {
+          hash: "a".repeat(64),
+          route,
+          kind: "member",
+          principal: user.id,
+          expiresAt: now + 60_000,
+        },
+        principal: user,
       },
     ],
   ]);
@@ -403,8 +418,14 @@ test("a local sign-in stays until a state at its generation decides it, whenever
   local.set("b".repeat(64), {
     generation: null,
     at: now,
-    row: { hash: "b".repeat(64), user: user.id, route, expiresAt: now + 60_000 },
-    user,
+    row: {
+      hash: "b".repeat(64),
+      route,
+      kind: "member",
+      principal: user.id,
+      expiresAt: now + 60_000,
+    },
+    principal: user,
   });
   keepLocalSessions(state(9, now - 1, false), local);
   assert.equal(local.size, 1);

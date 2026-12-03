@@ -129,17 +129,35 @@ test("without a save only the configuration version counts", () => {
 });
 
 test("widening changes are named; narrowing ones are not", () => {
+  const policy = (
+    mode: "PUBLIC" | "SIGN_IN",
+    members: boolean,
+    rolesOnly: boolean,
+    externals = false,
+  ) => ({
+    mode,
+    members: { enabled: members, rolesOnly },
+    externals: { enabled: externals },
+  });
+  const roles = policy("SIGN_IN", true, true);
   const base = {
-    access: "SSO_ROLES" as const,
+    access: roles,
     ingress: "INTERNAL" as const,
     sourceAllowlist: ["140.116.0.0/16"],
     hostnameLabel: "notebook",
     rules: [{ prefix: "/api", methods: [], mode: "TOKEN" as const }],
   };
   expect(widening(base, base)).toEqual([]);
-  expect(widening(base, { ...base, access: "PUBLIC" })).toEqual(["public"]);
+  expect(widening(base, { ...base, access: policy("PUBLIC", true, true) })).toEqual(["public"]);
   expect(widening(base, { ...base, ingress: "WAN" })).toEqual(["wan"]);
-  expect(widening(base, { ...base, access: "SSO" })).toEqual(["roles_removed"]);
+  expect(widening(base, { ...base, access: policy("SIGN_IN", true, false) })).toEqual([
+    "roles_removed",
+  ]);
+  expect(widening(base, { ...base, access: policy("SIGN_IN", true, true, true) })).toEqual([
+    "externals_added",
+  ]);
+  const externalsOnly = { ...base, access: policy("SIGN_IN", false, true, true) };
+  expect(widening(externalsOnly, base)).toEqual(["members_added"]);
   expect(widening(base, { ...base, sourceAllowlist: [] })).toEqual(["allowlist_removed"]);
   expect(widening(base, { ...base, sourceAllowlist: ["140.116.0.0/16", "8.8.8.8/32"] })).toEqual([
     "allowlist_widened",
@@ -148,9 +166,14 @@ test("widening changes are named; narrowing ones are not", () => {
     widening(base, { ...base, rules: [{ prefix: "/api", methods: [], mode: "PUBLIC" }] }),
   ).toEqual(["public_paths"]);
   expect(widening(base, { ...base, hostnameLabel: "nb" })).toEqual(["hostname"]);
-  // Narrowing: to roles, to internal, adding an allowlist, fewer allowed networks.
-  const open = { ...base, access: "SSO" as const, ingress: "WAN" as const, sourceAllowlist: [] };
-  expect(widening(open, { ...open, access: "SSO_ROLES" })).toEqual([]);
+  // Narrowing: to roles, to internal, adding an allowlist, fewer allowed networks or people.
+  const open = {
+    ...base,
+    access: policy("SIGN_IN", true, false, true),
+    ingress: "WAN" as const,
+    sourceAllowlist: [],
+  };
+  expect(widening(open, { ...open, access: roles })).toEqual([]);
   expect(widening(open, { ...open, ingress: "INTERNAL" })).toEqual([]);
   expect(widening(open, { ...open, sourceAllowlist: ["140.116.0.0/16"] })).toEqual([]);
   expect(widening(base, { ...base, sourceAllowlist: [] }).includes("allowlist_widened")).toBe(

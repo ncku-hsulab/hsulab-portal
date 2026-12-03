@@ -5,7 +5,7 @@ import type { Db } from "../../lib/db.ts";
 import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
 import type { ProbeJob } from "../app-routes/probe-check.ts";
 import { activeIdentityKey } from "./identity-keys.ts";
-import type { AccessContent } from "./access-state.ts";
+import type { AccessContent, AccessDeltas, SignedDelta } from "./access-state.ts";
 import { GenerationWatcher, type SignedSnapshot, type SignedStream } from "./signed-stream.ts";
 
 /** How long one stream request waits for something to change. */
@@ -15,7 +15,7 @@ const AGENT_ID = /^[A-Za-z0-9._-]{1,64}$/;
 export type StreamAck = { appliedVersion: number | null; accessGeneration: number | null };
 export type StreamReply = {
   config?: { version: number; body: string; signature: string };
-  access?: SignedSnapshot;
+  access?: SignedSnapshot | SignedDelta;
   probes?: { probes: ProbeJob[]; cursor: number };
 };
 
@@ -77,6 +77,9 @@ const versionNumber = (raw: string | undefined, digits: number) =>
  * - `access`, `digest`: the access generation held and its content digest. A newer generation,
  *   or the same one with another digest, comes back signed. Without `access` the current state
  *   is always sent: that is how an agent renews its copy's age.
+ * - `delta=1`: the agent applies deltas; a newer generation then comes back as a signed delta
+ *   from the one it holds when this process still has that snapshot. `renew=1` asks for a
+ *   (possibly empty) delta at once, which renews the copy's age without a full snapshot.
  * - `probe`: reachability probes queued after this cursor.
  *
  * The query is also the agent's ack, written to its report row (at most once a second).
@@ -87,6 +90,7 @@ export function registerAgentStream(
   db: Db,
   deps: {
     access: SignedStream<AccessContent>;
+    deltas: AccessDeltas;
     probeWatcher: GenerationWatcher;
     agentAllowed: (c: Context) => boolean;
   },
@@ -122,6 +126,8 @@ export function registerAgentStream(
     const rawDigest = c.req.query("digest");
     const digest = rawDigest && /^[0-9a-f]{64}$/.test(rawDigest) ? rawDigest : null;
     const cursor = versionNumber(c.req.query("probe"), 15);
+    const wantsDeltas = c.req.query("delta") === "1";
+    const renew = wantsDeltas && c.req.query("renew") === "1";
     const agentId = c.req.query("agent");
     if (agentId !== undefined && !AGENT_ID.test(agentId))
       return c.json({ error: "invalid_request" }, 400);
@@ -136,7 +142,14 @@ export function registerAgentStream(
         const latest = await db.gatewayConfigVersion.findUnique({ where: { version } });
         if (latest) reply.config = { version, body: latest.body, signature: latest.signature };
       }
-      if (heldGeneration === null || generation > heldGeneration)
+      const held =
+        wantsDeltas && heldGeneration !== null && digest !== null
+          ? { generation: heldGeneration, digest }
+          : null;
+      if (held && (generation > held.generation || renew))
+        reply.access =
+          (await deps.deltas.from(held, generation)) ?? (await deps.access.signed(generation));
+      else if (heldGeneration === null || generation > heldGeneration)
         reply.access = await deps.access.signed(generation);
       else if (
         generation === heldGeneration &&

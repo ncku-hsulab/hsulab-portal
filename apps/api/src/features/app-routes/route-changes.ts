@@ -32,11 +32,14 @@ import {
 import {
   applicationData,
   checkRouteInput,
+  policyColumns,
   routeInclude,
   ruleRows,
   storedMachine,
   targetColumns,
+  policyFromLegacy,
   type InputProblem,
+  type LegacyAccess,
   type RouteInput,
   type RouteRecord,
 } from "./store.ts";
@@ -71,8 +74,13 @@ export type ChangeFailure =
 export type ChangeResult =
   | { ok: true; route: RouteRecord; receipt: Receipt }
   | (ChangeFailure & { ok: false });
-/** Fields to change; undefined leaves a field as it is (null is a value). */
-export type RoutePatch = { [K in keyof RouteInput]?: RouteInput[K] | undefined };
+/**
+ * Fields to change; undefined leaves a field as it is (null is a value). `legacyAccess` is an
+ * older client's single value, applied over the current policy.
+ */
+export type RoutePatch = { [K in keyof RouteInput]?: RouteInput[K] | undefined } & {
+  legacyAccess?: LegacyAccess | undefined;
+};
 
 type Tx = Prisma.TransactionClient;
 type Write = { route: RouteRecord; revision: number; compiled: Compiled | null };
@@ -264,7 +272,7 @@ export function createRouteChanges(
         ...targetColumns(input),
         machineDirectCandidate,
         enabled: input.enabled,
-        access: input.access,
+        ...policyColumns(input.access),
         sourceAllowlist: checked.sourceAllowlist,
         tokenHeader: input.tokenHeader ?? null,
         revision,
@@ -337,7 +345,7 @@ export function createRouteChanges(
             ...targetColumns(input),
             machineDirectCandidate,
             enabled: input.enabled,
-            access: input.access,
+            ...policyColumns(input.access),
             sourceAllowlist: checked.sourceAllowlist,
             tokenHeader: input.tokenHeader ?? null,
             rules: { create: ruleRows(input).create },
@@ -376,6 +384,10 @@ export function createRouteChanges(
       return run(async (tx) => {
         const route = await lockRoute(tx, id);
         const current = snapshotOf(route);
+        const { legacyAccess, ...fields } = patch;
+        if (legacyAccess && !fields.access)
+          patch = { ...fields, access: policyFromLegacy(legacyAccess, current.access) };
+        else patch = fields;
         const sent = SNAPSHOT_FIELDS.filter((field) => patch[field] !== undefined);
         const patched = snapshotOfInput({ ...snapshotInput(current), ...definedFields(patch) });
         let next = patched;

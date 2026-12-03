@@ -1,10 +1,18 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { matchPath, membersAdmitted, requirementFor, type PolicyTable } from "./access-policy.ts";
-import { canonicalJson, IDENTITY_HEADERS } from "./gateway-config.ts";
+import {
+  matchPath,
+  membersAdmitted,
+  requirementFor,
+  type PathRequirement,
+  type PolicyTable,
+} from "./access-policy.ts";
+import { canonicalJson, IDENTITY_HEADERS, type GatewayRoute } from "./gateway-config.ts";
 import {
   IDENTITY_HEADER,
+  plainGuestHeaders,
   plainIdentityHeaders,
+  sessionSid,
   type IdentitySigner,
   type IdentitySubject,
 } from "./gateway-identity.ts";
@@ -16,7 +24,64 @@ import {
  */
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
-export const accessStateSchema = z
+export const userSchema = z
+  .object({
+    id: z.uuid(),
+    username: z.string(),
+    email: z.string(),
+    roles: z.array(z.string()),
+    // Sent only to agents that sign identities (`identity=1`); older agents never see them.
+    name: z.string().max(200).optional(),
+    picture: z
+      .url({ protocol: /^https$/ })
+      .max(2048)
+      .optional(),
+  })
+  .strict();
+export const tokenSchema = z
+  .object({
+    id: z.uuid(),
+    hash,
+    owner: z.uuid().nullable(),
+    routes: z.array(z.uuid()),
+    rateLimit: z.number().int().positive().nullable(),
+    expiresAt: z.number().int().nullable(),
+  })
+  .strict();
+export const routeRolesSchema = z
+  .object({ id: z.uuid(), roles: z.array(z.string()).nullable() })
+  .strict();
+export const identityKeySchema = z
+  .object({ kid: z.string().regex(/^[A-Za-z0-9_-]{43}$/), sealed: z.string().max(1024) })
+  .strict();
+
+/** An external person admitted to one app (one grant): what the app is told about them. */
+export const guestSchema = z
+  .object({
+    /** The grant. */
+    id: z.uuid(),
+    route: z.uuid(),
+    /** The per-app subject, `external:` + 26 base32 characters. */
+    sub: z.string().regex(/^external:[a-z2-7]{26}$/),
+    email: z.string().max(254),
+    name: z.string().max(80).optional(),
+    /** The grant's own expiry; null never expires. */
+    expiresAt: z.number().int().nullable(),
+  })
+  .strict();
+export const sessionSchema = z
+  .object({
+    hash,
+    route: z.uuid(),
+    /** `member`: `principal` is a user id; `guest`: a guest (grant) id. */
+    kind: z.enum(["member", "guest"]),
+    principal: z.uuid(),
+    expiresAt: z.number().int(),
+  })
+  .strict();
+
+/** Format 1, before external people; still read from an agent's disk and older Portals. */
+const accessStateV1Schema = z
   .object({
     format: z.literal(1),
     generation: z.number().int().nonnegative(),
@@ -24,46 +89,58 @@ export const accessStateSchema = z
     sessions: z.array(
       z.object({ hash, user: z.uuid(), route: z.uuid(), expiresAt: z.number().int() }).strict(),
     ),
-    users: z.array(
-      z
-        .object({
-          id: z.uuid(),
-          username: z.string(),
-          email: z.string(),
-          roles: z.array(z.string()),
-          // Sent only to agents that sign identities (`identity=1`); older agents never see them.
-          name: z.string().max(200).optional(),
-          picture: z
-            .url({ protocol: /^https$/ })
-            .max(2048)
-            .optional(),
-        })
-        .strict(),
-    ),
-    tokens: z.array(
-      z
-        .object({
-          id: z.uuid(),
-          hash,
-          owner: z.uuid().nullable(),
-          routes: z.array(z.uuid()),
-          rateLimit: z.number().int().positive().nullable(),
-          expiresAt: z.number().int().nullable(),
-        })
-        .strict(),
-    ),
+    users: z.array(userSchema),
+    tokens: z.array(tokenSchema),
+    routes: z.array(routeRolesSchema),
+    identityKey: identityKeySchema.optional(),
+  })
+  .strict();
+
+export const accessStateSchema = z
+  .object({
+    format: z.literal(2),
+    generation: z.number().int().nonnegative(),
+    issuedAt: z.iso.datetime(),
+    users: z.array(userSchema),
+    guests: z.array(guestSchema),
+    sessions: z.array(sessionSchema),
+    tokens: z.array(tokenSchema),
     /** Roles allowed on each route; null lets any active account in. */
-    routes: z.array(z.object({ id: z.uuid(), roles: z.array(z.string()).nullable() }).strict()),
+    routes: z.array(routeRolesSchema),
     /** The identity signing key, sealed for this agent (see gateway-identity.ts). */
-    identityKey: z
-      .object({ kid: z.string().regex(/^[A-Za-z0-9_-]{43}$/), sealed: z.string().max(1024) })
-      .strict()
-      .optional(),
+    identityKey: identityKeySchema.optional(),
   })
   .strict();
 export type AccessState = z.infer<typeof accessStateSchema>;
 export type AccessUser = AccessState["users"][number];
+export type AccessGuest = AccessState["guests"][number];
+export type AccessSession = AccessState["sessions"][number];
+export type AccessToken = AccessState["tokens"][number];
 export const ACCESS_STATE_MAX_AGE_MS = 300_000;
+
+/** A signed state of either format, as format 2; throws when it is neither. */
+export function parseAccessState(raw: unknown): AccessState {
+  const format = raw && typeof raw === "object" ? (raw as { format?: unknown }).format : undefined;
+  if (format !== 1) return accessStateSchema.parse(raw);
+  const v1 = accessStateV1Schema.parse(raw);
+  return {
+    format: 2,
+    generation: v1.generation,
+    issuedAt: v1.issuedAt,
+    users: v1.users,
+    guests: [],
+    sessions: v1.sessions.map((row) => ({
+      hash: row.hash,
+      route: row.route,
+      kind: "member",
+      principal: row.user,
+      expiresAt: row.expiresAt,
+    })),
+    tokens: v1.tokens,
+    routes: v1.routes,
+    ...(v1.identityKey && { identityKey: v1.identityKey }),
+  };
+}
 
 export const digestHex = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -112,39 +189,82 @@ export function appCookies(header: string | undefined): string | undefined {
   return kept.length ? kept.join("; ") : undefined;
 }
 
-/** Indexed for lookups; rebuilt whenever an accepted signed state arrives. */
+/** A signed-in browser on one app, resolved to who it is. */
+export type SessionPrincipal =
+  | { kind: "member"; session: AccessSession; user: AccessUser }
+  | { kind: "guest"; session: AccessSession; guest: AccessGuest };
+
+/**
+ * Indexed for lookups. Built from a signed snapshot; signed deltas then change it in place
+ * (synchronously, so a request never sees half a delta).
+ */
 export class AccessIndex {
-  readonly generation: number;
-  readonly issuedAt: number;
-  /** Of the signed snapshot; sessions added here afterwards do not change it. */
-  readonly digest: string;
-  readonly sessions: Map<string, AccessState["sessions"][number]>;
+  generation: number;
+  issuedAt: number;
+  /** Of the signed content; sessions added here afterwards do not change it. */
+  digest: string;
+  readonly sessions: Map<string, AccessSession>;
   readonly users: Map<string, AccessUser>;
-  readonly tokens: Map<string, AccessState["tokens"][number]>;
+  readonly guests: Map<string, AccessGuest>;
+  readonly tokens: Map<string, AccessToken>;
   readonly routes: Map<string, string[] | null>;
-  constructor(state: AccessState) {
+  identityKey: AccessState["identityKey"];
+  constructor(state: AccessState, digest = accessDigest(state)) {
     this.generation = state.generation;
     this.issuedAt = Date.parse(state.issuedAt);
-    this.digest = accessDigest(state);
+    this.digest = digest;
     this.sessions = new Map(state.sessions.map((row) => [row.hash, row]));
     this.users = new Map(state.users.map((row) => [row.id, row]));
+    this.guests = new Map(state.guests.map((row) => [row.id, row]));
     this.tokens = new Map(state.tokens.map((row) => [row.hash, row]));
     this.routes = new Map(state.routes.map((row) => [row.id, row.roles]));
+    this.identityKey = state.identityKey;
   }
   fresh(now: number): boolean {
     const age = now - this.issuedAt;
     return age >= 0 && age < ACCESS_STATE_MAX_AGE_MS;
   }
   /** A session created by the agent's own sign-in, usable before the next state arrives. */
-  addSession(row: AccessState["sessions"][number], user: AccessUser) {
+  addSession(row: AccessSession, principal: AccessUser | AccessGuest) {
     this.sessions.set(row.hash, row);
-    this.users.set(user.id, user);
+    if (row.kind === "member") this.users.set(principal.id, principal as AccessUser);
+    else this.guests.set(principal.id, principal as AccessGuest);
   }
   allowed(routeId: string, user: AccessUser | undefined): boolean {
     if (!user || !this.routes.has(routeId)) return false;
     const roles = this.routes.get(routeId);
     return roles === null || user.roles.some((role) => roles!.includes(role));
   }
+  /** Who the session cookie value belongs to on this route, if it is current. */
+  principal(cookieValue: string | undefined, routeId: string, now: number) {
+    if (!cookieValue) return undefined;
+    const session = this.sessions.get(digestHex(cookieValue));
+    if (!session || session.route !== routeId || session.expiresAt <= now) return undefined;
+    if (session.kind === "member") {
+      const user = this.users.get(session.principal);
+      return user ? ({ kind: "member", session, user } as const) : undefined;
+    }
+    const guest = this.guests.get(session.principal);
+    if (!guest || guest.route !== routeId || (guest.expiresAt !== null && guest.expiresAt <= now))
+      return undefined;
+    return { kind: "guest", session, guest } as const;
+  }
+}
+
+/** Whether this principal may sign in for this requirement on this route. */
+export function admits(
+  index: AccessIndex,
+  route: GatewayRoute,
+  need: PathRequirement,
+  principal: SessionPrincipal,
+): boolean {
+  if (principal.kind === "member")
+    return membersAdmitted(route, need) && index.allowed(route.id, principal.user);
+  return (
+    route.access.externals &&
+    (need.audience === "ANY" || need.audience === "EXTERNALS") &&
+    principal.guest.route === route.id
+  );
 }
 
 /** Requests per minute per token, counted in memory. */
@@ -246,8 +366,11 @@ export function checkAccess(
   /** Headers for an allowed request: none of a visitor's own identity headers survive. */
   const identity = (credential?: string, subject?: IdentitySubject) => {
     const headers = { ...passed };
-    const user = subject?.kind === "session" ? subject.user : subject?.owner;
-    if (user) Object.assign(headers, plainIdentityHeaders(user));
+    if (subject?.kind === "guest") Object.assign(headers, plainGuestHeaders(subject.guest));
+    else {
+      const user = subject?.kind === "session" ? subject.user : subject?.owner;
+      if (user) Object.assign(headers, plainIdentityHeaders(user));
+    }
     if (subject?.kind === "token") headers["x-hsulab-token-id"] = subject.tokenId;
     if (credential && subject && options.identity)
       headers[IDENTITY_HEADER] = options.identity.assertion(
@@ -258,13 +381,31 @@ export function checkAccess(
       );
     return headers;
   };
+  const names = cookieNames(request.proto === "https");
+  // The browser's session, when the access state is current enough to trust.
+  const fresh = index?.fresh(options.now) ?? false;
+  const principal =
+    index && fresh
+      ? index.principal(readCookie(cookieHeader, names.session), route.id, options.now)
+      : undefined;
+  const admitted = principal && index && admits(index, route, need, principal);
+  const sessionHeaders = () => {
+    const sid = sessionSid(principal!.session.hash);
+    return identity(
+      `s:${principal!.session.hash}`,
+      principal!.kind === "member"
+        ? { kind: "session", user: principal!.user, sid }
+        : { kind: "guest", guest: principal!.guest, sid },
+    );
+  };
   if (mode === "PUBLIC") {
     if (authorization && !authorization.startsWith(`Bearer ${TOKEN_PREFIX}`))
       passed.authorization = authorization;
-    return { status: 200, headers: identity() };
+    // 免登入: anyone passes; someone already signed in for this app arrives with identity.
+    return { status: 200, headers: admitted ? sessionHeaders() : identity() };
   }
   if (!index) return json(503, "gateway_starting", { "retry-after": "5" });
-  if (!index.fresh(options.now)) return json(503, "access_state_stale", { "retry-after": "5" });
+  if (!fresh) return json(503, "access_state_stale", { "retry-after": "5" });
 
   // Access tokens: only where the rule accepts them, and only values that look like ours.
   const bearer = authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() : undefined;
@@ -278,7 +419,8 @@ export function checkAccess(
       record &&
       (record.expiresAt === null || record.expiresAt > options.now) &&
       record.routes.includes(route.id) &&
-      (record.owner === null || index.allowed(route.id, owner));
+      // A personal token acts as its owner: only while the owner may still open the app.
+      (record.owner === null || (route.access.members && index.allowed(route.id, owner)));
     if (!valid)
       return json(401, "invalid_token", { "www-authenticate": 'Bearer error="invalid_token"' });
     const wait = limiter.take(record.id, record.rateLimit, options.now);
@@ -293,34 +435,52 @@ export function checkAccess(
     return json(401, "token_required", { "www-authenticate": 'Bearer realm="hsulab"' });
 
   // Browser sign-in.
-  const names = cookieNames(request.proto === "https");
-  const value = readCookie(cookieHeader, names.session);
-  const session = value ? index.sessions.get(digestHex(value)) : undefined;
-  const user =
-    session && session.route === route.id && session.expiresAt > options.now
-      ? index.users.get(session.user)
-      : undefined;
-  if (session && user && membersAdmitted(route, need) && index.allowed(route.id, user))
-    return { status: 200, headers: identity(`s:${session.hash}`, { kind: "session", user }) };
+  if (admitted) return { status: 200, headers: sessionHeaders() };
   const page =
     request.method === "GET" &&
     request.accept.includes("text/html") &&
     request.uri.startsWith("/") &&
     !request.uri.startsWith("//");
-  if (!page) return json(user ? 403 : 401, user ? "forbidden" : "unauthorized");
+  if (!page) return json(principal ? 403 : 401, principal ? "forbidden" : "unauthorized");
   // Portal decides again with current data: it signs in, refreshes this cookie or says no.
   const state = options.newState();
+  return signInRedirect(route.id, `${request.proto}://${route.host}${request.uri}`, {
+    portalOrigin: options.portalOrigin,
+    secure: request.proto === "https",
+    state,
+  });
+}
+
+/**
+ * Sends the browser to Portal's authorize endpoint with a new state cookie (it binds the code
+ * that comes back to this browser). `optional`: the visitor may come back without signing in;
+ * `silent` (`prompt=none`): never shows a page, comes back signed in or with `hsulab_login=none`.
+ */
+export function signInRedirect(
+  routeId: string,
+  returnTo: string,
+  options: {
+    portalOrigin: string;
+    secure: boolean;
+    state: string;
+    optional?: boolean;
+    silent?: boolean;
+  },
+): CheckResult {
+  const names = cookieNames(options.secure);
   const authorize = new URL("/api/v1/gateway/authorize", options.portalOrigin);
-  authorize.searchParams.set("route", route.id);
-  authorize.searchParams.set("returnTo", `${request.proto}://${route.host}${request.uri}`);
-  authorize.searchParams.set("state", state);
-  const secure = request.proto === "https" ? "; Secure" : "";
+  authorize.searchParams.set("route", routeId);
+  authorize.searchParams.set("returnTo", returnTo);
+  authorize.searchParams.set("state", options.state);
+  if (options.optional) authorize.searchParams.set("optional", "1");
+  if (options.silent) authorize.searchParams.set("prompt", "none");
+  const secure = options.secure ? "; Secure" : "";
   return {
     status: 302,
     headers: {
       location: authorize.href,
       "cache-control": "no-store",
-      "set-cookie": `${names.state}=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
+      "set-cookie": `${names.state}=${options.state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
     },
   };
 }

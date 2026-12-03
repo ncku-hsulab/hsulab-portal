@@ -187,7 +187,7 @@ try {
       upstreamScheme: "http",
       upstreamHost: "10.70.0.46",
       upstreamPort: 5000,
-      access: "SSO_ROLES",
+      memberRolesOnly: true,
       sourceAllowlist: [],
     },
   });

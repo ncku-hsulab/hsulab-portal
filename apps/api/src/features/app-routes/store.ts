@@ -2,7 +2,7 @@ import type { z } from "@hono/zod-openapi";
 import { routeHost, type RouteSuffixes } from "./suffixes.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
-import type { appRouteInputSchema } from "./contracts.ts";
+import type { accessPolicySchema, appRouteInputSchema, legacyAccessSchema } from "./contracts.ts";
 import {
   HOSTNAME_LABEL,
   parseGatewayConfig,
@@ -14,7 +14,63 @@ import {
   targetProblem,
 } from "./gateway-config.ts";
 
-export type RouteInput = Omit<z.infer<typeof appRouteInputSchema>, "lease" | "leaseDevice">;
+export type AccessPolicy = z.infer<typeof accessPolicySchema>;
+export type LegacyAccess = z.infer<typeof legacyAccessSchema>;
+type RawInput = Omit<z.infer<typeof appRouteInputSchema>, "lease" | "leaseDevice">;
+/** A route as stored and validated: `access` is always the policy object. */
+export type RouteInput = Omit<RawInput, "access" | "accessPolicy"> & { access: AccessPolicy };
+
+/**
+ * The policy an older client's single value means. Externals keep their current setting, so a
+ * CLI that only knows the old values never turns them off by accident.
+ */
+export function policyFromLegacy(
+  access: LegacyAccess,
+  current: AccessPolicy | null = null,
+): AccessPolicy {
+  return {
+    mode: access === "PUBLIC" ? "PUBLIC" : "SIGN_IN",
+    members: { enabled: true, rolesOnly: access === "SSO_ROLES" },
+    externals: { enabled: current?.externals.enabled ?? false },
+  };
+}
+
+/** The single value older clients read. */
+export function legacyAccess(policy: AccessPolicy): LegacyAccess {
+  if (policy.mode === "PUBLIC") return "PUBLIC";
+  return policy.members.enabled && !policy.members.rolesOnly ? "SSO" : "SSO_ROLES";
+}
+
+/** The input as stored, or null when it says neither `accessPolicy` nor `access`. */
+export function normalizeInput(raw: RawInput): RouteInput | null {
+  const { access, accessPolicy, ...rest } = raw;
+  const policy = accessPolicy ?? (access ? policyFromLegacy(access) : null);
+  return policy ? { ...rest, access: policy } : null;
+}
+
+/** The stored policy of a route. */
+export function storedPolicy(
+  record: Pick<
+    RouteRecord,
+    "accessMode" | "membersEnabled" | "memberRolesOnly" | "externalsEnabled"
+  >,
+): AccessPolicy {
+  return {
+    mode: record.accessMode,
+    members: { enabled: record.membersEnabled, rolesOnly: record.memberRolesOnly },
+    externals: { enabled: record.externalsEnabled },
+  };
+}
+
+/** The route columns for a policy. */
+export function policyColumns(policy: AccessPolicy) {
+  return {
+    accessMode: policy.mode,
+    membersEnabled: policy.members.enabled,
+    memberRolesOnly: policy.members.rolesOnly,
+    externalsEnabled: policy.externals.enabled,
+  };
+}
 type Client = Db | Prisma.TransactionClient;
 
 export const routeInclude = {
@@ -90,7 +146,8 @@ export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
           }
         : null,
     enabled: record.enabled,
-    access: record.access,
+    accessPolicy: storedPolicy(record),
+    access: legacyAccess(storedPolicy(record)),
     accessRoles: record.application.roles.map((row) => row.role.key),
     sourceAllowlist: record.sourceAllowlist,
     listed: record.application.listed,
@@ -101,6 +158,7 @@ export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
       prefix: rule.prefix,
       methods: rule.methods as NonNullable<RouteInput["rules"]>[number]["methods"],
       mode: rule.mode,
+      audience: rule.audience,
     })),
     tokenHeader: record.tokenHeader,
     lease: record.leaseKind
@@ -127,6 +185,7 @@ export type InputProblem =
   | "invalid_source_allowlist"
   | "unknown_role"
   | "roles_required"
+  | "audience_required"
   | "invalid_rule"
   | "duplicate_rule"
   | "invalid_token_header";
@@ -173,7 +232,18 @@ export async function checkRouteInput(
     if (!parsed) return { problem: "invalid_source_allowlist" };
     if (!sourceAllowlist.includes(parsed.text)) sourceAllowlist.push(parsed.text);
   }
-  if (input.access === "SSO_ROLES" && input.accessRoles.length === 0)
+  // Signing in needs someone who may sign in; members limited to roles need a role.
+  if (
+    input.access.mode === "SIGN_IN" &&
+    !input.access.members.enabled &&
+    !input.access.externals.enabled
+  )
+    return { problem: "audience_required" };
+  if (
+    input.access.members.enabled &&
+    input.access.members.rolesOnly &&
+    input.accessRoles.length === 0
+  )
     return { problem: "roles_required" };
   const seen = new Set<string>();
   for (const rule of input.rules ?? []) {
@@ -197,19 +267,19 @@ export async function checkRouteInput(
 }
 
 /**
- * The Portal application that lists the route and carries its SSO rules. Access roles are kept
- * in every mode (so switching modes loses nothing) but only enforced for SSO_ROLES: SSO sets
- * anyAccount, and public routes are bookmarks that never reach forward-auth.
+ * The Portal application that lists the route and carries its member roles. The roles are kept
+ * in every mode (so switching loses nothing) but only enforced while members are limited to
+ * them; 免登入 routes are bookmarks in the app list.
  */
 export function applicationData(input: RouteInput, suffixes: RouteSuffixes) {
   return {
     name: input.name,
     category: input.category,
     url: `https://${routeHost(suffixes, input.hostnameLabel, input.ingress)}/`,
-    type: input.access === "PUBLIC" ? ("BOOKMARK" as const) : ("FORWARD_AUTH" as const),
+    type: input.access.mode === "PUBLIC" ? ("BOOKMARK" as const) : ("FORWARD_AUTH" as const),
     enabled: input.enabled,
     listed: input.listed,
-    anyAccount: input.access === "SSO",
+    anyAccount: input.access.members.enabled && !input.access.members.rolesOnly,
   };
 }
 
@@ -221,6 +291,7 @@ export function ruleRows(input: RouteInput) {
       prefix: rule.prefix,
       methods: [...new Set(rule.methods)].sort(),
       mode: rule.mode,
+      audience: rule.audience ?? "ANY",
       position,
     })),
   };

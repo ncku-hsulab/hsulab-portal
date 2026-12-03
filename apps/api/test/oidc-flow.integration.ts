@@ -484,7 +484,7 @@ try {
       upstreamScheme: "http",
       upstreamHost: "10.70.50.20",
       upstreamPort: 3000,
-      access: "SSO",
+      memberRolesOnly: false,
       sourceAllowlist: [],
       applicationId: routeApp.id,
       ssoApplicationId: app.id,

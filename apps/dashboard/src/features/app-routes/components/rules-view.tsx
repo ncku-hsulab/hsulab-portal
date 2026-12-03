@@ -5,13 +5,36 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
 import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
 import { cn } from "@/lib/utils";
-import { ruleMethods, updateAppRoute, type AppRoute, type RuleMode } from "../client";
+import {
+  ruleMethods,
+  updateAppRoute,
+  type AppRoute,
+  type RuleAudience,
+  type RuleMode,
+} from "../client";
 import { recordEdit } from "../lib/route-saves";
 import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
-import { accessMeta, routeErrorMessage } from "./shared";
+import { routeErrorMessage } from "./shared";
 
 type Method = (typeof ruleMethods)[number];
-type DraftRule = { key: string; prefix: string; methods: Method[]; mode: RuleMode };
+type DraftRule = {
+  key: string;
+  prefix: string;
+  methods: Method[];
+  mode: RuleMode;
+  audience: RuleAudience;
+};
+
+const audiences: { value: RuleAudience; label: string }[] = [
+  { value: "ANY", label: "所有可登入的人" },
+  { value: "MEMBERS", label: "只限成員" },
+  { value: "EXTERNALS", label: "只限外部人員" },
+];
+const audienceLabel = (audience: RuleAudience) =>
+  audiences.find((item) => item.value === audience)!.label;
+/** What paths without a rule need: the route's own mode. */
+const routeModeLabel = (route: AppRoute) =>
+  route.accessPolicy.mode === "PUBLIC" ? "免登入" : "需要登入";
 
 const modes: { value: RuleMode; label: string; hint: string; icon: typeof Globe }[] = [
   { value: "PUBLIC", label: "公開", hint: "不需登入", icon: Globe },
@@ -80,6 +103,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
           prefix: normalize(rule.prefix) ?? rule.prefix,
           methods: rule.methods,
           mode: rule.mode,
+          audience: rule.audience,
         })),
         tokenHeader: payload.tokenHeader,
       });
@@ -107,7 +131,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
           ),
       )
       .map((rule) => normalize(rule.prefix) ?? rule.prefix);
-    if (route.access !== "PUBLIC" && paths.length) setConfirm({ payload, paths });
+    if (route.accessPolicy.mode !== "PUBLIC" && paths.length) setConfirm({ payload, paths });
     else void save(payload);
   }
 
@@ -117,6 +141,14 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
   };
   const methodsText = (rule: DraftRule) =>
     rule.methods.length ? rule.methods.join("、") : "全部方法";
+  // Whose sign-in counts matters only while both kinds of people may sign in.
+  const bothAudiences = route.accessPolicy.members.enabled && route.accessPolicy.externals.enabled;
+  const ruleDetail = (rule: DraftRule) =>
+    [
+      modeLabel(rule.mode),
+      methodsText(rule),
+      ...(rule.audience !== "ANY" ? [audienceLabel(rule.audience)] : []),
+    ].join(" · ");
 
   return (
     <>
@@ -129,24 +161,25 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
             key={rule.key}
             icon={modeIcon(rule.mode)}
             label={<span className="font-mono">{rule.prefix}</span>}
-            detail={`${modeLabel(rule.mode)} · ${methodsText(rule)}`}
+            detail={ruleDetail(rule)}
             chevron
             onClick={() => open({ rule, isNew: false })}
           />
         ))}
-        <Row
-          icon={RouteIcon}
-          label="其他路徑"
-          value={accessMeta[route.access].label}
-          tone="muted"
-        />
+        <Row icon={RouteIcon} label="其他路徑" value={routeModeLabel(route)} tone="muted" />
         <Row
           icon={Plus}
           label="新增規則"
           action
           onClick={() =>
             open({
-              rule: { key: crypto.randomUUID(), prefix: "", methods: [], mode: "SSO_OR_TOKEN" },
+              rule: {
+                key: crypto.randomUUID(),
+                prefix: "",
+                methods: [],
+                mode: "SSO_OR_TOKEN",
+                audience: "ANY",
+              },
               isNew: true,
             })
           }
@@ -198,7 +231,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
               <span className="font-mono">{matched ? normalize(matched.prefix) : "其他路徑"}</span>
             </span>
             <span className="shrink-0 font-medium">
-              {matched ? modeLabel(matched.mode) : accessMeta[route.access].label}
+              {matched ? modeLabel(matched.mode) : routeModeLabel(route)}
             </span>
           </span>
         </li>
@@ -209,6 +242,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
           key={editing.rule.key}
           rule={editing.rule}
           isNew={editing.isNew}
+          audienceChoice={bothAudiences}
           busy={busy}
           error={error}
           onClose={() => setEditing(null)}
@@ -259,6 +293,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
 function RuleSheet({
   rule,
   isNew,
+  audienceChoice,
   busy,
   error,
   onClose,
@@ -267,6 +302,8 @@ function RuleSheet({
 }: {
   rule: DraftRule;
   isNew: boolean;
+  /** Offer 「只限成員／只限外部人員」 (both kinds of people may sign in to the route). */
+  audienceChoice: boolean;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -319,6 +356,16 @@ function RuleSheet({
           options={modes}
         />
       </InsetGroup>
+      {(audienceChoice || draft.audience !== "ANY") && draft.mode !== "TOKEN" && (
+        <InsetGroup inset caption="限" info="登入的人之中，誰能開啟這個路徑。">
+          <ChoiceRows
+            name="rule-audience"
+            value={draft.audience}
+            onChange={(audience) => update({ audience })}
+            options={audiences}
+          />
+        </InsetGroup>
+      )}
       <InsetGroup inset caption="方法" footnote="不選就是全部方法。">
         <CheckRows
           options={ruleMethods.map((method) => ({

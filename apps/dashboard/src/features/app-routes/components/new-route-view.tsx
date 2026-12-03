@@ -53,7 +53,7 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
     ["網址", `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`],
     ["入口", ingressLabel[input.ingress ?? "WAN"]],
     ["目的服務", upstreamText(input)],
-    ["誰可以開啟", accessText(input, data.roles)],
+    ["誰可以開啟", accessText(draft, data.roles)],
     ...(input.listed ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]] : []),
   ];
   return (

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
-import { latestPublished, type RouteInput } from "../src/features/app-routes/store.ts";
+import {
+  latestPublished,
+  policyFromLegacy,
+  type RouteInput,
+} from "../src/features/app-routes/store.ts";
 import { deleteExpiredLeases } from "../src/features/app-routes/leases.ts";
 import { createRouteChanges } from "../src/features/app-routes/route-changes.ts";
 import { gatewaySync } from "../src/features/app-routes/sync.ts";
@@ -225,7 +229,7 @@ try {
       upstream: null,
       machine: { machineId, service: "jupyter", mode },
       enabled: true,
-      access: "SSO",
+      access: policyFromLegacy("SSO"),
       accessRoles: [],
       sourceAllowlist: [],
       listed: false,

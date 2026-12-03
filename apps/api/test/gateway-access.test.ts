@@ -63,12 +63,19 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
     ],
   };
   const state: AccessState = {
-    format: 1,
+    format: 2,
+    guests: [],
     generation: 1,
     issuedAt: config.issuedAt,
     users: [{ id: userId, username: "member", email: "member@hsulab.test", roles: ["member"] }],
     sessions: [
-      { hash: digestHex("session"), user: userId, route: routeId, expiresAt: now + 60_000 },
+      {
+        hash: digestHex("session"),
+        route: routeId,
+        kind: "member",
+        principal: userId,
+        expiresAt: now + 60_000,
+      },
     ],
     routes: [{ id: routeId, roles: ["member"] }],
     tokens: [
@@ -133,7 +140,11 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   assert.equal(check().status, 200);
   assert.equal(check().headers.authorization, undefined);
   assert.equal(check().headers.cookie, "app=keep");
+  // 免登入: someone signed in for this app arrives with identity; forged headers never pass.
+  assert.equal(check().headers["x-auth-request-user"], userId);
+  headers.cookie = "app=keep";
   assert.equal(check().headers["x-auth-request-user"], undefined);
+  headers.cookie = "__Host-hsulab_gw=session; app=keep";
   for (const uri of [
     "/public/../admin",
     "/public%2fadmin",
@@ -221,11 +232,20 @@ test("members are admitted only where the route and the rule let members sign in
     ],
   };
   const index = new AccessIndex({
-    format: 1,
+    format: 2,
+    guests: [],
     generation: 1,
     issuedAt: config.issuedAt,
     users: [{ id: userId, username: "member", email: "member@hsulab.test", roles: [] }],
-    sessions: [{ hash: digestHex("s"), user: userId, route: routeId, expiresAt: now + 60_000 }],
+    sessions: [
+      {
+        hash: digestHex("s"),
+        route: routeId,
+        kind: "member",
+        principal: userId,
+        expiresAt: now + 60_000,
+      },
+    ],
     routes: [{ id: routeId, roles: null }],
     tokens: [],
   });
@@ -286,7 +306,8 @@ test("protected checks fail closed at 300 seconds; public routes and rules still
     ],
   };
   const state: AccessState = {
-    format: 1,
+    format: 2,
+    guests: [],
     generation: 1,
     issuedAt: config.issuedAt,
     users: [],

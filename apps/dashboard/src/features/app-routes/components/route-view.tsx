@@ -3,8 +3,11 @@ import {
   CircleAlert,
   Clock3,
   Globe,
+  KeyRound,
+  LogOut,
   Network,
   Power,
+  ScanSearch,
   Server,
   Shield,
   Timer,
@@ -22,16 +25,11 @@ import { recordEdit, useGatewaySync, useRouteSave } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
 import { latestTarget, receiptTarget, syncStatus, type SyncStatus } from "../lib/sync-status";
 import { SaveFeedback } from "./save-feedback";
+import { AccessRows } from "./access-pages";
+import { revokeRouteSessions } from "../access-client";
 import type { MachineScope } from "./route-fields";
 import { SectionSheet } from "./section-view";
-import {
-  ingressLabel,
-  accessMeta,
-  roleNames,
-  routeErrorMessage,
-  machinePath,
-  upstreamText,
-} from "./shared";
+import { ingressLabel, routeErrorMessage, machinePath, upstreamText } from "./shared";
 
 type RouteProps = {
   data: AppRoutesOverview;
@@ -200,30 +198,34 @@ export function RouteAccessSettings({
   reload,
   machineScope,
   settingsHref,
-}: RouteProps & { settingsHref: string }) {
+  pageHref,
+  goPage,
+  externals,
+}: RouteProps & {
+  settingsHref: string;
+  /** The pages below 存取 (存取方式, HsuLab 成員, 外部人員, 存取預覽, 服務權杖). */
+  pageHref: (page: "mode" | "members" | "externals" | "preview" | "tokens") => string;
+  goPage: (page: "mode" | "members" | "externals" | "preview" | "tokens") => void;
+  /** 外部人員 is offered (gateway access v2 phase 3). */
+  externals: boolean;
+}) {
   const sheets = useSectionSheets({ data, route, reload, machineScope });
+  const sync = useGatewaySync(data.sync);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const section = (name: RouteSection) => ({
     href: `${settingsHref}#${name}`,
     onNavigate: () => sheets.open(name),
   });
+  const page = (name: "preview" | "tokens") => ({
+    href: pageHref(name),
+    onNavigate: () => goPage(name),
+  });
   return (
     <>
-      <InsetGroup
-        caption="誰可以開啟"
-        info="登入經 HsuLab SSO；「規則」可以讓個別路徑不同。儲存後立即生效。"
-      >
-        <Row
-          icon={accessMeta[route.access].icon}
-          label="可開啟"
-          value={accessMeta[route.access].label}
-          detail={
-            route.access === "SSO_ROLES"
-              ? `角色：${roleNames(route.accessRoles, data.roles)}`
-              : undefined
-          }
-          tone={route.access === "PUBLIC" ? "warn" : "default"}
-          {...section("access")}
-        />
+      <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
+      <InsetGroup caption="誰可以開啟" info="「規則」可以讓個別路徑不同。儲存後立即生效。">
+        <AccessRows route={route} hrefOf={pageHref} go={goPage} externals={externals} />
         <Row
           icon={Shield}
           label="來源 IP"
@@ -231,6 +233,40 @@ export function RouteAccessSettings({
           {...section("allowlist")}
         />
       </InsetGroup>
+      <InsetGroup caption="工具">
+        <Row icon={ScanSearch} label="存取預覽" {...page("preview")} />
+        <Row icon={KeyRound} label="服務權杖" {...page("tokens")} />
+        <Row
+          icon={LogOut}
+          label="登出所有人"
+          destructive
+          busy={signingOut}
+          onClick={() => setConfirmSignOut(true)}
+        />
+      </InsetGroup>
+      <ConfirmDialog
+        open={confirmSignOut}
+        onOpenChange={setConfirmSignOut}
+        destructive
+        busy={signingOut}
+        title={`登出 ${route.hostname} 的所有人？`}
+        description="每個人下次開啟時都要重新登入。"
+        confirmLabel="登出所有人"
+        onConfirm={async () => {
+          setSigningOut(true);
+          try {
+            const { members, guests } = await revokeRouteSessions(route.id);
+            toast.success(
+              members + guests ? `已登出 ${members + guests} 個工作階段` : "目前沒有人登入",
+            );
+            setConfirmSignOut(false);
+          } catch (failure) {
+            toast.error(routeErrorMessage(failure, "暫時無法登出。"));
+          } finally {
+            setSigningOut(false);
+          }
+        }}
+      />
       {sheets.sheet}
     </>
   );

@@ -1,6 +1,13 @@
 import type { z } from "@hono/zod-openapi";
 import { routeSnapshotSchema } from "./contracts.ts";
-import { storedMachine, storedUpstream, type RouteInput, type RouteRecord } from "./store.ts";
+import {
+  policyFromLegacy,
+  storedMachine,
+  storedPolicy,
+  storedUpstream,
+  type RouteInput,
+  type RouteRecord,
+} from "./store.ts";
 
 /**
  * A route as its editor sees it, at one revision: what history shows, what a stale save is
@@ -33,7 +40,7 @@ const sorted = (values: readonly string[]) => [...new Set(values)].sort();
 /** The snapshot of a route input, normalized so equal settings compare equal. */
 export function snapshotOfInput(input: RouteInput): RouteSnapshot {
   return {
-    v: 1,
+    v: 2,
     name: input.name,
     hostnameLabel: input.hostnameLabel,
     ingress: input.ingress,
@@ -53,7 +60,11 @@ export function snapshotOfInput(input: RouteInput): RouteSnapshot {
         }
       : null,
     enabled: input.enabled,
-    access: input.access,
+    access: {
+      mode: input.access.mode,
+      members: { enabled: input.access.members.enabled, rolesOnly: input.access.members.rolesOnly },
+      externals: { enabled: input.access.externals.enabled },
+    },
     accessRoles: sorted(input.accessRoles),
     sourceAllowlist: [...input.sourceAllowlist],
     listed: input.listed,
@@ -63,6 +74,7 @@ export function snapshotOfInput(input: RouteInput): RouteSnapshot {
       prefix: rule.prefix,
       methods: sorted(rule.methods) as RouteSnapshot["rules"][number]["methods"],
       mode: rule.mode,
+      audience: rule.audience ?? "ANY",
     })),
     tokenHeader: input.tokenHeader ?? null,
   };
@@ -77,7 +89,7 @@ export function snapshotOf(record: RouteRecord): RouteSnapshot {
     upstream: storedUpstream(record),
     machine: storedMachine(record),
     enabled: record.enabled,
-    access: record.access,
+    access: storedPolicy(record),
     accessRoles: record.application.roles.map((row) => row.role.key),
     sourceAllowlist: record.sourceAllowlist,
     listed: record.application.listed,
@@ -87,13 +99,22 @@ export function snapshotOf(record: RouteRecord): RouteSnapshot {
       prefix: rule.prefix,
       methods: rule.methods as RouteSnapshot["rules"][number]["methods"],
       mode: rule.mode,
+      audience: rule.audience,
     })),
     tokenHeader: record.tokenHeader,
   });
 }
 
-/** A snapshot read back from the database, or null when it is not one this code understands. */
+/**
+ * A snapshot read back from the database, or null when it is not one this code understands.
+ * Version 1 (one access value, rules for everyone) reads as the same policy in version 2.
+ */
 export function parseSnapshot(raw: unknown): RouteSnapshot | null {
+  if (raw && typeof raw === "object" && (raw as { v?: unknown }).v === 1) {
+    const v1 = raw as { access?: unknown };
+    if (v1.access !== "PUBLIC" && v1.access !== "SSO" && v1.access !== "SSO_ROLES") return null;
+    raw = { ...v1, v: 2, access: policyFromLegacy(v1.access) };
+  }
   const parsed = routeSnapshotSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }

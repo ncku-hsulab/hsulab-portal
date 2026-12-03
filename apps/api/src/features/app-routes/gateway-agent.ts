@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { hostname, networkInterfaces } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
@@ -11,15 +11,27 @@ import { z } from "zod";
 import {
   ACCESS_STATE_MAX_AGE_MS,
   AccessIndex,
-  accessStateSchema,
   checkAccess,
   cookieNames,
   digestHex,
+  guestSchema,
+  parseAccessState,
   readCookie,
   MAINTENANCE_PAGE,
   TokenLimiter,
+  userSchema,
+  type AccessGuest,
+  type AccessSession,
   type AccessState,
+  type AccessUser,
 } from "./gateway-access.ts";
+import {
+  accessDeltaSchema,
+  applyDelta,
+  changesIdentities,
+  type AccessDelta,
+} from "./access-delta.ts";
+import { reservedPath, ReservedLimiter, type Tombstones } from "./reserved-paths.ts";
 import { PolicyTable } from "./access-policy.ts";
 import { IdentitySigner, unsealIdentityKey } from "./gateway-identity.ts";
 import {
@@ -372,9 +384,26 @@ export function acceptAccess(
 ): AccessState | null {
   if (!verifyConfig(signed.body, signed.signature, publicKey)) return null;
   try {
-    const parsed = accessStateSchema.safeParse(JSON.parse(signed.body));
+    const state = parseAccessState(JSON.parse(signed.body));
+    if (state.generation !== signed.generation) return null;
+    if (current !== null && state.generation < current) return null;
+    if (Date.parse(state.issuedAt) > now) return null;
+    return state;
+  } catch {
+    return null;
+  }
+}
+
+/** A signed delta this agent may apply (verified, not from the future); null when refused. */
+export function acceptDelta(
+  signed: SignedAccess,
+  publicKey: string,
+  now = Date.now(),
+): AccessDelta | null {
+  if (!verifyConfig(signed.body, signed.signature, publicKey)) return null;
+  try {
+    const parsed = accessDeltaSchema.safeParse(JSON.parse(signed.body));
     if (!parsed.success || parsed.data.generation !== signed.generation) return null;
-    if (current !== null && parsed.data.generation < current) return null;
     if (Date.parse(parsed.data.issuedAt) > now) return null;
     return parsed.data;
   } catch {
@@ -387,7 +416,7 @@ export function acceptAccess(
  * identity support) or one this agent cannot open (sealed for another agent token).
  */
 export function identitySigner(
-  state: AccessState,
+  state: Pick<AccessState, "identityKey">,
   agentToken: string,
   issuer: string,
 ): IdentitySigner | null {
@@ -411,8 +440,29 @@ const signedAccessSchema = z.object({
 /** One reply of Portal's state stream; every part is optional. */
 export const streamReplySchema = z.object({
   config: signedConfigSchema.optional(),
-  access: signedAccessSchema.extend({ digest: z.string().optional() }).optional(),
+  access: signedAccessSchema
+    .extend({ digest: z.string().optional(), delta: z.literal(true).optional() })
+    .optional(),
   probes: probeBatchSchema.optional(),
+});
+
+/** Portal's answer to a redeemed sign-in code: a session for a member or an external person. */
+export const redeemReplySchema = z.object({
+  token: z.string().min(32),
+  hash: z.string(),
+  expiresAt: z.number().int(),
+  generation: z.number().int().nonnegative().optional(),
+  returnUrl: z.url(),
+  /** False: 「只在這次」, a cookie that ends with the browser session. */
+  persistent: z.boolean().default(true),
+  principal: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("member"), user: userSchema }),
+      z.object({ kind: z.literal("guest"), guest: guestSchema }),
+    ])
+    .optional(),
+  /** Portals before external people. */
+  user: userSchema.optional(),
 });
 
 /** The stream's query: the acks, and what not to send again. */
@@ -423,6 +473,8 @@ export function streamQuery(state: {
   seen: number | null;
   access: { generation: number; digest: string } | null;
   probe: number;
+  /** Ask for a (possibly empty) delta now: it renews the held state's age. */
+  renew?: boolean;
 }): string {
   const query = new URLSearchParams({ agent: state.agentId, probe: String(state.probe) });
   if (state.applied !== null) query.set("config", String(state.applied));
@@ -430,6 +482,8 @@ export function streamQuery(state: {
   if (state.access) {
     query.set("access", String(state.access.generation));
     query.set("digest", state.access.digest);
+    query.set("delta", "1");
+    if (state.renew) query.set("renew", "1");
   }
   return query.toString();
 }
@@ -439,9 +493,12 @@ export type LocalSession = {
   /** The access generation that includes (or dropped) it, from Portal; null from older ones. */
   generation: number | null;
   at: number;
-  row: AccessState["sessions"][number];
-  user: AccessState["users"][number];
+  row: AccessSession;
+  principal: AccessUser | AccessGuest;
 };
+
+const decidedBy = (index: AccessIndex, entry: LocalSession) =>
+  entry.generation !== null ? index.generation >= entry.generation : index.issuedAt > entry.at;
 
 /**
  * Carries local sign-ins into a newly accepted state until a state built at their generation or
@@ -450,10 +507,25 @@ export type LocalSession = {
  */
 export function keepLocalSessions(next: AccessIndex, local: Map<string, LocalSession>) {
   for (const [hash, entry] of local) {
-    const decided =
-      entry.generation !== null ? next.generation >= entry.generation : next.issuedAt > entry.at;
-    if (decided) local.delete(hash);
-    else if (!next.sessions.has(hash)) next.addSession(entry.row, entry.user);
+    if (decidedBy(next, entry)) local.delete(hash);
+    else if (!next.sessions.has(hash)) next.addSession(entry.row, entry.principal);
+  }
+}
+
+/**
+ * After a delta: local sign-ins it decided are settled. One the delta kept is in its `put`; one
+ * it did not keep (revoked meanwhile) leaves the index.
+ */
+export function settleLocalSessions(
+  index: AccessIndex,
+  delta: AccessDelta,
+  local: Map<string, LocalSession>,
+) {
+  const kept = new Set(delta.ops.sessions.put.map((row) => row.hash));
+  for (const [hash, entry] of local) {
+    if (!decidedBy(index, entry)) continue;
+    local.delete(hash);
+    if (!kept.has(hash)) index.sessions.delete(hash);
   }
 }
 
@@ -465,6 +537,8 @@ export async function runAgent(settings: Settings) {
   const wait = (ms: number) => pause(ms, undefined, { signal: stopping.signal }).catch(() => {});
   const lastGood = join(settings.GATEWAY_STATE_DIR, "last-good.json");
   const lastAccess = join(settings.GATEWAY_STATE_DIR, "access.json");
+  /** Signed deltas applied since `access.json`, one per line, replayed at boot. */
+  const accessDeltas = join(settings.GATEWAY_STATE_DIR, "access-deltas.jsonl");
   const authUrl = (
     settings.GATEWAY_AUTH_URL ??
     `http://${settings.GATEWAY_MAINTENANCE_BIND}:${settings.GATEWAY_AUTH_PORT}`
@@ -550,7 +624,37 @@ export async function runAgent(settings: Settings) {
     }
   }
   const limiter = new TokenLimiter();
+  const reservedLimiter = new ReservedLimiter();
   const usage = new Map<string, { count: number; lastUsedAt: number }>();
+  /** Sign-outs Portal has not acknowledged yet; sent in the background, retried. */
+  const revokeQueue = new Set<string>();
+  let revoking = false;
+  async function flushRevokes() {
+    if (revoking || !revokeQueue.size) return;
+    revoking = true;
+    const hashes = [...revokeQueue].slice(0, 500);
+    try {
+      const reply = await fetch(`${portal}/api/v1/gateway-agent/sessions/revoke`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ hashes }),
+        signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
+      });
+      if (reply.ok) for (const hash of hashes) revokeQueue.delete(hash);
+    } catch {
+      /* Retried on the next sign-out or tick; the tombstone keeps it out meanwhile. */
+    } finally {
+      revoking = false;
+    }
+  }
+  /** Sign-out from `/_hsulab/logout`: out of memory now, out of Portal soon after. */
+  function signOut(hash: string, expiresAt: number) {
+    access?.sessions.delete(hash);
+    local.delete(hash);
+    tombstones.set(hash, expiresAt);
+    revokeQueue.add(hash);
+    void flushRevokes();
+  }
   /** Sessions signed in here, kept until a state issued after them includes or drops them. */
   const local = new Map<string, LocalSession>();
 
@@ -604,6 +708,18 @@ export async function runAgent(settings: Settings) {
     }
   }
 
+  /** Deltas written to disk since the last full snapshot; many of them ask for a new one. */
+  let deltasOnDisk = 0;
+  let snapshotAt = 0;
+  /** Sessions signed out here: gone from memory at once, kept out of later states until expiry. */
+  const tombstones: Tombstones = new Map();
+  const buryTombstones = (index: AccessIndex) => {
+    const now = Date.now();
+    for (const [hash, until] of tombstones)
+      if (until <= now) tombstones.delete(hash);
+      else index.sessions.delete(hash);
+  };
+
   async function applyAccess(signed: SignedAccess, source: "portal" | "disk") {
     const state = acceptAccess(
       signed,
@@ -616,12 +732,42 @@ export async function runAgent(settings: Settings) {
     }
     const next = new AccessIndex(state);
     keepLocalSessions(next, local);
+    buryTombstones(next);
     access = next;
     accessError = null;
     // A new signer per state: cached assertions never outlive the data they were made from.
     identity = identitySigner(state, settings.GATEWAY_AGENT_TOKEN, settings.PORTAL_PUBLIC_ORIGIN);
     identityError = state.identityKey && !identity ? "identity_key_unusable" : null;
-    if (source === "portal") await writeAtomically(lastAccess, JSON.stringify(signed));
+    if (source === "portal") {
+      await writeAtomically(lastAccess, JSON.stringify(signed));
+      await rm(accessDeltas, { force: true });
+      deltasOnDisk = 0;
+      snapshotAt = Date.now();
+    }
+    return true;
+  }
+
+  /** Applies a signed delta in place; false when it does not fit (a full snapshot is needed). */
+  async function applyAccessDelta(signed: SignedAccess, source: "portal" | "disk") {
+    const delta = acceptDelta(signed, settings.GATEWAY_CONFIG_PUBLIC_KEY);
+    if (!delta || !access || !applyDelta(access, delta)) return false;
+    settleLocalSessions(access, delta, local);
+    buryTombstones(access);
+    if (changesIdentities(delta)) {
+      identity = identitySigner(
+        access,
+        settings.GATEWAY_AGENT_TOKEN,
+        settings.PORTAL_PUBLIC_ORIGIN,
+      );
+      identityError = access.identityKey && !identity ? "identity_key_unusable" : null;
+    }
+    accessError = null;
+    if (source === "portal") {
+      // A torn last line (a crash mid-write) is skipped at boot; the state is then older, and
+      // the stream sends what is missing.
+      await appendFile(accessDeltas, `${JSON.stringify(signed)}\n`, { mode: 0o600 });
+      deltasOnDisk += 1;
+    }
     return true;
   }
 
@@ -636,6 +782,17 @@ export async function runAgent(settings: Settings) {
   }
   try {
     await applyAccess(JSON.parse(await readFile(lastAccess, "utf8")) as SignedAccess, "disk");
+    const lines = await readFile(accessDeltas, "utf8").catch(() => "");
+    for (const line of lines.split("\n").filter(Boolean)) {
+      let signed: SignedAccess;
+      try {
+        signed = JSON.parse(line) as SignedAccess;
+      } catch {
+        break;
+      }
+      if (!(await applyAccessDelta(signed, "disk"))) break;
+      deltasOnDisk += 1;
+    }
   } catch {
     process.stdout.write("No stored access state yet; denying until Portal answers.\n");
   }
@@ -743,49 +900,37 @@ export async function runAgent(settings: Settings) {
         signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
       });
       if (reply.status !== 200) return fail();
-      const data = z
-        .object({
-          token: z.string().min(32),
-          hash: z.string(),
-          expiresAt: z.number().int(),
-          generation: z.number().int().nonnegative().optional(),
-          returnUrl: z.url(),
-          user: z.object({
-            id: z.uuid(),
-            username: z.string(),
-            email: z.string(),
-            roles: z.array(z.string()),
-            name: z.string().max(200).optional(),
-            picture: z
-              .url({ protocol: /^https$/ })
-              .max(2048)
-              .optional(),
-          }),
-        })
-        .parse(await reply.json());
+      const data = redeemReplySchema.parse(await reply.json());
       const target = new URL(data.returnUrl);
       if (target.host !== host || data.hash !== digestHex(data.token)) return fail();
-      const row = {
+      const principal =
+        data.principal ?? (data.user ? { kind: "member" as const, user: data.user } : null);
+      if (!principal) return fail();
+      const row: AccessSession = {
         hash: data.hash,
-        user: data.user.id,
         route: route.id,
+        kind: principal.kind,
+        principal: principal.kind === "member" ? principal.user.id : principal.guest.id,
         expiresAt: data.expiresAt,
       };
-      access.addSession(row, data.user);
+      const who = principal.kind === "member" ? principal.user : principal.guest;
+      access.addSession(row, who);
       local.set(data.hash, {
         generation: data.generation ?? null,
         at: Date.now(),
         row,
-        user: data.user,
+        principal: who,
       });
       const secure = proto === "https" ? "; Secure" : "";
       const maxAge = Math.max(0, Math.floor((data.expiresAt - Date.now()) / 1000));
+      // 「只在這次」: no Max-Age, so the cookie ends with the browser session.
+      const lifetime = data.persistent ? `; Max-Age=${maxAge}` : "";
       response.writeHead(303, {
         location: target.href,
         "cache-control": "no-store",
         "referrer-policy": "no-referrer",
         "set-cookie": [
-          `${names.session}=${data.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`,
+          `${names.session}=${data.token}; Path=/; HttpOnly; SameSite=Lax${lifetime}${secure}`,
           `${names.state}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
         ],
       });
@@ -803,6 +948,27 @@ export async function runAgent(settings: Settings) {
       return send(response, 400, { "content-type": "text/plain" }, "ambiguous path");
     if (url.pathname === "/check") return check(request, response, url);
     if (url.pathname === "/_hsulab/auth/callback") return void callback(request, response, url);
+    if (url.pathname.startsWith("/_hsulab/")) {
+      const get = header(request);
+      const forwarded = (get("x-forwarded-for") ?? "").split(",").map((part) => part.trim());
+      const result = reservedPath({
+        policy,
+        access,
+        method: (request.method ?? "GET").toUpperCase(),
+        proto: get("x-forwarded-proto") === "http" ? "http" : "https",
+        host: (get("host") ?? "").toLowerCase(),
+        url,
+        headers: get,
+        client: forwarded.at(-1) || request.socket.remoteAddress || "unknown",
+        now: Date.now(),
+        portalOrigin: settings.PORTAL_PUBLIC_ORIGIN,
+        newState: () => randomBytes(32).toString("base64url"),
+        limiter: reservedLimiter,
+        tombstones,
+        signOut,
+      });
+      if (result) return send(response, result.status, result.headers, result.body);
+    }
     if (url.pathname === "/healthz") {
       const fresh = (access?.fresh(Date.now()) ?? false) && !ingressError;
       return send(
@@ -879,8 +1045,20 @@ export async function runAgent(settings: Settings) {
     if (isOutage(accessError)) accessError = null;
     if (isOutage(lastError)) lastError = null;
   };
-  async function acceptAccessReply(signed: SignedAccess & { digest?: string | undefined }) {
+  async function acceptAccessReply(
+    signed: SignedAccess & { digest?: string | undefined; delta?: true | undefined },
+  ) {
+    if (signed.delta) {
+      // A delta that does not fit what is held: the next round asks for a full snapshot.
+      if (!(await applyAccessDelta(signed, "portal"))) {
+        needFull = true;
+        return;
+      }
+      renewedAt = Date.now();
+      return;
+    }
     if (!(await applyAccess(signed, "portal"))) return wait(2000);
+    needFull = false;
     renewedAt = Date.now();
     // Portal resends a generation whose digest differs from the agent's; if the two ever
     // computed digests differently, this keeps that from becoming a tight loop.
@@ -889,17 +1067,24 @@ export async function runAgent(settings: Settings) {
       await wait(2000);
     }
   }
+  /** Set when a delta did not fit, or the delta log grew long: ask for a full snapshot. */
+  let needFull = false;
+  const fullDue = () =>
+    needFull || deltasOnDisk >= 100 || (snapshotAt > 0 && Date.now() - snapshotAt > 600_000);
 
   /** One round of the state stream: waits until Portal has something new (up to 25 s). */
   async function streamRound(): Promise<"ok" | "unsupported"> {
     const renew = renewDue();
+    const full = fullDue();
     const reply = await fetch(
       `${portal}/api/v1/gateway-agent/stream?${streamQuery({
         agentId: settings.GATEWAY_AGENT_ID,
         applied: routedVersion,
         seen: received?.version ?? null,
-        access: access && !renew ? { generation: access.generation, digest: access.digest } : null,
+        // Renewal is an (often empty) delta; only a log that grew long asks for everything.
+        access: access && !full ? { generation: access.generation, digest: access.digest } : null,
         probe: probeCursor,
+        renew,
       })}`,
       { headers, signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]) },
     );
@@ -907,7 +1092,11 @@ export async function runAgent(settings: Settings) {
     if (reply.status === 404) return "unsupported";
     if (reply.status === 204) {
       portalAnswered();
-      if (renew) await wait(2000);
+      // A Portal without deltas does not renew on request: ask for the whole state next.
+      if (renew) {
+        needFull = true;
+        await wait(2000);
+      }
       return "ok";
     }
     if (reply.status !== 200) {
@@ -1041,6 +1230,7 @@ export async function runAgent(settings: Settings) {
   /** Heartbeat: local checks can change what may be served, so the held copies are re-checked. */
   async function tick() {
     await refreshIngress();
+    await flushRevokes();
     if (appliedSigned) await apply(appliedSigned, "recheck");
     // Not applied yet (deferred without ingress proof, or refused): try it again.
     if (received && received !== appliedSigned) await apply(received, "recheck");

@@ -1,32 +1,24 @@
-import { randomBytes } from "node:crypto";
 import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import type { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
 import { hasAdminRole } from "../../lib/security.ts";
-import { digestHex, TOKEN_PREFIX } from "../app-routes/gateway-access.ts";
+import {
+  accessTokenSchema,
+  createdTokenSchema,
+  createToken,
+  revokeToken,
+  rotateToken,
+  rotateTokenSchema,
+  TOKEN_SCOPES,
+  tokenInclude,
+  tokenProblem,
+  tokenRouteSchema,
+  tokenView,
+  type TokenRecord,
+} from "./tokens.ts";
 
-const tokenRouteSchema = z
-  .object({ id: z.uuid(), name: z.string(), hostname: z.string() })
-  .openapi("AccessTokenRoute");
-const accessTokenSchema = z
-  .object({
-    id: z.uuid(),
-    name: z.string(),
-    prefix: z.string(),
-    kind: z.enum(["PERSONAL", "SERVICE"]),
-    owner: z.object({ id: z.uuid(), displayName: z.string(), username: z.string() }).nullable(),
-    routes: z.array(tokenRouteSchema),
-    rateLimit: z.number().int().nullable(),
-    expiresAt: z.iso.datetime().nullable(),
-    revokedAt: z.iso.datetime().nullable(),
-    lastUsedAt: z.iso.datetime().nullable(),
-    useCount: z.number().int(),
-    createdAt: z.iso.datetime(),
-  })
-  .openapi("AccessToken");
 const tokenListSchema = z
   .object({
     /** Routes a new token here may use: they accept tokens and the person may open them. */
@@ -43,35 +35,20 @@ const newTokenSchema = z
   })
   .strict()
   .openapi("NewAccessToken");
-const newServiceTokenSchema = newTokenSchema
-  .extend({ rateLimit: z.number().int().min(1).max(100_000).nullable() })
+export const newServiceTokenSchema = newTokenSchema
+  .extend({
+    rateLimit: z.number().int().min(1).max(100_000).nullable(),
+    /** Default GATEWAY. DIRECTORY needs exactly one route. */
+    scopes: z.array(z.enum(TOKEN_SCOPES)).min(1).max(2).optional(),
+    directoryRateLimit: z.number().int().min(60).max(6000).nullable().optional(),
+  })
   .strict()
   .openapi("NewServiceToken");
-const createdTokenSchema = z
-  .object({ token: z.string(), item: accessTokenSchema })
-  .openapi("CreatedAccessToken");
 const tokenLimitSchema = z
   .object({ rateLimit: z.number().int().min(1).max(100_000).nullable() })
   .strict()
   .openapi("AccessTokenLimit");
 const idParam = z.object({ id: z.uuid() });
-
-const tokenInclude = {
-  owner: { select: { id: true, displayName: true, username: true } },
-  routes: {
-    select: {
-      route: {
-        select: {
-          id: true,
-          hostnameLabel: true,
-          ingress: true,
-          application: { select: { name: true } },
-        },
-      },
-    },
-  },
-} as const;
-type TokenRecord = Prisma.AccessTokenGetPayload<{ include: typeof tokenInclude }>;
 
 /**
  * Access tokens for tools calling routed apps without single sign-on. Members create personal
@@ -93,24 +70,7 @@ export function registerAccessTokenRoutes({
   };
   const hostname = (route: { hostnameLabel: string; ingress: Ingress }) =>
     suffixes ? routeHost(suffixes, route.hostnameLabel, route.ingress) : route.hostnameLabel;
-  const view = (record: TokenRecord) => ({
-    id: record.id,
-    name: record.name,
-    prefix: record.prefix,
-    kind: record.kind,
-    owner: record.owner,
-    routes: record.routes.map(({ route }) => ({
-      id: route.id,
-      name: route.application.name,
-      hostname: hostname(route),
-    })),
-    rateLimit: record.rateLimit,
-    expiresAt: record.expiresAt?.toISOString() ?? null,
-    revokedAt: record.revokedAt?.toISOString() ?? null,
-    lastUsedAt: record.lastUsedAt?.toISOString() ?? null,
-    useCount: Number(record.useCount),
-    createdAt: record.createdAt.toISOString(),
-  });
+  const view = (record: TokenRecord) => tokenView(record, suffixes);
 
   /** Routes that accept tokens on some path and, for a person, that they may open. */
   async function tokenRoutes(roles: string[] | null) {
@@ -123,8 +83,9 @@ export function registerAccessTokenRoutes({
       .filter(
         (route) =>
           roles === null ||
-          route.access !== "SSO_ROLES" ||
-          route.application.roles.some((rule) => roles.includes(rule.role.key)),
+          (route.membersEnabled &&
+            (!route.memberRolesOnly ||
+              route.application.roles.some((rule) => roles.includes(rule.role.key)))),
       )
       .map((route) => ({
         id: route.id,
@@ -143,62 +104,23 @@ export function registerAccessTokenRoutes({
 
   async function create(
     actorId: string,
-    input: z.infer<typeof newTokenSchema>,
+    input: z.infer<typeof newTokenSchema> & {
+      scopes?: ("GATEWAY" | "DIRECTORY")[] | undefined;
+      directoryRateLimit?: number | null | undefined;
+    },
     allowed: { id: string }[],
     kind: "PERSONAL" | "SERVICE",
     rateLimit: number | null,
   ) {
     const ids = [...new Set(input.routeIds)];
     if (!ids.every((id) => allowed.some((route) => route.id === id))) return null;
-    if (input.expiresAt && new Date(input.expiresAt) <= new Date()) return null;
-    const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
-    const record = await db.$transaction(async (tx) => {
-      const created = await tx.accessToken.create({
-        data: {
-          tokenHash: digestHex(token),
-          prefix: token.slice(0, 10),
-          name: input.name,
-          kind,
-          ownerId: kind === "PERSONAL" ? actorId : null,
-          createdById: actorId,
-          rateLimit,
-          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-          routes: { create: ids.map((routeId) => ({ routeId })) },
-        },
-        include: tokenInclude,
-      });
-      await tx.auditEvent.create({
-        data: {
-          actorId,
-          action: "access_token.create",
-          targetType: "access_token",
-          targetId: created.id,
-          outcome: "success",
-          detail: { kind, routes: ids.length, expires: input.expiresAt ? "yes" : "never" },
-        },
-      });
-      return created;
-    });
-    return { token, item: view(record) };
+    const request = { ...input, kind, rateLimit };
+    if (tokenProblem(request)) return null;
+    return createToken(db, actorId, request, suffixes);
   }
 
-  async function revoke(actorId: string, where: Prisma.AccessTokenWhereInput) {
-    return db.$transaction(async (tx) => {
-      const token = await tx.accessToken.findFirst({ where: { ...where, revokedAt: null } });
-      if (!token) return false;
-      await tx.accessToken.update({ where: { id: token.id }, data: { revokedAt: new Date() } });
-      await tx.auditEvent.create({
-        data: {
-          actorId,
-          action: "access_token.revoke",
-          targetType: "access_token",
-          targetId: token.id,
-          outcome: "success",
-        },
-      });
-      return true;
-    });
-  }
+  const revoke = (actorId: string, where: Parameters<typeof revokeToken>[2]) =>
+    revokeToken(db, actorId, where);
 
   app.openapi(
     createRoute({
@@ -294,13 +216,11 @@ export function registerAccessTokenRoutes({
       if ("response" in result) return result.response;
       if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
       const { rateLimit, ...input } = c.req.valid("json");
-      const created = await create(
-        result.auth.user.id,
-        input,
-        await tokenRoutes(null),
-        "SERVICE",
-        rateLimit,
-      );
+      // A directory token reads one app's people: any route may have one, token rules or not.
+      const allowed = input.scopes?.includes("DIRECTORY")
+        ? await db.appRoute.findMany({ select: { id: true } })
+        : await tokenRoutes(null);
+      const created = await create(result.auth.user.id, input, allowed, "SERVICE", rateLimit);
       return created ? c.json(created, 200) : c.json({ error: "invalid_token_request" }, 400);
     },
   );
@@ -336,6 +256,31 @@ export function registerAccessTokenRoutes({
         return tx.accessToken.findUniqueOrThrow({ where: { id }, include: tokenInclude });
       });
       return updated ? c.json(view(updated), 200) : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/api/v1/admin/access-tokens/{id}/rotate",
+      description:
+        "A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in.",
+      request: { params: idParam, body: json(rotateTokenSchema) },
+      responses: { 200: json(createdTokenSchema), ...errors },
+    }),
+    async (c) => {
+      const result = await signedIn(c, true);
+      if ("response" in result) return result.response;
+      if (!isRecentlyVerified(result.auth)) return c.json({ error: "recent_login_required" }, 403);
+      const { id } = c.req.valid("param");
+      const rotated = await rotateToken(
+        db,
+        result.auth.user.id,
+        { id, kind: "SERVICE" },
+        c.req.valid("json").overlapHours,
+        suffixes,
+      );
+      return rotated ? c.json(rotated, 200) : c.json({ error: "not_found" }, 404);
     },
   );
 

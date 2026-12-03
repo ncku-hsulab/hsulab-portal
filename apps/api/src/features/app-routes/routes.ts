@@ -55,11 +55,13 @@ import {
 import { answerChange } from "./change-response.ts";
 import type { MachineServicePolicy } from "./machine-target.ts";
 import { registerRevisionRoutes } from "./revision-routes.ts";
+import { registerAccessRoutes } from "./access-routes.ts";
+import { registerServiceTokenRoutes } from "./service-token-routes.ts";
 import { gatewaySync } from "./sync.ts";
 import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
 import { AGENT_ONLINE_MS, registerProbeRoutes } from "./probe.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
-import { routeInclude, routeView } from "./store.ts";
+import { normalizeInput, routeInclude, routeView } from "./store.ts";
 
 // A replaced agent pod stops reporting; its row goes once a healthy agent has reported for an hour.
 const AGENT_REPORT_RETENTION_MS = 60 * 60 * 1000;
@@ -220,10 +222,16 @@ export function registerAppRouteRoutes(
       const result = await manager(c);
       if ("response" in result) return result.response;
       if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
-      const input = c.req.valid("json");
+      const raw = c.req.valid("json");
+      const input = normalizeInput(raw);
+      if (!input) return c.json({ error: "access_required" }, 400);
       return changeResponse(
         c,
-        await changes.create(actorOf(result.auth), result.auth.user.id, input),
+        await changes.create(actorOf(result.auth), result.auth.user.id, {
+          ...input,
+          lease: raw.lease,
+          leaseDevice: raw.leaseDevice,
+        }),
       );
     },
   );
@@ -250,12 +258,16 @@ export function registerAppRouteRoutes(
       if ("response" in result) return result.response;
       if (!suffixes) return c.json({ error: "gateway_not_configured" }, 400);
       const { id } = c.req.valid("param");
-      const { expectedRevision, ...patch } = c.req.valid("json");
+      const { expectedRevision, access, accessPolicy, ...patch } = c.req.valid("json");
       const existing = await manageableRoute(db, result.auth, id);
       if (!existing) return c.json({ error: "not_found" }, 404);
       return changeResponse(
         c,
-        await changes.patch(actorOf(result.auth), id, expectedRevision, patch),
+        await changes.patch(actorOf(result.auth), id, expectedRevision, {
+          ...patch,
+          access: accessPolicy,
+          legacyAccess: access,
+        }),
       );
     },
   );
@@ -750,4 +762,12 @@ export function registerAppRouteRoutes(
 
   registerProbeRoutes(context, { manager, agentAllowed });
   registerRevisionRoutes(context, { manager, manageableRoute, changes, actorOf });
+  registerServiceTokenRoutes(context, { manager, manageableRoute });
+  registerAccessRoutes(context, {
+    manager,
+    manageableRoute,
+    // Phase 3 (external people) replaces these two.
+    guestPreview: async () => ({ admitted: false, reason: "externals_off" }),
+    revokeGuestSessions: async () => 0,
+  });
 }

@@ -8,6 +8,9 @@ export type AppRouteInput = components["schemas"]["AppRouteInput"];
 export type UpstreamNetwork = components["schemas"]["UpstreamNetwork"];
 export type NetworkDeletion = components["schemas"]["UpstreamNetworkDeletion"];
 export type RouteAccess = AppRoute["access"];
+export type AccessPolicy = AppRoute["accessPolicy"];
+export type RuleAudience = AppRoute["rules"][number]["audience"];
+export const ruleAudiences = ["ANY", "MEMBERS", "EXTERNALS"] as const;
 export type GatewaySync = components["schemas"]["GatewaySync"];
 export type ChangeReceipt = components["schemas"]["RouteChangeReceipt"];
 export type RouteRevision = components["schemas"]["AppRouteRevision"];
@@ -19,6 +22,18 @@ export type RuleMode = RouteRule["mode"];
 export const ruleMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
 const nullableText = (value: unknown) => (value === null ? null : text(value));
+
+export function parsePolicy(value: unknown): AccessPolicy {
+  const policy = record(value);
+  return {
+    mode: choice(policy.mode, ["PUBLIC", "SIGN_IN"] as const),
+    members: {
+      enabled: flag(record(policy.members).enabled),
+      rolesOnly: flag(record(policy.members).rolesOnly),
+    },
+    externals: { enabled: flag(record(policy.externals).enabled) },
+  };
+}
 const strings = (value: unknown) => items(value, text);
 
 export type MachineMode = NonNullable<AppRoute["machine"]>["mode"];
@@ -62,6 +77,7 @@ function parseRoute(value: unknown): AppRoute {
       directCandidate: nullableText(record(data.machine).directCandidate ?? null),
     },
     enabled: flag(data.enabled),
+    accessPolicy: parsePolicy(data.accessPolicy),
     access: choice(data.access, ["PUBLIC", "SSO", "SSO_ROLES"]),
     accessRoles: strings(data.accessRoles),
     sourceAllowlist: strings(data.sourceAllowlist),
@@ -75,6 +91,7 @@ function parseRoute(value: unknown): AppRoute {
         prefix: text(rule.prefix),
         methods: items(rule.methods, (method) => choice(method, ruleMethods)),
         mode: choice(rule.mode, ["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"] as const),
+        audience: choice(rule.audience ?? "ANY", ruleAudiences),
       };
     }),
     tokenHeader: nullableText(data.tokenHeader),
@@ -261,14 +278,14 @@ export async function loadRouteHistory(
 function parseSnapshot(value: unknown): RouteSnapshot {
   const data = record(value);
   return {
-    v: 1,
+    v: 2,
     name: text(data.name),
     hostnameLabel: text(data.hostnameLabel),
     ingress: choice(data.ingress, ["INTERNAL", "WAN"]),
     upstream: parseUpstream(data.upstream),
     machine: parseMachine(data.machine),
     enabled: flag(data.enabled),
-    access: choice(data.access, ["PUBLIC", "SSO", "SSO_ROLES"]),
+    access: parsePolicy(data.access),
     accessRoles: strings(data.accessRoles),
     sourceAllowlist: strings(data.sourceAllowlist),
     listed: flag(data.listed),
@@ -280,6 +297,7 @@ function parseSnapshot(value: unknown): RouteSnapshot {
         prefix: text(rule.prefix),
         methods: items(rule.methods, (method) => choice(method, ruleMethods)),
         mode: choice(rule.mode, ["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"] as const),
+        audience: choice(rule.audience ?? "ANY", ruleAudiences),
       };
     }),
     tokenHeader: nullableText(data.tokenHeader),
@@ -414,7 +432,8 @@ export const routeErrors: Record<string, string> = {
     "這個 IP 屬於禁止轉送的範圍（本機、metadata、政策限制的叢集位址、控制節點、入口 VIP、本代理或管理員封鎖的位址）。",
   network_not_approved: "這個 IP 不在可轉送網段內，請先新增網段或確認位址。",
   invalid_source_allowlist: "來源 IP 白名單有無法辨識的項目；每行一個 IP 或 CIDR。",
-  roles_required: "「需登入＋角色」至少要選一個角色。",
+  roles_required: "限定角色時至少要選一個角色。",
+  audience_required: "需要登入時，至少要讓 HsuLab 成員或外部人員其中一種人登入。",
   unknown_role: "選了不存在的角色，請重新整理後再試。",
   hostname_exists: "這個網址已被其他路由使用。",
   route_revision_conflict: "這條路由剛被其他人修改了同一項設定，請重新整理後再編輯。",

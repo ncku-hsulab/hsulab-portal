@@ -5,7 +5,28 @@
  */
 import { HOUR, iso, ok, type MockContext, type MockReply, type MockRequest } from "./admin-shared";
 
-type Rule = { id: string; prefix: string; methods: string[]; mode: string };
+type Rule = { id: string; prefix: string; methods: string[]; mode: string; audience?: string };
+type Policy = {
+  mode: "PUBLIC" | "SIGN_IN";
+  members: { enabled: boolean; rolesOnly: boolean };
+  externals: { enabled: boolean };
+};
+const policy = (
+  mode: Policy["mode"],
+  rolesOnly: boolean,
+  externals = false,
+  members = true,
+): Policy => ({
+  mode,
+  members: { enabled: members, rolesOnly },
+  externals: { enabled: externals },
+});
+const legacyOf = (value: Policy) =>
+  value.mode === "PUBLIC"
+    ? "PUBLIC"
+    : value.members.enabled && !value.members.rolesOnly
+      ? "SSO"
+      : "SSO_ROLES";
 type Route = {
   id: string;
   revision: number;
@@ -21,7 +42,7 @@ type Route = {
     directCandidate: string | null;
   } | null;
   enabled: boolean;
-  access: string;
+  accessPolicy: Policy;
   accessRoles: string[];
   sourceAllowlist: string[];
   listed: boolean;
@@ -69,15 +90,16 @@ let routes: Route[] = [
     upstream: { scheme: "http", host: "10.70.50.20", port: 8888, insecure: false },
     machine: null,
     enabled: true,
-    access: "SSO_ROLES",
+    accessPolicy: policy("SIGN_IN", true, true),
     accessRoles: ["member"],
     sourceAllowlist: ["140.116.0.0/16"],
     listed: true,
     directoryRoles: ["member"],
     category: "研究工具",
     rules: [
-      { id: "r-1", prefix: "/api", methods: [], mode: "SSO_OR_TOKEN" },
-      { id: "r-2", prefix: "/static", methods: ["GET", "HEAD"], mode: "PUBLIC" },
+      { id: "r-1", prefix: "/api", methods: [], mode: "SSO_OR_TOKEN", audience: "ANY" },
+      { id: "r-2", prefix: "/static", methods: ["GET", "HEAD"], mode: "PUBLIC", audience: "ANY" },
+      { id: "r-4", prefix: "/admin", methods: [], mode: "SSO", audience: "MEMBERS" },
     ],
     tokenHeader: null,
     lease: null,
@@ -98,7 +120,7 @@ let routes: Route[] = [
       directCandidate: "10.70.20.5:11434",
     },
     enabled: true,
-    access: "SSO",
+    accessPolicy: policy("SIGN_IN", false),
     accessRoles: [],
     sourceAllowlist: [],
     listed: true,
@@ -124,7 +146,7 @@ let routes: Route[] = [
     upstream: { scheme: "https", host: "10.70.50.31", port: 443, insecure: true },
     machine: null,
     enabled: false,
-    access: "PUBLIC",
+    accessPolicy: policy("PUBLIC", false),
     accessRoles: [],
     sourceAllowlist: [],
     listed: false,
@@ -146,7 +168,7 @@ let configVersion = 12;
 let generation = 7;
 
 const snapshotOf = (route: Route) => ({
-  v: 1,
+  v: 2,
   name: route.name,
   hostnameLabel: route.hostnameLabel,
   ingress: route.ingress,
@@ -157,13 +179,18 @@ const snapshotOf = (route: Route) => ({
     mode: route.machine.mode,
   },
   enabled: route.enabled,
-  access: route.access,
+  access: route.accessPolicy,
   accessRoles: route.accessRoles,
   sourceAllowlist: route.sourceAllowlist,
   listed: route.listed,
   directoryRoles: route.directoryRoles,
   category: route.category,
-  rules: route.rules.map(({ prefix, methods, mode }) => ({ prefix, methods, mode })),
+  rules: route.rules.map(({ prefix, methods, mode, audience }) => ({
+    prefix,
+    methods,
+    mode,
+    audience: audience ?? "ANY",
+  })),
   tokenHeader: route.tokenHeader,
 });
 
@@ -229,7 +256,12 @@ function sync(sinceRoute?: string) {
   };
 }
 
-const routeJson = (route: Route) => ({ ...route, hostname: hostOf(route) });
+const routeJson = (route: Route) => ({
+  ...route,
+  access: legacyOf(route.accessPolicy),
+  rules: route.rules.map((rule) => ({ ...rule, audience: rule.audience ?? "ANY" })),
+  hostname: hostOf(route),
+});
 const saved = (route: Route) => ({
   ...routeJson(route),
   receipt: { revision: route.revision, configVersion, generation },
@@ -244,7 +276,7 @@ export function mockRouteApps(context: MockContext) {
     description: "",
     category: route.category,
     url: `https://${hostOf(route)}`,
-    type: route.access === "PUBLIC" ? "BOOKMARK" : "FORWARD_AUTH",
+    type: route.accessPolicy.mode === "PUBLIC" ? "BOOKMARK" : "FORWARD_AUTH",
     managedBy: "app-route",
     enabled: route.enabled,
     listed: route.listed,
@@ -316,9 +348,12 @@ export async function adminRoutesMock(
       sync: sync(),
     });
   if (parts.length === 0 && method === "POST") {
-    const input = (await request.json()) as Partial<Route>;
+    const { access, ...input } = (await request.json()) as Partial<Route> & { access?: string };
     const route: Route = {
       ...(input as Route),
+      accessPolicy:
+        input.accessPolicy ??
+        policy(access === "PUBLIC" ? "PUBLIC" : "SIGN_IN", access === "SSO_ROLES"),
       id: crypto.randomUUID(),
       applicationId: crypto.randomUUID(),
       revision: 1,
@@ -380,18 +415,151 @@ export async function adminRoutesMock(
     return ok(saved(route));
   }
   if (parts[1] === "history") return ok({ revisions: historyOf(route, context), nextCursor: null });
+  const tools = await accessToolsMock(route, parts, request, context);
+  if (tools) return tools;
   if (parts[1] === "revert") {
     const { toRevision } = (await request.json()) as { toRevision: number };
     const target = historyOf(route, context).find((item) => item.revision === toRevision);
     if (!target) return ok({ code: "revision_not_found" }, 404);
-    const { v: _, ...snapshot } = target.snapshot;
-    save(route, snapshot as Partial<Route>, context, "REVERT");
+    const { v: _, access, ...snapshot } = target.snapshot;
+    save(route, { ...snapshot, accessPolicy: access } as Partial<Route>, context, "REVERT");
     return ok(saved(route));
   }
   if (parts[1] === "delete") {
     routes = routes.filter((item) => item.id !== route.id);
     configVersion += 1;
     return ok({ ok: true, removalPending: false });
+  }
+  return undefined;
+}
+
+type MockToken = {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  rotatedAt: string | null;
+  previousValidUntil: string | null;
+  createdAt: string;
+};
+const serviceTokens = new Map<string, MockToken[]>([
+  [
+    "8a7b6c5d-3000-4000-8000-000000000001",
+    [
+      {
+        id: "6c1b0e7a-1000-4000-8000-000000000001",
+        name: "正式伺服器",
+        prefix: "hsl_Xq3k9a",
+        scopes: ["DIRECTORY"],
+        revokedAt: null,
+        lastUsedAt: iso(-3 * HOUR),
+        expiresAt: iso(300 * 24 * HOUR),
+        rotatedAt: null,
+        previousValidUntil: null,
+        createdAt: iso(-40 * 24 * HOUR),
+      },
+    ],
+  ],
+]);
+
+/** 存取預覽, 登出所有人 and 服務權杖 of one route. */
+async function accessToolsMock(
+  route: Route,
+  parts: string[],
+  request: MockRequest,
+  context: MockContext,
+): Promise<MockReply> {
+  const { method } = request;
+  if (parts[1] === "access-preview" && method === "POST") {
+    const input = (await request.json()) as { who: { email?: string }; path: string };
+    const signedIn = Boolean(input.who.email);
+    const member = input.who.email?.endsWith("@hsulab.test") ?? false;
+    const staff = input.path.startsWith("/admin");
+    const allowed = signedIn && (member || (!staff && route.accessPolicy.externals.enabled));
+    return ok({
+      outcome: !signedIn
+        ? route.accessPolicy.mode === "PUBLIC"
+          ? "allowed_anonymous"
+          : "sign_in_required"
+        : allowed
+          ? "allowed"
+          : "denied",
+      identity: allowed,
+      requirement: route.accessPolicy.mode,
+      audience: staff ? "MEMBERS" : "ANY",
+      rule: staff ? { id: "r-4", prefix: "/admin", methods: [] } : null,
+      reasons: [
+        staff ? "rule_matched" : "route_default",
+        "requirement_sign_in",
+        ...(signedIn
+          ? member
+            ? ["role_ok"]
+            : staff
+              ? ["audience_members_only"]
+              : [route.accessPolicy.externals.enabled ? "guest_list" : "externals_off"]
+          : []),
+      ],
+      subject: {
+        kind: signedIn ? (member ? "member" : "guest") : "anonymous",
+        name: member ? context.me.displayName : (input.who.email ?? null),
+      },
+    });
+  }
+  if (parts[1] === "sessions" && parts[2] === "revoke")
+    return ok({ ok: true, members: 4, guests: 2 });
+  if (parts[1] !== "service-tokens") return undefined;
+  const list = serviceTokens.get(route.id) ?? [];
+  serviceTokens.set(route.id, list);
+  const view = (token: MockToken) => ({
+    ...token,
+    kind: "SERVICE",
+    owner: null,
+    routes: [{ id: route.id, name: route.name, hostname: hostOf(route) }],
+    rateLimit: null,
+    directoryRateLimit: null,
+    useCount: token.lastUsedAt ? 128 : 0,
+  });
+  const secret = () => `hsl_${crypto.randomUUID().replaceAll("-", "")}`;
+  if (parts.length === 2 && method === "GET") return ok({ items: list.map(view) });
+  if (parts.length === 2 && method === "POST") {
+    const input = (await request.json()) as {
+      name: string;
+      scopes: string[];
+      expiresAt: string | null;
+    };
+    const token = secret();
+    const created: MockToken = {
+      id: crypto.randomUUID(),
+      name: input.name,
+      prefix: token.slice(0, 10),
+      scopes: input.scopes,
+      revokedAt: null,
+      lastUsedAt: null,
+      expiresAt: input.expiresAt,
+      rotatedAt: null,
+      previousValidUntil: null,
+      createdAt: iso(),
+    };
+    list.unshift(created);
+    return ok({ token, item: view(created) });
+  }
+  const token = list.find((item) => item.id === parts[2]);
+  if (!token) return ok({ code: "not_found" }, 404);
+  if (parts[3] === "rotate") {
+    const value = secret();
+    Object.assign(token, {
+      prefix: value.slice(0, 10),
+      rotatedAt: iso(),
+      previousValidUntil: iso(HOUR),
+    });
+    return ok({ token: value, item: view(token) });
+  }
+  if (parts[3] === "revoke") {
+    token.revokedAt = iso();
+    return ok({ ok: true });
   }
   return undefined;
 }

@@ -17,7 +17,7 @@ import {
 } from "../client";
 import { recordSave } from "../lib/route-saves";
 import { widening, wideningText } from "../lib/widening";
-import { accessMeta, ingressLabel, roleNames, routeErrorMessage, upstreamText } from "./shared";
+import { ingressLabel, policyText, roleNames, routeErrorMessage, upstreamText } from "./shared";
 
 const sourceLabel: Record<RouteRevision["source"], string> = {
   WEB: "網頁",
@@ -63,7 +63,7 @@ function fieldText(
     case "enabled":
       return snapshot.enabled ? "啟用" : "停用";
     case "access":
-      return accessMeta[snapshot.access].label;
+      return policyText(snapshot.access);
     case "accessRoles":
       return roleNames(snapshot.accessRoles, data.roles);
     case "directoryRoles":
@@ -174,7 +174,7 @@ export function RouteHistory({
   const reasons = (revision: RouteRevision) =>
     revision.snapshot
       ? widening(
-          { ...route, rules: route.rules },
+          { ...route, access: route.accessPolicy, rules: route.rules },
           { ...revision.snapshot, rules: revision.snapshot.rules },
         )
       : [];

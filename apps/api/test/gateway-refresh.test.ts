@@ -87,8 +87,11 @@ test(
           request.destroy();
           return;
         }
-        // No `access` means "send a newly signed state" (the old after=-1).
-        after.push(url.searchParams.get("access") ?? "-1");
+        // No `access`, or `renew=1` (a delta now), means "send a newly signed state" (the old
+        // after=-1).
+        after.push(
+          url.searchParams.get("renew") === "1" ? "-1" : (url.searchParams.get("access") ?? "-1"),
+        );
         configAfter.push(url.searchParams.get("config"));
         // Received already (`seen`), or applied: either way not sent again.
         const has = (name: string) => url.searchParams.get(name) === "1";

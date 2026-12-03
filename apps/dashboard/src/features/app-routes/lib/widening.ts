@@ -1,4 +1,4 @@
-import type { AppRouteInput, RuleMode } from "../client";
+import type { AccessPolicy, AppRouteInput, RuleMode } from "../client";
 
 /**
  * Changes that let more people (or more of the internet) reach a route. They take effect when
@@ -10,12 +10,15 @@ export type WideningReason =
   | "public"
   | "wan"
   | "roles_removed"
+  | "members_added"
+  | "externals_added"
   | "allowlist_removed"
   | "allowlist_widened"
   | "public_paths"
   | "hostname";
 
-type Settings = Pick<AppRouteInput, "access" | "ingress" | "sourceAllowlist" | "hostnameLabel"> & {
+type Settings = Pick<AppRouteInput, "ingress" | "sourceAllowlist" | "hostnameLabel"> & {
+  access: AccessPolicy;
   rules?: { prefix: string; methods: string[]; mode: RuleMode }[] | undefined;
 };
 
@@ -24,9 +27,13 @@ const ruleKey = (rule: { prefix: string; methods: string[] }) =>
 
 export function widening(before: Settings, after: Settings): WideningReason[] {
   const reasons: WideningReason[] = [];
-  if (after.access === "PUBLIC" && before.access !== "PUBLIC") reasons.push("public");
+  const [was, now] = [before.access, after.access];
+  if (now.mode === "PUBLIC" && was.mode !== "PUBLIC") reasons.push("public");
   if (after.ingress === "WAN" && before.ingress !== "WAN") reasons.push("wan");
-  if (before.access === "SSO_ROLES" && after.access === "SSO") reasons.push("roles_removed");
+  if (now.members.enabled && !was.members.enabled) reasons.push("members_added");
+  else if (now.members.enabled && was.members.rolesOnly && !now.members.rolesOnly)
+    reasons.push("roles_removed");
+  if (now.externals.enabled && !was.externals.enabled) reasons.push("externals_added");
   if (before.sourceAllowlist.length && !after.sourceAllowlist.length)
     reasons.push("allowlist_removed");
   else if (
@@ -38,7 +45,7 @@ export function widening(before: Settings, after: Settings): WideningReason[] {
     (before.rules ?? []).filter((rule) => rule.mode === "PUBLIC").map(ruleKey),
   );
   if (
-    after.access !== "PUBLIC" &&
+    now.mode !== "PUBLIC" &&
     (after.rules ?? []).some((rule) => rule.mode === "PUBLIC" && !wasPublic.has(ruleKey(rule)))
   )
     reasons.push("public_paths");
@@ -55,6 +62,10 @@ export function wideningText(reason: WideningReason, host: { before: string; aft
       return "改從公開網路（WAN）連入：校外也能連到這個網址。";
     case "roles_removed":
       return "不再限制角色：任何 HsuLab 帳號都能登入使用。";
+    case "members_added":
+      return "HsuLab 成員可以登入使用。";
+    case "externals_added":
+      return "外部人員可以用 email 登入：名單或規則允許的人都能使用。";
     case "allowlist_removed":
       return "取消來源 IP 限制：任何網路都能連入。";
     case "allowlist_widened":

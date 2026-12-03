@@ -3694,6 +3694,430 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/app-routes/{id}/service-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RouteServiceTokens"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description Creates a service token for this route; the secret is shown once. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["NewRouteServiceToken"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedAccessToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    tokenId: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RotateAccessToken"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedAccessToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    tokenId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/access-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What the gateway would decide for this person, path and method right now, with the reasons in order. Uses the same rule matcher as the gateway. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AccessPreviewInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessPreview"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/app-routes/{id}/sessions/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 「登出所有人」: ends every member and external person's session on this app at once; they sign in again on the next visit. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RouteSessionsRevoked"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/apps/{id}/deletion": {
         parameters: {
             query?: never;
@@ -7965,6 +8389,85 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/admin/access-tokens/{id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RotateAccessToken"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedAccessToken"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/access-tokens/{id}/revoke": {
         parameters: {
             query?: never;
@@ -8032,6 +8535,295 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The app this service token belongs to, who may sign in to it, and the token. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppDirectoryApp"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_token";
+                        };
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/me/users/{sub}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One person by `sub` (the identity header's). 404 when they cannot open the app and it has not seen them in the last 90 days, exactly as for an unknown `sub`. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sub: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppUser"];
+                    };
+                };
+                /** @description Unchanged */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_token";
+                        };
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/me/users/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Up to 100 `sub`s and 100 emails in one request (counts as one). Emails match only people in scope. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AppDirectoryLookup"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppDirectoryLookupResult"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_token";
+                        };
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/me/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Everyone who can open the app now, by `sub`, up to 200 at a time. `updatedSince` lists only people whose details changed since then. */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    updatedSince?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppDirectoryUsers"];
+                    };
+                };
+                /** @description Unchanged */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            error: "invalid_token";
+                        };
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11704,6 +12496,7 @@ export interface components {
             upstream: components["schemas"]["AppRouteUpstream"];
             machine: components["schemas"]["AppRouteMachine"] | null;
             enabled: boolean;
+            accessPolicy: components["schemas"]["AppRouteAccessPolicy"];
             /** @enum {string} */
             access: "PUBLIC" | "SSO" | "SSO_ROLES";
             accessRoles: string[];
@@ -11737,11 +12530,27 @@ export interface components {
             /** @enum {string} */
             mode: "AUTO" | "DIRECT" | "TUNNEL";
         };
+        AppRouteAccessPolicy: {
+            /** @enum {string} */
+            mode: "PUBLIC" | "SIGN_IN";
+            members: {
+                enabled: boolean;
+                rolesOnly: boolean;
+            };
+            externals: {
+                enabled: boolean;
+            };
+        };
         AppRouteRule: {
             prefix: string;
             methods: ("GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS")[];
             /** @enum {string} */
             mode: "PUBLIC" | "SSO" | "SSO_OR_TOKEN" | "TOKEN";
+            /**
+             * @default ANY
+             * @enum {string}
+             */
+            audience: "ANY" | "MEMBERS" | "EXTERNALS";
         };
         AppRouteLease: {
             /** @enum {string} */
@@ -11814,8 +12623,9 @@ export interface components {
             upstream: components["schemas"]["AppRouteUpstream"];
             machine?: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled: boolean;
+            accessPolicy?: components["schemas"]["AppRouteAccessPolicy"];
             /** @enum {string} */
-            access: "PUBLIC" | "SSO" | "SSO_ROLES";
+            access?: "PUBLIC" | "SSO" | "SSO_ROLES";
             accessRoles: string[];
             sourceAllowlist: string[];
             listed: boolean;
@@ -11846,6 +12656,7 @@ export interface components {
             upstream?: components["schemas"]["AppRouteUpstream"];
             machine?: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled?: boolean;
+            accessPolicy?: components["schemas"]["AppRouteAccessPolicy"];
             /** @enum {string} */
             access?: "PUBLIC" | "SSO" | "SSO_ROLES";
             accessRoles?: string[];
@@ -11992,7 +12803,7 @@ export interface components {
         };
         AppRouteSnapshot: {
             /** @enum {number} */
-            v: 1;
+            v: 2;
             name: string;
             hostnameLabel: string;
             /** @enum {string} */
@@ -12001,8 +12812,7 @@ export interface components {
             /** @default null */
             machine: components["schemas"]["AppRouteMachineTarget"] | null;
             enabled: boolean;
-            /** @enum {string} */
-            access: "PUBLIC" | "SSO" | "SSO_ROLES";
+            access: components["schemas"]["AppRouteAccessPolicy"];
             accessRoles: string[];
             sourceAllowlist: string[];
             listed: boolean;
@@ -12014,6 +12824,111 @@ export interface components {
         RevertAppRoute: {
             toRevision: number;
             expectedRevision: number;
+        };
+        RouteServiceTokens: {
+            items: components["schemas"]["AccessToken"][];
+        };
+        AccessToken: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            prefix: string;
+            /** @enum {string} */
+            kind: "PERSONAL" | "SERVICE";
+            owner: {
+                /** Format: uuid */
+                id: string;
+                displayName: string;
+                username: string;
+            } | null;
+            routes: components["schemas"]["AccessTokenRoute"][];
+            scopes: ("GATEWAY" | "DIRECTORY")[];
+            rateLimit: number | null;
+            directoryRateLimit: number | null;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: date-time */
+            lastUsedAt: string | null;
+            useCount: number;
+            /** Format: date-time */
+            rotatedAt: string | null;
+            /** Format: date-time */
+            previousValidUntil: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AccessTokenRoute: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            hostname: string;
+        };
+        CreatedAccessToken: {
+            token: string;
+            item: components["schemas"]["AccessToken"];
+        };
+        NewRouteServiceToken: {
+            name: string;
+            scopes: ("GATEWAY" | "DIRECTORY")[];
+            /** @default null */
+            rateLimit: number | null;
+            /** @default null */
+            directoryRateLimit: number | null;
+            /**
+             * Format: date-time
+             * @default null
+             */
+            expiresAt: string | null;
+        };
+        RotateAccessToken: {
+            /** @default 1 */
+            overlapHours: number;
+        };
+        AccessPreview: {
+            /** @enum {string} */
+            outcome: "allowed" | "allowed_anonymous" | "sign_in_required" | "token_required" | "denied";
+            identity: boolean;
+            requirement: string;
+            audience: string;
+            rule: {
+                /** Format: uuid */
+                id: string;
+                prefix: string;
+                methods: string[];
+            } | null;
+            reasons: string[];
+            subject: {
+                /** @enum {string} */
+                kind: "anonymous" | "member" | "guest";
+                name: string | null;
+            };
+        };
+        AccessPreviewInput: {
+            who: {
+                /** Format: uuid */
+                userId: string;
+            } | {
+                /** Format: email */
+                email: string;
+            } | {
+                /** @enum {boolean} */
+                anonymous: true;
+            };
+            /** @default / */
+            path: string;
+            /**
+             * @default GET
+             * @enum {string}
+             */
+            method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
+        };
+        RouteSessionsRevoked: {
+            /** @enum {boolean} */
+            ok: true;
+            members: number;
+            guests: number;
         };
         AppDeletion: {
             app: {
@@ -12770,41 +13685,6 @@ export interface components {
             routes: components["schemas"]["AccessTokenRoute"][];
             items: components["schemas"]["AccessToken"][];
         };
-        AccessTokenRoute: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            hostname: string;
-        };
-        AccessToken: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            prefix: string;
-            /** @enum {string} */
-            kind: "PERSONAL" | "SERVICE";
-            owner: {
-                /** Format: uuid */
-                id: string;
-                displayName: string;
-                username: string;
-            } | null;
-            routes: components["schemas"]["AccessTokenRoute"][];
-            rateLimit: number | null;
-            /** Format: date-time */
-            expiresAt: string | null;
-            /** Format: date-time */
-            revokedAt: string | null;
-            /** Format: date-time */
-            lastUsedAt: string | null;
-            useCount: number;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        CreatedAccessToken: {
-            token: string;
-            item: components["schemas"]["AccessToken"];
-        };
         NewAccessToken: {
             name: string;
             routeIds: string[];
@@ -12817,9 +13697,64 @@ export interface components {
             /** Format: date-time */
             expiresAt: string | null;
             rateLimit: number | null;
+            scopes?: ("GATEWAY" | "DIRECTORY")[];
+            directoryRateLimit?: number | null;
         };
         AccessTokenLimit: {
             rateLimit: number | null;
+        };
+        AppDirectoryApp: {
+            app: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                host: string;
+            };
+            audiences: {
+                members: boolean;
+                externals: boolean;
+            };
+            scopes: string[];
+            token: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                rotatedAt: string | null;
+                /** Format: date-time */
+                previousValidUntil: string | null;
+            };
+        };
+        AppUser: {
+            sub: string;
+            /** @enum {string} */
+            kind: "member" | "external";
+            preferred_username?: string;
+            email: string;
+            name?: string;
+            picture?: string;
+            roles?: string[];
+            /** @enum {string} */
+            status: "active" | "disabled" | "restricted" | "revoked" | "expired";
+            canOpen: boolean;
+            audiences: ("members" | "externals")[];
+            /** Format: date-time */
+            accessExpiresAt?: string | null;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AppDirectoryLookupResult: {
+            users: components["schemas"]["AppUser"][];
+            notFound: string[];
+        };
+        AppDirectoryLookup: {
+            subs?: string[];
+            emails?: string[];
+        };
+        AppDirectoryUsers: {
+            users: components["schemas"]["AppUser"][];
+            nextCursor: string | null;
         };
         ApplicationIconSaved: {
             /** @enum {boolean} */

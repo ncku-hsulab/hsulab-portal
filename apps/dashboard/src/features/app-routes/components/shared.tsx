@@ -3,7 +3,7 @@ import { ApiError } from "@/api/client";
 import { errorMessage } from "@/lib/errors";
 export type { Role } from "@/components/settings-page";
 import type { Role } from "@/components/settings-page";
-import { routeErrors, type AppRoute, type RouteAccess } from "../client";
+import { routeErrors, type AccessPolicy, type AppRoute, type RouteAccess } from "../client";
 
 export const accessMeta: Record<RouteAccess, { label: string; hint: string; icon: LucideIcon }> = {
   PUBLIC: { label: "公開", hint: "不需登入", icon: Globe },
@@ -37,6 +37,22 @@ export function machinePath(machine: NonNullable<AppRoute["machine"]>): string {
   if (machine.mode === "TUNNEL" || !direct) return "經由 tunnel（HsuLab Connect 中繼）";
   if (machine.mode === "DIRECT") return `直連 ${direct}`;
   return `直連 ${direct}，連不到時經由 tunnel`;
+}
+
+/** Who may sign in, in a few words: 「成員」「指定角色」「外部人員」 joined, or 「沒有人」. */
+export function audienceText(policy: AccessPolicy): string {
+  const who = [
+    ...(policy.members.enabled ? [policy.members.rolesOnly ? "指定角色" : "成員"] : []),
+    ...(policy.externals.enabled ? ["外部人員"] : []),
+  ];
+  return who.length ? who.join("、") : "沒有人";
+}
+
+/** A route's policy in one line, e.g. 「需要登入 · 成員、外部人員」. */
+export function policyText(policy: AccessPolicy): string {
+  if (policy.mode === "PUBLIC")
+    return policy.members.enabled || policy.externals.enabled ? "免登入 · 可選擇登入" : "免登入";
+  return `需要登入 · ${audienceText(policy)}`;
 }
 
 export function accessText(route: Pick<AppRoute, "access" | "accessRoles">, roles: Role[]) {

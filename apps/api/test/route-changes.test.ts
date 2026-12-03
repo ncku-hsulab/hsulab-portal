@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { ConfigInvalidError, settle } from "../src/features/app-routes/config-compiler.ts";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
+import { policyFromLegacy } from "../src/features/app-routes/store.ts";
 import {
   changedFields,
   mergePatch,
@@ -18,13 +19,13 @@ const base: RouteSnapshot = snapshotOfInput({
   ingress: "WAN",
   upstream: { scheme: "http", host: "10.71.0.5", port: 8888, insecure: true },
   enabled: true,
-  access: "SSO_ROLES",
+  access: policyFromLegacy("SSO_ROLES"),
   accessRoles: ["member", "admin", "member"],
   sourceAllowlist: [],
   listed: true,
   directoryRoles: [],
   category: "未分類",
-  rules: [{ prefix: "/api", methods: ["POST", "GET"], mode: "TOKEN" }],
+  rules: [{ prefix: "/api", methods: ["POST", "GET"], mode: "TOKEN", audience: "ANY" }],
   tokenHeader: null,
 });
 const edit = (patch: Partial<RouteSnapshot>): RouteSnapshot => ({ ...base, ...patch });
@@ -37,6 +38,7 @@ test("snapshots normalize what does not change behavior", () => {
   assert.deepEqual(changedFields(base, edit({ enabled: false, name: "X" })), ["name", "enabled"]);
   assert.deepEqual(parseSnapshot(JSON.parse(JSON.stringify(base))), base);
   assert.equal(parseSnapshot({ v: 2 }), null);
+  assert.equal(parseSnapshot({ v: 1 }), null);
 });
 
 test("a stale save merges when nobody else touched its fields", () => {

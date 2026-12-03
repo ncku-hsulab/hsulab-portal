@@ -4,7 +4,11 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "../src/lib/db.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { registerAppRouteRoutes } from "../src/features/app-routes/routes.ts";
-import { checkRouteInput, type RouteInput } from "../src/features/app-routes/store.ts";
+import {
+  checkRouteInput,
+  policyFromLegacy,
+  type RouteInput,
+} from "../src/features/app-routes/store.ts";
 import { desiredConfig, settle } from "../src/features/app-routes/config-compiler.ts";
 
 const db = {
@@ -32,7 +36,7 @@ const input: RouteInput = {
   upstream: { scheme: "http", host: "8.8.8.8", port: 80, insecure: false },
   machine: null,
   enabled: false,
-  access: "PUBLIC",
+  access: policyFromLegacy("PUBLIC"),
   accessRoles: [],
   directoryRoles: [],
   listed: false,
@@ -48,7 +52,7 @@ const options = {
 test("server input validation allows unregistered IPs only in the enabled mode, retaining all denials", async () => {
   for (const host of ["8.8.8.8", "10.71.0.5", "2001:4860:4860::8888", "fd12:3456::5"]) {
     for (const access of ["PUBLIC", "SSO"] as const) {
-      const route = { ...input, access, upstream: { ...address, host } };
+      const route = { ...input, access: policyFromLegacy(access), upstream: { ...address, host } };
       assert.deepEqual(await checkRouteInput(db, route, options), {
         problem: "network_not_approved",
       });

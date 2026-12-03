@@ -82,7 +82,9 @@ export function SectionSheet({
   const changed = meta.keys.filter(
     (key) => JSON.stringify(input[key]) !== JSON.stringify(original[key]),
   );
-  const reasons = widening({ ...original, rules: route.rules }, { ...input, rules: route.rules });
+  // The policy changes on the 存取 pages, never in these sheets.
+  const unchanged = { access: route.accessPolicy, rules: route.rules };
+  const reasons = widening({ ...original, ...unchanged }, { ...input, ...unchanged });
   const newHost = `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`;
 
   async function save() {

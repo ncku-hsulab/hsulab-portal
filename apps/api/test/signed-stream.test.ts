@@ -58,10 +58,14 @@ const rows = () => ({
   routes: [
     {
       id: routeB!,
-      access: "SSO_ROLES",
+      memberRolesOnly: true,
       application: { roles: [{ role: { key: "z" } }, { role: { key: "member" } }] },
     },
-    { id: routeA!, access: "SSO", application: { roles: [{ role: { key: "admin" } }] } },
+    {
+      id: routeA!,
+      memberRolesOnly: false,
+      application: { roles: [{ role: { key: "admin" } }] },
+    },
   ],
   users: [
     {

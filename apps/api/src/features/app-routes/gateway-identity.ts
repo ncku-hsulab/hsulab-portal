@@ -110,22 +110,37 @@ export type IdentityUser = {
   picture?: string | undefined;
 };
 
-/** Who a request is from: a browser session, or an access token (owned or service). */
+/** An external person as one app knows them: the per-app subject and their verified email. */
+export type IdentityGuest = {
+  /** `external:…`, the same for one app and one email, different in every other app. */
+  sub: string;
+  email: string;
+  name?: string | undefined;
+};
+
+/**
+ * Who a request is from: a member's or an external person's browser session, or an access
+ * token (owned or service). `sid` names the session without revealing its cookie.
+ */
 export type IdentitySubject =
-  | { kind: "session"; user: IdentityUser }
+  | { kind: "session"; user: IdentityUser; sid?: string | undefined }
+  | { kind: "guest"; guest: IdentityGuest; sid?: string | undefined }
   | { kind: "token"; tokenId: string; owner: IdentityUser | undefined };
 
 export type IdentityClaims = {
   iss: string;
   aud: string;
-  /** Who the person is to Portal; external guests arrive in gateway access v2. */
-  kind?: "member";
+  /** Who the person is to Portal: a HsuLab member, or an external person (email only). */
+  kind?: "member" | "external";
   sub?: string;
   preferred_username?: string;
   email?: string;
+  email_verified?: true;
   name?: string;
   roles?: string[];
   picture?: string;
+  /** The browser session, so an app can end its own session on `session.revoked`. */
+  sid?: string;
   token_id?: string;
   token_kind?: "personal" | "service";
   iat: number;
@@ -133,12 +148,20 @@ export type IdentityClaims = {
   jti: string;
 };
 
+/**
+ * A session's id for apps: derived from the stored hash (both Portal and the agent can compute
+ * it), never reversible into the cookie.
+ */
+export const sessionSid = (tokenHash: string) =>
+  createHash("sha256").update(`hsulab-sid/v1${tokenHash}`).digest("base64url").slice(0, 22);
+
 export function identityClaims(
   subject: IdentitySubject,
   context: { issuer: string; audience: string; now: number; jti: string },
 ): IdentityClaims {
   const iat = Math.floor(context.now / 1000);
-  const user = subject.kind === "session" ? subject.user : subject.owner;
+  const user =
+    subject.kind === "session" ? subject.user : subject.kind === "token" ? subject.owner : null;
   return {
     iss: context.issuer,
     aud: context.audience,
@@ -151,6 +174,16 @@ export function identityClaims(
       roles: [...user.roles],
       ...(user.picture && { picture: user.picture }),
     }),
+    // No roles and no username: an app that ignores `kind` still cannot take a guest for a
+    // member. The name is the one the person typed (not verified).
+    ...(subject.kind === "guest" && {
+      kind: "external" as const,
+      sub: subject.guest.sub,
+      email: subject.guest.email,
+      email_verified: true as const,
+      ...(subject.guest.name && { name: subject.guest.name }),
+    }),
+    ...(subject.kind !== "token" && subject.sid && { sid: subject.sid }),
     ...(subject.kind === "token" && {
       token_id: subject.tokenId,
       token_kind: subject.owner ? "personal" : "service",
@@ -172,6 +205,16 @@ export function plainIdentityHeaders(user: IdentityUser): Record<string, string>
     "x-auth-request-name": encodeURIComponent(user.name ?? user.username),
     ...(user.roles.length && { "x-auth-request-groups": user.roles.join(",") }),
     ...(user.picture && { "x-auth-request-picture": new URL(user.picture).href }),
+  };
+}
+
+/** The same for an external person: their per-app subject, email and (typed) name only. */
+export function plainGuestHeaders(guest: IdentityGuest): Record<string, string> {
+  return {
+    "x-auth-request-user": guest.sub,
+    "x-auth-request-kind": "external",
+    "x-auth-request-email": guest.email,
+    ...(guest.name && { "x-auth-request-name": encodeURIComponent(guest.name) }),
   };
 }
 

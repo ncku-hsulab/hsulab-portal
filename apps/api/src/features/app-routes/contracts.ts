@@ -47,15 +47,34 @@ export const appRouteRuleSchema = z
     prefix: z.string().trim().min(2).max(200),
     /** Empty means every method. */
     methods: z.array(z.enum(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])).max(7),
+    /** What the path needs: PUBLIC, sign-in (SSO), sign-in or an access token, or a token. */
     mode: z.enum(["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"]),
+    /** Whose sign-in counts on this path: anyone who may sign in, members only, externals only. */
+    audience: z.enum(["ANY", "MEMBERS", "EXTERNALS"]).default("ANY"),
   })
   .strict()
   .openapi("AppRouteRule");
 
-/** RouteSnapshot v1: a route as its editor sees it, at one revision (see route-snapshot.ts). */
+/**
+ * Who may open a route. `mode`: PUBLIC (免登入: anyone; an enabled audience may still sign in
+ * and then arrives with identity) or SIGN_IN. `members`: HsuLab accounts, all of them or only
+ * the route's roles (`accessRoles`). `externals`: people outside the lab, by email.
+ */
+export const accessPolicySchema = z
+  .object({
+    mode: z.enum(["PUBLIC", "SIGN_IN"]),
+    members: z.object({ enabled: z.boolean(), rolesOnly: z.boolean() }).strict(),
+    externals: z.object({ enabled: z.boolean() }).strict(),
+  })
+  .strict()
+  .openapi("AppRouteAccessPolicy");
+/** The single value older clients send and read: PUBLIC, any account (SSO), or roles. */
+export const legacyAccessSchema = z.enum(["PUBLIC", "SSO", "SSO_ROLES"]);
+
+/** RouteSnapshot v2: a route as its editor sees it, at one revision (see route-snapshot.ts). */
 export const routeSnapshotSchema = z
   .object({
-    v: z.literal(1),
+    v: z.literal(2),
     name: z.string(),
     hostnameLabel: z.string(),
     ingress: z.enum(["INTERNAL", "WAN"]),
@@ -64,7 +83,7 @@ export const routeSnapshotSchema = z
     /** Added with machine routes; older revisions read as null. */
     machine: z.union([machineTargetSchema, z.null()]).default(null),
     enabled: z.boolean(),
-    access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
+    access: accessPolicySchema,
     accessRoles: z.array(z.string()),
     sourceAllowlist: z.array(z.string()),
     listed: z.boolean(),
@@ -86,8 +105,11 @@ export const appRouteInputSchema = z
     /** A HsuLab Connect machine service instead of an IP upstream. */
     machine: z.union([machineTargetSchema, z.null()]).optional(),
     enabled: z.boolean(),
-    access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
-    /** Who may open it, when access is SSO_ROLES. */
+    /** Who may open it. Older clients send `access` instead; one of the two is required. */
+    accessPolicy: accessPolicySchema.optional(),
+    /** Older clients: PUBLIC, SSO (any account) or SSO_ROLES; maps onto `accessPolicy`. */
+    access: legacyAccessSchema.optional(),
+    /** The member roles, when `accessPolicy.members.rolesOnly` (or access is SSO_ROLES). */
     accessRoles: roleKeys,
     /** Client networks allowed to connect; empty means anywhere. */
     sourceAllowlist: z.array(z.string().trim().max(49)).max(64),
@@ -153,7 +175,9 @@ export const appRouteSchema = z
     upstream: upstreamSchema.nullable(),
     machine: z.union([appRouteMachineSchema, z.null()]),
     enabled: z.boolean(),
-    access: z.enum(["PUBLIC", "SSO", "SSO_ROLES"]),
+    accessPolicy: accessPolicySchema,
+    /** Derived for older clients; members-off routes read as SSO_ROLES with no role. */
+    access: legacyAccessSchema,
     accessRoles: z.array(z.string()),
     sourceAllowlist: z.array(z.string()),
     listed: z.boolean(),

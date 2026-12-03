@@ -15,7 +15,7 @@ import { CategoryField } from "@/components/category-field";
 import { FieldRow, InsetGroup, insetControl, ToggleRow } from "@/components/inset-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import type { AppRouteInput, UpstreamNetwork } from "../client";
+import type { AppRouteInput, RouteAccess, UpstreamNetwork } from "../client";
 import type { RouteSection } from "../lib/sub-path";
 import type { MachineScope } from "./machine-picker";
 import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
@@ -29,7 +29,15 @@ const MachinePicker = lazy(() =>
 );
 
 /** The form state: the API input, with the allowlist as typed (one entry per line). */
-export type Draft = Omit<AppRouteInput, "sourceAllowlist"> & { allowlistText: string };
+/**
+ * A route being edited. `access` is the single value the new-route flow offers (免登入, any
+ * account, roles); the server maps it onto the route's policy. Existing routes change their
+ * policy on the 存取 pages instead.
+ */
+export type Draft = Omit<AppRouteInput, "sourceAllowlist" | "access" | "accessPolicy"> & {
+  allowlistText: string;
+  access: RouteAccess;
+};
 
 export const toInput = (draft: Draft): AppRouteInput => {
   const { allowlistText, ...rest } = draft;
@@ -548,12 +556,6 @@ export const sectionMeta: Record<
     info: "請求會轉給這個服務。IP 位址會先從閘道測試連線。",
     Fields: TargetFields,
     keys: ["upstream", "machine"],
-  },
-  access: {
-    title: "誰可以開啟",
-    info: "登入經 HsuLab SSO。儲存後立即生效。",
-    Fields: AccessFields,
-    keys: ["access", "accessRoles"],
   },
   allowlist: {
     title: "來源 IP 限制",

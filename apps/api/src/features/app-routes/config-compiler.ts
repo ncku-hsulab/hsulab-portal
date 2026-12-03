@@ -77,6 +77,38 @@ export function routeUpstream(route: TargetColumns): GatewayUpstream {
   throw new Error(`Route ${route.id} has no target`);
 }
 
+/**
+ * A stored route's policy as signed: its own requirement, who may sign in and its path rules.
+ * Member roles travel in the access state, not here.
+ */
+export function signedPolicy(route: {
+  accessMode: "PUBLIC" | "SIGN_IN";
+  membersEnabled: boolean;
+  externalsEnabled: boolean;
+  rules: {
+    id: string;
+    prefix: string;
+    methods: string[];
+    mode: keyof typeof RULE_REQUIREMENTS;
+    audience: "ANY" | "MEMBERS" | "EXTERNALS";
+  }[];
+}): Pick<GatewayRoute, "access" | "rules"> {
+  return {
+    access: {
+      mode: route.accessMode,
+      members: route.membersEnabled,
+      externals: route.externalsEnabled,
+    },
+    rules: route.rules.map((rule) => ({
+      id: rule.id,
+      prefix: rule.prefix,
+      methods: [...rule.methods].sort() as GatewayRoute["rules"][number]["methods"],
+      requirement: RULE_REQUIREMENTS[rule.mode],
+      audience: rule.audience,
+    })),
+  };
+}
+
 /** Whether a stored route may be signed: any IP route, a machine route whose service is public. */
 export function servable(
   route: { machineId: string | null; machineService: string | null },
@@ -118,20 +150,8 @@ export async function desiredConfig(
       enabled: route.enabled,
       ingress: route.ingress,
       upstream: routeUpstream(route),
-      // Roles (SSO_ROLES) travel in the access state; the configuration only says "sign in".
-      access: {
-        mode: route.access === "PUBLIC" ? "PUBLIC" : "SIGN_IN",
-        members: true,
-        externals: false,
-      },
+      ...signedPolicy(route),
       sourceAllowlist: route.sourceAllowlist,
-      rules: route.rules.map((rule) => ({
-        id: rule.id,
-        prefix: rule.prefix,
-        methods: [...rule.methods].sort() as GatewayRoute["rules"][number]["methods"],
-        requirement: RULE_REQUIREMENTS[rule.mode],
-        audience: "ANY",
-      })),
       tokenHeader: route.tokenHeader,
     })),
   };

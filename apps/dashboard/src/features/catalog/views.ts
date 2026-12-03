@@ -36,6 +36,26 @@ export type EntryTab = (typeof entryTabs)[number];
 export const settingPages = ["basics", "icon", "listing", "maintenance", "visibility"] as const;
 export type SettingPage = (typeof settingPages)[number];
 
+/**
+ * Pages below a route's 存取 tab (gateway access v2): who may open it (存取方式, HsuLab 成員,
+ * 外部人員 and its own pages), 存取預覽 and 服務權杖. `guest` takes the grant id as `key`.
+ */
+export const accessPages = [
+  "mode",
+  "members",
+  "externals",
+  "patterns",
+  "guests",
+  "guest",
+  "requests",
+  "sign-in",
+  "preview",
+  "tokens",
+] as const;
+export type AccessPage = (typeof accessPages)[number];
+/** 外部人員's own pages sit one level deeper; a guest one more. */
+const externalsPages: readonly AccessPage[] = ["patterns", "guests", "requests", "sign-in"];
+
 export type CatalogView =
   | { name: "list" }
   /** 管理主控台 › 應用路由 › 網段: the networks routes may forward into. */
@@ -50,7 +70,8 @@ export type CatalogView =
   /** A route's linked sign-in app: who may sign in with it. */
   | { name: "sso-access"; id: string }
   /** A new sign-in app for a route, prefilled from the route and linked once created. */
-  | { name: "sso-new"; id: string };
+  | { name: "sso-new"; id: string }
+  | { name: "access"; id: string; page: AccessPage; key?: string };
 
 const UUID = /^[0-9a-f-]{36}$/;
 const find = <T extends string>(options: readonly T[], value: string | undefined) =>
@@ -77,6 +98,13 @@ export function parseCatalogView(base: CatalogBase, pathname: string): CatalogVi
       if (parts[3] === "access") return { name: "sso-access", id };
       if (parts[3] === "new") return { name: "sso-new", id };
       return entryView(id, "sso");
+    }
+    if (parts[2] === "access") {
+      const page = find(accessPages, parts[3]);
+      if (page === "guest" && parts[4] && UUID.test(parts[4]))
+        return { name: "access", id, page, key: parts[4] };
+      if (page && page !== "guest") return { name: "access", id, page };
+      return entryView(id, "access");
     }
     const section = find(settingPages, parts[2]);
     if (section) return { name: "section", id, section };
@@ -106,7 +134,16 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
       return `${base}/a/${view.id}/sso/access`;
     case "sso-new":
       return `${base}/a/${view.id}/sso/new`;
+    case "access":
+      return `${base}/a/${view.id}/access/${view.page}${view.key ? `/${view.key}` : ""}`;
   }
+}
+
+/** The page an access page goes back to. */
+export function accessParent(view: Extract<CatalogView, { name: "access" }>): CatalogView {
+  if (view.page === "guest") return { name: "access", id: view.id, page: "guests" };
+  if (externalsPages.includes(view.page)) return { name: "access", id: view.id, page: "externals" };
+  return entryView(view.id, "access");
 }
 
 /** How deep a page sits, so moving between depths slides the right way (tabs never slide). */
@@ -118,6 +155,8 @@ export function catalogDepth(view: CatalogView): number {
     case "new":
     case "item":
       return 1;
+    case "access":
+      return view.page === "guest" ? 4 : externalsPages.includes(view.page) ? 3 : 2;
     default:
       return 2;
   }
@@ -135,6 +174,7 @@ export function tabOfView(view: CatalogView, isRoute: boolean): EntryTab | null 
       return isRoute ? "access" : "sso";
     case "sso-access":
     case "sso-new":
+    case "access":
       return "access";
     default:
       return null;
@@ -154,6 +194,8 @@ export function parentCatalogView(base: CatalogBase, view: CatalogView): Catalog
     case "sso-access":
     case "sso-new":
       return entryView(view.id, "access");
+    case "access":
+      return accessParent(view);
     default:
       return { name: "list" };
   }

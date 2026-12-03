@@ -32,6 +32,12 @@ import {
   useRouteStatus,
 } from "@/features/app-routes/components/route-view";
 import { RulesView } from "@/features/app-routes/components/rules-view";
+import {
+  AccessModePage,
+  AccessPreviewPage,
+  MembersPage,
+} from "@/features/app-routes/components/access-pages";
+import { ServiceTokensPage } from "@/features/app-routes/components/service-tokens-page";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { roleText } from "@/features/applications/components/app-shared";
 import {
@@ -46,7 +52,15 @@ import { EntryActivity } from "./entry-activity";
 import { AppOverview, AppRoutesTab, EntrySettings, NasNotice } from "./entry-tabs";
 import { hostOf, kindLabel, kindOf } from "./model";
 import { RouteSso } from "./route-sso";
-import { entryView, tabOfView, type CatalogView, type EntryTab } from "./views";
+import {
+  accessParent,
+  catalogDepth,
+  entryView,
+  tabOfView,
+  type AccessPage,
+  type CatalogView,
+  type EntryTab,
+} from "./views";
 
 type Run = (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
 
@@ -211,7 +225,19 @@ export function EntryScreen({
   );
 
   // The page below a tab, if any, and its title for the heading and the breadcrumbs.
-  let sub: { title: string; info?: ReactNode; content: ReactNode } | null = null;
+  let sub: {
+    title: string;
+    info?: ReactNode;
+    content: ReactNode;
+    /** Pages between the tab and this one (外部人員 › 訪客名單 › a guest). */
+    parents?: { title: string; view: CatalogView }[];
+  } | null = null;
+  const accessView = (page: AccessPage, key?: string): CatalogView => ({
+    name: "access",
+    id: app.id,
+    page,
+    ...(key ? { key } : {}),
+  });
   if (view.name === "section") {
     const section = view.section === "visibility" ? "access" : view.section;
     sub = {
@@ -312,6 +338,38 @@ export function EntryScreen({
     };
   }
 
+  if (view.name === "access") {
+    const page = view.page;
+    const props = ready && { data: ready.data, route: ready.route, reload };
+    const titles: Partial<Record<AccessPage, [string, string | undefined]>> = {
+      mode: ["存取方式", "需要登入，或任何人都能開啟。"],
+      members: ["HsuLab 成員", "所有成員，或只限指定角色。"],
+      preview: ["存取預覽", "輸入信箱與路徑，看閘道會怎麼決定。"],
+      tokens: ["服務權杖", undefined],
+    };
+    const [title, info] = titles[page] ?? ["存取", undefined];
+    const body = !props ? (
+      (pending ?? missing("找不到這條路由"))
+    ) : page === "mode" ? (
+      <AccessModePage key={`${app.id}:mode`} {...props} />
+    ) : page === "members" ? (
+      <MembersPage key={`${app.id}:members`} {...props} />
+    ) : page === "preview" ? (
+      <AccessPreviewPage key={`${app.id}:preview`} {...props} />
+    ) : page === "tokens" ? (
+      <ServiceTokensPage key={`${app.id}:tokens`} route={props.route} />
+    ) : (
+      missing("這個頁面還沒有開放")
+    );
+    const parent = accessParent(view);
+    sub = {
+      title,
+      info,
+      content: body,
+      parents: parent.name === "access" ? [{ title: "外部人員", view: parent }] : [],
+    };
+  }
+
   let content: ReactNode;
   if (sub)
     content = (
@@ -335,6 +393,9 @@ export function EntryScreen({
               reload={reload}
               machineScope={machineScope}
               settingsHref={nav.hrefOf(at("access"))}
+              pageHref={(page) => nav.hrefOf(accessView(page))}
+              goPage={(page) => nav.go(accessView(page))}
+              externals={false}
             />
             <RouteSso
               entryId={app.id}
@@ -480,13 +541,21 @@ export function EntryScreen({
             onNavigate: sub ? () => nav.back(at(tab)) : undefined,
           },
         ]),
+    ...(sub?.parents ?? []).map((parent) => ({
+      label: parent.title,
+      href: nav.hrefOf(parent.view),
+      onNavigate: () => nav.back(parent.view),
+    })),
     ...(sub ? [{ label: sub.title, href: "" }] : []),
   ]);
 
   // Phones: a page below a tab is its own screen, titled by itself, with the tab as its back link.
   if (!wide && sub)
     return (
-      <ViewTransition viewKey={`sub/${view.name}`} depth={2}>
+      <ViewTransition
+        viewKey={`sub/${view.name}${view.name === "access" ? `/${view.page}/${view.key ?? ""}` : ""}`}
+        depth={catalogDepth(view)}
+      >
         <PageHeader breadcrumbs={crumbs} title={sub.title} description={sub.info} />
         {sub.content}
       </ViewTransition>
