@@ -1,15 +1,14 @@
-import { Search } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { InfoTip } from "@/components/info-tip";
 import { ChoiceRows } from "@/components/choice-rows";
+import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
 import { SaveBar } from "@/components/settings-page";
+import { StepHeading, StepList } from "@/components/step-list";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { rowsClass } from "@/components/rows";
 import { scrollContentTo } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import {
@@ -59,30 +58,29 @@ function OwnerPicker({
       (!needle || `${person.displayName} ${person.username}`.toLowerCase().includes(needle)),
   );
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card">
-      <label className="flex min-h-14 items-center gap-3 border-b border-border px-4">
-        <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="sr-only">搜尋擁有者</span>
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜尋帳號…"
-          autoCapitalize="off"
-          spellCheck={false}
-          className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
-        />
-      </label>
-      <div
-        role="radiogroup"
-        aria-label="擁有者"
-        className="max-h-80 divide-y divide-border overflow-y-auto"
-      >
-        {people.map((person) => (
+    <InsetGroup caption="擁有者">
+      <li className={pickerRow}>
+        <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-muted text-muted-foreground">
+          <Search className="size-[18px]" aria-hidden />
+        </span>
+        <span className={pickerBody}>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label="搜尋擁有者"
+            placeholder="搜尋帳號…"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="h-11 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/70"
+          />
+        </span>
+      </li>
+      {people.map((person) => (
+        <li key={person.id}>
           <label
-            key={person.id}
             className={cn(
-              "flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring/40",
-              value === person.id ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+              pickerRow,
+              "cursor-pointer transition-colors hover:bg-muted/50 has-focus-visible:bg-muted/70",
             )}
           >
             <input
@@ -92,20 +90,43 @@ function OwnerPicker({
               onChange={() => onChange(person.id)}
               className="sr-only"
             />
-            <InitialAvatar name={person.displayName} className="size-8 text-xs" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{person.displayName}</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {person.username}
+            <InitialAvatar name={person.displayName} className="size-8 shrink-0 text-xs" />
+            <span className={pickerBody}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px]">{person.displayName}</span>
+                <span className="block truncate text-[13px] text-muted-foreground">
+                  @{person.username}
+                </span>
               </span>
+              <Check
+                className={cn("size-5 shrink-0 text-link", value !== person.id && "invisible")}
+                aria-hidden
+                strokeWidth={2.5}
+              />
             </span>
           </label>
-        ))}
-        {people.length === 0 && (
-          <p className="px-4 py-3 text-sm text-muted-foreground">找不到符合的帳號</p>
-        )}
+        </li>
+      ))}
+      {people.length === 0 && <Row label="找不到符合的帳號" disabled />}
+    </InsetGroup>
+  );
+}
+
+const pickerRow = "flex w-full items-center gap-3 pr-4 pl-4";
+const pickerBody =
+  "flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 [li+li_&]:border-t [li+li_&]:border-border/80";
+
+/** A value to check before creating: the label left, the whole value right, wrapping if long. */
+function ReviewRow({ label, value }: { label: string; value: string }) {
+  return (
+    <li className="pl-4">
+      <div className="flex min-h-12 items-start gap-3 py-3 pr-4 [li+li_&]:border-t [li+li_&]:border-border/80">
+        <span className="w-[6.5rem] shrink-0 text-[15px] sm:w-32">{label}</span>
+        <span className="min-w-0 flex-1 text-right text-[15px] break-words text-muted-foreground">
+          {value}
+        </span>
       </div>
-    </div>
+    </li>
   );
 }
 
@@ -183,41 +204,12 @@ export function NewMailboxView({
   const current = steps[step]!;
   return (
     <form onSubmit={submit}>
-      <ol aria-label="步驟" className="mb-6 grid grid-cols-4 gap-1.5">
-        {steps.map((item, index) => (
-          <li key={item.title} aria-current={index === step ? "step" : undefined}>
-            <button
-              type="button"
-              disabled={index > step}
-              onClick={() => moveTo(index)}
-              className="block w-full text-left disabled:cursor-default"
-            >
-              <span
-                className={cn(
-                  "block h-1.5 rounded-full transition-colors",
-                  index <= step ? "bg-primary" : "bg-muted",
-                )}
-              />
-              <span
-                className={cn(
-                  "mt-2 hidden text-[12.5px] sm:block",
-                  index === step ? "font-medium text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {index + 1}. {item.title}
-              </span>
-              <span className="sr-only">
-                第 {index + 1} 步：{item.title}
-                {index < step ? "（完成）" : ""}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <h2 className="mb-5 text-lg font-semibold tracking-tight">
-        {current.title}
-        {current.info && <InfoTip label={current.title}>{current.info}</InfoTip>}
-      </h2>
+      <StepList
+        steps={steps.map((item) => item.title)}
+        current={step}
+        onSelect={(index) => moveTo(index)}
+      />
+      <StepHeading title={current.title} info={current.info} />
       {/* Steps only enter (docs/UI-PATTERNS.md §5): a fast 下一步 never leaves a blank. */}
       <m.div
         key={step}
@@ -248,12 +240,10 @@ export function NewMailboxView({
           />
         )}
         {step === 1 && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-            <div className="grid gap-2">
-              <Label htmlFor="mailbox-address" className="text-[13px] text-muted-foreground">
-                地址
-              </Label>
-              <div className="flex h-12 items-center rounded-xl border border-input bg-card pr-3 focus-within:ring-2 focus-within:ring-ring/40">
+          <InsetGroup label="地址與名稱">
+            <FieldRow id="mailbox-address" label="地址">
+              {/* The domain follows the typed name; a tap anywhere on the row focuses the field. */}
+              <label htmlFor="mailbox-address" className="flex cursor-text items-center">
                 <input
                   id="mailbox-address"
                   value={local}
@@ -266,17 +256,17 @@ export function NewMailboxView({
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="office"
-                  className="h-full min-w-0 flex-1 bg-transparent pl-3 font-mono text-[15px] outline-none"
+                  className={cn(
+                    insetControl,
+                    "w-auto max-w-[65%] min-w-[6ch] flex-none font-mono text-[14px] field-sizing-content md:text-[14px]",
+                  )}
                 />
-                <span className="max-w-[55%] truncate font-mono text-sm text-muted-foreground">
+                <span className="min-w-0 truncate font-mono text-[14px] text-muted-foreground">
                   @{data.domain}
                 </span>
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="mailbox-name" className="text-[13px] text-muted-foreground">
-                名稱
-              </Label>
+              </label>
+            </FieldRow>
+            <FieldRow id="mailbox-name" label="名稱">
               <Input
                 id="mailbox-name"
                 value={label}
@@ -284,10 +274,10 @@ export function NewMailboxView({
                 required
                 maxLength={80}
                 placeholder={kind === "shared" ? "例如：實驗室公用" : "例如：王小明"}
-                className="h-12 rounded-xl bg-card text-[15px]"
+                className={insetControl}
               />
-            </div>
-          </div>
+            </FieldRow>
+          </InsetGroup>
         )}
         {step === 2 &&
           (kind === "personal" ? (
@@ -302,7 +292,7 @@ export function NewMailboxView({
             />
           ))}
         {step === 3 && (
-          <dl className={rowsClass}>
+          <InsetGroup label="確認">
             {(
               [
                 ["類型", kindMeta[kind].label],
@@ -316,15 +306,9 @@ export function NewMailboxView({
                 ],
               ] as const
             ).map(([name, value]) => (
-              <div
-                key={name}
-                className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-4 py-3 text-sm"
-              >
-                <dt className="text-muted-foreground">{name}</dt>
-                <dd className="font-medium break-words">{value}</dd>
-              </div>
+              <ReviewRow key={name} label={name} value={value} />
             ))}
-          </dl>
+          </InsetGroup>
         )}
       </m.div>
       <SaveBar
