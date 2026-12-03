@@ -102,8 +102,11 @@ test("the routes list marks leased routes quietly and names their computer", () 
       openNetworks={() => {}}
     />,
   );
-  expect(markup).toContain("臨時 · 剩 2 分鐘");
-  expect(markup).toContain("服務 · 最後回報 剛剛");
+  // Short in the narrow status column; the full wording is the hover title.
+  expect(markup).toContain(">臨時 · 剩 2 分<");
+  expect(markup).toContain(">服務 · 剛剛<");
+  expect(markup).toContain('title="臨時 · 剩 2 分鐘"');
+  expect(markup).toContain('title="服務 · 最後回報 剛剛"');
   expect(markup).toContain("10.70.20.5:8080 · lab-mac");
-  expect(markup.match(/臨時|服務 ·/g)?.length).toBe(2);
+  expect(markup.match(/>(臨時|服務) ·[^<]*</g)?.length).toBe(2);
 });
