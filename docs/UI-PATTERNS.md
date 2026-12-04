@@ -109,7 +109,7 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 
 ### ⓘ
 
-Only through `info` props: `PageHeader`, `TabIntro`, `Section`, every row, `FieldRow`, `EditSheet`, `EmptyState`. The ⓘ is sized from its label's font (at least 14 px), sits 2 px after the last character and is centred on the label's line; its tap target is 44 px. `test/info-tip-usage.test.ts` fails when a feature file imports `InfoTip`.
+Only through `info` props: `PageHeader`, `TabIntro`, `Section`, every row, `FieldRow`, `EditSheet`, `EmptyState`. The ⓘ is sized from its label's font (at least 14 px), sits max(4 px, 0.2em) after the last character (4 px by body text, 6 px by a large title) and is centred on the label's line; its tap target is 44 px. `test/info-tip-usage.test.ts` fails when a feature file imports `InfoTip`.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 

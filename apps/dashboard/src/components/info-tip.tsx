@@ -9,7 +9,9 @@ import type { ReactNode } from "react";
  *
  * Geometry, whatever the label's size:
  * - the icon is sized from the label's font (`em`), at least 14 px;
- * - its circle sits 2 px after the label's last character (the glyph's own margin is 1/12);
+ * - its circle sits max(4 px, 0.2em) after the label's last character: 4 px beside body text,
+ *   6 px beside a large title (CJK glyphs fill their box, so less reads as touching; the
+ *   icon's own margin is 1/12 of its size);
  * - it is centred on the label's line (`1lh` of the label's own element);
  * - the tap target grows invisibly to 44 px.
  *
@@ -28,7 +30,7 @@ export function InfoTip({
     <>
       {"⁠"}
       <span
-        className="ml-[calc(2px_-_max(14px,0.64em)/12)] inline-flex h-[1lh] items-center align-top"
+        className="ml-[calc(max(4px,0.2em)_-_max(14px,0.64em)/12)] inline-flex h-[1lh] items-center align-top"
         data-info-tip=""
       >
         <Popover.Root>
