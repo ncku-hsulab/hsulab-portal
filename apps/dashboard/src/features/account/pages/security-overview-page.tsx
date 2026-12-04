@@ -1,13 +1,6 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Bot,
-  CircleAlert,
-  Link2,
-  MonitorSmartphone,
-  Plus,
-  Smartphone,
-} from "lucide-react";
+import { Bot, CircleAlert, Link2, MonitorSmartphone, Plus, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
