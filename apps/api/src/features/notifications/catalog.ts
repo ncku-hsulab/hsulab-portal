@@ -345,7 +345,8 @@ export const gatewayAgentUnhealthy = defineTopic({
   key: "system.gateway_agent_unhealthy",
   category: "system",
   data: z.object({ agentId: z.string().max(64), error: shortText }),
-  url: () => "/admin/routes",
+  // 管理總覽 lists gateway problems (the 應用路由 page is gone, 2026-12-04).
+  url: () => "/admin",
   render: (data) => ({
     title: "應用閘道回報異常",
     body: `閘道 ${data.agentId} 連續回報錯誤：${data.error}`,
@@ -360,7 +361,8 @@ export const gatewayReleaseHeld = defineTopic({
     agents: z.array(z.string().max(64)).max(5),
     count: z.number().int().nonnegative(),
   }),
-  url: () => "/admin/routes",
+  // 管理總覽 lists gateway problems (the 應用路由 page is gone, 2026-12-04).
+  url: () => "/admin",
   render: (data) => ({
     title: `${data.version} 尚未發佈`,
     body: `閘道版本過舊，讀不懂這版的存取資料：${data.agents.join("、")}${
