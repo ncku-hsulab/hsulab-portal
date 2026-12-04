@@ -1,5 +1,5 @@
 import { CircleAlert, Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -13,18 +13,14 @@ export function EmptyState({
   icon,
   title,
   info,
-  description,
   action,
 }: {
   icon?: ReactNode;
   title: ReactNode;
   /** Behind an ⓘ after the line. */
   info?: ReactNode;
-  /** The same as `info` (older name), for pages another branch is still changing. */
-  description?: ReactNode;
   action?: ReactNode;
 }) {
-  const more = info ?? description;
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
       {icon && (
@@ -34,7 +30,7 @@ export function EmptyState({
       )}
       <p className="text-[15px] text-muted-foreground">
         {title}
-        {more && <InfoTip label="這裡">{more}</InfoTip>}
+        {info && <InfoTip label="這裡">{info}</InfoTip>}
       </p>
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -119,46 +115,6 @@ export function Notice({
     </div>
   ) : (
     <output className={style}>{content}</output>
-  );
-}
-
-/**
- * @deprecated Refresh is automatic (docs/UI-PATTERNS.md §2). Kept only for 應用路由, which another
- * branch is still changing; remove with it.
- */
-export function RefreshButton({
-  onClick,
-  refreshing,
-}: {
-  onClick: () => void;
-  refreshing?: boolean;
-}) {
-  const [spinning, setSpinning] = useState(false);
-  useEffect(() => {
-    if (!spinning) return;
-    const timer = window.setTimeout(() => setSpinning(false), 700);
-    return () => window.clearTimeout(timer);
-  }, [spinning]);
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="rounded-full text-muted-foreground hover:text-foreground"
-      onClick={() => {
-        setSpinning(true);
-        onClick();
-      }}
-      aria-label="重新整理"
-      title="重新整理"
-    >
-      <RefreshCw
-        className={cn(
-          "size-4",
-          (spinning || refreshing) && "animate-spin motion-reduce:animate-none",
-        )}
-        aria-hidden
-      />
-    </Button>
   );
 }
 

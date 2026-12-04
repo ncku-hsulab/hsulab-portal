@@ -23,22 +23,18 @@ export const SubPage = createContext<{ title: string; wide: boolean } | null>(nu
  * With neither an explanation nor an action, only a given `title` renders, for screen readers.
  */
 export function TabIntro({
-  info: infoProp,
-  children,
+  info,
   actions,
   title,
   className,
 }: {
   /** An explanation, shown behind the ⓘ. */
   info?: ReactNode;
-  /** The same as `info`, for sub-pages not yet moved to it. */
-  children?: ReactNode;
   actions?: ReactNode;
   /** The sub-page's name; by default the section's current sub-page. */
   title?: string;
   className?: string;
 }) {
-  const info = infoProp ?? children;
   const page = useContext(SubPage);
   const bar = useNavBarState();
   const name = title ?? page?.title ?? "這一頁";

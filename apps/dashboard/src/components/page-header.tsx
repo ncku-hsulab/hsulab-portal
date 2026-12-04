@@ -55,8 +55,7 @@ const BAR_QUERY = "(max-width: 1023.98px)";
 export function PageHeader({
   title,
   navTitle,
-  info: infoProp,
-  description,
+  info,
   actions,
   breadcrumbs,
   status,
@@ -77,12 +76,9 @@ export function PageHeader({
   copyId?: { value: string; label?: string };
   refreshing?: boolean;
   phoneTitle?: "bar" | "large";
-  /** The same as `info` (older name), for pages another branch is still changing. */
-  description?: ReactNode;
   size?: "large" | "medium";
   className?: string;
 }) {
-  const info = infoProp ?? description;
   const plain = navTitle ?? (typeof title === "string" ? title : undefined);
   // A product's own page (我的工作區 › 帳號安全) has no back link; deeper pages do.
   const section = useContext(SectionCrumbs);

@@ -1,6 +1,6 @@
 import { ListFilter, Search, X } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -50,7 +50,6 @@ export function ListToolbar<S extends string = string>({
   sort,
   scopes,
   chips = [],
-  trailing,
   tour,
   className,
 }: {
@@ -64,21 +63,15 @@ export function ListToolbar<S extends string = string>({
     onChange: (value: S) => void;
   };
   chips?: ToolbarChip[];
-  /** @deprecated Only 應用路由 (another branch) still passes a refresh button here. */
-  trailing?: ReactNode;
   /** A `data-tour` anchor on the bar. */
   tour?: string;
   className?: string;
 }) {
   const slot = useRef<HTMLDivElement>(null);
-  // A bar that still carries its own trailing buttons (應用路由, until Phase B) has no room for
-  // the header's actions too.
-  const hasTrailing = Boolean(trailing);
   useEffect(() => {
-    if (hasTrailing) return;
     setToolbarSlot(slot.current);
     return () => setToolbarSlot(null);
-  }, [hasTrailing]);
+  }, []);
   const active: ToolbarChip[] = [
     ...filters
       .filter((filter) => filter.value !== filter.options[0]?.value)
@@ -120,7 +113,6 @@ export function ListToolbar<S extends string = string>({
         )}
         {search && <SearchField {...search} />}
         {hasPanel && <FilterButton filters={filters} sort={sort} count={active.length} />}
-        {trailing}
         <div ref={slot} className="flex shrink-0 items-center gap-1 empty:hidden" />
       </div>
       {active.length > 0 && (

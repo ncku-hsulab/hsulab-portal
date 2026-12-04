@@ -62,7 +62,6 @@ export function Section({
   info,
   action,
   footer,
-  footnote,
   label,
   inset = false,
   children,
@@ -72,8 +71,6 @@ export function Section({
   action?: ReactNode;
   /** One line under the group. */
   footer?: ReactNode;
-  /** The same as `footer` (older name). */
-  footnote?: ReactNode;
   /** Accessible name when there is no caption. */
   label?: string;
   /** Always rounded and inset, never edge to edge (inside a sheet or a dialog). */
@@ -82,7 +79,6 @@ export function Section({
   className?: string;
 }) {
   const captionText = typeof caption === "string" ? caption : label;
-  const below = footer ?? footnote;
   return (
     <section aria-label={captionText} className={cn(sectionGap, className)}>
       {(caption || action) && (
@@ -102,7 +98,7 @@ export function Section({
       <ul className={cn("overflow-hidden bg-card", inset ? "rounded-2xl" : sectionSurface)}>
         <InSection.Provider value>{children}</InSection.Provider>
       </ul>
-      {below && <Footnote className={inset ? "px-4" : undefined}>{below}</Footnote>}
+      {footer && <Footnote className={inset ? "px-4" : undefined}>{footer}</Footnote>}
     </section>
   );
 }
