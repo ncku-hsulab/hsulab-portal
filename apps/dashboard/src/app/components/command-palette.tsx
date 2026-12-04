@@ -32,7 +32,7 @@ const groupIcon: Record<PaletteGroup, LucideIcon> = {
   頁面: FileText,
   應用: AppWindow,
   機器: Server,
-  路由: Network,
+  自架服務: Network,
   成員: UserRound,
 };
 
@@ -50,10 +50,10 @@ function useConsoleItems(): PaletteItem[] {
     })),
     ...(routes.status === "ready" ? routes.value.routes : []).map((route) => ({
       id: `route-${route.id}`,
-      group: "路由" as const,
+      group: "自架服務" as const,
       label: route.name,
       hint: route.hostname,
-      href: `/admin/routes/a/${route.applicationId}`,
+      href: `/admin/apps/a/${route.applicationId}`,
     })),
   ];
 }
@@ -141,7 +141,7 @@ function PaletteBody({ me, context, onPick, extra }: BodyProps & { extra: Palett
   });
 
   const items = useMemo<PaletteItem[]>(() => {
-    const routesBase = inConsole ? "/admin/routes" : "/services/routes";
+    const appsBase = inConsole ? "/admin/apps" : "/services/apps";
     const actions: PaletteItem[] = [
       ...(connectUp
         ? [
@@ -159,9 +159,9 @@ function PaletteBody({ me, context, onPick, extra }: BodyProps & { extra: Palett
             {
               id: "new-route",
               group: "動作" as const,
-              label: "新增路由",
-              href: `${routesBase}/new`,
-              keywords: "route new",
+              label: "新增自架服務",
+              href: `${appsBase}/new/route`,
+              keywords: "route new 路由 apps.hsulab.net",
             },
           ]
         : []),

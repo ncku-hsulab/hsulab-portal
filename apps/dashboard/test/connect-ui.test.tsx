@@ -128,7 +128,7 @@ describe("machine removal cascade (U4)", () => {
     const lines = removalLines({ name: "gpu1" }, preview, false, true);
     expect(lines.removed).toEqual([
       "機器 gpu1，hsulabd 停止並解除安裝",
-      "公開路由 jupyter.hsulab.net，立即停止",
+      "自架服務 jupyter.hsulab.net，立即停止",
       "1 項存取，2 個連線會中斷",
     ]);
     expect(lines.kept[0]).toContain("2 個本機帳號與家目錄（共 3.00 GiB）");

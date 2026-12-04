@@ -25,7 +25,7 @@ export const kindMeta: Record<
     tile: "bg-kind-sso/10 text-kind-sso",
   },
   route: {
-    label: "路由",
+    label: "自架服務",
     icon: Route,
     text: "text-kind-route",
     tile: "bg-kind-route/10 text-kind-route",

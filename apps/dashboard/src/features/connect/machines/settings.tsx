@@ -176,7 +176,10 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
       </Section>
 
       {role.manage && (
-        <Section caption="移除機器" info="hsulabd 會停止並解除安裝，分享出去的存取與路由一起結束。">
+        <Section
+          caption="移除機器"
+          info="hsulabd 會停止並解除安裝，分享出去的存取與自架服務一起結束。"
+        >
           <ActionRow
             icon={Trash2}
             label={`移除 ${machine.name}`}

@@ -418,7 +418,7 @@ describe("Connect drafts", () => {
     const next = applyChange(base, { kind: "set-public-route", name: "jupyter", value: true });
     expect((next.services as JsonObject[])[0]!.publicRoute).toBe(true);
     expect(describeChange(base, next, names).sentence[0]!.text).toBe(
-      "允許應用路由指向 gpu1 的 jupyter 服務。",
+      "允許自架服務指向 gpu1 的 jupyter 服務。",
     );
   });
 });

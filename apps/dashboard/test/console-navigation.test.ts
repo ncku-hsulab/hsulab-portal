@@ -15,6 +15,7 @@ import {
   canUseServices,
   isConsoleRoute,
   redirectFor,
+  withQuery,
   sectionOf,
   routeOf,
   type RoutePath,
@@ -80,12 +81,29 @@ describe("routes and redirects", () => {
     expect(routeOf("/security/devices/link/K7QM-3XPD")).toBe("/security/devices");
   });
 
-  test("members' old 應用目錄 / 應用路由 paths move to 實驗室服務, sub-path kept", () => {
+  test("members' old 應用目錄 paths move to 實驗室服務, sub-path kept", () => {
     expect(redirectFor("/admin/apps", member)).toBe("/services/apps");
     expect(redirectFor("/admin/apps/a/123/sso", member)).toBe("/services/apps/a/123/sso");
-    expect(redirectFor("/admin/routes/new", member)).toBe("/services/routes/new");
-    expect(redirectFor("/admin/routes", admin)).toBeNull();
     expect(redirectFor("/admin/users", member)).toBeNull();
+  });
+
+  test("應用路由 is gone (2026-12-04): its paths open the app pages", () => {
+    // The list: the app list filtered to 自架服務, in the context one is allowed.
+    expect(redirectFor("/services/routes", member)).toBe("/services/apps?kind=route");
+    expect(redirectFor("/admin/routes", admin)).toBe("/admin/apps?kind=route");
+    expect(redirectFor("/admin/routes", member)).toBe("/services/apps?kind=route");
+    // A route's pages are its app's pages; 新增 is 新增自架服務; 網段 is 系統設定's.
+    expect(redirectFor("/services/routes/a/123/access", member)).toBe(
+      "/services/apps/a/123/access",
+    );
+    expect(redirectFor("/admin/routes/a/123", admin)).toBe("/admin/apps/a/123");
+    expect(redirectFor("/admin/routes/new", member)).toBe("/services/apps/new/route");
+    expect(redirectFor("/admin/routes/networks", admin)).toBe("/admin/system/networks");
+    // The old query is kept; the target's own wins.
+    expect(withQuery("/services/apps?kind=route", "q=jupyter&kind=sso")).toBe(
+      "/services/apps?q=jupyter&kind=route",
+    );
+    expect(withQuery("/services/apps", "")).toBe("/services/apps");
   });
 
   test("the launcher is the home page; /apps is its old address", () => {
@@ -130,7 +148,7 @@ describe("contexts", () => {
     expect(switchTarget("/connect", "console")).toBe("/admin/connect");
     expect(switchTarget("/connect/shared", "console")).toBe("/admin/connect");
     expect(switchTarget("/admin/connect/m/gpu1", "workspace")).toBe("/connect");
-    expect(switchTarget("/services/routes", "console")).toBe("/admin/routes");
+    expect(switchTarget("/services/apps/a/1", "console")).toBe("/admin/apps");
     expect(switchTarget("/admin/apps/a/1", "workspace")).toBe("/services/apps");
     expect(switchTarget("/status", "console")).toBe("/status");
     expect(switchTarget("/mailbox", "console")).toBe("/admin");

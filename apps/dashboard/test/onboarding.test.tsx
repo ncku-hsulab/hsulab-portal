@@ -152,8 +152,8 @@ test("one topic numbers its own steps; the button says when a new unit follows",
     "4/5",
     "5/5",
   ]);
-  // Leaving the tour inside the new-route form goes back to the list.
-  expect(one.find((step) => step.anchors[0] === "route-host")?.exitTo).toBe("/services/routes");
+  // Leaving the tour inside the 自架服務 form goes back to 我的應用.
+  expect(one.find((step) => step.anchors[0] === "route-host")?.exitTo).toBe("/services/apps");
   expect(nextLabel(one, 0)).toBe("下一步");
   expect(nextLabel(one, 4)).toBe("完成");
   const whole = buildPlan([...tourTopics, closingTopic], {
@@ -184,14 +184,14 @@ test("a stopped full tour resumes where it was, on either screen size", () => {
     completed: false,
     whole: true,
   });
-  expect(memory.resume).toEqual({ topic: "routes", position: 3 });
+  expect(memory.resume).toEqual({ topic: "routes", position: 4 });
   // Topics before the stop count as seen; the one in progress does not.
   expect(memory.seen).toEqual(["apps", "services"]);
   expect(resumeIndex(desktop, memory.resume)).toBe(at);
   // Phones reach the same step later in the topic (tab, sheet, …): same topic and place.
   expect(mobile[resumeIndex(mobile, memory.resume)]).toMatchObject({
     topic: "routes",
-    position: 3,
+    position: 4,
   });
   // A step a topic no longer has falls back to the topic's start, an unknown topic to 0.
   expect(desktop[resumeIndex(desktop, { topic: "routes", position: 99 })]?.position).toBe(1);

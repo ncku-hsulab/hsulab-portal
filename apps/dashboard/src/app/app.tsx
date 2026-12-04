@@ -68,6 +68,7 @@ import {
   routeLabel,
   routeOf,
   sectionOf,
+  withQuery,
   type RoutePath,
 } from "./routes";
 import {
@@ -206,7 +207,7 @@ function Screen({
         <CatalogPage
           base={route}
           goTo={goTo}
-          viewer={{ id: me.id, isAdmin: me.roles.includes("admin") }}
+          viewer={{ id: me.id, username: me.username, isAdmin: me.roles.includes("admin") }}
         />
       );
     case "/admin/mailboxes":
@@ -264,7 +265,11 @@ const ownHeader = new Set<RoutePath>([
 function applyRedirect(roles: readonly string[]): boolean {
   const target = redirectFor(window.location.pathname, roles);
   if (!target) return false;
-  window.history.replaceState(window.history.state, "", target + window.location.search);
+  window.history.replaceState(
+    window.history.state,
+    "",
+    withQuery(target, window.location.search.slice(1)),
+  );
   return true;
 }
 
@@ -351,7 +356,7 @@ function Dashboard({
     // After a release, the page change itself loads the new build.
     if (hasNewRelease()) return window.location.assign(href);
     const [path = "/", query = ""] = href.split("?");
-    const target = (redirectFor(path, me.roles) ?? path) + (query ? `?${query}` : "");
+    const target = withQuery(redirectFor(path, me.roles) ?? path, query);
     const next = routeOf(target.split("?")[0]!);
     // A tab of the same section keeps focus where it is (on the tab).
     const changed = sectionOf(next) !== sectionOf(route);

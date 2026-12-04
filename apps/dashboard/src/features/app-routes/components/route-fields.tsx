@@ -20,8 +20,10 @@ import type { RouteSection } from "../lib/sub-path";
 import type { MachineScope } from "./machine-picker";
 import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
 import { accessOptions, type Role } from "./shared";
+import { connections, paths } from "@/features/app-kinds/copy";
 
 export type { MachineScope } from "./machine-picker";
+import type { Viewer } from "@/features/connect/connect-page";
 
 // HsuLab Connect's client loads only when a route goes to a machine.
 const MachinePicker = lazy(() =>
@@ -65,6 +67,8 @@ type Props = {
   machineScope?: MachineScope;
   /** Inside a sheet: groups are always rounded, never edge to edge. */
   inset?: boolean;
+  /** The create flow's person: machines and services are added without leaving it. */
+  viewer?: Viewer;
 };
 
 const mono = "font-mono";
@@ -76,7 +80,7 @@ const insetText =
 export function GeneralFields(props: Props) {
   const { draft, set, inset } = props;
   return (
-    <Section label="名稱與網址" inset={inset} footer="名稱也顯示在入口。">
+    <Section label="名稱與網址" inset={inset} footer="名稱也顯示在應用目錄。">
       <FieldRow id="route-name" label="名稱">
         <input
           id="route-name"
@@ -193,13 +197,15 @@ const emptyMachine: Machine = { machineId: "", service: "", mode: "AUTO" };
 /** The route's target: an IP address, or a service on a HsuLab Connect machine. */
 export function TargetFields(props: Props) {
   const { draft, set, inset } = props;
+  // 直接連線 only reaches approved networks; with none, HsuLab Connect is the way in.
+  const directAllowed = props.allowAnyUpstream || props.networks.length > 0;
   // Switching back and forth keeps what was typed for the other kind.
   const [lastAddress, setLastAddress] = useState<Address>(draft.upstream ?? emptyAddress);
   const [lastMachine, setLastMachine] = useState<Machine>(draft.machine ?? emptyMachine);
   const kind = draft.machine ? "machine" : "address";
   return (
     <>
-      <Section label="目的類型" inset={inset}>
+      <Section label="連線方式" inset={inset}>
         <ChoiceRows
           name="route-target-kind"
           value={kind}
@@ -214,8 +220,19 @@ export function TargetFields(props: Props) {
             }
           }}
           options={[
-            { value: "address", label: "IP 位址", hint: "可轉送網段內的固定位址", icon: Server },
-            { value: "machine", label: "機器上的服務", hint: "經 HsuLab Connect", icon: Laptop },
+            {
+              value: "address",
+              label: connections.address.name,
+              hint: directAllowed ? connections.address.line : "管理員設定網段後才能使用。",
+              icon: Server,
+              disabled: !directAllowed && kind !== "address",
+            },
+            {
+              value: "machine",
+              label: connections.machine.name,
+              hint: connections.machine.line,
+              icon: Laptop,
+            },
           ]}
         />
       </Section>
@@ -226,6 +243,7 @@ export function TargetFields(props: Props) {
           set={set}
           scope={props.machineScope ?? "mine"}
           inset={inset}
+          viewer={props.viewer}
         />
       )}
     </>
@@ -233,9 +251,9 @@ export function TargetFields(props: Props) {
 }
 
 const machineModes: { value: Machine["mode"]; label: string; hint: string; icon: LucideIcon }[] = [
-  { value: "AUTO", label: "自動", hint: "能直連就直連，否則走 tunnel", icon: Workflow },
-  { value: "DIRECT", label: "直連", hint: "應用需驗證 X-HsuLab-Identity", icon: Cable },
-  { value: "TUNNEL", label: "tunnel", hint: "一律經 Connect 中繼", icon: RouteIcon },
+  { value: "AUTO", label: paths.AUTO.name, hint: paths.AUTO.line, icon: Workflow },
+  { value: "DIRECT", label: paths.DIRECT.name, hint: paths.DIRECT.line, icon: Cable },
+  { value: "TUNNEL", label: paths.TUNNEL.name, hint: paths.TUNNEL.line, icon: RouteIcon },
 ];
 
 const SERVICE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -252,11 +270,13 @@ function MachineFields({
   set,
   scope,
   inset,
+  viewer,
 }: {
   machine: Machine;
   set: Props["set"];
   scope: MachineScope;
   inset?: boolean;
+  viewer?: Viewer;
 }) {
   const update = (patch: Partial<Machine>) => set({ machine: { ...machine, ...patch } });
   return (
@@ -267,10 +287,11 @@ function MachineFields({
           scope={scope}
           inset={inset}
           onChange={update}
+          viewer={viewer}
           fallback={<ManualMachineFields machine={machine} update={update} inset={inset} />}
         />
       </Suspense>
-      <Section caption="連線方式" inset={inset}>
+      <Section caption="路徑" inset={inset} info="入口連到機器的方式。">
         <ChoiceRows
           name="route-machine-mode"
           value={machine.mode}
@@ -423,13 +444,14 @@ function AddressFields({
   );
 }
 
-const roleOptions = (roles: Role[]) => roles.map((role) => ({ key: role.key, label: role.label }));
+export const roleOptions = (roles: Role[]) =>
+  roles.map((role) => ({ key: role.key, label: role.label }));
 
 export function AccessFields({ draft, set, roles, inset }: Props) {
   return (
     <>
       <Section
-        label="誰可以開啟"
+        label="存取保護"
         inset={inset}
         footer={
           draft.access === "PUBLIC" ? (

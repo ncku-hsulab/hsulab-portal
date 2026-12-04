@@ -40,7 +40,7 @@ export function removalLines(
   const removed = [
     `機器 ${machine.name}，hsulabd 停止並解除安裝`,
     ...(preview.routes.length
-      ? [`公開路由 ${preview.routes.map((route) => route.host).join("、")}，立即停止`]
+      ? [`自架服務 ${preview.routes.map((route) => route.host).join("、")}，立即停止`]
       : []),
     ...(grants.length
       ? [
@@ -180,7 +180,7 @@ export function RemoveMachine({
           tone: result.ok ? "good" : "stop",
           title: result.text,
           line: result.ok
-            ? "公開路由、分享與連線已一起停止。"
+            ? "自架服務、分享與連線已一起停止。"
             : "機器還在，沒有其他變更。可以稍後再試。",
           onDone: finish,
         }}
@@ -336,12 +336,12 @@ function Cascade({
         heading="一起移除"
         tone="remove"
         lines={lines.removed.filter(
-          (line) => !line.startsWith("公開路由") && !/^\d+ 項存取/.test(line),
+          (line) => !line.startsWith("自架服務") && !/^\d+ 項存取/.test(line),
         )}
       />
       {preview.routes.length > 0 && (
         <CascadeList
-          heading="停止的公開路由"
+          heading="停止的自架服務"
           tone="detail"
           lines={preview.routes.map((route) => `${route.host}（${route.service}）`)}
         />

@@ -111,6 +111,7 @@ test.skipIf(!chrome)(
         sortOrder: 0,
         iconId: null,
         owner: null,
+        section: "uncategorized",
         maintenance: null,
         links: [],
         updatedAt: new Date().toISOString(),
@@ -288,6 +289,8 @@ await Bun.write(output, bundle.outputs[0]);
           }
           if (path === "/api/v1/admin/apps" && request.method === "GET")
             return Response.json(adminApps);
+          // 應用目錄 as the person sees it (a new app's 位置).
+          if (path === "/api/v1/apps" && request.method === "GET") return Response.json([]);
           if (path === "/api/v1/admin/app-categories" && request.method === "GET")
             return Response.json({ categories: ["未分類"] });
           if (path === `/api/v1/admin/app-routes/${routeId}` && request.method === "PATCH") {

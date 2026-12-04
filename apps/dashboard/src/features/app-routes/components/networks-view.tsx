@@ -16,7 +16,7 @@ import {
 import { routeErrorMessage } from "./shared";
 
 /**
- * 管理主控台 › 應用路由 › 網段: the approved public/private networks routes may point into. The
+ * 管理主控台 › 系統設定 › 網段: the approved public/private networks routes may point into. The
  * list is the page; adding one opens a short sheet, removing one shows what stops being served.
  */
 export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload: () => void }) {
@@ -89,7 +89,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
         info={
           data.allowAnyUpstream
             ? "目前可直接指定 IPv4／IPv6，不需登錄網段，這些網段可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。"
-            : "路由只能轉送到這些網段內的 IP（公網或私網 IPv4／IPv6）。本機、叢集內部、metadata 與封鎖的位址永遠不允許。"
+            : "直接連線只能連到這些網段內的 IP（公網或私網 IPv4／IPv6）。本機、叢集內部、metadata 與封鎖的位址永遠不允許。"
         }
         footer={data.allowAnyUpstream ? "目前不限制目的地。" : undefined}
       >
@@ -98,7 +98,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
             key={network.id}
             icon={Network}
             label={<span className="font-mono">{network.cidr}</span>}
-            detail={`${network.label} · ${network.routes ? `${network.routes} 條路由` : "未使用"}`}
+            detail={`${network.label} · ${network.routes ? `${network.routes} 個自架服務` : "未使用"}`}
             trailing={
               <RowButton
                 destructive
@@ -176,16 +176,16 @@ export function networkDeletionLines({ network, unserved, relayed }: NetworkDele
   return {
     removed: [
       `網段 ${network.cidr}（${network.label}）`,
-      ...unserved.map((route) => `${route.hostname}：閘道停止提供（路由設定保留）`),
+      ...unserved.map((route) => `${route.hostname}：閘道停止提供（設定保留）`),
     ],
     kept: [
-      ...relayed.map((route) => `${route.hostname}：改經由 tunnel，照常運作`),
+      ...relayed.map((route) => `${route.hostname}：改經中繼，照常運作`),
       unserved.length
-        ? "暫停的路由標示「目的地不在核准網段」，補上網段後恢復"
-        : "沒有路由只靠這個網段，所有路由照常運作",
+        ? "暫停的自架服務標示「目的地不在核准網段」，補上網段後恢復"
+        : "沒有自架服務只靠這個網段，全部照常運作",
     ],
     hold: unserved.length > 0,
-    summary: `${network.cidr} 會移除，${unserved.length}\u00a0條路由會停止提供。`,
+    summary: `${network.cidr} 會移除，${unserved.length}\u00a0個自架服務會停止提供。`,
   };
 }
 

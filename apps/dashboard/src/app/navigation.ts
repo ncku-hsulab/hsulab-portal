@@ -8,7 +8,6 @@ import {
   Inbox,
   Gauge,
   LayoutGrid,
-  Network,
   RefreshCcw,
   Settings2,
   Shield,
@@ -49,6 +48,11 @@ export type NavChild = {
 export type NavNode = {
   path: RoutePath;
   label: string;
+  /**
+   * Pages it holds that the sidebar does not list (應用整合 under 我的應用 / 應用目錄): reached
+   * from inside the product, with the product's breadcrumb and highlight.
+   */
+  pages?: RoutePath[];
   /** Phone tab bar label. */
   short: string;
   icon: LucideIcon;
@@ -83,16 +87,13 @@ const workspaceTree: NavGroup[] = [
   {
     title: "實驗室服務",
     items: [
-      { path: "/services/apps", label: "我的應用", short: "應用", icon: AppWindow },
+      // Every app, 自架服務 included, is created and managed here (2026-12-04).
       {
-        path: "/services/routes",
-        label: "應用路由",
-        short: "路由",
-        icon: Network,
-        children: [
-          { href: "/services/routes", label: "路由" },
-          { href: "/docs/gateway", label: "應用整合" },
-        ],
+        path: "/services/apps",
+        label: "我的應用",
+        short: "應用",
+        icon: AppWindow,
+        pages: ["/docs/gateway"],
       },
       {
         path: "/connect",
@@ -167,16 +168,12 @@ const consoleTree: NavGroup[] = [
   {
     title: "服務",
     items: [
-      { path: "/admin/apps", label: "應用目錄", short: "目錄", icon: AppWindow },
       {
-        path: "/admin/routes",
-        label: "應用路由",
-        short: "路由",
-        icon: Network,
-        children: [
-          { href: "/admin/routes", label: "所有路由" },
-          { href: "/docs/gateway", label: "應用整合" },
-        ],
+        path: "/admin/apps",
+        label: "應用目錄",
+        short: "目錄",
+        icon: AppWindow,
+        pages: ["/docs/gateway"],
       },
       {
         path: "/admin/connect",
@@ -230,7 +227,7 @@ export function navTree(context: ConsoleContext, options: NavOptions): NavGroup[
 export const tabBarPaths: Record<ConsoleContext, RoutePath[]> = {
   // Connect is left out while it does not answer (navTree drops it), and 更多 comes last.
   workspace: ["/", "/mailbox", "/connect", "/security"],
-  console: ["/admin", "/admin/users", "/admin/routes", "/admin/connect"],
+  console: ["/admin", "/admin/users", "/admin/apps", "/admin/connect"],
 };
 
 const isAt = (pathname: string, href: string) =>
@@ -247,7 +244,8 @@ export function activeChild(node: NavNode, pathname: string): NavChild | undefin
 export function holds(node: NavNode, route: RoutePath): boolean {
   return (
     node.path === route ||
-    (node.children ?? []).some((child) => !child.alias && child.href === route)
+    (node.children ?? []).some((child) => !child.alias && child.href === route) ||
+    (node.pages ?? []).includes(route)
   );
 }
 
@@ -292,7 +290,6 @@ export function trailFor(route: RoutePath, context: ConsoleContext): Crumb[] {
 const equivalents: [workspace: string, console: string][] = [
   ["/connect", "/admin/connect"],
   ["/services/apps", "/admin/apps"],
-  ["/services/routes", "/admin/routes"],
   ["/security/tokens", "/admin/tokens"],
   ["/account/nas", "/admin/nas"],
   ["/status", "/status"],

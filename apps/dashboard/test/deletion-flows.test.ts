@@ -111,7 +111,7 @@ test("network deletion: never refused, the preview lists the routes that stop be
     relayed: [{ id: routeId, hostname: "gpu.apps.hsulab.net" }],
   });
   expect(unused.hold).toBe(false);
-  expect(unused.kept[0]).toContain("tunnel");
+  expect(unused.kept[0]).toContain("經中繼");
 });
 
 test("route pages re-read the status only while a gateway has yet to load the newest version", () => {

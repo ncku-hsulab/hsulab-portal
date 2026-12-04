@@ -107,8 +107,8 @@ test("every entry is labelled by what it is, not by its stored app type", () => 
     "書籤",
     "單一登入 · OIDC",
     "單一登入 · SAML",
-    "路由",
-    "路由",
+    "自架服務",
+    "自架服務",
     "NAS",
   ]);
   expect(kindOf(app({ type: "FORWARD_AUTH" }))).toBe("gateway");
@@ -119,7 +119,7 @@ test("kind filters list only kinds in use; NAS is found under 單一登入", () 
     "全部類型",
     "書籤",
     "單一登入",
-    "路由",
+    "自架服務",
   ]);
   expect(kindFilters([bookmark]).map((option) => option.value)).toEqual(["all", "bookmark"]);
   const names = (query: Partial<typeof directoryDefaults>) =>
@@ -162,7 +162,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
     viewerId: me,
     showOwner: true,
   });
-  expect(row.columns?.[0]?.label).toBe("路由");
+  expect(row.columns?.[0]?.label).toBe("自架服務");
   expect(row.address).toBe("notebook.apps.hsulab.test");
   expect(row.status ?? []).toEqual([]);
   const draft = entryRow(app({ enabled: false, listed: false }), {
@@ -185,7 +185,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
       create={() => {}}
     />,
   );
-  for (const label of ["書籤", "單一登入", "OIDC", "SAML", "路由", "NAS", "搜尋應用"])
+  for (const label of ["書籤", "單一登入", "OIDC", "SAML", "自架服務", "NAS", "搜尋應用"])
     expect(markup).toContain(label);
   expect(markup.replaceAll("<wbr/>", "").replaceAll(/<\/?span>/g, "")).toContain(
     "notebook.apps.hsulab.test",
@@ -365,9 +365,9 @@ test("a route and its sign-in app are one row, found under both 路由 and 單�
   const entries = catalogEntries(apps);
   expect(entries.map((item) => item.name)).not.toContain("Grafana SSO");
   expect(entries.filter((item) => item.name === "Grafana")).toHaveLength(1);
-  expect(kindLabel(grafanaRoute)).toBe("路由 · 單一登入");
+  expect(kindLabel(grafanaRoute)).toBe("自架服務 · 單一登入");
   expect(entryRow(grafanaRoute, { href: "#", viewerId: me, showOwner: false }).columns).toEqual([
-    { label: "路由 · 單一登入" },
+    { label: "自架服務 · 單一登入" },
   ]);
   const names = (kind: string) =>
     filterApps(entries, { ...directoryDefaults, kind }, me).map((item) => item.name);

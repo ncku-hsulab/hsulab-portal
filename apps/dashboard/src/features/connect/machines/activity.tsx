@@ -16,7 +16,7 @@ const kinds: { value: Kind; label: string }[] = [
   { value: "all", label: "全部" },
   { value: "SSH", label: "SSH" },
   { value: "FORWARD", label: "轉發" },
-  { value: "ROUTE", label: "公開路由" },
+  { value: "ROUTE", label: "自架服務" },
 ];
 
 const dayFormat = new Intl.DateTimeFormat("zh-TW", {
@@ -37,7 +37,7 @@ export function line(event: ActivityEvent) {
       : event.kind === "FORWARD"
         ? `轉發${event.service ? ` ${event.service}` : ""}`
         : event.kind === "ROUTE"
-          ? `公開路由${event.service ? ` ${event.service}` : ""}`
+          ? `自架服務${event.service ? ` ${event.service}` : ""}`
           : event.kind;
   const bytes = event.bytesIn + event.bytesOut;
   return [

@@ -146,16 +146,16 @@ export function consoleAttention(
       items.push({
         id: "routes-unserved",
         tone: "bad",
-        title: `${problems.routes} 條路由沒有生效`,
-        href: "/admin/routes",
-        action: "查看路由",
+        title: `${problems.routes} 個自架服務沒有生效`,
+        href: "/admin/apps?kind=route",
+        action: "查看",
       });
     if (problems.gateways)
       items.push({
         id: "gateways",
         tone: "warn",
         title: `${problems.gateways} 個閘道離線或回報錯誤`,
-        href: "/admin/routes",
+        href: "/admin/apps?kind=route",
         action: "查看閘道",
       });
   }

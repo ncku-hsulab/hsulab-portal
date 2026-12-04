@@ -7,13 +7,24 @@ import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Section, ValueRow } from "@/components/list";
 import { createAppRoute, probeUpstream, type AppRoute, type AppRoutesOverview } from "../client";
+import { updateApplication } from "@/api/client";
+import type { DirectoryApp } from "@/api/contract";
+import { CheckRows } from "@/components/choice-rows";
+import {
+  DirectoryFields,
+  neighbours,
+  sortOrderFor,
+  type Position,
+} from "@/features/app-kinds/directory-fields";
+import { AppKindsHelpButton } from "@/features/app-kinds/help-dialog";
+import type { Viewer } from "@/features/connect/connect-page";
 import { recordSave } from "../lib/route-saves";
 import {
   AccessFields,
   AllowlistFields,
   GeneralFields,
   IngressFields,
-  ListingFields,
+  roleOptions,
   TargetFields,
   targetReady,
   toInput,
@@ -40,10 +51,11 @@ const stepOf: Record<string, number> = {
 };
 
 const steps = [
-  { title: "名稱與網址", info: null, Fields: GeneralFields },
-  { title: "目的服務", info: "提供服務的 IP 位址，或機器上的服務。", Fields: TargetFields },
-  { title: "誰可以開啟", info: "之後隨時能改。", Fields: AccessFields },
-  { title: "檢查並建立", info: "建立後網址立即開始運作；10 秒內可以復原。", Fields: null },
+  { key: "basics", title: "基本資料", info: null },
+  { key: "connect", title: "連線", info: "入口怎麼連到你的服務。" },
+  { key: "access", title: "存取保護", info: "誰可以開啟這個網址；之後隨時能改。" },
+  { key: "directory", title: "應用目錄", info: null },
+  { key: "confirm", title: "確認", info: "建立後網址立即開始運作；10 秒內可以復原。" },
 ] as const;
 
 function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
@@ -52,9 +64,16 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
     ["名稱", input.name],
     ["網址", `${input.hostnameLabel}.${suffixOf(routeSuffixes(data), input.ingress)}`],
     ["入口", ingressLabel[input.ingress ?? "WAN"]],
-    ["目的服務", upstreamText(input)],
-    ["誰可以開啟", accessText(draft, data.roles)],
-    ...(input.listed ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]] : []),
+    [
+      "連線",
+      input.machine
+        ? `HsuLab Connect · ${upstreamText(input)}`
+        : `直接連線 · ${upstreamText(input)}`,
+    ],
+    ["存取保護", accessText(draft, data.roles)],
+    ...(input.listed
+      ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]]
+      : [["應用目錄", "不顯示"] as [string, string]]),
   ];
   return (
     <Section label="摘要">
@@ -73,6 +92,9 @@ export function NewRouteView({
   back,
   onCreated,
   reload,
+  directory = [],
+  isAdmin = false,
+  viewer,
 }: {
   data: AppRoutesOverview;
   /** The shared category list. */
@@ -83,6 +105,12 @@ export function NewRouteView({
   back: () => void;
   onCreated: (route: AppRoute) => void;
   reload: () => void;
+  /** 應用目錄 as the person sees it, for 位置. */
+  directory?: readonly DirectoryApp[];
+  /** The creator is an administrator: without a category it is listed under 未分類. */
+  isAdmin?: boolean;
+  /** Who is creating it: machines are added inside the flow. */
+  viewer?: Viewer;
 }) {
   const reduced = useReducedMotion();
   const member = data.roles.some((role) => role.key === "member") ? ["member"] : [];
@@ -91,8 +119,10 @@ export function NewRouteView({
     hostnameLabel: "",
     // New routes are public by default (the CLI's `--ingress wan` too).
     ingress: "WAN",
-    upstream: { scheme: "http", host: "", port: 80, insecure: false },
-    machine: null,
+    // Without approved networks only HsuLab Connect can reach a service.
+    ...(data.allowAnyUpstream || data.networks.length > 0
+      ? { upstream: { scheme: "http", host: "", port: 80, insecure: false }, machine: null }
+      : { upstream: null, machine: { machineId: "", service: "", mode: "AUTO" } }),
     enabled: true,
     access: "SSO",
     accessRoles: member,
@@ -108,6 +138,7 @@ export function NewRouteView({
   const [confirmPublic, setConfirmPublic] = useState(false);
   const [unreachable, setUnreachable] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [position, setPosition] = useState<Position>("end");
   const set = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setError("");
@@ -126,12 +157,19 @@ export function NewRouteView({
     try {
       const { route, receipt } = await createAppRoute(toInput(draft));
       recordSave({ routeId: route.id, receipt, label: "已建立", undo: { kind: "delete" } });
+      // Its place in 應用目錄 (the route's create call has no field for it).
+      const sortOrder = sortOrderFor(
+        neighbours(directory, draft.category ?? DEFAULT_CATEGORY, isAdmin),
+        position,
+      );
+      if (draft.listed && sortOrder !== 0)
+        await updateApplication(route.applicationId, { sortOrder }).catch(() => undefined);
       reload();
       onCreated(route);
     } catch (failure) {
       const target = failure instanceof ApiError && failure.code ? stepOf[failure.code] : undefined;
       if (target !== undefined) moveTo(target);
-      setError(routeErrorMessage(failure, "暫時無法建立這條路由。"));
+      setError(routeErrorMessage(failure, "暫時無法建立這個自架服務。"));
     } finally {
       setBusy(false);
     }
@@ -159,7 +197,6 @@ export function NewRouteView({
   }
 
   const current = steps[step]!;
-  const Fields = current.Fields;
   const props = {
     draft,
     set,
@@ -171,6 +208,7 @@ export function NewRouteView({
     wanAddress: data.wanAddress,
     categories,
     machineScope,
+    viewer,
   };
   return (
     <form onSubmit={(event) => void submit(event)}>
@@ -187,23 +225,64 @@ export function NewRouteView({
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
-        {Fields ? (
+        {current.key === "basics" && (
           <>
-            <Fields {...props} />
-            {step === 0 && <IngressFields {...props} />}
-          </>
-        ) : (
-          <>
-            <Summary draft={draft} data={data} />
-            <AllowlistFields {...props} />
-            <ListingFields {...props} />
+            <GeneralFields {...props} />
+            <IngressFields {...props} />
           </>
         )}
+        {current.key === "connect" && (
+          <>
+            <TargetFields {...props} />
+            <div className="-mt-3 mb-6 flex justify-end">
+              <AppKindsHelpButton
+                only={["connections", "paths"]}
+                label="直接連線與 Connect 的差別"
+              />
+            </div>
+          </>
+        )}
+        {current.key === "access" && (
+          <>
+            <AccessFields {...props} />
+            <AllowlistFields {...props} />
+          </>
+        )}
+        {current.key === "directory" && (
+          <DirectoryFields
+            id="new-route"
+            listed={draft.listed}
+            onListed={(listed) => set({ listed })}
+            roles={
+              <CheckRows
+                options={roleOptions(data.roles)}
+                value={draft.directoryRoles}
+                onChange={(directoryRoles) => set({ directoryRoles })}
+              />
+            }
+            category={draft.category ?? DEFAULT_CATEGORY}
+            onCategory={(category) => {
+              set({ category });
+              setPosition("end");
+            }}
+            categories={categories}
+            position={position}
+            onPosition={setPosition}
+            apps={directory}
+            isAdmin={isAdmin}
+          />
+        )}
+        {current.key === "confirm" && <Summary draft={draft} data={data} />}
       </m.div>
       <SaveBar
-        label={step < steps.length - 1 ? "下一步" : checking ? "測試連線中…" : "建立路由"}
+        label={step < steps.length - 1 ? "下一步" : checking ? "測試連線中…" : "建立"}
         busy={busy || checking}
-        disabled={step === 1 && !targetReady(draft)}
+        disabled={
+          (current.key === "connect" && !targetReady(draft)) ||
+          (current.key === "directory" &&
+            draft.listed &&
+            (draft.directoryRoles.length === 0 || !(draft.category ?? "").trim()))
+        }
         error={error}
         secondary={{
           label: step === 0 ? "取消" : "上一步",
@@ -226,9 +305,9 @@ export function NewRouteView({
         onOpenChange={setConfirmPublic}
         destructive
         busy={busy}
-        title="建立公開路由？"
+        title="建立免登入的自架服務？"
         description="建立後任何人都能直接開啟，不需登入。"
-        confirmLabel="建立公開路由"
+        confirmLabel="建立"
         onConfirm={() => {
           setConfirmPublic(false);
           void create();

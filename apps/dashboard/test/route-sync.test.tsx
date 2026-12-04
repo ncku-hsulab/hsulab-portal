@@ -115,7 +115,7 @@ test("machine routes: no relay is unserved, a dropped direct path is served thro
     now,
   );
   expect(tunnel.state).toBe("applied");
-  expect(tunnel.label).toBe("已生效 · 經由 tunnel");
+  expect(tunnel.label).toBe("已生效 · 經中繼");
   expect(tunnel.hint).toContain("gw-a");
 });
 
@@ -127,10 +127,10 @@ test("machine targets read as one line and show the current path", () => {
     directCandidate: "10.70.20.5:8888",
   };
   expect(upstreamText({ upstream: null, machine })).toBe("機器 7d1f4c52 · jupyter · 自動");
-  expect(machinePath(machine)).toBe("直連 10.70.20.5:8888，連不到時經由 tunnel");
+  expect(machinePath(machine)).toBe("直連 10.70.20.5:8888，連不到時經中繼");
   expect(machinePath({ ...machine, mode: "DIRECT" })).toBe("直連 10.70.20.5:8888");
-  expect(machinePath({ ...machine, directCandidate: null })).toContain("tunnel");
-  expect(machinePath({ ...machine, mode: "TUNNEL" })).toContain("tunnel");
+  expect(machinePath({ ...machine, directCandidate: null })).toContain("經中繼");
+  expect(machinePath({ ...machine, mode: "TUNNEL" })).toContain("經中繼");
   expect(
     upstreamText({ upstream: { scheme: "http", host: "10.0.0.1", port: 80, insecure: false } }),
   ).toBe("http://10.0.0.1:80");

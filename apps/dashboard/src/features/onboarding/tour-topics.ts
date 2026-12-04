@@ -21,7 +21,7 @@ const servicesTab: Step = {
   anchor: "nav-more",
   tap: true,
   title: "實驗室服務",
-  body: "我的應用和應用路由收在「更多」分頁裡。",
+  body: "我的應用收在「更多」分頁裡。",
   action: "點它，選單會從下方展開。",
 };
 
@@ -83,33 +83,33 @@ const directorySteps: Step[] = [
 
 const routeSteps: Step[] = [
   {
-    path: "/services/routes",
-    anchor: "routes-new",
-    title: "新增路由",
-    body: "依序填網址、要轉到哪個服務、誰可以開。",
+    path: "/services/apps",
+    anchor: "apps-new",
+    title: "新增",
+    body: "書籤、單一登入應用與自架服務都從這裡建立。",
     action: "從這裡開始。",
   },
   {
-    path: "/services/routes/new",
-    exitTo: "/services/routes",
+    path: "/services/apps/new",
+    exitTo: "/services/apps",
+    anchor: "app-new-type",
+    title: "選「自架服務」",
+    body: "用 名稱.apps.hsulab.net 開放你架的服務；可以直接連線，也可以經 HsuLab Connect。",
+  },
+  {
+    path: "/services/apps/new/route",
+    exitTo: "/services/apps",
     anchor: "route-host",
     title: "網址",
     body: "後面的網域會跟著入口方式切換。",
     action: "取個短名稱，例如 notebook。",
   },
   {
-    path: "/services/routes/new",
-    exitTo: "/services/routes",
+    path: "/services/apps/new/route",
+    exitTo: "/services/apps",
     anchor: "route-ingress",
     title: "內網，還是對外",
     body: ingressCopy,
-  },
-  {
-    path: "/services/routes",
-    anchor: "routes-apply",
-    title: "儲存就生效",
-    body: "新增或修改的路由儲存後立即生效，這一列顯示閘道是否都已載入。",
-    action: "改錯了，10 秒內可以在路由頁按「復原」。",
   },
 ];
 
@@ -253,14 +253,14 @@ export const tourTopics: Topic[] = [
   },
   {
     id: "routes",
-    label: "應用路由",
-    summary: "幫服務取網址、選內網或對外，再套用",
+    label: "自架服務",
+    summary: "幫你的服務取網址，選內網或對外，加上登入",
     needs: "services",
     desktop: [
       {
-        anchor: "nav-services-routes",
+        anchor: "nav-services-apps",
         tap: true,
-        title: "打開應用路由",
+        title: "打開我的應用",
         body: "幫實驗室的服務取一個網址，決定誰能開。服務本身沒有登入功能的，也能在前面加上 HsuLab 登入。",
       },
       ...routeSteps,
@@ -268,13 +268,13 @@ export const tourTopics: Topic[] = [
     mobile: [
       servicesTab,
       {
-        anchor: "sheet-services-routes",
+        anchor: "sheet-services-apps",
         frame: "sheet",
         reveal: servicesSheet,
         tap: true,
-        title: "打開應用路由",
+        title: "打開我的應用",
         body: "幫服務取網址，決定誰能開。",
-        action: "點「應用路由」進去。",
+        action: "點「我的應用」進去。",
       },
       ...routeSteps,
     ],

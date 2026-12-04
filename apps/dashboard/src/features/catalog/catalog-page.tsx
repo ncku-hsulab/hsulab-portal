@@ -9,6 +9,7 @@ import {
   getAppCategories,
   removeApplicationIcon,
   updateApplication,
+  getApps,
   uploadApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
@@ -24,7 +25,11 @@ import { NetworksPage } from "@/features/app-routes/components/networks-view";
 import { NewRouteView } from "@/features/app-routes/components/new-route-view";
 import { syncPending } from "@/features/app-routes/lib/sync-status";
 import type { AppChanges } from "@/features/applications/components/app-shared";
-import { NewAppView } from "@/features/applications/components/new-app-view";
+import { AppKindsHelpButton } from "@/features/app-kinds/help-dialog";
+import {
+  NewAppView,
+  type DirectoryPlacement,
+} from "@/features/applications/components/new-app-view";
 import { RoutesMoreMenu } from "@/features/integration-docs/link";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -54,23 +59,28 @@ const titles: Record<CatalogBase, string> = {
   "/services/routes": "應用路由",
 };
 
-const newTitles = { bookmark: "新增書籤", sso: "新增單一登入應用", route: "新增路由" } as const;
+const newTitles = {
+  bookmark: "新增書籤",
+  sso: "新增單一登入應用",
+  route: "新增自架服務",
+} as const;
 
-/** Why no route can be added yet, in the words of the chooser; null when one can. */
-function routeBlocked(data: AppRoutesOverview | null, isAdmin: boolean): string | null {
-  if (!data) return "正在讀取路由設定…";
-  if (!data.suffix) return "伺服器尚未設定應用路由網域";
-  if (!data.allowAnyUpstream && data.networks.length === 0)
-    return isAdmin ? "先到應用路由設定可轉送網段" : "管理員設定可轉送網段後即可新增";
+/**
+ * Why no 自架服務 can be added yet, in the words of the chooser; null when one can. Without
+ * approved networks HsuLab Connect still works: only 直接連線 waits for them (in its step).
+ */
+function routeBlocked(data: AppRoutesOverview | null): string | null {
+  if (!data) return "正在讀取設定…";
+  if (!data.suffix) return "伺服器尚未設定 apps 網域";
   return null;
 }
 
 function description(base: CatalogBase, suffix: string | null): string {
   switch (base) {
     case "/admin/apps":
-      return "實驗室所有成員的書籤、單一登入應用與路由。新的應用先是未啟用的草稿。";
+      return "實驗室所有成員的書籤、單一登入應用與自架服務。";
     case "/services/apps":
-      return "你建立的書籤、單一登入應用與路由。新的應用先是未啟用的草稿。";
+      return "你建立的書籤、單一登入應用與自架服務。";
     default:
       return `讓 *.${suffix ?? "apps.hsulab.net"} 的網址連到實驗室的服務，並決定誰能開啟。儲存後立即生效，10 秒內可以復原。${isConsoleBase(base) ? "這裡是所有成員的路由。" : ""}`;
   }
@@ -90,13 +100,16 @@ export function CatalogPage({
   /** Unused: pages below link with the app's router (kept for the shell's call). */
   goTo?: (path: RoutePath) => void;
   /** Admins see every entry in the console; in 我的工作區 everyone sees only their own. */
-  viewer: { id: string; isAdmin: boolean };
+  viewer: { id: string; username: string; isAdmin: boolean };
 }) {
   // 我的工作區 (/services/*): an admin sees and acts exactly as a member does (CONSOLE-IA §1).
   const console = isConsoleBase(base);
   const viewer = { id: person.id, isAdmin: person.isAdmin && console };
   const ownOnly = !console && person.isAdmin;
   const [appsResource, reloadApps] = useResource(getAdminApps, ["admin", "apps"], true, true);
+  // 應用目錄 as this person sees it (the launcher's read), for a new app's 位置.
+  const [directoryResource, reloadDirectory] = useResource(getApps, ["apps"], true);
+  const directory = directoryResource.status === "ready" ? directoryResource.value : [];
   const [routesResource, reloadRoutes] = useResource(
     loadAppRoutes,
     ["admin", "app-routes"],
@@ -119,6 +132,7 @@ export function CatalogPage({
   // A change to an entry shows in both lists, and a new category in every picker.
   const reload = () => {
     reloadApps();
+    reloadDirectory();
     reloadRoutes();
     reloadCategories();
   };
@@ -183,6 +197,7 @@ export function CatalogPage({
   /** Creates the app and lands on it; for a route, also links it and lands on its SSO page. */
   async function create(
     input: CreateApplicationInput,
+    placement?: DirectoryPlacement,
     forRoute?: { entryId: string; routeId: string },
   ) {
     setBusy(true);
@@ -204,6 +219,11 @@ export function CatalogPage({
         replace(entryView(forRoute.entryId, "sso"));
         return true;
       }
+      // Listing and place are set right after creation (the create call has no fields for them).
+      if (placement && (placement.sortOrder !== 0 || !placement.listed))
+        await updateApplication(created.id, placement).catch(() =>
+          toast.error(`已建立「${created.name}」，但位置沒有儲存；可在它的設定修改。`),
+        );
       toast.success(`已建立「${created.name}」草稿`);
       reload();
       replace(entryView(created.id, input.protocolSettings ? "sso" : "overview"));
@@ -229,7 +249,7 @@ export function CatalogPage({
   const newRoute = isRoutesBase(base)
     ? `${base}/new`
     : catalogPath(console ? "/admin/routes" : "/services/routes", { name: "new" });
-  const blocked = routeBlocked(routes, viewer.isAdmin);
+  const blocked = routeBlocked(routes);
   const openNetworks = () =>
     base === "/admin/routes" ? go({ name: "networks" }) : navigate("/admin/routes/networks");
 
@@ -377,6 +397,9 @@ export function CatalogPage({
           back={() => back(isRoutesBase(base) ? { name: "list" } : { name: "new" })}
           onCreated={(created) => replace(entryView(created.applicationId))}
           reload={reload}
+          directory={directory}
+          isAdmin={person.isAdmin}
+          viewer={{ id: person.id, username: person.username, isAdmin: viewer.isAdmin }}
         />
       );
     else
@@ -390,6 +413,8 @@ export function CatalogPage({
           error={createError}
           back={() => back({ name: "new" })}
           onSubmit={create}
+          apps={directory}
+          isAdmin={person.isAdmin}
         />
       );
     content = (
@@ -397,14 +422,15 @@ export function CatalogPage({
         <PageHeader
           phoneTitle="bar"
           breadcrumbs={crumbs(levels)}
-          title={kind ? newTitles[kind] : "新增"}
+          title={kind ? newTitles[kind] : "新增應用"}
           info={
             kind === "route"
-              ? "幫實驗室的服務取個網址，可以要求先登入 HsuLab。建立後立即生效。"
+              ? "用 名稱.apps.hsulab.net 開放你架的服務，可以要求先登入 HsuLab。建立後立即生效。"
               : kind
                 ? "建立後是未啟用的草稿，確認設定後再啟用。"
-                : undefined
+                : "選擇這個應用怎麼讓人開啟。"
           }
+          actions={kind ? undefined : <AppKindsHelpButton compact />}
         />
         {body}
       </>
@@ -498,7 +524,9 @@ export function CatalogPage({
         }}
         onSsoBusyChange={setSsoBusy}
         createSso={(input) =>
-          route ? create(input, { entryId: app.id, routeId: route.id }) : Promise.resolve(false)
+          route
+            ? create(input, undefined, { entryId: app.id, routeId: route.id })
+            : Promise.resolve(false)
         }
         createError={createError}
       />

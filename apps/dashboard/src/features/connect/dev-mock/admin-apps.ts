@@ -214,6 +214,33 @@ export async function adminAppsMock(
         section: mockSection(app.category, app.owner as { id: string } | null, context),
       })),
     );
+  // 新增應用: a disabled draft owned by the creator (the PATCH after it sets 位置 and listing).
+  if (path === "/admin/apps" && method === "POST") {
+    const body = await request.json();
+    const created: MockApp = {
+      ...apps[0]!,
+      id: crypto.randomUUID(),
+      slug: String(body.slug),
+      name: String(body.name),
+      description: String(body.description ?? ""),
+      category: String(body.category),
+      type: String(body.type),
+      url: String(body.url),
+      enabled: false,
+      listed: true,
+      roles: (body.roles as string[]) ?? [],
+      directoryRoles: (body.directoryRoles as string[]) ?? (body.roles as string[]) ?? [],
+      sortOrder: 0,
+      favorite: false,
+      lastOpenedAt: null,
+      maintenance: null,
+      links: [],
+      owner: { id: context.me.id, name: context.me.displayName },
+      updatedAt: iso(),
+    };
+    apps.push(created);
+    return ok(created);
+  }
 
   const parts = path.split("/").filter(Boolean);
   if (parts[0] !== "admin" || parts[1] !== "apps" || !parts[2]) return undefined;

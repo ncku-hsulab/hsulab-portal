@@ -11,13 +11,6 @@ export const CODE_LENGTH = 8;
 
 /** 加入機器 (proposal §2.10): both enrollment methods, so nobody has to remember CLI flags. */
 export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNav }) {
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (code.length !== CODE_LENGTH) return setError("代碼是 8 個英數字，例如 WDJB-MJHT。");
-    nav.go({ name: "enroll", code: `${code.slice(0, 4)}-${code.slice(4)}` });
-  }
   return (
     <>
       <PageHeader
@@ -25,6 +18,42 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
         breadcrumbs={nav.crumbs([{ label: "加入機器", href: "" }])}
         title="加入機器"
       />
+      <AddMachineBody
+        isAdmin={viewer.isAdmin}
+        onCode={(code) => nav.go({ name: "enroll", code })}
+      />
+    </>
+  );
+}
+
+/**
+ * The two ways to add a machine and the code field, without a page around it: the Connect page
+ * and the 自架服務 create flow (which adds a machine without leaving the flow) both use it.
+ */
+export function AddMachineBody({
+  isAdmin,
+  onCode,
+  form = true,
+}: {
+  isAdmin: boolean;
+  /** The code typed, as `ABCD-EFGH`. */
+  onCode: (code: string) => void;
+  /** Inside another form (a create flow): the code field submits with its own button only. */
+  form?: boolean;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  function go() {
+    if (code.length !== CODE_LENGTH) return setError("代碼是 8 個英數字，例如 WDJB-MJHT。");
+    onCode(`${code.slice(0, 4)}-${code.slice(4)}`);
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    go();
+  }
+  const Wrapper = form ? "form" : "div";
+  return (
+    <>
       <Section
         caption="從筆電加入伺服器（建議）"
         footer="透過 SSH 安裝並簽署，不經過入口，也不用比對代碼。"
@@ -44,7 +73,19 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
         />
       </Section>
       <div className="mb-6">
-        <form onSubmit={submit} className="max-w-md sm:px-4" noValidate>
+        <Wrapper
+          {...(form
+            ? { onSubmit: submit, noValidate: true }
+            : {
+                // Enter continues with the code, never the surrounding form's 下一步.
+                onKeyDown: (event: React.KeyboardEvent) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  go();
+                },
+              })}
+          className="max-w-md sm:px-4"
+        >
           <label htmlFor="enroll-code" className="mb-2 block text-[13px] text-muted-foreground">
             輸入代碼
           </label>
@@ -70,16 +111,17 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
             {error || "下一步會顯示是哪台機器要求加入。"}
           </p>
           <button
-            type="submit"
+            type={form ? "submit" : "button"}
+            onClick={form ? undefined : go}
             disabled={code.length !== CODE_LENGTH}
             className="mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-primary text-[14px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-40"
           >
             繼續
             <ArrowRight className="size-4" aria-hidden />
           </button>
-        </form>
+        </Wrapper>
       </div>
-      {viewer.isAdmin && (
+      {isAdmin && (
         <Section caption="實驗室批次加入" footer="簽署一組加入權杖，交給要加入的伺服器。">
           <Terminal
             lines={["hsulab machine join-token --lab --count 10 --expires 1h"]}

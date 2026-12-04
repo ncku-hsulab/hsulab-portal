@@ -1,13 +1,19 @@
-import { Laptop, Plus, Server, Settings2, TriangleAlert } from "lucide-react";
-import { NavigationRow, Section, ValueRow } from "@/components/list";
+import { Laptop, Plus, Server, Settings2, TriangleAlert, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChoiceRows } from "@/components/choice-rows";
+import { ActionRow, NavigationRow, Section, ValueRow } from "@/components/list";
 import { EmptyState, Notice } from "@/components/page-layout";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getMachine, listMachines } from "@/features/connect/api/client";
-import type { Machine } from "@/features/connect/api/types";
+import type { Machine, MachineDetail } from "@/features/connect/api/types";
+import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
+import { AddMachineBody } from "@/features/connect/enroll/add-page";
+import { EnrollPage } from "@/features/connect/enroll/enroll-page";
+import { usePolicySigner } from "@/features/connect/machines/policy-signer";
+import { PublishSheet } from "@/features/connect/machines/services";
 import { useConnect } from "@/features/connect/lib/query";
 import { AppLink } from "@/lib/navigate";
-import { ChoiceRows } from "@/components/choice-rows";
 
 /**
  * Whose machines a route may be attached to: the server lets a machine's owner or an admin
@@ -26,11 +32,14 @@ export function attachableMachines(items: readonly Machine[], scope: MachineScop
 }
 
 /**
- * Picks the machine and the service a route goes to, offering only what one may attach: one's
- * own machines (or every machine for an admin in the console) and the services their policy
- * opens to public routes. With none yet, it says how to get one (加入機器) instead of leaving a
- * form that cannot succeed; when HsuLab Connect cannot be reached it returns null so the caller
- * can fall back to typing the machine ID.
+ * Picks the machine and the service a 自架服務 goes to, offering only what one may attach: one's
+ * own machines (or every machine for an admin in the console), online first, and the services
+ * their policy opens to 自架服務.
+ *
+ * With a `viewer` (the create flow), what is missing is added right here, never on the Connect
+ * page: 加入機器 (its instructions, then its signing ceremony) and 公開服務, each selected once
+ * it exists. Without one (a route's settings) those are links to Connect. When HsuLab Connect
+ * cannot be reached it shows `fallback` (typing the machine ID).
  */
 export function MachinePicker({
   target,
@@ -38,6 +47,7 @@ export function MachinePicker({
   onChange,
   fallback,
   inset,
+  viewer,
 }: {
   target: MachineTarget;
   scope: MachineScope;
@@ -46,13 +56,49 @@ export function MachinePicker({
   fallback: React.ReactNode;
   /** Inside a sheet: rounded groups. */
   inset?: boolean;
+  /** Who is adding (the create flow): machines and services are added without leaving it. */
+  viewer?: Viewer;
 }) {
-  const [machines] = useConnect(["machines", scope], (signal) => listMachines(scope, signal));
-  const [detail] = useConnect(
+  // 加入機器 inside the flow: its instructions, then (with a code) the signing ceremony.
+  const [adding, setAdding] = useState<null | "add" | { code: string }>(null);
+  // A machine just added (by name), selected once the list shows it.
+  const [joined, setJoined] = useState<string | null>(null);
+  const [machines, reloadMachines] = useConnect(
+    ["machines", scope],
+    (signal) => listMachines(scope, signal),
+    // While 加入機器 is open (the SSH way finishes on the laptop), the list follows it.
+    { refreshMs: adding === "add" || joined ? 3000 : undefined },
+  );
+  const [detail, reloadDetail] = useConnect(
     ["machine", target.machineId || null],
     (signal) => getMachine(target.machineId, signal),
     { enabled: target.machineId !== "" },
   );
+  const candidates =
+    machines.status === "ready" ? attachableMachines(machines.value.items, scope) : [];
+  // The machines there when 加入機器 opened: one that is not among them is the new one.
+  const [baseline, setBaseline] = useState<Set<string> | null>(null);
+  const ids = candidates.map((machine) => machine.id).join(",");
+  const startAdding = () => {
+    setBaseline(new Set(candidates.map((machine) => machine.id)));
+    setAdding("add");
+  };
+
+  // Select the machine just added: by name after the ceremony, or the first new one in the list.
+  useEffect(() => {
+    const fresh = candidates.find(
+      (machine) =>
+        (joined !== null && machine.name === joined) ||
+        (adding === "add" && baseline !== null && !baseline.has(machine.id)),
+    );
+    if (!fresh) return;
+    onChange({ machineId: fresh.id, service: "" });
+    setAdding(null);
+    setJoined(null);
+    setBaseline(null);
+    // `candidates` and `onChange` are new every render; `ids` stands for the list.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, joined, adding, baseline]);
 
   if (machines.status === "loading")
     return (
@@ -70,35 +116,81 @@ export function MachinePicker({
       </>
     );
 
-  const candidates = attachableMachines(machines.value.items, scope);
-  // A machine chosen earlier (or the route's current one) stays even when it is not listed.
+  if (viewer && adding !== null)
+    return typeof adding === "object" ? (
+      // The ceremony is a full-screen step of its own; its exits come back here.
+      <EnrollPage
+        code={adding.code}
+        viewer={viewer}
+        nav={enrollNav((view) => {
+          if (view.name === "machine") {
+            setJoined(view.machine ?? null);
+            setAdding(null);
+            reloadMachines();
+          } else setAdding(view.name === "add" ? "add" : null);
+        })}
+      />
+    ) : (
+      <div role="group" aria-labelledby="route-add-machine">
+        <div className="mb-1.5 flex min-h-7 items-end justify-between gap-3 sm:px-4">
+          <h3 id="route-add-machine" className="text-[13px] font-medium text-muted-foreground">
+            加入機器
+          </h3>
+          {candidates.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAdding(null)}
+              className="-my-2 inline-flex min-h-11 items-center gap-1 text-[13px] text-primary"
+            >
+              <X className="size-3.5" aria-hidden />
+              取消
+            </button>
+          )}
+        </div>
+        <AddMachineBody
+          isAdmin={viewer.isAdmin}
+          form={false}
+          onCode={(code) => setAdding({ code })}
+        />
+        <p className="-mt-2 mb-6 text-[13px] text-muted-foreground sm:px-4">
+          用 SSH 加入時，機器上線後會自動選好。
+        </p>
+      </div>
+    );
+
   const chosen = candidates.find((machine) => machine.id === target.machineId);
   if (candidates.length === 0)
     return (
       <EmptyState
         icon={<Laptop />}
-        title="沒有可以附加的機器"
+        title="還沒有機器"
+        info="在機器上裝 hsulabd 並加入，就能把它的服務開放成自架服務。"
         action={
-          <Button asChild className="rounded-full">
-            <AppLink href="/connect/add">
+          viewer ? (
+            <Button type="button" className="rounded-full" onClick={startAdding}>
               <Plus aria-hidden />
               加入機器
-            </AppLink>
-          </Button>
+            </Button>
+          ) : (
+            <Button asChild className="rounded-full">
+              <AppLink href="/connect/add">
+                <Plus aria-hidden />
+                加入機器
+              </AppLink>
+            </Button>
+          )
         }
       />
     );
 
-  const services = detail.status === "ready" ? detail.value.services : [];
-  const open = services.filter((service) => service.publicRoute);
-  const closed = services.filter((service) => !service.publicRoute);
-  const servicesHref = chosen ? `/connect/m/${chosen.name}/services` : null;
+  const offline = chosen && !chosen.online;
   return (
     <>
       <Section
         caption="機器"
         inset={inset}
         info={scope === "all" ? "所有機器。" : "你擁有的機器。管理員在管理主控台可選所有機器。"}
+        footer={offline ? `${chosen.name} 目前離線；上線後就會開始運作。` : undefined}
       >
         <ChoiceRows
           name="route-machine"
@@ -117,62 +209,230 @@ export function MachinePicker({
             icon: machine.kind === "LAB" ? Server : Laptop,
           }))}
         />
+        {viewer && <ActionRow icon={Plus} label="加入另一台機器" onClick={startAdding} />}
       </Section>
       {target.machineId !== "" && (
-        <Section
-          caption="服務"
+        <ServiceRows
+          target={target}
+          onChange={onChange}
+          detail={detail}
           inset={inset}
-          info="機器政策裡開放公開路由的服務。"
-          footer={
-            detail.status === "ready" && closed.length > 0 && open.length > 0
+          inFlow={Boolean(viewer)}
+          servicesHref={chosen ? `/connect/m/${chosen.name}/services` : null}
+          reload={reloadDetail}
+        />
+      )}
+    </>
+  );
+}
+
+/** A ConnectNav for the enrol ceremony when it runs inside another flow: every exit calls `exit`. */
+function enrollNav(exit: (view: { name: string; machine?: string }) => void): ConnectNav {
+  const leave = (view: unknown) => exit(view as { name: string; machine?: string });
+  return {
+    go: leave,
+    replace: leave,
+    back: leave,
+    href: () => "",
+    scope: "workspace",
+    crumbs: (levels) => levels,
+  };
+}
+
+/**
+ * The machine's services open to 自架服務, to pick one. In the create flow, a closed service is
+ * opened by signing (允許自架服務指向它) and a new port is published, both without leaving it.
+ */
+function ServiceRows({
+  target,
+  onChange,
+  detail,
+  inset,
+  inFlow,
+  servicesHref,
+  reload,
+}: {
+  target: MachineTarget;
+  onChange: (target: MachineTarget) => void;
+  detail: ReturnType<typeof useConnect<MachineDetail>>[0];
+  inset?: boolean;
+  inFlow: boolean;
+  servicesHref: string | null;
+  reload: () => void;
+}) {
+  if (detail.status !== "ready")
+    return (
+      <Section caption="服務" inset={inset}>
+        {detail.status === "loading" ? (
+          <ValueRow label="正在讀取服務…" busy />
+        ) : (
+          <ValueRow icon={TriangleAlert} label={detail.message} />
+        )}
+      </Section>
+    );
+  return inFlow ? (
+    <FlowServiceRows
+      target={target}
+      onChange={onChange}
+      machine={detail.value}
+      inset={inset}
+      reload={reload}
+    />
+  ) : (
+    <LinkedServiceRows
+      target={target}
+      onChange={onChange}
+      machine={detail.value}
+      inset={inset}
+      servicesHref={servicesHref}
+    />
+  );
+}
+
+function serviceHint(service: MachineDetail["services"][number]) {
+  return [
+    service.protocol,
+    `埠 ${service.port}`,
+    service.routes.length ? `${service.routes.length} 個自架服務` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The create flow's services: open ones to pick, closed ones and new ports added in place. */
+function FlowServiceRows({
+  target,
+  onChange,
+  machine,
+  inset,
+  reload,
+}: {
+  target: MachineTarget;
+  onChange: (target: MachineTarget) => void;
+  machine: MachineDetail;
+  inset?: boolean;
+  reload: () => void;
+}) {
+  const [publishing, setPublishing] = useState(false);
+  const signer = usePolicySigner(machine);
+  const services = machine.services;
+  const open = services.filter((service) => service.publicRoute);
+  const closed = services.filter((service) => !service.publicRoute && service.protocol === "HTTP");
+  const canSign = machine.canSign !== false;
+  return (
+    <>
+      <Section
+        caption="服務"
+        inset={inset}
+        info="機器上允許自架服務指向的服務。"
+        footer={canSign ? undefined : "只有機器的擁有者或簽署者可以開放服務。"}
+      >
+        {open.length > 0 && (
+          <ChoiceRows
+            name="route-service"
+            value={target.service}
+            onChange={(service) => onChange({ ...target, service })}
+            options={open.map((service) => ({
+              value: service.name,
+              label: <span className="font-mono">{service.name}</span>,
+              hint: serviceHint(service),
+            }))}
+          />
+        )}
+        {canSign &&
+          closed.map((service) => (
+            <ActionRow
+              key={service.name}
+              icon={Settings2}
+              label={`開放 ${service.name}`}
+              detail={`${serviceHint(service)} · 需要簽署`}
+              onClick={() =>
+                signer.sign(`允許自架服務指向 ${service.name}`, {
+                  kind: "set-public-route",
+                  name: service.name,
+                  value: true,
+                })
+              }
+            />
+          ))}
+        {canSign && (
+          <ActionRow icon={Plus} label="其他連接埠" onClick={() => setPublishing(true)} />
+        )}
+        {open.length === 0 && !canSign && <ValueRow label="沒有開放給自架服務的服務" disabled />}
+      </Section>
+      {signer.sheet}
+      <PublishSheet
+        open={publishing}
+        onOpenChange={setPublishing}
+        machine={machine}
+        taken={services.map((service) => service.name)}
+        forRoute
+        onPublished={(service) => {
+          reload();
+          onChange({ ...target, service });
+        }}
+      />
+    </>
+  );
+}
+
+/** A route's settings: the open services to pick, and a link to Connect for the rest. */
+function LinkedServiceRows({
+  target,
+  onChange,
+  machine,
+  inset,
+  servicesHref,
+}: {
+  target: MachineTarget;
+  onChange: (target: MachineTarget) => void;
+  machine: MachineDetail;
+  inset?: boolean;
+  servicesHref: string | null;
+}) {
+  const open = machine.services.filter((service) => service.publicRoute);
+  const closed = machine.services.filter((service) => !service.publicRoute);
+  return (
+    <Section
+      caption="服務"
+      inset={inset}
+      info="機器上允許自架服務指向的服務。"
+      footer={
+        closed.length > 0 && open.length > 0
+          ? `未開放：${closed.map((service) => service.name).join("、")}`
+          : undefined
+      }
+    >
+      {open.length === 0 ? (
+        <ValueRow
+          icon={TriangleAlert}
+          label="沒有開放給自架服務的服務"
+          detail={
+            closed.length
               ? `未開放：${closed.map((service) => service.name).join("、")}`
               : undefined
           }
-        >
-          {detail.status === "loading" ? (
-            <ValueRow label="正在讀取服務…" busy />
-          ) : detail.status === "error" ? (
-            <ValueRow icon={TriangleAlert} label={detail.message} />
-          ) : open.length === 0 ? (
-            <>
-              <ValueRow
-                icon={TriangleAlert}
-                label="沒有開放公開路由的服務"
-                detail={
-                  closed.length
-                    ? `未開放：${closed.map((service) => service.name).join("、")}`
-                    : undefined
-                }
-              />
-              {servicesHref && (
-                <NavigationRow icon={Settings2} title="開放服務" action href={servicesHref} />
-              )}
-            </>
-          ) : (
-            <>
-              <ChoiceRows
-                name="route-service"
-                value={target.service}
-                onChange={(service) => onChange({ ...target, service })}
-                options={open.map((service) => ({
-                  value: service.name,
-                  label: <span className="font-mono">{service.name}</span>,
-                  hint: [
-                    service.protocol,
-                    `埠 ${service.port}`,
-                    service.routes.length ? `${service.routes.length} 條路由` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
-                }))}
-              />
-              {closed.length > 0 && servicesHref && (
-                <NavigationRow icon={Settings2} title="開放其他服務" action href={servicesHref} />
-              )}
-            </>
-          )}
-        </Section>
+        />
+      ) : (
+        <ChoiceRows
+          name="route-service"
+          value={target.service}
+          onChange={(service) => onChange({ ...target, service })}
+          options={open.map((service) => ({
+            value: service.name,
+            label: <span className="font-mono">{service.name}</span>,
+            hint: serviceHint(service),
+          }))}
+        />
       )}
-    </>
+      {servicesHref && (
+        <NavigationRow
+          icon={Settings2}
+          title={open.length ? "開放其他服務" : "開放服務"}
+          action
+          href={servicesHref}
+        />
+      )}
+    </Section>
   );
 }

@@ -113,6 +113,7 @@ const nestedSections: RoutePath[] = [
   "/admin/connect",
   "/admin/mailboxes",
   "/admin/nas",
+  "/admin/system",
   "/security/tokens",
   "/admin/tokens",
   "/status",
@@ -147,6 +148,11 @@ export function redirectFor(pathname: string, roles: readonly string[]): string 
     return "/security/devices" + pathname.slice("/security/signing".length);
   if (pathname === "/security/signing" || pathname.startsWith("/security/signing/"))
     return "/security/passkeys";
+  // 應用路由 is gone from the sidebar (2026-12-04): 自架服務 are apps like the others. The list
+  // opens the app list filtered to them, a route's pages its app's pages, 網段 系統設定.
+  // These redirects can go once old links and bookmarks have had time to fade.
+  const routes = routeRedirect(pathname, admin);
+  if (routes) return routes;
   const moved: [from: string, to: string][] = admin
     ? [["/connect/all", "/admin/connect"]]
     : [
@@ -158,6 +164,30 @@ export function redirectFor(pathname: string, roles: readonly string[]): string 
     if (pathname === from || pathname.startsWith(`${from}/`))
       return from === "/connect/all" ? to : to + pathname.slice(from.length);
   return null;
+}
+
+/** The old 應用路由 paths (/services/routes, /admin/routes) and where each now lives. */
+function routeRedirect(pathname: string, admin: boolean): string | null {
+  for (const from of ["/services/routes", "/admin/routes"] as const) {
+    if (pathname !== from && !pathname.startsWith(`${from}/`)) continue;
+    const apps = from === "/admin/routes" && admin ? "/admin/apps" : "/services/apps";
+    const rest = pathname.slice(from.length);
+    if (rest === "/networks" || rest.startsWith("/networks/"))
+      return admin ? "/admin/system/networks" : apps;
+    if (rest === "/new" || rest.startsWith("/new/")) return `${apps}/new/route`;
+    if (rest.startsWith("/a/")) return apps + rest;
+    return `${apps}?kind=route`;
+  }
+  return null;
+}
+
+/** A redirect target with the query the old URL carried (the target's own query wins). */
+export function withQuery(target: string, query: string): string {
+  const [path = "", own = ""] = target.split("?");
+  const merged = new URLSearchParams(query);
+  for (const [key, value] of new URLSearchParams(own)) merged.set(key, value);
+  const text = merged.toString();
+  return text ? `${path}?${text}` : path;
 }
 
 /** Fired after the app changes the URL itself, so nested sections can follow it. */

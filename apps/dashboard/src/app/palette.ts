@@ -2,8 +2,8 @@
  * ⌘K command palette data (docs/CONSOLE-IA.md §6): what can be found, and how a query ranks
  * it. Pure, for tests; the dialog lives in components/command-palette.tsx.
  */
-export type PaletteGroup = "動作" | "頁面" | "應用" | "機器" | "路由" | "成員";
-export const groupOrder: PaletteGroup[] = ["動作", "頁面", "應用", "機器", "路由", "成員"];
+export type PaletteGroup = "動作" | "頁面" | "應用" | "機器" | "自架服務" | "成員";
+export const groupOrder: PaletteGroup[] = ["動作", "頁面", "應用", "機器", "自架服務", "成員"];
 
 export type PaletteItem = {
   id: string;

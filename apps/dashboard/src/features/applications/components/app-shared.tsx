@@ -1,5 +1,5 @@
 import { Bookmark, KeyRound, ShieldCheck, Waypoints, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 import { CheckRows, ChoiceRows } from "@/components/choice-rows";
@@ -142,19 +142,26 @@ export function CategoryRows({
   value,
   categories,
   onChange,
+  labelOf = (category) => category,
+  info = "同類別的項目在列表中排在一起。",
+  footer,
 }: {
   id: string;
   value: string;
   categories: readonly string[];
   onChange: (value: string) => void;
+  /** How a category reads (e.g. 未分類 as 「不分類（列在成員的應用）」 for a member). */
+  labelOf?: (category: string) => string;
+  info?: ReactNode;
+  footer?: ReactNode;
 }) {
   const [typing, setTyping] = useState(value !== "" && !categories.includes(value));
   return (
-    <Section caption="類別" info="同類別的項目在列表中排在一起。">
+    <Section caption="類別" info={info} footer={footer}>
       <SelectRows
         name={`${id}-choice`}
         options={[
-          ...categories.map((category) => ({ value: category, label: category })),
+          ...categories.map((category) => ({ value: category, label: labelOf(category) })),
           { value: OTHER, label: "新類別" },
         ]}
         value={typing ? OTHER : value}

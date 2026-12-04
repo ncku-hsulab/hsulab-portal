@@ -1,3 +1,4 @@
+import { authorizeComputer } from "@/features/app-kinds/copy";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
@@ -46,7 +47,7 @@ export function linkState(request: DeviceLinkRequest, now = Date.now()) {
 /** The review of the one signature: which computer, where in the chain. */
 export function describeDeviceLink(label: string, emptyChain: boolean, position: number): Review {
   return {
-    sentence: [{ text: `核准「${label}」簽署。` }],
+    sentence: [{ text: `授權「${label}」管理你的 Connect 機器。` }],
     rows: [
       { label: "電腦", value: label },
       {
@@ -89,9 +90,15 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-  const eyebrow = `核准新電腦${normalized ? ` · 代碼 ${normalized}` : ""}`;
   const label = request.status === "ready" ? request.value.label : "這台電腦";
   const passkeyRequest = request.status === "ready" && request.value.kind === "PASSKEY";
+  // A computer's request follows its CLI sign-in: name the second step so it reads as one
+  // (登入帳號 ✓ → 授權這台電腦), not as signing in twice.
+  const eyebrow = `${
+    passkeyRequest
+      ? "加入 Passkey"
+      : `${authorizeComputer.steps.length}/${authorizeComputer.steps.length} ${authorizeComputer.title}`
+  }${normalized ? ` · 代碼 ${normalized}` : ""}`;
   const hero = (phase: StagePhase = "idle") => (
     <FlowHero
       from={{ kind: passkeyRequest ? "passkey" : "computer", label }}
@@ -301,9 +308,7 @@ function Pending({
     <DataState status="loading" rows={1} onRetry={() => undefined} />
   );
   const title =
-    request.kind === "PASSKEY"
-      ? `加入 Passkey「${request.label}」`
-      : `比對「${request.label}」終端機上的 6 個字`;
+    request.kind === "PASSKEY" ? `加入 Passkey「${request.label}」` : `授權「${request.label}」`;
 
   // The chain has keys but none of them is a Passkey: the browser cannot sign; the computer can.
   // A Passkey request is always approved from a computer of the chain (`hsulab device approve`).
@@ -351,9 +356,9 @@ function Pending({
       lead={
         emptyChain && root
           ? `一樣才核准。這台電腦和 Passkey「${linkablePasskey(root).label}」會一起開啟簽署。`
-          : "執行 hsulab device link 的電腦會顯示同樣的字。一樣才核准。"
+          : `${authorizeComputer.lead}終端機上的字一樣才簽署。`
       }
-      actionLabel="核准"
+      actionLabel="簽署"
       showResult={false}
       backLabel="不一樣，取消"
       onBack={() => setDifferent(true)}

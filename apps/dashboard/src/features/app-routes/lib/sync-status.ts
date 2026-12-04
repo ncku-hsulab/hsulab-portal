@@ -56,7 +56,7 @@ const unservedCodes: Record<string, string> = {
   wan_disabled: "這個閘道尚未啟用 WAN 入口，路由會在啟用後生效。",
   service_not_public:
     "機器政策目前沒有開放這個服務的公開路由，閘道暫停提供；政策重新開放後會自動恢復。",
-  relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法經由 tunnel 提供這條路由。",
+  relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法經中繼提供這個自架服務。",
   invalid_config: "這條路由目前不符合閘道規則（例如目的位址後來被封鎖），閘道沒有提供它。",
   network_not_approved:
     "目的 IP 已不在任何可轉送網段內（網段被移除了），閘道暫停提供；新增涵蓋它的網段或改目的地後會自動恢復。",
@@ -130,8 +130,8 @@ export function syncStatus(
   if (!behind.length && tunnelled)
     return status(
       "applied",
-      "已生效 · 經由 tunnel",
-      `${tunnelled.agentId} 連不到機器的直連位址（或它不在可轉送網段），暫時經由 tunnel。`,
+      "已生效 · 經中繼",
+      `${tunnelled.agentId} 連不到機器的直連位址（或它不在可轉送網段），暫時經中繼。`,
       "neutral",
     );
   if (!behind.length)

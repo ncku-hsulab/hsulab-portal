@@ -158,8 +158,8 @@ function LabCounts({ pending, passkeyless }: { pending?: number; passkeyless?: n
         trailing={count(apps.status, apps.status === "ready" ? apps.value.length : undefined)}
       />
       <OverviewRow
-        href="/admin/routes"
-        title="應用路由"
+        href="/admin/apps?kind=route"
+        title="自架服務"
         trailing={count(
           routes.status,
           routes.status === "ready" ? routes.value.routes.length : undefined,

@@ -12,11 +12,11 @@ const example = (file: string) =>
     "utf8",
   ).trim();
 
-test("應用整合 is a second-level page of 應用路由 for members and admins", () => {
+test("應用整合 is a page of 我的應用 / 應用目錄 for members and admins, not a sidebar entry", () => {
   expect(routeLabel("/docs/gateway")).toBe("應用整合");
-  // Under 應用路由 in whichever context one reads it from.
-  expect(trailFor("/docs/gateway", "workspace").at(-2)?.href).toBe("/services/routes");
-  expect(trailFor("/docs/gateway", "console").at(-2)?.href).toBe("/admin/routes");
+  // Under the app list in whichever context one reads it from (2026-12-04).
+  expect(trailFor("/docs/gateway", "workspace").at(-2)?.href).toBe("/services/apps");
+  expect(trailFor("/docs/gateway", "console").at(-2)?.href).toBe("/admin/apps");
   expect(canOpenRoute("/docs/gateway", ["member"])).toBe(true);
   expect(canOpenRoute("/docs/gateway", ["admin"])).toBe(true);
   expect(canOpenRoute("/docs/gateway", [])).toBe(false);

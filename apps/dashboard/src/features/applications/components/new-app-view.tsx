@@ -1,7 +1,7 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
-import { isAssignedRole, type AdminApp } from "@/api/contract";
+import { isAssignedRole, type AdminApp, type DirectoryApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
@@ -9,6 +9,12 @@ import { StepHeading, StepList } from "@/components/step-list";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { scrollContentTo } from "@/lib/scroll-root";
+import {
+  DirectoryFields,
+  neighbours,
+  sortOrderFor,
+  type Position,
+} from "@/features/app-kinds/directory-fields";
 import type { SsoSettings } from "../sso-client";
 import {
   CategoryRows,
@@ -28,7 +34,14 @@ import {
 type AppType = AdminApp["type"];
 type SsoType = "OIDC" | "SAML";
 const ssoTypes: SsoType[] = ["OIDC", "SAML"];
-type Step = { key: "type" | "basics" | "sso" | "access" | "confirm"; title: string; info?: string };
+type Step = {
+  key: "type" | "basics" | "sso" | "access" | "directory" | "confirm";
+  title: string;
+  info?: string;
+};
+
+/** What is set after creation: whether it is listed, and its place in its section. */
+export type DirectoryPlacement = { listed: boolean; sortOrder: number };
 
 const urlInfo = "HTTPS（本機可用 HTTP），不含帳密、查詢或片段。";
 
@@ -56,6 +69,8 @@ export function NewAppView({
   back,
   onSubmit,
   forRoute,
+  apps = [],
+  isAdmin = false,
 }: {
   kind: "bookmark" | "sso";
   categories: string[];
@@ -65,8 +80,12 @@ export function NewAppView({
   error: string;
   /** 取消 on the first step: leave the flow. */
   back: () => void;
-  onSubmit: (input: CreateApplicationInput) => Promise<boolean>;
+  onSubmit: (input: CreateApplicationInput, placement?: DirectoryPlacement) => Promise<boolean>;
   forRoute?: RouteSsoDraft;
+  /** 應用目錄 as the person sees it, for 位置. */
+  apps?: readonly DirectoryApp[];
+  /** The creator is an administrator: an app without a category goes to 未分類. */
+  isAdmin?: boolean;
 }) {
   const reduced = useReducedMotion();
   const [type, setType] = useState<AppType>(kind === "sso" ? "OIDC" : "BOOKMARK");
@@ -79,28 +98,38 @@ export function NewAppView({
   const [sso, setSso] = useState<SsoSettings>(initialSettings("OIDC"));
   const [directoryRoles, setDirectoryRoles] = useState<string[]>(["member"]);
   const [roles, setRoles] = useState<string[]>(["member"]);
+  const [listed, setListed] = useState(true);
+  const [position, setPosition] = useState<Position>("end");
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
 
   const sso_ = type === "OIDC" || type === "SAML";
   const steps: Step[] = [
     ...(sso_ ? [{ key: "type" as const, title: "協定" }] : []),
-    { key: "basics", title: "名稱與網址" },
+    { key: "basics", title: "基本資料" },
     ...(sso_
       ? [
           {
             key: "sso" as const,
-            title: "接入設定",
+            title: "登入設定",
             info: "建立後還能修改；只影響這個應用的登入。",
           },
         ]
       : []),
-    {
-      key: "access",
-      title: forRoute ? "誰能登入" : type === "BOOKMARK" ? "誰看得到" : "存取",
-      info: forRoute ? "入口只顯示路由；誰看得到在路由設定。" : "入口顯示與登入資格分開檢查。",
-    },
-    { key: "confirm", title: "檢查", info: "建立後是未啟用的草稿，確認後再啟用。" },
+    ...(type !== "BOOKMARK"
+      ? [
+          {
+            key: "access" as const,
+            title: "誰能登入",
+            info: forRoute
+              ? "應用目錄只顯示自架服務；誰看得到在它的設定。"
+              : "和誰在應用目錄看得到分開設定。",
+          },
+        ]
+      : []),
+    // A route's sign-in app is never listed on its own.
+    ...(forRoute ? [] : [{ key: "directory" as const, title: "應用目錄" }]),
+    { key: "confirm", title: "確認", info: "建立後是未啟用的草稿，確認後再啟用。" },
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const moveTo = (next: number) => {
@@ -112,26 +141,34 @@ export function NewAppView({
     (current.key === "basics" &&
       (!name.trim() || !/^[a-z][a-z0-9-]{2,63}$/.test(slug) || !category.trim() || !url.trim())) ||
     (current.key === "sso" && !settingsComplete(sso)) ||
-    (current.key === "access" &&
-      ((!forRoute && directoryRoles.length === 0) || (type !== "BOOKMARK" && roles.length === 0)));
+    (current.key === "access" && roles.length === 0) ||
+    (current.key === "directory" && listed && (directoryRoles.length === 0 || !category.trim()));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (current.key !== "confirm") return moveTo(step + 1);
-    await onSubmit({
-      slug: slug.trim(),
-      name: name.trim(),
-      description: description.trim(),
-      category: category.trim(),
-      type,
-      url: url.trim(),
-      roles: (type === "BOOKMARK" ? directoryRoles : roles).filter(isAssignedRole),
-      directoryRoles: (forRoute ? roles : directoryRoles).filter(isAssignedRole),
-      ...(type === "OIDC" && customClientId && clientId.trim()
-        ? { oidcClientId: clientId.trim() }
-        : {}),
-      ...(sso_ ? { protocolSettings: normalizedSettings(sso) } : {}),
-    });
+    await onSubmit(
+      {
+        slug: slug.trim(),
+        name: name.trim(),
+        description: description.trim(),
+        category: category.trim(),
+        type,
+        url: url.trim(),
+        roles: (type === "BOOKMARK" ? directoryRoles : roles).filter(isAssignedRole),
+        directoryRoles: (forRoute ? roles : directoryRoles).filter(isAssignedRole),
+        ...(type === "OIDC" && customClientId && clientId.trim()
+          ? { oidcClientId: clientId.trim() }
+          : {}),
+        ...(sso_ ? { protocolSettings: normalizedSettings(sso) } : {}),
+      },
+      forRoute
+        ? undefined
+        : {
+            listed,
+            sortOrder: sortOrderFor(neighbours(apps, category, isAdmin), position),
+          },
+    );
   }
 
   return (
@@ -225,12 +262,14 @@ export function NewAppView({
                 />
               </FieldRow>
             </Section>
-            <CategoryRows
-              id="new-category"
-              value={category}
-              categories={categories}
-              onChange={setCategory}
-            />
+            {forRoute && (
+              <CategoryRows
+                id="new-category"
+                value={category}
+                categories={categories}
+                onChange={setCategory}
+              />
+            )}
           </>
         )}
         {current.key === "sso" && (
@@ -258,22 +297,33 @@ export function NewAppView({
           </>
         )}
         {current.key === "access" && (
-          <>
-            {!forRoute && (
-              <Section caption="誰看得到">
-                <RoleRows
-                  name="new-directory-roles"
-                  value={directoryRoles}
-                  onChange={setDirectoryRoles}
-                />
-              </Section>
-            )}
-            {type !== "BOOKMARK" && (
-              <Section caption="誰能登入">
-                <RoleRows name="new-roles" value={roles} onChange={setRoles} />
-              </Section>
-            )}
-          </>
+          <Section caption="誰能登入">
+            <RoleRows name="new-roles" value={roles} onChange={setRoles} />
+          </Section>
+        )}
+        {current.key === "directory" && (
+          <DirectoryFields
+            id="new-app"
+            listed={listed}
+            onListed={setListed}
+            roles={
+              <RoleRows
+                name="new-directory-roles"
+                value={directoryRoles}
+                onChange={setDirectoryRoles}
+              />
+            }
+            category={category}
+            onCategory={(next) => {
+              setCategory(next);
+              setPosition("end");
+            }}
+            categories={categories}
+            position={position}
+            onPosition={setPosition}
+            apps={apps}
+            isAdmin={isAdmin}
+          />
         )}
         {current.key === "confirm" && (
           <Section label="檢查">
@@ -282,9 +332,15 @@ export function NewAppView({
                 ["類型", typeMeta[type].label],
                 ["名稱", name.trim()],
                 ["識別碼", slug],
-                ["類別", category.trim()],
                 ["網址", url.trim()],
-                ...(forRoute ? [] : [["看得到", roleText(directoryRoles)]]),
+                ...(forRoute
+                  ? [["類別", category.trim()]]
+                  : listed
+                    ? [
+                        ["應用目錄", roleText(directoryRoles)],
+                        ["類別", category.trim()],
+                      ]
+                    : [["應用目錄", "不顯示"]]),
                 ...(type === "BOOKMARK" ? [] : [["能登入", roleText(roles)]]),
               ] as [string, string][]
             ).map(([label, value]) => (

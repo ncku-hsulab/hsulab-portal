@@ -1,3 +1,4 @@
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { ChevronLeft, Loader2, type LucideIcon } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -107,7 +108,10 @@ export function SaveBar({
 }) {
   const submitter = useRef<HTMLButtonElement>(null);
   const { actions, notice } = useNavBarState();
-  const live = actions?.isConnected ? actions : null;
+  // Two actions (上一步 · 下一步) do not fit a phone's top bar beside its title: there they stay
+  // in the bar at the bottom of the form. One action joins the top bar everywhere.
+  const phone = useMediaQuery("(max-width: 1023.98px)");
+  const live = actions?.isConnected && !(phone && secondary) ? actions : null;
   if (!live)
     return (
       <div className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-6 bg-background/90 px-4 py-3 backdrop-blur lg:mx-0 lg:-mb-9 lg:px-0">

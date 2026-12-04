@@ -178,7 +178,7 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
       items.push({
         sentence: [
           {
-            text: `在 ${machine} 公開服務 ${serviceText(service)}${service.publicRoute === true ? "，並允許應用路由指向它" : ""}。`,
+            text: `在 ${machine} 公開服務 ${serviceText(service)}${service.publicRoute === true ? "，並允許自架服務指向它" : ""}。`,
           },
         ],
         rows: [
@@ -187,7 +187,7 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
             label: "協定與連接埠",
             value: `${str(service.protocol)} ${String(service.port ?? "")}`,
           },
-          { label: "應用路由", value: service.publicRoute === true ? "允許" : "不允許" },
+          { label: "自架服務", value: service.publicRoute === true ? "允許" : "不允許" },
         ],
       });
     else if (old.publicRoute !== service.publicRoute)
@@ -196,8 +196,8 @@ export function describeChange(base: JsonObject, next: JsonObject, names: Names)
           {
             text:
               service.publicRoute === true
-                ? `允許應用路由指向 ${machine} 的 ${name} 服務。`
-                : `不再允許應用路由指向 ${machine} 的 ${name} 服務；已接上的路由會停止。`,
+                ? `允許自架服務指向 ${machine} 的 ${name} 服務。`
+                : `不再允許自架服務指向 ${machine} 的 ${name} 服務；已接上的路由會停止。`,
           },
         ],
       });

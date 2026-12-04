@@ -6,9 +6,9 @@ import type { Role } from "@/components/settings-page";
 import { routeErrors, type AccessPolicy, type AppRoute, type RouteAccess } from "../client";
 
 export const accessMeta: Record<RouteAccess, { label: string; hint: string; icon: LucideIcon }> = {
-  PUBLIC: { label: "公開", hint: "不需登入", icon: Globe },
-  SSO: { label: "需登入", hint: "任何 HsuLab 帳號", icon: Lock },
-  SSO_ROLES: { label: "需登入＋角色", hint: "限指定角色", icon: ShieldCheck },
+  PUBLIC: { label: "免登入", hint: "任何人都能開啟", icon: Globe },
+  SSO: { label: "單一登入", hint: "任何 HsuLab 帳號", icon: Lock },
+  SSO_ROLES: { label: "單一登入＋角色", hint: "限指定角色", icon: ShieldCheck },
 };
 
 type MachineTarget = Pick<NonNullable<AppRoute["machine"]>, "machineId" | "service" | "mode">;
@@ -16,7 +16,7 @@ type MachineTarget = Pick<NonNullable<AppRoute["machine"]>, "machineId" | "servi
 export const machineModeLabel: Record<MachineTarget["mode"], string> = {
   AUTO: "自動",
   DIRECT: "直連",
-  TUNNEL: "tunnel",
+  TUNNEL: "經中繼",
 };
 
 /** The route's target in one line: its address, or the machine service and how it is reached. */
@@ -34,9 +34,9 @@ export const upstreamText = (route: {
 /** How the gateway reaches a machine route right now, e.g. 「直連 10.70.20.5:8888」. */
 export function machinePath(machine: NonNullable<AppRoute["machine"]>): string {
   const direct = machine.directCandidate;
-  if (machine.mode === "TUNNEL" || !direct) return "經由 tunnel（HsuLab Connect 中繼）";
+  if (machine.mode === "TUNNEL" || !direct) return "經中繼（relay.hsulab.net）";
   if (machine.mode === "DIRECT") return `直連 ${direct}`;
-  return `直連 ${direct}，連不到時經由 tunnel`;
+  return `直連 ${direct}，連不到時經中繼`;
 }
 
 /** Who may sign in, in a few words: 「成員」「指定角色」「外部人員」 joined, or 「沒有人」. */

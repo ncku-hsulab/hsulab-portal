@@ -65,7 +65,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
               subtitle={[
                 `${service.protocol} ${service.port}`,
                 role.manage && `${service.users} 人可使用`,
-                service.routes.length > 0 && `${service.routes.length} 條路由`,
+                service.routes.length > 0 && `${service.routes.length} 個自架服務`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -128,31 +128,31 @@ export function ServicePage({
       </Section>
       {(service.routes.length > 0 || (role.manage && service.protocol === "HTTP")) && (
         <Section
-          caption="應用路由"
+          caption="自架服務"
           info={
             role.manage && service.protocol === "HTTP"
-              ? "開啟需要簽署；關閉立即生效，已接上的路由會停止。"
+              ? "開啟需要簽署；關閉立即生效，已接上的自架服務會停止。"
               : undefined
           }
         >
           {role.manage && service.protocol === "HTTP" && (
             <ToggleRow
               icon={Route}
-              label="允許應用路由指向它"
+              label="允許自架服務指向它"
               detail={!service.publicRoute && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined}
               checked={service.publicRoute}
               busy={reducer.busy("unpublish_route", service.name)}
               disabled={!service.publicRoute && !role.sign}
               onChange={(value) =>
                 value
-                  ? signer.sign(`允許路由指向 ${service.name}`, {
+                  ? signer.sign(`允許自架服務指向 ${service.name}`, {
                       kind: "set-public-route",
                       name: service.name,
                       value: true,
                     })
                   : void reducer.reduce(
                       "unpublish_route",
-                      `${service.name} 的應用路由已停止`,
+                      `${service.name} 的自架服務已停止`,
                       service.name,
                     )
               }
@@ -183,7 +183,7 @@ export function ServicePage({
           title={`移除 ${service.name}？`}
           removed={[
             `服務 ${service.name}（${service.protocol} ${service.port}）`,
-            ...service.routes.map((route) => `應用路由 ${route.host}，立即停止`),
+            ...service.routes.map((route) => `自架服務 ${route.host}，立即停止`),
             ...(service.users ? [`${service.users} 人無法再使用`] : []),
           ]}
           kept={[`${machine.name} 上的程式本身，與其他服務`]}
@@ -234,21 +234,29 @@ function MountSwitch({
   );
 }
 
-function PublishSheet({
+/**
+ * 公開服務: a new port on the machine, signed. From a 自架服務's 連線 step (`forRoute`) it is
+ * HTTP and open to routes from the start, and the caller learns its name to select it.
+ */
+export function PublishSheet({
   open,
   onOpenChange,
   machine,
   taken,
+  forRoute = false,
+  onPublished,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   machine: MachineProps["machine"];
   taken: string[];
+  forRoute?: boolean;
+  onPublished?: (name: string) => void;
 }) {
   const [name, setName] = useState("");
   const [port, setPort] = useState("");
   const [protocol, setProtocol] = useState<"HTTP" | "TCP">("HTTP");
-  const [publicRoute, setPublicRoute] = useState(false);
+  const [publicRoute, setPublicRoute] = useState(forRoute);
   const refresh = useConnectRefresh();
   const portNumber = Number(port);
   const nameProblem =
@@ -302,22 +310,24 @@ function PublishSheet({
                 className={insetControl}
               />
             </FieldRow>
-            <FieldRow label="協定">
-              <Segmented
-                label="協定"
-                value={protocol}
-                onChange={setProtocol}
-                options={[
-                  { value: "HTTP", label: "HTTP" },
-                  { value: "TCP", label: "TCP" },
-                ]}
-              />
-            </FieldRow>
+            {!forRoute && (
+              <FieldRow label="協定">
+                <Segmented
+                  label="協定"
+                  value={protocol}
+                  onChange={setProtocol}
+                  options={[
+                    { value: "HTTP", label: "HTTP" },
+                    { value: "TCP", label: "TCP" },
+                  ]}
+                />
+              </FieldRow>
+            )}
           </Section>
-          {protocol === "HTTP" && (
-            <Section inset caption="應用路由" info="之後可以在應用路由把公開網址接到這個服務。">
+          {protocol === "HTTP" && !forRoute && (
+            <Section inset caption="自架服務" info="之後可以用自架服務把公開網址接到這個服務。">
               <ToggleRow
-                label="允許應用路由指向它"
+                label="允許自架服務指向它"
                 checked={publicRoute}
                 onChange={setPublicRoute}
               />
@@ -342,6 +352,7 @@ function PublishSheet({
       }
       submit={(envelope) => uploadPolicy(machine.id, envelope)}
       onDone={(applied) => {
+        onPublished?.(name);
         setName("");
         setPort("");
         void refresh();
