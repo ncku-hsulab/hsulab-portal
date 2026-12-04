@@ -83,7 +83,7 @@ export class ApiError extends UserFacingError {
   }
 }
 
-/** A request the API's schema refused (`{ success: false, error: { name: "ZodError" } }`). */
+/** A request the API's schema refused (`{ success: false, error: "invalid_input", fields }`). */
 function invalidFields(body: unknown): boolean {
   return typeof body === "object" && body !== null && "success" in body && body.success === false;
 }
@@ -142,6 +142,7 @@ export async function request(
       );
     }
     const knownErrors: Record<string, string> = {
+      host_too_long: "位址太長。",
       ...appOwnerErrors,
       nas_not_configured: "NAS 帳號服務尚未啟用。",
       nas_unavailable: "暫時無法連線至 NAS，請稍後再試。",

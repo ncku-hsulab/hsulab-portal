@@ -414,3 +414,20 @@ test("migration plan: ClusterIP routes map to the Service that resolves back to 
   assert.throws(() => parseOverrides(["192.168.1.5=a.b.svc"]));
   assert.throws(() => parseOverrides(["10.43.1.1=example.com"]));
 });
+
+test("a long Service name is accepted; past 253 characters it reads as 位址太長", async () => {
+  const { upstreamSchema } = await import("../src/features/app-routes/contracts.ts");
+  const { validationAnswer } = await import("../src/http/validation.ts");
+  const base = { scheme: "http", port: 8080, insecure: false };
+  const name = "portal-gateway-example.hsulab-production.svc.cluster.local";
+  assert.ok(upstreamSchema.safeParse({ ...base, host: name }).success, `${name.length} chars`);
+  const tooLong = upstreamSchema.safeParse({ ...base, host: `${"a".repeat(250)}.svc` });
+  assert.equal(tooLong.success, false);
+  assert.deepEqual(validationAnswer(tooLong.error!), {
+    success: false,
+    error: "host_too_long",
+    fields: ["host"],
+  });
+  const other = upstreamSchema.safeParse({ ...base, host: "10.0.0.1", port: 0 });
+  assert.equal(validationAnswer(other.error!).error, "invalid_input");
+});

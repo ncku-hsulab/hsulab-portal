@@ -1,4 +1,5 @@
 import { registerAutomationRoutes } from "./features/automation/routes.ts";
+import { validationAnswer } from "./http/validation.ts";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
@@ -104,7 +105,11 @@ export function createApp({
   accessTokens,
   machineServices,
 }: Dependencies): OpenAPIHono {
-  const app = new OpenAPIHono();
+  const app = new OpenAPIHono({
+    defaultHook: (result, c) => {
+      if (!result.success) return c.json(validationAnswer(result.error), 400);
+    },
+  });
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
   app.use("*", secureHeaders());
   const normalLimit = bodyLimit({
