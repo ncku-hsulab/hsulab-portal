@@ -148,7 +148,13 @@ try {
     (await directory(labmate.cookie))?.map((link) => link.id),
     [lan.id, hidden.id],
   );
-  assert.equal(await directory(admin.cookie), undefined, "admins see the app only by its roles");
+  // An administrator counts as 成員 for visibility (the app is shown to 成員), but sees only the
+  // links whose roles match: the one for everyone, not the one for this lab role.
+  assert.deepEqual(
+    (await directory(admin.cookie))?.map((link) => link.id),
+    [lan.id],
+    "administrators see apps shown to 成員",
+  );
 
   // Edit, reorder, delete.
   const patched = await call(

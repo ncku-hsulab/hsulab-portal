@@ -357,6 +357,34 @@ try {
       },
     }),
   );
+  // An administrator also counts as 成員 for visibility: a member's app shown to 成員 is listed
+  // for an administrator without the member role, and still not for someone with neither.
+  const memberOnly = randomUUID();
+  await db.application.create({
+    data: {
+      id: memberOnly,
+      slug: `${prefix}-member-only`,
+      name: prefix,
+      category: prefix,
+      type: "BOOKMARK",
+      url: "https://docs.example",
+      enabled: true,
+      listed: true,
+      ownerId: users[0]!,
+      directoryRoles: { create: { roleId: memberRole.id } },
+    },
+  });
+  try {
+    const listed = async (user: number) =>
+      ((await (await request(user)).json()) as { id: string }[]).some(
+        (app) => app.id === memberOnly,
+      );
+    assert.equal(await listed(2), true, "administrators see apps shown to 成員");
+    assert.equal(await listed(1), false, "visibility still needs a matching role");
+    assert.equal((await request(2, `/${memberOnly}/favorite`, { favorite: true })).status, 200);
+  } finally {
+    await db.application.deleteMany({ where: { id: memberOnly } });
+  }
   // Revoked visibility cannot be recovered through previously stored favorites/recent usage.
   await db.userRole.delete({ where: { userId_roleId: { userId: users[0]!, roleId } } });
   assert.deepEqual(await (await request(0)).json(), []);
