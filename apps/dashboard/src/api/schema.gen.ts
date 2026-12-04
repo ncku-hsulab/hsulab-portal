@@ -14763,6 +14763,11 @@ export interface components {
             url: string | null;
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
+            /**
+             * @description lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves
+             * @enum {string}
+             */
+            group: "lab" | "infrastructure" | "member";
             /** @enum {string} */
             state: "up" | "down" | "unknown";
             uptime: {
@@ -14908,6 +14913,11 @@ export interface components {
             url: string | null;
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
+            /**
+             * @description lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves
+             * @enum {string}
+             */
+            group: "lab" | "infrastructure" | "member";
             /** @enum {string} */
             state: "up" | "down" | "unknown";
             uptime: {

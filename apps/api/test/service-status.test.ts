@@ -52,6 +52,8 @@ const token = "test-only-probe-token".padEnd(40, "x");
 const routeA = "11111111-1111-4111-8111-111111111111";
 const routeB = "22222222-2222-4222-8222-222222222222";
 const routeGone = "33333333-3333-4333-8333-333333333333";
+const routeMember = "44444444-4444-4444-8444-444444444444";
+const routeLab = "55555555-5555-4555-8555-555555555555";
 
 function config(extra: Record<string, string> = {}) {
   return readConfig({
@@ -74,7 +76,9 @@ const gatewayRoute = (id: string, host: string, enabled: boolean, ingress: "WAN"
   tokenHeader: null,
 });
 
-function fakeDb(published = true): Db {
+const roles = (...keys: string[]) => ({ roles: keys.map((key) => ({ role: { key } })) });
+
+function fakeDb(published = true, ownedApps = false): Db {
   const body = JSON.stringify({
     format: 1,
     version: 4,
@@ -87,6 +91,12 @@ function fakeDb(published = true): Db {
       gatewayRoute(routeA, "grafana.int.hsulab.net", true, "INTERNAL"),
       gatewayRoute(routeB, "paused.apps.hsulab.net", false, "WAN"),
       gatewayRoute(routeGone, "old.apps.hsulab.net", true, "WAN"),
+      ...(ownedApps
+        ? [
+            gatewayRoute(routeMember, "notes.apps.hsulab.net", true, "WAN"),
+            gatewayRoute(routeLab, "wiki.apps.hsulab.net", true, "WAN"),
+          ]
+        : []),
     ],
   });
   const fake = {
@@ -95,9 +105,17 @@ function fakeDb(published = true): Db {
     },
     appRoute: {
       findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
-        [{ id: routeA, application: { name: "Grafana", category: "基礎建設" } }].filter((row) =>
-          where.id.in.includes(row.id),
-        ),
+        [
+          { id: routeA, application: { name: "Grafana", category: "基礎建設", owner: null } },
+          {
+            id: routeMember,
+            application: { name: "筆記", category: "工具", owner: roles("member") },
+          },
+          {
+            id: routeLab,
+            application: { name: "Wiki", category: "工具", owner: roles("member", "admin") },
+          },
+        ].filter((row) => where.id.in.includes(row.id)),
     },
   };
   return fake as unknown as Db;
@@ -517,6 +535,7 @@ test("the overview joins every target with its metrics and marks missing data un
       category: null,
       url: "https://portal.hsulab.net/",
       ingress: null,
+      group: "lab" as const,
     },
     {
       id: "nas",
@@ -525,6 +544,7 @@ test("the overview joins every target with its metrics and marks missing data un
       category: null,
       url: "https://nas.hsulab.net/",
       ingress: null,
+      group: "infrastructure" as const,
     },
   ];
   const overview = buildOverview(
@@ -659,6 +679,23 @@ test("probe targets are core services plus enabled published routes, without sec
     (await probeTargets(fakeDb(false), config())).map((target) => target.id),
     ["portal", "website", "nas"],
   );
+});
+
+test("服務狀態 groups the lab's services, the infrastructure and members' own apps", async () => {
+  const targets = await probeTargets(fakeDb(true, true), config());
+  assert.deepEqual(Object.fromEntries(targets.map((target) => [target.id, target.group])), {
+    portal: "lab",
+    website: "lab",
+    nas: "infrastructure",
+    [`route-${routeA}`]: "infrastructure",
+    [`route-${routeGone}`]: "lab",
+    // Made by an administrator: one of the lab's services.
+    [`route-${routeLab}`]: "lab",
+    // Made by a member for themselves: listed apart.
+    [`route-${routeMember}`]: "member",
+  });
+  // The group is for the page; Prometheus labels stay as they were.
+  for (const group of toHttpSd(targets)) assert.ok(!("group" in group.labels));
 });
 
 test("the short cache shares one answer and retries failures sooner", async () => {

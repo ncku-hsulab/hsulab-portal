@@ -6,6 +6,7 @@ import {
   canUseLabServices,
   isReservedApp,
   manageableAppsWhere,
+  ownerChangeError,
 } from "../src/features/admin/app-access.ts";
 import { unappliedChanges } from "../src/features/app-routes/config-compiler.ts";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
@@ -117,4 +118,26 @@ test("the cutover check lists saved but unpublished route changes", () => {
     routes: [],
   });
   assert.equal(unappliedChanges(null, content).routes.length, 3);
+});
+
+test("an app's owner hands it to another active member; administrators to anyone or no one", () => {
+  const active = (...roles: string[]) => ({ status: "ACTIVE", roles });
+  // The owner (a member who may manage the app).
+  assert.equal(ownerChangeError(member, randomUUID(), active("member")), null);
+  assert.equal(ownerChangeError(member, randomUUID(), active("member", "admin")), null);
+  assert.equal(ownerChangeError(member, null, null), "owner_required", "never ownerless");
+  assert.equal(ownerChangeError(member, randomUUID(), null), "unknown_owner");
+  assert.equal(
+    ownerChangeError(member, randomUUID(), { status: "PENDING", roles: ["member"] }),
+    "owner_not_member",
+  );
+  assert.equal(
+    ownerChangeError(member, randomUUID(), active("website:member")),
+    "owner_not_member",
+    "only someone who can use lab services can own an app",
+  );
+  // Administrators.
+  assert.equal(ownerChangeError(admin, null, null), null);
+  assert.equal(ownerChangeError(admin, randomUUID(), { status: "DISABLED", roles: [] }), null);
+  assert.equal(ownerChangeError(admin, randomUUID(), null), "unknown_owner");
 });

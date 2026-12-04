@@ -3976,6 +3976,15 @@
               null
             ]
           },
+          "group": {
+            "type": "string",
+            "enum": [
+              "lab",
+              "infrastructure",
+              "member"
+            ],
+            "description": "lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -4076,6 +4085,7 @@
           "category",
           "url",
           "ingress",
+          "group",
           "state",
           "uptime",
           "latencyMs",
@@ -4626,6 +4636,15 @@
               null
             ]
           },
+          "group": {
+            "type": "string",
+            "enum": [
+              "lab",
+              "infrastructure",
+              "member"
+            ],
+            "description": "lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -4892,6 +4911,7 @@
           "category",
           "url",
           "ingress",
+          "group",
           "state",
           "uptime",
           "latencyMs",

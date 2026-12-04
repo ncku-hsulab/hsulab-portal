@@ -43,6 +43,27 @@ export function canManageApp(config: Config, auth: AppActor, app: AppIdentity): 
   return canUseLabServices(auth) && app.ownerId === auth.user.id && !isReservedApp(config, app);
 }
 
+/** Who an app may be handed to: the person's state and roles, or null when no such account. */
+export type NextOwner = { status: string; roles: readonly string[] } | null;
+
+/**
+ * Handing an app on (route owner, 2026-12-04): administrators may give it to anyone or to no
+ * one; its owner may give it to another active member (or administrator) but not leave it
+ * ownerless. The caller has already checked that the person may manage the app. Returns the
+ * error code, or null when the change is allowed.
+ */
+export function ownerChangeError(
+  auth: AppActor,
+  ownerId: string | null,
+  next: NextOwner,
+): "owner_required" | "unknown_owner" | "owner_not_member" | null {
+  if (ownerId === null) return hasAdminRole(auth) ? null : "owner_required";
+  if (!next) return "unknown_owner";
+  if (hasAdminRole(auth)) return null;
+  const canOwn = next.roles.includes("admin") || next.roles.includes("member");
+  return next.status === "ACTIVE" && canOwn ? null : "owner_not_member";
+}
+
 /** The apps a person may list. `mine` narrows an administrator's list to the apps they own. */
 export function manageableAppsWhere(
   auth: AppActor,

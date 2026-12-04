@@ -52,6 +52,10 @@ const targetSchema = {
       "Probed address; null for members when it is not public (LAN/VPN routes, NAS, mail)",
   }),
   ingress: z.enum(["wan", "internal"]).nullable(),
+  group: z.enum(["lab", "infrastructure", "member"]).openapi({
+    description:
+      "lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves",
+  }),
 };
 const ratio = z.number().min(0).max(1).nullable();
 const slotsOf = (item: z.ZodType, description: string) =>

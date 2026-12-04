@@ -15,7 +15,17 @@ export type ProbeTarget = {
   url: string;
   /** Routes only: whether the hostname is on the public or the LAN/VPN entrance. */
   ingress: "wan" | "internal" | null;
+  /**
+   * Where the status page lists it: the lab's services, the infrastructure under them, or an
+   * app a member made for themselves (owned by someone who is not an administrator).
+   */
+  group: ProbeGroup;
 };
+
+export type ProbeGroup = "lab" | "infrastructure" | "member";
+
+/** The category that marks infrastructure, for core services and routes alike. */
+export const INFRASTRUCTURE = "基礎建設";
 
 /** The Prometheus scrape job that runs the blackbox probes. */
 export const PROBE_JOB = "hsulab-probes";
@@ -35,11 +45,12 @@ export function coreTargets(
     category,
     url,
     ingress: null,
+    group: category === INFRASTRUCTURE ? "infrastructure" : "lab",
   });
   const targets = [
     core("portal", "Portal", new URL("/", config.PUBLIC_ORIGIN).href),
     core("website", "實驗室網站", config.PROBE_WEBSITE_URL),
-    core("nas", "NAS", config.NAS_DSM_URL, "基礎建設"),
+    core("nas", "NAS", config.NAS_DSM_URL, INFRASTRUCTURE),
   ];
   // Only the Worker's health path: the /send URL itself would need the sending token.
   if (config.MAIL_WORKER_URL)
@@ -57,7 +68,16 @@ export async function probeTargets(
   const records = routes.length
     ? await db.appRoute.findMany({
         where: { id: { in: routes.map((route) => route.id) } },
-        select: { id: true, application: { select: { name: true, category: true } } },
+        select: {
+          id: true,
+          application: {
+            select: {
+              name: true,
+              category: true,
+              owner: { select: { roles: { select: { role: { select: { key: true } } } } } },
+            },
+          },
+        },
       })
     : [];
   const names = new Map(records.map((record) => [record.id, record.application]));
@@ -71,10 +91,21 @@ export async function probeTargets(
       category: app?.category || null,
       url: `https://${route.host}/`,
       ingress: route.ingress === "WAN" ? "wan" : "internal",
+      group: routeGroup(app),
     };
   });
   routeTargets.sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   return [...coreTargets(config), ...routeTargets];
+}
+
+/** A route's group: infrastructure by category, a member's own app by its owner, else the lab's. */
+export function routeGroup(
+  app: { category: string; owner: { roles: { role: { key: string } }[] } | null } | undefined,
+): ProbeGroup {
+  if (app?.category === INFRASTRUCTURE) return "infrastructure";
+  const owner = app?.owner;
+  if (owner && !owner.roles.some(({ role }) => role.key === "admin")) return "member";
+  return "lab";
 }
 
 export function toHttpSd(targets: readonly ProbeTarget[]): HttpSdGroup[] {

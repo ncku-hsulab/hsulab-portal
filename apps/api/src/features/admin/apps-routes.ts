@@ -17,6 +17,7 @@ import {
   canUseLabServices,
   isReservedApp,
   manageableAppsWhere,
+  ownerChangeError,
   requireAppAccess,
 } from "./app-access.ts";
 import { sharedCategories } from "./app-categories.ts";
@@ -366,9 +367,18 @@ export function registerAdminAppRoutes({
       if (!(await requireAppAccess(db, config, auth, id)))
         return c.json({ error: "not_found" }, 404);
       if (ownerId !== undefined) {
-        if (!hasAdminRole(auth)) return c.json({ error: "owner_change_admin_only" }, 403);
-        if (ownerId && !(await db.user.count({ where: { id: ownerId } })))
-          return c.json({ error: "unknown_owner" }, 400);
+        const next = ownerId
+          ? await db.user.findUnique({
+              where: { id: ownerId },
+              select: { status: true, roles: { select: { role: { select: { key: true } } } } },
+            })
+          : null;
+        const error = ownerChangeError(
+          auth,
+          ownerId,
+          next && { status: next.status, roles: next.roles.map(({ role }) => role.key) },
+        );
+        if (error) return c.json({ error }, error === "owner_required" ? 403 : 400);
       }
       if (fields.url !== undefined && !isAllowedAppUrl(fields.url))
         return c.json({ error: "invalid_application_url" }, 400);
