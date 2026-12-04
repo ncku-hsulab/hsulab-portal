@@ -149,15 +149,18 @@ export function AuthenticatorPage({
     const left = status.value.recoveryCodesRemaining;
     body = (
       <>
-        <Section
-          label="驗證器"
-          footer={
-            status.value.confirmedAt
-              ? `${formatShortDate(status.value.confirmedAt)} 開啟`
-              : undefined
-          }
-        >
-          <ValueRow icon={Smartphone} label="驗證器" value="已開啟" tone="good" />
+        <Section label="驗證器">
+          <ValueRow
+            icon={Smartphone}
+            label="驗證器"
+            detail={
+              status.value.confirmedAt
+                ? `${formatShortDate(status.value.confirmedAt)} 開啟`
+                : undefined
+            }
+            value="已開啟"
+            tone="good"
+          />
         </Section>
         <Section
           caption="復原碼"

@@ -47,7 +47,7 @@ One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, a
 | `title` | 2–6 characters. `navTitle` when the title is not plain text. |
 | `phoneTitle` | Phones and tablets (< 1024 px). `"bar"` (default): the title sits in the top bar from the first frame and the content starts right under it: lists and tools (應用, 收件匣, 我的應用, 應用路由, 通知, 成員, 信箱管理, 權杖, a route's or a machine's sub-pages). `"large"`: an iOS large title that moves into the bar once it scrolls away: landing pages (HsuLab Connect, 帳號安全, 個人資料). |
 | `info` | The ⓘ after the title. Never a paragraph under it. With `"bar"`, the ⓘ follows the title in the top bar. |
-| `actions` | On the title's first line, centred on it: an 編輯 or 新增 `NavButton`, a ⋯ menu. On desktops the title line is at most `max-w-3xl` wide, so actions stay near the title. With a pinned title on phones they move to the end of the page's `ListToolbar`, or onto one short line when the page has none. |
+| `actions` | On the title's first line, centred on it: an 編輯 or 新增 `NavButton`, a ⋯ menu. On desktops the title line is at most `max-w-3xl` wide, so actions stay near the title. With a pinned title on phones they go to the end of the page's `ListToolbar`, onto the summary card when there is one, or else into the top bar beside the bell (a form's 儲存/下一步 too). |
 | `status` | A pill beside the title. |
 | `subtitle` | One short line under the title (kind · host · owner). |
 | `copyId` | `{ value, label }`: an ID to copy, in mono. |
@@ -56,6 +56,8 @@ One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, a
 | `size="medium"` | A smaller title, for a page beside a list (a mail folder). |
 
 - The header is 16 px (20 px on desktops) above the content (`headerGap`).
+- Phones with a pinned title never leave loose lines on the page background: `status`, `subtitle` and `copyId` sit on one **summary card** (the section surface), with the actions at its top right. A page's own status lines are rows in a `Section`, or a Section's `footer` when all is well.
+- The top bar's title is centred when it fits between the leading and trailing items; otherwise it starts right after the leading item and truncates before the trailing ones.
 - Once the large title scrolls away, the compact title appears: on phones and tablets in the shell's top bar; on desktops in a sticky 48 px bar the header draws over the page. A title inside a fixed pane (the desktop mailbox) never scrolls away and never collapses.
 - The back link lives in the nav bar on phones: `‹ parent`, for pages two or more levels deep. A product's own page has no back link.
 - Render `PageHeader` as a direct child of the page, so its sticky bar spans the whole page.

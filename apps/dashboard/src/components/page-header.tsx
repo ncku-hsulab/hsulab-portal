@@ -20,6 +20,7 @@ import {
   setNavBarCollapsed,
   useNavBarState,
 } from "./nav-bar-state";
+import { sectionSurface } from "./list";
 import { headerGap, type } from "./tokens";
 
 /**
@@ -158,6 +159,8 @@ export function PageHeader({
     </>
   );
   const toolbarSlot = pinned && bar.toolbar?.isConnected ? bar.toolbar : null;
+  const navSlot = pinned && bar.navActions?.isConnected ? bar.navActions : null;
+  const hasSummary = Boolean(status || subtitle || copyId);
   const titleFont = size === "medium" ? type.title : type.largeTitle;
 
   return (
@@ -166,7 +169,7 @@ export function PageHeader({
       <header
         // A pinned title leaves nothing but a status or actions here: the content (a toolbar,
         // the first section) starts right under the bar.
-        className={cn(pinned ? "-mt-2" : headerGap, className)}
+        className={cn(pinned ? "-mt-2 empty:hidden" : headerGap, className)}
         data-phone-title={phoneTitle}
       >
         {breadcrumbs && (
@@ -200,23 +203,21 @@ export function PageHeader({
             </div>
           )}
         </div>
-        {pinned && (
-          <PinnedRow
+        {pinned && hasSummary && (
+          <SummaryCard
             status={status}
-            actions={toolbarSlot ? null : actionArea}
-            hasActions={Boolean(actions) && !toolbarSlot}
+            subtitle={subtitle}
+            copyId={copyId}
             refreshing={refreshing}
+            actions={toolbarSlot ? null : actionArea}
           />
         )}
+        {/* Pinned with only actions: they join the top bar (iOS), or the list's toolbar. */}
+        {pinned && !hasSummary && !toolbarSlot && navSlot && createPortal(actionArea, navSlot)}
         {toolbarSlot && createPortal(actions, toolbarSlot)}
         {pinned && toolbarSlot && <div ref={actionSlot} data-slot="" className="contents" />}
-        {(subtitle || copyId) && (
-          <div
-            className={cn(
-              "mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5",
-              pinned && "mb-3",
-            )}
-          >
+        {!pinned && (subtitle || copyId) && (
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
             {subtitle && <p className={cn(type.secondary, "min-w-0")}>{subtitle}</p>}
             {copyId && <CopyId {...copyId} />}
           </div>
@@ -228,38 +229,42 @@ export function PageHeader({
 }
 
 /**
- * Phones with the title in the bar: what stays on the page is a status and the actions, on one
- * short line, and only when there are any (a form's 儲存 may arrive later through the slot).
+ * Phones with the title in the bar: the page's facts (a status, one line, an ID) and its actions
+ * sit on one card, the same surface as the sections below, never as loose lines on the page.
  */
-function PinnedRow({
+function SummaryCard({
   status,
-  actions,
-  hasActions,
+  subtitle,
+  copyId,
   refreshing,
+  actions,
 }: {
   status?: ReactNode;
-  actions: ReactNode;
-  hasActions: boolean;
+  subtitle?: ReactNode;
+  copyId?: { value: string; label?: string };
   refreshing?: boolean;
+  actions: ReactNode;
 }) {
-  const has = Boolean(status) || hasActions;
   return (
-    <div
-      className={cn(
-        "mt-1 mb-2 min-h-10 items-center justify-between gap-3",
-        has ? "flex" : "hidden has-[[data-slot]>*]:flex",
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        {status}
-        {refreshing && (
-          <Loader2
-            className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
-            aria-label="正在更新"
-          />
-        )}
+    <div className={cn(sectionSurface, "mt-2 mb-4 grid gap-1 px-4 py-3")}>
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {status ?? (subtitle && <p className={cn(type.rowLabel, "min-w-0")}>{subtitle}</p>)}
+          {refreshing && (
+            <Loader2
+              className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+              aria-label="正在更新"
+            />
+          )}
+        </div>
+        {actions && <div className="-my-1 flex shrink-0 items-center gap-1.5">{actions}</div>}
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+      {status && subtitle && <p className={cn(type.secondary, "min-w-0")}>{subtitle}</p>}
+      {copyId && (
+        <div>
+          <CopyId {...copyId} />
+        </div>
+      )}
     </div>
   );
 }

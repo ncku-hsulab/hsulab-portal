@@ -2,7 +2,7 @@ import { ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InfoTip } from "@/components/info-tip";
-import type { NavInfo } from "@/components/nav-bar-state";
+import { setNavActionsSlot, type NavInfo } from "@/components/nav-bar-state";
 import { type } from "@/components/tokens";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
@@ -58,7 +58,50 @@ export function PhoneNavBar({
   const label = back?.label ?? "";
   const candidates = [label, ...(shortLabel ? [shortLabel] : [])];
   const [chosen, setChosen] = useState(0);
+  // A pinned page's actions (新增, 儲存) join the trailing buttons.
+  const actionSlot = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    setNavActionsSlot(actionSlot.current);
+    return () => setNavActionsSlot(null);
+  }, []);
+  const start = useRef<HTMLDivElement>(null);
+  const titleMeasure = useRef<HTMLSpanElement>(null);
+  // Centred on the bar when it fits between the two sides (iOS); otherwise it starts right
+  // after the leading item and truncates before the trailing buttons.
+  const [place, setPlace] = useState<{ left: number | null; maxWidth: number }>({
+    left: null,
+    maxWidth: 151,
+  });
   const showTitle = (collapsed || pinned) && Boolean(title);
+
+  useLayoutEffect(() => {
+    const node = bar.current;
+    if (!node) return;
+    const fit = () => {
+      const style = getComputedStyle(node);
+      const padLeft = parseFloat(style.paddingLeft);
+      const inner = node.clientWidth - padLeft - parseFloat(style.paddingRight);
+      // The brand gives way to a shown title; a back link stays.
+      const leading = back ? (start.current?.firstElementChild as HTMLElement | null) : null;
+      const startWidth = leading?.offsetWidth ?? 0;
+      const endWidth = end.current?.offsetWidth ?? 0;
+      const natural = (titleMeasure.current?.offsetWidth ?? 0) + (info ? 22 : 0);
+      const side = Math.max(startWidth, endWidth) + 8;
+      if (natural <= inner - 2 * side) setPlace({ left: null, maxWidth: inner - 2 * side });
+      else
+        setPlace({
+          left: padLeft + startWidth + 8,
+          maxWidth: Math.max(0, inner - startWidth - endWidth - 16),
+        });
+    };
+    fit();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    if (end.current) observer.observe(end.current);
+    if (start.current) observer.observe(start.current);
+    return () => observer.disconnect();
+  }, [back, title, info, chosen]);
 
   useLayoutEffect(() => {
     const node = bar.current;
@@ -88,7 +131,7 @@ export function PhoneNavBar({
 
   return (
     <header ref={bar} {...props} className={cn("relative", className)}>
-      <div className="flex h-full min-w-0 flex-1 items-center">
+      <div ref={start} className="flex h-full min-w-0 flex-1 items-center">
         {back ? (
           <AppLink
             key={`back-${back.href}`}
@@ -105,8 +148,8 @@ export function PhoneNavBar({
             className={cn(
               "transition-opacity duration-200 motion-reduce:transition-none",
               showTitle && "pointer-events-none opacity-0",
-              // A pinned title is there from the first frame; nothing fades under it.
-              pinned && "transition-none",
+              // A pinned title is there from the first frame and takes the brand's room.
+              pinned && showTitle && "hidden",
             )}
           >
             {brand}
@@ -124,11 +167,23 @@ export function PhoneNavBar({
           </span>
         )}
       </div>
-      {/* Centred on the bar itself; the 7rem each side keep it clear of the buttons. The page's
-          h1 names the page for screen readers; only the ⓘ here is for them too. */}
+      {/* The title (see `place`). The page's h1 names the page for screen readers; only the ⓘ
+          here is for them too. */}
       <span
+        aria-hidden
+        ref={titleMeasure}
+        className={cn("invisible absolute top-0 left-0 whitespace-nowrap", type.barTitle)}
+      >
+        {title}
+      </span>
+      <span
+        style={
+          place.left === null
+            ? { maxWidth: place.maxWidth }
+            : { left: place.left, translate: "none", maxWidth: place.maxWidth }
+        }
         className={cn(
-          "pointer-events-none absolute top-[env(safe-area-inset-top)] bottom-0 left-1/2 flex max-w-[calc(100%-14rem)] -translate-x-1/2 items-center transition-opacity duration-200 motion-reduce:transition-none",
+          "pointer-events-none absolute top-[env(safe-area-inset-top)] bottom-0 left-1/2 flex -translate-x-1/2 items-center transition-opacity duration-200 motion-reduce:transition-none",
           showTitle ? "opacity-100" : "opacity-0",
           pinned && "transition-none",
         )}
@@ -145,6 +200,7 @@ export function PhoneNavBar({
         </span>
       </span>
       <div ref={end} className="flex shrink-0 items-center gap-2">
+        <span ref={actionSlot} className="-mr-1 flex items-center empty:hidden" />
         {trailing}
       </div>
     </header>

@@ -31,6 +31,8 @@ export type NavBarState = {
   notice?: HTMLElement | null;
   /** The sticky list toolbar's slot for the header's actions (phones, pinned title). */
   toolbar?: HTMLElement | null;
+  /** The phone bar's trailing slot for a pinned page's actions (PhoneNavBar). */
+  navActions?: HTMLElement | null;
   /** True while a PageHeader owns the bar. */
   owned: boolean;
 };
@@ -61,6 +63,7 @@ export function claimNavBar(
     headerInfo: info,
     subInfo: state.subInfo,
     toolbar: state.toolbar,
+    navActions: state.navActions,
     owned: true,
     ...slots,
   };
@@ -75,7 +78,12 @@ export function setNavBarCollapsed(token: number, collapsed: boolean) {
 
 export function releaseNavBar(token: number) {
   if (token !== owner) return;
-  state = { ...empty, toolbar: state.toolbar, subInfo: state.subInfo };
+  state = {
+    ...empty,
+    toolbar: state.toolbar,
+    navActions: state.navActions,
+    subInfo: state.subInfo,
+  };
   emit();
 }
 
@@ -92,6 +100,12 @@ export function setSubPageInfo(info: NavInfo | undefined) {
 
 /** The ⓘ the page's title shows. */
 export const pageInfo = (bar: NavBarState) => bar.headerInfo ?? bar.subInfo;
+
+/** The phone bar's slot for page actions (PhoneNavBar), or null when it unmounts. */
+export function setNavActionsSlot(element: HTMLElement | null) {
+  if (state.navActions === element) return;
+  set({ navActions: element });
+}
 
 /** The list toolbar's slot (ListToolbar), or null when it unmounts. */
 export function setToolbarSlot(element: HTMLElement | null) {

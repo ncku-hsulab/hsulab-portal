@@ -1,5 +1,5 @@
-import { CheckCircle2, Clock3, Network, Plus, RouteOff, TriangleAlert } from "lucide-react";
-import { NavigationRow, Section } from "@/components/list";
+import { Clock3, Network, Plus, RouteOff, TriangleAlert } from "lucide-react";
+import { NavigationRow, Section, ValueRow } from "@/components/list";
 import { ListToolbar } from "@/components/list-toolbar";
 import { EmptyState } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
@@ -11,32 +11,31 @@ import { useGatewaySync } from "@/features/app-routes/lib/route-saves";
 import { latestTarget, syncStatus } from "@/features/app-routes/lib/sync-status";
 import { useListQuery } from "@/hooks/use-list-query";
 
-/** Whether the gateways serve the newest configuration: one quiet line, words only when off. */
-function GatewayLine({ data, sync }: { data: AppRoutesOverview; sync: GatewaySync }) {
+/**
+ * Whether the gateways serve the newest configuration. All well: one quiet line under the list
+ * (`footer`). Anything else: a warning row above the list, where it is seen.
+ */
+function useGatewayState(data: AppRoutesOverview, sync: GatewaySync) {
   const now = useNow(1_000);
   const status = data.configured
     ? syncStatus(sync, latestTarget(sync, now), null, now)
     : syncStatus(sync, { configVersion: null, generation: null, since: now }, null, now);
   const online = sync.agents.filter((agent) => agent.online).length;
+  return { applied: status.state === "applied", online, status };
+}
+
+function GatewayWarning({ state }: { state: ReturnType<typeof useGatewayState> }) {
+  if (state.applied) return null;
+  const { status } = state;
   return (
-    <output
-      data-tour="routes-apply"
-      aria-live="polite"
-      className="mb-5 flex items-start gap-2.5 px-1 text-sm"
-    >
-      {status.state === "applied" ? (
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-      ) : status.state === "syncing" ? (
-        <Clock3 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-      ) : (
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-      )}
-      <span className={status.tone === "warn" ? "text-warning" : "text-muted-foreground"}>
-        {status.state === "applied"
-          ? `${online} 個閘道都已載入最新設定`
-          : `${status.label} · ${status.hint}`}
-      </span>
-    </output>
+    <Section label="閘道狀態">
+      <ValueRow
+        icon={status.state === "syncing" ? Clock3 : TriangleAlert}
+        label={<span data-tour="routes-apply">{status.label}</span>}
+        detail={<output aria-live="polite">{status.hint}</output>}
+        tone={status.tone === "warn" ? "warn" : "default"}
+      />
+    </Section>
   );
 }
 
@@ -157,6 +156,7 @@ export function RoutesList({
 }) {
   const suffix = data.suffix ?? "apps.hsulab.net";
   const sync = useGatewaySync(data.sync);
+  const gateway = useGatewayState(data, sync);
   const [raw, setQuery] = useListQuery(routeQueryDefaults);
   const query = normalize(raw);
   const unserved = new Set([
@@ -187,7 +187,7 @@ export function RoutesList({
 
   return (
     <>
-      <GatewayLine data={data} sync={sync} />
+      <GatewayWarning state={gateway} />
 
       {data.routes.length === 0 ? (
         <EmptyState
@@ -263,6 +263,13 @@ export function RoutesList({
                 </>
               }
               label="路由"
+              footer={
+                gateway.applied ? (
+                  <output aria-live="polite" data-tour="routes-apply">
+                    {gateway.online} 個閘道都已載入最新設定。
+                  </output>
+                ) : undefined
+              }
             >
               {shown.map((route) => {
                 const status: { label: string; tone?: "warn"; title?: string }[] = [];

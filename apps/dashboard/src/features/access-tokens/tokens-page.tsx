@@ -2,7 +2,7 @@ import { KeyRound, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, NavButton, Notice, PageHeader } from "@/components/page-layout";
+import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
 import { Section } from "@/components/list";
 import { TabIntro } from "@/components/tab-intro";
 import { Button } from "@/components/ui/button";
@@ -265,7 +265,6 @@ function TokenList({
   return (
     <>
       {intro}
-      {!data.routes.length && <Notice className="mb-6">還沒有應用開放權杖。</Notice>}
       {data.items.length >= TOOLBAR_FROM && (
         <ListToolbar
           search={{
@@ -300,7 +299,7 @@ function TokenList({
       {data.items.length === 0 ? (
         <EmptyState
           icon={<KeyRound />}
-          title="還沒有權杖"
+          title={data.routes.length ? "還沒有權杖" : "還沒有應用開放權杖"}
           info={
             admin
               ? "服務權杖給實驗室的服務或排程使用，不屬於任何人。"
@@ -332,7 +331,14 @@ function TokenList({
         />
       ) : (
         <>
-          {live.length > 0 && <Section caption={`使用中 · ${live.length}`}>{rows(live)}</Section>}
+          {live.length > 0 && (
+            <Section
+              caption={`使用中 · ${live.length}`}
+              footer={data.routes.length ? undefined : "目前沒有應用開放權杖，暫時無法新增。"}
+            >
+              {rows(live)}
+            </Section>
+          )}
           {gone.length > 0 && <Section caption={`已失效 · ${gone.length}`}>{rows(gone)}</Section>}
         </>
       )}
