@@ -7,7 +7,7 @@ import { EditSheet } from "@/components/edit-sheet";
 import { ActionRow, CopyRow, FieldRow, NavigationRow, Section } from "@/components/list";
 import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
-import { CLI_VERSION, install, type Platform } from "./session";
+import { install, type Platform } from "./session";
 
 const REPO = "https://github.com/ncku-hsulab/hsulab-cli";
 const COMMANDS = `${REPO}/blob/main/docs/commands/hsulab.md`;
@@ -119,7 +119,7 @@ export function CliPage() {
       <Section
         caption="安裝"
         info="之後用 hsulab update 更新；安裝時會核對校驗碼與簽章。"
-        footer={`最新版本 ${CLI_VERSION}`}
+        footer="一律安裝最新版本。"
       >
         <FieldRow id="cli-platform" label="系統">
           <InsetSelect

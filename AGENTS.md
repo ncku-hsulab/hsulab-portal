@@ -14,3 +14,4 @@
   - Connect P1 快照新增欄位或規則時，同一次發佈附帶提升 `ConnectDirectoryState.generation` 的 migration。
   - 發佈後到正式環境確認接收端已有新欄位，例如 Connect `directory_users`，不能只看測試通過（2026-12-02 passkeyKeyIds 事故）。
 - 發佈前 `bun run check`、整合測試與 `deploy/k8s/check-*.mjs` 全綠；Flux 管理的資源改 infra repo，不直接 patch 叢集（會被還原）。
+- 成員在工作區能做的每個動作都走 `/api/v1`，網頁與 API 呼叫同一個伺服器端服務（同樣的驗證、授權、稽核與通知），讓 `hsulab` CLI 能涵蓋。新增或改動這類 operation 時，同步讓 CLI 補上指令，或在 CLI 的涵蓋例外清單寫明理由（瀏覽器限定的 Passkey 流程、管理後台等）；CLI 的指令與能力以它發佈的 `docs/commands/manifest.json` 為唯一來源，頁面不手寫功能清單或版本號。
