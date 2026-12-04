@@ -16,8 +16,11 @@ import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { registerSessionKey } from "../session/binding";
 import { sessionKeysSupported } from "../session/store";
 import { useResource } from "@/hooks/use-resource";
-import { createChainRoot, getDeviceChain, type PasskeyToLink } from "../api/client";
+import { createChainRoot, getDeviceChain, resetChain, type PasskeyToLink } from "../api/client";
+import { ConnectError } from "../api/request";
 import type { DeviceChain } from "../api/types";
+import type { Envelope } from "../signing/ceremony";
+import { useConnect } from "../lib/query";
 import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { portalChainPasskeys } from "../signing/ceremony";
 import { chainRootDocument, signingInput } from "../signing/document";
@@ -43,6 +46,34 @@ export function linkablePasskey(passkey: Passkey): PasskeyToLink {
 /** Signing keys a person can sign with: everything active but machine keys. Pure, for tests. */
 export const hasSigningChain = (chain: Pick<DeviceChain, "keys">) =>
   chain.keys.some((key) => !key.revokedAt && key.kind !== "MACHINE");
+
+/**
+ * A chain whose signers were all revoked (2026-12-04: a person removed their last Passkey). It
+ * cannot sign, and Connect keeps its rows, so a new root starts a new generation (a reset), not a
+ * first chain. Pure, for tests.
+ */
+export const chainEnded = (chain: Pick<DeviceChain, "keys">) =>
+  chain.keys.length > 0 && !hasSigningChain(chain);
+
+/** Codes that mean the chain is not what this screen read: read it again instead of failing. */
+const staleChainCodes = new Set(["chain_exists", "passkey_not_in_chain"]);
+const staleChain = (failure: unknown) =>
+  failure instanceof ConnectError && !!failure.code && staleChainCodes.has(failure.code);
+
+/**
+ * Roots the chain with a Passkey-signed root document. Never ends at 「你已經有簽名鏈」: an ended
+ * chain is reset with the same document, and a chain someone created meanwhile is simply used.
+ */
+export async function rootChain(envelope: Envelope) {
+  try {
+    await createChainRoot(envelope);
+    return;
+  } catch (failure) {
+    if (!staleChain(failure)) throw failure;
+  }
+  if (hasSigningChain(await getDeviceChain())) return;
+  await resetChain({ chainRoot: envelope });
+}
 
 /**
  * Whether Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). A
@@ -82,7 +113,9 @@ export function ChainBootstrap({
   cancelLabel?: string;
 }) {
   const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
+  const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
   const client = useQueryClient();
+  const reread = () => client.invalidateQueries({ queryKey: ["connect", "device-keys"] });
   // Whether the same-layout placeholder was on screen: the loaded step then appears in place.
   const [placeholder] = useState(() => passkeys.status !== "ready");
   const hero = (phase: StagePhase = "idle", label = "Passkey") => (
@@ -98,7 +131,7 @@ export function ChainBootstrap({
   // available), so nothing flashes or moves when the Passkeys arrive. Only a real failure says so.
   const lead = `建立後就能${purpose}。`;
   const actionLabel = "用 Passkey 建立";
-  if (passkeys.status !== "ready") {
+  if (passkeys.status !== "ready" || chain.status === "loading") {
     const failed = passkeys.status === "error";
     return (
       <Ceremony
@@ -146,8 +179,10 @@ export function ChainBootstrap({
 
   const label = linkablePasskey(root).label;
   // One Passkey roots the chain and authorizes this browser (PROTOCOL.md 12.3.4): the action that
-  // follows then signs with no prompt. A browser that cannot keep a key signs the root document.
-  if (sessionKeysSupported())
+  // follows then signs with no prompt. A browser that cannot keep a key signs the root document, and
+  // so does an ended chain: Connect roots only an empty chain from a delegation, so that one resets.
+  const ended = chain.status === "ready" && chainEnded(chain.value);
+  if (sessionKeysSupported() && !ended)
     return (
       <BindStep
         stepKey={stepKey}
@@ -159,8 +194,9 @@ export function ChainBootstrap({
         actionLabel={actionLabel}
         cancelLabel={cancelLabel}
         onReady={() => {
-          void client.invalidateQueries({ queryKey: ["connect", "device-keys"] }).then(onReady);
+          void reread().then(onReady);
         }}
+        onStale={() => void reread()}
         onCancel={onCancel}
       />
     );
@@ -179,10 +215,10 @@ export function ChainBootstrap({
       backLabel={cancelLabel}
       onBack={onCancel}
       prepare={async () => {
-        const chain = await getDeviceChain();
+        const current = await getDeviceChain();
         const passkey = linkablePasskey(root);
         const [input, signers] = await Promise.all([
-          signingInput(chainRootDocument(chain.userId, passkey)),
+          signingInput(chainRootDocument(current.userId, passkey)),
           portalChainPasskeys([root]),
         ]);
         return {
@@ -200,10 +236,10 @@ export function ChainBootstrap({
         };
       }}
       submit={async (envelope) => {
-        await createChainRoot(envelope);
+        await rootChain(envelope);
       }}
       onFinish={() => {
-        void client.invalidateQueries({ queryKey: ["connect", "device-keys"] }).then(onReady);
+        void reread().then(onReady);
       }}
     />
   );
@@ -224,6 +260,7 @@ function BindStep({
   actionLabel,
   cancelLabel,
   onReady,
+  onStale,
   onCancel,
 }: {
   stepKey: string;
@@ -235,6 +272,8 @@ function BindStep({
   actionLabel: string;
   cancelLabel: string;
   onReady: () => void;
+  /** The chain is not what was read (created elsewhere, or ended): read it again and go on. */
+  onStale: () => void;
   onCancel: () => void;
 }) {
   const challenge = useChallengeCache(getBoundReauthOptions, true);
@@ -266,6 +305,7 @@ function BindStep({
             })
             .catch((failure: unknown) => {
               setPhase("idle");
+              if (staleChain(failure)) return onStale();
               setError(
                 failure instanceof Error && failure.message === "not registered"
                   ? "HsuLab Connect 暫時沒有回應，請再試一次。"

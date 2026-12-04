@@ -34,6 +34,7 @@ import { ConnectError, connectRequest } from "../src/features/connect/api/reques
 import { createTokenCache, setTokenSource } from "../src/features/connect/api/token";
 import { isSessionEnded } from "../src/lib/query-client";
 import { connectPath, parentView, parseConnectView } from "../src/features/connect/views";
+import { chainEnded, rootChain } from "../src/features/connect/signing-devices/chain-bootstrap";
 
 /*
  * Connect is mocked at fetch: every call below goes through the real client code, so these
@@ -759,5 +760,74 @@ describe("recent verification", () => {
     expect(isRecent(token({ auth_time: now / 1000 - 250 }), now)).toBe(true);
     expect(isRecent(token({ auth_time: now / 1000 - 301 }), now)).toBe(false);
     expect(isRecent(token({}), now)).toBe(false);
+  });
+});
+
+// 2026-12-04: a person revoked their last Passkey, so every signer in the chain was revoked. The
+// dashboard offered to create the chain and Connect answered chain_exists; it now resets instead.
+describe("rooting a chain never ends at chain_exists", () => {
+  const sent = (index: number) => ({
+    url: calls[index]!.url.replace(/^.*\/api\/v1/, ""),
+    method: calls[index]!.init.method ?? "GET",
+  });
+  const key = (kind: string, revokedAt: string | null = null) => ({
+    id: `${kind}-${revokedAt ?? "active"}`,
+    kind,
+    label: kind,
+    chainSeq: 0,
+    publicKey: "AA",
+    createdAt: "2026-12-02T00:00:00Z",
+    revokedAt,
+  });
+  const root = json(201, {
+    id: "k",
+    kind: "PASSKEY",
+    label: "Passkey",
+    chainSeq: 0,
+    publicKey: "AA",
+    createdAt: "t",
+  });
+  const chainRoot = { payload: "p", signatures: [] };
+
+  test("an ended chain is told apart from an empty one", () => {
+    expect(chainEnded({ keys: [] } as never)).toBe(false);
+    expect(chainEnded({ keys: [{ kind: "PASSKEY", revokedAt: "t" }] } as never)).toBe(true);
+    expect(chainEnded({ keys: [{ kind: "PASSKEY", revokedAt: null }] } as never)).toBe(false);
+  });
+
+  test("an ended chain is reset with the same root", async () => {
+    answers.push(
+      () => json(409, { code: "chain_exists" }),
+      () =>
+        json(200, {
+          userId: "u",
+          chainRootKeyId: "",
+          items: [key("PASSKEY", "t"), key("CLI", "t")],
+        }),
+      () => root.clone(),
+    );
+    await rootChain(chainRoot);
+    expect([0, 1, 2].map(sent)).toEqual([
+      { url: "/device-keys", method: "POST" },
+      { url: "/device-keys", method: "GET" },
+      { url: "/device-keys/reset", method: "POST" },
+    ]);
+    expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ chainRoot });
+  });
+
+  test("a chain created meanwhile is used as it is", async () => {
+    answers.push(
+      () => json(409, { code: "chain_exists" }),
+      () => json(200, { userId: "u", chainRootKeyId: "", items: [key("PASSKEY")] }),
+    );
+    await rootChain(chainRoot);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("other refusals still fail", async () => {
+    answers.push(() => json(422, { code: "document_invalid" }));
+    expect(await rootChain(chainRoot).catch((error: unknown) => error)).toBeInstanceOf(
+      ConnectError,
+    );
   });
 });

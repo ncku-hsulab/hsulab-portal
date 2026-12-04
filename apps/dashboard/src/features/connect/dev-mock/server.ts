@@ -11,7 +11,8 @@
  * MOCK_PORTAL_PORT, MOCK_CONNECT_PORT and MOCK_ORIGIN override them. MOCK_CHAIN=empty starts
  * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link); MOCK_CHAIN=cli
  * starts with a chain of computers only (a Passkey joins through `hsulab device approve`);
- * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|default` switches while running and puts
+ * MOCK_CHAIN=ended keeps the chain with every signer revoked (creating it again resets);
+ * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|default` switches while running and puts
  * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_TAMPER_WORDS=1 serves wrong
@@ -231,7 +232,13 @@ const cliChain = () => {
   appendLink("CLI", "實驗室桌機", b64(sha("cli-2")), { ageMs: 3 * 24 * HOUR });
   return [...chainState.keys];
 };
+/** Every signer revoked, the rows kept (2026-12-04: the last Passkey was removed): a reset roots it. */
+const endedChain = () =>
+  defaultChain
+    .filter((key) => key.kind !== "MACHINE")
+    .map((key) => ({ ...key, revokedAt: new Date(Date.now() - HOUR).toISOString() }));
 if (process.env.MOCK_CHAIN === "empty") chainState.keys = [];
+if (process.env.MOCK_CHAIN === "ended") chainState.keys = endedChain();
 if (process.env.MOCK_CHAIN === "cli") chainState.keys = cliChain();
 const myRoot = () => (chainState.keys[0] ? keyIdOf(chainState.keys[0].publicKey) : "");
 const linksTo = (key: MockKey) =>
@@ -1448,7 +1455,14 @@ createServer(async (req, res) => {
   const path = url.pathname.replace(/^\/api\/v1/, "");
   if (path === "/__mock/chain" && req.method === "POST") {
     const mode = url.searchParams.get("mode");
-    chainState.keys = mode === "empty" ? [] : mode === "cli" ? cliChain() : [...defaultChain];
+    chainState.keys =
+      mode === "empty"
+        ? []
+        : mode === "cli"
+          ? cliChain()
+          : mode === "ended"
+            ? endedChain()
+            : [...defaultChain];
     for (const [code, link] of seedLinks()) pendingLinks.set(code, link);
     enrollment.approved = false;
     const created = machines.findIndex((item) => item.id === enrollment.id);

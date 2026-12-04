@@ -19,7 +19,6 @@ import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import {
   addDeviceKey,
-  createChainRoot,
   createPendingPasskeyLink,
   resetChain,
   revokeSessionKey,
@@ -46,7 +45,7 @@ import { DeviceLinkByKey, DeviceLinkPage } from "./device-link-page";
 import { forgetSessionKey } from "../session/binding";
 
 export { linkablePasskey } from "./chain-bootstrap";
-import { addPasskeyTitle, linkablePasskey, signingPasskeys } from "./chain-bootstrap";
+import { addPasskeyTitle, linkablePasskey, rootChain, signingPasskeys } from "./chain-bootstrap";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 
 type SigningView =
@@ -403,7 +402,7 @@ function SigningDevicesList({ onOpenCode }: { onOpenCode: (code: string) => void
             return { input, chain: signers, review: describeChainRoot() };
           }}
           submit={async (envelope) => {
-            await createChainRoot(envelope);
+            await rootChain(envelope);
           }}
           onDone={() => void refresh()}
         />
