@@ -10,6 +10,7 @@ import {
   canUseLabServices,
   isReservedApp,
   manageableAppsWhere,
+  ownerRoleKey,
   requireAppAccess,
 } from "../admin/app-access.ts";
 import { routeSsoLinkSchema } from "./contracts.ts";
@@ -97,7 +98,7 @@ export function registerRouteSsoRoutes({
   ) {
     const route = await tx.appRoute.findFirst({
       where: { id, application: manageableAppsWhere(auth) },
-      include: { application: true },
+      include: { application: { include: { ownerRole: ownerRoleKey } } },
     });
     return route && canManageApp(config, auth, route.application) ? route : null;
   }

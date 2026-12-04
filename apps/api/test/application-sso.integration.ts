@@ -544,7 +544,7 @@ try {
   );
   // Its owner may hand it to another member (app-owner.integration.ts), never to no one.
   assert.equal(
-    (await request(`/admin/apps/${mineId}`, member.token, "PATCH", { ownerId: null })).status,
+    (await request(`/admin/apps/${mineId}`, member.token, "PATCH", { owner: null })).status,
     403,
     "an owner cannot leave an app ownerless",
   );
@@ -579,6 +579,7 @@ try {
     owner: { id: string; name: string } | null;
   }[];
   assert.deepEqual(everything.find((item) => item.id === mineId)?.owner, {
+    kind: "person",
     id: member.user.id,
     name: "SSO check",
   });
@@ -588,8 +589,11 @@ try {
   assert.ok(adminOwn.some((item) => item.id === app.id));
   assert.ok(!adminOwn.some((item) => item.id === mineId));
   assert.equal(
-    (await request(`/admin/apps/${mineId}`, admin.token, "PATCH", { ownerId: other.user.id }))
-      .status,
+    (
+      await request(`/admin/apps/${mineId}`, admin.token, "PATCH", {
+        owner: { personId: other.user.id },
+      })
+    ).status,
     200,
   );
   assert.equal((await request(minePath, member.token)).status, 404);

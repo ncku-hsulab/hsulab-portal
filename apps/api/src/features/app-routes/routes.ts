@@ -331,6 +331,7 @@ export function registerAppRouteRoutes(
         await audit(tx, result.auth.user.id, "app_route.delete", id, {
           hostname: route.hostnameLabel,
           ownerId: route.application.ownerId,
+          ownerRoleKey: route.application.ownerRole?.key ?? null,
           revision: route.revision,
           source: actorOf(result.auth).source,
           ...(route.ssoApplicationId
@@ -385,6 +386,7 @@ export function registerAppRouteRoutes(
         const reason = await goneReason(db, id, {
           userId: result.auth.user.id,
           isAdmin: hasAdminRole(result.auth),
+          roles: result.auth.roles,
         });
         return reason
           ? c.json({ error: "route_deleted" as const, reason }, 410)

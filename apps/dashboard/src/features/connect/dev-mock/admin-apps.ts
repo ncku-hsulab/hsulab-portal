@@ -12,6 +12,21 @@ import {
   type MockRequest,
 } from "./admin-shared";
 import { mockRouteApps, setRouteOwner } from "./admin-routes";
+import { mockRoleOwner, mockRoles } from "./admin-roles";
+
+/** 負責人: a person or a team role (the API's AppOwner). */
+export type AppOwner =
+  | { kind: "person"; id: string; name: string }
+  | { kind: "role"; id: string; key: string; name: string }
+  | null;
+type OwnerInput = { personId: string } | { roleId: string } | null;
+
+function ownerOf(context: MockContext, owner: OwnerInput): AppOwner {
+  if (!owner) return null;
+  if ("roleId" in owner) return mockRoleOwner(context, owner.roleId);
+  const person = Object.values(context.people).find((item) => item.id === owner.personId);
+  return person ? { kind: "person", id: person.id, name: person.name } : null;
+}
 
 type MockApp = Record<string, unknown> & { id: string; name: string; type: string };
 
@@ -22,8 +37,7 @@ let apps: MockApp[] | null = null;
 let categories = ["研究工具", "實驗室服務"];
 const ssoVersions = new Map<string, number>();
 
-function seed({ me, people }: MockContext): MockApp[] {
-  const wang = people.wang!;
+function seed({ me }: MockContext): MockApp[] {
   const base = {
     description: "",
     category: "研究工具",
@@ -34,7 +48,7 @@ function seed({ me, people }: MockContext): MockApp[] {
     roles: [] as string[],
     directoryRoles: ["member"],
     iconId: null,
-    owner: null as { id: string; name: string } | null,
+    owner: null as AppOwner,
     maintenance: null as { reason: string; alternativeUrl: string | null } | null,
     links: [] as unknown[],
     ssoApplicationId: null,
@@ -103,7 +117,12 @@ function seed({ me, people }: MockContext): MockApp[] {
       type: "BOOKMARK",
       category: "未分類",
       sortOrder: 4,
-      owner: { id: wang.id, name: wang.name },
+      owner: {
+        kind: "role",
+        id: "7e1f0c2a-4b3d-4e5f-8a6b-000000000001",
+        key: "team:0a1b2c3d",
+        name: "影像組",
+      },
     },
     {
       ...base,
@@ -211,7 +230,7 @@ export async function adminAppsMock(
     return ok(
       [...apps, ...mockRouteApps(context)].map((app) => ({
         ...app,
-        section: mockSection(app.category, app.owner as { id: string } | null, context),
+        section: mockSection(app.category, app.owner as AppOwner, context),
       })),
     );
   // 新增應用: a disabled draft owned by the creator (the PATCH after it sets 位置 and listing).
@@ -255,31 +274,33 @@ export async function adminAppsMock(
           (person) => !query || `${person.name} ${person.username}`.toLowerCase().includes(query),
         )
         .map(({ id, name, username }) => ({ id, name, username })),
+      roles: mockRoles(context)
+        .filter((role) => role.team && (!query || role.name.toLowerCase().includes(query)))
+        .map((role) => ({
+          id: role.id,
+          key: role.key,
+          name: role.name,
+          members: role.people.length,
+        })),
     });
   }
   const app = apps.find((item) => item.id === parts[2]);
   if (!app && !parts[3] && method === "PATCH") {
-    const body = (await request.json()) as { ownerId?: string | null };
-    if (body.ownerId !== undefined) {
-      const person = Object.values(context.people).find((item) => item.id === body.ownerId);
-      if (setRouteOwner(parts[2], person ? { id: person.id, name: person.name } : null))
-        return ok(mockRouteApps(context).find((item) => item.id === parts[2]));
-    }
+    const body = (await request.json()) as { owner?: OwnerInput };
+    if (body.owner !== undefined && setRouteOwner(parts[2], ownerOf(context, body.owner)))
+      return ok(mockRouteApps(context).find((item) => item.id === parts[2]));
   }
   // Route entries (admin-routes.ts) answer their own writes.
   if (!app) return undefined;
   const touch = () => {
     app.updatedAt = iso();
-    return ok(app);
+    return ok({ ...app, section: mockSection(app.category, app.owner as AppOwner, context) });
   };
   const [, , , what, sub, op] = parts;
 
   if (!what && method === "PATCH") {
-    const body = await request.json();
-    if (body.ownerId !== undefined) {
-      const person = Object.values(context.people).find((item) => item.id === body.ownerId);
-      app.owner = person ? { id: person.id, name: person.name } : null;
-    }
+    const { owner, ...body } = await request.json();
+    if (owner !== undefined) app.owner = ownerOf(context, owner as OwnerInput);
     Object.assign(app, body);
     if (typeof app.category === "string" && !categories.includes(app.category))
       categories = [...categories, app.category];

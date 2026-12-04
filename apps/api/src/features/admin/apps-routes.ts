@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { appSection, ownerWithRoles } from "../directory/sections.ts";
+import { appSection, listOwner, ownerRoleView, ownerWithRoles } from "../directory/sections.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   adminAppSchema,
@@ -22,6 +22,11 @@ import {
   manageableAppsWhere,
   ownerCandidatesWhere,
   ownerChangeError,
+  ownerColumns,
+  ownerDetail,
+  ownerRoleCandidatesWhere,
+  roleHolders,
+  type NextOwner,
   requireAppAccess,
 } from "./app-access.ts";
 import { sharedCategories } from "./app-categories.ts";
@@ -53,6 +58,7 @@ type AppRecord = Prisma.ApplicationGetPayload<{
     appRoute: { select: { id: true; ssoApplicationId: true } };
     ssoRoute: { select: { applicationId: true } };
     owner: typeof ownerWithRoles;
+    ownerRole: typeof ownerRoleView;
     links: typeof linkInclude;
   };
 }>;
@@ -62,6 +68,7 @@ const appRelations = {
   appRoute: { select: { id: true, ssoApplicationId: true } },
   ssoRoute: { select: { applicationId: true } },
   owner: ownerWithRoles,
+  ownerRole: ownerRoleView,
   links: linkInclude,
 } as const;
 /**
@@ -74,7 +81,7 @@ async function sectionPeers(
 ): Promise<{ id: string; sortOrder: number }[] | null> {
   const target = await tx.application.findUnique({
     where: { id },
-    select: { category: true, owner: ownerWithRoles },
+    select: { category: true, owner: ownerWithRoles, ownerRole: ownerRoleView },
   });
   if (!target) return null;
   const section = appSection(target);
@@ -84,7 +91,14 @@ async function sectionPeers(
       ssoRoute: { is: null },
       ...(section === "category" ? { category: target.category } : {}),
     },
-    select: { id: true, name: true, sortOrder: true, category: true, owner: ownerWithRoles },
+    select: {
+      id: true,
+      name: true,
+      sortOrder: true,
+      category: true,
+      owner: ownerWithRoles,
+      ownerRole: ownerRoleView,
+    },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
   return candidates
@@ -115,7 +129,7 @@ const adminView = (record: AppRecord, config: Config) => ({
   directoryRoles: record.directoryRoles.map((row) => row.role.key),
   sortOrder: record.sortOrder,
   iconId: record.iconId,
-  owner: record.owner ? { id: record.owner.id, name: record.owner.displayName } : null,
+  owner: listOwner(record),
   section: appSection(record),
   maintenance:
     record.maintenanceReason === null
@@ -281,7 +295,7 @@ export function registerAdminAppRoutes({
       method: "get",
       path: "/api/v1/admin/apps/{id}/owner-candidates",
       description:
-        "People the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20.",
+        "Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and team roles (all for administrators, the ones held for others), matched by name.",
       request: {
         params: z.object({ id: z.uuid() }),
         query: z.object({ query: z.string().trim().max(100).optional() }),
@@ -301,18 +315,32 @@ export function registerAdminAppRoutes({
       if (!(await requireAppAccess(db, config, auth, id)))
         return c.json({ error: "not_found" }, 404);
       const { query } = c.req.valid("query");
-      const people = await db.user.findMany({
-        where: ownerCandidatesWhere(query),
-        select: { id: true, displayName: true, username: true },
-        orderBy: [{ displayName: "asc" }, { id: "asc" }],
-        take: 20,
-      });
+      const [people, roles] = await Promise.all([
+        db.user.findMany({
+          where: ownerCandidatesWhere(query),
+          select: { id: true, displayName: true, username: true },
+          orderBy: [{ displayName: "asc" }, { id: "asc" }],
+          take: 20,
+        }),
+        db.role.findMany({
+          where: ownerRoleCandidatesWhere(auth, query),
+          select: { id: true, key: true, label: true, _count: { select: { users: true } } },
+          orderBy: [{ label: "asc" }, { id: "asc" }],
+          take: 20,
+        }),
+      ]);
       return c.json(
         {
           people: people.map((person) => ({
             id: person.id,
             name: person.displayName,
             username: person.username,
+          })),
+          roles: roles.map((role) => ({
+            id: role.id,
+            key: role.key,
+            name: role.label,
+            members: role._count.users,
           })),
         },
         200,
@@ -440,21 +468,31 @@ export function registerAdminAppRoutes({
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
       const { id } = c.req.valid("param");
-      const { roles, directoryRoles, maintenance, ownerId, ...fields } = c.req.valid("json");
+      const { roles, directoryRoles, maintenance, owner, ...fields } = c.req.valid("json");
       if (!(await requireAppAccess(db, config, auth, id)))
         return c.json({ error: "not_found" }, 404);
-      if (ownerId !== undefined) {
-        const next = ownerId
-          ? await db.user.findUnique({
-              where: { id: ownerId },
-              select: { status: true, roles: { select: { role: { select: { key: true } } } } },
-            })
-          : null;
-        const error = ownerChangeError(
-          auth,
-          ownerId,
-          next && { status: next.status, roles: next.roles.map(({ role }) => role.key) },
-        );
+      let nextRole: { key: string; label: string } | null = null;
+      if (owner !== undefined) {
+        let next: NextOwner = null;
+        if (owner && "personId" in owner) {
+          const person = await db.user.findUnique({
+            where: { id: owner.personId },
+            select: { status: true, roles: { select: { role: { select: { key: true } } } } },
+          });
+          next = person && {
+            kind: "person",
+            status: person.status,
+            roles: person.roles.map(({ role }) => role.key),
+          };
+        } else if (owner) {
+          // Only team roles own apps; a system role is no such owner.
+          nextRole = await db.role.findFirst({
+            where: { id: owner.roleId, team: true },
+            select: { key: true, label: true },
+          });
+          next = nextRole && { kind: "role", key: nextRole.key, team: true };
+        }
+        const error = ownerChangeError(auth, owner, next);
         if (error) return c.json({ error }, error === "owner_required" ? 403 : 400);
       }
       if (fields.url !== undefined && !isAllowedAppUrl(fields.url))
@@ -468,8 +506,13 @@ export function registerAdminAppRoutes({
         data.maintenanceReason = maintenance?.reason ?? null;
         data.maintenanceAlternativeUrl = maintenance?.alternativeUrl ?? null;
       }
-      if (ownerId !== undefined)
-        data.owner = ownerId ? { connect: { id: ownerId } } : { disconnect: true };
+      if (owner !== undefined) {
+        const columns = ownerColumns(owner);
+        data.owner = columns.ownerId ? { connect: { id: columns.ownerId } } : { disconnect: true };
+        data.ownerRole = columns.ownerRoleId
+          ? { connect: { id: columns.ownerRoleId } }
+          : { disconnect: true };
+      }
       const managed = await db.appRoute.count({ where: { applicationId: id } });
       // A route's address and access rules belong to the route; the gateway serves them.
       if (managed && (fields.url !== undefined || roles !== undefined))
@@ -513,16 +556,23 @@ export function registerAdminAppRoutes({
                 ...(roles ? ["roles"] : []),
                 ...(directoryRoles ? ["directoryRoles"] : []),
               ],
-              ...(ownerId !== undefined ? { ownerId } : {}),
+              ...(owner !== undefined ? { owner: ownerDetail(owner) } : {}),
             },
           },
         });
-        if (ownerId && ownerId !== existing.ownerId)
+        const columns = owner ? ownerColumns(owner) : null;
+        const recipients =
+          columns?.ownerId && columns.ownerId !== existing.ownerId
+            ? [columns.ownerId]
+            : columns?.ownerRoleId && columns.ownerRoleId !== existing.ownerRoleId
+              ? await roleHolders(tx, columns.ownerRoleId)
+              : [];
+        if (recipients.length)
           await notify(tx, appOwnerTransferred, {
-            recipients: [ownerId],
+            recipients,
             subject: { type: "application", id },
             actorId: auth.user.id,
-            data: { name: record.name },
+            data: { name: record.name, ...(nextRole ? { team: nextRole.label } : {}) },
             dedupeKey: `membership.app_owner_transferred:${id}:${record.updatedAt.getTime()}`,
           });
         return record;

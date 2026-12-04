@@ -539,7 +539,7 @@ export function createRouteChanges(
               machineId,
               ...(event.type === "service_removed" ? { machineService: event.service } : {}),
             },
-            include: { application: true },
+            include: { application: { include: { ownerRole: { select: { key: true } } } } },
           });
           for (const route of routes) {
             await tx.appRoute.delete({ where: { id: route.id } });
@@ -548,6 +548,7 @@ export function createRouteChanges(
             await audit(tx, actor, "app_route.delete", route.id, {
               hostname: route.hostnameLabel,
               ownerId: route.application.ownerId,
+              ownerRoleKey: route.application.ownerRole?.key ?? null,
               revision: route.revision,
               source: "MACHINE",
               reason: event.type,

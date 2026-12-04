@@ -379,6 +379,72 @@ try {
   );
   assert.equal(bobIn.next, "redirect");
 
+  // Owned by a team role instead: every holder hears the next request, and any holder decides.
+  const team = await db.role.create({
+    data: { key: "team:9a8b7c6d", label: "影像組", team: true },
+  });
+  const teammate = await person("teammate", ["member"]);
+  await db.userRole.createMany({
+    data: [owner.id, teammate.id].map((userId) => ({ userId, roleId: team.id })),
+  });
+  const routeApp = await db.appRoute.findUniqueOrThrow({
+    where: { id: routeId },
+    select: { applicationId: true },
+  });
+  await db.application.update({
+    where: { id: routeApp.applicationId },
+    data: { ownerId: null, ownerRoleId: team.id },
+  });
+  const carol = browser();
+  await carol.call("/api/v1/gateway/sign-in/external/start", { f, email: "carol@example.org" });
+  await settle();
+  const carolLink = /\/g\/l\/([A-Za-z0-9_-]{43})/.exec(lastTo("carol@example.org")!.text)![1]!;
+  await carol.call("/api/v1/gateway/sign-in/external/link", { token: carolLink, stay: 0 });
+  assert.equal(
+    (await carol.call("/api/v1/gateway/sign-in/external/request", { f, message: "交換學生" }))
+      .status,
+    200,
+  );
+  const heard = await db.notification.findMany({
+    where: {
+      topic: "membership.guest_access_requested",
+      recipientId: { in: [owner.id, teammate.id, admin.id] },
+      data: { path: ["email"], equals: "carol@example.org" },
+    },
+    select: { recipientId: true, data: true },
+  });
+  assert.deepEqual(heard.map((item) => item.recipientId).sort(), [owner.id, teammate.id].sort());
+  assert.ok(heard.every((item) => (item.data as { console: boolean }).console === false));
+  const teammateCookie = await signIn(teammate.id);
+  const asTeammate = (path: string, body?: unknown) =>
+    app.request(`/api/v1${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        cookie: teammateCookie,
+        origin,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const carolRequest = (
+    await json<{ items: { id: string; email: string }[] }>(
+      await asTeammate(`/admin/app-routes/${routeId}/access-requests`),
+    )
+  ).items.find((item) => item.email === "carol@example.org")!;
+  assert.equal(
+    (
+      await asTeammate(
+        `/admin/app-routes/${routeId}/access-requests/${carolRequest.id}/approve`,
+        {},
+      )
+    ).status,
+    200,
+  );
+  await db.application.update({
+    where: { id: routeApp.applicationId },
+    data: { ownerId: owner.id, ownerRoleId: null },
+  });
+
   // Revoking signs out at once and keeps the person out (patterns cannot re-admit).
   const guests = await json<{ items: { id: string; email: string; sessions: number }[] }>(
     await owned(`/admin/app-routes/${routeId}/guests`),

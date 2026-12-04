@@ -139,6 +139,15 @@ export function kindFilters(apps: KindSource[]): { value: KindFilter; label: str
   ];
 }
 
+/** Whether the viewer manages an app as its owner: it is theirs, or a role they hold owns it. */
+export function ownedByViewer(
+  owner: AdminApp["owner"],
+  viewer: { id: string; roles: readonly string[] },
+): boolean {
+  if (!owner) return false;
+  return owner.kind === "role" ? viewer.roles.includes(owner.key) : owner.id === viewer.id;
+}
+
 /** 全部負責人, 我的, 管理員管理 and each other owner, by name. */
 export function ownerFilters(
   apps: readonly Pick<AdminApp, "owner">[],
@@ -159,14 +168,14 @@ export function ownerFilters(
 
 export function filterApps<
   T extends KindSource & Pick<AdminApp, "category" | "owner" | "name" | "url" | "updatedAt">,
->(apps: T[], query: DirectoryQuery, viewerId: string): T[] {
+>(apps: T[], query: DirectoryQuery, viewer: { id: string; roles: readonly string[] }): T[] {
   const words = query.q.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const shown = apps.filter((app) => {
     if (query.kind !== "all" && !filtersOf(app).includes(query.kind as Exclude<KindFilter, "all">))
       return false;
     if (query.sso === "yes" && !signsIn(app)) return false;
     if (query.sso === "no" && signsIn(app)) return false;
-    if (query.owner === "mine" && app.owner?.id !== viewerId) return false;
+    if (query.owner === "mine" && !ownedByViewer(app.owner, viewer)) return false;
     if (query.owner === "none" && app.owner) return false;
     if (!["all", "mine", "none"].includes(query.owner) && app.owner?.id !== query.owner)
       return false;

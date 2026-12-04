@@ -16,6 +16,10 @@ import { requestNasSync } from "../nas/sync.ts";
 import { accountActivated, accountRolesChanged, userCreated } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 
+/** The fixed system roles among a person's roles (team roles are managed under 角色). */
+const systemRoleKeys = (roles: readonly { role: { key: string; team: boolean } }[]) =>
+  roles.filter((row) => !row.role.team).map((row) => row.role.key);
+
 /** The accounts a list filter matches; every condition must hold. */
 export function userListWhere(filter: {
   query?: string | undefined;
@@ -194,7 +198,7 @@ export function registerAdminUserRoutes({
             status: user.status,
             kind: user.kind,
             nasTier: user.nasTier,
-            roles: user.roles.map((row) => row.role.key),
+            roles: systemRoleKeys(user.roles),
             passkeys: user._count.passkeys,
             createdAt: user.createdAt.toISOString(),
           })),
@@ -236,7 +240,7 @@ export function registerAdminUserRoutes({
           status: user.status,
           kind: user.kind,
           nasTier: user.nasTier,
-          roles: user.roles.map((row) => row.role.key),
+          roles: systemRoleKeys(user.roles),
         },
         200,
       );
@@ -316,7 +320,7 @@ export function registerAdminUserRoutes({
           displayName: created.displayName,
           status: created.status,
           nasTier: created.nasTier,
-          roles: created.roles.map((row) => row.role.key),
+          roles: systemRoleKeys(created.roles),
         },
         201,
       );
@@ -367,7 +371,8 @@ export function registerAdminUserRoutes({
               return { kind: "email_unverified" as const };
             if (input.status === "PENDING" && current.emailVerifiedAt)
               return { kind: "already_verified" as const };
-            const oldRoles = current.roles.map((row) => row.role.key);
+            // Team roles are kept as they are: they are managed under 系統設定 › 角色.
+            const oldRoles = systemRoleKeys(current.roles);
             if (
               input.roles &&
               (!input.expectedRoles ||
@@ -391,7 +396,13 @@ export function registerAdminUserRoutes({
                 ...(input.roles
                   ? {
                       roles: {
-                        deleteMany: {},
+                        deleteMany: {
+                          roleId: {
+                            in: current.roles
+                              .filter((row) => !row.role.team)
+                              .map((row) => row.roleId),
+                          },
+                        },
                         create: input.roles.map((key) => ({ role: { connect: { key } } })),
                       },
                     }
@@ -414,7 +425,7 @@ export function registerAdminUserRoutes({
                   oldStatus: current.status,
                   newStatus: updated.status,
                   oldRoles,
-                  newRoles: updated.roles.map((row) => row.role.key),
+                  newRoles: systemRoleKeys(updated.roles),
                   oldNasTier: current.nasTier,
                   newNasTier: updated.nasTier,
                 },
@@ -423,7 +434,7 @@ export function registerAdminUserRoutes({
             const labels = new Map(
               [...current.roles, ...updated.roles].map((row) => [row.role.key, row.role.label]),
             );
-            const newRoles = updated.roles.map((row) => row.role.key);
+            const newRoles = systemRoleKeys(updated.roles);
             const added = newRoles.filter((key) => !oldRoles.includes(key));
             const removed = oldRoles.filter((key) => !newRoles.includes(key));
             const changedAt = Date.now();
@@ -468,7 +479,7 @@ export function registerAdminUserRoutes({
             status: user.status,
             kind: user.kind,
             nasTier: user.nasTier,
-            roles: user.roles.map((row) => row.role.key),
+            roles: systemRoleKeys(user.roles),
           },
           200,
         );

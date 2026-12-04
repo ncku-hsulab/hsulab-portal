@@ -183,7 +183,7 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
       const removal = await commitRemoval(db, config, auth.user.id, async (tx) => {
         const current = await tx.application.findUnique({
           where: { id: record.id },
-          include: { appRoute: true },
+          include: { appRoute: true, ownerRole: { select: { key: true } } },
         });
         if (!current) return undefined;
         const route = current.appRoute;
@@ -200,6 +200,7 @@ export function registerAppDeletionRoutes({ app, db, config, authenticateRequest
               detail: {
                 hostname: route.hostnameLabel,
                 ownerId: current.ownerId,
+                ownerRoleKey: current.ownerRole?.key ?? null,
                 withApplication: current.id,
                 ...(route.leaseKind ? { lease: route.leaseKind } : {}),
               },

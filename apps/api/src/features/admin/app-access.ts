@@ -7,13 +7,24 @@ import { deploymentClient, deploymentSp } from "../application-sso/settings.ts";
 /**
  * Who may manage which apps in 實驗室服務 (應用目錄 and 應用路由).
  *
- * Administrators manage every app. Members manage only the apps they own; an app without an
- * owner is administrator-managed. First-party clients (NAS, the website directory and anything
- * configured by deployment) stay administrator-only even if an owner were recorded. Every
- * endpoint checks this on the server; a member asking for someone else's app gets 404.
+ * Administrators manage every app. Members manage the apps they own, and the apps owned by a
+ * role they hold (2026-12-04); an app without an owner is administrator-managed. Roles are read
+ * on every request, so leaving a role ends managing its apps at once. First-party clients (NAS,
+ * the website directory and anything configured by deployment) stay administrator-only even if
+ * an owner were recorded. Every endpoint checks this on the server; a member asking for someone
+ * else's app gets 404.
  */
 export type AppActor = { user: { id: string }; roles: readonly string[] };
-type AppIdentity = { ownerId: string | null; slug: string; oidcClientId: string | null };
+type AppIdentity = {
+  ownerId: string | null;
+  /** The owning role, when the caller loaded it (`ownerRoleKey` include); absent fails closed. */
+  ownerRole?: { key: string } | null;
+  slug: string;
+  oidcClientId: string | null;
+};
+
+/** Include this wherever `canManageApp` is asked about a loaded app. */
+export const ownerRoleKey = { select: { key: true } } as const;
 
 /** Members and administrators may use the lab services pages. */
 export function canUseLabServices(auth: AppActor | null): auth is AppActor {
@@ -40,28 +51,57 @@ export function isReservedApp(
 export function canManageApp(config: Config, auth: AppActor, app: AppIdentity): boolean {
   if (hasAdminRole(auth)) return true;
   // Losing the member role also ends managing the apps one owns.
-  return canUseLabServices(auth) && app.ownerId === auth.user.id && !isReservedApp(config, app);
+  const owns =
+    app.ownerId === auth.user.id ||
+    Boolean(app.ownerRole && auth.roles.includes(app.ownerRole.key));
+  return canUseLabServices(auth) && owns && !isReservedApp(config, app);
 }
 
-/** Who an app may be handed to: the person's state and roles, or null when no such account. */
-export type NextOwner = { status: string; roles: readonly string[] } | null;
+/** Who should own the app next: a person, a role, or nobody (administrators only). */
+export type OwnerInput = { personId: string } | { roleId: string } | null;
 
 /**
- * Handing an app on (route owner, 2026-12-04): administrators may give it to anyone or to no
- * one; its owner may give it to another active member (or administrator) but not leave it
+ * What the next owner turned out to be: a person's state and roles, a role's key and whether
+ * it is a team role, or null when no such account or role exists.
+ */
+export type NextOwner =
+  | { kind: "person"; status: string; roles: readonly string[] }
+  | { kind: "role"; key: string; team: boolean }
+  | null;
+
+export type OwnerChangeError =
+  | "owner_required"
+  | "unknown_owner"
+  | "owner_not_member"
+  | "role_not_held";
+
+/**
+ * Handing an app on (2026-12-04): administrators may give it to anyone, any role, or no one.
+ * Its owner (the person, or anyone holding the owning role) may give it to another active
+ * member (or administrator), or to a team role they hold themselves, but not leave it
  * ownerless. The caller has already checked that the person may manage the app. Returns the
  * error code, or null when the change is allowed.
  */
 export function ownerChangeError(
   auth: AppActor,
-  ownerId: string | null,
+  owner: OwnerInput,
   next: NextOwner,
-): "owner_required" | "unknown_owner" | "owner_not_member" | null {
-  if (ownerId === null) return hasAdminRole(auth) ? null : "owner_required";
+): OwnerChangeError | null {
+  if (owner === null) return hasAdminRole(auth) ? null : "owner_required";
   if (!next) return "unknown_owner";
   if (hasAdminRole(auth)) return null;
+  if (next.kind === "role")
+    return next.team && auth.roles.includes(next.key) ? null : "role_not_held";
   const canOwn = next.roles.includes("admin") || next.roles.includes("member");
   return next.status === "ACTIVE" && canOwn ? null : "owner_not_member";
+}
+
+/** Database columns for an owner choice: exactly one of the two, or neither. */
+export function ownerColumns(owner: OwnerInput) {
+  return {
+    ownerId: owner && "personId" in owner ? owner.personId : null,
+    ownerRoleId: owner && "roleId" in owner ? owner.roleId : null,
+  };
 }
 
 /** Who can be offered as the next owner: active people who can use lab services. */
@@ -85,7 +125,22 @@ export function manageableAppsWhere(
   auth: AppActor,
   options: { mine?: boolean } = {},
 ): Prisma.ApplicationWhereInput {
-  return hasAdminRole(auth) && !options.mine ? {} : { ownerId: auth.user.id };
+  if (hasAdminRole(auth) && !options.mine) return {};
+  return {
+    OR: [
+      { ownerId: auth.user.id },
+      ...(auth.roles.length ? [{ ownerRole: { key: { in: [...auth.roles] } } }] : []),
+    ],
+  };
+}
+
+/** Team roles one may hand an app to: every team role for administrators, else the ones held. */
+export function ownerRoleCandidatesWhere(auth: AppActor, query?: string): Prisma.RoleWhereInput {
+  return {
+    team: true,
+    ...(hasAdminRole(auth) ? {} : { key: { in: [...auth.roles] } }),
+    ...(query ? { label: { contains: query, mode: "insensitive" } } : {}),
+  };
 }
 
 /**
@@ -101,7 +156,30 @@ export async function requireAppAccess<T extends Prisma.ApplicationInclude>(
 ): Promise<Prisma.ApplicationGetPayload<{ include: T }> | null> {
   const record = (await db.application.findFirst({
     where: { id, ...manageableAppsWhere(auth) },
-    ...(include ? { include } : {}),
-  })) as Prisma.ApplicationGetPayload<{ include: T }> | null;
+    include: { ...include, ownerRole: ownerRoleKey },
+  })) as
+    | (Prisma.ApplicationGetPayload<{ include: T }> & { ownerRole: { key: string } | null })
+    | null;
   return record && canManageApp(config, auth, record) ? record : null;
+}
+
+/** An owner choice as audit detail records it. */
+export function ownerDetail(owner: OwnerInput) {
+  if (owner === null) return null;
+  return "personId" in owner
+    ? { kind: "person" as const, id: owner.personId }
+    : { kind: "role" as const, id: owner.roleId };
+}
+
+/** Active people holding a role: who hears about the apps it owns. */
+export async function roleHolders(
+  db: Db | Prisma.TransactionClient,
+  roleId: string,
+): Promise<string[]> {
+  const rows = await db.user.findMany({
+    where: { status: "ACTIVE", roles: { some: { roleId } } },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  return rows.map((row) => row.id);
 }

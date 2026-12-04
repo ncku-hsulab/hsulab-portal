@@ -82,6 +82,7 @@ export const routeInclude = {
     include: {
       roles: { include: { role: true } },
       directoryRoles: { include: { role: true } },
+      ownerRole: { select: { id: true, key: true, label: true } },
     },
   },
 } as const;

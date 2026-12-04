@@ -106,7 +106,11 @@ export function AppOverview({
         <NavigationRow icon={Globe} title="網址" value={hostOf(app.url)} href={app.url} external />
         <NavigationRow icon={Tag} title="類別" value={app.category} {...link(section("basics"))} />
         {console && (
-          <ValueRow icon={UserRound} label="負責人" value={app.owner?.name ?? "管理員"} />
+          <ValueRow
+            icon={app.owner?.kind === "role" ? UsersRound : UserRound}
+            label="負責人"
+            value={app.owner?.name ?? "管理員"}
+          />
         )}
         <ValueRow icon={CalendarClock} label="更新" value={formatDate(app.updatedAt)} />
       </Section>

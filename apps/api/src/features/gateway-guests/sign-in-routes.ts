@@ -340,7 +340,8 @@ export function registerGuestSignInRoutes(
     createRoute({
       method: "post",
       path: "/api/v1/gateway/sign-in/external/request",
-      description: "Asks the app's owner (or admins when it has none) for access.",
+      description:
+        "Asks the app's owner, or every holder of its owning role, for access (admins when it has neither).",
       request: {
         body: json(
           z.object({ f: flowField, message: z.string().trim().max(500).nullable() }).strict(),
@@ -390,14 +391,26 @@ export function registerGuestSignInRoutes(
             expiresAt: new Date(now.getTime() + REQUEST_PENDING_MS),
           },
         });
-        const owner = route.ownerId
-          ? await tx.user.findFirst({
-              where: { id: route.ownerId, status: "ACTIVE", mfaRecoveryRequired: false },
-              select: { id: true },
-            })
-          : null;
+        // The owner, or every holder of the owning role (any of them may decide), else admins.
+        const owners =
+          route.ownerId || route.ownerRoleId
+            ? (
+                await tx.user.findMany({
+                  where: {
+                    status: "ACTIVE",
+                    mfaRecoveryRequired: false,
+                    ...(route.ownerId
+                      ? { id: route.ownerId }
+                      : { roles: { some: { roleId: route.ownerRoleId! } } }),
+                  },
+                  select: { id: true },
+                  orderBy: { id: "asc" },
+                })
+              ).map((user) => user.id)
+            : [];
+        const owner = owners.length > 0;
         await notify(tx, guestAccessRequested, {
-          recipients: owner ? [owner.id] : await adminRecipients(tx),
+          recipients: owner ? owners : await adminRecipients(tx),
           subject: { type: "guest_request", id: request.id },
           data: {
             app: route.name,

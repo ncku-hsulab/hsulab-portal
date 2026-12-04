@@ -286,11 +286,14 @@ export const userActivated = defineTopic({
 export const appOwnerTransferred = defineTopic({
   key: "membership.app_owner_transferred",
   category: "membership",
-  data: z.object({ name: label }),
+  /** `team`: handed to a team role; every active holder hears it. */
+  data: z.object({ name: label, team: label.optional() }),
   url: (subject) => `/admin/apps/a/${subject.id}`,
   render: (data, context) => ({
     title: "你成為應用負責人",
-    body: `${by(context)}把「${data.name}」交給你管理，你可以在應用目錄調整它的設定與存取。`,
+    body: data.team
+      ? `${by(context)}把「${data.name}」交給「${data.team}」管理，你在這個角色裡，可以在應用目錄調整它的設定與存取。`
+      : `${by(context)}把「${data.name}」交給你管理，你可以在應用目錄調整它的設定與存取。`,
   }),
 });
 

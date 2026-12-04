@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
-import { deleteExpiredLeases, TEMPORARY_LEASE_MS } from "../src/features/app-routes/leases.ts";
+import {
+  deleteExpiredLeases,
+  goneReason,
+  TEMPORARY_LEASE_MS,
+} from "../src/features/app-routes/leases.ts";
 import { latestPublished } from "../src/features/app-routes/store.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
@@ -212,6 +216,20 @@ try {
   assert.equal(gone.status, 410);
   assert.deepEqual(await gone.json(), { error: "route_deleted", reason: "deleted" });
   assert.deepEqual(await served(), [manual.id]);
+  // A route a team role owned: anyone holding that role (as recorded) learns why it is gone.
+  const teamGone = randomUUID();
+  await db.auditEvent.create({
+    data: {
+      action: "app_route.delete",
+      targetType: "app_route",
+      targetId: teamGone,
+      outcome: "success",
+      detail: { ownerId: null, ownerRoleKey: "team:1234abcd" },
+    },
+  });
+  const viewer = (roles: string[]) => ({ userId: other.id, isAdmin: false, roles });
+  assert.equal(await goneReason(db, teamGone, viewer(["member", "team:1234abcd"])), "deleted");
+  assert.equal(await goneReason(db, teamGone, viewer(["member"])), null);
 
   // Any deletion takes effect at once, hand-made routes included.
   const versionBefore = (await latestPublished(db))!.version;

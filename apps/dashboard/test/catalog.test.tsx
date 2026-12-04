@@ -76,7 +76,7 @@ const oidc = app({
   name: "GitLab",
   type: "OIDC",
   category: "研究工具",
-  owner: { id: me, name: "我" },
+  owner: { kind: "person" as const, id: me, name: "我" },
 });
 const saml = app({ id: "00000000-0000-4000-8000-000000000003", name: "Moodle", type: "SAML" });
 // A route's app is a forward-auth (or, when public, bookmark) entry managed by the route.
@@ -123,7 +123,9 @@ test("kind filters list only kinds in use; NAS is found under 單一登入", () 
   ]);
   expect(kindFilters([bookmark]).map((option) => option.value)).toEqual(["all", "bookmark"]);
   const names = (query: Partial<typeof directoryDefaults>) =>
-    filterApps(all, { ...directoryDefaults, ...query }, me).map((item) => item.name);
+    filterApps(all, { ...directoryDefaults, ...query }, { id: me, roles: ["member"] }).map(
+      (item) => item.name,
+    );
   expect(names({ kind: "sso" })).toEqual(["GitLab", "Moodle", "NAS"]);
   expect(names({ kind: "route" })).toEqual(["Jupyter", "Status"]);
   // Signs in through HsuLab: OIDC/SAML apps and the NAS; bookmarks and plain routes do not.
@@ -179,7 +181,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
           ? { ...item, category: "未分類", section: "uncategorized" as const }
           : item,
       )}
-      viewer={{ id: me, isAdmin: true }}
+      viewer={{ id: me, isAdmin: true, roles: ["admin"] }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
       create={() => {}}
@@ -202,7 +204,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   const member = renderToStaticMarkup(
     <DirectoryList
       apps={[oidc]}
-      viewer={{ id: me, isAdmin: false }}
+      viewer={{ id: me, isAdmin: false, roles: ["member"] }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
       create={() => {}}
@@ -354,7 +356,9 @@ test("a route and its sign-in app are one row, found under both 路由 and 單�
     { label: "自架服務 · 單一登入" },
   ]);
   const names = (kind: string) =>
-    filterApps(entries, { ...directoryDefaults, kind }, me).map((item) => item.name);
+    filterApps(entries, { ...directoryDefaults, kind }, { id: me, roles: ["member"] }).map(
+      (item) => item.name,
+    );
   expect(names("route")).toEqual(["Jupyter", "Status", "Grafana"]);
   expect(names("sso")).toEqual(["GitLab", "Moodle", "NAS", "Grafana"]);
   // The hidden app does not add a filter of its own.

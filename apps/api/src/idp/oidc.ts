@@ -333,10 +333,11 @@ export function createOidcProvider(config: Config, db: Db): Provider {
         return undefined;
       const roles = new Set(user.roles.map((row) => row.role.key));
       if (!app.roles.some((rule) => roles.has(rule.role.key))) return undefined;
-      // Apps owned by a non-administrator learn only the roles that admit someone to them,
-      // not the person's full role list (e.g. who is a Portal administrator).
+      // Apps owned by a non-administrator (or by a team role) learn only the roles that admit
+      // someone to them, not the person's full role list (e.g. who is a Portal administrator).
       const ownedByMember =
-        app.owner !== null && !app.owner.roles.some((row) => row.role.key === "admin");
+        app.ownerRoleId !== null ||
+        (app.owner !== null && !app.owner.roles.some((row) => row.role.key === "admin"));
       const admitting = new Set(app.roles.map((rule) => rule.role.key));
       const appRoles = [...roles].filter(
         (role) =>

@@ -666,30 +666,47 @@ export async function reorderApplicationLinks(id: EnableApplicationId, ids: stri
   await request(`${linksPath(id)}/order`, jsonBody("PUT", { ids }));
 }
 
-/** Refusals of a new owner (`PATCH /admin/apps/{id}` with `ownerId`), in one line each. */
+/** Refusals of a new owner (`PATCH /admin/apps/{id}` with `owner`), in one line each. */
 export const appOwnerErrors: Record<string, string> = {
   owner_required: "負責人不能留空。",
   owner_not_member: "只能交給已啟用的實驗室成員。",
-  unknown_owner: "找不到這個人，請重新選擇。",
+  unknown_owner: "找不到這個人或角色，請重新選擇。",
+  role_not_held: "只能交給你所在的角色。",
 };
 
-export type AppOwnerCandidate = components["schemas"]["AppOwnerCandidates"]["people"][number];
+export type AppOwnerCandidates = components["schemas"]["AppOwnerCandidates"];
+export type AppOwnerCandidate = AppOwnerCandidates["people"][number];
+export type AppOwnerRoleCandidate = AppOwnerCandidates["roles"][number];
 
-/** People the app may be handed to (asked by its owner or an admin), matched by name; ≤ 20. */
+/**
+ * Who the app may be handed to (asked by its owner or an admin), matched by name; ≤ 20 each:
+ * people, and team roles (every one for an admin, the ones held for others).
+ */
 export async function getAppOwnerCandidates(
   id: EnableApplicationId,
   query: string,
   signal?: AbortSignal,
-): Promise<AppOwnerCandidate[]> {
+): Promise<AppOwnerCandidates> {
   const term = query.trim();
   const search = term ? `?${new URLSearchParams({ query: term })}` : "";
   const body = record(
     await request(`/admin/apps/${encodeURIComponent(id)}/owner-candidates${search}`, { signal }),
   );
-  return items(body.people, (item) => {
-    const person = record(item);
-    return { id: text(person.id), name: text(person.name), username: text(person.username) };
-  });
+  return {
+    people: items(body.people, (item) => {
+      const person = record(item);
+      return { id: text(person.id), name: text(person.name), username: text(person.username) };
+    }),
+    roles: items(body.roles ?? [], (item) => {
+      const role = record(item);
+      return {
+        id: text(role.id),
+        key: text(role.key),
+        name: text(role.name),
+        members: typeof role.members === "number" ? role.members : 0,
+      };
+    }),
+  };
 }
 
 /** The release the API runs (null in development). */

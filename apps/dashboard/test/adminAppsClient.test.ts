@@ -87,12 +87,16 @@ test("reads the people an app can be handed to, with the search in the query", a
     seenPath = String(path);
     return Response.json({
       people: [{ id: "u-1", name: "王小明", username: "ming" }],
+      roles: [{ id: "r-1", key: "team:0a1b2c3d", name: "影像組", members: 3 }],
     });
   };
-  const people = await getAppOwnerCandidates("app-1", "  王 小 ");
+  const candidates = await getAppOwnerCandidates("app-1", "  王 小 ");
   expect(new URL(seenPath, "https://portal.test").searchParams.get("query")).toBe("王 小");
   expect(seenPath.startsWith("/api/v1/admin/apps/app-1/owner-candidates?")).toBe(true);
-  expect(people).toEqual([{ id: "u-1", name: "王小明", username: "ming" }]);
+  expect(candidates).toEqual({
+    people: [{ id: "u-1", name: "王小明", username: "ming" }],
+    roles: [{ id: "r-1", key: "team:0a1b2c3d", name: "影像組", members: 3 }],
+  });
 
   await getAppOwnerCandidates("app-1", "");
   expect(seenPath).toBe("/api/v1/admin/apps/app-1/owner-candidates");
@@ -105,17 +109,18 @@ test("a refused hand-off reads as one plain line", async () => {
   for (const [code, line] of [
     ["owner_required", "負責人不能留空。"],
     ["owner_not_member", "只能交給已啟用的實驗室成員。"],
-    ["unknown_owner", "找不到這個人，請重新選擇。"],
+    ["unknown_owner", "找不到這個人或角色，請重新選擇。"],
+    ["role_not_held", "只能交給你所在的角色。"],
   ] as const) {
     let body: unknown;
     globalThis.fetch = async (_path, options) => {
       body = JSON.parse(String(options?.body));
       return Response.json({ error: code }, { status: 400 });
     };
-    const failure = await updateApplication("app-1", { ownerId: "u-2" }).catch(
+    const failure = await updateApplication("app-1", { owner: { personId: "u-2" } }).catch(
       (error: unknown) => error,
     );
-    expect(body).toEqual({ ownerId: "u-2" });
+    expect(body).toEqual({ owner: { personId: "u-2" } });
     expect((failure as Error).message).toBe(line);
     expect(ownerErrorMessage(failure)).toBe(line);
   }

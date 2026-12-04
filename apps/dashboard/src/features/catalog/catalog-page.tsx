@@ -35,7 +35,7 @@ import { useNavigate } from "@/lib/navigate";
 import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
 import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
-import { kindOf, mergeCategories } from "./model";
+import { kindOf, mergeCategories, ownedByViewer } from "./model";
 import { NewItemChooser } from "./new-item";
 import {
   catalogDepth,
@@ -87,11 +87,11 @@ export function CatalogPage({
   /** Unused: pages below link with the app's router (kept for the shell's call). */
   goTo?: (path: RoutePath) => void;
   /** Admins see every entry in the console; in 我的工作區 everyone sees only their own. */
-  viewer: { id: string; username: string; isAdmin: boolean };
+  viewer: { id: string; username: string; isAdmin: boolean; roles: readonly string[] };
 }) {
   // 我的工作區 (/services/*): an admin sees and acts exactly as a member does (CONSOLE-IA §1).
   const console = isConsoleBase(base);
-  const viewer = { id: person.id, isAdmin: person.isAdmin && console };
+  const viewer = { id: person.id, isAdmin: person.isAdmin && console, roles: person.roles };
   const ownOnly = !console && person.isAdmin;
   const [appsResource, reloadApps] = useResource(getAdminApps, ["admin", "apps"], true, true);
   // 應用目錄 as this person sees it (the launcher's read), for a new app's 位置.
@@ -126,7 +126,7 @@ export function CatalogPage({
 
   const allApps = appsResource.status === "ready" ? appsResource.value : [];
   // The same cached lists as the console, narrowed here: switching contexts reads nothing new.
-  const apps = ownOnly ? allApps.filter((item) => item.owner?.id === person.id) : allApps;
+  const apps = ownOnly ? allApps.filter((item) => ownedByViewer(item.owner, person)) : allApps;
   const allRoutes = routesResource.status === "ready" ? routesResource.value : null;
   const owned = new Set(apps.map((item) => item.id));
   const routes =

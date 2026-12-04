@@ -6,8 +6,10 @@ import {
   Inbox,
   Network,
   RefreshCcw,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { useCallback, useState } from "react";
 import type { RoutePath } from "@/app/routes";
 import { NavigationRow, Section, ValueRow } from "@/components/list";
 import { DataState, PageHeader } from "@/components/page-layout";
@@ -18,6 +20,7 @@ import { useNestedPages } from "@/lib/nested-pages";
 import { StatusText } from "@/components/status-text";
 import { useResource } from "@/hooks/use-resource";
 import { backupAge, backupScheduleLabel, loadBackups, loadServiceStatus } from "../client";
+import { RolesList, RoleView } from "../roles/roles-view";
 
 const crumbs = [
   { label: "管理主控台", href: "/admin" },
@@ -36,6 +39,12 @@ const settings: Place[] = [
     icon: Network,
     title: "網段",
     summary: "自架服務可以直接連線的位址",
+  },
+  {
+    href: "/admin/system/roles",
+    icon: UsersRound,
+    title: "角色",
+    summary: "團隊角色與成員",
   },
   { href: "/admin/mailboxes", icon: Inbox, title: "信箱管理", summary: "收件地址、隔離匣與誰能讀" },
   {
@@ -61,14 +70,27 @@ const records: Place[] = [
  * 系統設定: Portal's own parts (database, storage, mail), the backups, and where the lab-wide
  * settings live. Short enough for one page; each setting stays on the page that owns it.
  */
-type SystemView = "overview" | "networks";
-const parseView = (pathname: string): SystemView =>
-  pathname.startsWith("/admin/system/networks") ? "networks" : "overview";
+type SystemView = "overview" | "networks" | "roles" | `role:${string}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const parseView = (pathname: string): SystemView => {
+  if (pathname.startsWith("/admin/system/networks")) return "networks";
+  const role = /^\/admin\/system\/roles\/([^/]+)/.exec(pathname)?.[1];
+  if (role && UUID.test(role)) return `role:${role}`;
+  if (pathname.startsWith("/admin/system/roles")) return "roles";
+  return "overview";
+};
 const viewPath = (view: SystemView) =>
-  view === "networks" ? "/admin/system/networks" : "/admin/system";
+  view === "networks"
+    ? "/admin/system/networks"
+    : view === "roles"
+      ? "/admin/system/roles"
+      : view.startsWith("role:")
+        ? `/admin/system/roles/${view.slice(5)}`
+        : "/admin/system";
+const depthOf = (view: SystemView) => (view === "overview" ? 0 : view.startsWith("role:") ? 2 : 1);
 
 export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
-  const { view, go, back } = useNestedPages(parseView, viewPath);
+  const { view, go, back, replace } = useNestedPages(parseView, viewPath);
   const place = (item: Place) => (
     <NavigationRow
       key={item.href}
@@ -77,13 +99,30 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
       value={item.summary}
       href={item.href}
       onNavigate={() =>
-        item.href === "/admin/system/networks" ? go("networks") : goTo(item.href as RoutePath)
+        item.href === "/admin/system/networks"
+          ? go("networks")
+          : item.href === "/admin/system/roles"
+            ? go("roles")
+            : goTo(item.href as RoutePath)
       }
     />
   );
   return (
-    <ViewTransition viewKey={view} depth={view === "overview" ? 0 : 1}>
-      {view === "networks" ? <Networks back={() => back("overview")} /> : overview()}
+    <ViewTransition viewKey={view} depth={depthOf(view)}>
+      {view === "networks" ? (
+        <Networks back={() => back("overview")} />
+      ) : view === "roles" ? (
+        <Roles back={() => back("overview")} open={(id) => go(`role:${id}`)} />
+      ) : view.startsWith("role:") ? (
+        <Role
+          id={view.slice(5)}
+          toOverview={() => back("overview")}
+          toRoles={() => back("roles")}
+          replaceWithRoles={() => replace("roles")}
+        />
+      ) : (
+        overview()
+      )}
     </ViewTransition>
   );
 
@@ -132,6 +171,55 @@ function Networks({ back }: { back: () => void }) {
           onRetry={reload}
         />
       )}
+    </>
+  );
+}
+
+/** 角色: team roles (and the fixed system roles, read only). */
+function Roles({ back, open }: { back: () => void; open: (id: string) => void }) {
+  return (
+    <>
+      <PageHeader
+        phoneTitle="bar"
+        breadcrumbs={[
+          ...crumbs.slice(0, 1),
+          { ...crumbs[1]!, onNavigate: back },
+          { label: "角色", href: "/admin/system/roles" },
+        ]}
+        title="角色"
+        info="團隊角色可以當應用的負責人，也能限制誰可以登入自架服務。"
+      />
+      <RolesList open={open} />
+    </>
+  );
+}
+
+function Role({
+  id,
+  toOverview,
+  toRoles,
+  replaceWithRoles,
+}: {
+  id: string;
+  toOverview: () => void;
+  toRoles: () => void;
+  replaceWithRoles: () => void;
+}) {
+  const [title, setTitle] = useState("角色");
+  const onTitle = useCallback((name: string) => setTitle(name), []);
+  return (
+    <>
+      <PageHeader
+        phoneTitle="bar"
+        breadcrumbs={[
+          ...crumbs.slice(0, 1),
+          { ...crumbs[1]!, onNavigate: toOverview },
+          { label: "角色", href: "/admin/system/roles", onNavigate: toRoles },
+          { label: title, href: `/admin/system/roles/${id}` },
+        ]}
+        title={title}
+      />
+      <RoleView id={id} onTitle={onTitle} onDeleted={replaceWithRoles} />
     </>
   );
 }

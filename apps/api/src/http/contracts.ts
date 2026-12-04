@@ -179,9 +179,15 @@ export const appSectionSchema = z.enum(["category", "member", "uncategorized"]).
     "category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.",
 });
 const listOwnerSchema = z
-  .object({ id: z.uuid(), name: z.string() })
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("person"), id: z.uuid(), name: z.string() }),
+    z
+      .object({ kind: z.literal("role"), id: z.uuid(), key: z.string(), name: z.string() })
+      .describe("Everyone holding this team role manages the app."),
+  ])
   .nullable()
-  .describe("Who manages the app besides administrators; null means administrators only.");
+  .describe("Who manages the app besides administrators; null means administrators only.")
+  .openapi("AppOwner");
 export const maintenanceSchema = z
   .object({
     reason: z.string().trim().min(1).max(500),
@@ -303,6 +309,10 @@ export const appCategoriesSchema = z
 export const ownerCandidatesSchema = z
   .object({
     people: z.array(z.object({ id: z.uuid(), name: z.string(), username: z.string() })),
+    /** Team roles: all of them for administrators, the ones held for others. */
+    roles: z.array(
+      z.object({ id: z.uuid(), key: z.string(), name: z.string(), members: z.number().int() }),
+    ),
   })
   .openapi("AppOwnerCandidates");
 /** Where an app goes in its 應用目錄 section: first (null), or right after another app. */
@@ -330,11 +340,13 @@ export const updateAppSchema = z
       .describe(
         "Maintenance notice only; null clears it. Does not change SSO access or enabled status.",
       ),
-    ownerId: z
-      .uuid()
+    owner: z
+      .union([z.object({ personId: z.uuid() }).strict(), z.object({ roleId: z.uuid() }).strict()])
       .nullable()
       .optional()
-      .describe("Administrators only. Null makes the app administrator-managed."),
+      .describe(
+        "A person or a team role. Administrators may choose anyone, any team role or null (administrators only); an owner may choose an active member or a team role they hold, never null.",
+      ),
   })
   .openapi("UpdateApplication");
 export const auditSchema = z

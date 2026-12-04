@@ -50,6 +50,8 @@ export type GuestRoute = {
   membersEnabled: boolean;
   externalsEnabled: boolean;
   ownerId: string | null;
+  /** The owning team role, when a role manages the app. */
+  ownerRoleId: string | null;
   policy: GuestPolicy;
 };
 
@@ -61,7 +63,9 @@ export async function guestRoute(
   const route = await db.appRoute.findUnique({
     where: { id: routeId },
     include: {
-      application: { select: { id: true, name: true, iconId: true, ownerId: true } },
+      application: {
+        select: { id: true, name: true, iconId: true, ownerId: true, ownerRoleId: true },
+      },
       externalPolicy: { include: { patterns: { orderBy: { createdAt: "asc" } } } },
     },
   });
@@ -78,6 +82,7 @@ export async function guestRoute(
     membersEnabled: route.membersEnabled,
     externalsEnabled: route.externalsEnabled,
     ownerId: route.application.ownerId,
+    ownerRoleId: route.application.ownerRoleId,
     policy: {
       ...policyDefaults,
       ...(stored && {

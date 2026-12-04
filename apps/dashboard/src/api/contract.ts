@@ -360,9 +360,14 @@ function optionalId(value: unknown): string | null {
   return value === undefined ? null : iconId(value);
 }
 
-function parseOwner(value: unknown): { id: string; name: string } {
+export type AppOwner = NonNullable<AdminApp["owner"]>;
+
+/** A person, or a team role whose holders all manage the app. */
+function parseOwner(value: unknown): AppOwner {
   const owner = record(value);
-  return { id: text(owner.id), name: text(owner.name) };
+  return owner.kind === "role"
+    ? { kind: "role", id: text(owner.id), key: text(owner.key), name: text(owner.name) }
+    : { kind: "person", id: text(owner.id), name: text(owner.name) };
 }
 
 export function parseUsers(value: unknown): AdminUser[] {

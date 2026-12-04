@@ -205,7 +205,12 @@ function Screen({
         <CatalogPage
           base={route}
           goTo={goTo}
-          viewer={{ id: me.id, username: me.username, isAdmin: me.roles.includes("admin") }}
+          viewer={{
+            id: me.id,
+            username: me.username,
+            isAdmin: me.roles.includes("admin"),
+            roles: me.roles,
+          }}
         />
       );
     case "/admin/mailboxes":

@@ -5,11 +5,12 @@
  */
 import { adminAppsMock } from "./admin-apps";
 import { adminGuestsMock } from "./admin-guests";
+import { adminRolesMock } from "./admin-roles";
 import { adminRoutesMock } from "./admin-routes";
 import type { MockContext, MockReply, MockRequest } from "./admin-shared";
 import { adminUsersMock } from "./admin-users";
 
-const handlers = [adminUsersMock, adminAppsMock, adminGuestsMock, adminRoutesMock];
+const handlers = [adminUsersMock, adminAppsMock, adminGuestsMock, adminRoutesMock, adminRolesMock];
 
 export async function adminMock(request: MockRequest, context: MockContext): Promise<MockReply> {
   for (const handle of handlers) {

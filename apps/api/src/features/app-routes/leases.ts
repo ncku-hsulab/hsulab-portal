@@ -29,12 +29,13 @@ export function leaseColumns(
 
 /**
  * Why a route id that no longer exists is gone, for a heartbeat: answered only to an
- * administrator or to the owner its deletion recorded, so ids reveal nothing to others.
+ * administrator, the owner its deletion recorded, or someone holding the owning role it
+ * recorded, so ids reveal nothing to others.
  */
 export async function goneReason(
   db: Db,
   routeId: string,
-  viewer: { userId: string; isAdmin: boolean },
+  viewer: { userId: string; isAdmin: boolean; roles: readonly string[] },
 ): Promise<"deleted" | "lease_expired" | null> {
   const event = await db.auditEvent.findFirst({
     where: {
@@ -46,8 +47,11 @@ export async function goneReason(
     select: { action: true, detail: true },
   });
   if (!event) return null;
-  const detail = event.detail as { ownerId?: unknown } | null;
-  if (!viewer.isAdmin && detail?.ownerId !== viewer.userId) return null;
+  const detail = event.detail as { ownerId?: unknown; ownerRoleKey?: unknown } | null;
+  const owner =
+    detail?.ownerId === viewer.userId ||
+    (typeof detail?.ownerRoleKey === "string" && viewer.roles.includes(detail.ownerRoleKey));
+  if (!viewer.isAdmin && !owner) return null;
   return event.action === "app_route.lease_expired" ? "lease_expired" : "deleted";
 }
 
@@ -71,7 +75,7 @@ export async function deleteExpiredLeases(
       // Rechecked inside the transaction: a heartbeat may have extended it meanwhile.
       const route = await tx.appRoute.findFirst({
         where: { id, leaseKind: "TEMPORARY", leaseExpiresAt: { lt: now } },
-        include: { application: true },
+        include: { application: { include: { ownerRole: { select: { key: true } } } } },
       });
       if (!route) return false;
       await tx.appRoute.delete({ where: { id } });
@@ -85,6 +89,7 @@ export async function deleteExpiredLeases(
           detail: {
             hostname: route.hostnameLabel,
             ownerId: route.application.ownerId,
+            ownerRoleKey: route.application.ownerRole?.key ?? null,
             lease: "TEMPORARY",
             device: route.leaseDevice,
             lastSeenAt: route.lastSeenAt?.toISOString() ?? null,

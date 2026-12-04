@@ -8,7 +8,7 @@ import {
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { directoryRoleKeys, directoryWhere } from "./access.ts";
-import { appSection, ownerWithRoles } from "./sections.ts";
+import { appSection, listOwner, ownerRoleView, ownerWithRoles } from "./sections.ts";
 import { linkVisible } from "../application-links/links.ts";
 import { linkInclude, linkView } from "../application-links/routes.ts";
 
@@ -71,6 +71,7 @@ export function registerDirectoryRoutes({
           preferences: { where: { userId: auth.user.id } },
           links: linkInclude,
           owner: ownerWithRoles,
+          ownerRole: ownerRoleView,
         },
       });
       return c.json(
@@ -89,6 +90,7 @@ export function registerDirectoryRoutes({
             iconId,
             links,
             owner,
+            ownerRole,
             sortOrder,
           }) => ({
             id,
@@ -105,9 +107,9 @@ export function registerDirectoryRoutes({
               .map(linkView)
               .filter((link) => linkVisible(link.roles, directoryRoleKeys(auth.roles)))
               .map((link) => ({ id: link.id, label: link.label, url: link.url })),
-            section: appSection({ category, owner }),
+            section: appSection({ category, owner, ownerRole }),
             sortOrder,
-            owner: owner ? { id: owner.id, name: owner.displayName } : null,
+            owner: listOwner({ owner, ownerRole }),
             maintenance:
               maintenanceReason === null
                 ? null

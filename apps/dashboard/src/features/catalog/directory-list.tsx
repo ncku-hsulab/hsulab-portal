@@ -89,7 +89,7 @@ export function DirectoryList({
 }: {
   apps: AdminApp[];
   /** `isAdmin`: the console's view (every entry, owners shown and filterable). */
-  viewer: { id: string; isAdmin: boolean };
+  viewer: { id: string; isAdmin: boolean; roles: readonly string[] };
   hrefOf: (id: string) => string;
   open: (id: string) => void;
   create: () => void;
@@ -100,7 +100,7 @@ export function DirectoryList({
   const [raw, setQuery] = useListQuery(directoryDefaults);
   const kinds = kindFilters(entries);
   const query = normalize(viewer.isAdmin ? raw : { ...raw, owner: "all" }, kinds, owners);
-  const shown = filterApps(entries, query, viewer.id);
+  const shown = filterApps(entries, query, viewer);
   // Categories, then 成員的應用 (with each owner), then 未分類: the rule every app list uses.
   const groups = query.sort === "category" ? groupBySection(shown) : null;
   const term = query.q.trim();

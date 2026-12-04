@@ -1,7 +1,12 @@
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { latestPublished } from "../app-routes/store.ts";
-import { appSection, ownerWithRoles, type AppSection } from "../directory/sections.ts";
+import {
+  appSection,
+  ownerRoleView,
+  ownerWithRoles,
+  type AppSection,
+} from "../directory/sections.ts";
 
 /**
  * What Prometheus probes: Portal's own core services plus every enabled route in the last
@@ -74,6 +79,7 @@ export async function probeTargets(
               name: true,
               category: true,
               owner: ownerWithRoles,
+              ownerRole: ownerRoleView,
             },
           },
         },
@@ -103,11 +109,19 @@ function placement(
     | {
         category: string;
         owner: { displayName: string; roles: { role: { key: string } }[] } | null;
+        ownerRole: { key: string; label: string } | null;
       }
     | undefined,
 ): Pick<ProbeTarget, "section" | "owner"> {
-  const section = appSection({ category: app?.category ?? null, owner: app?.owner });
-  return { section, owner: section === "member" ? (app?.owner?.displayName ?? null) : null };
+  const section = appSection({
+    category: app?.category ?? null,
+    owner: app?.owner,
+    ownerRole: app?.ownerRole,
+  });
+  return {
+    section,
+    owner: section === "member" ? (app?.owner?.displayName ?? app?.ownerRole?.label ?? null) : null,
+  };
 }
 
 export function toHttpSd(targets: readonly ProbeTarget[]): HttpSdGroup[] {

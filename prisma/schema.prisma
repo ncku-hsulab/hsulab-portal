@@ -240,6 +240,11 @@ model Role {
   id             String                     @id @default(uuid()) @db.Uuid
   key            String                     @unique
   label          String
+  /// A team role created under 系統設定 › 角色 (key `team:…`); the others are fixed system roles.
+  team           Boolean                    @default(false)
+  createdAt      DateTime                   @default(now())
+  /// Apps this team manages (Application.ownerRoleId).
+  ownedApps      Application[]              @relation("ApplicationOwnerRole")
   users          UserRole[]
   appRules       ApplicationRole[]
   directoryRules ApplicationDirectoryRole[]
@@ -469,13 +474,18 @@ model Application {
   /// Set when this OIDC/SAML app is the sign-in client of an app route; the pair is one entry.
   ssoRoute                  AppRoute?                  @relation("RouteSso")
   sso                       ApplicationSso?
-  /// Who manages the app besides administrators. Null means administrators only.
+  /// Who manages the app besides administrators: one person or one role (at most one of the
+  /// two; a CHECK enforces it). Neither means administrators only.
   ownerId                   String?                    @db.Uuid
   owner                     User?                      @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Everyone holding this role manages the app.
+  ownerRoleId               String?                    @db.Uuid
+  ownerRole                 Role?                      @relation("ApplicationOwnerRole", fields: [ownerRoleId], references: [id], onDelete: SetNull)
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
 
   @@index([ownerId])
+  @@index([ownerRoleId])
 }
 
 /// App-specific protocol settings; private material is encrypted outside the database.
