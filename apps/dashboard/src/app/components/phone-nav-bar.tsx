@@ -1,6 +1,9 @@
 import { ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
+import { InfoTip } from "@/components/info-tip";
+import type { NavInfo } from "@/components/nav-bar-state";
+import { type } from "@/components/tokens";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +29,8 @@ export function PhoneNavBar({
   brand,
   title,
   collapsed,
+  pinned = false,
+  info,
   trailing,
   className,
   ...props
@@ -38,6 +43,10 @@ export function PhoneNavBar({
   brand: ReactNode;
   title?: string;
   collapsed: boolean;
+  /** The page keeps its title here from the first frame (`phoneTitle="bar"`). */
+  pinned?: boolean;
+  /** With `pinned`: the page's ⓘ, after the title. */
+  info?: NavInfo;
   /** Buttons at the end (bell, account). */
   trailing: ReactNode;
   className?: string;
@@ -49,7 +58,7 @@ export function PhoneNavBar({
   const label = back?.label ?? "";
   const candidates = [label, ...(shortLabel ? [shortLabel] : [])];
   const [chosen, setChosen] = useState(0);
-  const showTitle = collapsed && Boolean(title);
+  const showTitle = (collapsed || pinned) && Boolean(title);
 
   useLayoutEffect(() => {
     const node = bar.current;
@@ -113,16 +122,24 @@ export function PhoneNavBar({
           </span>
         )}
       </div>
-      {/* Centred on the bar itself; the 7rem each side keep it clear of the buttons. */}
+      {/* Centred on the bar itself; the 7rem each side keep it clear of the buttons. The page's
+          h1 names the page for screen readers; only the ⓘ here is for them too. */}
       <span
-        aria-hidden
         className={cn(
           "pointer-events-none absolute top-[env(safe-area-inset-top)] bottom-0 left-1/2 flex max-w-[calc(100%-14rem)] -translate-x-1/2 items-center transition-opacity duration-200 motion-reduce:transition-none",
           showTitle ? "opacity-100" : "opacity-0",
+          pinned && "transition-none",
         )}
       >
-        <span ref={titleText} className="truncate text-[17px] font-semibold">
-          {title}
+        <span ref={titleText} className={cn("flex min-w-0 items-center", type.barTitle)}>
+          <span aria-hidden className="truncate">
+            {title}
+          </span>
+          {pinned && info && (
+            <span className="pointer-events-auto shrink-0">
+              <InfoTip label={info.label}>{info.content}</InfoTip>
+            </span>
+          )}
         </span>
       </span>
       <div ref={end} className="flex shrink-0 items-center gap-2">

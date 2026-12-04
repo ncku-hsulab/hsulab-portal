@@ -1,215 +1,30 @@
-import { Check, CircleAlert, Copy, Loader2, RefreshCw } from "lucide-react";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { CircleAlert, Loader2, RefreshCw } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
-import { Breadcrumbs, type Crumb } from "./breadcrumbs";
 import { InfoTip } from "./info-tip";
-import { claimNavBar, releaseNavBar, setNavBarCollapsed } from "./nav-bar-state";
+import { sectionSurface } from "./list";
 
-/**
- * A section's own crumbs (up to and including the section), for its header on wide screens:
- * the header's breadcrumbs end at the open tab, but the phone/tablet back link leads out of the
- * section, not to the section itself (‹ 成員 on a member's 角色 tab, never ‹ 王小明).
- */
-export const SectionCrumbs = createContext<Crumb[] | null>(null);
-
-/**
- * The nav bar of every page (docs/UI-PATTERNS.md §2): a large title that collapses into a
- * compact sticky bar once it scrolls away, iOS style. On phones and tablets the shell's top bar
- * shows the compact title and the back link (the parent crumb); on wide screens this header
- * draws its own compact bar. Wide screens also show the breadcrumbs above the title.
- *
- * - `description`: never shown as a paragraph; it sits behind an ⓘ next to the title.
- * - `actions`: on the title's line, right-aligned (an 編輯 text button, a ⋯ menu, 新增).
- * - `status`: a pill or StatusText beside the title. `resourceId`: copyable, in mono.
- * - `refreshing`: a background read is running (a small spinner, never a skeleton).
- * - `navTitle`: the compact bar's text when `title` is not plain text.
- *
- * Render it as a direct child of the page (not inside another box), so the compact bar can
- * stick over the whole page.
- */
-export function PageHeader({
-  title,
-  navTitle,
-  description,
-  eyebrow,
-  actions,
-  breadcrumbs,
-  status,
-  resourceId,
-  refreshing,
-  className,
-}: {
-  title: ReactNode;
-  navTitle?: string;
-  description?: ReactNode;
-  eyebrow?: ReactNode;
-  actions?: ReactNode;
-  breadcrumbs?: Crumb[];
-  status?: ReactNode;
-  resourceId?: { value: string; label?: string };
-  refreshing?: boolean;
-  className?: string;
-}) {
-  const plain = navTitle ?? (typeof title === "string" ? title : undefined);
-  // A product's own page (我的工作區 › 帳號安全) has no back link; deeper pages do.
-  const section = useContext(SectionCrumbs);
-  const trail = section ?? breadcrumbs;
-  const back = trail && trail.length >= 3 ? trail.at(-2) : undefined;
-  const heading = useRef<HTMLHeadingElement>(null);
-  const actionSlot = useRef<HTMLDivElement>(null);
-  const noticeSlot = useRef<HTMLDivElement>(null);
-  const infoSlot = useRef<HTMLSpanElement>(null);
-  // The crumb's handler changes every render; the bar is re-claimed only when the target does.
-  const backRef = useRef(back);
-  useLayoutEffect(() => {
-    backRef.current = back;
-  });
-  const backKey = back ? `${back.href}\n${back.label}` : "";
-  const [collapsed, setCollapsed] = useState(false);
-  // The shell's bar follows this page: its back link now, its title once it has scrolled away.
-  useLayoutEffect(() => {
-    const token = claimNavBar(backRef.current, plain, {
-      actions: actionSlot.current,
-      notice: noticeSlot.current,
-      info: infoSlot.current,
-    });
-    const node = heading.current;
-    const root = document.getElementById(SCROLL_ROOT_ID);
-    let observer: IntersectionObserver | undefined;
-    if (node && root && typeof IntersectionObserver === "function") {
-      const wide = window.matchMedia?.("(min-width: 1024px)").matches;
-      observer = new IntersectionObserver(
-        ([entry]) => {
-          const away =
-            !entry!.isIntersecting &&
-            entry!.boundingClientRect.top < (entry!.rootBounds?.top ?? 0) + 1;
-          setCollapsed(away);
-          setNavBarCollapsed(token, away);
-        },
-        // On wide screens the compact bar (48 px) covers the top of the content.
-        { root, rootMargin: wide ? "-48px 0px 0px 0px" : "0px" },
-      );
-      observer.observe(node);
-    }
-    return () => {
-      observer?.disconnect();
-      releaseNavBar(token);
-    };
-  }, [backKey, plain]);
-  return (
-    <>
-      <div className="sticky top-0 z-30 hidden h-0 lg:block" aria-hidden={!collapsed}>
-        <div
-          inert={!collapsed}
-          className={cn(
-            "absolute inset-x-0 top-0 flex h-12 items-center justify-center gap-2 border-b border-border bg-background/90 px-24 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none",
-            collapsed ? "opacity-100" : "pointer-events-none opacity-0",
-          )}
-        >
-          {/* Centred over the page, as an iOS / macOS compact title. */}
-          <span className="min-w-0 truncate text-[15px] font-semibold">{plain}</span>
-          {refreshing && (
-            <Loader2
-              className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
-              aria-hidden
-            />
-          )}
-        </div>
-      </div>
-      <header className={cn("mb-6 lg:mb-8", className)}>
-        {breadcrumbs && <Breadcrumbs items={breadcrumbs} className="hidden sm:block" />}
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            {eyebrow && (
-              <p className="mb-1.5 text-xs font-medium text-muted-foreground">{eyebrow}</p>
-            )}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-              {/* The ⓘ follows the title's text inline (InfoTip), so it stays on its last line. */}
-              <div className="min-w-0 text-[28px] leading-tight font-bold tracking-tight text-balance break-words lg:text-[30px]">
-                <h1 ref={heading} className="inline">
-                  {title}
-                </h1>
-                {description ? (
-                  <InfoTip label={plain ?? "這一頁"}>{description}</InfoTip>
-                ) : (
-                  // A sub-page further down may put its ⓘ here (TabIntro).
-                  <span ref={infoSlot} className="contents" />
-                )}
-              </div>
-              {status}
-              {refreshing && (
-                <Loader2
-                  className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
-                  aria-label="正在更新"
-                />
-              )}
-            </div>
-            {resourceId && <CopyId {...resourceId} />}
-          </div>
-          {/* Always present: a form further down may put its 儲存 or 下一步 here (SaveBar). */}
-          <div className="flex shrink-0 items-center gap-1.5">
-            {actions}
-            <div ref={actionSlot} className="contents" />
-          </div>
-        </div>
-        <div ref={noticeSlot} className="mt-4 empty:hidden" />
-      </header>
-    </>
-  );
-}
-
-function CopyId({ value, label = "ID" }: { value: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1500);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  return (
-    <button
-      type="button"
-      aria-label={copied ? `已複製${label}` : `複製${label}：${value}`}
-      onClick={() =>
-        navigator.clipboard.writeText(value).then(
-          () => setCopied(true),
-          () => undefined,
-        )
-      }
-      className="group mt-1.5 -ml-1 inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full px-1 font-mono text-[12px] text-muted-foreground hover:text-foreground"
-    >
-      <span className="truncate">{value}</span>
-      {copied ? (
-        <Check className="size-3.5 shrink-0 text-success" aria-hidden />
-      ) : (
-        <Copy className="size-3.5 shrink-0 opacity-60 group-hover:opacity-100" aria-hidden />
-      )}
-    </button>
-  );
-}
+export { PageHeader, SectionCrumbs } from "./page-header";
 
 /** One line and at most one action (docs/UI-PATTERNS.md §1e); detail sits behind an ⓘ. */
 export function EmptyState({
   icon,
   title,
+  info,
   description,
   action,
 }: {
   icon?: ReactNode;
   title: ReactNode;
+  /** Behind an ⓘ after the line. */
+  info?: ReactNode;
+  /** The same as `info` (older name), for pages another branch is still changing. */
   description?: ReactNode;
   action?: ReactNode;
 }) {
+  const more = info ?? description;
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
       {icon && (
@@ -219,7 +34,7 @@ export function EmptyState({
       )}
       <p className="text-[15px] text-muted-foreground">
         {title}
-        {description && <InfoTip label="這裡">{description}</InfoTip>}
+        {more && <InfoTip label="這裡">{more}</InfoTip>}
       </p>
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -240,9 +55,15 @@ export function DataState({
 }) {
   if (status === "loading")
     return (
-      <output className="grid gap-3" aria-label="正在讀取資料">
+      <output aria-label="正在讀取資料" className={cn("block", sectionSurface)}>
         {Array.from({ length: rows }, (_, index) => (
-          <Skeleton key={index} className="h-20 rounded-2xl" />
+          <span key={index} className="flex items-center gap-3 px-4">
+            <Skeleton className="size-8 shrink-0 rounded-[9px]" />
+            <span className="grid min-h-14 flex-1 content-center gap-2 py-3 [span+span>&]:border-t [span+span>&]:border-border/60">
+              <Skeleton className="h-3.5 w-2/5" />
+              <Skeleton className="h-3 w-3/5" />
+            </span>
+          </span>
         ))}
       </output>
     );
@@ -301,7 +122,10 @@ export function Notice({
   );
 }
 
-/** Re-reads the page's data in place (no reload); an icon-only ghost button that spins briefly. */
+/**
+ * @deprecated Refresh is automatic (docs/UI-PATTERNS.md §2). Kept only for 應用路由, which another
+ * branch is still changing; remove with it.
+ */
 export function RefreshButton({
   onClick,
   refreshing,

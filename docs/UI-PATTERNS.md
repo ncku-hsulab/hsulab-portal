@@ -38,42 +38,76 @@ that adds the computer continues in the same tab (`/security/signing/link?key=�
 
 ## 2. Nav bar and large title
 
-- `PageHeader` (`apps/dashboard/src/components/page-layout.tsx`) is the nav bar of every page.
-  - It shows the large title, an ⓘ for the description, a status, and actions on the title's line.
-  - It never shows a paragraph under the title.
-- Once the large title scrolls away, the compact title appears:
-  - on phones and tablets (< 1024 px), in the shell's top bar;
-  - on desktops, in a sticky 48 px bar the header draws over the page.
-- The back link lives in the nav bar on phones: `‹ parent`. It is the page's parent crumb, for pages two or more levels deep. A product's own page has no back link.
-- Wide screens (≥ 640 px) also show breadcrumbs above the title.
+One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, and the list family (`Section` and its rows). Their spacing and type come from one file, `apps/dashboard/src/components/tokens.ts`, so a change there moves every page. Feature code composes these components; it does not draw its own header, toolbar, group surface, row, hairline or ⓘ.
+
+### PageHeader (`components/page-header.tsx`, also exported from `page-layout`)
+
+| Prop | Use |
+| --- | --- |
+| `title` | 2–6 characters. `navTitle` when the title is not plain text. |
+| `phoneTitle` | Phones and tablets (< 1024 px). `"bar"` (default): the title sits in the top bar from the first frame and the content starts right under it: lists and tools (應用, 收件匣, 我的應用, 應用路由, 通知, 成員, 信箱管理, 權杖, a route's or a machine's sub-pages). `"large"`: an iOS large title that moves into the bar once it scrolls away: landing pages (HsuLab Connect, 帳號安全, 個人資料). |
+| `info` | The ⓘ after the title. Never a paragraph under it. With `"bar"`, the ⓘ follows the title in the top bar. |
+| `actions` | On the title's first line, centred on it: an 編輯 or 新增 `NavButton`, a ⋯ menu. On desktops the title line is at most `max-w-3xl` wide, so actions stay near the title. With a pinned title on phones they move to the end of the page's `ListToolbar`, or onto one short line when the page has none. |
+| `status` | A pill beside the title. |
+| `subtitle` | One short line under the title (kind · host · owner). |
+| `copyId` | `{ value, label }`: an ID to copy, in mono. |
+| `refreshing` | A background read: a small spinner in a space kept for it, so nothing moves. |
+| `breadcrumbs` | Shown above the title from `sm` up (`"large"`) or from `lg` up (`"bar"`); on phones the back link is the parent crumb. |
+| `size="medium"` | A smaller title, for a page beside a list (a mail folder). |
+
+- The header is 16 px (20 px on desktops) above the content (`headerGap`).
+- Once the large title scrolls away, the compact title appears: on phones and tablets in the shell's top bar; on desktops in a sticky 48 px bar the header draws over the page. A title inside a fixed pane (the desktop mailbox) never scrolls away and never collapses.
+- The back link lives in the nav bar on phones: `‹ parent`, for pages two or more levels deep. A product's own page has no back link.
 - Render `PageHeader` as a direct child of the page, so its sticky bar spans the whole page.
 - Page actions:
   - a ⋯ menu (`DropdownMenu`) for settings of the view, such as 顯示最近使用;
-  - an 編輯 or 新增 text button;
-  - a form's 儲存 or 完成: `NavButton` (`type="submit"`, `form=` the form's id), bold, tinted;
-  - no unlabeled switches or icons in the header.
-- A sub-page's actions (分享, 新增) go in its first group's caption (`action`) or as an action row, not as a filled button floating above the content.
-- Refresh is automatic: lists re-read on focus and on an interval. There is no refresh icon. A refetch shows a small spinner next to the title.
+  - an 編輯 or 新增 text button (`NavButton`);
+  - a form's 儲存 or 完成: `NavButton` (`type="submit"`, `form=` the form's id), bold, tinted, or `SaveBar`;
+  - no unlabeled switches or icons.
+- A sub-page's actions (分享, 新增) go in its first section's caption (`action`, `GroupAction`), in `TabIntro`'s `actions`, or as an `ActionRow`; never a filled button floating above the content.
+- Refresh is automatic: lists re-read on focus and on an interval. There is no refresh button.
 
-## 3. Groups and rows
+### ListToolbar (`components/list-toolbar.tsx`)
 
-Primitives: `apps/dashboard/src/components/inset-group.tsx`.
+One sticky row above a list: a search field (it takes the room) and 「篩選」, with the number of filters on.
 
-- `InsetGroup`
-  - Props: `caption`, `info` (ⓘ right after the caption; only with a caption), `action`, `footnote`, `label`.
-  - One surface (`bg-card`). It is edge to edge on phones, and inset and rounded from `sm` up. It has no border; hairlines separate the rows.
-- `Row`: icon · label · value · chevron.
-  - `href`: opens a page.
-  - `onClick`: an action row. Add `action` for a tinted label (「新增 Passkey」), or `destructive` for red (「停用驗證器」).
-  - Neither: a static value row.
-  - `detail`: a short second line, only for lists of things (a device's last sign-in).
-  - `trailing`: a switch or a `RowButton` (「登出」, 「連結」).
-- `ToggleRow`: label · switch, for a setting that applies at once. The whole row toggles. A short second line (`detail`) only when the state needs one (「需要簽署」); the why goes behind the group's ⓘ.
-- `FieldRow`: a form field as a row: label on the left, the control on the right (`insetControl`: no frame of its own). `stacked` puts the label above, for long text and pickers.
-- `inset`: an `InsetGroup` inside a sheet or dialog is always rounded, never edge to edge.
-- A list of people or grants is one group of `Row`s: avatar (`leading`) · name · one `detail` line joined with 「 · 」 (權限 · 期限 · 裝置) · a `RowButton` (「結束」). No chips stacked under a name.
-- `Footnote`: one line under a group.
-- `DrillList` (`components/drill-list.tsx`): a group of rows that each open a nested page, built on `Row`.
+- `filters`: groups (`label`, `options`, `value`, `onChange`); the first option means "no filter". `sort`: the order. Both open from 「篩選」: a bottom sheet on phones, a popover from `sm` up, as `ChoiceRows` in `Section`s, with 重設 and 完成.
+- While any filter is on, its chips follow on one sideways line; each × clears it. `chips` adds filters set elsewhere (a link), counted with the rest.
+- `scopes`: 2–4 primary scopes (收件匣 / 已加星號 / 封存 / 垃圾桶) as a segmented control in the bar: its own full-width line on phones, before the search from `sm` up. More choices than that are a filter.
+- No refresh button, no chip rows under the search, no second row of menus.
+
+## 3. Lists, sections and rows
+
+`components/list.tsx`:
+
+```tsx
+<Section caption="登入方式" info="…" footer="撤銷不會登出已登入的裝置。" action={<GroupAction …>新增</GroupAction>}>
+  <NavigationRow href="/security/passkeys" icon={KeyRound} title="Passkey" value="2 把" />
+  <ValueRow label="上次登入" value="今天 09:12" />
+  <ToggleRow label="新登入通知" checked={on} onChange={setOn} info="…" />
+  <CopyRow label="Client ID" value={clientId} />
+  <ActionRow icon={LogOut} label="登出所有裝置" destructive onClick={…} />
+</Section>
+```
+
+- `Section`: `caption`, `info` (ⓘ after the caption; only with a caption), `action`, `footer` (one line), `label` (accessible name without a caption), `inset` (always rounded: sheets and dialogs). One surface (`bg-card`), edge to edge on phones, inset and rounded from `sm` up, no border; hairlines run between rows. `List` optionally wraps a page of sections.
+- Every row is ≥ 44 px (48 px on touch), takes `info` for its ⓘ, and adapts on its own:
+  - `NavigationRow`: opens a page. `icon` or `leading`, `title`, `badges` (chips after the title), `subtitle`, `value`, chevron. Lists of things (apps, routes, tokens, mailboxes) are NavigationRows in a Section, never loose on the background.
+  - `ProfileRow`: a person or account: `avatar`, `name`, `badges`, `subtitle`, link or `trailing` `RowButton`.
+  - `ValueRow`: label · value to read. A long text value goes under the label on phones (`stack`); `mono` for addresses.
+  - `CopyRow`: label · value; the value copies with one ✓ 已複製, the same everywhere.
+  - `ToggleRow`: label · switch, for a setting that applies at once. `detail` only when the state needs one.
+  - `ChoiceRows` (`components/choice-rows.tsx`) / `ChoiceRow`: one choice of a few, check mark on the chosen one. `CheckRows`: several.
+  - `ActionRow`: a tinted action, or red with `destructive`.
+  - `FieldRow`: a form field as a row (`insetControl` on the control; `stacked` for long text).
+  - `RowButton`: a text button at a row's end (「登出」). `Row` is the shared base; prefer the named variants.
+- `inset`: a `Section` inside a sheet or dialog is always rounded, never edge to edge.
+- `DrillList` (`components/drill-list.tsx`): rows that each open a nested page.
+- `DataState` shows a loading section of placeholder rows, or the error with 再試一次. `EmptyState`: one line, `info`, at most one action.
+
+### ⓘ
+
+Only through `info` props: `PageHeader`, `TabIntro`, `Section`, every row, `FieldRow`, `EditSheet`, `EmptyState`. The ⓘ is sized from its label's font (at least 14 px), sits 2 px after the last character and is centred on the label's line; its tap target is 44 px. `test/info-tip-usage.test.ts` fails when a feature file imports `InfoTip`.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 
@@ -99,7 +133,7 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
 - Sticky elements pin at `var(--sticky-top)`. It is `0` below 1024 px, and `3rem` (under the compact title bar) from 1024 px up. These elements stick:
   - the section tab row;
   - the split-view list;
-  - `ListToolbar` (search, filter chips, sort);
+  - `ListToolbar` (search, 篩選, active filter chips, scopes);
   - long-list section captions, when useful.
 - A sticky element must be a direct child of the page container, or it stops at its parent's end.
 - Scroll containers use `overscroll-behavior: contain`. The scroll root reserves its scrollbar gutter, so the layout never jumps.
@@ -129,13 +163,13 @@ Never:
 - a device sensor name. Say **Passkey**, not Touch ID, Face ID, Windows Hello or 指紋. A passkey's source is a short provider name such as 「iCloud 鑰匙圈」, never truncated mid-word.
 - a sensor icon. Every Passkey (a row, a 「用 Passkey …」 button, a ceremony hero) uses `PasskeyIcon` (`components/passkey-icon.tsx`, a person with a key), never a fingerprint or a face.
 
-Every explanation that matters still exists: it moves behind ⓘ. `InfoTip` opens by tap, click or keyboard.
+Every explanation that matters still exists: it moves behind ⓘ, which opens by tap, click or keyboard.
 
 Where the ⓘ goes:
 
 - Always straight after a visible label's text, on the same line: a page title, a sub-page title, a group caption, a field label. Never alone on a row, never at the far edge.
-- `InfoTip` brings its own spacing and centres itself on the line it sits in, at any text size; put it inline after the text, not in a flex row with a gap, and give it no extra margin or offset.
-- A sub-page's explanation goes in `TabIntro`. On phones its ⓘ joins the sub-page's large title; on wider screens, where the tab or the split-view list is the only title, `TabIntro` shows the sub-page's name as a small heading with the ⓘ after it.
+- Pages pass `info`; the component places the ⓘ (§3). Never import `InfoTip` in a feature.
+- A sub-page's explanation goes in `TabIntro`'s `info`. On phones its ⓘ joins the page's title (large title or top bar); on wider screens, where the tab or the split-view list is the only title, `TabIntro` shows the sub-page's name as a small heading with the ⓘ after it.
 - A group without a caption has no ⓘ: give it a caption, move the explanation to the sub-page's ⓘ, or fold it into the group's one-line footnote.
 
 ## 7. Home

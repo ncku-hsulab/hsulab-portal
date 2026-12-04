@@ -1,6 +1,6 @@
 import { Check, ChevronsUpDown, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { InsetGroup, insetControl, useInGroup } from "@/components/inset-group";
+import { Section, insetControl, useInGroup } from "@/components/list";
 import { cn } from "@/lib/utils";
 
 const rowClass =
@@ -56,17 +56,17 @@ export type Choice<T extends string> = {
 };
 
 /**
- * Rows are `li`s of an InsetGroup's list. Outside a group (a wizard step that forgot one) they
+ * Rows are `li`s of an Section's list. Outside a group (a wizard step that forgot one) they
  * bring their own, so they never fall into a bare list with bullets.
  */
 function Grouped({ label, children }: { label?: string; children: ReactNode }) {
   if (useInGroup()) return children;
-  return <InsetGroup label={label}>{children}</InsetGroup>;
+  return <Section label={label}>{children}</Section>;
 }
 
 /**
- * Choice rows (docs/UI-PATTERNS.md §3): one choice among a few, as rows of an InsetGroup with a
- * check mark on the chosen one (iOS style). Inside an `InsetGroup` they are its rows; on their
+ * Choice rows (docs/UI-PATTERNS.md §3): one choice among a few, as rows of an Section with a
+ * check mark on the chosen one (iOS style). Inside an `Section` they are its rows; on their
  * own they make a group of their own (`label` names it).
  */
 export function ChoiceRows<T extends string>({
@@ -80,7 +80,7 @@ export function ChoiceRows<T extends string>({
   value: T;
   options: Choice<T>[];
   onChange: (value: T) => void;
-  /** The group's accessible name, when the rows are not inside an InsetGroup. */
+  /** The group's accessible name, when the rows are not inside an Section. */
   label?: string;
 }) {
   const rows = options.map((option) => (
@@ -123,7 +123,7 @@ export function CheckRows({
   }[];
   value: readonly string[];
   onChange: (value: string[]) => void;
-  /** The group's accessible name, when the rows are not inside an InsetGroup. */
+  /** The group's accessible name, when the rows are not inside an Section. */
   label?: string;
 }) {
   const rows = options.map((option) => {

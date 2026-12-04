@@ -1,183 +1,347 @@
-import { ArrowUpDown, ChevronDown, Search, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { ListFilter, Search, X } from "lucide-react";
+import { Popover } from "radix-ui";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import { ChoiceRows } from "./choice-rows";
+import { Section } from "./list";
+import { setToolbarSlot } from "./nav-bar-state";
+import { Segmented, type SegmentedOption } from "./segmented";
+import { controlHeight, toolbarGap, toolbarPad } from "./tokens";
 
 export type ToolbarOption = { value: string; label: string };
 export type ToolbarFilter = {
-  /** Its name for screen readers, e.g. 「狀態」. */
+  /** The group's name, e.g. 「狀態」. */
   label: string;
+  /** The first option means "no filter", e.g. `{ value: "all", label: "全部" }`. */
   options: ToolbarOption[];
-  /** The option meaning "no filter" comes first, e.g. `{ value: "all", label: "全部" }`. */
   value: string;
   onChange: (value: string) => void;
 };
+/** A filter set elsewhere (a link, a row): only its chip, with a ×. */
+export type ToolbarChip = { label: string; onClear: () => void };
 
 /**
- * Search, filter chips and sort above a list (docs/UI-PATTERNS.md §1a). Sticky: it stays under
- * the nav bar while the list scrolls, so render it as a direct child of the page. Keep the
- * state in the URL with `useListQuery`; the list below stays `Rows` / `ResourceList`.
+ * The bar above a list (docs/UI-PATTERNS.md §1a), one row: a search field and a 「篩選」
+ * button that shows how many filters are on. Filter groups and the sort order open in a bottom
+ * sheet on phones and a popover on wider screens. While any filter is on, its chips (each
+ * removable) follow on one sideways line. Sticky: render it as a direct child of the page.
  *
- * - `search`: `{ value, onChange, placeholder }`.
- * - `filters`: chip groups; one value each.
- * - `sort`: `{ value, options, onChange }`, a menu behind one button.
- * - `trailing`: e.g. a RefreshButton.
- * - `tour`: a `data-tour` anchor on the bar.
+ * - `scopes`: 2–4 primary scopes (收件匣 / 已加星號 / 封存) as a segmented control in the bar.
+ *   More choices than that are a filter.
+ * - `chips`: filters set elsewhere, shown and counted with the others.
+ * - On phones, a page whose title is in the nav bar puts its actions (新增) at the bar's end.
+ *
+ * Keep the state in the URL with `useListQuery`. Refresh is automatic; there is no refresh
+ * button.
  */
-export function ListToolbar({
+export function ListToolbar<S extends string = string>({
   search,
   filters = [],
   sort,
+  scopes,
+  chips = [],
   trailing,
   tour,
   className,
 }: {
-  tour?: string;
   search?: { value: string; onChange: (value: string) => void; placeholder: string };
   filters?: ToolbarFilter[];
   sort?: { value: string; options: ToolbarOption[]; onChange: (value: string) => void };
+  scopes?: {
+    label: string;
+    value: S;
+    options: readonly SegmentedOption<S>[];
+    onChange: (value: S) => void;
+  };
+  chips?: ToolbarChip[];
+  /** @deprecated Only 應用路由 (another branch) still passes a refresh button here. */
   trailing?: ReactNode;
+  /** A `data-tour` anchor on the bar. */
+  tour?: string;
   className?: string;
 }) {
-  const sortLabel = sort?.options.find((option) => option.value === sort.value)?.label;
+  const slot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setToolbarSlot(slot.current);
+    return () => setToolbarSlot(null);
+  }, []);
+  const active: ToolbarChip[] = [
+    ...filters
+      .filter((filter) => filter.value !== filter.options[0]?.value)
+      .map((filter) => ({
+        label: filter.options.find((option) => option.value === filter.value)?.label ?? "",
+        onClear: () => filter.onChange(filter.options[0]!.value),
+      })),
+    ...chips,
+  ];
+  const hasPanel = filters.length > 0 || Boolean(sort);
   return (
     <div
       data-tour={tour}
       className={cn(
-        "sticky top-[var(--sticky-top)] z-20 -mx-4 mb-3 grid gap-2.5 bg-background px-4 py-2 sm:mx-0 sm:px-0",
+        "sticky top-[var(--sticky-top)] z-20 -mx-4 grid gap-2 bg-background px-4 sm:mx-0 sm:px-0",
+        toolbarPad,
+        toolbarGap,
         className,
       )}
     >
-      <div className="flex items-center gap-2">
-        {search && (
-          <label className="relative flex h-10 min-w-0 flex-1 items-center rounded-full bg-muted/70 focus-within:ring-2 focus-within:ring-ring/40 sm:max-w-sm">
-            <Search
-              className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground"
-              aria-hidden
-            />
-            <span className="sr-only">{search.placeholder}</span>
-            <input
-              type="search"
-              value={search.value}
-              onChange={(event) => search.onChange(event.target.value)}
-              placeholder={search.placeholder}
-              className="h-full w-full min-w-0 rounded-full bg-transparent pr-9 pl-10 text-[15px] outline-none placeholder:text-muted-foreground sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-            />
-            {search.value && (
-              <button
-                type="button"
-                aria-label="清除搜尋"
-                onClick={() => search.onChange("")}
-                className="absolute right-1 grid size-8 place-items-center rounded-full text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" aria-hidden />
-              </button>
-            )}
-          </label>
+      {scopes && (
+        <Segmented
+          label={scopes.label}
+          value={scopes.value}
+          options={scopes.options}
+          onChange={scopes.onChange}
+          className="w-full sm:hidden [&>button]:flex-1 [&>button]:justify-center"
+        />
+      )}
+      <div className="flex min-w-0 items-center gap-2">
+        {scopes && (
+          <Segmented
+            label={scopes.label}
+            value={scopes.value}
+            options={scopes.options}
+            onChange={scopes.onChange}
+            className="hidden sm:inline-flex"
+          />
         )}
-        {sort && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
-              aria-label={`排序：${sortLabel ?? ""}`}
-            >
-              <ArrowUpDown className="size-4" aria-hidden />
-              <span className="hidden sm:inline">{sortLabel}</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                排序
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={sort.value} onValueChange={sort.onChange}>
-                {sort.options.map((option) => (
-                  <DropdownMenuRadioItem key={option.value} value={option.value}>
-                    {option.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        {trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
+        {search && <SearchField {...search} />}
+        {hasPanel && <FilterButton filters={filters} sort={sort} count={active.length} />}
+        {trailing}
+        <div ref={slot} className="flex shrink-0 items-center gap-1 empty:hidden" />
       </div>
-      {filters.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {filters.map((filter) => (
-            <div key={filter.label} className="contents">
-              {/* On a phone a long group is one menu pill, so the row fits without sideways scrolling. */}
-              {filter.options.length > PHONE_CHIPS && <FilterMenu filter={filter} />}
-              <fieldset
-                className={cn(
-                  "m-0 flex-wrap gap-1 border-0 p-0",
-                  filter.options.length > PHONE_CHIPS ? "hidden sm:flex" : "flex",
-                )}
-              >
-                <legend className="sr-only">{filter.label}</legend>
-                {filter.options.map((option) => {
-                  const on = option.value === filter.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => filter.onChange(option.value)}
-                      className={cn(
-                        "h-8 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9",
-                        on
-                          ? "bg-accent font-medium text-accent-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </fieldset>
-            </div>
+      {active.length > 0 && (
+        <ul aria-label="已套用的篩選" className="rail -mx-4 flex gap-1.5 px-4 sm:mx-0 sm:px-0">
+          {active.map((chip) => (
+            <li key={chip.label} className="shrink-0">
+              <ActiveChip {...chip} />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
 }
 
-/** Groups with more options than this show as a menu on phones. */
-const PHONE_CHIPS = 3;
-
-function FilterMenu({ filter }: { filter: ToolbarFilter }) {
-  const current = filter.options.find((option) => option.value === filter.value);
-  const filtered = filter.value !== filter.options[0]?.value;
+function SearchField({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`${filter.label}：${current?.label ?? ""}`}
-        className={cn(
-          "inline-flex h-9 max-w-full min-w-0 items-center gap-1 rounded-full px-3 text-[13px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted sm:hidden",
-          filtered ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground",
-        )}
+    <label
+      className={cn(
+        "relative flex min-w-0 flex-1 items-center rounded-full bg-muted/70 focus-within:ring-2 focus-within:ring-ring/40",
+        controlHeight,
+      )}
+    >
+      <Search
+        className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+        aria-hidden
+      />
+      <span className="sr-only">{placeholder}</span>
+      <input
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        enterKeyHint="search"
+        className="h-full w-full min-w-0 rounded-full bg-transparent pr-9 pl-9 text-base outline-none placeholder:text-muted-foreground sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="清除搜尋"
+          onClick={() => onChange("")}
+          className="absolute right-0.5 grid size-8 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      )}
+    </label>
+  );
+}
+
+function ActiveChip({ label, onClear }: ToolbarChip) {
+  return (
+    <span className="inline-flex h-8 items-center gap-0.5 rounded-full bg-accent pr-0.5 pl-3 text-[13px] font-medium whitespace-nowrap text-accent-foreground">
+      {label}
+      <button
+        type="button"
+        onClick={onClear}
+        aria-label={`移除篩選：${label}`}
+        className="relative grid size-7 place-items-center rounded-full before:absolute before:-inset-1.5 before:content-[''] hover:bg-foreground/10"
       >
-        <span className="truncate">{current?.label}</span>
-        <ChevronDown className="size-3.5 shrink-0" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          {filter.label}
-        </DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={filter.value} onValueChange={filter.onChange}>
-          {filter.options.map((option) => (
-            <DropdownMenuRadioItem key={option.value} value={option.value}>
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <X className="size-3.5" aria-hidden />
+      </button>
+    </span>
+  );
+}
+
+/** 「篩選」 and the count of filters on; the panel holds the groups and the sort order. */
+function FilterButton({
+  filters,
+  sort,
+  count,
+}: {
+  filters: ToolbarFilter[];
+  sort?: { value: string; options: ToolbarOption[]; onChange: (value: string) => void };
+  count: number;
+}) {
+  const wide = useMediaQuery("(min-width: 640px)");
+  const [open, setOpen] = useState(false);
+  const button = (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={count ? `篩選（${count} 個條件）` : "篩選"}
+      onClick={wide ? undefined : () => setOpen(true)}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+        controlHeight,
+        count
+          ? "bg-accent font-medium text-accent-foreground"
+          : "bg-muted/70 text-foreground hover:bg-muted",
+      )}
+    >
+      <ListFilter className="size-4" aria-hidden />
+      <span className="max-[359px]:sr-only">篩選</span>
+      {count > 0 && (
+        <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[12px] leading-5 font-semibold text-primary-foreground tabular-nums">
+          {count}
+        </span>
+      )}
+    </button>
+  );
+  const panel = (
+    <FilterPanel filters={filters} sort={sort} onDone={() => setOpen(false)} inPopover={wide} />
+  );
+  if (wide)
+    return (
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        <Popover.Trigger asChild>{button}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            align="end"
+            sideOffset={8}
+            collisionPadding={12}
+            className="z-50 max-h-[min(70vh,var(--radix-popover-content-available-height))] w-80 overflow-y-auto overscroll-contain rounded-2xl bg-background p-3 shadow-xl ring-1 ring-border outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+          >
+            {panel}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    );
+  return (
+    <>
+      {button}
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="max-h-[85dvh] gap-0 rounded-t-[28px] border-0 p-0 pb-[env(safe-area-inset-bottom)]"
+        >
+          <SheetHeader className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
+            <span
+              aria-hidden
+              className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-muted"
+            />
+            <ResetButton filters={filters} />
+            <SheetTitle className="text-[17px]">篩選</SheetTitle>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="-mr-1 inline-flex min-h-11 items-center rounded-full px-3 text-[17px] font-semibold text-link hover:bg-muted"
+            >
+              完成
+            </button>
+            <SheetDescription className="sr-only">選擇要顯示的項目與排序</SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4">
+            {panel}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+function ResetButton({ filters }: { filters: ToolbarFilter[] }) {
+  const on = filters.some((filter) => filter.value !== filter.options[0]?.value);
+  return (
+    <button
+      type="button"
+      disabled={!on}
+      onClick={() => filters.forEach((filter) => filter.onChange(filter.options[0]!.value))}
+      className="-ml-1 inline-flex min-h-11 items-center rounded-full px-3 text-[17px] text-link hover:bg-muted disabled:text-muted-foreground/60 disabled:hover:bg-transparent"
+    >
+      重設
+    </button>
+  );
+}
+
+/** The groups as choice rows in sections, then the sort order. */
+function FilterPanel({
+  filters,
+  sort,
+  onDone,
+  inPopover,
+}: {
+  filters: ToolbarFilter[];
+  sort?: { value: string; options: ToolbarOption[]; onChange: (value: string) => void };
+  onDone: () => void;
+  inPopover: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="grid">
+      {inPopover && (
+        <div className="mb-1 flex min-h-9 items-center justify-between px-1">
+          <span className="text-[15px] font-semibold">篩選</span>
+          <span className="flex items-center gap-1">
+            <ResetButton filters={filters} />
+            <button
+              type="button"
+              onClick={onDone}
+              className="-mr-1 inline-flex min-h-9 items-center rounded-full px-2.5 text-[15px] font-semibold text-link hover:bg-muted"
+            >
+              完成
+            </button>
+          </span>
+        </div>
+      )}
+      {filters.map((filter) => (
+        <Section key={filter.label} caption={filter.label} inset className="mb-4 last:mb-0">
+          <ChoiceRows
+            name={`${id}-${filter.label}`}
+            value={filter.value}
+            options={filter.options}
+            onChange={filter.onChange}
+          />
+        </Section>
+      ))}
+      {sort && (
+        <Section caption="排序" inset className="mb-0">
+          <ChoiceRows
+            name={`${id}-sort`}
+            value={sort.value}
+            options={sort.options}
+            onChange={sort.onChange}
+          />
+        </Section>
+      )}
+    </div>
   );
 }

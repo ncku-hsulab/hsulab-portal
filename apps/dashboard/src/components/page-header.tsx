@@ -1,0 +1,339 @@
+import { Check, Copy, Loader2 } from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
+import { Breadcrumbs, type Crumb } from "./breadcrumbs";
+import { InfoTip } from "./info-tip";
+import {
+  claimNavBar,
+  releaseNavBar,
+  setHeaderInfo,
+  setNavBarCollapsed,
+  useNavBarState,
+} from "./nav-bar-state";
+import { headerGap, type } from "./tokens";
+
+/**
+ * A section's own crumbs (up to and including the section), for its header on wide screens:
+ * the header's breadcrumbs end at the open tab, but the phone/tablet back link leads out of the
+ * section, not to the section itself (‹ 成員 on a member's 角色 tab, never ‹ 王小明).
+ */
+export const SectionCrumbs = createContext<Crumb[] | null>(null);
+
+/** Below this width the shell draws the phone/tablet nav bar. */
+const BAR_QUERY = "(max-width: 1023.98px)";
+
+/**
+ * The header of every page (docs/UI-PATTERNS.md §2), iOS style.
+ *
+ * - `phoneTitle` (phones and tablets; `"bar"` unless said):
+ *   - `"bar"`: the title sits in the top bar from the first frame, and the content starts at
+ *     once. Lists and tools: 應用, 收件匣, 成員, 權杖, a route or a machine's sub-pages.
+ *   - `"large"`: a large title that moves into the bar once it scrolls away. Landing pages:
+ *     HsuLab Connect, 帳號安全, 個人資料.
+ *   Desktops always show the large title; a compact bar takes over once it scrolls away.
+ * - `info`: the explanation behind the title's ⓘ. Never a paragraph under the title.
+ * - `actions`: on the title's first line (an 編輯 or 新增 text button, a ⋯ menu). With a
+ *   pinned title on phones they move into the list toolbar, or onto one short line.
+ * - `status`: a pill beside the title. `subtitle`: one short line under it. `copyId`: an ID
+ *   to copy, in mono.
+ * - `refreshing`: a background read is running: a small spinner in a space kept for it.
+ * - `navTitle`: the bar's text when `title` is not plain text.
+ * - `size="medium"`: a smaller title, for a page beside a list (a mail folder).
+ *
+ * Render it as a direct child of the page, so the compact bar can stick over the whole page.
+ */
+export function PageHeader({
+  title,
+  navTitle,
+  info: infoProp,
+  description,
+  actions,
+  breadcrumbs,
+  status,
+  subtitle,
+  copyId,
+  refreshing,
+  phoneTitle = "bar",
+  size = "large",
+  className,
+}: {
+  title: ReactNode;
+  navTitle?: string;
+  info?: ReactNode;
+  actions?: ReactNode;
+  breadcrumbs?: Crumb[];
+  status?: ReactNode;
+  subtitle?: ReactNode;
+  copyId?: { value: string; label?: string };
+  refreshing?: boolean;
+  phoneTitle?: "bar" | "large";
+  /** The same as `info` (older name), for pages another branch is still changing. */
+  description?: ReactNode;
+  size?: "large" | "medium";
+  className?: string;
+}) {
+  const info = infoProp ?? description;
+  const plain = navTitle ?? (typeof title === "string" ? title : undefined);
+  // A product's own page (我的工作區 › 帳號安全) has no back link; deeper pages do.
+  const section = useContext(SectionCrumbs);
+  const trail = section ?? breadcrumbs;
+  const back = trail && trail.length >= 3 ? trail.at(-2) : undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const actionSlot = useRef<HTMLDivElement>(null);
+  const noticeSlot = useRef<HTMLDivElement>(null);
+  const barShell = useMediaQuery(BAR_QUERY);
+  const pinned = phoneTitle === "bar" && barShell;
+  const bar = useNavBarState();
+  const shownInfo = info ? { label: plain ?? "這一頁", content: info } : bar.subInfo;
+  // The crumb's handler changes every render; the bar is re-claimed only when the target does.
+  const backRef = useRef(back);
+  const infoRef = useRef(info);
+  useLayoutEffect(() => {
+    backRef.current = back;
+    infoRef.current = info;
+  });
+  const backKey = back ? `${back.href}\n${back.label}` : "";
+  const [collapsed, setCollapsed] = useState(false);
+  const token = useRef(0);
+  // The shell's bar follows this page: its back link, and its title once pinned or scrolled.
+  useLayoutEffect(() => {
+    const own = claimNavBar(backRef.current, plain, {
+      actions: actionSlot.current,
+      notice: noticeSlot.current,
+      pinned,
+      info: infoRef.current ? { label: plain ?? "這一頁", content: infoRef.current } : undefined,
+    });
+    token.current = own;
+    const node = heading.current;
+    // The page scrolls in its nearest scrolling ancestor. Inside a fixed pane (the desktop
+    // mailbox) the title never scrolls away, so it never collapses.
+    const root = node ? scrollParent(node) : null;
+    let observer: IntersectionObserver | undefined;
+    if (node && root && typeof IntersectionObserver === "function") {
+      const wide = !window.matchMedia?.(BAR_QUERY).matches;
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          const away =
+            !entry!.isIntersecting &&
+            entry!.boundingClientRect.top < (entry!.rootBounds?.top ?? 0) + 1;
+          setCollapsed(away);
+          setNavBarCollapsed(own, away);
+        },
+        // On wide screens the compact bar (48 px) covers the top of the content.
+        { root, rootMargin: wide ? "-48px 0px 0px 0px" : "0px" },
+      );
+      observer.observe(node);
+    }
+    return () => {
+      observer?.disconnect();
+      releaseNavBar(own);
+    };
+  }, [backKey, plain, pinned]);
+  // A changed explanation (a count in it) reaches the bar without re-claiming it.
+  useEffect(() => {
+    if (token.current) updateHeaderInfo(token.current, info, plain);
+  }, [info, plain]);
+
+  const spinner = (
+    <Loader2
+      className={cn(
+        "size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none",
+        !refreshing && "invisible",
+      )}
+      aria-label={refreshing ? "正在更新" : undefined}
+      aria-hidden={!refreshing}
+    />
+  );
+  const actionArea = (
+    <>
+      {actions}
+      <div ref={actionSlot} data-slot="" className="contents" />
+    </>
+  );
+  const toolbarSlot = pinned && bar.toolbar?.isConnected ? bar.toolbar : null;
+  const titleFont = size === "medium" ? type.title : type.largeTitle;
+
+  return (
+    <>
+      <CompactBar title={plain} collapsed={collapsed && !barShell} refreshing={refreshing} />
+      <header
+        // A pinned title leaves nothing but a status or actions here: the content (a toolbar,
+        // the first section) starts right under the bar.
+        className={cn(pinned ? "-mt-2" : headerGap, className)}
+        data-phone-title={phoneTitle}
+      >
+        {breadcrumbs && (
+          <Breadcrumbs
+            items={breadcrumbs}
+            className={phoneTitle === "bar" ? "hidden lg:block" : "hidden sm:block"}
+          />
+        )}
+        {/* The title's first line: the title, its ⓘ, a status, and the actions. */}
+        <div className={cn("flex items-start gap-3 lg:max-w-3xl", pinned && "sr-only")}>
+          <div
+            className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1", titleFont)}
+          >
+            {/* The ⓘ shares the title's element, so it is sized and centred on its line. */}
+            <span className="min-w-0 text-balance break-words">
+              <h1 ref={heading} className="inline">
+                {title}
+              </h1>
+              {shownInfo && <InfoTip label={shownInfo.label}>{shownInfo.content}</InfoTip>}
+            </span>
+            {status && <span className="flex items-center text-base font-normal">{status}</span>}
+            {spinner}
+          </div>
+          {!pinned && (
+            // As tall as the title's line, so the actions are centred on it.
+            <div className={cn("flex h-[1lh] shrink-0 items-center gap-1.5", titleFont)}>
+              {actionArea}
+            </div>
+          )}
+        </div>
+        {pinned && (
+          <PinnedRow
+            status={status}
+            actions={toolbarSlot ? null : actionArea}
+            hasActions={Boolean(actions) && !toolbarSlot}
+            refreshing={refreshing}
+          />
+        )}
+        {toolbarSlot && createPortal(actions, toolbarSlot)}
+        {pinned && toolbarSlot && <div ref={actionSlot} data-slot="" className="contents" />}
+        {(subtitle || copyId) && (
+          <div
+            className={cn(
+              "mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5",
+              pinned && "mb-3",
+            )}
+          >
+            {subtitle && <p className={cn(type.secondary, "min-w-0")}>{subtitle}</p>}
+            {copyId && <CopyId {...copyId} />}
+          </div>
+        )}
+        <div ref={noticeSlot} className="mt-3 empty:hidden" />
+      </header>
+    </>
+  );
+}
+
+/**
+ * Phones with the title in the bar: what stays on the page is a status and the actions, on one
+ * short line, and only when there are any (a form's 儲存 may arrive later through the slot).
+ */
+function PinnedRow({
+  status,
+  actions,
+  hasActions,
+  refreshing,
+}: {
+  status?: ReactNode;
+  actions: ReactNode;
+  hasActions: boolean;
+  refreshing?: boolean;
+}) {
+  const has = Boolean(status) || hasActions;
+  return (
+    <div
+      className={cn(
+        "mt-1 mb-2 min-h-10 items-center justify-between gap-3",
+        has ? "flex" : "hidden has-[[data-slot]>*]:flex",
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {status}
+        {refreshing && (
+          <Loader2
+            className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+            aria-label="正在更新"
+          />
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+    </div>
+  );
+}
+
+/** Desktops: the compact title, centred in a 48 px bar, once the large title has gone. */
+function CompactBar({
+  title,
+  collapsed,
+  refreshing,
+}: {
+  title?: string;
+  collapsed: boolean;
+  refreshing?: boolean;
+}) {
+  return (
+    <div className="sticky top-0 z-30 hidden h-0 lg:block" aria-hidden={!collapsed}>
+      <div
+        inert={!collapsed}
+        className={cn(
+          "absolute inset-x-0 top-0 flex h-12 items-center justify-center gap-2 border-b border-border bg-background/90 px-24 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none",
+          collapsed ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      >
+        <span className={cn("min-w-0 truncate", type.barTitle, "text-[15px]")}>{title}</span>
+        {refreshing && (
+          <Loader2
+            className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+            aria-hidden
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The nearest ancestor that scrolls; null inside a fixed pane, which never scrolls away. */
+function scrollParent(node: HTMLElement): HTMLElement | null {
+  for (let element = node.parentElement; element; element = element.parentElement) {
+    const style = getComputedStyle(element);
+    if (style.position === "fixed") return null;
+    if (/(auto|scroll)/.test(style.overflowY)) return element;
+  }
+  return null;
+}
+
+function updateHeaderInfo(token: number, info: ReactNode, title: string | undefined) {
+  setHeaderInfo(token, info ? { label: title ?? "這一頁", content: info } : undefined);
+}
+
+function CopyId({ value, label = "ID" }: { value: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      aria-label={copied ? `已複製${label}` : `複製${label}：${value}`}
+      onClick={() =>
+        navigator.clipboard.writeText(value).then(
+          () => setCopied(true),
+          () => undefined,
+        )
+      }
+      className="group relative -ml-1 inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full px-1 font-mono text-[12px] text-muted-foreground before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] hover:text-foreground"
+    >
+      <span className="truncate">{value}</span>
+      {copied ? (
+        <Check className="size-3.5 shrink-0 text-success" aria-hidden />
+      ) : (
+        <Copy className="size-3.5 shrink-0 opacity-60 group-hover:opacity-100" aria-hidden />
+      )}
+    </button>
+  );
+}

@@ -11,7 +11,7 @@ import { useState, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { useNavBarState } from "@/components/nav-bar-state";
+import { pageInfo, useNavBarState } from "@/components/nav-bar-state";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -283,6 +283,8 @@ export function AppShell({
           onBack={() => back && navigate(back.href)}
           title={bar.title}
           collapsed={bar.collapsed}
+          pinned={bar.pinned}
+          info={pageInfo(bar)}
           brand={
             <AppLink href={home} onNavigate={() => navigate(home)} className="rounded-md">
               <BrandLockup />
@@ -296,7 +298,7 @@ export function AppShell({
                   className={cn(
                     "shrink-0 rounded-full bg-marker px-2.5 py-1 text-[11.5px] font-semibold transition-opacity duration-200 motion-reduce:transition-none",
                     // The accent bar on the top edge keeps the mode in view under a title.
-                    bar.collapsed && bar.title && "opacity-0",
+                    (bar.collapsed || bar.pinned) && bar.title && "opacity-0",
                   )}
                 >
                   管理主控台

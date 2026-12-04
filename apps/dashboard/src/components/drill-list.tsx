@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Row } from "./inset-group";
+import { NavigationRow, sectionSurface } from "./list";
 
 export type DrillItem = {
   href: string;
@@ -27,12 +27,12 @@ export function DrillList({
   label?: string;
 }) {
   return (
-    <ul aria-label={label} className="-mx-4 overflow-hidden bg-card sm:mx-0 sm:rounded-2xl">
+    <ul aria-label={label} className={sectionSurface}>
       {items.map((item) => (
-        <Row
+        <NavigationRow
           key={item.href}
           icon={item.icon}
-          label={item.title}
+          title={item.title}
           value={item.summary}
           tone={item.tone}
           href={item.href}

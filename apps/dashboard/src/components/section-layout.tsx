@@ -5,7 +5,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 import type { Crumb } from "./breadcrumbs";
-import { InsetGroup, Row, type RowTone } from "./inset-group";
+import { Section, Row, type RowTone } from "./list";
 import { PageHeader, SectionCrumbs } from "./page-layout";
 import { SubPage } from "./tab-intro";
 import { ViewTransition } from "./view-transition";
@@ -119,7 +119,7 @@ export function SectionLayout<T extends string>({
           <>
             {header}
             {phoneRoot !== "content" && list.length > 0 && (
-              <InsetGroup label={label}>
+              <Section label={label}>
                 {list.map((page) => (
                   <Row
                     key={page.value}
@@ -133,10 +133,10 @@ export function SectionLayout<T extends string>({
                     tour={page.tour}
                   />
                 ))}
-              </InsetGroup>
+              </Section>
             )}
             {phoneRoot !== "list" && (
-              <div className="mt-7">
+              <div className="mt-6">
                 <SubPage.Provider value={subPage}>{children}</SubPage.Provider>
               </div>
             )}
@@ -145,6 +145,7 @@ export function SectionLayout<T extends string>({
           <>
             <PageHeader
               title={current.label}
+              phoneTitle="bar"
               breadcrumbs={[
                 ...crumbs.slice(0, -1),
                 {
