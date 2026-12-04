@@ -176,7 +176,7 @@ export function applyChange(draft: JsonObject, change: PolicyChange): JsonObject
       if (change.grant.grantee.type === "user" && !change.grant.grantee.chainRootKeyId)
         throw new SigningError(
           "grantee_no_chain",
-          "對方還沒有簽名裝置，所以還不能分享。對方可以在網頁的「帳號安全 › 簽名裝置」建立，或在電腦上執行 hsulab auth login。",
+          "對方還沒開啟簽署，所以還不能分享。對方可以在網頁的「帳號安全 › Passkey」開啟，或在電腦上執行 hsulab auth login。",
         );
       array(next, "grants").push(grantJson(change.grant));
       break;

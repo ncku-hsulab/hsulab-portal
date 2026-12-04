@@ -191,7 +191,7 @@ function Screen({
     case "/security/linked":
     case "/security/sessions":
     case "/security/tokens":
-    case "/security/signing":
+    case "/security/devices":
       return <SecuritySection route={route} me={me} onLogout={onLogout} />;
     case "/cli":
     case "/cli/devices":
@@ -243,7 +243,7 @@ const ownHeader = new Set<RoutePath>([
   "/security/linked",
   "/security/sessions",
   "/security/tokens",
-  "/security/signing",
+  "/security/devices",
   "/cli",
   "/cli/devices",
   "/admin/tokens",

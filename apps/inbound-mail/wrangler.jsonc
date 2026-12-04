@@ -9,11 +9,7 @@
   "preview_urls": false,
   "vars": { "STORAGE_ORIGIN": "https://portal.hsulab.net", "DEVELOPMENT_STORAGE_ORIGIN": "" },
   "secrets": {
-    "required": [
-      "STORAGE_TOKEN",
-      "ASSERTION_PUBLIC_JWK",
-      "GMAIL_BACKUP_ADDRESS",
-    ],
+    "required": ["STORAGE_TOKEN", "ASSERTION_PUBLIC_JWK", "GMAIL_BACKUP_ADDRESS"],
   },
   "env": {
     "local": {

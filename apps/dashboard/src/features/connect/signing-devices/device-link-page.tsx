@@ -46,12 +46,12 @@ export function linkState(request: DeviceLinkRequest, now = Date.now()) {
 /** The review of the one signature: which computer, where in the chain. */
 export function describeDeviceLink(label: string, emptyChain: boolean, position: number): Review {
   return {
-    sentence: [{ text: `把「${label}」加入你的簽名裝置。` }],
+    sentence: [{ text: `核准「${label}」簽署。` }],
     rows: [
       { label: "電腦", value: label },
       {
         label: "位置",
-        value: emptyChain ? "第一台電腦，同時以這把 Passkey 建立簽名鏈" : `第 ${position + 1} 把`,
+        value: emptyChain ? "第一台電腦，同時開啟這把 Passkey 的簽署" : `第 ${position + 1} 個`,
       },
     ],
     also: [],
@@ -89,13 +89,13 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-  const eyebrow = `簽名裝置${normalized ? ` · 代碼 ${normalized}` : ""}`;
+  const eyebrow = `核准新電腦${normalized ? ` · 代碼 ${normalized}` : ""}`;
   const label = request.status === "ready" ? request.value.label : "這台電腦";
   const passkeyRequest = request.status === "ready" && request.value.kind === "PASSKEY";
   const hero = (phase: StagePhase = "idle") => (
     <FlowHero
       from={{ kind: passkeyRequest ? "passkey" : "computer", label }}
-      to={{ kind: "chain", label: "你的簽名鏈" }}
+      to={{ kind: "chain", label: "你的帳號" }}
       link="加入"
       phase={phase}
     />
@@ -168,7 +168,7 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
   const state = linkState(value, now);
   if (state === "linked")
     return ending(
-      `「${value.label}」已加入你的簽名裝置`,
+      `「${value.label}」已能簽署`,
       value.kind === "PASSKEY" ? "之後可以直接用它簽署。" : "電腦上的 hsulab 會自動繼續。",
       "good",
     );
@@ -247,7 +247,7 @@ function Pending({
         done={{
           tone: "stop",
           title: "已取消，沒有加入任何裝置",
-          line: "不是你執行的？查看簽名裝置與登入裝置。",
+          line: "不是你執行的？查看 Passkey 與登入裝置。",
           onDone: onBack,
         }}
       />
@@ -274,7 +274,7 @@ function Pending({
         stepKey="passkey"
         eyebrow={eyebrow}
         hero={hero()}
-        purpose={`把「${request.label}」加入簽名裝置`}
+        purpose={`核准「${request.label}」`}
         unsupported={passkeys.length}
         onAdded={onPasskeyAdded}
         onCancel={onBack}
@@ -321,7 +321,7 @@ function Pending({
             ? "HsuLab Connect 沒有提供這個請求的簽署內容。重新整理後再試一次。"
             : passkeyRequest
               ? "在已加入的電腦上執行下面的指令，終端機會顯示同樣的字。"
-              : "簽名裝置裡沒有 Passkey。在已加入的電腦上執行下面的指令。"
+              : "能簽署的只有電腦。在其中一台執行下面的指令。"
         }
         action={{ label: "完成", onClick: onBack }}
         quiet={[{ label: "不一樣，取消", onClick: () => setDifferent(true) }]}
@@ -350,10 +350,10 @@ function Pending({
       title={title}
       lead={
         emptyChain && root
-          ? `一樣才核准。這台電腦和 Passkey「${linkablePasskey(root).label}」會一起成為你的簽名裝置。`
+          ? `一樣才核准。這台電腦和 Passkey「${linkablePasskey(root).label}」會一起開啟簽署。`
           : "執行 hsulab device link 的電腦會顯示同樣的字。一樣才核准。"
       }
-      actionLabel="核准並加入簽名裝置"
+      actionLabel="核准"
       showResult={false}
       backLabel="不一樣，取消"
       onBack={() => setDifferent(true)}
@@ -463,11 +463,11 @@ function ByKeyFlow({
     return () => void (live = false);
   }, [chain, keyId]);
 
-  const eyebrow = "簽名裝置";
+  const eyebrow = "核准新電腦";
   const hero = (
     <FlowHero
       from={{ kind: "computer", label: "這台電腦" }}
-      to={{ kind: "chain", label: "你的簽名鏈" }}
+      to={{ kind: "chain", label: "你的帳號" }}
       link="加入"
       phase="idle"
     />

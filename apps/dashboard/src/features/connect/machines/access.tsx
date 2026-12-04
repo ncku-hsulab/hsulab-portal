@@ -179,8 +179,8 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
                   ? "你"
                   : machine.policy.signers[0]?.name || machine.ownerName || "擁有者"
               }
-              value={machine.mine ? "簽名裝置" : undefined}
-              href={machine.mine ? "/security/signing" : undefined}
+              value={machine.mine ? "Passkey 與電腦" : undefined}
+              href={machine.mine ? "/security/passkeys" : undefined}
             />
           ) : (
             machine.policy.signers.map((signerRef) => (

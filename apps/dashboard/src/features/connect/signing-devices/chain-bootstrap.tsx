@@ -127,7 +127,7 @@ export function ChainBootstrap({
   const hero = (phase: StagePhase = "idle", label = "Passkey") => (
     <FlowHero
       from={{ kind: "passkey", label }}
-      to={{ kind: "chain", label: "簽名鏈" }}
+      to={{ kind: "chain", label: "你的帳號" }}
       link="建立"
       phase={phase}
     />
@@ -146,7 +146,7 @@ export function ChainBootstrap({
         enterFrom={enterFrom}
         eyebrow={eyebrow}
         hero={hero()}
-        title="建立簽名鏈"
+        title="開啟簽署"
         lead={failed ? "讀不到你的 Passkey，請再試一次。" : lead}
         technical={
           failed ? undefined : <p className="text-[13px] text-muted-foreground">正在讀取…</p>
@@ -227,7 +227,7 @@ export function ChainBootstrap({
       eyebrow={eyebrow}
       machine="你的帳號"
       hero={(phase) => hero(phase, label)}
-      title="建立簽名鏈"
+      title="開啟簽署"
       lead={lead}
       actionLabel={actionLabel}
       showResult={false}
@@ -244,7 +244,7 @@ export function ChainBootstrap({
           input,
           chain: signers,
           review: {
-            sentence: [{ text: "建立簽名鏈" }],
+            sentence: [{ text: "開啟簽署" }],
             note: "之後加入電腦或新裝置時，用這把 Passkey 核准。",
             rows: [],
             also: [],
@@ -277,6 +277,7 @@ export function RestartSigningStep({
   eyebrow,
   passkey,
   purpose,
+  first = false,
   cancelLabel = "取消",
   onDone,
   onCancel,
@@ -287,12 +288,16 @@ export function RestartSigningStep({
   passkey: Passkey;
   /** What it is for here: 「核准 henrys-macbook」. */
   purpose: string;
+  /** No signer was ever added (an empty chain): 開啟, not 重新開啟, and no machine to re-lock. */
+  first?: boolean;
   cancelLabel?: string;
   onDone: () => void;
   onCancel: () => void;
 }) {
   const client = useQueryClient();
-  const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal));
+  const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal), {
+    enabled: !first,
+  });
   const owned =
     machines.status === "ready" ? machines.value.items.filter((machine) => machine.mine) : [];
   const label = linkablePasskey(passkey).label;
@@ -310,8 +315,12 @@ export function RestartSigningStep({
           phase={phase}
         />
       )}
-      title="重新開啟簽署"
-      lead={`你的簽署裝置都已移除。用「${label}」重新開啟後，就能${purpose}。`}
+      title={first ? "開啟簽署" : "重新開啟簽署"}
+      lead={
+        first
+          ? `用「${label}」開啟後，就能${purpose}。`
+          : `你的簽署裝置都已移除。用「${label}」重新開啟後，就能${purpose}。`
+      }
       actionLabel="用 Passkey 開啟"
       showResult={false}
       backLabel={cancelLabel}
@@ -326,7 +335,7 @@ export function RestartSigningStep({
           input,
           chain: signers,
           review: {
-            sentence: [{ text: "重新開啟簽署" }],
+            sentence: [{ text: first ? "開啟簽署" : "重新開啟簽署" }],
             note: "之後加入電腦或新裝置時，用這把 Passkey 核准。",
             rows: [],
             also: [],
@@ -347,7 +356,7 @@ export function RestartSigningStep({
           .then(onDone);
       }}
     >
-      {owned.length > 0 && (
+      {!first && owned.length > 0 && (
         <p className="text-[13px] text-pretty text-muted-foreground">
           {owned.length === 1 ? `「${owned[0]!.name}」` : `你的 ${owned.length} 台機器`}
           {owned.length === 1 ? "需要" : "各需要"}執行一次{" "}
@@ -400,7 +409,7 @@ function BindStep({
       enterFrom={enterFrom}
       eyebrow={eyebrow}
       hero={hero(phase, label)}
-      title="建立簽名鏈"
+      title="開啟簽署"
       lead={lead}
       notice={error && <Notice tone="error">{error}</Notice>}
       action={{

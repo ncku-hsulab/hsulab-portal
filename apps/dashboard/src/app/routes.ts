@@ -34,7 +34,7 @@ export type RoutePath =
   | "/admin/audit"
   | "/docs/gateway"
   | "/connect"
-  | "/security/signing";
+  | "/security/devices";
 
 const labels: Record<RoutePath, string> = {
   "/": "應用",
@@ -67,7 +67,7 @@ const labels: Record<RoutePath, string> = {
   "/admin/audit": "稽核紀錄",
   "/docs/gateway": "應用整合",
   "/connect": "HsuLab Connect",
-  "/security/signing": "簽名裝置",
+  "/security/devices": "核准新電腦",
 };
 
 const allPaths = Object.keys(labels) as RoutePath[];
@@ -117,7 +117,7 @@ const nestedSections: RoutePath[] = [
   "/admin/tokens",
   "/status",
   "/connect",
-  "/security/signing",
+  "/security/devices",
 ];
 
 /** The page a path belongs to: itself, or the section whose sub-page it is. */
@@ -140,6 +140,13 @@ export function redirectFor(pathname: string, roles: readonly string[]): string 
   const admin = roles.includes("admin");
   // The launcher is the home page (2026-12-02): /apps is its old address.
   if (pathname === "/apps" || pathname === "/apps/") return "/";
+  // 簽名裝置 joined Passkey (2026-12-04). Released hsulab (≤ v0.1.11) still opens
+  // /security/signing/link/<code> and ?key=: this redirect can go once a newer CLI has been out
+  // for a while.
+  if (pathname === "/security/signing/link" || pathname.startsWith("/security/signing/link/"))
+    return "/security/devices" + pathname.slice("/security/signing".length);
+  if (pathname === "/security/signing" || pathname.startsWith("/security/signing/"))
+    return "/security/passkeys";
   const moved: [from: string, to: string][] = admin
     ? [["/connect/all", "/admin/connect"]]
     : [

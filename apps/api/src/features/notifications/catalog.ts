@@ -580,13 +580,13 @@ export const connectChainCreated = defineTopic({
       method: z.enum(["passkey", "first_use"]),
     })
     .strict(),
-  url: () => "/security/signing",
+  url: () => "/security/passkeys",
   render: (data) => ({
-    title: "你的帳號建立了簽名裝置",
-    body: `「${data.deviceLabel}」${chainMethodText[data.method]}，建立了 HsuLab Connect 的簽名裝置（金鑰 ${data.chainRootKeyId
+    title: "你的帳號開啟了簽署",
+    body: `「${data.deviceLabel}」${chainMethodText[data.method]}，開啟了 HsuLab Connect 的簽署（金鑰 ${data.chainRootKeyId
       .slice(7, 23)
       .match(/.{4}/g)!
-      .join(" ")}）。不是你建立的，請立即重設簽名裝置並變更登入方式。`,
+      .join(" ")}）。不是你開啟的，請立即重設簽署並變更登入方式。`,
   }),
 });
 
@@ -605,16 +605,16 @@ export const connectChainResetData = z
   })
   .strict();
 const chainResetText = {
-  reset: "你的 HsuLab Connect 簽名裝置已重設，先前的簽名裝置不能再核准存取。",
-  emptied: "你的 HsuLab Connect 簽名裝置已全部移除，目前沒有可以核准存取的裝置。",
+  reset: "你的 HsuLab Connect 簽署已重設，先前的裝置不能再核准存取。",
+  emptied: "你能簽署的裝置已全部移除，目前沒有可以核准存取的裝置。",
 } as const;
 export const connectChainReset = defineTopic({
   key: "connect.chain_reset",
   category: "connect",
   data: connectChainResetData,
-  url: () => "/security/signing",
+  url: () => "/security/passkeys",
   render: (data) => ({
-    title: "你的簽名裝置已重設",
+    title: "你的簽署已重設",
     body: `${chainResetText[data.reason]}不是你做的，請立即檢查帳號安全：登入裝置、Passkey 與登入方式。`,
   }),
 });
@@ -664,7 +664,8 @@ export const connectSessionSigned = defineTopic({
       highRisk: z.boolean(),
     })
     .strict(),
-  url: () => "/security/signing",
+  // Browsers and computers that sign are listed under 登入裝置.
+  url: () => "/security/sessions",
   render: (data) => ({
     title: `${data.deviceLabel} 剛簽署了變更`,
     body: `${documentText(data.documentKind, data.machineName)}${

@@ -160,7 +160,7 @@ export function ShareSheet({
                           </span>
                           {noChain && (
                             <span className="block text-[12.5px] text-muted-foreground">
-                              還沒有簽名裝置 · 看怎麼建立
+                              還沒開啟簽署 · 看怎麼開啟
                             </span>
                           )}
                         </span>

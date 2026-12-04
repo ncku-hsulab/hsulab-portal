@@ -175,8 +175,8 @@ export function SignStage({
         {state.notInChain && (
           <>
             {" "}
-            <a href="/security/signing" className="underline underline-offset-4">
-              加入簽名裝置
+            <a href="/security/passkeys" className="underline underline-offset-4">
+              開啟簽署
             </a>
           </>
         )}

@@ -177,17 +177,17 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
         ? {
             id: "signing",
             state: "done",
-            title: "簽名裝置",
-            detail: "已建立",
-            href: "/security/signing",
+            title: "簽署",
+            detail: "已開啟",
+            href: "/security/passkeys",
           }
         : {
             id: "signing",
             state: "todo",
-            title: "建立簽名鏈",
-            detail: "未建立",
-            fix: { label: "建立", action: { kind: "open", href: "/security/signing" } },
-            href: "/security/signing",
+            title: "開啟 Passkey 簽署",
+            detail: "未開啟",
+            fix: { label: "開啟", action: { kind: "open", href: "/security/passkeys" } },
+            href: "/security/passkeys",
           },
     );
 

@@ -63,9 +63,9 @@ export function workspaceAttention(
     items.push({
       id: "signing-device",
       tone: "warn",
-      title: "建立簽名鏈",
-      href: "/security/signing",
-      action: "建立",
+      title: "開啟 Passkey 簽署",
+      href: "/security/passkeys",
+      action: "開啟",
     });
   if (input.passkeys === 0)
     items.push({

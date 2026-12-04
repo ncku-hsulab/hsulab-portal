@@ -9,6 +9,7 @@ import { DataState, EmptyState, Notice } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
+import { SignerGroups } from "@/features/connect/signing-devices/signers";
 
 const methodLabel: Record<AccountSession["authMethod"], string> = {
   EMAIL: "電子郵件",
@@ -106,6 +107,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
               {others.map(row)}
             </InsetGroup>
           )}
+          <SignerGroups />
           {list.length > 1 && (
             <InsetGroup label="登出所有裝置">
               <Row

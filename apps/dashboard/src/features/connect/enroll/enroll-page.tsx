@@ -59,7 +59,7 @@ export function describeGenesis(document: JsonObject, name: string, signers: Sig
       },
       { label: "分享對象", value: "沒有" },
     ],
-    also: [`把 ${name} 的機器金鑰連到你的簽名裝置（讓它可以代你轉發）`],
+    also: [`把 ${name} 的機器金鑰連到你的帳號（讓它可以代你轉發）`],
     risks: [
       ...(lab ? [`實驗室機器：${names} 都可以為 ${name} 簽署變更。`] : []),
       ...(admins.tunnel === true ? [`允許管理員：所有管理員都可以開啟到 ${name} 的轉發。`] : []),
@@ -357,7 +357,7 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
         enterFrom="right"
         eyebrow={eyebrow}
         hero={hero()}
-        title="暫時無法讀取你的簽名裝置"
+        title="暫時無法讀取簽署狀態"
         lead={
           chain.unreachable
             ? "HsuLab Connect 暫時無法連線。我們會自動重試，你也可以現在再試一次。"
@@ -460,14 +460,14 @@ function EnrollFlow({ code, viewer, nav }: { code: string; viewer: Viewer; nav: 
                 : preview.status === "error"
                   ? "暫時無法讀取這台機器"
                   : chain.status === "loading"
-                    ? "正在確認你的簽名裝置…"
+                    ? "正在確認簽署…"
                     : "正在讀取這台機器…"
         }
         lead={
           notFound
             ? "代碼可能打錯或已過期。請在機器上重新執行 sudo hsulab machine add。"
             : state === "no-admin-signers"
-              ? "管理員還沒有簽名裝置。可以先加入成個人機器。"
+              ? "管理員還沒開啟簽署。可以先加入成個人機器。"
               : labOnly
                 ? "可以改成個人機器，只有你能為它簽署。"
                 : preview.status === "error"

@@ -15,6 +15,7 @@ import {
   canUseServices,
   isConsoleRoute,
   redirectFor,
+  sectionOf,
   routeOf,
   type RoutePath,
 } from "../src/app/routes";
@@ -68,6 +69,15 @@ describe("routes and redirects", () => {
     expect(routeOf("/admin/connect/m/gpu1/ssh")).toBe("/admin/connect");
     expect(routeOf("/admin")).toBe("/admin");
     expect(routeOf("/nowhere")).toBe("/");
+  });
+
+  test("the old 簽名裝置 paths: released CLIs' link pages keep working, the rest is Passkey", () => {
+    expect(redirectFor("/security/signing/link/K7QM-3XPD", member)).toBe(
+      "/security/devices/link/K7QM-3XPD",
+    );
+    expect(redirectFor("/security/signing/link", member)).toBe("/security/devices/link");
+    expect(redirectFor("/security/signing", admin)).toBe("/security/passkeys");
+    expect(routeOf("/security/devices/link/K7QM-3XPD")).toBe("/security/devices");
   });
 
   test("members' old 應用目錄 / 應用路由 paths move to 實驗室服務, sub-path kept", () => {
@@ -143,8 +153,9 @@ describe("hierarchy", () => {
     ]);
   });
 
-  test("簽名裝置 shows under Connect too, but belongs to 帳號安全", () => {
-    expect(productOf("workspace", "/security/signing")?.path).toBe("/security");
+  test("核准新電腦 belongs to 帳號安全; Connect's tabs are its own", () => {
+    // A full-screen ceremony with no nav entry of its own; it opens inside 帳號安全.
+    expect(sectionOf("/security/devices")).toBe("/security");
     const connect = productOf("workspace", "/connect")!;
     expect(activeChild(connect, "/connect/m/gpu1")?.label).toBe("機器");
     expect(activeChild(connect, "/connect/shared")?.label).toBe("分享給我");

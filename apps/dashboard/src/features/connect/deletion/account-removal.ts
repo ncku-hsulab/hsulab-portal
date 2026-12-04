@@ -68,6 +68,6 @@ export async function runRemoval(machineId: string, envelope: Envelope): Promise
 export function removalFailure(code: string | null): string {
   if (code === "expired") return "機器 24 小時內沒有連線，刪除已取消。";
   if (code === "removal_replayed") return "這份刪除已經執行過。";
-  if (code === "signer_not_in_previous_set") return "機器不接受這把簽名裝置。";
+  if (code === "signer_not_in_previous_set") return "機器不接受這個裝置的簽署。";
   return `機器沒有刪除帳號${code ? `（${code}）` : ""}。`;
 }

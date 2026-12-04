@@ -48,7 +48,7 @@ function ApproveFlow({ id, onDone }: { id: string; onDone: () => void }) {
   const hero = (phase: StagePhase = "idle") => (
     <FlowHero
       from={{ kind: "computer", label: from }}
-      to={{ kind: "chain", label: "你的簽名鏈" }}
+      to={{ kind: "chain", label: "你的帳號" }}
       link="核准"
       phase={phase}
     />

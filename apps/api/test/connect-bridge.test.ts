@@ -274,7 +274,7 @@ test("confirm page: the link button is offered only with a usable link", () => {
       },
     },
   });
-  assert.ok(offered.includes("data-link hidden>核准並加入簽名裝置"));
+  assert.ok(offered.includes("data-link hidden>核准並開啟簽署"));
   assert.ok(offered.includes('class="btn" data-login type="submit">只登入</button>'));
   // The two scripts run as one block: the second must not be parsed as a call of the first.
   assert.ok(offered.includes("})();(()=>{const btn="));
@@ -505,15 +505,15 @@ test("connect.chain_created: strict data, security copy, signing page", () => {
   });
   assert.equal(
     connectChainCreated.url({ type: "connect_chain", id: "x" }, data),
-    "/security/signing",
+    "/security/passkeys",
   );
   assert.equal(connectChainCreated.actions, undefined);
   assert.equal(connectChainCreated.remoteActions, undefined);
   const text = connectChainCreated.render(data, { actorName: null, timeZone: "UTC" });
-  assert.equal(text.title, "你的帳號建立了簽名裝置");
+  assert.equal(text.title, "你的帳號開啟了簽署");
   assert.ok(text.body.includes("「MacBook Air」以你的 Passkey 為根"));
   assert.ok(text.body.includes("0123 4567 89ab cdef"));
-  assert.ok(text.body.endsWith("不是你建立的，請立即重設簽名裝置並變更登入方式。"));
+  assert.ok(text.body.endsWith("不是你開啟的，請立即重設簽署並變更登入方式。"));
   const firstUse = connectChainCreated.render(
     { ...data, method: "first_use" },
     { actorName: null, timeZone: "UTC" },
@@ -603,11 +603,11 @@ test("connect.chain_reset: strict data, security copy, signing page", () => {
   const data = connectChainReset.data.parse({ chainRootKeyId: null, reason: "emptied" });
   assert.equal(
     connectChainReset.url({ type: "connect_chain", id: "none" }, data),
-    "/security/signing",
+    "/security/passkeys",
   );
   assert.equal(connectChainReset.remoteActions, undefined);
   const text = connectChainReset.render(data, { actorName: null, timeZone: "UTC" });
-  assert.equal(text.title, "你的簽名裝置已重設");
+  assert.equal(text.title, "你的簽署已重設");
   assert.ok(text.body.includes("全部移除"));
   assert.ok(text.body.includes("請立即檢查帳號安全"));
   assert.ok(

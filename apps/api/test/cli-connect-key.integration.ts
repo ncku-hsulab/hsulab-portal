@@ -201,7 +201,7 @@ async function login(
     let response = await request(current);
     if (response.status === 200 && new URL(current).pathname.startsWith("/interaction/")) {
       html = await response.text();
-      offered = html.includes("data-link hidden>核准並加入簽名裝置");
+      offered = html.includes("data-link hidden>核准並開啟簽署");
       const options = /<script type="application\/json" id="link-options">(.*?)<\/script>/.exec(
         html,
       );
@@ -280,7 +280,7 @@ try {
   const alice = await person("alice", authenticator());
   const key = cliKey();
   const first = await login(alice, { connect_key: key.param }, true);
-  assert.ok(first.offered, "核准並加入簽名裝置 is offered");
+  assert.ok(first.offered, "核准並開啟簽署 is offered");
   assert.ok(first.html.includes("第 2 把"), "link 1 (the passkey root is the first key)");
   const linked = first.body.hsulab_device_link as DeviceLink;
   assert.ok(linked, "the token response carries the signed link");
@@ -333,13 +333,13 @@ try {
   assert.ok(createdAt);
   const known = await login(alice, { connect_key: cliKey().param }, true);
   assert.equal(known.offered, false);
-  assert.ok(!known.html.includes("簽名裝置"), "nothing extra on the page");
+  assert.ok(!known.html.includes("開啟簽署"), "nothing extra on the page");
   assert.equal(known.body.hsulab_device_link, undefined);
   // A CLI-built connect_link that is link 1 follows the same rule: no offer while a chain is known.
   const builtLink1 = chainStartPayload(alice.user.id, parseConnectKey(cliKey().param)!);
   const forked = await login(alice, { connect_link: builtLink1 }, true);
   assert.equal(forked.offered, false);
-  assert.ok(forked.html.includes("你已經有簽名裝置"), "the page says a chain exists");
+  assert.ok(forked.html.includes("你已經開啟簽署"), "the page says a chain exists");
   assert.equal(forked.body.hsulab_device_link, undefined);
   // A second creation keeps the earliest time.
   await notifyChain(alice.user.id, [{ topic: "connect.chain_created" }]);
@@ -376,7 +376,7 @@ try {
     where: { recipientId: alice.user.id, topic: "connect.chain_reset" },
     include: { deliveries: true },
   });
-  assert.equal(resetNotice.url, "/security/signing");
+  assert.equal(resetNotice.url, "/security/passkeys");
   assert.deepEqual(
     resetNotice.deliveries.map((row) => row.channel).sort(),
     ["PUSH"],
@@ -390,18 +390,18 @@ try {
     true,
   );
   assert.equal(both.offered, false);
-  assert.ok(both.html.includes("簽名裝置資料無效"));
+  assert.ok(both.html.includes("簽署資料無效"));
 
   // An invalid connect_key is ignored: a plain sign-in.
   const invalid = await login(alice, { connect_key: "e30" }, true);
   assert.equal(invalid.offered, false);
-  assert.ok(!invalid.html.includes("簽名裝置"));
+  assert.ok(!invalid.html.includes("開啟簽署"));
 
   // 3. No passkey: no offer.
   const bob = await person("bob", null);
   const noPasskey = await login(bob, { connect_key: cliKey().param }, true);
   assert.equal(noPasskey.offered, false);
-  assert.ok(!noPasskey.html.includes("簽名裝置"));
+  assert.ok(!noPasskey.html.includes("開啟簽署"));
   assert.equal(noPasskey.body.hsulab_device_link, undefined);
   process.stdout.write(
     "D6 connect_key: link 1 offered only with a passkey and no known chain, passkeyRoot returned, chain flag follows created/reset in order.\n",

@@ -5,7 +5,6 @@ import {
   Cloud,
   KeyRound,
   PencilLine,
-  PenLine,
   Plus,
   Smartphone,
   Trash2,
@@ -28,6 +27,15 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatShortDate } from "@/lib/format-date";
 import { useNestedPages } from "@/lib/nested-pages";
+import { revokeDeviceKey } from "@/features/connect/api/client";
+import {
+  LAST_SIGNER_WARNING,
+  leavesNoSigner,
+  PasskeySigningGroup,
+  ResetSigningGroup,
+  signerFor,
+  useSigningChain,
+} from "@/features/connect/signing-devices/signers";
 import { securityCrumbs } from "../crumbs";
 
 /** Whether HsuLab Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). */
@@ -74,6 +82,12 @@ export function PasskeysPage() {
   const [error, setError] = useState("");
   const [revoking, setRevoking] = useState<Passkey | null>(null);
   const [working, setWorking] = useState(false);
+  // A Passkey just added turns signing on when its page opens (the second of two prompts).
+  const [signNext, setSignNext] = useState<string | null>(null);
+  const { chain } = useSigningChain();
+  const signer = (item: Passkey) =>
+    chain.status === "ready" ? signerFor(chain.value, item.credentialId) : undefined;
+  const revokingSigner = revoking ? signer(revoking) : undefined;
 
   async function add() {
     if (registering) return;
@@ -82,6 +96,7 @@ export function PasskeysPage() {
     try {
       const created = await reauth(registerPasskey);
       reload();
+      setSignNext(created.id);
       // Offer a name straight away, so the new Passkey is recognisable later.
       go({ name: "rename", id: created.id, created: true });
     } catch (failure) {
@@ -95,8 +110,15 @@ export function PasskeysPage() {
     if (!revoking || working) return;
     setWorking(true);
     try {
+      // Revoking stops its signing too: Connect keeps chain keys apart from Portal's Passkeys.
+      if (revokingSigner)
+        await revokeDeviceKey(revokingSigner.id, {
+          lost: false,
+          alsoRemoveApproved: false,
+          alsoRevokeGrants: false,
+        });
       await reauth(() => revokePasskey(revoking.id));
-      toast.success("已撤銷，不能再用它登入");
+      toast.success(revokingSigner ? "已撤銷，不能再用它登入或簽署" : "已撤銷，不能再用它登入");
       replace({ name: "list" });
       reload();
     } catch (failure) {
@@ -182,18 +204,11 @@ export function PasskeysPage() {
             value={passkey.lastUsedAt ? formatDate(passkey.lastUsedAt) : "還沒用過"}
           />
         </InsetGroup>
-        <InsetGroup
-          caption="簽署"
-          info="HsuLab Connect 只驗證 ES256 與 EdDSA 的簽章。不支援的 Passkey 仍可登入；簽署時改用其他 Passkey 或已加入的電腦。"
-          footnote={passkeyCanSign(passkey) ? undefined : "這把只能登入，不能為機器簽署。"}
-        >
-          <Row
-            icon={PenLine}
-            label="為機器簽署"
-            value={passkeyCanSign(passkey) ? "支援" : "不支援"}
-            tone={passkeyCanSign(passkey) ? "default" : "muted"}
-          />
-        </InsetGroup>
+        <PasskeySigningGroup
+          passkey={passkey}
+          autoOpen={signNext === passkey.id}
+          onAutoOpened={() => setSignNext(null)}
+        />
         <InsetGroup label="名稱">
           <Row
             icon={PencilLine}
@@ -256,7 +271,7 @@ export function PasskeysPage() {
               icon={PasskeyIcon}
               label={passkeyTitle(item)}
               detail={[
-                passkeyCanSign(item) ? null : "只能登入",
+                passkeyCanSign(item) ? (signer(item) ? "可簽署" : null) : "只能登入",
                 item.lastUsedAt ? `上次使用 ${formatShortDate(item.lastUsedAt)}` : "還沒用過",
               ]
                 .filter(Boolean)
@@ -267,6 +282,7 @@ export function PasskeysPage() {
           ))}
           {addRow}
         </InsetGroup>
+        <ResetSigningGroup passkeys={items} />
       </>
     );
 
@@ -282,7 +298,13 @@ export function PasskeysPage() {
         busy={working}
         onConfirm={() => void revoke()}
         title={revoking ? `撤銷「${passkeyTitle(revoking)}」？` : "撤銷這把 Passkey？"}
-        description="之後不能再用它登入；已登入的裝置不受影響。"
+        description={
+          !revokingSigner
+            ? "之後不能再用它登入；已登入的裝置不受影響。"
+            : chain.status === "ready" && leavesNoSigner(chain.value, [revokingSigner.id])
+              ? `之後不能再用它登入或簽署；已登入的裝置不受影響。${LAST_SIGNER_WARNING}`
+              : "之後不能再用它登入或簽署；已登入的裝置不受影響。"
+        }
         confirmLabel="撤銷 Passkey"
       />
     </>

@@ -27,7 +27,7 @@ test("connect.session_signed: strict data, one short line", () => {
   const text = connectSessionSigned.render(data, context);
   assert.equal(text.title, "Safari · MacBook 剛簽署了變更");
   assert.equal(text.body, "gpu-01 的存取設定（高風險）。不是你，請撤銷這個裝置。");
-  assert.equal(connectSessionSigned.url({ type: "x", id: "y" }, data), "/security/signing");
+  assert.equal(connectSessionSigned.url({ type: "x", id: "y" }, data), "/security/sessions");
   for (const bad of [
     { deviceLabel: "x", documentKind: "device-link", highRisk: false },
     { deviceLabel: "", documentKind: "other", highRisk: false },

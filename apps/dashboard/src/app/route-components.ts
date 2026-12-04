@@ -134,7 +134,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/audit": loadAuditPage,
   "/docs/gateway": loadGatewayDocsPage,
   "/connect": loadConnectPage,
-  "/security/signing": loadSecuritySection,
+  "/security/devices": loadSecuritySection,
 };
 
 /** Native module caching shares pointer preparation with React.lazy's import. */

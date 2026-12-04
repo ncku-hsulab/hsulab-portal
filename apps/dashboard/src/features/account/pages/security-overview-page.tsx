@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
-import { useSigningState } from "@/features/connect/signing-devices/signing-row";
+import { useSigningState } from "@/features/connect/signing-devices/signers";
 import { useResource } from "@/hooks/use-resource";
 import { useNavigate } from "@/lib/navigate";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
@@ -172,10 +172,10 @@ export function SecurityOverviewPage() {
         {(connect || signing) && (
           <Row
             icon={PenLine}
-            label="簽名裝置"
-            value={signing === "chain" ? "已建立" : signing === "missing" ? "未建立" : undefined}
+            label="簽署"
+            value={signing === "chain" ? "已開啟" : signing === "missing" ? "未開啟" : undefined}
             tone={signing === "missing" ? "warn" : "default"}
-            href="/security/signing"
+            href="/security/passkeys"
           />
         )}
       </InsetGroup>

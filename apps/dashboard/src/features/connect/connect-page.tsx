@@ -1,5 +1,5 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { Inbox, PenLine, Server, Share2, type LucideIcon } from "lucide-react";
+import { Inbox, Server, Share2, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { NavButton, PageHeader } from "@/components/page-layout";
@@ -161,7 +161,7 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
     <ConnectGate>
       <ViewTransition viewKey={viewKey} depth={tab !== null ? 0 : connectDepth(view)}>
         {tab !== null ? (
-          <ConnectSection tab={tab} adminScope={adminScope} nav={nav} onNavigate={appNavigate}>
+          <ConnectSection tab={tab} adminScope={adminScope} nav={nav}>
             {content}
           </ConnectSection>
         ) : (
@@ -177,13 +177,11 @@ function ConnectSection({
   tab,
   adminScope,
   nav,
-  onNavigate,
   children,
 }: {
   tab: ListTab;
   adminScope: boolean;
   nav: ConnectNav;
-  onNavigate: (href: string) => void;
   children: React.ReactNode;
 }) {
   const client = useQueryClient();
@@ -244,7 +242,6 @@ function ConnectSection({
       onSelect={(value) => {
         const target = listTabs.find((item) => item.value === value);
         if (target) nav.replace(target.view);
-        else onNavigate("/security/signing");
       }}
       pages={[
         ...listTabs.map((item) => ({
@@ -256,7 +253,6 @@ function ConnectSection({
           summary: item.value === "requests" && pending ? `${pending} 個待核准` : undefined,
           tone: "warn" as const,
         })),
-        { value: "signing" as const, label: "簽名裝置", icon: PenLine, href: "/security/signing" },
       ]}
     >
       {children}

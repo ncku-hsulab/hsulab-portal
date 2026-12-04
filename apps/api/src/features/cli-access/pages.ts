@@ -132,15 +132,15 @@ export type ConfirmLink =
     };
 
 const unavailableText = {
-  invalid: "終端機送來的簽名裝置資料無效，這次只能登入。",
-  other_account: "終端機要加入的是另一個帳號的簽名裝置，這次只能登入。請確認登入的帳號。",
+  invalid: "終端機送來的簽署資料無效，這次只能登入。",
+  other_account: "終端機要加入的是另一個帳號，這次只能登入。請確認登入的帳號。",
   chain_exists:
-    "你已經有簽名裝置，不能在這裡重新建立，這次只能登入。請用已加入的裝置核准這台電腦，或先在「帳號安全 › 簽名裝置」重設。",
+    "你已經開啟簽署，這裡不能重新開啟，這次只能登入。請用能簽署的裝置核准這台電腦，或到「帳號安全 › Passkey」重設簽署。",
   no_passkey:
-    "你的帳號還沒有 Passkey，無法在這裡加入簽名裝置，核准只會登入。之後可以用已加入的裝置核准。",
+    "你的帳號還沒有 Passkey，這裡無法開啟簽署，核准只會登入。之後可以用能簽署的裝置核准。",
   no_signing_passkey:
-    "你的 Passkey 不支援簽署，這次只能登入。到「帳號安全 › Passkey」新增一把，就能用它加入簽名裝置。",
-  not_here: "這個入口不能核准簽名裝置，這次只能登入。",
+    "你的 Passkey 不支援簽署，這次只能登入。到「帳號安全 › Passkey」新增一把，就能用它核准這台電腦。",
+  not_here: "這個入口不能開啟簽署，這次只能登入。",
 } as const;
 
 /** Where 回到單一入口 leads: the CLI 裝置 page when the sign-in started there, else 應用列表. */
@@ -219,7 +219,7 @@ export function cliConfirmPage(options: {
   const link = options.link;
   const offer = link?.kind === "offer" ? link : null;
   const linkSection = offer
-    ? `<h2 class="sub">也加入簽名裝置</h2><dl><dt>簽名裝置</dt><dd>${escapeHtml(offer.label)}</dd><dt>金鑰指紋</dt><dd><code>${escapeHtml(offer.fingerprint)}</code></dd><dt>順序</dt><dd>第 ${offer.chainSeq + 1} 把</dd></dl><p class="note">加入後，這台電腦也能替你開放機器給別人使用（HsuLab Connect）。確認指紋和終端機顯示的相同，再用 Passkey 核准。</p>${offer.error ? '<p class="error" role="alert">Passkey 驗證沒有完成，請再試一次，或只登入。</p>' : ""}`
+    ? `<h2 class="sub">也讓這台電腦簽署</h2><dl><dt>電腦</dt><dd>${escapeHtml(offer.label)}</dd><dt>金鑰指紋</dt><dd><code>${escapeHtml(offer.fingerprint)}</code></dd><dt>順序</dt><dd>第 ${offer.chainSeq + 1} 個</dd></dl><p class="note">加入後，這台電腦也能替你開放機器給別人使用（HsuLab Connect）。確認指紋和終端機顯示的相同，再用 Passkey 核准。</p>${offer.error ? '<p class="error" role="alert">Passkey 驗證沒有完成，請再試一次，或只登入。</p>' : ""}`
     : link?.kind === "unavailable"
       ? `<p class="note">${unavailableText[link.reason]}</p>`
       : "";
@@ -236,7 +236,7 @@ export function cliConfirmPage(options: {
     ? ""
     : `<form method="post" action="${action}">${fields(options.approve)}<button class="btn"${offer ? " data-login" : ""} type="submit">${approveLabel}</button></form>`;
   const linkForm = offer
-    ? `<form method="post" action="${action}" id="link-form">${fields(offer.fields)}<input type="hidden" name="credential" value=""><button class="btn" type="button" data-link hidden>核准並加入簽名裝置</button></form><p class="error" id="link-error" role="alert" hidden>Passkey 沒有完成，可以再試一次，或只登入。</p>${jsonBlock("link-options", offer.options)}`
+    ? `<form method="post" action="${action}" id="link-form">${fields(offer.fields)}<input type="hidden" name="credential" value=""><button class="btn" type="button" data-link hidden>核准並開啟簽署</button></form><p class="error" id="link-error" role="alert" hidden>Passkey 沒有完成，可以再試一次，或只登入。</p>${jsonBlock("link-options", offer.options)}`
     : "";
   return shell(
     "核准 HsuLab CLI？",

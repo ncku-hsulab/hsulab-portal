@@ -45,7 +45,7 @@ describe("personal sections", () => {
   test("tabs of one section share a key, so switching keeps the header mounted", () => {
     expect(sectionOf("/security")).toBe("/security");
     expect(sectionOf("/security/passkeys")).toBe("/security");
-    expect(sectionOf("/security/signing")).toBe("/security");
+    expect(sectionOf("/security/devices")).toBe("/security");
     expect(sectionOf("/account/nas")).toBe("/account");
     expect(sectionOf("/cli/devices")).toBe("/cli");
     expect(sectionOf("/admin/tokens")).toBe("/admin/tokens");

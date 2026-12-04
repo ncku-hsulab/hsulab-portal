@@ -175,7 +175,7 @@ function ChainCheck({
     <Ceremony
       phase="idle"
       eyebrow={title}
-      title={failed ? "暫時無法讀取你的簽名裝置" : "正在確認你的簽名裝置…"}
+      title={failed ? "暫時無法讀取簽署狀態" : "正在確認簽署…"}
       lead={failed ? "沒有任何變更。再試一次，或稍後再簽署。" : undefined}
       action={{ label: "再試一次", disabled: !failed, onClick: onRetry }}
       quiet={[{ label: "返回", onClick: onBack }]}

@@ -116,7 +116,7 @@ function toSignature(credential: Credential | null, chain: ChainPasskey[]): WebA
     );
   const rawId = toBase64Url(credential.rawId);
   const key = chain.find((entry) => entry.credentialId === rawId);
-  if (!key) throw new SigningError("not_in_chain", "這把 Passkey 還不是簽名裝置。");
+  if (!key) throw new SigningError("not_in_chain", "這把 Passkey 還沒開啟簽署。");
   return {
     type: "webauthn",
     keyId: key.keyId,

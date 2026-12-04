@@ -105,7 +105,6 @@ const workspaceTree: NavGroup[] = [
           { href: "/connect", label: "機器" },
           { href: "/connect/shared", label: "分享給我" },
           { href: "/connect/requests", label: "存取請求" },
-          { href: "/security/signing", label: "簽名裝置", alias: true },
         ],
       },
     ],
@@ -138,7 +137,6 @@ const workspaceTree: NavGroup[] = [
           { href: "/security/linked", label: "連結帳號" },
           { href: "/security/sessions", label: "登入裝置" },
           { href: "/security/tokens", label: "存取權杖" },
-          { href: "/security/signing", label: "簽名裝置" },
         ],
       },
       {

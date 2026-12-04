@@ -9,7 +9,6 @@ import {
   LayoutList,
   Link2,
   MonitorSmartphone,
-  PenLine,
   Smartphone,
   type LucideIcon,
 } from "lucide-react";
@@ -18,8 +17,7 @@ import { TabCount } from "@/components/resource-tabs";
 import { SectionLayout } from "@/components/section-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { MyTokensPage } from "@/features/access-tokens/tokens-page";
-import { useConnectAvailability } from "@/features/connect/lib/availability";
-import { SigningDevicesPage } from "@/features/connect/signing-devices/signing-devices-page";
+import { DeviceLinkRoutes } from "@/features/connect/signing-devices/device-link-routes";
 import { usePathname } from "@/hooks/use-pathname";
 import { securityCrumbs } from "./crumbs";
 import { AuthenticatorPage } from "./pages/authenticator-page";
@@ -36,7 +34,7 @@ type SecurityTab =
   | "linked"
   | "sessions"
   | "tokens"
-  | "signing";
+  | "devices";
 
 /** The sub-pages; `tour` keeps the guided tour's anchors on the tabs themselves. */
 const tabs: {
@@ -76,7 +74,8 @@ const tabs: {
     tour: "security-sessions",
   },
   { value: "tokens", label: "存取權杖", href: "/security/tokens", icon: Bot },
-  { value: "signing", label: "簽名裝置", href: "/security/signing", icon: PenLine },
+  // 核准新電腦 (/security/devices/link/…): a ceremony below 登入裝置, never a tab of its own.
+  { value: "devices", label: "核准新電腦", href: "/security/devices", icon: MonitorSmartphone },
 ];
 
 const tabOf = (route: RoutePath): SecurityTab =>
@@ -103,8 +102,6 @@ export function SecuritySection({
   const current = tabs.find((item) => item.value === tab)!;
   const atTab = pathname === current.href;
   const client = useQueryClient();
-  // 簽名裝置 appears once HsuLab Connect answers (user decision, 2026-11-30).
-  const connect = useConnectAvailability() === "up";
   // The checklist's reads are every tab's reads; its count is the 概覽 badge.
   const { checks } = useSecurityChecks();
   const refreshing =
@@ -136,12 +133,12 @@ export function SecuritySection({
     case "tokens":
       content = <MyTokensPage />;
       break;
-    case "signing":
-      content = <SigningDevicesPage />;
+    case "devices":
+      content = <DeviceLinkRoutes />;
       break;
   }
 
-  const shown = tabs.filter((item) => item.value !== "signing" || connect || tab === "signing");
+  const shown = tabs.filter((item) => item.value !== "devices");
   return (
     <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
       {atTab ? (

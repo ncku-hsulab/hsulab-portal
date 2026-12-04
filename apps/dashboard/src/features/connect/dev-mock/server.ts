@@ -20,9 +20,9 @@
  * Passkey `canSign: false` (an algorithm Connect cannot verify). MOCK_SLOW_PASSKEYS=<ms> delays
  * the Passkey list, for the loading frames.
  *
- * Pending device links (PK-1): /security/signing/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
+ * Pending device links (PK-1): /security/devices/link/K7QM-3XPD (pending), R4TW-9HZN (linked),
  * M2CE-8VBA (expired). The CLI sign-in hand-off finds K7QM-3XPD by its key:
- * /security/signing/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJB-MJHT.
+ * /security/devices/link?key=<GET /__mock/handoff-key>. Method A enrollment code: WDJB-MJHT.
  *
  * All names and machines below are made up for the review; passkey signatures are accepted
  * without verification (the real Connect verifies them, PROTOCOL.md §3.4).

@@ -1730,7 +1730,7 @@ const exchange = (init: RequestInit, resource = config.CONNECT_AUDIENCE) =>
     include: { deliveries: true, forwards: true },
   });
   assert.equal(row.recipientId, member.user.id);
-  assert.equal(row.url, "/security/signing");
+  assert.equal(row.url, "/security/passkeys");
   assert.deepEqual(row.deliveries.map((item) => item.channel).sort(), ["PUSH"], "email is opt-in");
   assert.equal(row.forwards.length, 0);
   // A batch carrying a recipient list instead of one user is malformed as a whole.

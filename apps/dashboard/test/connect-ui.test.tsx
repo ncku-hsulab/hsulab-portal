@@ -44,8 +44,13 @@ import {
   linkState,
   normalizeLinkCode,
 } from "../src/features/connect/signing-devices/device-link-page";
-import { describeChainRoot } from "../src/features/connect/signing-devices/signing-devices-page";
-import { signingRow } from "../src/features/connect/signing-devices/signing-row";
+import {
+  activeSigners,
+  describeChainRoot,
+  leavesNoSigner,
+  signerFor,
+  signingState,
+} from "../src/features/connect/signing-devices/signers";
 import { toSlots } from "../src/features/connect/machines/usage";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
 import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
@@ -464,11 +469,11 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
   });
 
   test("the link review says where the computer goes, and roots an empty chain", () => {
-    expect(describeDeviceLink("iMac", true, 1).rows[1]!.value).toContain("建立簽名鏈");
-    expect(describeDeviceLink("iMac", false, 3).rows[1]!.value).toBe("第 4 把");
+    expect(describeDeviceLink("iMac", true, 1).rows[1]!.value).toContain("開啟這把 Passkey 的簽署");
+    expect(describeDeviceLink("iMac", false, 3).rows[1]!.value).toBe("第 4 個");
     // One short title and one line; no 「位置 第一把」 row or warning paragraph (2026-12-02).
     const root = describeChainRoot();
-    expect(root.sentence.map((phrase) => phrase.text).join("")).toBe("建立簽名鏈");
+    expect(root.sentence.map((phrase) => phrase.text).join("")).toBe("開啟簽署");
     expect(root.note).toBe("之後加入電腦或新裝置時，用這把 Passkey 核准。");
     expect([...root.rows, ...root.risks]).toEqual([]);
   });
@@ -511,39 +516,59 @@ describe("update pass 3: device links, chain roots and contract fields", () => {
   });
 });
 
-describe("帳號安全 › 簽名裝置 row", () => {
+describe("signing lives with Passkey (2026-12-04)", () => {
   const ready = <T,>(value: T) => ({ status: "ready" as const, value, refreshing: false });
   const loading = { status: "loading" as const };
-  const empty = ready({ userId: "u", chainRootKeyId: "", keys: [] });
+  const empty = ready({ userId: "u", chainRootKeyId: "", keys: [], sessionKeys: [] });
   const none = ready({ items: [] as never[] });
   const noRequests = ready([] as never[]);
+  const key = (
+    id: string,
+    kind: string,
+    credentialId: string | null = null,
+    revokedAt: string | null = null,
+  ) => ({ id, kind, credentialId, revokedAt }) as never;
 
-  test("a chain shows the count; no chain and no Connect use hides it", () => {
+  test("on with a signer; off and unused hides it", () => {
     const chain = ready({
       userId: "u",
       chainRootKeyId: "sha256:00",
-      keys: [{ kind: "PASSKEY", revokedAt: null }] as never[],
+      keys: [key("a", "PASSKEY")],
+      sessionKeys: [],
     });
-    expect(signingRow(chain, loading, loading, loading)?.summary).toContain("1 把");
-    expect(signingRow(empty, none, noRequests, noRequests)).toBeNull();
-    expect(signingRow(loading, none, noRequests, noRequests)).toBeNull();
+    expect(signingState(chain, loading, loading, loading)).toBe("chain");
+    expect(signingState(empty, none, noRequests, noRequests)).toBeNull();
+    expect(signingState(loading, none, noRequests, noRequests)).toBeNull();
   });
 
-  test("no chain, but Connect was used: the row leads to 建立簽名鏈", () => {
+  test("off, but Connect was used: it asks to turn signing on", () => {
     const shared = ready({ items: [{ mine: false, permissions: ["VIEW"] }] as never[] });
     const requestOnly = ready({ items: [{ mine: false, permissions: [] }] as never[] });
-    expect(signingRow(empty, shared, noRequests, noRequests)?.summary).toContain("還沒有簽名鏈");
-    expect(signingRow(empty, requestOnly, noRequests, noRequests)).toBeNull();
-    expect(signingRow(empty, none, noRequests, ready([{}] as never[]))).not.toBeNull();
-    expect(signingRow(empty, shared, loading, noRequests)).toBeNull();
-    expect(
-      signingRow(
-        empty,
-        { status: "error", message: "x", unreachable: true },
-        noRequests,
-        noRequests,
-      ),
-    ).toBeNull();
+    expect(signingState(empty, shared, noRequests, noRequests)).toBe("missing");
+    expect(signingState(empty, requestOnly, noRequests, noRequests)).toBeNull();
+    expect(signingState(empty, none, noRequests, ready([{}] as never[]))).toBe("missing");
+    expect(signingState(empty, shared, loading, noRequests)).toBeNull();
+  });
+
+  test("a Passkey signs when its credential is an active chain key", () => {
+    const chain = {
+      keys: [
+        key("p", "PASSKEY", "cred-1"),
+        key("old", "PASSKEY", "cred-2", "t"),
+        key("m", "MACHINE"),
+        key("c", "CLI"),
+      ],
+    };
+    expect(signerFor(chain, "cred-1")?.id).toBe("p");
+    expect(signerFor(chain, "cred-2")).toBeUndefined();
+    expect(activeSigners(chain).map((item) => (item as { id: string }).id)).toEqual(["p", "c"]);
+  });
+
+  test("removing the last signer is warned about, never blocked", () => {
+    const chain = { keys: [key("p", "PASSKEY", "cred-1"), key("c", "CLI"), key("m", "MACHINE")] };
+    expect(leavesNoSigner(chain, ["p"])).toBe(false);
+    expect(leavesNoSigner(chain, ["p", "c"])).toBe(true);
+    expect(leavesNoSigner({ keys: [key("p", "PASSKEY", "cred-1")] }, ["p"])).toBe(true);
   });
 });
 
