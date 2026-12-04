@@ -113,7 +113,7 @@ Answer `200`, `Content-Type: application/json`, gzipped when `Accept-Encoding` a
   ```
   { format: 1, generation, keyId, issuedAt,
     streamKeys:      [{kid, x, notBefore, notAfter, prevKid, endorsement}],
-    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], status: "ACTIVE"|"DISABLED"}],
+    users:           [{id, username, email, name, picture: null, roles: [roleId…], admin: bool, hasPasskey: bool, passkeyKeyIds: [keyId…], automation: bool, status: "ACTIVE"|"DISABLED"}],
     roles:           [{id, name}],
     revokedSessions: [{sid, exp}],
     machineRoutes:   [{routeId, host, machineId, service, mode: "AUTO"|"DIRECT"|"TUNNEL", lease: "TEMPORARY"|null, revision}] }
@@ -255,6 +255,7 @@ does); topics cannot force a channel on their own, so `connect.chain_created` fo
 | `connect.grant_added` | **strict** (no other members): `machineId`, `machineName` (DNS label), `granteeName` (1–120), `permissions` (1–3), `sshAccounts` (≤ 10 POSIX names, required, may be empty), `until` (RFC 3339 or `null` = permanent), `fingerprint` (≤ 120, 1–16 words or groups of `[A-Za-z0-9]` separated by a space or `-`, as the native notice shows it) | recipient = the machine owner; subject `connect_machine`; one push per grant (tag includes the fingerprint); no action button; `/connect/m/<machineName>/access` |
 | `connect.chain_created` | **strict**: `chainRootKeyId` (`sha256:` + 64 lowercase hex), `deviceLabel` (1–80, no control characters), `method` (`passkey` or `first_use`) | recipient = the person whose chain it is, and only them (an event names exactly one recipient; anything else in `recipient` makes the batch 400); subject `connect_chain`; no action button; `/security/signing`. A security notice; push and email are on by default but, like every Connect topic, can be switched off (see below) |
 | `connect.chain_reset` | **strict**: `chainRootKeyId` (`sha256:` + 64 lowercase hex, or `null`), `reason` (`reset` or `emptied`) | recipient = that person only, as for `chain_created`; subject `connect_chain` (`none` when the root is null); no action button; `/security/signing`; 「你的簽名裝置已重設」. Clears `User.connectChainCreatedAt` (see D6 below). Push and email on by default |
+| `connect.automation_signed` | **strict**: `documentKind` (≤ 80), `deviceLabel` (≤ 80), `machineName` (optional, ≤ 120) | recipient = the signing automation test account (`automation: true` in P1; any other recipient is dropped as `unknown_recipient`). Every event is one audit row `connect.automation_signed`; administrators get one `membership.automation_signed` per account per clock hour whose `count` rises in place. No action button |
 | `connect.machine_offline` | `machineId`, `machineName`, `since` | `/connect/m/<machineName>` |
 
 **Push actions (D4), implemented.** Only `connect.access_request` may carry `actions`, and only one:
@@ -507,3 +508,18 @@ hsulab-connect PROTOCOL.md §12.3 (approved). Portal's part is small on purpose:
 - **CLI sign-in from an app.** A device authorization with `login_hint` returns `hsulab_match` (two digits) and
   pushes `cli.login_request` to that account's signed-in devices. `/device` then shows three numbers; only the one the
   terminal shows approves, a wrong one denies the code. Unknown accounts get the same response and no push.
+
+
+## Automation test accounts (2026-12-04)
+
+An administrator creates one (成員 › 新增 › 自動化測試帳號) with the public half of an Ed25519 key
+made by `hsulab automation keygen`; it signs in only through the CLI's
+`urn:hsulab:params:oauth:grant-type:automation-key` grant (challenge from
+`POST /api/v1/cli/automation/challenge`, a signed `hsulab.automation-login/1` document), never
+with a cookie, Passkey, Email code or external identity. Its session lasts 12 hours and its
+verification time is the sign-in, so Connect's five-minute `auth_time` gate is met by signing in
+again; Portal's own 確認是你本人 never accepts a key sign-in. P1 carries `users[].automation: true`
+(with `hasPasskey: false`), so its chain starts at the CLI key (first use). Connect reports each
+document it signs (`connect.automation_signed`) and revokes its chain keys when the account
+leaves ACTIVE; `POST /api/v1/admin/automation-accounts/{id}/revoke` does that in one step. Its
+address `<username>@automation.invalid` is reserved and no mail path sends to it.

@@ -26,8 +26,11 @@ import {
   record,
   choice,
   items,
+  integer,
   text,
   type AdminUser,
+  type AutomationAccount,
+  type AutomationKey,
   type UserPage,
   type AdminApp,
   type AuditEvent,
@@ -226,6 +229,10 @@ export async function request(
       email_in_use: "這個 email 已被其他帳號使用，請改用另一個地址。",
       email_unchanged: "這已經是目前的 email。",
       gone: "這個連結已失效、已使用過，或已被較新的變更取代。",
+      invalid_public_key: "公鑰格式不對。請貼上 hsulab automation keygen 印出的公鑰。",
+      key_in_use: "這把金鑰已經屬於另一個自動化帳號，請產生新的金鑰。",
+      automation_admin_confirmation_required: "給自動化帳號管理員權限前需要再確認一次。",
+      automation_account: "自動化測試帳號不能變更登入方式。",
     };
     throw new ApiError(
       response.status,
@@ -720,6 +727,57 @@ export async function createUser(
     ...parseUsers([response])[0]!,
     invitation: choice(response.invitation, ["accepted", "failed", "limited"] as const),
   };
+}
+
+const parseAutomationKey = (value: unknown): AutomationKey => {
+  const data = record(value);
+  const time = (field: unknown) => (field === null ? null : text(field));
+  return {
+    keyId: text(data.keyId),
+    label: text(data.label),
+    createdAt: text(data.createdAt),
+    lastUsedAt: time(data.lastUsedAt),
+    revokedAt: time(data.revokedAt),
+  };
+};
+
+/** 自動化測試帳號: created with its public key; the admin role needs `confirmAdmin`. */
+export async function createAutomationAccount(
+  input: components["schemas"]["CreateAutomationAccount"],
+): Promise<AdminUser> {
+  return parseUsers([await post("/admin/automation-accounts", input)])[0]!;
+}
+
+export async function getAutomationAccount(
+  id: string,
+  signal?: AbortSignal,
+): Promise<AutomationAccount> {
+  const data = record(
+    await request(`/admin/automation-accounts/${encodeURIComponent(id)}`, { signal }),
+  );
+  return {
+    keys: items(data.keys, parseAutomationKey),
+    activeSessions: integer(data.activeSessions),
+  };
+}
+
+export async function replaceAutomationKey(
+  id: string,
+  input: components["schemas"]["AutomationKeyInput"],
+): Promise<AutomationKey> {
+  return parseAutomationKey(
+    await request(`/admin/automation-accounts/${encodeURIComponent(id)}/key`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    }),
+  );
+}
+
+export async function revokeAutomationAccount(id: string): Promise<AdminUser> {
+  return parseUsers([
+    await post(`/admin/automation-accounts/${encodeURIComponent(id)}/revoke`, {}),
+  ])[0]!;
 }
 
 export async function sendUserInvitation(id: UpdateUserId): Promise<void> {

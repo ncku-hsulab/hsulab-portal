@@ -103,7 +103,7 @@ export const newSignIn = defineTopic({
   category: "security",
   data: z.object({
     device: label,
-    method: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD"]),
+    method: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY"]),
     ipAddress: z.string().max(64).nullable(),
     at: z.iso.datetime(),
   }),
@@ -115,6 +115,7 @@ export const newSignIn = defineTopic({
       PASSKEY: " Passkey ",
       GITHUB: " GitHub ",
       DISCORD: " Discord ",
+      AUTOMATION_KEY: "自動化金鑰",
     };
     return {
       title: "新裝置登入",
@@ -213,6 +214,60 @@ export const userCreated = defineTopic({
   render: (data, context) => ({
     title: "新帳號等待啟用",
     body: `${by(context)}建立了 ${data.displayName}（@${data.username}），對方完成信箱驗證後才會啟用。`,
+  }),
+});
+
+// Automation test accounts (2026-12-04): every key sign-in at once; signatures grouped per hour.
+const automation = z.object({ username: label, displayName: label });
+export const automationCreated = defineTopic({
+  key: "membership.automation_created",
+  category: "membership",
+  adminOnly: true,
+  data: automation.extend({ admin: z.boolean() }),
+  url: (subject) => `/admin/users/u/${subject.id}`,
+  render: (data, context) => ({
+    title: "已建立自動化測試帳號",
+    body: `${by(context)}建立了自動化測試帳號 ${data.displayName}（@${data.username}）${data.admin ? "，並給它管理員權限" : ""}。`,
+  }),
+});
+
+export const automationSignedIn = defineTopic({
+  key: "membership.automation_signed_in",
+  category: "membership",
+  adminOnly: true,
+  data: automation.extend({ keyLabel: label }),
+  url: (subject) => `/admin/users/u/${subject.id}`,
+  render: (data) => ({
+    title: "自動化帳號已登入",
+    body: `${data.displayName}（@${data.username}）用金鑰「${data.keyLabel}」登入了 CLI。`,
+  }),
+});
+
+export const automationSigned = defineTopic({
+  key: "membership.automation_signed",
+  category: "membership",
+  adminOnly: true,
+  data: automation.extend({ count: z.number().int().min(1) }),
+  url: (subject) => `/admin/users/u/${subject.id}`,
+  // One per account per hour; later signatures in the same hour raise the count in place.
+  render: (data) => ({
+    title: "自動化帳號正在簽署",
+    body:
+      data.count === 1
+        ? `${data.displayName}（@${data.username}）在 HsuLab Connect 簽署了文件。這一小時內的簽署會合併在這則通知。`
+        : `${data.displayName}（@${data.username}）在這一小時簽署了 ${data.count} 次。`,
+  }),
+});
+
+export const automationRevoked = defineTopic({
+  key: "membership.automation_revoked",
+  category: "membership",
+  adminOnly: true,
+  data: automation,
+  url: (subject) => `/admin/users/u/${subject.id}`,
+  render: (data, context) => ({
+    title: "已撤銷自動化測試帳號",
+    body: `${by(context)}撤銷了 ${data.displayName}（@${data.username}），它的登入與簽署都已停止。`,
   }),
 });
 
@@ -835,6 +890,10 @@ const all: readonly Topic<unknown>[] = [
   linkedAccountChanged,
   accessTokenExpiring,
   userCreated,
+  automationCreated,
+  automationSignedIn,
+  automationSigned,
+  automationRevoked,
   userActivated,
   appOwnerTransferred,
   guestAccessRequested,

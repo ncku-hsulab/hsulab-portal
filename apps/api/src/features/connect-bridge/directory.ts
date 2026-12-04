@@ -40,6 +40,11 @@ export type DirectoryUser = {
    * accepts a chain's `passkeyRoot` only from this list.
    */
   passkeyKeyIds: string[];
+  /**
+   * An automation test account (signs in only with its key). Connect notifies Portal of every
+   * document it signs (P3 connect.automation_signed) and revokes its chain when it stops being ACTIVE.
+   */
+  automation: boolean;
   status: "ACTIVE" | "DISABLED";
 };
 export type DirectoryRole = { id: string; name: string };
@@ -140,6 +145,7 @@ export async function directoryIn(
       email: true,
       displayName: true,
       status: true,
+      kind: true,
       mfaRecoveryRequired: true,
       roles: { select: { roleId: true, role: { select: { key: true } } } },
       passkeys: { select: { publicKey: true } },
@@ -189,6 +195,7 @@ export async function directoryIn(
               .map(passkeyKeyId),
           ),
         ].sort(),
+        automation: user.kind === "AUTOMATION",
         // An account that must recover its sign-in methods gets no Connect tokens either.
         status:
           user.status === "ACTIVE" && !user.mfaRecoveryRequired

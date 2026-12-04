@@ -13,6 +13,10 @@ export type AdminApp = components["schemas"]["AdminApplication"];
 export type AdminUser = components["schemas"]["User"];
 export type UserPage = components["schemas"]["UserPage"];
 export type UserListItem = components["schemas"]["UserListItem"];
+export type AutomationKey = components["schemas"]["AutomationKey"];
+export type AutomationAccount = components["schemas"]["AutomationAccount"];
+/** A test account that signs in only with its registered key (no Email, no Passkey). */
+export const isAutomation = (user: Pick<AdminUser, "kind">) => user.kind === "AUTOMATION";
 export type AuditEvent = components["schemas"]["AuditEvent"];
 export type OAuthProvider = components["schemas"]["OAuthProvider"];
 export type LinkedIdentity = components["schemas"]["LinkedIdentity"];
@@ -370,6 +374,9 @@ export function parseUsers(value: unknown): AdminUser[] {
       email: text(data.email),
       roles: strings(data.roles),
       status: choice(data.status, ["PENDING", "ACTIVE", "DISABLED"]),
+      ...(data.kind === undefined
+        ? {}
+        : { kind: choice(data.kind, ["PERSON", "AUTOMATION"] as const) }),
       ...(data.nasTier === undefined
         ? {}
         : {

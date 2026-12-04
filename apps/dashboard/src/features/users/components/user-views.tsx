@@ -275,6 +275,8 @@ export function UserChangeForm({
   const self = user.id === currentUserId;
   const reauth = useReauth();
   const desiredNasTier = nasTier === "NONE" ? null : nasTier;
+  const grantsAutomationAdmin =
+    user.kind === "AUTOMATION" && roles.includes("admin") && !user.roles.includes("admin");
 
   const input: UpdateUserInput =
     change === "status"
@@ -284,7 +286,12 @@ export function UserChangeForm({
       : change === "roles" &&
           !otherRoles &&
           (roles.length !== user.roles.length || roles.some((role) => !user.roles.includes(role)))
-        ? { roles: roles.filter(isAssignedRole), expectedRoles }
+        ? {
+            roles: roles.filter(isAssignedRole),
+            expectedRoles,
+            // An automation test account becomes an administrator only when confirmed here.
+            ...(grantsAutomationAdmin ? { confirmAdmin: true as const } : {}),
+          }
         : change === "nas" && desiredNasTier !== expectedNasTier
           ? { nasTier: desiredNasTier, expectedNasTier }
           : {};
@@ -403,7 +410,9 @@ export function UserChangeForm({
         onOpenChange={setConfirming}
         busy={busy}
         destructive={
-          change === "mfa" || (change === "nas" ? nasTier !== "MEMBER" : status === "DISABLED")
+          change === "mfa" ||
+          grantsAutomationAdmin ||
+          (change === "nas" ? nasTier !== "MEMBER" : status === "DISABLED")
         }
         title={
           change === "mfa"
@@ -421,7 +430,9 @@ export function UserChangeForm({
               ? `${nasLabel(expectedNasTier)} → ${nasLabel(desiredNasTier)}。${nasTier === "NONE" ? "既有帳號與檔案保留。" : ""}${signOut}`
               : change === "status"
                 ? `${statusLabel[user.status]} → ${statusLabel[status]}。${signOut}`
-                : `${roleText(user.roles)} → ${roleText(roles)}。${signOut}`
+                : `${roleText(user.roles)} → ${roleText(roles)}。${
+                    grantsAutomationAdmin ? "拿到這個自動化帳號金鑰的人會有管理員權限。" : ""
+                  }${signOut}`
         }
         confirmLabel={change === "mfa" ? "重設驗證器" : "套用"}
         onConfirm={() => void apply()}

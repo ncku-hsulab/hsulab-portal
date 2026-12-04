@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import { isTrustedProxy } from "../lib/device.ts";
+import { useAutomationGrant } from "../features/automation/sign-in.ts";
 import { centralSessionActive, oidcAdapter } from "./oidc-adapter.ts";
 import {
   cookieFromHeader,
@@ -417,6 +418,7 @@ export function createOidcProvider(config: Config, db: Db): Provider {
   useCliDeviceFlow(provider, config, db, issuer);
   useCliActivation(provider, db, bindings);
   useCliHandOver(provider, config);
+  useAutomationGrant(provider, config, db, bindings);
   return provider;
 }
 

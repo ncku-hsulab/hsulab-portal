@@ -1,7 +1,7 @@
 import { Prisma, type EmailCodePurpose } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import { isTransactionWriteConflict, type Db } from "../../lib/db.ts";
-import { MailFailure, type Mailer } from "../../lib/mail.ts";
+import { MailFailure, type Mailer, undeliverableAddress } from "../../lib/mail.ts";
 import { codeDigest, equalHex, randomCode } from "../../lib/security.ts";
 
 const COOLDOWN_MS = 60_000;
@@ -41,7 +41,9 @@ export async function issueEmailCode(
         // User row first, then challenges: the same order as email change and verification.
         const [user] = await tx.$queryRaw<{ email: string; status: string }[]>`
           SELECT "email", "status"::text AS "status" FROM "User" WHERE "id" = ${userId}::uuid FOR SHARE`;
-        if (!user || !eligible(user.status, purpose)) return "ineligible" as const;
+        // An automation test account's .invalid address never receives a code.
+        if (!user || !eligible(user.status, purpose) || undeliverableAddress(user.email))
+          return "ineligible" as const;
         const recent = await tx.emailChallenge.findFirst({
           where: budgetOf(userId, purpose),
           orderBy: { createdAt: "desc" },

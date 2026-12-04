@@ -1,0 +1,248 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import type { Adapter, KoaContextWithOIDC, Provider } from "oidc-provider";
+import { errors } from "oidc-provider";
+import type { Config } from "../../lib/config.ts";
+import type { Db } from "../../lib/db.ts";
+import { sessionDigest, sessionToken } from "../../lib/security.ts";
+import { CLI_CLIENT_ID, cliClientMetadata, portalResource } from "../cli-access/client.ts";
+import { cliResourceServer } from "../cli-access/tokens.ts";
+import { automationSignedIn } from "../notifications/catalog.ts";
+import { adminRecipients, notify } from "../notifications/notify.ts";
+import {
+  AUTOMATION_GRANT,
+  AUTOMATION_SESSION_SECONDS,
+  CHALLENGE_SECONDS,
+  issuedRecently,
+  readLoginDocument,
+  signatureValid,
+} from "./keys.ts";
+
+const CHALLENGES_PER_MINUTE = 10;
+
+/** The sign-in challenge for `username`'s live key `keyId`; an unknown pair gets a decoy. */
+export async function issueChallenge(
+  db: Db,
+  input: { username: string; keyId: string },
+): Promise<{ challengeId: string; challenge: string; expiresAt: string } | "limited"> {
+  const challenge = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + CHALLENGE_SECONDS * 1000);
+  const key = await db.automationKey.findFirst({
+    where: {
+      keyId: input.keyId,
+      revokedAt: null,
+      user: { username: input.username, kind: "AUTOMATION", status: "ACTIVE" },
+    },
+    select: { userId: true },
+  });
+  // Same answer for an unknown name or key, so the endpoint does not list accounts.
+  if (!key) return { challengeId: randomUUID(), challenge, expiresAt: expiresAt.toISOString() };
+  const recent = await db.automationChallenge.count({
+    where: { userId: key.userId, createdAt: { gt: new Date(Date.now() - 60_000) } },
+  });
+  if (recent >= CHALLENGES_PER_MINUTE) return "limited";
+  const row = await db.automationChallenge.create({
+    data: { userId: key.userId, keyId: input.keyId, challenge, expiresAt },
+    select: { id: true },
+  });
+  return { challengeId: row.id, challenge, expiresAt: expiresAt.toISOString() };
+}
+
+type SignInInput = {
+  challengeId: string;
+  assertion: string;
+  signature: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+};
+
+/**
+ * Checks a signed login against its challenge and the account's live key and, when it holds,
+ * creates the CLI session (fresh verification time, 12 hours), audits and tells administrators.
+ * Null for every refusal; a challenge that was found is used up either way.
+ */
+export async function automationSignIn(
+  db: Db,
+  config: Pick<Config, "PUBLIC_ORIGIN">,
+  input: SignInInput,
+): Promise<{ userId: string; sessionId: string } | null> {
+  if (!/^[0-9a-f-]{36}$/.test(input.challengeId)) return null;
+  const now = new Date();
+  const challenge = await db.automationChallenge.findFirst({
+    where: { id: input.challengeId, consumedAt: null, expiresAt: { gt: now } },
+  });
+  if (!challenge) return null;
+  const consumed = await db.automationChallenge.updateMany({
+    where: { id: challenge.id, consumedAt: null },
+    data: { consumedAt: now },
+  });
+  if (consumed.count !== 1) return null;
+  const read = readLoginDocument(input.assertion);
+  const key = await db.automationKey.findFirst({
+    where: { userId: challenge.userId, keyId: challenge.keyId, revokedAt: null },
+    include: { user: { select: { username: true, displayName: true } } },
+  });
+  const valid =
+    read !== null &&
+    key !== null &&
+    read.doc.origin === new URL(config.PUBLIC_ORIGIN).origin &&
+    read.doc.username === key.user.username &&
+    read.doc.keyId === challenge.keyId &&
+    read.doc.challenge === challenge.challenge &&
+    issuedRecently(read.doc.issuedAt, now) &&
+    signatureValid(key.publicKey, read.bytes, input.signature);
+  if (!valid || !key) {
+    await db.auditEvent.create({
+      data: {
+        actorId: null,
+        action: "automation.sign_in",
+        targetType: "user",
+        targetId: challenge.userId,
+        outcome: "failure",
+        detail: { keyId: challenge.keyId },
+      },
+    });
+    return null;
+  }
+  return db.$transaction(async (tx) => {
+    // The account may have been revoked since the challenge: decide under its row lock.
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${challenge.userId}::uuid FOR UPDATE`;
+    const user = await tx.user.findUnique({ where: { id: challenge.userId } });
+    const live = await tx.automationKey.updateMany({
+      where: { id: key.id, revokedAt: null },
+      data: { lastUsedAt: now },
+    });
+    if (user?.kind !== "AUTOMATION" || user.status !== "ACTIVE" || live.count !== 1) return null;
+    const session = await tx.session.create({
+      data: {
+        userId: user.id,
+        tokenHash: sessionDigest(sessionToken()),
+        authMethod: "AUTOMATION_KEY",
+        verifiedAt: now,
+        expiresAt: new Date(now.getTime() + AUTOMATION_SESSION_SECONDS * 1000),
+        userAgent: `自動化測試 · ${key.label}`.slice(0, 200),
+        ipAddress: input.ipAddress?.slice(0, 64) ?? null,
+      },
+      select: { id: true },
+    });
+    await tx.auditEvent.create({
+      data: {
+        actorId: user.id,
+        action: "automation.sign_in",
+        targetType: "session",
+        targetId: session.id,
+        outcome: "success",
+        detail: { keyId: key.keyId, keyLabel: key.label },
+      },
+    });
+    await notify(tx, automationSignedIn, {
+      recipients: await adminRecipients(tx),
+      subject: { type: "user", id: user.id },
+      actorId: user.id,
+      data: { username: user.username, displayName: user.displayName, keyLabel: key.label },
+      dedupeKey: `membership.automation_signed_in:${session.id}`,
+    });
+    return { userId: user.id, sessionId: session.id };
+  });
+}
+
+const param = (params: unknown, name: string): string | undefined => {
+  const value = (params as Record<string, unknown> | undefined)?.[name];
+  return typeof value === "string" ? value : undefined;
+};
+
+/**
+ * `urn:hsulab:params:oauth:grant-type:automation-key` for the CLI client: a signed challenge in,
+ * the same opaque access token and rotating refresh token as a browser-approved sign-in out. The
+ * grant is bound to the new session like every CLI grant, so revoking the session (or the
+ * account) ends its tokens and refreshes.
+ */
+export function useAutomationGrant(
+  provider: Provider,
+  config: Config,
+  db: Db,
+  bindings: Pick<Adapter, "upsert">,
+): void {
+  const allowed = new Set((cliClientMetadata.scope ?? "").split(" "));
+  provider.registerGrantType(
+    AUTOMATION_GRANT,
+    async (ctx: KoaContextWithOIDC) => {
+      const { client, params } = ctx.oidc;
+      if (client?.clientId !== CLI_CLIENT_ID)
+        throw new errors.UnauthorizedClient("automation sign-in is for the hsulab CLI only");
+      // Like the CLI's other sign-ins, it may name every API it uses (Portal, website); the
+      // access token is for the Portal API when named, and refresh reaches the others.
+      const raw = (params as Record<string, unknown> | undefined)?.resource;
+      const resources = (Array.isArray(raw) ? raw : [raw]).filter(
+        (value): value is string => typeof value === "string",
+      );
+      const servers = resources.map((resource) => ({
+        resource,
+        server: cliResourceServer(config, resource, client.clientId),
+      }));
+      if (!servers.length || servers.some((entry) => !entry.server))
+        throw new errors.InvalidTarget();
+      const portal = portalResource(config);
+      const { resource, server } =
+        servers.find((entry) => entry.resource === portal) ?? servers[0]!;
+      if (!server) throw new errors.InvalidTarget();
+      const challengeId = param(params, "challenge_id");
+      const assertion = param(params, "assertion");
+      const signature = param(params, "signature");
+      if (!challengeId || !assertion || !signature)
+        throw new errors.InvalidRequest("challenge_id, assertion and signature are required");
+      const requested = (param(params, "scope") ?? cliClientMetadata.scope ?? "").split(" ");
+      const scope = [...new Set([...requested.filter((s) => allowed.has(s)), "offline_access"])]
+        .filter(Boolean)
+        .join(" ");
+      const signedIn = await automationSignIn(db, config, {
+        challengeId,
+        assertion,
+        signature,
+        userAgent: ctx.get("user-agent") || null,
+        ipAddress: ctx.ip || null,
+      });
+      if (!signedIn) throw new errors.InvalidGrant("automation sign-in refused");
+
+      const grant = new provider.Grant({ accountId: signedIn.userId, clientId: client.clientId });
+      grant.addOIDCScope(scope);
+      for (const entry of servers)
+        grant.addResourceScope(entry.resource, entry.server?.scope ?? "");
+      const grantId = await grant.save();
+      await bindings.upsert(
+        grantId,
+        { grantId, sessionId: signedIn.sessionId, cli: true },
+        AUTOMATION_SESSION_SECONDS,
+      );
+      const at = new provider.AccessToken({
+        accountId: signedIn.userId,
+        client,
+        grantId,
+        gty: AUTOMATION_GRANT,
+      });
+      at.resourceServer = new provider.ResourceServer(resource, server);
+      at.scope = grant.getResourceScopeFiltered(resource, new Set(scope.split(" "))) || undefined;
+      const accessToken = await at.save();
+      const rt = new provider.RefreshToken({
+        accountId: signedIn.userId,
+        client,
+        grantId,
+        gty: AUTOMATION_GRANT,
+        scope,
+        // The APIs a refresh may ask for, as an authorization request records them.
+        resource: resources.length === 1 ? resources[0] : resources,
+        rotations: 0,
+        authTime: Math.floor(Date.now() / 1000),
+      });
+      const refreshToken = await rt.save();
+      ctx.body = {
+        access_token: accessToken,
+        expires_in: at.expiration,
+        token_type: "Bearer",
+        refresh_token: refreshToken,
+        scope,
+      };
+    },
+    ["challenge_id", "assertion", "signature", "resource", "scope"],
+    ["resource"],
+  );
+}

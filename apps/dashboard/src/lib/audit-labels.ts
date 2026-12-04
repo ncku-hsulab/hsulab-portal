@@ -19,6 +19,12 @@ const actions: Record<string, string> = {
   "auth.login": "登入",
   "auth.logout": "登出",
   "cli.authorize": "授權 hsulab-cli",
+  // 自動化測試帳號
+  "automation.create": "建立自動化測試帳號",
+  "automation.sign_in": "自動化帳號以金鑰登入",
+  "automation.key_replace": "更換自動化帳號金鑰",
+  "automation.revoke": "撤銷自動化測試帳號",
+  "connect.automation_signed": "自動化帳號在 Connect 簽署",
   // 登入方式與裝置
   "passkey.register": "新增 Passkey",
   "passkey.rename": "重新命名 Passkey",

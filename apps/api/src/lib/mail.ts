@@ -52,6 +52,12 @@ async function receipt(response: Response) {
   }
 }
 
+/**
+ * Reserved addresses (RFC 2606 `.invalid`), e.g. an automation test account's
+ * `<username>@automation.invalid`: never handed to a mail provider.
+ */
+export const undeliverableAddress = (to: string) => /\.invalid$/i.test(to.trim());
+
 export type Mailer = {
   sendCode(to: string, code: string): Promise<void>;
   /** A plain account notice, e.g. after an administrator reset a sign-in method. */
@@ -63,6 +69,7 @@ export function createMailTransport(config: Config) {
   const transport =
     config.SMTP_URL && config.MAIL_FROM ? nodemailer.createTransport(config.SMTP_URL) : null;
   return async (to: string, subject: string, text: string): Promise<{ messageId: string }> => {
+    if (undeliverableAddress(to)) throw new MailFailure("rejected", "Reserved .invalid address");
     if (config.MAIL_WORKER_URL && config.MAIL_WORKER_TOKEN) {
       let response: Response;
       try {

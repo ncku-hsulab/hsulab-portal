@@ -21,6 +21,8 @@ export const cliClientMetadata: ClientMetadata = {
     "authorization_code",
     "refresh_token",
     "urn:ietf:params:oauth:grant-type:device_code",
+    // Automation test accounts only (features/automation): a signed challenge, no browser.
+    "urn:hsulab:params:oauth:grant-type:automation-key",
   ],
   response_types: ["code"],
   // Native clients may use any loopback port with these paths (RFC 8252 §7.3).

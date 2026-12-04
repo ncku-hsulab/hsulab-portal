@@ -192,6 +192,7 @@ export function registerAdminUserRoutes({
             email: user.email,
             displayName: user.displayName,
             status: user.status,
+            kind: user.kind,
             nasTier: user.nasTier,
             roles: user.roles.map((row) => row.role.key),
             passkeys: user._count.passkeys,
@@ -233,6 +234,7 @@ export function registerAdminUserRoutes({
           email: user.email,
           displayName: user.displayName,
           status: user.status,
+          kind: user.kind,
           nasTier: user.nasTier,
           roles: user.roles.map((row) => row.role.key),
         },
@@ -353,6 +355,14 @@ export function registerAdminUserRoutes({
             if (!current) return { kind: "not_found" as const };
             if (input.nasTier !== undefined && input.expectedNasTier !== current.nasTier)
               return { kind: "concurrent_change" as const };
+            // An automation test account becomes an administrator only when asked explicitly.
+            if (
+              current.kind === "AUTOMATION" &&
+              input.roles?.includes("admin") &&
+              !current.roles.some((row) => row.role.key === "admin") &&
+              input.confirmAdmin !== true
+            )
+              return { kind: "automation_admin" as const };
             if (input.status === "ACTIVE" && !current.emailVerifiedAt)
               return { kind: "email_unverified" as const };
             if (input.status === "PENDING" && current.emailVerifiedAt)
@@ -445,6 +455,8 @@ export function registerAdminUserRoutes({
         if (result.kind === "email_unverified") return c.json({ error: "email_unverified" }, 400);
         if (result.kind === "already_verified") return c.json({ error: "already_verified" }, 400);
         if (result.kind === "last_admin") return c.json({ error: "last_admin" }, 409);
+        if (result.kind === "automation_admin")
+          return c.json({ error: "automation_admin_confirmation_required" }, 409);
         const user = result.user;
         requestNasSync();
         return c.json(
@@ -454,6 +466,7 @@ export function registerAdminUserRoutes({
             email: user.email,
             displayName: user.displayName,
             status: user.status,
+            kind: user.kind,
             nasTier: user.nasTier,
             roles: user.roles.map((row) => row.role.key),
           },

@@ -19,6 +19,8 @@ export type Authenticated = {
   method: string;
   verifiedAt: Date;
   recoveryRequired: boolean;
+  /** An automation test account (signs in only with its key; see features/automation). */
+  automation: boolean;
   /** How the request proved the session: the browser cookie, or a CLI access token. */
   via: "cookie" | "bearer";
 };
@@ -38,7 +40,12 @@ export function bearerToken(c: Context): string | null {
  * carries the verification time of the browser sign-in that approved it, so it is recent only
  * right after a fresh (re-)verification approved with `max_age=0`.
  */
-export function isRecentlyVerified(auth: Pick<Authenticated, "verifiedAt" | "via">): boolean {
+export function isRecentlyVerified(
+  auth: Pick<Authenticated, "verifiedAt" | "via"> & { automation?: boolean },
+): boolean {
+  // A key sign-in is never a person's step-up: an automation test account cannot do what needs
+  // 確認是你本人 in Portal, even as an administrator. (Connect's auth_time gate is separate.)
+  if (auth.automation) return false;
   return isRecentSignIn(auth.verifiedAt);
 }
 
@@ -83,6 +90,13 @@ export function sessionHelpers(
       include: { user: { include: { roles: { include: { role: true } } } } },
     });
     if (!isActiveSession(session, allowRecovery)) return null;
+    // An automation test account exists only as its key's CLI session: never a browser cookie,
+    // and never a session some other sign-in method created.
+    if (
+      session.user.kind === "AUTOMATION" &&
+      (via !== "bearer" || session.authMethod !== "AUTOMATION_KEY")
+    )
+      return null;
     const recoveryRequired = session.recoveryOnly || session.user.mfaRecoveryRequired;
     return {
       user: session.user,
@@ -91,6 +105,7 @@ export function sessionHelpers(
       method: session.authMethod,
       verifiedAt: session.verifiedAt,
       recoveryRequired,
+      automation: session.user.kind === "AUTOMATION",
       via,
     };
   }

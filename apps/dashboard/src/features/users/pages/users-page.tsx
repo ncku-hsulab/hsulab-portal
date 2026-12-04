@@ -1,7 +1,7 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { Plus, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { UserListItem } from "@/api/contract";
+import { isAutomation, type UserListItem } from "@/api/contract";
 import { AutoLoadRow } from "@/components/auto-load-row";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
@@ -18,6 +18,8 @@ import { useListQuery } from "@/hooks/use-list-query";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { queryClient } from "@/lib/query-client";
 import { roleChoices, roleText } from "@/lib/roles";
+import { Segmented, segmentedPanelId, segmentedTabId } from "@/components/segmented";
+import { NewAutomationView } from "../components/new-automation";
 import { NewUserView } from "../components/new-user";
 import { UserScreen, type UserNav } from "../components/user-screen";
 import { statusLabel, statusTone } from "../components/user-views";
@@ -41,6 +43,7 @@ export function UsersPage({
   onMeChanged: () => Promise<void>;
 }) {
   const { view, go, replace, back } = useUserPages();
+  const [newKind, setNewKind] = useState<"person" | "automation">("person");
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin"] });
   const product: Crumb = {
     label: "成員",
@@ -67,24 +70,47 @@ export function UsersPage({
         onMeChanged={onMeChanged}
       />
     );
-  else if (view.name === "new")
+  else if (view.name === "new") {
+    const created = (user: { id: string }) => {
+      refresh();
+      replace({ name: "user", id: user.id, tab: "overview" });
+    };
     content = (
       <>
         <PageHeader
           phoneTitle="bar"
           breadcrumbs={nav.crumbs([{ label: "新增成員", href: "" }])}
           title="新增成員"
-          info="建立後寄出啟用通知。"
+          info={
+            newKind === "person" ? "建立後寄出啟用通知。" : "給 CLI 端對端測試用，只能用金鑰登入。"
+          }
         />
-        <NewUserView
-          onCreated={(user) => {
-            refresh();
-            replace({ name: "user", id: user.id, tab: "overview" });
-          }}
+        <Segmented
+          kind="tabs"
+          id="new-account-kind"
+          label="帳號類型"
+          value={newKind}
+          onChange={setNewKind}
+          options={[
+            { value: "person", label: "成員" },
+            { value: "automation", label: "自動化測試帳號" },
+          ]}
+          className="mb-6"
         />
+        <div
+          role="tabpanel"
+          id={segmentedPanelId("new-account-kind", newKind)}
+          aria-labelledby={segmentedTabId("new-account-kind", newKind)}
+        >
+          {newKind === "person" ? (
+            <NewUserView onCreated={created} />
+          ) : (
+            <NewAutomationView onCreated={created} />
+          )}
+        </div>
       </>
     );
-  else content = <UserList go={go} />;
+  } else content = <UserList go={go} />;
   // One key per account: its tabs keep the header mounted; a change is a page one level down.
   const viewKey =
     view.name === "user"
@@ -264,8 +290,9 @@ function UserRow({ user, go }: { user: UserListItem; go: (view: View) => void })
           {user.status !== "ACTIVE" && (
             <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
           )}
+          {isAutomation(user) && <Chip label="自動化" tone="warn" />}
           {user.roles.includes("admin") && <Chip label="管理員" tone="info" />}
-          {user.status === "ACTIVE" && user.passkeys === 0 && (
+          {user.status === "ACTIVE" && user.passkeys === 0 && !isAutomation(user) && (
             <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground">
               <PasskeyIcon className="size-3.5" aria-hidden />
               無 Passkey

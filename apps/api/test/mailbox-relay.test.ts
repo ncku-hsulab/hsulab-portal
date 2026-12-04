@@ -25,6 +25,7 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
     nasAccessUpdatedAt: null,
     showRecentApps: true,
     connectChainCreatedAt: null,
+    kind: "PERSON" as const,
     createdAt: now,
     updatedAt: now,
   };
@@ -57,6 +58,7 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
           method: "email",
           verifiedAt: now,
           recoveryRequired: false,
+          automation: false,
           via: "cookie",
         }),
         clearSessionCookie() {},

@@ -1,3 +1,8 @@
+import {
+  AUTOMATION_SIGNED_TOPIC,
+  automationSignedData,
+  recordAutomationSignature,
+} from "../automation/signatures.ts";
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
@@ -145,7 +150,14 @@ export async function intakeEvents(
             ),
           },
         },
-        select: { id: true, status: true, mfaRecoveryRequired: true },
+        select: {
+          id: true,
+          status: true,
+          mfaRecoveryRequired: true,
+          kind: true,
+          username: true,
+          displayName: true,
+        },
       })
     ).map((user) => [user.id, user]),
   );
@@ -165,6 +177,18 @@ export async function intakeEvents(
       create: { id: event.id, receivedAt: now },
       update: { receivedAt: now },
     });
+    // An automation account's signature: audited every time, administrators told once an hour.
+    if (event.topic === AUTOMATION_SIGNED_TOPIC) {
+      const parsed = automationSignedData.safeParse(event.data);
+      const signer = recipients.get(event.recipient);
+      if (!parsed.success) drop(event.id, "invalid_event");
+      else if (signer?.kind !== "AUTOMATION") drop(event.id, "unknown_recipient");
+      else {
+        await recordAutomationSignature(tx, signer, parsed.data, event.id, now);
+        result.accepted.push(event.id);
+      }
+      continue;
+    }
     const entry = connectTopics.get(event.topic);
     if (!entry) {
       drop(event.id, "unknown_topic");

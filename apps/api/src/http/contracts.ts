@@ -6,7 +6,7 @@ import {
 } from "../features/application-links/contracts.ts";
 
 const roleKeys = ["member", "admin", "website:member", "website:editor", "website:admin"] as const;
-const assignedRolesSchema = z
+export const assignedRolesSchema = z
   .array(z.enum(roleKeys))
   .min(1)
   .max(roleKeys.length)
@@ -27,6 +27,8 @@ export const userSchema = z
     email: z.email(),
     displayName: z.string(),
     status: z.enum(["PENDING", "ACTIVE", "DISABLED"]),
+    /** AUTOMATION: a test account that signs in only with its registered key. */
+    kind: z.enum(["PERSON", "AUTOMATION"]).optional(),
     roles: z.array(z.string()),
     recoveryRequired: z.boolean().optional(),
     nasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
@@ -127,7 +129,7 @@ export const renamePasskeySchema = z
 export const sessionSchema = z
   .object({
     id: z.uuid(),
-    authMethod: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD"]),
+    authMethod: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY"]),
     device: z.string(),
     ipAddress: z.string().nullable(),
     createdAt: z.iso.datetime(),
@@ -226,6 +228,8 @@ export const updateUserSchema = z
       .optional(),
     nasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
     expectedNasTier: z.enum(["MEMBER", "ADMIN"]).nullable().optional(),
+    /** Required to give an automation test account the admin role. */
+    confirmAdmin: z.literal(true).optional(),
   })
   .refine(
     (input) =>

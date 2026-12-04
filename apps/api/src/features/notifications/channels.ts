@@ -1,6 +1,6 @@
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { MailFailure, type Mailer } from "../../lib/mail.ts";
+import { MailFailure, type Mailer, undeliverableAddress } from "../../lib/mail.ts";
 import type { PushPayload, PushSender } from "./web-push.ts";
 
 /**
@@ -65,7 +65,8 @@ export function createEmailChannel(config: Config, mailer: Mailer): ChannelAdapt
     async send(recipient, message) {
       // Unconfigured means skip, so a missing setup never piles up a backlog.
       if (!mailConfigured(config)) return { status: "gone", code: "not_configured" };
-      if (!recipient.email) return { status: "gone", code: "no_address" };
+      if (!recipient.email || undeliverableAddress(recipient.email))
+        return { status: "gone", code: "no_address" };
       try {
         await mailer.sendNotice(
           recipient.email,

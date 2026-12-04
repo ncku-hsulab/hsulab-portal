@@ -16,6 +16,7 @@ const methodLabel: Record<AccountSession["authMethod"], string> = {
   PASSKEY: "Passkey",
   GITHUB: "GitHub",
   DISCORD: "Discord",
+  AUTOMATION_KEY: "自動化金鑰",
 };
 
 const isPhone = (device: string) => /iOS|iPhone|iPad|Android/.test(device);

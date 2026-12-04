@@ -1,12 +1,13 @@
 import { Activity, HardDrive, Inbox, KeyRound, LayoutList, ShieldCheck } from "lucide-react";
 import { UsersRound, UserX } from "lucide-react";
 import type { ReactNode } from "react";
-import type { AdminUser } from "@/api/contract";
+import { isAutomation, type AdminUser } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { NavigationRow, Section, ValueRow, type RowTone } from "@/components/list";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { SectionLayout, withIcons } from "@/components/section-layout";
+import { Chip } from "@/components/resource-list";
 import { StatusBadge } from "@/components/status-badge";
 import type { StatusTone } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import {
   type UserTab,
   type View,
 } from "../lib/views";
+import { AutomationOverview } from "./automation-account";
 import { UserEmailSection } from "./user-email";
 import { UserMailboxesTab } from "./user-mailboxes";
 import {
@@ -180,6 +182,11 @@ export function UserScreen({
   }
 
   const passkeys = securityState.status === "ready" ? securityState.value.passkeys : null;
+  // An automation test account has no Email, Passkey, mailbox or NAS: only its key and roles.
+  const automation = isAutomation(user);
+  const tabs = automation
+    ? userTabs.filter((value) => ["overview", "roles", "activity"].includes(value))
+    : userTabs;
   let content;
   if (tab === "roles")
     content = (
@@ -213,6 +220,7 @@ export function UserScreen({
     content = (
       <AuditActivity filters={{ subject: user.id }} link={{ subject: user.id }} selfId={user.id} />
     );
+  else if (automation) content = <AutomationOverview user={user} onChanged={changed} />;
   else content = <UserOverviewTab user={user} go={nav.go} />;
 
   const summaries: Partial<Record<UserTab, string | undefined>> = {
@@ -226,13 +234,15 @@ export function UserScreen({
       value={tab}
       onSelect={(value) => nav.replace(at(value))}
       pages={withIcons(
-        userTabs.map((value) => ({
+        tabs.map((value) => ({
           value,
           label: userTabLabel[value],
           href: viewPath(at(value)),
           summary: summaries[value],
           tone:
-            value === "security" && passkeys === 0 && user.status === "ACTIVE" ? "warn" : undefined,
+            value === "security" && passkeys === 0 && user.status === "ACTIVE" && !automation
+              ? "warn"
+              : undefined,
         })),
         {
           overview: LayoutList,
@@ -259,8 +269,15 @@ export function UserScreen({
             </span>
           }
           navTitle={user.displayName}
-          status={<StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />}
-          subtitle={`@${user.username} · ${user.email}`}
+          status={
+            <span className="inline-flex items-center gap-1.5">
+              <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
+              {automation && <Chip label="自動化" tone="warn" />}
+            </span>
+          }
+          subtitle={
+            automation ? `@${user.username} · 自動化測試帳號` : `@${user.username} · ${user.email}`
+          }
           copyId={{ value: user.id, label: "帳號 ID" }}
           refreshing={resource.status === "ready" && resource.refreshing}
           className="lg:mb-6"

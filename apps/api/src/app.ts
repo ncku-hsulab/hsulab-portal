@@ -1,3 +1,4 @@
+import { registerAutomationRoutes } from "./features/automation/routes.ts";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
@@ -86,6 +87,8 @@ type Dependencies = {
 
 /** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
 const cookieSessionOnly = /^\/api\/v1\/(?:auth|me\/reauth)(?:\/|$)/;
+/** Sign-in methods and identity: an automation test account never changes them (it has its key only). */
+const automationRefused = /^\/api\/v1\/me\/(?:passkeys|mfa|email|identities|username)(?:\/|$)/;
 
 /**
  * The portal API: shared middleware (security headers, body limit, same-origin writes,
@@ -144,6 +147,8 @@ export function createApp({
         !c.req.path.startsWith("/api/v1/gateway-agent/") &&
         // Authorized by a one-time token only; cookies are never read.
         c.req.path !== "/api/v1/notifications/act" &&
+        // The CLI's key sign-in challenge: no cookie is read and nothing is granted by it.
+        c.req.path !== "/api/v1/cli/automation/challenge" &&
         // A browser cannot attach Authorization cross-origin without CORS, which Portal never
         // grants; with Bearer present, cookies are ignored (authenticateRequest).
         bearerToken(c) === null &&
@@ -162,6 +167,17 @@ export function createApp({
     origin,
     accessTokens,
   );
+  app.use("/api/v1/me/*", async (c, next) => {
+    if (
+      bearerToken(c) !== null &&
+      !["GET", "HEAD", "OPTIONS"].includes(c.req.method) &&
+      automationRefused.test(c.req.path)
+    ) {
+      const auth = await authenticateRequest(c).catch(() => null);
+      if (auth?.automation) return c.json({ error: "automation_account" }, 403);
+    }
+    await next();
+  });
   const context: RouteContext = {
     app,
     db,
@@ -198,6 +214,7 @@ export function createApp({
   registerRouteSsoRoutes(context);
   registerDirectoryRoutes(context);
   registerAdminUserRoutes(context);
+  registerAutomationRoutes(context);
   registerAdminSecurityRoutes(context);
   registerAdminAuditRoutes(context);
   registerAdminStatusRoutes(context);

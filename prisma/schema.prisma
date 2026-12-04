@@ -76,6 +76,14 @@ enum AuthMethod {
   PASSKEY
   GITHUB
   DISCORD
+  /// An automation test account's CLI sign-in with its registered key (no browser).
+  AUTOMATION_KEY
+}
+
+/// PERSON signs in like anyone; AUTOMATION is a test account that signs in only with its key.
+enum UserKind {
+  PERSON
+  AUTOMATION
 }
 
 enum IdentityProvider {
@@ -101,6 +109,7 @@ model User {
   email                 String                   @unique
   displayName           String
   status                UserStatus               @default(PENDING)
+  kind                  UserKind                 @default(PERSON)
   emailVerifiedAt       DateTime?
   mfaRecoveryRequired   Boolean                  @default(false)
   nasTier               NasTier?
@@ -138,6 +147,8 @@ model User {
   notificationSettings  NotificationSettings?
   pushSubscriptions     PushSubscription[]
   emailChanges          EmailChange[]
+  automationKeys        AutomationKey[]          @relation("AutomationKeyOwner")
+  automationChallenges  AutomationChallenge[]
   gatewayProbes         GatewayProbe[]
 }
 
@@ -1500,4 +1511,37 @@ model ExternalSession {
   @@index([expiresAt])
   @@index([routeId])
   @@index([grantId])
+}
+
+/// The Ed25519 key an automation test account signs in with. At most one live key per account:
+/// a replacement or the account's revocation sets revokedAt. Only the public key is stored.
+model AutomationKey {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation("AutomationKeyOwner", fields: [userId], references: [id], onDelete: Cascade)
+  /// sha256:<hex of the raw 32-byte public key>.
+  keyId       String    @unique
+  publicKey   Bytes
+  label       String
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+
+  @@index([userId, revokedAt])
+}
+
+/// A one-use sign-in challenge for an automation key (60 seconds). Unknown names get no row.
+model AutomationChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  keyId      String
+  challenge  String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@index([userId, createdAt])
 }
