@@ -274,6 +274,16 @@ const saved = (route: Route) => ({
   receipt: { revision: route.revision, configVersion, generation },
 });
 
+/** A route app's owner after a hand-off (負責人); the signed-in person until then. */
+const routeOwners = new Map<string, { id: string; name: string } | null>();
+
+/** PATCH /admin/apps/{id} with `ownerId` for a route's app; false when it is not one. */
+export function setRouteOwner(applicationId: string, owner: { id: string; name: string } | null) {
+  if (!routes.some((route) => route.applicationId === applicationId)) return false;
+  routeOwners.set(applicationId, owner);
+  return true;
+}
+
 /** Each route's entry in 應用目錄 (managedBy app-route), for admin-apps.ts to list. */
 export function mockRouteApps(context: MockContext) {
   return routes.map((route, index) => ({
@@ -292,7 +302,9 @@ export function mockRouteApps(context: MockContext) {
     directoryRoles: route.directoryRoles,
     sortOrder: 10 + index,
     iconId: null,
-    owner: { id: context.me.id, name: context.me.displayName },
+    owner: routeOwners.has(route.applicationId)
+      ? routeOwners.get(route.applicationId)!
+      : { id: context.me.id, name: context.me.displayName },
     maintenance: null,
     links: [],
     ssoApplicationId: null,

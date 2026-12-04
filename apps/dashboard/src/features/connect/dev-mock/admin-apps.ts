@@ -3,7 +3,7 @@
  * credentials, links, deletion preview, and the audit events 活動 reads.
  */
 import { HOUR, iso, ok, type MockContext, type MockReply, type MockRequest } from "./admin-shared";
-import { mockRouteApps } from "./admin-routes";
+import { mockRouteApps, setRouteOwner } from "./admin-routes";
 
 type MockApp = Record<string, unknown> & { id: string; name: string; type: string };
 
@@ -181,7 +181,26 @@ export async function adminAppsMock(
 
   const parts = path.split("/").filter(Boolean);
   if (parts[0] !== "admin" || parts[1] !== "apps" || !parts[2]) return undefined;
+  // 負責人: who the app may be handed to (active people who can use lab services).
+  if (parts[3] === "owner-candidates") {
+    const query = (request.url.searchParams.get("query") ?? "").toLowerCase();
+    return ok({
+      people: Object.values(context.people)
+        .filter(
+          (person) => !query || `${person.name} ${person.username}`.toLowerCase().includes(query),
+        )
+        .map(({ id, name, username }) => ({ id, name, username })),
+    });
+  }
   const app = apps.find((item) => item.id === parts[2]);
+  if (!app && !parts[3] && method === "PATCH") {
+    const body = (await request.json()) as { ownerId?: string | null };
+    if (body.ownerId !== undefined) {
+      const person = Object.values(context.people).find((item) => item.id === body.ownerId);
+      if (setRouteOwner(parts[2], person ? { id: person.id, name: person.name } : null))
+        return ok(mockRouteApps(context).find((item) => item.id === parts[2]));
+    }
+  }
   // Route entries (admin-routes.ts) answer their own writes.
   if (!app) return undefined;
   const touch = () => {
