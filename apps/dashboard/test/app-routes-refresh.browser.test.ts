@@ -153,7 +153,7 @@ window.fetch = (input, init) => {
 };
 const refetch = () => queryClient.refetchQueries({ queryKey: ["admin", "app-routes"], exact: true });
 const root = document.getElementById("root");
-createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><ReauthProvider userId="admin"><CatalogPage base="/admin/routes" goTo={() => {}} viewer={{ id: "admin", isAdmin: true }} /></ReauthProvider></TooltipProvider></QueryClientProvider>);
+createRoot(root).render(<QueryClientProvider client={queryClient}><TooltipProvider><ReauthProvider userId="admin"><CatalogPage base="/admin/apps" goTo={() => {}} viewer={{ id: "admin", isAdmin: true }} /></ReauthProvider></TooltipProvider></QueryClientProvider>);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 const wait = async condition => {
   const deadline = Date.now() + 5000;
@@ -207,7 +207,7 @@ try {
   check(input.value === "unsaved-draft", "409 discarded draft");
   check(queryClient.getQueryData(["admin", "app-routes"]).routes[0].revision === 2, "409 overwrote cached server revision");
   check(pollingTimers === 1, "expected exactly one route polling timer");
-  check(location.pathname === ${JSON.stringify(`/admin/routes/a/${appId}`)}, "polling navigated away");
+  check(location.pathname === ${JSON.stringify(`/admin/apps/a/${appId}`)}, "polling navigated away");
   document.body.dataset.result = "PASS";
 } catch (error) { document.body.dataset.result = String(error); }
 `,
@@ -297,7 +297,7 @@ await Bun.write(output, bundle.outputs[0]);
             patches.push(await request.json());
             return Response.json({ error: "route_revision_conflict" }, { status: 409 });
           }
-          if (path === `/admin/routes/a/${appId}`) {
+          if (path === `/admin/apps/a/${appId}`) {
             documentCount++;
             return new Response(
               '<!doctype html><html><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>',
@@ -318,7 +318,7 @@ await Bun.write(output, bundle.outputs[0]);
           `--user-data-dir=${join(directory, "profile")}`,
           "--dump-dom",
           "--virtual-time-budget=10000",
-          `${server.url.origin}/admin/routes/a/${appId}`,
+          `${server.url.origin}/admin/apps/a/${appId}`,
         ],
         { stdout: "pipe", stderr: "ignore" },
       );

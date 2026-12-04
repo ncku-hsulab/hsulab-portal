@@ -101,9 +101,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
       break;
     // Both lists show the same entries: apps, the routes behind some of them, the categories.
     case "/admin/apps":
-    case "/admin/routes":
     case "/services/apps":
-    case "/services/routes":
       reads.push(
         prepare(["admin", "apps"], getAdminApps),
         // The routes client stays in the catalog chunk until a list is opened.

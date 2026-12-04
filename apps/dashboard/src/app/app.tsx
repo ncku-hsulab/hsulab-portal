@@ -200,9 +200,7 @@ function Screen({
     case "/admin/users":
       return <UsersPage currentUserId={me.id} onMeChanged={onMeChanged} />;
     case "/admin/apps":
-    case "/admin/routes":
     case "/services/apps":
-    case "/services/routes":
       return (
         <CatalogPage
           base={route}
@@ -249,9 +247,7 @@ const ownHeader = new Set<RoutePath>([
   "/cli/devices",
   "/admin/tokens",
   "/services/apps",
-  "/services/routes",
   "/admin/apps",
-  "/admin/routes",
   "/admin/users",
   "/admin/audit",
   "/admin/mailboxes",

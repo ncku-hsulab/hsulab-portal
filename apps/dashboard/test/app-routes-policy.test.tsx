@@ -6,7 +6,6 @@ import {
   TargetFields,
   type Draft,
 } from "../src/features/app-routes/components/route-fields";
-import { RoutesList } from "../src/features/catalog/routes-list";
 
 // The list toolbar reads its state from the URL query; a server render has no window.
 const hadWindow = "window" in globalThis;
@@ -55,7 +54,7 @@ const draft: Draft = {
   allowlistText: "",
 };
 
-test("enabled policy removes network-registration errors and creation prerequisite", () => {
+test("enabled policy removes network-registration errors", () => {
   const target = (allowAnyUpstream: boolean) =>
     renderToStaticMarkup(
       <TargetFields
@@ -70,39 +69,6 @@ test("enabled policy removes network-registration errors and creation prerequisi
   expect(target(true)).toContain('aria-invalid="false"');
   expect(target(true)).not.toContain("不在可轉送網段");
   expect(target(false)).toContain("不在可轉送網段");
-  const overview = (allowAnyUpstream: boolean) =>
-    renderToStaticMarkup(
-      <RoutesList
-        isAdmin
-        data={{ ...data, allowAnyUpstream }}
-        hrefOf={(id) => `/admin/routes/a/${id}`}
-        open={() => {}}
-        create={() => {}}
-        reload={() => {}}
-        openNetworks={() => {}}
-      />,
-    );
-  expect(overview(true)).toContain("新增第一條路由");
-  expect(overview(true)).not.toContain("先設定可轉送網段");
-  expect(overview(false)).toContain("先設定可轉送網段");
-  // Nothing waits to be applied any more: the line says where the gateways stand.
-  expect(overview(true)).not.toContain("套用");
-  expect(overview(true)).toContain("尚未完成設定");
-  // Members: no network settings.
-  const memberView = renderToStaticMarkup(
-    <RoutesList
-      isAdmin={false}
-      data={{ ...data, allowAnyUpstream: false }}
-      hrefOf={(id) => `/admin/routes/a/${id}`}
-      open={() => {}}
-      create={() => {}}
-      reload={() => {}}
-      openNetworks={() => {}}
-    />,
-  );
-  expect(memberView).not.toContain('aria-label="可轉送網段"');
-  expect(memberView).not.toContain("設定網段");
-  expect(memberView).toContain("管理員設定可轉送網段後即可新增");
 });
 
 test("overview response exposes policy state but remains unconfigured without activation keys", async () => {
@@ -113,7 +79,7 @@ test("overview response exposes policy state but remains unconfigured without ac
   expect(result.configured).toBe(false);
 });
 
-test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the network list without an internal-only claim", () => {
+test("restricted-mode UI accepts registered public IPv4/IPv6", () => {
   for (const [cidr, host] of [
     ["140.116.0.0/16", "140.116.1.2"],
     ["2001:4860::/32", "2001:4860::8888"],
@@ -131,21 +97,6 @@ test("restricted-mode UI accepts registered public IPv4/IPv6 and labels the netw
     );
     expect(target).toContain('aria-invalid="false"');
     expect(target).not.toContain("不在可轉送網段");
-    const overview = renderToStaticMarkup(
-      <RoutesList
-        isAdmin
-        data={{ ...data, allowAnyUpstream: false, networks }}
-        hrefOf={(id) => `/admin/routes/a/${id}`}
-        open={() => {}}
-        create={() => {}}
-        reload={() => {}}
-        openNetworks={() => {}}
-      />,
-    );
-    // 網段 lives on its own console page (a tab next to 路由), not on the list.
-    expect(overview).not.toContain("先設定可轉送網段");
-    expect(overview).not.toContain("內部網段");
-    expect(overview).toContain("新增第一條路由");
   }
 });
 

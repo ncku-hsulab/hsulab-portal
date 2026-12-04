@@ -211,13 +211,8 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(member).not.toContain("全部負責人");
 });
 
-test("both lists share entry pages, each tab a URL; old route links resolve to the entry", () => {
-  for (const base of [
-    "/admin/apps",
-    "/admin/routes",
-    "/services/apps",
-    "/services/routes",
-  ] as const)
+test("both lists share entry pages, each tab a URL", () => {
+  for (const base of ["/admin/apps", "/services/apps"] as const)
     for (const path of [
       base,
       `${base}/a/${id}`,
@@ -239,19 +234,9 @@ test("both lists share entry pages, each tab a URL; old route links resolve to t
     "/admin/apps/new/route",
   ])
     expect(catalogPath("/admin/apps", parseCatalogView("/admin/apps", path))).toBe(path);
-  // 應用路由's own 新增 is the same route form.
-  expect(parseCatalogView("/admin/routes", "/admin/routes/new")).toEqual({
-    name: "new-kind",
-    kind: "route",
-  });
-  // 網段 is the console's only.
-  expect(parseCatalogView("/admin/routes", "/admin/routes/networks")).toEqual({ name: "networks" });
-  expect(parseCatalogView("/services/routes", "/services/routes/networks")).toEqual({
-    name: "list",
-  });
+  // 網段 lives in 系統設定 now (2026-12-04).
   expect(parseCatalogView("/admin/apps", "/admin/apps/networks")).toEqual({ name: "list" });
-  // Old route URLs (/admin/routes/r/<id>) are gone: they land on the list.
-  expect(parseCatalogView("/admin/routes", `/admin/routes/r/${routeId}`)).toEqual({ name: "list" });
+  expect(parseCatalogView("/admin/apps", `/admin/apps/r/${routeId}`)).toEqual({ name: "list" });
   expect(parseCatalogView("/admin/apps", "/admin/apps/a/not-an-id")).toEqual({ name: "list" });
   expect(parseCatalogView("/admin/apps", `/admin/apps/a/${id}/nope`)).toEqual(entryView(id));
   expect(parseCatalogView("/admin/apps", `/admin/apps/a/${id}/overview`)).toEqual(entryView(id));
@@ -259,7 +244,6 @@ test("both lists share entry pages, each tab a URL; old route links resolve to t
 
 test("each page knows its depth, its tab and the way back", () => {
   expect(catalogDepth({ name: "list" })).toBe(0);
-  expect(catalogDepth({ name: "networks" })).toBe(0);
   expect(catalogDepth(entryView(id, "rules"))).toBe(1);
   expect(catalogDepth({ name: "section", id, section: "icon" })).toBe(2);
   expect(parentCatalogView("/admin/apps", { name: "section", id, section: "icon" })).toEqual(
@@ -271,8 +255,8 @@ test("each page knows its depth, its tab and the way back", () => {
   expect(parentCatalogView("/admin/apps", { name: "new-kind", kind: "sso" })).toEqual({
     name: "new",
   });
-  expect(parentCatalogView("/admin/routes", { name: "new-kind", kind: "route" })).toEqual({
-    name: "list",
+  expect(parentCatalogView("/admin/apps", { name: "new-kind", kind: "route" })).toEqual({
+    name: "new",
   });
   expect(parentCatalogView("/admin/apps", { name: "list" })).toBeNull();
   // A route's linked sign-in app sits under 存取; an app's own SSO under 登入設定.

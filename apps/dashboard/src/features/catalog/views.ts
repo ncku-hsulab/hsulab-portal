@@ -1,13 +1,11 @@
 import { useNestedPages } from "@/lib/nested-pages";
 
 /**
- * 應用目錄 / 我的應用 (…/apps) and 應用路由 (…/routes), in 管理主控台 and 我的工作區, share one
- * set of pages: an entry's page with its tabs and the pages below them, and 新增. They live
- * below either list, so going back returns where one came from.
+ * 應用目錄 (管理主控台) and 我的應用 (我的工作區) share one set of pages: an entry's page with
+ * its tabs and the pages below them, and 新增. They live below either list, so going back
+ * returns where one came from. (The old 應用路由 paths redirect here: app/routes.ts.)
  */
-export type CatalogBase = "/admin/apps" | "/admin/routes" | "/services/apps" | "/services/routes";
-/** 應用路由's list (in either context): its 新增 goes straight to a new route. */
-export const isRoutesBase = (base: CatalogBase) => base.endsWith("/routes");
+export type CatalogBase = "/admin/apps" | "/services/apps";
 /** 管理主控台: every member's entries. 我的工作區 shows only the viewer's own. */
 export const isConsoleBase = (base: CatalogBase) => base.startsWith("/admin/");
 export type NewKind = "bookmark" | "sso" | "route";
@@ -58,9 +56,7 @@ const externalsPages: readonly AccessPage[] = ["patterns", "guests", "requests",
 
 export type CatalogView =
   | { name: "list" }
-  /** 管理主控台 › 應用路由 › 網段: the networks routes may forward into. */
-  | { name: "networks" }
-  /** 新增: what to add. 應用路由's own 新增 goes straight to a route. */
+  /** 新增: what to add. */
   | { name: "new" }
   | { name: "new-kind"; kind: NewKind }
   /** An entry's tab. On a route, `sso` is its linked sign-in app's settings (under 存取). */
@@ -85,9 +81,7 @@ export const entryView = (id: string, tab: EntryTab = "overview"): CatalogView =
 
 export function parseCatalogView(base: CatalogBase, pathname: string): CatalogView {
   const parts = pathname.slice(base.length).split("/").filter(Boolean);
-  if (parts[0] === "networks" && base === "/admin/routes") return { name: "networks" };
   if (parts[0] === "new") {
-    if (isRoutesBase(base)) return { name: "new-kind", kind: "route" };
     const kind = find(newKinds, parts[1]);
     return kind ? { name: "new-kind", kind } : { name: "new" };
   }
@@ -118,12 +112,10 @@ export function catalogPath(base: CatalogBase, view: CatalogView): string {
   switch (view.name) {
     case "list":
       return base;
-    case "networks":
-      return `${base}/networks`;
     case "new":
       return `${base}/new`;
     case "new-kind":
-      return isRoutesBase(base) ? `${base}/new` : `${base}/new/${view.kind}`;
+      return `${base}/new/${view.kind}`;
     case "item":
       return view.tab === "overview" ? `${base}/a/${view.id}` : `${base}/a/${view.id}/${view.tab}`;
     case "section":
@@ -150,7 +142,6 @@ export function accessParent(view: Extract<CatalogView, { name: "access" }>): Ca
 export function catalogDepth(view: CatalogView): number {
   switch (view.name) {
     case "list":
-    case "networks":
       return 0;
     case "new":
     case "item":
@@ -181,12 +172,12 @@ export function tabOfView(view: CatalogView, isRoute: boolean): EntryTab | null 
   }
 }
 
-export function parentCatalogView(base: CatalogBase, view: CatalogView): CatalogView | null {
+export function parentCatalogView(_base: CatalogBase, view: CatalogView): CatalogView | null {
   switch (view.name) {
     case "list":
       return null;
     case "new-kind":
-      return isRoutesBase(base) ? { name: "list" } : { name: "new" };
+      return { name: "new" };
     case "section":
       return entryView(view.id, view.section === "visibility" ? "access" : "settings");
     case "sso-edit":
@@ -226,9 +217,7 @@ const pair = (base: CatalogBase) =>
 
 const pagesOf: Record<CatalogBase, ReturnType<typeof pair>> = {
   "/admin/apps": pair("/admin/apps"),
-  "/admin/routes": pair("/admin/routes"),
   "/services/apps": pair("/services/apps"),
-  "/services/routes": pair("/services/routes"),
 };
 
 /** The pages below one list, from and to the URL. */

@@ -33,7 +33,6 @@ describe("permission gating", () => {
       "/admin",
       "/admin/users",
       "/admin/apps",
-      "/admin/routes",
       "/admin/connect",
       "/admin/tokens",
       "/admin/system",
@@ -49,7 +48,7 @@ describe("permission gating", () => {
   test("實驗室服務 and 服務狀態 need the member role; personal pages do not", () => {
     expect(canUseServices(member)).toBe(true);
     expect(canUseServices(["website:member"])).toBe(false);
-    for (const route of ["/services/apps", "/services/routes", "/connect", "/status"] as const) {
+    for (const route of ["/services/apps", "/connect", "/status"] as const) {
       expect(canOpenRoute(route, member)).toBe(true);
       expect(canOpenRoute(route, ["website:editor"])).toBe(false);
     }
@@ -66,7 +65,9 @@ describe("permission gating", () => {
 
 describe("routes and redirects", () => {
   test("sub-pages belong to their section; unknown paths open the overview", () => {
-    expect(routeOf("/services/routes/a/x")).toBe("/services/routes");
+    expect(routeOf("/services/apps/a/x")).toBe("/services/apps");
+    // 應用路由 is no page of its own any more (its paths redirect first).
+    expect(routeOf("/services/routes")).toBe("/");
     expect(routeOf("/admin/connect/m/gpu1/ssh")).toBe("/admin/connect");
     expect(routeOf("/admin")).toBe("/admin");
     expect(routeOf("/nowhere")).toBe("/");

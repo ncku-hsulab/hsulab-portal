@@ -1,4 +1,4 @@
-import { AppWindow, Network, Waypoints } from "lucide-react";
+import { AppWindow, Network } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -16,13 +16,11 @@ import {
 } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
-import { SectionLayout } from "@/components/section-layout";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
 import type { RoutePath } from "@/app/routes";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { linkRouteSso, loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
-import { NetworksPage } from "@/features/app-routes/components/networks-view";
 import { NewRouteView } from "@/features/app-routes/components/new-route-view";
 import { syncPending } from "@/features/app-routes/lib/sync-status";
 import type { AppChanges } from "@/features/applications/components/app-shared";
@@ -31,7 +29,6 @@ import {
   NewAppView,
   type DirectoryPlacement,
 } from "@/features/applications/components/new-app-view";
-import { RoutesMoreMenu } from "@/features/integration-docs/link";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { useNavigate } from "@/lib/navigate";
@@ -40,13 +37,11 @@ import { DirectoryList } from "./directory-list";
 import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
 import { kindOf, mergeCategories } from "./model";
 import { NewItemChooser } from "./new-item";
-import { RoutesList } from "./routes-list";
 import {
   catalogDepth,
   catalogPath,
   entryView,
   isConsoleBase,
-  isRoutesBase,
   useCatalogPages,
   viewUnderRoute,
   type CatalogBase,
@@ -55,9 +50,7 @@ import {
 
 const titles: Record<CatalogBase, string> = {
   "/admin/apps": "應用目錄",
-  "/admin/routes": "應用路由",
   "/services/apps": "我的應用",
-  "/services/routes": "應用路由",
 };
 
 const newTitles = {
@@ -76,22 +69,15 @@ function routeBlocked(data: AppRoutesOverview | null): string | null {
   return null;
 }
 
-function description(base: CatalogBase, suffix: string | null): string {
-  switch (base) {
-    case "/admin/apps":
-      return "實驗室所有成員的書籤、單一登入應用與自架服務。";
-    case "/services/apps":
-      return "你建立的書籤、單一登入應用與自架服務。";
-    default:
-      return `讓 *.${suffix ?? "apps.hsulab.net"} 的網址連到實驗室的服務，並決定誰能開啟。儲存後立即生效，10 秒內可以復原。${isConsoleBase(base) ? "這裡是所有成員的路由。" : ""}`;
-  }
-}
+const descriptions: Record<CatalogBase, string> = {
+  "/admin/apps": "實驗室所有成員的書籤、單一登入應用與自架服務。",
+  "/services/apps": "你建立的書籤、單一登入應用與自架服務。",
+};
 
 /**
- * 應用目錄 / 我的應用 and 應用路由, in 管理主控台 (every member's entries) and 我的工作區 (the
- * viewer's own, the same cached lists narrowed): a list with its section header, an entry's
- * page with its tabs, the create flows, and (console) 網段. Every page has its own URL below the
- * list it was opened from.
+ * 應用目錄 (管理主控台, every member's entries) and 我的應用 (我的工作區, the viewer's own, the
+ * same cached lists narrowed): a list with its header, an entry's page with its tabs, and the
+ * create flows. Every page has its own URL below the list it was opened from.
  */
 export function CatalogPage({
   base,
@@ -160,12 +146,10 @@ export function CatalogPage({
     if (ownerEntry && "id" in view) replace(viewUnderRoute(view, ownerEntry));
   }, [ownerEntry, view, replace]);
 
-  // 應用路由 and every route page follow the gateway while it is still taking a change, so the
-  // state settles by itself; once every gateway holds the newest version nothing is re-read.
+  // A 自架服務's page follows the gateway while it is still taking a change, so the state
+  // settles by itself; once every gateway holds the newest version nothing is re-read.
   const polling =
-    (isRoutesBase(base) || (app !== undefined && kindOf(app) === "route")) &&
-    routes !== null &&
-    syncPending(routes.sync);
+    app !== undefined && kindOf(app) === "route" && routes !== null && syncPending(routes.sync);
   useEffect(() => {
     if (!polling) return;
     const timer = window.setInterval(() => {
@@ -248,49 +232,31 @@ export function CatalogPage({
   const refreshing =
     (appsResource.status === "ready" && appsResource.refreshing) ||
     (routesResource.status === "ready" && routesResource.refreshing);
-  const listLevel = view.name === "list" || view.name === "networks";
-  const newRoute = isRoutesBase(base)
-    ? `${base}/new`
-    : catalogPath(console ? "/admin/routes" : "/services/routes", { name: "new" });
+  const listLevel = view.name === "list";
+  const newRoute = hrefOf({ name: "new-kind", kind: "route" });
   const blocked = routeBlocked(routes);
-  const openNetworks = () =>
-    base === "/admin/routes" ? go({ name: "networks" }) : navigate("/admin/routes/networks");
+  const openNetworks = () => navigate("/admin/system/networks");
 
   const section = (children: ReactNode) => (
-    <ListSection
-      base={base}
-      crumbs={crumbs([])}
-      title={title}
-      description={description(base, routes?.suffix ?? null)}
-      refreshing={refreshing}
-      tab={view.name === "networks" ? "networks" : "list"}
-      onTab={(next) => replace(next === "networks" ? { name: "networks" } : { name: "list" })}
-      hrefOf={hrefOf}
-      actions={
-        view.name === "networks" ? undefined : isRoutesBase(base) ? (
-          <>
-            <RoutesMoreMenu />
-            <NavButton
-              strong={false}
-              tour="routes-new"
-              onClick={() => go({ name: "new-kind", kind: "route" })}
-            >
-              新增
-            </NavButton>
-          </>
-        ) : (
+    <>
+      <PageHeader
+        phoneTitle="bar"
+        breadcrumbs={crumbs([])}
+        title={title}
+        info={descriptions[base]}
+        refreshing={refreshing}
+        actions={
           <NavButton strong={false} tour="apps-new" onClick={() => go({ name: "new" })}>
             新增
           </NavButton>
-        )
-      }
-    >
+        }
+      />
       {children}
-    </ListSection>
+    </>
   );
 
   let content: ReactNode;
-  const loaded = appsResource.status === "ready" && (!isRoutesBase(base) || routes);
+  const loaded = appsResource.status === "ready";
   if (!loaded) {
     const failed =
       appsResource.status === "error"
@@ -314,34 +280,15 @@ export function CatalogPage({
         {state}
       </>
     );
-  } else if (view.name === "networks")
+  } else if (view.name === "list")
     content = section(
-      routes ? (
-        <NetworksPage data={routes} reload={reload} />
-      ) : (
-        <DataState status="loading" onRetry={reloadRoutes} />
-      ),
-    );
-  else if (view.name === "list")
-    content = section(
-      isRoutesBase(base) && routes ? (
-        <RoutesList
-          data={routes}
-          isAdmin={viewer.isAdmin}
-          hrefOf={(id) => hrefOf(entryView(id))}
-          open={(id) => go(entryView(id))}
-          create={() => go({ name: "new-kind", kind: "route" })}
-          openNetworks={openNetworks}
-        />
-      ) : (
-        <DirectoryList
-          apps={apps}
-          viewer={viewer}
-          hrefOf={(id) => hrefOf(entryView(id))}
-          open={(id) => go(entryView(id))}
-          create={() => go({ name: "new" })}
-        />
-      ),
+      <DirectoryList
+        apps={apps}
+        viewer={viewer}
+        hrefOf={(id) => hrefOf(entryView(id))}
+        open={(id) => go(entryView(id))}
+        create={() => go({ name: "new" })}
+      />,
     );
   else if (view.name === "new" || view.name === "new-kind") {
     const categories = mergeCategories(
@@ -349,17 +296,16 @@ export function CatalogPage({
       apps,
     );
     const kind = view.name === "new-kind" ? view.kind : null;
-    const levels: Crumb[] =
-      kind && !isRoutesBase(base)
-        ? [
-            {
-              label: "新增",
-              href: hrefOf({ name: "new" }),
-              onNavigate: () => back({ name: "new" }),
-            },
-            { label: newTitles[kind], href: "" },
-          ]
-        : [{ label: kind ? newTitles[kind] : "新增", href: "" }];
+    const levels: Crumb[] = kind
+      ? [
+          {
+            label: "新增",
+            href: hrefOf({ name: "new" }),
+            onNavigate: () => back({ name: "new" }),
+          },
+          { label: newTitles[kind], href: "" },
+        ]
+      : [{ label: kind ? newTitles[kind] : "新增", href: "" }];
     let body: ReactNode;
     if (!kind)
       body = (
@@ -397,7 +343,7 @@ export function CatalogPage({
           data={routes}
           categories={categories}
           machineScope={viewer.isAdmin ? "all" : "mine"}
-          back={() => back(isRoutesBase(base) ? { name: "list" } : { name: "new" })}
+          back={() => back({ name: "new" })}
           onCreated={(created) => replace(entryView(created.applicationId))}
           reload={reload}
           directory={directory}
@@ -546,70 +492,5 @@ export function CatalogPage({
     >
       {content}
     </ViewTransition>
-  );
-}
-
-/**
- * The list-level header (breadcrumbs, title, actions) and, in the console's 應用路由, the
- * 路由 · 網段 sub-nav; they stay mounted while only the content below changes.
- */
-function ListSection({
-  base,
-  crumbs,
-  title,
-  description,
-  actions,
-  refreshing,
-  tab,
-  onTab,
-  hrefOf,
-  children,
-}: {
-  base: CatalogBase;
-  crumbs: Crumb[];
-  title: string;
-  description: string;
-  actions?: ReactNode;
-  refreshing: boolean;
-  tab: "list" | "networks";
-  onTab: (tab: "list" | "networks") => void;
-  hrefOf: (view: CatalogView) => string;
-  children: ReactNode;
-}) {
-  const withNetworks = base === "/admin/routes";
-  const header = (
-    <PageHeader
-      phoneTitle="bar"
-      breadcrumbs={crumbs}
-      title={title}
-      info={description}
-      actions={actions}
-      refreshing={refreshing}
-    />
-  );
-  if (!withNetworks)
-    return (
-      <>
-        {header}
-        {children}
-      </>
-    );
-  return (
-    <SectionLayout
-      label="應用路由頁面"
-      title={title}
-      crumbs={crumbs}
-      header={header}
-      value={tab}
-      root="list"
-      phoneRoot="list+content"
-      onSelect={onTab}
-      pages={[
-        { value: "list", label: "路由", icon: Network, href: hrefOf({ name: "list" }) },
-        { value: "networks", label: "網段", icon: Waypoints, href: hrefOf({ name: "networks" }) },
-      ]}
-    >
-      {children}
-    </SectionLayout>
   );
 }

@@ -20,11 +20,9 @@ export type RoutePath =
   | "/security/sessions"
   | "/security/tokens"
   | "/services/apps"
-  | "/services/routes"
   | "/admin"
   | "/admin/users"
   | "/admin/apps"
-  | "/admin/routes"
   | "/admin/connect"
   | "/admin/mailboxes"
   | "/admin/system"
@@ -53,11 +51,9 @@ const labels: Record<RoutePath, string> = {
   "/security/sessions": "登入裝置",
   "/security/tokens": "存取權杖",
   "/services/apps": "我的應用",
-  "/services/routes": "應用路由",
   "/admin": "管理總覽",
   "/admin/users": "成員",
   "/admin/apps": "應用目錄",
-  "/admin/routes": "應用路由",
   "/admin/connect": "HsuLab Connect",
   "/admin/mailboxes": "信箱管理",
   "/admin/system": "系統設定",
@@ -80,7 +76,6 @@ export const canUseServices = (roles: readonly string[]) =>
 
 const serviceRoutes = new Set<RoutePath>([
   "/services/apps",
-  "/services/routes",
   "/connect",
   "/docs/gateway",
   "/status",
@@ -108,9 +103,7 @@ const nestedSections: RoutePath[] = [
   "/security/passkeys",
   "/admin/users",
   "/services/apps",
-  "/services/routes",
   "/admin/apps",
-  "/admin/routes",
   "/admin/connect",
   "/admin/mailboxes",
   "/admin/nas",
@@ -158,7 +151,6 @@ export function redirectFor(pathname: string, roles: readonly string[]): string 
     ? [["/connect/all", "/admin/connect"]]
     : [
         ["/admin/apps", "/services/apps"],
-        ["/admin/routes", "/services/routes"],
         ["/connect/all", "/connect"],
       ];
   for (const [from, to] of moved)
