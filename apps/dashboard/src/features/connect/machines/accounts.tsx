@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
 import { DataState } from "@/components/page-layout";
-import { Section, Row, RowButton, ToggleRow } from "@/components/list";
+import { RowButton, Section, ToggleRow, ValueRow } from "@/components/list";
 import { bytesText } from "@/features/operations/status/model";
 import { formatShortDate } from "@/lib/format-date";
 import { listLocalAccounts } from "../api/client";
@@ -37,7 +37,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
       <MachineHeader title="本機帳號" />
       {!linux ? (
         <Section label="本機帳號">
-          <Row icon={UsersRound} label="共用伺服器" value="只支援 Linux" tone="muted" />
+          <ValueRow icon={UsersRound} label="共用伺服器" value="只支援 Linux" tone="muted" />
         </Section>
       ) : (
         <>
@@ -65,7 +65,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
                   }
                 />
               ) : (
-                <Row
+                <ValueRow
                   icon={UsersRound}
                   label="共用伺服器模式"
                   value={sharedOn ? "已開啟" : "未開啟"}
@@ -83,10 +83,10 @@ export function AccountsPage({ machine, role }: MachineProps) {
           ) : (
             <Section caption="hsulabd 建立的帳號">
               {accounts.value.length === 0 ? (
-                <Row label="還沒有" disabled />
+                <ValueRow label="還沒有" disabled />
               ) : (
                 accounts.value.map((account) => (
-                  <Row
+                  <ValueRow
                     key={account.username}
                     icon={UserRound}
                     label={<span className="font-mono">{account.username}</span>}

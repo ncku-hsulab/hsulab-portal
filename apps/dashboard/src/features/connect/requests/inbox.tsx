@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Section, Row } from "@/components/list";
+import { NavigationRow, Section } from "@/components/list";
+import { ListToolbar } from "@/components/list-toolbar";
 import { DataState, EmptyState } from "@/components/page-layout";
 import type { StatusTone } from "@/components/status-text";
 import { listRequests } from "../api/client";
@@ -8,7 +9,6 @@ import type { AccessRequest } from "../api/types";
 import type { ConnectNav } from "../connect-page";
 import { durationLabel, grantEnd, grantWordsFor, inTime, permissionLabel } from "../lib/format";
 import { useConnect } from "../lib/query";
-import { LinkTabs } from "../lib/ui";
 
 export function requestStatus(
   request: AccessRequest,
@@ -54,26 +54,17 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
   return (
     <>
       {/* The section's header and tabs sit above (ConnectPage); this is the content. */}
-      <div className="sticky top-[var(--sticky-top)] z-10 -mx-4 bg-background/95 px-4 pt-1 backdrop-blur sm:mx-0 sm:px-0">
-        <LinkTabs
-          id="request-box"
-          label="請求"
-          value={box}
-          onChange={(next) => nav.replace({ name: "requests", box: next })}
-          tabs={[
-            {
-              value: "incoming",
-              label: "待我核准",
-              href: nav.href({ name: "requests", box: "incoming" }),
-            },
-            {
-              value: "outgoing",
-              label: "我送出的",
-              href: nav.href({ name: "requests", box: "outgoing" }),
-            },
-          ]}
-        />
-      </div>
+      <ListToolbar
+        scopes={{
+          label: "請求",
+          value: box,
+          onChange: (next) => nav.replace({ name: "requests", box: next }),
+          options: [
+            { value: "incoming", label: "待我核准" },
+            { value: "outgoing", label: "我送出的" },
+          ],
+        }}
+      />
       {requests.status !== "ready" ? (
         <DataState
           status={requests.status}
@@ -84,7 +75,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
         <EmptyState
           icon={<Inbox />}
           title={incoming ? "沒有待核准的請求" : "你還沒有送出請求"}
-          description={
+          info={
             incoming
               ? "有人請求使用你的機器時，會出現在這裡，也會通知你。"
               : "在「分享給我」的實驗室機器上可以請求存取。"
@@ -97,7 +88,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
             const view = { name: "request", id: request.id } as const;
             const pending = status.label === "待核准";
             return (
-              <Row
+              <NavigationRow
                 key={request.id}
                 leading={
                   incoming ? (
@@ -108,12 +99,12 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
                   ) : undefined
                 }
                 icon={incoming ? undefined : Inbox}
-                label={
+                title={
                   incoming
                     ? `${request.requesterName ?? "成員"} · ${request.machineName ?? "機器"}`
                     : (request.machineName ?? "機器")
                 }
-                detail={[
+                subtitle={[
                   `${grantWordsFor(request.permissions)} ${durationLabel(request.durationSec)}`,
                   `「${request.reason}」`,
                   request.requesterDevice?.label,

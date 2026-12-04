@@ -1,6 +1,5 @@
 import {
   Archive,
-  ChevronsUpDown,
   Inbox,
   Layers,
   ShieldAlert,
@@ -11,14 +10,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
   ALL_MAILBOXES,
@@ -27,7 +18,6 @@ import {
   type MailboxKind,
   type Mailbox,
 } from "@/features/mailbox/model";
-import { CopyAddressButton } from "@/features/mailbox/components/mailbox-addresses";
 
 const kindIcon: Record<MailboxKind, LucideIcon> = {
   shared: UsersRound,
@@ -206,131 +196,5 @@ export function MailboxSidebar({
         </div>
       )}
     </nav>
-  );
-}
-
-/**
- * Mailbox picker for screens without the mailbox column. Each mailbox shows its address with
- * a copy button, so members can see which addresses reach them where they choose a mailbox.
- */
-export function MailboxPicker({
-  mailboxes,
-  mailboxId,
-  unread,
-  onMailbox,
-  side,
-}: {
-  mailboxes: Mailbox[];
-  mailboxId: string;
-  unread: (mailboxId: string) => number;
-  onMailbox: (id: string) => void;
-  side: "bottom" | "left";
-}) {
-  const reduced = useReducedMotion();
-  const list = choices(mailboxes);
-  const current = list.find((item) => item.id === mailboxId) ?? list[0];
-  if (!current) return null;
-  const CurrentIcon = current.icon;
-  const currentUnread = unread(current.id);
-
-  const option = (item: MailboxChoice) => {
-    const Icon = item.icon;
-    const selected = item.id === mailboxId;
-    const count = unread(item.id);
-    return (
-      <li key={item.id} className="flex items-center gap-1">
-        <SheetClose asChild>
-          <button
-            type="button"
-            aria-pressed={selected}
-            onClick={() => onMailbox(item.id)}
-            className="relative isolate flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {selected && (
-              <m.span
-                layoutId="mailbox-picker-current"
-                aria-hidden
-                className="absolute inset-0 -z-10 rounded-xl bg-accent"
-                transition={
-                  reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 42 }
-                }
-              />
-            )}
-            <Icon className="size-[18px] shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className={cn("block truncate text-[15px]", selected && "font-medium")}>
-                {item.label}
-              </span>
-              <span
-                className={cn(
-                  "block truncate text-xs text-muted-foreground",
-                  item.address && "font-mono",
-                )}
-              >
-                {item.detail}
-              </span>
-            </span>
-            {count > 0 && (
-              <span className="rounded-full bg-primary px-1.5 text-[11px] leading-5 font-medium text-primary-foreground tabular-nums">
-                {count}
-                <span className="sr-only"> 封未讀</span>
-              </span>
-            )}
-          </button>
-        </SheetClose>
-        {item.address ? (
-          <CopyAddressButton address={item.address} />
-        ) : (
-          <span className="size-8 shrink-0 pointer-coarse:size-10" aria-hidden />
-        )}
-      </li>
-    );
-  };
-
-  return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <button
-          type="button"
-          aria-label={`信箱：${current.label}${currentUnread ? `，${currentUnread} 封未讀` : ""}，切換信箱`}
-          className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-input bg-card px-3.5 text-left text-sm shadow-xs transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-11"
-        >
-          <CurrentIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 flex-1 truncate font-medium">{current.label}</span>
-          {currentUnread > 0 && (
-            <span className="text-xs text-muted-foreground tabular-nums" aria-hidden>
-              {currentUnread} 未讀
-            </span>
-          )}
-          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        </button>
-      </SheetTrigger>
-      <SheetContent
-        side={side}
-        className={cn(
-          "gap-0 px-3",
-          side === "bottom"
-            ? "max-h-[85dvh] rounded-t-[28px] border-0 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-            : "w-80 pt-2 pb-4",
-        )}
-      >
-        {side === "bottom" && (
-          <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
-        )}
-        <SheetTitle className="px-3 pt-4 text-base">信箱</SheetTitle>
-        <SheetDescription className="px-3 pt-1 text-[13px]">
-          寄到這些地址的信會出現在這裡。
-        </SheetDescription>
-        <div className="mt-3 min-h-0 overflow-y-auto">
-          <ul className="grid gap-0.5">{list.filter((item) => !item.quarantine).map(option)}</ul>
-          {list.some((item) => item.quarantine) && (
-            <>
-              <p className="mt-4 mb-1 px-3 text-xs font-medium text-muted-foreground">另行授權</p>
-              <ul className="grid gap-0.5">{list.filter((item) => item.quarantine).map(option)}</ul>
-            </>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
   );
 }

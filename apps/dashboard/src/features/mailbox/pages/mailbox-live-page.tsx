@@ -61,6 +61,7 @@ export function MailboxLivePage() {
           retry: list.retryMore,
         },
         refresh,
+        refreshing: list.refreshing || (boxes.status === "ready" && boxes.refreshing),
       }}
     />
   );

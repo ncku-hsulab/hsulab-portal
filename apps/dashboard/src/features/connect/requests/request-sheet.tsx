@@ -2,12 +2,12 @@ import { Laptop } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EditSheet } from "@/components/edit-sheet";
-import { ChoiceList, Field, settingsInput } from "@/components/settings-page";
-import { Segmented } from "@/components/segmented";
-import { Checkbox } from "@/components/ui/checkbox";
+import { CheckRows, ChoiceRows } from "@/components/choice-rows";
+import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { createRequest, listDeviceKeys } from "../api/client";
 import type { Machine, Permission } from "../api/types";
 import { durations, durationSeconds, isAccountName, type DurationValue } from "../lib/format";
@@ -90,82 +90,86 @@ export function RequestSheet({
       error={error}
       onSubmit={() => void submit()}
     >
-      <div className="grid gap-6">
-        <fieldset className="m-0 grid gap-1 border-0 p-0">
-          <legend className="mb-2 text-[13px] text-muted-foreground">需要</legend>
-          <label
-            htmlFor="request-forward"
-            className="flex min-h-12 cursor-pointer items-center gap-3"
-          >
-            <Checkbox
-              id="request-forward"
-              checked={forward}
-              onCheckedChange={(value) => setForward(value === true)}
-            />
-            <span className="text-[15px]">使用服務</span>
-          </label>
-          <label htmlFor="request-ssh" className="flex min-h-12 cursor-pointer items-center gap-3">
-            <Checkbox
-              id="request-ssh"
-              checked={ssh}
-              onCheckedChange={(value) => setSsh(value === true)}
-            />
-            <span className="text-[15px]">SSH</span>
-          </label>
-        </fieldset>
+      <Section inset caption="需要">
+        <CheckRows
+          options={[
+            { key: "forward", label: "使用服務" },
+            { key: "ssh", label: "SSH" },
+          ]}
+          value={[...(forward ? ["forward"] : []), ...(ssh ? ["ssh"] : [])]}
+          onChange={(next) => {
+            setForward(next.includes("forward"));
+            setSsh(next.includes("ssh"));
+          }}
+        />
+      </Section>
+      <Section inset label="請求內容">
         {ssh && (
-          <Field id="request-accounts" label="本機帳號（選填）">
+          <FieldRow
+            id="request-accounts"
+            label="本機帳號"
+            hint={
+              !accountsValid ? (
+                <span className="text-destructive">帳號名稱只能用小寫英文、數字、_ 與 -。</span>
+              ) : undefined
+            }
+          >
             <Input
               id="request-accounts"
               value={accounts}
               onChange={(event) => setAccounts(event.target.value.toLowerCase())}
-              placeholder="xiaoming"
-              className={settingsInput}
+              placeholder="選填，例如 xiaoming"
+              className={insetControl}
               aria-invalid={!accountsValid || undefined}
             />
-            {!accountsValid && (
-              <p className="text-[12.5px] text-destructive">
-                帳號名稱只能用小寫英文、數字、_ 與 -。
-              </p>
-            )}
-          </Field>
+          </FieldRow>
         )}
-        <Field label="時間">
-          <Segmented
-            label="時間"
-            value={duration}
-            onChange={setDuration}
-            options={durations.map((option) => ({ value: option.value, label: option.label }))}
-          />
-        </Field>
-        <Field id="request-reason" label="原因">
+        <FieldRow
+          id="request-reason"
+          label="原因"
+          stacked
+          hint={
+            <span className="block text-right tabular-nums">
+              {reason.length} / {MAX_REASON}
+            </span>
+          }
+        >
           <Textarea
             id="request-reason"
             value={reason}
             maxLength={MAX_REASON}
             onChange={(event) => setReason(event.target.value)}
             placeholder="跑 thesis 實驗，需要 GPU 1"
-            className="min-h-24 rounded-xl bg-card text-[15px]"
+            className={cn(insetControl, "h-auto min-h-24 resize-none py-1")}
           />
-          <p className="text-right text-[12px] text-muted-foreground tabular-nums">
-            {reason.length} / {MAX_REASON}
-          </p>
-        </Field>
-        <Field label="要在哪台電腦使用">
-          {keys.status === "ready" && devices.length === 0 ? (
-            <p className="text-[13.5px] text-pretty text-muted-foreground">
-              先在要使用的電腦執行 <code className={code}>hsulab auth login</code>。
-            </p>
-          ) : (
-            <ChoiceList
-              name="request-device"
-              value={chosen}
-              onChange={setDevice}
-              options={devices.map((key) => ({ value: key.id, label: key.label, icon: Laptop }))}
-            />
-          )}
-        </Field>
-      </div>
+        </FieldRow>
+      </Section>
+      <Section inset caption="時間">
+        <ChoiceRows
+          name="request-duration"
+          value={duration}
+          onChange={setDuration}
+          options={durations.map((option) => ({ value: option.value, label: option.label }))}
+        />
+      </Section>
+      <Section inset caption="要在哪台電腦使用">
+        {keys.status === "ready" && devices.length === 0 ? (
+          <ValueRow
+            label={
+              <>
+                先在要使用的電腦執行 <code className={code}>hsulab auth login</code>。
+              </>
+            }
+          />
+        ) : (
+          <ChoiceRows
+            name="request-device"
+            value={chosen}
+            onChange={setDevice}
+            options={devices.map((key) => ({ value: key.id, label: key.label, icon: Laptop }))}
+          />
+        )}
+      </Section>
     </EditSheet>
   );
 }

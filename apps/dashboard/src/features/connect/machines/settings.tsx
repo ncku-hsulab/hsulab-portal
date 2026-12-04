@@ -13,7 +13,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, Section, insetControl, Row, RowButton, ToggleRow } from "@/components/list";
+import {
+  ActionRow,
+  FieldRow,
+  Row,
+  RowButton,
+  Section,
+  ToggleRow,
+  ValueRow,
+  insetControl,
+} from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
@@ -72,14 +81,14 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
         caption="hsulabd"
         info="自動更新在沒有連線 10 分鐘後安裝，最晚 24 小時；每次都驗證發行簽章。重新啟動時連線會中斷幾秒。"
       >
-        <Row
+        <ValueRow
           icon={Cpu}
           label="版本"
           value={update ? `有新版 ${machine.latestVersion}` : (machine.daemonVersion ?? "未知")}
           tone={update ? "warn" : "default"}
         />
         {pending && (
-          <Row
+          <ValueRow
             icon={Loader}
             label={commandWords[pending.kind]}
             value={machine.online ? "執行中" : "上線後執行"}
@@ -100,10 +109,9 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           />
         )}
         {update && role.manage && (
-          <Row
+          <ActionRow
             icon={Download}
             label="更新 hsulabd"
-            action
             disabled={busy || Boolean(pending)}
             onClick={() => setConfirm("update")}
           />
@@ -126,10 +134,9 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           />
         )}
         {role.manage && (
-          <Row
+          <ActionRow
             icon={RotateCw}
             label="重新啟動 hsulabd"
-            action
             disabled={busy || Boolean(pending)}
             onClick={() => setConfirm("restart")}
           />
@@ -137,7 +144,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
       </Section>
 
       <Section caption="連線">
-        <Row
+        <ValueRow
           icon={Radio}
           label={machine.online ? "已連線" : "離線"}
           detail={
@@ -161,7 +168,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           onClick={role.manage ? () => setRenaming(true) : undefined}
           chevron={role.manage}
         />
-        <Row
+        <ValueRow
           icon={Server}
           label="類型"
           value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
@@ -170,7 +177,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
 
       {role.manage && (
         <Section caption="移除機器" info="hsulabd 會停止並解除安裝，分享出去的存取與路由一起結束。">
-          <Row
+          <ActionRow
             icon={Trash2}
             label={`移除 ${machine.name}`}
             destructive

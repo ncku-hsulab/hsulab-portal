@@ -1,9 +1,8 @@
-import { KeyRound } from "lucide-react";
+import { KeyRound, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { request } from "@/api/client";
-import { Notice } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
+import { ActionRow, Section, ValueRow } from "@/components/list";
 import { getDeviceChain, pinPortalKeys } from "../api/client";
 import { list, obj, str } from "../api/parse";
 import type { Machine } from "../api/types";
@@ -60,19 +59,14 @@ export function PortalKeyPinBanner({
   const names = machines.map((machine) => machine.name);
   return (
     <>
-      <Notice
-        tone="warning"
-        className={className}
-        action={
-          <Button className="h-9 rounded-full" onClick={() => setOpen(true)}>
-            <KeyRound aria-hidden />
-            確認入口金鑰
-          </Button>
-        }
-      >
-        入口換了金鑰，{names.length === 1 ? names[0] : `${names.length} 台機器`}需要你用 Passkey
-        確認一次。
-      </Notice>
+      {/* The text takes the full width; the action is its own row below it (375 px). */}
+      <Section label="入口金鑰" className={className}>
+        <ValueRow
+          icon={TriangleAlert}
+          label={`入口換了金鑰，${names.length === 1 ? names[0] : `${names.length} 台機器`}需要你用 Passkey 確認一次。`}
+        />
+        <ActionRow icon={KeyRound} label="確認入口金鑰" onClick={() => setOpen(true)} />
+      </Section>
       <SigningSheet
         open={open}
         onOpenChange={setOpen}

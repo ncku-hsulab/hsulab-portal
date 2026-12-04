@@ -1,5 +1,5 @@
 import { History } from "lucide-react";
-import { Section, Row } from "@/components/list";
+import { Section, ValueRow } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { formatShortDate } from "@/lib/format-date";
 import { listPolicyVersions } from "../api/client";
@@ -45,7 +45,7 @@ export function HistoryPage({ machine }: MachineProps) {
       ) : (
         <Section label="簽署紀錄">
           {versions.value.map((version) => (
-            <Row
+            <ValueRow
               key={version.version}
               label={
                 version.summary ?? (version.source === "local_reset" ? "簽署者換成新的鏈" : "設定")

@@ -1,8 +1,6 @@
 import { BadgeCheck, Clock, SquareTerminal, UserRound } from "lucide-react";
-import { InfoTip } from "@/components/info-tip";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Footnote, Section, Row, RowButton, ToggleRow } from "@/components/list";
-import { Group } from "@/components/settings-page";
+import { Section, RowButton, ToggleRow, ValueRow } from "@/components/list";
 import { left, sshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
@@ -26,28 +24,30 @@ export function SshPage({ machine, role }: MachineProps) {
   return (
     <>
       <MachineHeader title="SSH" />
-      <Group title="連線方式">
+      <Section
+        caption="連線方式"
+        info={
+          <>
+            hsulab ssh setup 把連線設定寫進 ~/.ssh/config，重複執行不會改變。VS Code 用 Remote-SSH
+            連到 {host}
+            {localWindows ? "，並把這台 Windows 的 remote.SSH.useLocalServer 設為 false。" : "。"}
+          </>
+        }
+        footer="每台電腦設定一次，之後直接 ssh。"
+      >
         <Terminal
           lines={["hsulab ssh setup", `ssh ${host}`]}
           copy={`hsulab ssh setup\nssh ${host}`}
         />
-        <Footnote>
-          每台電腦設定一次，之後直接 ssh。
-          <InfoTip label="SSH 設定">
-            hsulab ssh setup 把連線設定寫進 ~/.ssh/config，重複執行不會改變。VS Code 用 Remote-SSH
-            連到 {host}
-            {localWindows ? "，並把這台 Windows 的 remote.SSH.useLocalServer 設為 false。" : "。"}
-          </InfoTip>
-        </Footnote>
-      </Group>
+      </Section>
       {role.grantee && mine && (
         <Section label="我的存取">
-          <Row
+          <ValueRow
             icon={UserRound}
             label="登入帳號"
             value={mine.sshAccounts.length ? mine.sshAccounts.join("、") : "你在這台的帳號"}
           />
-          {mine.expiresAt && <Row icon={Clock} label="到期" value={left(mine.expiresAt)} />}
+          {mine.expiresAt && <ValueRow icon={Clock} label="到期" value={left(mine.expiresAt)} />}
         </Section>
       )}
 
@@ -79,7 +79,7 @@ export function SshPage({ machine, role }: MachineProps) {
             footnote="你自己的金鑰與密碼一律可用。"
           >
             {machine.portalCertSupported === false || remoteWindows ? (
-              <Row icon={BadgeCheck} label="入口憑證" value="Windows 不支援" tone="muted" />
+              <ValueRow icon={BadgeCheck} label="入口憑證" value="Windows 不支援" tone="muted" />
             ) : (
               <ToggleRow
                 icon={BadgeCheck}
@@ -101,14 +101,14 @@ export function SshPage({ machine, role }: MachineProps) {
           {effective.portalCert && (
             <Section caption="帳號對應" info="沒有對應的人，用和入口帳號同名的本機帳號。">
               {effective.accountMap.length === 0 ? (
-                <Row label="同名帳號" disabled />
+                <ValueRow label="同名帳號" disabled />
               ) : (
                 effective.accountMap.flatMap((entry) =>
                   entry.accounts.map((account) => {
                     const target = granteeAccount(entry.grantee.id, account);
                     const who = personName(machine, entry.grantee);
                     return (
-                      <Row
+                      <ValueRow
                         key={`${entry.grantee.type}-${entry.grantee.id}-${account}`}
                         leading={<InitialAvatar name={who} className="size-8 text-[13px]" />}
                         label={who}

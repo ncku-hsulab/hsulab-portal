@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { DataState, Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
-import { Group, SwitchRow } from "@/components/settings-page";
+import { FieldRow, ProfileRow, Section, ToggleRow, ValueRow } from "@/components/list";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { approveEnrollment, getDeviceChain, previewEnrollment, setAutoUpdate } from "../api/client";
 import type { DeviceChain, EnrollmentPreview, MachineKind, Signer } from "../api/types";
@@ -21,7 +21,7 @@ import {
 } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
 import { ChainBootstrap, hasSigningChain } from "../signing-devices/chain-bootstrap";
-import { Facts, Words } from "../lib/ui";
+import { Words } from "../lib/ui";
 import { chainPasskeys, ownerChainProof } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
 import {
@@ -594,7 +594,11 @@ function Confirm({
           <DataState status="loading" rows={1} onRetry={() => undefined} />
         ))}
       <div className="mx-auto w-full max-w-sm text-left">
-        <Facts items={facts} />
+        <Section inset label="要求加入的機器">
+          {facts.map((fact) => (
+            <ValueRow key={fact.label} label={fact.label} value={fact.value} />
+          ))}
+        </Section>
       </div>
     </>
   );
@@ -625,82 +629,78 @@ function Settings({
   }, [preview.signers]);
   const fixed = preview.joinTokenFixesKind;
   return (
-    <div className="grid gap-2 text-left">
-      <Group title="類型">
-        <Segmented
-          label="機器類型"
-          value={preview.kind}
-          disabled={fixed || refreshing}
-          onChange={onKind}
-          options={[
-            { value: "PERSONAL", label: "個人機器" },
-            { value: "LAB", label: "實驗室機器", disabled: !viewer.isAdmin && !fixed },
-          ]}
-        />
-        <p className="mt-2 px-1 text-[13.5px] text-pretty text-muted-foreground">
-          {fixed
+    <div className="text-left">
+      <Section
+        inset
+        caption="類型"
+        footer={
+          fixed
             ? "這組代碼來自實驗室加入權杖，類型固定是實驗室機器。"
             : lab
               ? "實驗室機器：目前所有管理員都會成為簽署者。"
               : viewer.isAdmin
                 ? "個人機器：只有你可以簽署。也可以改成實驗室機器。"
-                : "個人機器：只有你可以簽署。只有管理員可以加入實驗室機器。"}
-        </p>
-      </Group>
+                : "個人機器：只有你可以簽署。只有管理員可以加入實驗室機器。"
+        }
+      >
+        <FieldRow label="類型">
+          <Segmented
+            label="機器類型"
+            value={preview.kind}
+            disabled={fixed || refreshing}
+            onChange={onKind}
+            options={[
+              { value: "PERSONAL", label: "個人機器" },
+              { value: "LAB", label: "實驗室機器", disabled: !viewer.isAdmin && !fixed },
+            ]}
+          />
+        </FieldRow>
+      </Section>
       {lab && (
-        <Group title="簽署者">
-          <ul className="grid gap-2 px-1">
+        <>
+          <Section inset caption="簽署者" info="終端機在加入後會顯示同樣的 6 個字。">
             {preview.signers.map((signer) => (
-              <li key={signer.userId} className="flex items-center gap-3 text-[14px]">
-                <InitialAvatar name={signer.name || "?"} className="size-7 text-[12px]" />
-                {signer.name || `成員 ${signer.userId.slice(0, 8)}`}
-              </li>
+              <ProfileRow
+                key={signer.userId}
+                avatar={<InitialAvatar name={signer.name || "?"} className="size-8 text-[13px]" />}
+                name={signer.name || `成員 ${signer.userId.slice(0, 8)}`}
+              />
             ))}
-          </ul>
-          <div className="mt-4 grid gap-2 px-1">
-            <p className="text-[13px] text-muted-foreground">
-              簽署者指紋：終端機在加入後會顯示同樣的 6 個字
-            </p>
-            {chainWords.length > 0 && <Words words={chainWords} label="簽署者指紋" />}
-          </div>
-        </Group>
+          </Section>
+          {chainWords.length > 0 && (
+            <div className="mb-6 px-4">
+              <Words words={chainWords} label="簽署者指紋" />
+            </div>
+          )}
+        </>
       )}
-      <Group title="一開始的設定">
-        <div className="-mx-4 sm:mx-0">
-          <SwitchRow
-            id="enroll-ssh"
-            title="SSH"
-            hint="透過 HsuLab Connect 連到這台機器的 SSH。"
-            checked={defaults.ssh}
-            disabled={false}
-            onChange={(value) => set({ ssh: value })}
-          />
-          <SwitchRow
-            id="enroll-cert"
-            title="入口憑證登入"
-            hint="用入口帳號登入 SSH。之後可以再開啟。"
-            checked={defaults.ssh && defaults.portalCert}
-            disabled={!defaults.ssh}
-            onChange={(value) => set({ portalCert: value })}
-          />
-          <SwitchRow
-            id="enroll-admins"
-            title="允許管理員連線"
-            hint="管理員看得到這台機器的資訊，但預設不能開轉發或 SSH。"
-            checked={defaults.admins}
-            disabled={false}
-            onChange={(value) => set({ admins: value })}
-          />
-          <SwitchRow
-            id="enroll-update"
-            title="自動更新"
-            hint="沒有連線 10 分鐘後安裝新版 hsulabd，最晚 24 小時。"
-            checked={defaults.autoUpdate}
-            disabled={false}
-            onChange={(value) => set({ autoUpdate: value })}
-          />
-        </div>
-      </Group>
+      <Section inset caption="一開始的設定">
+        <ToggleRow
+          label="SSH"
+          info="透過 HsuLab Connect 連到這台機器的 SSH。"
+          checked={defaults.ssh}
+          onChange={(value) => set({ ssh: value })}
+        />
+        <ToggleRow
+          label="入口憑證登入"
+          info="用入口帳號登入 SSH。之後可以再開啟。"
+          checked={defaults.ssh && defaults.portalCert}
+          disabled={!defaults.ssh}
+          onChange={(value) => set({ portalCert: value })}
+        />
+        <ToggleRow
+          label="允許管理員連線"
+          info="管理員看得到這台機器的資訊，但預設不能開轉發或 SSH。"
+          checked={defaults.admins}
+          onChange={(value) => set({ admins: value })}
+        />
+        <ToggleRow
+          label="自動更新"
+          info="沒有連線 10 分鐘後安裝新版 hsulabd，最晚 24 小時。"
+          checked={defaults.autoUpdate}
+          onChange={(value) => set({ autoUpdate: value })}
+        />
+      </Section>
     </div>
   );
 }

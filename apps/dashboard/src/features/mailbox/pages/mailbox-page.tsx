@@ -1,21 +1,22 @@
 import { contentScrollTop, scrollContentTo } from "@/lib/scroll-root";
-import { CircleAlert, Inbox, MailSearch, RefreshCw } from "lucide-react";
+import { Inbox, MailSearch } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AutoLoadRow } from "@/components/auto-load-row";
-import { PageHeader } from "@/components/page-layout";
+import { DataState, EmptyState, Notice, PageHeader } from "@/components/page-layout";
+import { type } from "@/components/tokens";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MoreStatus } from "@/hooks/use-cursor-list";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatShortDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
-import { ListToolbar } from "@/features/mailbox/components/list-toolbar";
+import { MailToolbar } from "@/features/mailbox/components/list-toolbar";
+import { SelectedMailboxAddress } from "@/features/mailbox/components/mailbox-addresses";
 import { MailboxSidebar } from "@/features/mailbox/components/mailbox-filters";
 import { MessageList } from "@/features/mailbox/components/message-list";
 import { MessageReader, type ReaderAction } from "@/features/mailbox/components/message-reader";
-import { PaneMessage } from "@/features/mailbox/components/pane-message";
 import { LOCATION_CHANGED } from "@/app/routes";
 import {
   ALL_MAILBOXES,
@@ -62,6 +63,8 @@ export function MailboxPage({
     /** Older pages, loaded as the reader nears the end of the list. */
     more?: { hasMore: boolean; status: MoreStatus; load: () => void; retry: () => void };
     refresh: () => void;
+    /** A background read is running. */
+    refreshing?: boolean;
   };
 }) {
   // From lg the Portal sidebar is shown and the mailbox fills the rest of the window as
@@ -312,7 +315,7 @@ export function MailboxPage({
   }
 
   const toolbar = (
-    <ListToolbar
+    <MailToolbar
       mailboxes={mailboxes}
       mailboxId={mailboxId}
       folder={folder}
@@ -323,10 +326,11 @@ export function MailboxPage({
       onQuery={setQuery}
       unreadOnly={unreadOnly}
       onUnreadOnly={setUnreadOnly}
-      showMailboxPicker={!roomy}
-      collapsibleSearch={!desktop}
-      pickerSide={desktop ? "left" : "bottom"}
-      status={scenario === "unavailable" ? "信箱服務暫時無法連線，請重新整理後再試。" : undefined}
+      // Phones and tablets: the folders are the bar's segmented control. The narrow desktop
+      // pane has no room for it beside the search; the mailbox column lists them on wide ones.
+      folders={!desktop ? "scopes" : roomy ? "none" : "filter"}
+      showMailboxFilter={!roomy}
+      className={desktop ? "mx-0 mb-0 px-4" : "mx-0 px-4 sm:px-6"}
     />
   );
 
@@ -341,24 +345,13 @@ export function MailboxPage({
         ))}
       </output>
     ) : scenario === "error" ? (
-      <PaneMessage
-        alert
-        icon={<CircleAlert />}
-        title="目前無法顯示信件"
-        description="信件列表暫時無法讀取，請稍後重試。"
-        action={
-          <Button variant="outline" className="rounded-full" onClick={onRetry}>
-            <RefreshCw />
-            再試一次
-          </Button>
-        }
-      />
+      <DataState status="error" message="信件列表暫時無法讀取，請稍後重試。" onRetry={onRetry} />
     ) : visible.length === 0 ? (
       filtered ? (
-        <PaneMessage
+        <EmptyState
           icon={<MailSearch />}
           title="沒有符合的信件"
-          description="目前只比對寄件者、收件地址與主旨。"
+          info="目前只比對寄件者、收件地址與主旨。"
           action={
             <Button
               variant="outline"
@@ -373,10 +366,10 @@ export function MailboxPage({
           }
         />
       ) : (
-        <PaneMessage
+        <EmptyState
           icon={<Inbox />}
           title={`${folderLabel[folder]}沒有信件`}
-          description={`${mailboxName(mailboxId)}目前沒有這個資料夾的信。`}
+          info={`${mailboxName(mailboxId)}目前沒有這個資料夾的信。`}
         />
       )
     ) : (
@@ -416,15 +409,15 @@ export function MailboxPage({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: reduced ? 0 : 0.2, ease }}
     >
-      {listContent}
-      {remote && (
-        <div className="flex justify-center gap-2 px-4 py-3">
-          <Button variant="ghost" size="sm" onClick={remote.refresh}>
-            <RefreshCw />
-            重新整理
-          </Button>
-        </div>
+      {scenario === "unavailable" && (
+        <Notice tone="warning" className="mx-4 mb-3">
+          信箱服務暫時無法連線，請重新整理後再試。
+        </Notice>
       )}
+      {folder === "trash" && (
+        <p className={cn("px-4 pb-2 sm:px-6 lg:px-4", type.secondary)}>保留 30 天。</p>
+      )}
+      {listContent}
     </m.div>
   );
 
@@ -453,6 +446,13 @@ export function MailboxPage({
         { label: "收件匣", href: "/mailbox" },
       ]}
       title="收件匣"
+      size="medium"
+      refreshing={remote?.refreshing}
+      subtitle={
+        roomy ? undefined : (
+          <SelectedMailboxAddress mailbox={mailboxes.find((box) => box.id === mailboxId)} />
+        )
+      }
       info={
         scenario === "ready" || scenario === "empty"
           ? unreadTotal
@@ -460,7 +460,7 @@ export function MailboxPage({
             : "沒有未讀的信"
           : "Portal 信箱裡你可以讀的信。"
       }
-      className="mb-0 lg:mb-0 [&_h1]:text-xl [&_h1]:lg:text-2xl"
+      className="mb-0 lg:mb-0"
     />
   );
 
@@ -500,13 +500,8 @@ export function MailboxPage({
                 data-tour="mailbox-list"
                 className="outline-none"
               >
-                {/* Filters stay under the shell's top bar while the list scrolls. */}
-                <div
-                  data-tour="mailbox-toolbar"
-                  className="sticky top-0 z-20 bg-background/95 backdrop-blur-md"
-                >
-                  {toolbar}
-                </div>
+                {/* The shared bar is sticky: it stays under the shell's top bar. */}
+                {toolbar}
                 {listBody}
               </section>
             )}
@@ -548,9 +543,7 @@ export function MailboxPage({
           data-tour="mailbox-list"
           className="flex min-h-0 flex-col border-r border-border outline-none"
         >
-          <div data-tour="mailbox-toolbar" className="shrink-0">
-            {toolbar}
-          </div>
+          <div className="shrink-0 border-b border-border pt-1">{toolbar}</div>
           <div ref={setListPane} className="min-h-0 flex-1 overflow-y-auto">
             {listBody}
           </div>

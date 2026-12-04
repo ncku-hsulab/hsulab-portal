@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/page-layout";
-import { Group } from "@/components/settings-page";
+import { Section } from "@/components/list";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { cn } from "@/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
@@ -25,24 +25,26 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
         breadcrumbs={nav.crumbs([{ label: "加入機器", href: "" }])}
         title="加入機器"
       />
-      <Group title="從筆電加入伺服器（建議）">
+      <Section
+        caption="從筆電加入伺服器（建議）"
+        footer="透過 SSH 安裝並簽署，不經過入口，也不用比對代碼。"
+      >
         <Terminal
           lines={["hsulab machine add --ssh user@host --name gpu1"]}
           copy="hsulab machine add --ssh user@host --name gpu1"
         />
-        <p className="mt-3 px-1 text-[13.5px] text-pretty text-muted-foreground">
-          透過 SSH 安裝並簽署，不經過入口，也不用比對代碼。
-        </p>
-      </Group>
-      <Group title="在機器上加入">
+      </Section>
+      <Section
+        caption="在機器上加入"
+        footer="終端機會顯示 QR code 與代碼，用手機掃描或在這裡輸入。"
+      >
         <Terminal
           lines={["sudo hsulab machine add", "→ 代碼 WDJB-MJHT"]}
           copy="sudo hsulab machine add"
         />
-        <p className="mt-3 px-1 text-[13.5px] text-pretty text-muted-foreground">
-          終端機會顯示 QR code 與代碼，用手機掃描或在這裡輸入。
-        </p>
-        <form onSubmit={submit} className="mt-5 max-w-md px-1" noValidate>
+      </Section>
+      <div className="mb-6">
+        <form onSubmit={submit} className="max-w-md sm:px-4" noValidate>
           <label htmlFor="enroll-code" className="mb-2 block text-[13px] text-muted-foreground">
             輸入代碼
           </label>
@@ -76,17 +78,14 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
             <ArrowRight className="size-4" aria-hidden />
           </button>
         </form>
-      </Group>
+      </div>
       {viewer.isAdmin && (
-        <Group title="實驗室批次加入">
+        <Section caption="實驗室批次加入" footer="簽署一組加入權杖，交給要加入的伺服器。">
           <Terminal
             lines={["hsulab machine join-token --lab --count 10 --expires 1h"]}
             copy="hsulab machine join-token --lab --count 10 --expires 1h"
           />
-          <p className="mt-3 px-1 text-[13.5px] text-pretty text-muted-foreground">
-            簽署一組加入權杖，交給要加入的伺服器。
-          </p>
-        </Group>
+        </Section>
       )}
     </>
   );

@@ -1,8 +1,9 @@
-import { Check, ChevronRight, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { getIdentities, getMfaStatus, getOAuthProviders, getPasskeys } from "@/api/client";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
+import { NavigationRow, Row, Section } from "@/components/list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -225,86 +226,49 @@ function CenterContent({
         )}
       </section>
 
-      <section aria-labelledby="tour-topics" className="px-3 pt-6">
-        <h3 id="tour-topics" className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">
-          單元
-        </h3>
-        <ul className="grid">
-          {topics.map((topic) => {
-            const seen = memory.seen.includes(topic.id);
-            return (
-              <li key={topic.id}>
-                <button
-                  type="button"
-                  onClick={() => onStart([topic.id])}
-                  className="group flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-medium">{topic.label}</span>
-                    <span className="block text-[13px] leading-5 break-keep wrap-anywhere text-muted-foreground">
-                      {topic.summary}
-                    </span>
-                  </span>
-                  {seen && (
-                    <span className="flex shrink-0 items-center gap-1 text-[12px] text-success">
-                      <Check className="size-3.5" aria-hidden />
-                      看過
-                    </span>
-                  )}
-                  <ChevronRight
-                    className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                    aria-hidden
-                  />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <section aria-labelledby="tour-setup" className="px-3 pt-5 pb-5">
-        <h3 id="tour-setup" className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">
-          帳號設定
-        </h3>
-        <ul className="grid">
+      <div className="px-4 pt-6 pb-5">
+        <Section inset caption="單元">
+          {topics.map((topic) => (
+            <Row
+              key={topic.id}
+              label={topic.label}
+              detail={topic.summary}
+              value={memory.seen.includes(topic.id) ? "看過" : undefined}
+              tone="good"
+              chevron
+              onClick={() => onStart([topic.id])}
+            />
+          ))}
+        </Section>
+        <Section inset caption="帳號設定">
           {visibleSetupItems(facts).map((item) => {
             const status = setupStatus(item.key, facts);
             return (
-              <li key={item.key}>
-                <a
-                  href={item.path}
-                  onClick={(event) => {
-                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey)
-                      return;
-                    event.preventDefault();
-                    onClose();
-                    goTo(item.path);
-                  }}
-                  className="flex min-h-12 items-center gap-3 rounded-2xl px-3 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-                >
-                  {status === "done" ? (
-                    <Check className="size-4 shrink-0 text-success" aria-hidden />
+              <NavigationRow
+                key={item.key}
+                leading={
+                  status === "done" ? (
+                    <Check className="size-4 text-success" aria-hidden />
                   ) : (
                     <span
-                      className="size-4 shrink-0 rounded-full border-2 border-muted-foreground/35"
+                      className="block size-4 rounded-full border-2 border-muted-foreground/35"
                       aria-hidden
                     />
-                  )}
-                  <span className="min-w-0 flex-1 text-[15px]">{item.label}</span>
-                  <span
-                    className={cn(
-                      "text-[13px]",
-                      status === "done" ? "text-success" : "text-muted-foreground",
-                    )}
-                  >
-                    {statusText[status]}
-                  </span>
-                </a>
-              </li>
+                  )
+                }
+                title={item.label}
+                value={statusText[status] || undefined}
+                tone={status === "done" ? "good" : "muted"}
+                href={item.path}
+                onNavigate={() => {
+                  onClose();
+                  goTo(item.path);
+                }}
+              />
             );
           })}
-        </ul>
-      </section>
+        </Section>
+      </div>
     </DialogContent>
   );
 }

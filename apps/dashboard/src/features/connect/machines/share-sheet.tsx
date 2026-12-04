@@ -1,11 +1,18 @@
-import { Check, Search, UsersRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { UsersRound } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { CheckRows, ChoiceRows } from "@/components/choice-rows";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Field, settingsInput } from "@/components/settings-page";
-import { Segmented } from "@/components/segmented";
-import { Checkbox } from "@/components/ui/checkbox";
+import {
+  FieldRow,
+  Footnote,
+  ProfileRow,
+  RowButton,
+  RowIcon,
+  Section,
+  ValueRow,
+  insetControl,
+} from "@/components/list";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { searchPeople, uploadPolicy, revokeGrant } from "../api/client";
 import type { Grantee, MachineDetail, Permission } from "../api/types";
 import { durations, durationSeconds, isAccountName, type DurationValue } from "../lib/format";
@@ -65,63 +72,47 @@ export function ShareSheet({
   }
 
   const form = (
-    <div className="grid gap-6">
-      <Field id="share-who" label="分享給">
+    <>
+      <Section inset caption="分享給">
         {pick ? (
-          <div className="flex min-h-12 items-center gap-3 rounded-xl bg-accent px-3.5">
-            {pick.grantee.type === "role" ? (
-              <UsersRound className="size-5" aria-hidden />
-            ) : (
-              <InitialAvatar name={pick.name} className="size-7 text-[12px]" />
-            )}
-            <span className="min-w-0 flex-1 text-[15px]">
-              {pick.name}
-              {pick.username && (
-                <span className="ml-1.5 text-[13px] text-muted-foreground">@{pick.username}</span>
-              )}
-            </span>
-            <button
-              type="button"
-              className="min-h-9 rounded-full px-3 text-[13px] text-muted-foreground hover:bg-background/60 hover:text-foreground"
-              onClick={() => setPick(null)}
-            >
-              更換
-            </button>
-          </div>
+          <ProfileRow
+            avatar={
+              pick.grantee.type === "role" ? (
+                <RowIcon icon={UsersRound} />
+              ) : (
+                <InitialAvatar name={pick.name} className="size-8 text-[13px]" />
+              )
+            }
+            name={pick.name}
+            subtitle={pick.username && `@${pick.username}`}
+            trailing={<RowButton onClick={() => setPick(null)}>更換</RowButton>}
+          />
         ) : (
           <>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
+            <FieldRow id="share-who" label="搜尋">
               <Input
                 id="share-who"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="名字、@帳號或 email，或角色"
-                className={cn(settingsInput, "pl-10")}
+                placeholder="名字、@帳號、email 或角色"
+                className={insetControl}
                 autoComplete="off"
               />
-            </div>
+            </FieldRow>
             {results.status === "ready" && (
-              <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5" aria-label="搜尋結果">
+              <>
                 {results.value.roles.map((role) => (
-                  <li key={`role-${role.id}`}>
-                    <button
-                      type="button"
-                      className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-muted"
-                      onClick={() =>
-                        setPick({
-                          grantee: { type: "role", id: role.id },
-                          name: `角色 ${role.name}`,
-                        })
-                      }
-                    >
-                      <UsersRound className="size-5 text-muted-foreground" aria-hidden />
-                      <span className="text-[15px]">角色 {role.name}</span>
-                    </button>
-                  </li>
+                  <ProfileRow
+                    key={`role-${role.id}`}
+                    avatar={<RowIcon icon={UsersRound} />}
+                    name={`角色 ${role.name}`}
+                    onClick={() =>
+                      setPick({
+                        grantee: { type: "role", id: role.id },
+                        name: `角色 ${role.name}`,
+                      })
+                    }
+                  />
                 ))}
                 {results.value.people.map((person) => {
                   // A grant pins the person's chain root (S6): without a chain there is none
@@ -129,11 +120,13 @@ export function ShareSheet({
                   const noChain = !person.chainRootKeyId;
                   const explaining = noChain && unready === person.id;
                   return (
-                    <li key={person.id}>
-                      <button
-                        type="button"
-                        aria-expanded={noChain ? explaining : undefined}
-                        className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-muted"
+                    <Fragment key={person.id}>
+                      <ProfileRow
+                        avatar={<InitialAvatar name={person.name} className="size-8 text-[13px]" />}
+                        name={person.name}
+                        subtitle={
+                          noChain ? `@${person.username} · 還沒有簽名裝置` : `@${person.username}`
+                        }
                         onClick={() => {
                           if (noChain) {
                             setUnready(explaining ? null : person.id);
@@ -151,109 +144,98 @@ export function ShareSheet({
                           // Same-name account by default (design §1, account mapping).
                           if (isAccountName(person.username)) setAccounts([person.username]);
                         }}
-                      >
-                        <InitialAvatar name={person.name} className="size-7 text-[12px]" />
-                        <span className="min-w-0 flex-1 text-[15px]">
-                          {person.name}
-                          <span className="ml-1.5 text-[13px] text-muted-foreground">
-                            @{person.username}
-                          </span>
-                          {noChain && (
-                            <span className="block text-[12.5px] text-muted-foreground">
-                              還沒開啟簽署 · 看怎麼開啟
-                            </span>
-                          )}
-                        </span>
-                      </button>
+                      />
                       {explaining && (
-                        <div className="px-1 pt-1 pb-2">
+                        <li className="px-4 pb-3">
                           <NoSigningDevice name={person.name} after="建好後再回來分享。" />
-                        </div>
+                        </li>
                       )}
-                    </li>
+                    </Fragment>
                   );
                 })}
                 {results.value.roles.length + results.value.people.length === 0 && (
-                  <li className="px-3 py-2 text-[13px] text-muted-foreground">找不到符合的成員</li>
+                  <ValueRow label="找不到符合的成員" disabled />
                 )}
-              </ul>
+              </>
             )}
           </>
         )}
-      </Field>
+      </Section>
 
-      <fieldset className="m-0 grid gap-1 border-0 p-0">
-        <legend className="mb-2 text-[13px] text-muted-foreground">可以做什麼</legend>
-        <CheckRow
-          id="share-forward"
-          checked={forward}
-          onChange={setForward}
-          title="使用服務"
-          hint="連到你公開的服務。查看機器狀態一律包含。"
+      <Section inset caption="可以做什麼" info="查看機器狀態一律包含。">
+        <CheckRows
+          options={[
+            { key: "forward", label: "使用服務", hint: "連到你公開的服務" },
+            { key: "ssh", label: "SSH", hint: "用 ssh 登入這台機器" },
+          ]}
+          value={[...(forward ? ["forward"] : []), ...(ssh ? ["ssh"] : [])]}
+          onChange={(next) => {
+            setForward(next.includes("forward"));
+            setSsh(next.includes("ssh"));
+          }}
         />
-        <CheckRow
-          id="share-ssh"
-          checked={ssh}
-          onChange={setSsh}
-          title="SSH"
-          hint="用 ssh 登入這台機器。"
-        />
-      </fieldset>
+      </Section>
 
       {ssh &&
         (portalCert ? (
-          <Field id="share-account" label="本機帳號">
-            <div className="flex flex-wrap gap-2">
-              {accounts.map((account) => (
-                <button
-                  key={account}
-                  type="button"
-                  aria-label={`移除 ${account}`}
-                  onClick={() => setAccounts(accounts.filter((item) => item !== account))}
-                  className={cn(
-                    "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-[13.5px]",
-                    account === "root" ? "bg-warning-soft text-warning" : "bg-accent",
-                  )}
-                >
-                  <Check className="size-3.5" aria-hidden />
-                  {account}
-                </button>
-              ))}
-            </div>
-            <Input
-              id="share-account"
-              value={accountDraft}
-              onChange={(event) => setAccountDraft(event.target.value.toLowerCase())}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  addAccount();
+          <Section inset caption="本機帳號" footer="按 Enter 加入。預設用同名的帳號。">
+            {accounts.map((account) => (
+              <ValueRow
+                key={account}
+                label={<span className="font-mono">{account}</span>}
+                value={account === "root" ? "管理權限" : undefined}
+                tone="warn"
+                trailing={
+                  <RowButton
+                    destructive
+                    label={`移除 ${account}`}
+                    onClick={() => setAccounts(accounts.filter((item) => item !== account))}
+                  >
+                    移除
+                  </RowButton>
                 }
-              }}
-              onBlur={addAccount}
-              placeholder={pick?.username ?? "帳號名稱"}
-              className={settingsInput}
-            />
-            <p className="text-[12.5px] text-muted-foreground">按 Enter 加入。預設用同名的帳號。</p>
-          </Field>
+              />
+            ))}
+            <FieldRow id="share-account" label="加入帳號">
+              <Input
+                id="share-account"
+                value={accountDraft}
+                onChange={(event) => setAccountDraft(event.target.value.toLowerCase())}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addAccount();
+                  }
+                }}
+                onBlur={addAccount}
+                placeholder={pick?.username ?? "帳號名稱"}
+                className={insetControl}
+              />
+            </FieldRow>
+          </Section>
         ) : (
-          <p className="text-[13px] text-pretty text-muted-foreground">
+          <Footnote className="-mt-4 mb-6 px-4">
             對方用自己的金鑰或密碼登入。要用入口憑證登入，先到 SSH 開啟。
-          </p>
+          </Footnote>
         ))}
 
-      <Field label="期限">
-        <Segmented
-          label="期限"
+      <Section
+        inset
+        caption="期限"
+        footer={
+          duration === "forever" ? (
+            <span className="text-warning">永久有效，不會自動結束，需要你手動撤銷。</span>
+          ) : undefined
+        }
+      >
+        <ChoiceRows
+          name="share-duration"
           value={duration}
           onChange={setDuration}
           options={durations.map((option) => ({ value: option.value, label: option.label }))}
         />
-        {duration === "forever" && (
-          <p className="text-[13px] text-warning">永久有效，不會自動結束，需要你手動撤銷。</p>
-        )}
-      </Field>
-    </div>
+      </Section>
+    </>
   );
 
   return (
@@ -310,29 +292,5 @@ export function ShareSheet({
         });
       }}
     />
-  );
-}
-
-function CheckRow({
-  id,
-  checked,
-  onChange,
-  title,
-  hint,
-}: {
-  id: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  title: string;
-  hint: string;
-}) {
-  return (
-    <label htmlFor={id} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl py-2">
-      <Checkbox id={id} checked={checked} onCheckedChange={(value) => onChange(value === true)} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium">{title}</span>
-        <span className="block text-[13px] text-muted-foreground">{hint}</span>
-      </span>
-    </label>
   );
 }

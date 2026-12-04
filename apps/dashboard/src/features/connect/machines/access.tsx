@@ -3,7 +3,15 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { GroupAction, Section, Row, RowButton, ToggleRow } from "@/components/list";
+import {
+  GroupAction,
+  NavigationRow,
+  ProfileRow,
+  RowButton,
+  Section,
+  ToggleRow,
+  ValueRow,
+} from "@/components/list";
 import { errorMessage } from "@/lib/errors";
 import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";
@@ -59,16 +67,16 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
           {pending.map((request) => {
             const view = { name: "request", id: request.id } as const;
             return (
-              <Row
+              <ProfileRow
                 key={request.id}
-                leading={
+                avatar={
                   <InitialAvatar
                     name={request.requesterName ?? "?"}
                     className="size-8 text-[13px]"
                   />
                 }
-                label={`${request.requesterName ?? "成員"} · ${grantWordsFor(request.permissions)}`}
-                detail={`「${request.reason}」 · ${inTime(request.expiresAt)}過期`}
+                name={`${request.requesterName ?? "成員"} · ${grantWordsFor(request.permissions)}`}
+                subtitle={`「${request.reason}」 · ${inTime(request.expiresAt)}過期`}
                 href={nav.href(view)}
                 onNavigate={() => nav.go(view)}
               />
@@ -88,7 +96,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
         }
       >
         {grants.length === 0 ? (
-          <Row label={role.sign ? "還沒有分享給任何人" : "沒有分享"} disabled />
+          <ValueRow label={role.sign ? "還沒有分享給任何人" : "沒有分享"} disabled />
         ) : (
           grants.map((grant) => {
             const name = grant.granteeName ?? personName(machine, grant.grantee);
@@ -96,11 +104,11 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
               machine.appliedPolicyVersion !== null &&
               grant.policyVersion > machine.appliedPolicyVersion;
             return (
-              <Row
+              <ProfileRow
                 key={grant.id}
-                leading={<InitialAvatar name={name} className="size-8 text-[13px]" />}
-                label={name}
-                detail={[
+                avatar={<InitialAvatar name={name} className="size-8 text-[13px]" />}
+                name={name}
+                subtitle={[
                   grantWords(grant),
                   grant.expiresAt ? left(grant.expiresAt) : "永久",
                   grant.deviceLabel && `限 ${grant.deviceLabel}`,
@@ -151,7 +159,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
               }
             />
           ) : (
-            <Row
+            <ValueRow
               icon={ShieldCheck}
               label="管理員連線"
               value={effective.adminsTunnel ? "允許" : "不允許"}
@@ -163,8 +171,8 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
       {machine.policy && (
         <Section caption="簽署者" info="只有簽署者能擴大這台機器的存取。">
           {machine.kind === "PERSONAL" ? (
-            <Row
-              leading={
+            <ProfileRow
+              avatar={
                 <InitialAvatar
                   name={
                     machine.mine
@@ -174,7 +182,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
                   className="size-8 text-[13px]"
                 />
               }
-              label={
+              name={
                 machine.mine
                   ? "你"
                   : machine.policy.signers[0]?.name || machine.ownerName || "擁有者"
@@ -184,12 +192,12 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
             />
           ) : (
             machine.policy.signers.map((signerRef) => (
-              <Row
+              <ProfileRow
                 key={signerRef.userId}
-                leading={
+                avatar={
                   <InitialAvatar name={signerRef.name || "?"} className="size-8 text-[13px]" />
                 }
-                label={signerRef.name || `成員 ${signerRef.userId.slice(0, 8)}`}
+                name={signerRef.name || `成員 ${signerRef.userId.slice(0, 8)}`}
               />
             ))
           )}
@@ -197,9 +205,9 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
       )}
 
       <Section label="紀錄">
-        <Row
+        <NavigationRow
           icon={History}
-          label="簽署紀錄"
+          title="簽署紀錄"
           value={`v${machine.policyVersion}`}
           href={nav.href(history)}
           onNavigate={() => nav.go(history)}

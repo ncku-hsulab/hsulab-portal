@@ -1,6 +1,6 @@
 import { CloudOff, RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { DataState } from "@/components/page-layout";
+import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { listMachines } from "./api/client";
 import { setTokenSource, exchangePortalSession } from "./api/token";
@@ -16,7 +16,13 @@ export function ConnectGate({ children }: { children: ReactNode }) {
   // Tokens belong to this signed-in visit: dropped when the section closes (and on sign-out).
   useEffect(() => () => setTokenSource(exchangePortalSession), []);
   if (probe.status === "loading") return <DataState status="loading" onRetry={retry} rows={3} />;
-  if (probe.status === "error" && probe.unreachable) return <ConnectUnavailable onRetry={retry} />;
+  if (probe.status === "error" && probe.unreachable)
+    return (
+      <>
+        <PageHeader phoneTitle="large" title="HsuLab Connect" navTitle="Connect" />
+        <ConnectUnavailable onRetry={retry} />
+      </>
+    );
   return <>{children}</>;
 }
 
@@ -42,21 +48,18 @@ export function ConnectUnavailable({
   if (compact)
     return <p className="text-[13px] text-muted-foreground">HsuLab Connect 暫時無法連線</p>;
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-3 py-10 sm:items-center sm:text-center"
-    >
-      <span className="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground">
-        <CloudOff className="size-5" aria-hidden />
-      </span>
-      <h1 className="text-xl font-semibold">HsuLab Connect 暫時無法連線</h1>
-      <p className="max-w-sm text-sm text-pretty text-muted-foreground">
-        其他入口功能照常使用。我們會自動重試。
-      </p>
-      <Button variant="outline" className="mt-2 rounded-full" onClick={onRetry}>
-        <RefreshCw aria-hidden />
-        再試一次
-      </Button>
+    <div role="alert">
+      <EmptyState
+        icon={<CloudOff />}
+        title="HsuLab Connect 暫時無法連線"
+        info="其他入口功能照常使用，會自動重試。"
+        action={
+          <Button variant="outline" className="rounded-full" onClick={onRetry}>
+            <RefreshCw aria-hidden />
+            再試一次
+          </Button>
+        }
+      />
     </div>
   );
 }

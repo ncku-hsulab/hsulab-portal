@@ -2,7 +2,8 @@ import { useReducedMotion } from "motion/react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { HoldButton } from "@/components/hold-button";
-import { ChoiceList, SwitchRow } from "@/components/settings-page";
+import { ChoiceRows } from "@/components/choice-rows";
+import { Section, ToggleRow } from "@/components/list";
 import { bytesText } from "@/features/operations/status/model";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { deleteMachine, getDeletionPreview } from "../api/client";
@@ -356,23 +357,23 @@ function Cascade({
         />
       )}
       {canSign && accounts.length > 0 && preview.online && (
-        <div className="-mx-4 sm:mx-0">
-          <SwitchRow
-            id="remove-accounts"
-            title="也刪除本機帳號與家目錄"
-            hint={`${accountNames}。需要簽署；刪除完成後才移除機器。`}
+        <Section inset label="本機帳號">
+          <ToggleRow
+            label="也刪除本機帳號與家目錄"
+            detail={accountNames}
+            info="需要簽署；刪除完成後才移除機器。"
             checked={withAccounts}
-            disabled={false}
             onChange={onAccounts}
           />
-        </div>
+        </Section>
       )}
       {canSign && accounts.length > 0 && !preview.online && (
-        <section aria-label="本機帳號" className="grid gap-2">
-          <p className="text-[13.5px] text-pretty text-muted-foreground">
-            {machine.name} 離線，現在無法刪除 {accountNames}。
-          </p>
-          <ChoiceList
+        <Section
+          inset
+          caption="本機帳號"
+          footer={`${machine.name} 離線，現在無法刪除 ${accountNames}。`}
+        >
+          <ChoiceRows
             name="remove-accounts"
             value={withAccounts ? "queue" : "keep"}
             onChange={(value) => onAccounts(value === "queue")}
@@ -389,7 +390,7 @@ function Cascade({
               },
             ]}
           />
-        </section>
+        </Section>
       )}
       <CascadeList heading="保留" tone="keep" lines={lines.kept} />
     </div>

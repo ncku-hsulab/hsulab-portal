@@ -1,7 +1,6 @@
 import {
   Activity,
   Boxes,
-  KeyRound,
   LayoutList,
   Settings2,
   Share2,
@@ -11,19 +10,16 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
-import { DataState, PageHeader } from "@/components/page-layout";
-import { Chip } from "@/components/resource-list";
+import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
 import { TabCount } from "@/components/resource-tabs";
 import { SectionLayout } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
 import { TabIntro } from "@/components/tab-intro";
-import { Button } from "@/components/ui/button";
 import { getMachine, getMachineByName } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { presence } from "../lib/format";
 import { useConnect } from "../lib/query";
-import { Quiet } from "../lib/ui";
 import type { Names } from "../signing/describe";
 import type { ConnectView, MachinePage } from "../views";
 import { AccessPage } from "./access";
@@ -193,7 +189,7 @@ export function MachineScreen({
     return (
       <>
         <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={name} />
-        <Quiet title="找不到這台機器">它可能已被移除，或沒有分享給你。</Quiet>
+        <EmptyState title="找不到這台機器" info="它可能已被移除，或沒有分享給你。" />
       </>
     );
   if (resolved.status !== "ready" || !machine) {
@@ -266,25 +262,20 @@ export function MachineScreen({
       title={machine.name}
       copyId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
       refreshing={detail.status === "ready" && detail.refreshing}
-      status={
-        <span className="flex flex-wrap items-center gap-2">
-          {machine.kind === "LAB" && <Chip label="實驗室" tone="info" />}
-          <StatusText label={state.label} tone={state.tone} />
-        </span>
-      }
-      info={[
+      status={<StatusText label={state.label} tone={state.tone} />}
+      subtitle={[
+        machine.kind === "LAB" ? "實驗室" : "個人",
+        machine.hostname ?? machine.os,
         `擁有者 ${owner}`,
-        machine.os,
         machine.daemonVersion && `hsulabd ${machine.daemonVersion}`,
       ]
         .filter(Boolean)
         .join(" · ")}
       actions={
         role.grantee && page !== "ssh" ? (
-          <Button variant="outline" className="h-9 rounded-full" onClick={() => nav.go(at("ssh"))}>
-            <KeyRound aria-hidden />
+          <NavButton strong={false} onClick={() => nav.go(at("ssh"))}>
             連線方式
-          </Button>
+          </NavButton>
         ) : undefined
       }
     />
@@ -337,9 +328,5 @@ export function MachineHeader({
   info?: React.ReactNode;
 }) {
   // The explanation follows the sub-page's title (docs/UI-PATTERNS.md §6).
-  return (
-    <TabIntro title={title} actions={actions}>
-      {info ?? description}
-    </TabIntro>
-  );
+  return <TabIntro title={title} actions={actions} info={info ?? description} />;
 }

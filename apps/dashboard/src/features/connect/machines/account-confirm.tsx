@@ -1,8 +1,7 @@
 import { Check, Folder, Loader2, Server, UserPlus, UserRound, UsersRound } from "lucide-react";
-import { Footnote, Section, Row } from "@/components/list";
+import { Section, ValueRow } from "@/components/list";
 import { useEffect, useState } from "react";
 import { DataState, Notice } from "@/components/page-layout";
-import { Group } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
 import { approveAccountConfirmation, getAccountConfirmation } from "../api/client";
@@ -111,28 +110,30 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
         caption="hsulabd 只會執行這一步"
         info={`之後要復原：在「本機帳號」刪除 ${value.account}，簽署後連同家目錄一起刪除；或在機器上執行 hsulab machine accounts remove ${value.account}。`}
       >
-        <Row icon={Server} label="機器" value={machine.name} />
-        <Row
+        <ValueRow icon={Server} label="機器" value={machine.name} />
+        <ValueRow
           icon={UserRound}
           label="帳號"
           value={<span className="font-mono">{value.account}</span>}
         />
-        <Row icon={Folder} label="家目錄" value={`/home/${value.account}`} />
-        <Row
+        <ValueRow icon={Folder} label="家目錄" value={`/home/${value.account}`} />
+        <ValueRow
           icon={UsersRound}
           label="群組"
           value={groups.length ? groups.join("、") : "不加入"}
           tone={groups.some((group) => privileged.includes(group)) ? "warn" : "default"}
         />
       </Section>
-      <Group title="指令">
-        <Terminal lines={operations} />
-        <Footnote>
-          {groups.some((group) => privileged.includes(group))
+      <Section
+        caption="指令"
+        footer={
+          groups.some((group) => privileged.includes(group))
             ? `群組 ${groups.filter((group) => privileged.includes(group)).join("、")} 有管理權限。`
-            : "不給管理權限，也不改動其他帳號。"}
-        </Footnote>
-      </Group>
+            : "不給管理權限，也不改動其他帳號。"
+        }
+      >
+        <Terminal lines={operations} />
+      </Section>
       <div aria-live="polite" className="mt-2 grid gap-4">
         {state === "pending" && (
           <>

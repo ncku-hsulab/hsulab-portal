@@ -1,8 +1,8 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ListToolbar } from "@/components/list-toolbar";
-import { Section, Row, RowButton } from "@/components/list";
-import { DataState, Notice } from "@/components/page-layout";
+import { NavigationRow, Section, RowButton, ValueRow } from "@/components/list";
+import { DataState, EmptyState, Notice } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
 import { listMachines } from "../api/client";
@@ -10,7 +10,7 @@ import type { Machine } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { grantWordsFor, hasUpdate, left, machineMeta, presence } from "../lib/format";
 import { useConnect } from "../lib/query";
-import { Quiet, code, machineIcon } from "../lib/ui";
+import { code, machineIcon } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
 import type { MachineScope } from "../views";
 import { filterMachines, isNarrowed, machineQueryDefaults, type MachineQuery } from "./filter";
@@ -116,8 +116,9 @@ export function MachinesPage({
     </Section>
   );
   const noMatch = (
-    <Quiet
+    <EmptyState
       title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的機器"}
+      info="換個關鍵字、狀態或種類看看。"
       action={
         isNarrowed(query) && (
           <Button
@@ -129,15 +130,13 @@ export function MachinesPage({
           </Button>
         )
       }
-    >
-      換個關鍵字、狀態或種類看看。
-    </Quiet>
+    />
   );
 
   let content;
   if (all)
     content = !inScope.length ? (
-      <Quiet title="還沒有任何機器">成員加入機器後會列在這裡。</Quiet>
+      <EmptyState title="還沒有任何機器" info="成員加入機器後會列在這裡。" />
     ) : !shown.length ? (
       noMatch
     ) : (
@@ -147,7 +146,10 @@ export function MachinesPage({
     content = (
       <>
         {!inScope.length ? (
-          <Quiet title="還沒有人分享機器給你">需要使用實驗室的伺服器時，可以在下方請求存取。</Quiet>
+          <EmptyState
+            title="還沒有人分享機器給你"
+            info="需要使用實驗室的伺服器時，可以在下方請求存取。"
+          />
         ) : !shown.length ? (
           noMatch
         ) : (
@@ -158,17 +160,21 @@ export function MachinesPage({
     );
   else
     content = !inScope.length ? (
-      <Quiet
+      <EmptyState
         title="還沒有加入的機器"
+        info={
+          <>
+            在電腦上執行 <code className={code}>hsulab machine add</code>
+            ，或從筆電用 SSH 加入伺服器。
+          </>
+        }
         action={
           <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>
             <Plus aria-hidden />
             加入機器
           </Button>
         }
-      >
-        在電腦上執行 <code className={code}>hsulab machine add</code>，或從筆電用 SSH 加入伺服器。
-      </Quiet>
+      />
     ) : !shown.length ? (
       noMatch
     ) : (
@@ -217,10 +223,10 @@ function MachineRow({
     .filter(Boolean)
     .join(" · ");
   return (
-    <Row
+    <NavigationRow
       icon={machineIcon(machine.os)}
-      label={machine.name}
-      detail={meta || undefined}
+      title={machine.name}
+      subtitle={meta || undefined}
       value={machine.online ? "線上" : "離線"}
       tone={state.tone === "good" ? "good" : "muted"}
       href={nav.href(view)}
@@ -255,7 +261,7 @@ function LabMachines({
   return (
     <Section caption="實驗室機器" className="mt-7">
       {lab.map((machine) => (
-        <Row
+        <ValueRow
           key={machine.id}
           icon={machineIcon(machine.os)}
           label={machine.name}

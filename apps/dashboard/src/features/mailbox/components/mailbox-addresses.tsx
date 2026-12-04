@@ -62,11 +62,11 @@ export function CopyAddressButton({ address, className }: { address: string; cla
 export function SelectedMailboxAddress({ mailbox }: { mailbox: Mailbox | undefined }) {
   if (!mailbox || mailbox.kind === "quarantine") return null;
   return (
-    <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-1">
       <span className="shrink-0">寄到</span>
       <span className="truncate font-mono text-foreground/85 select-all">{mailbox.address}</span>
       <span className="shrink-0">的信會出現在這裡</span>
       <CopyAddressButton address={mailbox.address} className="-my-1.5 size-7" />
-    </p>
+    </span>
   );
 }

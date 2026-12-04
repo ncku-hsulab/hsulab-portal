@@ -3,20 +3,20 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
 import {
+  ActionRow,
+  CopyRow,
   FieldRow,
-  Footnote,
   GroupAction,
+  NavigationRow,
   Section,
   insetControl,
-  Row,
   ToggleRow,
+  ValueRow,
 } from "@/components/list";
 import { EmptyState } from "@/components/page-layout";
-import { Group } from "@/components/settings-page";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CopyButton } from "@/features/nas/copy-button";
 import { errorMessage } from "@/lib/errors";
 import { setServiceMount, uploadPolicy } from "../api/client";
 import type { ServiceView } from "../api/types";
@@ -55,14 +55,14 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
         }
       >
         {services.length === 0 ? (
-          <Row label="還沒有公開服務" disabled />
+          <ValueRow label="還沒有公開服務" disabled />
         ) : (
           services.map((service) => (
-            <Row
+            <NavigationRow
               key={service.name}
               icon={Boxes}
-              label={service.name}
-              detail={[
+              title={service.name}
+              subtitle={[
                 `${service.protocol} ${service.port}`,
                 role.manage && `${service.users} 人可使用`,
                 service.routes.length > 0 && `${service.routes.length} 條路由`,
@@ -76,13 +76,12 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
         )}
       </Section>
       {machine.mine && (
-        <Group title="擁有者連線">
+        <Section caption="擁有者連線" footer="你自己不必先公開，就能連到任何連接埠。">
           <Terminal
             lines={[`hsulab connect port ${machine.name} 5432`]}
             copy={`hsulab connect port ${machine.name} 5432`}
           />
-          <Footnote>你自己不必先公開，就能連到任何連接埠。</Footnote>
-        </Group>
+        </Section>
       )}
       <PublishSheet
         open={adding}
@@ -123,13 +122,9 @@ export function ServicePage({
   return (
     <>
       <Section label="位址">
-        <Row
-          icon={Boxes}
-          label={<span className="font-mono text-[14px] [overflow-wrap:anywhere]">{address}</span>}
-          trailing={<CopyButton value={address} label={`${service.name} 的位址`} />}
-        />
-        <Row label="協定" value={service.protocol} />
-        {role.manage && <Row label="可使用" value={`${service.users} 人`} />}
+        <CopyRow icon={Boxes} label="位址" value={address} />
+        <ValueRow label="協定" value={service.protocol} />
+        {role.manage && <ValueRow label="可使用" value={`${service.users} 人`} />}
       </Section>
       {(service.routes.length > 0 || (role.manage && service.protocol === "HTTP")) && (
         <Section
@@ -164,7 +159,7 @@ export function ServicePage({
             />
           )}
           {service.routes.map((route) => (
-            <Row key={route.host} icon={Route} label={route.host} />
+            <ValueRow key={route.host} icon={Route} label={route.host} />
           ))}
         </Section>
       )}
@@ -178,7 +173,7 @@ export function ServicePage({
       )}
       {role.manage && (
         <Section label="移除">
-          <Row icon={Trash2} label="移除服務" destructive onClick={() => setRemoving(true)} />
+          <ActionRow icon={Trash2} label="移除服務" destructive onClick={() => setRemoving(true)} />
         </Section>
       )}
       {removing && (

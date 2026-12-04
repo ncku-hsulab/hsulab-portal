@@ -1,14 +1,13 @@
 import { Activity, Boxes, Settings2, Share2, SquareTerminal, UsersRound } from "lucide-react";
 import { useState } from "react";
-import { DrillList, type DrillItem } from "@/components/drill-list";
-import { Group } from "@/components/settings-page";
+import { type DrillItem } from "@/components/drill-list";
+import { NavigationRow, Section, ValueRow } from "@/components/list";
 import { Button } from "@/components/ui/button";
 import { bytesText } from "@/features/operations/status/model";
-import { Notice } from "@/components/page-layout";
+import { EmptyState, Notice } from "@/components/page-layout";
 import { listMachines } from "../api/client";
 import { hasUpdate } from "../lib/format";
 import { useConnect } from "../lib/query";
-import { Facts, Quiet } from "../lib/ui";
 import { RequestSheet } from "../requests/request-sheet";
 import type { MachinePage } from "../views";
 import type { MachineProps } from "./machine-screen";
@@ -31,10 +30,15 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
   if (!role.manage && !role.grantee)
     return (
       <>
-        <Button className="mb-2 h-10 rounded-full" onClick={() => setRequesting(true)}>
-          請求存取
-        </Button>
-        <Quiet title="你還沒有這台機器的存取權">核准後，存取到你選的時間自動結束。</Quiet>
+        <EmptyState
+          title="你還沒有這台機器的存取權"
+          info="核准後，存取到你選的時間自動結束。"
+          action={
+            <Button className="h-10 rounded-full" onClick={() => setRequesting(true)}>
+              請求存取
+            </Button>
+          }
+        />
         <RequestSheet machine={machine} open={requesting} onOpenChange={setRequesting} />
       </>
     );
@@ -106,6 +110,36 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
       : []),
   ];
 
+  const hardware = [
+    ...(inventory?.cpu?.model
+      ? [
+          {
+            label: "處理器",
+            value: `${inventory.cpu.model}${inventory.cpu.cores ? ` · ${inventory.cpu.cores} 核` : ""}`,
+          },
+        ]
+      : []),
+    ...(inventory?.memoryBytes
+      ? [{ label: "記憶體", value: bytesText(inventory.memoryBytes) }]
+      : []),
+    ...(gpus.length
+      ? [
+          {
+            label: "GPU",
+            value: gpus
+              .map(
+                (gpu) =>
+                  `${gpu.name ?? "GPU"}${gpu.memoryBytes ? ` ${bytesText(gpu.memoryBytes)}` : ""}`,
+              )
+              .join("、"),
+          },
+        ]
+      : []),
+    ...(machine.addresses.length ? [{ label: "位址", value: machine.addresses.join(" · ") }] : []),
+    ...(machine.hostname ? [{ label: "主機名稱", value: machine.hostname }] : []),
+    ...(machine.arch ? [{ label: "架構", value: machine.arch }] : []),
+  ];
+
   return (
     <>
       {pinNeeded && (
@@ -117,54 +151,32 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
         </Notice>
       )}
       <UsagePanel machine={machine} />
-      {role.manage && (
-        <Group title="硬體">
-          <div className="px-1">
-            <Facts
-              items={[
-                ...(inventory?.cpu?.model
-                  ? [
-                      {
-                        label: "處理器",
-                        value: `${inventory.cpu.model}${inventory.cpu.cores ? ` · ${inventory.cpu.cores} 核` : ""}`,
-                      },
-                    ]
-                  : []),
-                ...(inventory?.memoryBytes
-                  ? [{ label: "記憶體", value: bytesText(inventory.memoryBytes) }]
-                  : []),
-                ...(gpus.length
-                  ? [
-                      {
-                        label: "GPU",
-                        value: gpus
-                          .map(
-                            (gpu) =>
-                              `${gpu.name ?? "GPU"}${gpu.memoryBytes ? ` ${bytesText(gpu.memoryBytes)}` : ""}`,
-                          )
-                          .join("、"),
-                      },
-                    ]
-                  : []),
-                ...(machine.addresses.length
-                  ? [{ label: "位址", value: machine.addresses.join(" · ") }]
-                  : []),
-                ...(machine.hostname ? [{ label: "主機名稱", value: machine.hostname }] : []),
-                ...(machine.arch ? [{ label: "架構", value: machine.arch }] : []),
-              ]}
-            />
-          </div>
-        </Group>
+      {role.manage && hardware.length > 0 && (
+        <Section caption="硬體">
+          {hardware.map((fact) => (
+            <ValueRow key={fact.label} label={fact.label} value={fact.value} />
+          ))}
+        </Section>
       )}
-      <Group title={role.manage ? "管理" : "你可以使用"}>
-        <DrillList items={items} onOpen={(next) => nav.go(viewFromHref(next, machine.name))} />
-      </Group>
-      {role.manage && effective.reductions.length > 0 && (
-        <p className="mt-2 px-1 text-[13px] text-pretty text-muted-foreground">
-          已生效、尚未簽入政策：{[...new Set(effective.reductions.map(reductionLabel))].join("、")}
-          。{role.sign ? "下次簽署時會一併寫入。" : "擁有者下次簽署時會一併寫入。"}
-        </p>
-      )}
+      <Section
+        caption={role.manage ? "管理" : "你可以使用"}
+        footer={
+          role.manage && effective.reductions.length > 0
+            ? `已生效、尚未簽入政策：${[...new Set(effective.reductions.map(reductionLabel))].join("、")}。${role.sign ? "下次簽署時會一併寫入。" : "擁有者下次簽署時會一併寫入。"}`
+            : undefined
+        }
+      >
+        {items.map((item) => (
+          <NavigationRow
+            key={item.href}
+            icon={item.icon}
+            title={item.title}
+            value={item.summary}
+            href={item.href}
+            onNavigate={() => nav.go(viewFromHref(item.href, machine.name))}
+          />
+        ))}
+      </Section>
     </>
   );
 }
