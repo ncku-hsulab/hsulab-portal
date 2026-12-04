@@ -1,6 +1,7 @@
 import { Check, ChevronRight, Copy, Loader2, type LucideIcon } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
@@ -423,7 +424,7 @@ export function CopyRow({
             onClick={() =>
               navigator.clipboard.writeText(value).then(
                 () => setCopied(true),
-                () => undefined,
+                () => toast.error("無法複製，請長按選取。"),
               )
             }
             aria-label={copied ? `已複製${name}` : `複製${name}`}
