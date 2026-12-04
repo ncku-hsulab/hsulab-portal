@@ -179,7 +179,15 @@ function Tiles({ kind, setKind }: { kind: NewKind; setKind: (kind: NewKind) => v
 // ── The stage ───────────────────────────────────────────────────────────────
 
 type Point = { x: number; y: number };
-type NodeSpec = { id: string; at: Point; label: string; sub?: string; tone?: "gate" | "muted" };
+type NodeSpec = {
+  id: string;
+  at: Point;
+  label: string;
+  sub?: string;
+  /** The sub-label below 640 px, where the boxes are narrow: short enough never to truncate. */
+  short?: string;
+  tone?: "gate" | "muted";
+};
 type EdgeSpec = { id: string; from: string; to: string; dashed?: boolean; label?: string };
 type Layout = { nodes: NodeSpec[]; edges: EdgeSpec[]; path: string[]; pause?: string };
 
@@ -196,7 +204,10 @@ function layoutOf(kind: NewKind, via: RouteVia): Layout {
   const visitor: NodeSpec = { id: "visitor", at: { x: 13, y: 55 }, label: "訪客" };
   if (kind === "bookmark")
     return {
-      nodes: [visitor, { id: "app", at: { x: 82, y: 55 }, label: "網站", sub: "不經 HsuLab" }],
+      nodes: [
+        visitor,
+        { id: "app", at: { x: 82, y: 55 }, label: "網站", sub: "不經 HsuLab", short: "外部" },
+      ],
       edges: [{ id: "in", from: "visitor", to: "app", label: "只是捷徑" }],
       path: ["visitor", "app"],
     };
@@ -204,7 +215,7 @@ function layoutOf(kind: NewKind, via: RouteVia): Layout {
     return {
       nodes: [
         visitor,
-        { id: "app", at: { x: 50, y: 55 }, label: "服務", sub: "自己檢查登入" },
+        { id: "app", at: { x: 50, y: 55 }, label: "服務", sub: "自己檢查登入", short: "自己檢查" },
         { id: "account", at: { x: 86, y: 55 }, label: "HsuLab", sub: "帳號", tone: "muted" },
       ],
       edges: [
@@ -219,6 +230,7 @@ function layoutOf(kind: NewKind, via: RouteVia): Layout {
     at: { x: 66, y: 96 },
     label: "中繼",
     sub: "HsuLab Connect",
+    short: "relay",
     tone: "muted",
   };
   return {
@@ -231,6 +243,7 @@ function layoutOf(kind: NewKind, via: RouteVia): Layout {
         at: { x: 44, y: 55 },
         label: "入口",
         sub: "名稱.apps.hsulab.net",
+        short: "*.apps",
         tone: "gate",
       },
       ...(machine ? [relay] : []),
@@ -239,6 +252,7 @@ function layoutOf(kind: NewKind, via: RouteVia): Layout {
         at: { x: 86, y: 55 },
         label: machine ? "你的機器" : "你的服務",
         sub: machine ? "hsulabd" : "實驗室網路",
+        short: machine ? "hsulabd" : "實驗室",
       },
     ],
     edges: [
@@ -295,6 +309,7 @@ function Stage({
   onSwipe: (step: number) => void;
 }) {
   const reduced = Boolean(useReducedMotion());
+  const phone = !useMediaQuery("(min-width: 640px)");
   const box = useRef<HTMLElement>(null);
   const live = useLive(box);
   const [shield, setShield] = useState<string | null>(null);
@@ -405,7 +420,8 @@ function Stage({
           <AnimatePresence initial={false}>
             {layout.nodes.map((node) => {
               const on = lit?.node === node.id;
-              const sub = on && !lit?.edge ? lit?.note : node.sub;
+              const sub =
+                on && !lit?.edge ? lit?.note : phone ? (node.short ?? node.sub) : node.sub;
               return (
                 <m.div
                   key={node.id}
@@ -425,7 +441,7 @@ function Stage({
                 >
                   {node.tone === "gate" && (
                     <ShieldCheck
-                      className="absolute -top-3 size-6 rounded-full bg-primary p-1 text-primary-foreground"
+                      className="absolute -top-2.5 -right-2.5 size-6 rounded-full bg-primary p-1 text-primary-foreground ring-2 ring-card"
                       aria-hidden
                     />
                   )}
@@ -435,7 +451,7 @@ function Stage({
                   {sub && (
                     <span
                       className={cn(
-                        "max-w-full truncate text-[10px] sm:text-[12px] lg:text-[13px]",
+                        "max-w-full text-[10px] leading-tight break-words sm:truncate sm:text-[12px] lg:text-[13px]",
                         on ? "text-primary" : "text-muted-foreground",
                       )}
                     >
@@ -496,29 +512,35 @@ function Stage({
             transition={move}
             role="group"
             aria-label="入口的保護"
-            className="relative z-20 flex flex-wrap items-center justify-center gap-1.5 px-3 pb-4"
+            // One line: scrolls sideways on narrow phones, never wraps and never scrolls down.
+            className="relative z-20 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             onMouseLeave={() => setShield(null)}
           >
-            <ShieldCheck className="mr-0.5 size-4 text-primary" aria-hidden />
-            {SHIELDS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={shield === item.id}
-                onMouseEnter={() => setShield(item.id)}
-                onFocus={() => setShield(item.id)}
-                onBlur={() => setShield(null)}
-                onClick={() => setShield((current) => (current === item.id ? null : item.id))}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-[12px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:text-[13px]",
-                  shield === item.id
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-primary/10 text-foreground hover:bg-primary/20",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
+            <div className="mx-auto flex w-max items-center gap-1 sm:gap-1.5">
+              <ShieldCheck
+                className="mr-0.5 size-4 shrink-0 text-primary max-sm:hidden"
+                aria-hidden
+              />
+              {SHIELDS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={shield === item.id}
+                  onMouseEnter={() => setShield(item.id)}
+                  onFocus={() => setShield(item.id)}
+                  onBlur={() => setShield(null)}
+                  onClick={() => setShield((current) => (current === item.id ? null : item.id))}
+                  className={cn(
+                    "shrink-0 rounded-full px-1.5 py-1 text-[12px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:px-2.5 sm:text-[13px]",
+                    shield === item.id
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-primary/10 text-foreground hover:bg-primary/20",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </m.div>
         )}
       </AnimatePresence>
