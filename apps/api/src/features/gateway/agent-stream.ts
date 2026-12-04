@@ -2,6 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
+import { accessFormatsSchema, agentVersionSchema } from "../app-routes/contracts.ts";
 import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
 import type { ProbeJob } from "../app-routes/probe-check.ts";
 import { activeIdentityKey } from "./identity-keys.ts";
@@ -12,7 +13,13 @@ import { GenerationWatcher, type SignedSnapshot, type SignedStream } from "./sig
 export const STREAM_WAIT_MS = 25_000;
 const AGENT_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
-export type StreamAck = { appliedVersion: number | null; accessGeneration: number | null };
+export type StreamAck = {
+  appliedVersion: number | null;
+  accessGeneration: number | null;
+  /** From agents since v0.1.85; left as stored when absent. */
+  agentVersion?: string;
+  accessFormats?: number[];
+};
 export type StreamReply = {
   config?: { version: number; body: string; signature: string };
   access?: SignedSnapshot | SignedDelta;
@@ -67,8 +74,24 @@ export class AckWriter {
 const versionNumber = (raw: string | undefined, digits: number) =>
   raw !== undefined && new RegExp(`^\\d{1,${digits}}$`).test(raw) ? Number(raw) : null;
 
+/** `version=v0.1.85&formats=1,2` from the stream query; anything malformed is left out. */
+export function agentSays(
+  version: string | undefined,
+  formats: string | undefined,
+): Pick<StreamAck, "agentVersion" | "accessFormats"> {
+  const said: Pick<StreamAck, "agentVersion" | "accessFormats"> = {};
+  if (version !== undefined && agentVersionSchema.safeParse(version).success)
+    said.agentVersion = version;
+  if (formats !== undefined && /^\d{1,2}(,\d{1,2}){0,9}$/.test(formats)) {
+    const parsed = accessFormatsSchema.safeParse(formats.split(",").map(Number));
+    if (parsed.success) said.accessFormats = [...new Set(parsed.data)].sort((a, b) => a - b);
+  }
+  return said;
+}
+
 /**
- * `GET /api/v1/gateway-agent/stream?agent=&config=&access=&digest=&probe=`: what an agent
+ * `GET /api/v1/gateway-agent/stream?agent=&config=&access=&digest=&probe=&version=&formats=`:
+ * what an agent
  * needs, as soon as there is anything (waits up to 25 s, then 204).
  *
  * - `config`: the applied configuration version. The latest version comes back when it differs
@@ -82,7 +105,8 @@ const versionNumber = (raw: string | undefined, digits: number) =>
  *   (possibly empty) delta at once, which renews the copy's age without a full snapshot.
  * - `probe`: reachability probes queued after this cursor.
  *
- * The query is also the agent's ack, written to its report row (at most once a second).
+ * The query is also the agent's ack, written to its report row (at most once a second), with
+ * the release it runs (`version`) and the access-state formats it reads (`formats`).
  */
 export function registerAgentStream(
   app: OpenAPIHono,
@@ -107,6 +131,8 @@ export function registerAgentStream(
     const data = {
       appliedVersion: ack.appliedVersion,
       accessGeneration: ack.accessGeneration === null ? null : BigInt(ack.accessGeneration),
+      ...(ack.agentVersion !== undefined && { agentVersion: ack.agentVersion }),
+      ...(ack.accessFormats !== undefined && { accessFormats: ack.accessFormats }),
       lastSeenAt: new Date(),
     };
     await db.gatewayAgentReport.upsert({
@@ -131,7 +157,12 @@ export function registerAgentStream(
     const agentId = c.req.query("agent");
     if (agentId !== undefined && !AGENT_ID.test(agentId))
       return c.json({ error: "invalid_request" }, 400);
-    if (agentId) acks.record(agentId, { appliedVersion, accessGeneration: heldGeneration });
+    if (agentId)
+      acks.record(agentId, {
+        appliedVersion,
+        accessGeneration: heldGeneration,
+        ...agentSays(c.req.query("version"), c.req.query("formats")),
+      });
     // Checked (and rotated when due) first, so a rotation is part of the generation read next.
     await activeIdentityKey(db, config.GATEWAY_AGENT_TOKEN!);
 

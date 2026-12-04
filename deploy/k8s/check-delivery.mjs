@@ -67,6 +67,19 @@ try {
     "hsulab-web\n",
     "Completed release must be a no-op",
   );
+  // A release held for an outdated gateway agent changed nothing: it is retried every poll.
+  const held = { ...data, version: "v0.1.10" };
+  held.releaseID = createHash("sha256").update(`${held.version}\n${held.image}\n\n`).digest("hex");
+  assert.equal(run(held, "75").status, 0);
+  assert.ok(readFileSync(join(root, "annotations"), "utf8").includes(`held=${held.releaseID}`));
+  assert.equal(run(held, "75").status, 0);
+  assert.equal(run(held).status, 0);
+  assert.equal(
+    readFileSync(join(root, "calls"), "utf8"),
+    "hsulab-web\n".repeat(4),
+    "A held release must be tried again on the next poll",
+  );
+  assert.ok(readFileSync(join(root, "annotations"), "utf8").includes(`deployed=${held.releaseID}`));
   assert.ok(
     readFileSync(join(root, "annotations"), "utf8")
       .trim()

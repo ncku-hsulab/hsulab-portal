@@ -297,6 +297,23 @@ export const gatewayAgentUnhealthy = defineTopic({
   }),
 });
 
+export const gatewayReleaseHeld = defineTopic({
+  key: "system.gateway_release_held",
+  category: "system",
+  data: z.object({
+    version: z.string().max(20),
+    agents: z.array(z.string().max(64)).max(5),
+    count: z.number().int().nonnegative(),
+  }),
+  url: () => "/admin/routes",
+  render: (data) => ({
+    title: `${data.version} 尚未發佈`,
+    body: `閘道版本過舊，讀不懂這版的存取資料：${data.agents.join("、")}${
+      data.count > data.agents.length ? ` 等 ${data.count} 個` : ""
+    }。先更新閘道映像，發佈會自動重試。`,
+  }),
+});
+
 export const backgroundJobFailing = defineTopic({
   key: "system.background_job_failing",
   category: "system",

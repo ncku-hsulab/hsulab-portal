@@ -12,6 +12,7 @@ import { startRetention } from "./features/retention/retention.ts";
 import { startNotificationDelivery } from "./features/notifications/delivery.ts";
 import { startAccessTokenExpiryNotices } from "./features/access-tokens/expiry-notices.ts";
 import { startLeaseExpiry } from "./features/app-routes/leases.ts";
+import { startReleaseHoldNotices } from "./features/app-routes/release-holds.ts";
 import { startGatewayHousekeeping } from "./features/gateway/access-state.ts";
 import { startDirectoryUsage } from "./features/app-directory/routes.ts";
 import { startConnectHousekeeping } from "./features/connect-bridge/directory.ts";
@@ -42,6 +43,7 @@ const jobs = [
   startAccessTokenExpiryNotices(db),
   startLeaseExpiry(db, config),
   startGatewayHousekeeping(db),
+  startReleaseHoldNotices(db),
   startDirectoryUsage(db),
   startConnectHousekeeping(db, config),
 ];

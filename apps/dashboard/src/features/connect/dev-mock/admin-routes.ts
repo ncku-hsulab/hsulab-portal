@@ -232,6 +232,8 @@ function sync(sinceRoute?: string) {
         lastSeenAt: iso(-20_000),
         lastError: null,
         routeErrors: [],
+        agentVersion: "v0.1.85",
+        outdated: false,
       },
       {
         agentId: "gw-hsinchu-2",
@@ -241,6 +243,9 @@ function sync(sinceRoute?: string) {
         lastSeenAt: iso(-25_000),
         lastError: null,
         routeErrors: sinceRoute ? [] : [{ routeId: routes[1]!.id, code: "direct_unavailable" }],
+        // MOCK_GATEWAY_OUTDATED=1 shows the 閘道版本過舊 state.
+        agentVersion: process.env.MOCK_GATEWAY_OUTDATED ? null : "v0.1.85",
+        outdated: Boolean(process.env.MOCK_GATEWAY_OUTDATED),
       },
       {
         agentId: "gw-backup",
@@ -250,6 +255,8 @@ function sync(sinceRoute?: string) {
         lastSeenAt: iso(-3 * HOUR),
         lastError: null,
         routeErrors: [],
+        agentVersion: null,
+        outdated: true,
       },
     ],
     notServed: [],
@@ -344,6 +351,8 @@ export async function adminRoutesMock(
         lastError: agent.lastError,
         certificateNotAfter: iso(60 * 24 * HOUR),
         online: agent.online,
+        agentVersion: agent.agentVersion,
+        outdated: agent.outdated,
       })),
       sync: sync(),
     });

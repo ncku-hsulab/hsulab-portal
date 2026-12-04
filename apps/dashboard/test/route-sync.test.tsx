@@ -22,6 +22,8 @@ const agent = (patch: Partial<GatewaySync["agents"][number]> = {}) => ({
   lastSeenAt: new Date(now).toISOString(),
   lastError: null,
   routeErrors: [],
+  agentVersion: null,
+  outdated: false,
   ...patch,
 });
 const sync = (patch: Partial<GatewaySync> = {}): GatewaySync => ({
@@ -57,6 +59,20 @@ test("a change is in effect once every online gateway holds its version and gene
   ).toBe("applied");
   expect(state(sync({ agents: [agent({ online: false })] }))).toBe("offline");
   expect(state(sync({ agents: [] }))).toBe("offline");
+});
+
+test("an online gateway that cannot read the access format says so, offline ones do not", () => {
+  const old = agent({ agentId: "gw-old", agentVersion: "v0.1.83", outdated: true });
+  const status = syncStatus(
+    sync({ agents: [agent(), old] }),
+    receiptTarget(receipt, now),
+    null,
+    now,
+  );
+  expect(status.state).toBe("outdated");
+  expect(status.label).toBe("閘道版本過舊");
+  expect(status.hint).toContain("gw-old（v0.1.83）");
+  expect(state(sync({ agents: [agent(), { ...old, online: false }] }))).toBe("applied");
 });
 
 test("routes a gateway cannot serve say so, whatever the versions", () => {

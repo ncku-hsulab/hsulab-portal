@@ -131,6 +131,38 @@ try {
     assert.ok(command[2].includes("Database readiness deadline exceeded"));
     assert.ok(command[2].includes("Bun.spawn"));
   }
+  // An online gateway agent that cannot read the release's access format: held before any
+  // change (no maintenance, backup, migration or image update), exit 75 for the poller.
+  for (const output of [
+    "PLAN online\nGATEWAY hold format 3: gw-1 (v0.1.85, reads 1,2)",
+    "PLAN downtime x\nGATEWAY hold gateway reports unreadable",
+  ]) {
+    const heldRelease = run("hsulab-portal", "v0.1.9", "0", output);
+    assert.equal(heldRelease.status, 75, heldRelease.stderr);
+    assert.match(heldRelease.stderr, /update the gateway agent image/);
+    const heldEvents = readFileSync(join(root, "events"), "utf8");
+    for (const changed of [
+      "backup\n",
+      "maintenance",
+      "--replicas=0",
+      "patch deployment",
+      "migrate-",
+    ])
+      assert.equal(heldEvents.includes(changed), false, changed);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, "config/workloads.json"), "utf8")), base);
+  }
+  const planSpec = JSON.parse(
+    readFileSync(
+      join(root, "state", `plan-portal-${"a".repeat(64)}`.slice(0, 50) + ".json"),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(
+    planSpec.spec.template.spec.containers[0].env.find((item) => item.name === "HSULAB_RELEASE"),
+    { name: "HSULAB_RELEASE", value: "v0.1.9" },
+  );
+  const passed = run("hsulab-portal", "v0.1.9", "0", "PLAN online\nGATEWAY ok");
+  assert.equal(passed.status, 0, passed.stderr);
   const web = run("hsulab-web", "v0.1.9");
   assert.equal(web.status, 0, web.stderr);
   assert.equal(

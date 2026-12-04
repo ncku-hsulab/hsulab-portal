@@ -73,13 +73,24 @@ main() {
 agent_notice() {
   local previous
   previous=$(git describe --tags --abbrev=0 "$1^" 2>/dev/null) || return 0
+  if ! git diff --quiet "$previous" "$1" -- apps/api/gateway-access-format.json; then
+    cat >&2 <<NOTICE
+
+$1 needs a newer gateway access format. The receiver holds it (before backup or migration) until
+every online agent reads that format: set the agent image in hsulab-infra
+clusters/lab/infrastructure/public-ingress/apps-gateway/gateway-resources.yaml to the $1 API image
+first (ghcr.io/ncku-hsulab/hsulab-portal:$1 by digest), push, and reconcile Flux. The held release
+then goes through on the next poll; Portal notifies administrators while it waits.
+NOTICE
+    return 0
+  fi
   git diff --quiet "$previous" "$1" -- apps/api/src/features/app-routes/ apps/api/src/features/gateway-guests/ && return 0
   cat >&2 <<NOTICE
 
 Gateway agent code changed since $previous. Once the receiver deploys $1, set the agent image in
 hsulab-infra clusters/lab/infrastructure/public-ingress/apps-gateway/gateway-resources.yaml to the
 deployed Portal API image (kubectl -n hsulab-production get deploy portal), push, and reconcile Flux.
-Until then an old agent may report "stale access" and 單一登入 paths answer 503.
+An agent that cannot read the access format would hold the release instead (deploy/k8s/README.md).
 NOTICE
 }
 

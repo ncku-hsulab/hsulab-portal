@@ -129,6 +129,8 @@ test("route pages re-read the status only while a gateway has yet to load the ne
         lastSeenAt: "2026-12-01T00:00:00.000Z",
         lastError: null,
         routeErrors: [],
+        agentVersion: null,
+        outdated: false,
       },
     ],
     notServed: [],

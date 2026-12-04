@@ -42,6 +42,7 @@ import {
   type RoutingProjection,
 } from "./gateway-routing.ts";
 import { TraefikWriter } from "./traefik-writer.ts";
+import { READABLE_ACCESS_FORMATS } from "./agent-formats.ts";
 import {
   probeBatchSchema,
   refusedOutcome,
@@ -98,6 +99,12 @@ const settingsSchema = z.object({
     .default("false")
     .transform((value) => value === "true"),
   GATEWAY_CERT_RESOLVER: z.string().default("letsencrypt"),
+  /** The release of this image (set at build); reported so Portal can tell an outdated agent. */
+  PORTAL_VERSION: z
+    .string()
+    .regex(/^[A-Za-z0-9._+-]{1,40}$/)
+    .optional()
+    .catch(undefined),
   /** Traefik's local or shared-Service TLS entrypoint for wildcard certificate expiry. */
   GATEWAY_TLS_PROBE: z
     .string()
@@ -475,8 +482,15 @@ export function streamQuery(state: {
   probe: number;
   /** Ask for a (possibly empty) delta now: it renews the held state's age. */
   renew?: boolean;
+  /** The release this agent runs, when the image says. */
+  version?: string;
 }): string {
-  const query = new URLSearchParams({ agent: state.agentId, probe: String(state.probe) });
+  const query = new URLSearchParams({
+    agent: state.agentId,
+    probe: String(state.probe),
+    formats: READABLE_ACCESS_FORMATS.join(","),
+  });
+  if (state.version) query.set("version", state.version);
   if (state.applied !== null) query.set("config", String(state.applied));
   if (state.seen !== null && state.seen !== state.applied) query.set("seen", String(state.seen));
   if (state.access) {
@@ -1085,6 +1099,7 @@ export async function runAgent(settings: Settings) {
         access: access && !full ? { generation: access.generation, digest: access.digest } : null,
         probe: probeCursor,
         renew,
+        ...(settings.PORTAL_VERSION && { version: settings.PORTAL_VERSION }),
       })}`,
       { headers, signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(40_000)]) },
     );
@@ -1197,6 +1212,8 @@ export async function runAgent(settings: Settings) {
         body: JSON.stringify({
           agentId: settings.GATEWAY_AGENT_ID,
           appliedVersion: routedVersion,
+          ...(settings.PORTAL_VERSION && { agentVersion: settings.PORTAL_VERSION }),
+          accessFormats: READABLE_ACCESS_FORMATS,
           error:
             [
               ingressError,

@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createDb } from "../src/lib/db.ts";
+import { noticeReleaseHolds } from "../src/features/app-routes/release-holds.ts";
+
+// The release preflight (deploy/k8s/migration-plan.mjs) against a real database: which online
+// gateway agents hold a release, the hold Portal notifies administrators of once, and the
+// database before this release's migration (no new columns or table) still answering.
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432")
+  throw new Error("This integration check runs only against the local container");
+databaseUrl.pathname = `/${process.env.RELEASE_GATE_TEST_DATABASE ?? "portal_release_gate_test"}`;
+if (!/^\/portal_[a-z0-9_]+_test$/.test(databaseUrl.pathname))
+  throw new Error("Only an isolated Portal test database is allowed");
+const db = createDb(databaseUrl.href);
+if ((await db.gatewayAgentReport.count()) !== 0)
+  throw new Error("Release gate database must be empty");
+
+const script = readFileSync("deploy/k8s/migration-plan.mjs", "utf8");
+/** Runs the preflight as the receiver's Job does: `bun -e` in the image's working directory. */
+const preflight = (release = "v0.1.99") => {
+  const result = spawnSync("bun", ["-e", script], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HSULAB_PLAN: "run",
+      HSULAB_RELEASE: release,
+      DATABASE_URL: databaseUrl.href,
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim().split("\n");
+};
+
+try {
+  await db.role.upsert({
+    where: { key: "admin" },
+    create: { key: "admin", label: "admin" },
+    update: {},
+  });
+  const admin = await db.user.create({
+    data: {
+      username: "gate-admin",
+      email: "gate-admin@hsulab.test",
+      displayName: "Gate admin",
+      status: "ACTIVE",
+      roles: { create: [{ role: { connect: { key: "admin" } } }] },
+    },
+  });
+  const now = Date.now();
+  await db.gatewayAgentReport.createMany({
+    data: [
+      // Reports its formats (this release on).
+      {
+        agentId: "gw-new",
+        lastSeenAt: new Date(now - 5_000),
+        accessGeneration: 9n,
+        agentVersion: "v0.1.85",
+        accessFormats: [1, 2],
+      },
+      // v0.1.84: says nothing, reads the format-2 state it holds.
+      { agentId: "gw-84", lastSeenAt: new Date(now - 10_000), accessGeneration: 9n },
+      // Offline for an hour: serves nothing, holds nothing up.
+      {
+        agentId: "gw-gone",
+        lastSeenAt: new Date(now - 3_600_000),
+        lastError: "access_state_stale",
+      },
+    ],
+  });
+  assert.deepEqual(preflight(), ["GATEWAY ok", "PLAN online"]);
+  assert.equal(await db.gatewayReleaseHold.count(), 0);
+
+  // v0.1.83 against a format-2 Portal: never acks a generation and reports a stale state.
+  await db.gatewayAgentReport.create({
+    data: { agentId: "gw-83", lastSeenAt: new Date(now - 2_000), lastError: "access_state_stale" },
+  });
+  assert.deepEqual(preflight(), ["GATEWAY hold format 2: gw-83 (unknown, reads 1)", "PLAN online"]);
+  preflight(); // The receiver retries every minute: still one hold, one notice.
+  const hold = await db.gatewayReleaseHold.findUniqueOrThrow({ where: { version: "v0.1.99" } });
+  assert.equal(hold.requiredFormat, 2);
+  assert.deepEqual(hold.agents, [{ agentId: "gw-83", agentVersion: null, formats: [1] }]);
+
+  assert.equal(await noticeReleaseHolds(db), 1);
+  assert.equal(await noticeReleaseHolds(db), 0, "administrators hear about a release once");
+  const notice = await db.notification.findFirstOrThrow({ where: { recipientId: admin.id } });
+  assert.equal(notice.topic, "system.gateway_release_held");
+  assert.deepEqual(notice.data, { version: "v0.1.99", agents: ["gw-83"], count: 1 });
+  assert.ok(
+    (await db.gatewayReleaseHold.findUniqueOrThrow({ where: { version: "v0.1.99" } })).notifiedAt,
+  );
+
+  // Updated: the agent says it reads format 2, and the same release goes through.
+  await db.gatewayAgentReport.update({
+    where: { agentId: "gw-83" },
+    data: {
+      agentVersion: "v0.1.99",
+      accessFormats: [1, 2],
+      accessGeneration: 10n,
+      lastError: null,
+    },
+  });
+  assert.deepEqual(preflight(), ["GATEWAY ok", "PLAN online"]);
+
+  // The database before this release's migration: no new columns, no hold table.
+  await db.gatewayAgentReport.update({
+    where: { agentId: "gw-83" },
+    data: { accessGeneration: null, lastError: "access_state_stale" },
+  });
+  await db.$executeRawUnsafe(
+    'ALTER TABLE "GatewayAgentReport" DROP COLUMN "agentVersion", DROP COLUMN "accessFormats"',
+  );
+  await db.$executeRawUnsafe('DROP TABLE "GatewayReleaseHold"');
+  const before = preflight("v0.1.100");
+  assert.equal(before[0], "GATEWAY hold format 2: gw-83 (unknown, reads 1)");
+  assert.equal(before[1], "PLAN online");
+  console.log(
+    "Release gate verified: online agents behind the access format hold a release, inferred v0.1.84 agents pass, one notice per held release, and a database before the migration still answers.",
+  );
+} finally {
+  await db.$disconnect();
+}

@@ -115,7 +115,9 @@ agent cannot read a newer one: it reports `stale access`, `HsuLabGatewayAgentUnh
 fires and every 單一登入 path answers 503 (v0.1.84, 2026-12-04, about 40 minutes).
 `release.sh` prints this step when `app-routes/` or `gateway-guests/` changed: once the
 release is deployed, set `gateway-resources.yaml` in infra to the deployed Portal API
-digest, push, and reconcile Flux.
+digest, push, and reconcile Flux. Since v0.1.85 the receiver also holds a release, before
+backup or migration, while an online agent cannot read the access format it needs
+(`apps/api/gateway-access-format.json`); see "Gateway agent preflight" in README.md.
 
 ## Publication, credentials and release gates
 

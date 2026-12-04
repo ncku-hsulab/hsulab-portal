@@ -1293,6 +1293,8 @@ createServer(async (req, res) => {
             lastSeenAt: iso(-60_000),
             lastError: null,
             routeErrors: [],
+            agentVersion: "v0.1.85",
+            outdated: false,
           },
           {
             agentId: "gw-2",
@@ -1302,6 +1304,8 @@ createServer(async (req, res) => {
             lastSeenAt: iso(-3 * HOUR),
             lastError: null,
             routeErrors: [],
+            agentVersion: null,
+            outdated: false,
           },
         ],
         notServed: [],

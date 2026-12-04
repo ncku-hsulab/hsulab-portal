@@ -14135,6 +14135,8 @@ export interface components {
             /** Format: date-time */
             certificateNotAfter: string | null;
             online: boolean;
+            agentVersion: string | null;
+            outdated: boolean;
         };
         GatewaySync: {
             cursor: string;
@@ -14155,6 +14157,8 @@ export interface components {
                     routeId: string;
                     code: string;
                 }[];
+                agentVersion: string | null;
+                outdated: boolean;
             }[];
             notServed: {
                 /** Format: uuid */
@@ -14299,6 +14303,8 @@ export interface components {
                 routeId: string;
                 code: string;
             }[];
+            agentVersion?: string;
+            accessFormats?: number[];
         };
         GatewayProbeAccepted: {
             /** Format: uuid */

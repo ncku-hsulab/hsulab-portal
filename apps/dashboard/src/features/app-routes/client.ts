@@ -144,6 +144,8 @@ export function parseSync(value: unknown): GatewaySync {
         lastSeenAt: text(agent.lastSeenAt),
         lastError: nullableText(agent.lastError),
         routeErrors: routeIssues(agent.routeErrors),
+        agentVersion: nullableText(agent.agentVersion),
+        outdated: flag(agent.outdated),
       };
     }),
     notServed: routeIssues(data.notServed),
@@ -188,6 +190,8 @@ export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverv
         lastError: nullableText(gateway.lastError),
         certificateNotAfter: nullableText(gateway.certificateNotAfter),
         online: flag(gateway.online),
+        agentVersion: nullableText(gateway.agentVersion),
+        outdated: flag(gateway.outdated),
       };
     }),
     sync: parseSync(data.sync),

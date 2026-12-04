@@ -66,6 +66,33 @@ The generated initial manifest deliberately starts connectors at zero replicas u
 
 Before any change the receiver runs `migration-plan.mjs` (installed next to it in `/opt/hsulab/bin`) inside the new image. If every pending migration only adds (new tables, nullable or defaulted columns, indexes), the release is online: backup while the old release serves, migrate, then roll pods one at a time. Anything that drops, renames, tightens or deletes uses the stopped-writer flow (maintenance route, replicas 0, backup, migrate, start). Write schema changes expand-then-contract across two releases to stay online; a reviewed migration can carry `-- hsulab:online-safe` or `-- hsulab:requires-downtime` to override the heuristics.
 
+### Gateway agent preflight
+
+The apps-gateway agent runs from the Portal API image but is pinned separately in infra (`clusters/lab/infrastructure/public-ingress/apps-gateway/gateway-resources.yaml`). An agent that cannot read the access-state format Portal sends answers 503 on every 單一登入 route once its copy expires (2026-12-04, about 40 minutes). So the same plan Job also prints one `GATEWAY` line for Portal images:
+
+- The image carries `apps/api/gateway-access-format.json` (`{"accessFormat": N}`), the format that release sends.
+- Agents report their release and the formats they read (`agentVersion`, `accessFormats` in `GatewayAgentReport`, from v0.1.85). An agent that does not say (v0.1.84) counts as format 2 when it acked an access generation and reports no `access_state_*` error, and as format 1 otherwise.
+- If an agent seen in the last two minutes does not read the required format, the receiver prints `Gateway preflight: hold …` and exits 75 **before maintenance, backup, migration or any image change**. `poll-release.sh` marks the ConfigMap `delivery.hsulab.net/held=<id>` and retries the same release every minute. The plan Job records the hold in `GatewayReleaseHold`, and Portal notifies administrators once per release (`system.gateway_release_held`). The 應用路由 page shows 「閘道版本過舊」 for an online outdated agent.
+- To release: bump the agent image in infra to the held release's API image (it reads the old and new formats), wait until the agent reports, and the next poll goes through. Releases that keep the format never hold.
+- A plan Job that does not finish holds the release too (`GATEWAY hold preflight unavailable`); check the Job's log in `/opt/hsulab/state/plan-portal-*.log`.
+
+**Installing on the node** (agent, through `ssh hsulab-k3s`; the release that carries these scripts needs them in place before it is published, and they work with older images, which print no `GATEWAY` line):
+
+```sh
+for f in receive-release.sh poll-release.sh migration-plan.mjs; do
+  scp deploy/k8s/$f hsulab-k3s:/tmp/$f
+done
+ssh hsulab-k3s 'set -e
+  for f in receive-release.sh poll-release.sh migration-plan.mjs; do
+    sudo install -o root -g root -m 0700 /tmp/$f /opt/hsulab/bin/$f && rm /tmp/$f
+  done
+  sudo -n bash -n /opt/hsulab/bin/receive-release.sh
+  sudo -n bash -n /opt/hsulab/bin/poll-release.sh
+  printf "check\n" | sudo -n /opt/hsulab/bin/receive-release.sh hsulab-portal'
+```
+
+Install only while no release is in progress (`systemctl status hsulab-release.service` idle; the scripts take `/opt/hsulab/deploy.lock`).
+
 `prepare-disk.sh` accepts only the specified blank disk serial and rejects existing signatures. `restore-migration.sh` accepts only empty target schemas, validates checksums, restores both databases and compares public-table counts. Do not rerun restoration against active production data.
 
 Traefik reads stored `.yaml` configuration at startup with file watching disabled; restart the affected deployment after a reviewed ConfigMap change. Website's startup probe warms `/zh` before readiness.
@@ -260,14 +287,14 @@ Release order (PROTOCOL.md 7.1): **backup, then `hsulab-connect migrate`, then t
 
 ### Topology and addresses
 
-| Name | Kind / entry | Target | Notes |
-|---|---|---|---|
-| `connect.hsulab.net` | IngressRoute, entrypoint `apps-wan` (TLS, `letsencrypt`) | `connect-api:8080` | HTTPS API |
-| `relay.hsulab.net` | IngressRouteTCP, `apps-wan`, `HostSNI`, passthrough, service `proxyProtocol` v2 | `connect-relay-tcp:443` | TLS, WS fallback and yamux stay in the relay |
-| `10.70.50.102` UDP 443 | Service `connect-relay-udp` (LoadBalancer, class `kube-vip.io/kube-vip-class`, externalIPs, `Local`) | `connect-relay:443` | advertised by **kube-vip-public**, which watches all namespaces and may write only this Service (infra-wan b9c4138) |
-| `connect-relay-traefik:8080` | ClusterIP | relay `X-HsuLab-Route` HTTP listener | kube-system Traefik only (NetworkPolicy) |
-| `connect-relay-internal:8443` | ClusterIP | relay internal API (mTLS) | `connect-api` only |
-| `portal-api:3001` | existing ClusterIP | Portal API | bridge P1–P5; `connect-api` only (`portal-api-connect`) |
+| Name                          | Kind / entry                                                                                         | Target                               | Notes                                                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `connect.hsulab.net`          | IngressRoute, entrypoint `apps-wan` (TLS, `letsencrypt`)                                             | `connect-api:8080`                   | HTTPS API                                                                                                           |
+| `relay.hsulab.net`            | IngressRouteTCP, `apps-wan`, `HostSNI`, passthrough, service `proxyProtocol` v2                      | `connect-relay-tcp:443`              | TLS, WS fallback and yamux stay in the relay                                                                        |
+| `10.70.50.102` UDP 443        | Service `connect-relay-udp` (LoadBalancer, class `kube-vip.io/kube-vip-class`, externalIPs, `Local`) | `connect-relay:443`                  | advertised by **kube-vip-public**, which watches all namespaces and may write only this Service (infra-wan b9c4138) |
+| `connect-relay-traefik:8080`  | ClusterIP                                                                                            | relay `X-HsuLab-Route` HTTP listener | kube-system Traefik only (NetworkPolicy)                                                                            |
+| `connect-relay-internal:8443` | ClusterIP                                                                                            | relay internal API (mTLS)            | `connect-api` only                                                                                                  |
+| `portal-api:3001`             | existing ClusterIP                                                                                   | Portal API                           | bridge P1–P5; `connect-api` only (`portal-api-connect`)                                                             |
 
 The relay runs one replica with Recreate (in-memory control connections and metrics). `connect-api` runs one replica.
 
@@ -275,11 +302,11 @@ The relay runs one replica with Recreate (in-memory control connections and metr
 
 **Environment (every name checked against the server code).**
 
-| Workload | Variables |
-|---|---|
-| `connect-api` | `CONNECT_LOG_LEVEL`, `CONNECT_LISTEN_ADDR`, `CONNECT_INTERNAL_LISTEN_ADDR`, `CONNECT_INTERNAL_TLS_CERT`, `CONNECT_INTERNAL_TLS_KEY`, `CONNECT_INTERNAL_CLIENT_CA`, `CONNECT_RELAY_INTERNAL_URL`, `CONNECT_RELAY_CLIENT_CERT`, `CONNECT_RELAY_CLIENT_KEY`, `CONNECT_RELAY_CA`, `CONNECT_PORTAL_ORIGIN`, `CONNECT_TOKEN_ISSUER`, `CONNECT_AUDIENCE`, `CONNECT_PUBLIC_API_BASE`, `CONNECT_TRUSTED_PROXY_CIDRS`, `CONNECT_MIGRATE=false`, `CONNECT_SSH_CA_CREATE=false`, `CONNECT_DATABASE_URL`, `HSULAB_PORTAL_BRIDGE_TOKEN`, `CONNECT_ACTION_TOKEN_KEY`, `CONNECT_SSH_CA_SEAL_KEY`, `HSULAB_PORTAL_BRIDGE_URL` |
-| `connect-relay` | `HSULAB_RELAY_LOG_LEVEL`, `HSULAB_RELAY_QUIC_ADDR`, `HSULAB_RELAY_TLS_ADDR`, `HSULAB_RELAY_TRAEFIK_ADDR`, `HSULAB_RELAY_INTERNAL_ADDR`, `HSULAB_RELAY_METRICS_ADDR`, `HSULAB_RELAY_CERT_FILE`, `HSULAB_RELAY_KEY_FILE`, `HSULAB_RELAY_INTERNAL_CERT_FILE`, `HSULAB_RELAY_INTERNAL_KEY_FILE`, `HSULAB_RELAY_INTERNAL_CLIENT_CA_FILE`, `HSULAB_RELAY_FEED_URL`, `HSULAB_RELAY_FEED_CA_FILE`, `HSULAB_RELAY_FEED_CERT_FILE`, `HSULAB_RELAY_FEED_KEY_FILE`, `HSULAB_RELAY_PROXY_TRUSTED_CIDRS` |
-| `connect-migration` (Job) | `CONNECT_DATABASE_URL`, `CONNECT_MIGRATIONS_DIR` (set by `connect-release.sh`) |
+| Workload                  | Variables                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `connect-api`             | `CONNECT_LOG_LEVEL`, `CONNECT_LISTEN_ADDR`, `CONNECT_INTERNAL_LISTEN_ADDR`, `CONNECT_INTERNAL_TLS_CERT`, `CONNECT_INTERNAL_TLS_KEY`, `CONNECT_INTERNAL_CLIENT_CA`, `CONNECT_RELAY_INTERNAL_URL`, `CONNECT_RELAY_CLIENT_CERT`, `CONNECT_RELAY_CLIENT_KEY`, `CONNECT_RELAY_CA`, `CONNECT_PORTAL_ORIGIN`, `CONNECT_TOKEN_ISSUER`, `CONNECT_AUDIENCE`, `CONNECT_PUBLIC_API_BASE`, `CONNECT_TRUSTED_PROXY_CIDRS`, `CONNECT_MIGRATE=false`, `CONNECT_SSH_CA_CREATE=false`, `CONNECT_DATABASE_URL`, `HSULAB_PORTAL_BRIDGE_TOKEN`, `CONNECT_ACTION_TOKEN_KEY`, `CONNECT_SSH_CA_SEAL_KEY`, `HSULAB_PORTAL_BRIDGE_URL` |
+| `connect-relay`           | `HSULAB_RELAY_LOG_LEVEL`, `HSULAB_RELAY_QUIC_ADDR`, `HSULAB_RELAY_TLS_ADDR`, `HSULAB_RELAY_TRAEFIK_ADDR`, `HSULAB_RELAY_INTERNAL_ADDR`, `HSULAB_RELAY_METRICS_ADDR`, `HSULAB_RELAY_CERT_FILE`, `HSULAB_RELAY_KEY_FILE`, `HSULAB_RELAY_INTERNAL_CERT_FILE`, `HSULAB_RELAY_INTERNAL_KEY_FILE`, `HSULAB_RELAY_INTERNAL_CLIENT_CA_FILE`, `HSULAB_RELAY_FEED_URL`, `HSULAB_RELAY_FEED_CA_FILE`, `HSULAB_RELAY_FEED_CERT_FILE`, `HSULAB_RELAY_FEED_KEY_FILE`, `HSULAB_RELAY_PROXY_TRUSTED_CIDRS`                                                                                                                   |
+| `connect-migration` (Job) | `CONNECT_DATABASE_URL`, `CONNECT_MIGRATIONS_DIR` (set by `connect-release.sh`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 The manifest check (`check-connect.mjs`) fails on any variable name outside these lists.
 
@@ -289,15 +316,15 @@ The manifest check (`check-connect.mjs`) fails on any variable name outside thes
 
 ### Secrets (names and keys only; values are never written to Git or printed)
 
-| Secret | Keys | Created by |
-|---|---|---|
-| `connect-runtime` | `CONNECT_DATABASE_URL` (`postgres://connect:PW@portal-postgres:5432/connect?sslmode=disable`), `CONNECT_DB_PASSWORD`, `CONNECT_ACTION_TOKEN_KEY` (`openssl rand -base64 32`), `CONNECT_SSH_CA_SEAL_KEY` (`openssl rand -base64 32`) | Operator, once |
-| `connect-portal-bridge` | `HSULAB_PORTAL_BRIDGE_TOKEN` | Portal's operator path (referenced only) |
-| `connect-cloudflare-dns` | `api-token` | Copied from `kube-system/traefik-acme-cloudflare` |
-| `connect-internal-ca`, `connect-internal-tls`, `relay-internal-tls`, `connect-relay-client`, `relay-feed-client` | `tls.crt`, `tls.key`, `ca.crt` | cert-manager (`connect-selfsigned` → `connect-internal-ca-issuer`) |
-| `relay-public-tls` | `tls.crt`, `tls.key` for `relay.hsulab.net` | cert-manager, DNS-01 through `connect-letsencrypt-dns01` |
-| `connect-letsencrypt-account` | ACME account key | cert-manager (automatic) |
-| `ghcr-pull-secret` | registry pull | existing |
+| Secret                                                                                                           | Keys                                                                                                                                                                                                                                | Created by                                                         |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `connect-runtime`                                                                                                | `CONNECT_DATABASE_URL` (`postgres://connect:PW@portal-postgres:5432/connect?sslmode=disable`), `CONNECT_DB_PASSWORD`, `CONNECT_ACTION_TOKEN_KEY` (`openssl rand -base64 32`), `CONNECT_SSH_CA_SEAL_KEY` (`openssl rand -base64 32`) | Operator, once                                                     |
+| `connect-portal-bridge`                                                                                          | `HSULAB_PORTAL_BRIDGE_TOKEN`                                                                                                                                                                                                        | Portal's operator path (referenced only)                           |
+| `connect-cloudflare-dns`                                                                                         | `api-token`                                                                                                                                                                                                                         | Copied from `kube-system/traefik-acme-cloudflare`                  |
+| `connect-internal-ca`, `connect-internal-tls`, `relay-internal-tls`, `connect-relay-client`, `relay-feed-client` | `tls.crt`, `tls.key`, `ca.crt`                                                                                                                                                                                                      | cert-manager (`connect-selfsigned` → `connect-internal-ca-issuer`) |
+| `relay-public-tls`                                                                                               | `tls.crt`, `tls.key` for `relay.hsulab.net`                                                                                                                                                                                         | cert-manager, DNS-01 through `connect-letsencrypt-dns01`           |
+| `connect-letsencrypt-account`                                                                                    | ACME account key                                                                                                                                                                                                                    | cert-manager (automatic)                                           |
+| `ghcr-pull-secret`                                                                                               | registry pull                                                                                                                                                                                                                       | existing                                                           |
 
 The daily backup reads `connect-runtime`, `connect-portal-bridge` and `connect-internal-ca`, and includes them in the encrypted NAS archive.
 

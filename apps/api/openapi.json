@@ -1264,6 +1264,15 @@
           },
           "online": {
             "type": "boolean"
+          },
+          "agentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outdated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1272,7 +1281,9 @@
           "lastSeenAt",
           "lastError",
           "certificateNotAfter",
-          "online"
+          "online",
+          "agentVersion",
+          "outdated"
         ]
       },
       "GatewaySync": {
@@ -1349,6 +1360,15 @@
                       "code"
                     ]
                   }
+                },
+                "agentVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outdated": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -1358,7 +1378,9 @@
                 "accessGeneration",
                 "lastSeenAt",
                 "lastError",
-                "routeErrors"
+                "routeErrors",
+                "agentVersion",
+                "outdated"
               ]
             }
           },
@@ -2002,6 +2024,20 @@
               "additionalProperties": false
             },
             "maxItems": 500
+          },
+          "agentVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]{1,40}$"
+          },
+          "accessFormats": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99
+            },
+            "minItems": 1,
+            "maxItems": 10
           }
         },
         "required": [

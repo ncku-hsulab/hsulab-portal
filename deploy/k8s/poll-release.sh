@@ -44,10 +44,17 @@ for repo in hsulab-web hsulab-portal hsulab-connect; do
  mv "$attempt.next" "$attempt"
  "${ack[@]}" configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
  "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/started=$id" --overwrite >/dev/null
- if printf '%s\n' "$version" "$image" "$dashboard" "$actor" local-flux |
-     "$root/bin/receive-release.sh" "$repo"; then
-  "${ack[@]}" configmap "$repo-release" delivery.hsulab.net/failed- >/dev/null
+ status=0
+ printf '%s\n' "$version" "$image" "$dashboard" "$actor" local-flux |
+   "$root/bin/receive-release.sh" "$repo" || status=$?
+ if ((status == 0)); then
+  "${ack[@]}" configmap "$repo-release" delivery.hsulab.net/failed- delivery.hsulab.net/held- >/dev/null
   "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/deployed=$id" --overwrite >/dev/null
+ elif ((status == 75)); then
+  # Held before any change (an outdated gateway agent): safe to try again next minute.
+  rm -f "$attempt"
+  "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/held=$id" --overwrite >/dev/null
+  echo "Release held until the gateway agent is updated: $repo $version" >&2
  else
   "${ack[@]}" configmap "$repo-release" "delivery.hsulab.net/failed=$id" --overwrite >/dev/null
   echo "Release requires operator review: $repo $version" >&2

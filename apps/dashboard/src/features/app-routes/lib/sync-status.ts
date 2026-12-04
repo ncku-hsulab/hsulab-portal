@@ -6,7 +6,14 @@ import type { ChangeReceipt, GatewaySync } from "../client";
  * caller supplies the gateways' acks, the receipt of the change it waits for and the time.
  */
 
-export type SyncState = "unconfigured" | "applied" | "syncing" | "lagging" | "offline" | "unserved";
+export type SyncState =
+  | "unconfigured"
+  | "applied"
+  | "syncing"
+  | "lagging"
+  | "offline"
+  | "unserved"
+  | "outdated";
 export type SyncStatus = { state: SyncState; label: string; hint: string; tone: Tone };
 
 /** After this long without every gateway holding the change, it is reported as lagging. */
@@ -89,6 +96,15 @@ export function syncStatus(
   const online = sync.agents.filter((agent) => agent.online);
   if (!online.length)
     return status("offline", "閘道離線", "沒有連線中的閘道，無法確認變更是否生效。", "warn");
+  // It refuses every signed-in request once its copy of the access state runs out.
+  const outdated = online.find((agent) => agent.outdated);
+  if (outdated)
+    return status(
+      "outdated",
+      "閘道版本過舊",
+      `${outdated.agentId}${outdated.agentVersion ? `（${outdated.agentVersion}）` : ""} 讀不懂目前的存取資料，請更新閘道映像。`,
+      "warn",
+    );
   const errorsHere = (agent: GatewaySync["agents"][number]) =>
     agent.routeErrors.filter((error) => error.routeId === routeId);
   const refusing = routeId

@@ -18,7 +18,9 @@ FROM node:24.20.0-bookworm-slim AS api
 RUN apt-get update && apt-get install -y --no-install-recommends libxml2-utils openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-ENV NODE_ENV=production HOST=0.0.0.0
+# The release tag; the gateway agent reports it (and nothing else reads it).
+ARG PORTAL_VERSION
+ENV NODE_ENV=production HOST=0.0.0.0 PORTAL_VERSION=$PORTAL_VERSION
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/apps/api ./apps/api
 COPY --from=build --chown=node:node /app/packages ./packages

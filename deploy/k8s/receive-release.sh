@@ -46,15 +46,28 @@ replicas=2
 # release keeps serving through backup, migration and a rolling update.
 plan_job="plan-$project-${image##*:}"
 plan_job=${plan_job:0:50}
-jq -n --rawfile script "$root/bin/migration-plan.mjs" --arg job "$plan_job" --arg project "$project" --arg image "$image" --arg secret "$secret" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$job,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:120,ttlSecondsAfterFinished:3600,template:{metadata:{labels:{app:($project+"-migration")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:[{name:"plan",image:$image,imagePullPolicy:"IfNotPresent",command:["bun","-e",$script],env:[{name:"HSULAB_PLAN",value:"run"},{name:"DATABASE_URL",valueFrom:{secretKeyRef:{name:$secret,key:"DATABASE_URL"}}}],resources:{requests:{cpu:"50m",memory:"64Mi"},limits:{cpu:"500m",memory:"256Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}]}}}}' > "$root/state/$plan_job.json"
+jq -n --rawfile script "$root/bin/migration-plan.mjs" --arg job "$plan_job" --arg project "$project" --arg image "$image" --arg secret "$secret" --arg version "$version" '{apiVersion:"batch/v1",kind:"Job",metadata:{name:$job,namespace:"hsulab-production"},spec:{backoffLimit:0,activeDeadlineSeconds:120,ttlSecondsAfterFinished:3600,template:{metadata:{labels:{app:($project+"-migration")}},spec:{nodeSelector:{"kubernetes.io/hostname":"k8s-control-plane"},restartPolicy:"Never",automountServiceAccountToken:false,imagePullSecrets:[{name:"ghcr-pull-secret"}],containers:[{name:"plan",image:$image,imagePullPolicy:"IfNotPresent",command:["bun","-e",$script],env:[{name:"HSULAB_PLAN",value:"run"},{name:"HSULAB_RELEASE",value:$version},{name:"DATABASE_URL",valueFrom:{secretKeyRef:{name:$secret,key:"DATABASE_URL"}}}],resources:{requests:{cpu:"50m",memory:"64Mi"},limits:{cpu:"500m",memory:"256Mi"}},securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}]}}}}' > "$root/state/$plan_job.json"
 "${k[@]}" delete job "$plan_job" --ignore-not-found --wait=true
 "${k[@]}" create -f "$root/state/$plan_job.json"
 plan="PLAN downtime plan unavailable"
+gateway="GATEWAY hold preflight unavailable"
 if "${k[@]}" wait --for=condition=complete "job/$plan_job" --timeout=150s; then
- plan=$("${k[@]}" logs "job/$plan_job" | grep -m1 '^PLAN ' || echo "PLAN downtime plan unreadable")
+ plan_log=$("${k[@]}" logs "job/$plan_job")
+ plan=$(grep -m1 '^PLAN ' <<< "$plan_log" || echo "PLAN downtime plan unreadable")
+ # Images before the gateway preflight print no GATEWAY line.
+ gateway=$(grep -m1 '^GATEWAY ' <<< "$plan_log" || echo "GATEWAY ok")
 fi
-echo "$plan" > "$root/state/$plan_job.log"
+printf '%s\n' "$plan" "$gateway" > "$root/state/$plan_job.log"
 echo "Migration plan: $plan"
+# An online gateway agent that cannot read this release's access format would refuse every
+# signed-in request once Portal sends it. Hold before backup or migration: nothing has changed,
+# so poll-release.sh retries the same release once the agent image is updated. Portal tells
+# administrators (system.gateway_release_held) when the preflight could record the hold.
+if [[ $project == portal && $gateway != "GATEWAY ok" ]]; then
+ echo "Gateway preflight: ${gateway#GATEWAY }" >&2
+ echo 'Release held: update the gateway agent image first; the running release was not changed.' >&2
+ exit 75
+fi
 online=false
 [[ $plan == "PLAN online" ]] && online=true
 if $online; then

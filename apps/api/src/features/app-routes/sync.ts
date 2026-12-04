@@ -11,6 +11,7 @@ import {
 } from "./gateway-config.ts";
 import { servable } from "./config-compiler.ts";
 import { publicServices } from "./machine-target.ts";
+import { agentReads } from "./agent-formats.ts";
 import { AGENT_ONLINE_MS } from "./probe.ts";
 
 /**
@@ -32,6 +33,9 @@ export type GatewaySync = {
     lastSeenAt: string;
     lastError: string | null;
     routeErrors: { routeId: string; code: string }[];
+    agentVersion: string | null;
+    /** It cannot read the access-state format this Portal sends. */
+    outdated: boolean;
   }[];
   notServed: { routeId: string; code: string }[];
 };
@@ -149,6 +153,8 @@ export async function gatewaySync(
       lastSeenAt: report.lastSeenAt.toISOString(),
       lastError: report.lastError,
       routeErrors: routeErrorsOf(report.routeErrors, visible),
+      agentVersion: report.agentVersion,
+      outdated: !agentReads(report),
     })),
     notServed: served ? await notServed(db, visibleRouteIds, served) : [],
   };
