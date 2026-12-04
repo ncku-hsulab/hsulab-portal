@@ -34,6 +34,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The release this API runs (null in development), for the account menu. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PortalVersion"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cli/config": {
         parameters: {
             query?: never;
@@ -14316,6 +14361,12 @@ export interface components {
             /** @enum {boolean} */
             ok: true;
         };
+        PortalVersion: {
+            version: string | null;
+        };
+        ApiError: {
+            error: string;
+        };
         CliConfig: {
             /** Format: uri */
             issuer: string | null;
@@ -14327,9 +14378,6 @@ export interface components {
             websiteResource: string | null;
             /** Format: uri */
             websiteApiBase: string | null;
-        };
-        ApiError: {
-            error: string;
         };
         StartEmail: {
             identity: string;

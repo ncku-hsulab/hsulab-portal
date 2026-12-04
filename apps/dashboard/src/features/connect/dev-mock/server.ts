@@ -1265,6 +1265,8 @@ createServer(async (req, res) => {
   }
   // Overview reads (portal-console-ia review): small, made-up, shaped like the real contract.
   if (path === "/apps") return send(res, 200, mockApps);
+  // The API's release (the dashboard's own is its build's; 開發版 here).
+  if (path === "/version") return send(res, 200, { version: "v0.1.91" });
   if (path === "/me/directory-settings") return send(res, 200, { showRecent: true });
   if (path === "/admin/apps")
     return send(

@@ -692,6 +692,12 @@ export async function getAppOwnerCandidates(
   });
 }
 
+/** The release the API runs (null in development). */
+export async function getPortalVersion(signal?: AbortSignal): Promise<string | null> {
+  const data = (await request("/version", { signal })) as { version?: unknown };
+  return typeof data.version === "string" ? data.version : null;
+}
+
 /** Places an app in its 應用目錄 section (first, or after another app); the server renumbers it. */
 export async function setAppPosition(id: string, after: string | null): Promise<void> {
   await request(`/admin/apps/${encodeURIComponent(id)}/position`, {

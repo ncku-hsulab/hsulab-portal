@@ -12,13 +12,16 @@ FROM dependencies AS build
 COPY . .
 ARG VITE_OIDC_ISSUER_ORIGIN=https://portal.hsulab.net
 ARG VITE_SAML_ISSUER_ORIGIN=https://portal.hsulab.net
+# The release tag, shown in the dashboard's account menu (empty for local builds).
+ARG PORTAL_VERSION
+ENV VITE_PORTAL_VERSION=$PORTAL_VERSION
 RUN bun run db:generate && bun run build
 
 FROM node:24.20.0-bookworm-slim AS api
 RUN apt-get update && apt-get install -y --no-install-recommends libxml2-utils openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-# The release tag; the gateway agent reports it (and nothing else reads it).
+# The release tag: the gateway agent reports it and GET /api/v1/version answers it.
 ARG PORTAL_VERSION
 ENV NODE_ENV=production HOST=0.0.0.0 PORTAL_VERSION=$PORTAL_VERSION
 COPY --from=build --chown=node:node /app/node_modules ./node_modules

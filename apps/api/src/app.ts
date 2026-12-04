@@ -1,5 +1,5 @@
 import { registerAutomationRoutes } from "./features/automation/routes.ts";
-import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { registerAccountIdentityRoutes } from "./features/account/identity-routes.ts";
@@ -60,7 +60,7 @@ import {
 } from "./features/connect-bridge/routes.ts";
 import { registerApiDocsRoutes } from "./features/api-docs/routes.ts";
 import type { AccessTokenResolver } from "./features/cli-access/tokens.ts";
-import { okSchema } from "./http/contracts.ts";
+import { errorSchema, okSchema } from "./http/contracts.ts";
 import {
   bearerToken,
   InvalidBearerToken,
@@ -191,6 +191,23 @@ export function createApp({
   app.openapi(
     createRoute({ method: "get", path: "/health", responses: { 200: json(okSchema) } }),
     (c) => c.json({ ok: true as const }),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/version",
+      description: "The release this API runs (null in development), for the account menu.",
+      responses: {
+        200: json(z.object({ version: z.string().nullable() }).openapi("PortalVersion")),
+        401: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      // Signed-in only: the release is nobody else's business.
+      if (!(await authenticateRequest(c))) return c.json({ error: "unauthorized" }, 401);
+      return c.json({ version: config.PORTAL_VERSION ?? null }, 200);
+    },
   );
 
   registerCliConfigRoutes(context);

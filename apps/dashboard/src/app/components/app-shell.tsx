@@ -41,6 +41,7 @@ import { ContextSwitcher } from "./context-switcher";
 import { MobileTabBar, MoreSheet } from "./mobile-nav";
 import { PhoneNavBar } from "./phone-nav-bar";
 import { SidebarNav } from "./sidebar-nav";
+import { VersionRow } from "./version-row";
 
 function AccountMenu({
   me,
@@ -122,6 +123,8 @@ function AccountMenu({
           <LogOut />
           {signingOut ? "登出中…" : "登出"}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <VersionRow />
       </DropdownMenuContent>
     </DropdownMenu>
   );

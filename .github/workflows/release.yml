@@ -115,6 +115,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/ncku-hsulab/hsulab-portal-dashboard:${{ github.event.release.tag_name || inputs.version }}
+          build-args: PORTAL_VERSION=${{ github.event.release.tag_name || inputs.version }}
           labels: |
             org.opencontainers.image.revision=${{ needs.verify.outputs.commit }}
             org.opencontainers.image.source=https://github.com/ncku-hsulab/hsulab-portal
