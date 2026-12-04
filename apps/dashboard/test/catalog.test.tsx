@@ -291,17 +291,20 @@ test("an entry's tabs follow its kind and context", () => {
   expect(tabsOf(nas, true)).toEqual(["overview", "sso", "access", "activity", "settings"]);
 });
 
-test("新增 tells the kinds apart in a few words and explains why a route cannot be added yet", () => {
+test("新增 shows the three kinds, what each protects, and why a route cannot be added yet", () => {
   const markup = (blocked: string | null) =>
     renderToStaticMarkup(<NewItemChooser pick={() => {}} routeBlocked={blocked} />);
   const open = markup(null);
   expect(open).toContain('data-tour="app-new-type"');
-  // One card per kind (the phone carousel renders without a window), each with its 選擇.
-  for (const name of ["書籤", "單一登入應用", "自架服務"]) expect(open).toContain(`選擇${name}`);
+  for (const name of ["書籤", "單一登入", "自架服務"]) expect(open).toContain(name);
+  // 自架服務 is chosen first: its 入口 and the protections it adds are on the stage.
+  for (const shield of ["單一登入", "角色", "外部人員", "路徑規則", "存取權杖"])
+    expect(open).toContain(`>${shield}</button>`);
+  expect(open).toContain("入口強制");
   expect(open).not.toContain("差在哪裡");
   const blocked = markup("伺服器尚未設定應用路由網域");
   expect(blocked).toContain("伺服器尚未設定應用路由網域");
-  expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*>選擇自架服務<\/button>/);
+  expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*>下一步<\/button>/);
 });
 
 test("the category picker offers the shared list and a new name", () => {

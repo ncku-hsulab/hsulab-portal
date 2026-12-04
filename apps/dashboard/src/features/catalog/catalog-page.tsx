@@ -317,6 +317,7 @@ export function CatalogPage({
             go({ name: "new-kind", kind: next });
           }}
           routeBlocked={blocked}
+          onCancel={() => back({ name: "list" })}
         />
       );
     else if (kind === "route")
