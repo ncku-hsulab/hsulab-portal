@@ -105,6 +105,8 @@ export function PhoneNavBar({
             className={cn(
               "transition-opacity duration-200 motion-reduce:transition-none",
               showTitle && "pointer-events-none opacity-0",
+              // A pinned title is there from the first frame; nothing fades under it.
+              pinned && "transition-none",
             )}
           >
             {brand}

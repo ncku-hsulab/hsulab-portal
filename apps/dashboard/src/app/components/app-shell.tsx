@@ -299,6 +299,7 @@ export function AppShell({
                     "shrink-0 rounded-full bg-marker px-2.5 py-1 text-[11.5px] font-semibold transition-opacity duration-200 motion-reduce:transition-none",
                     // The accent bar on the top edge keeps the mode in view under a title.
                     (bar.collapsed || bar.pinned) && bar.title && "opacity-0",
+                    bar.pinned && "transition-none",
                   )}
                 >
                   管理主控台

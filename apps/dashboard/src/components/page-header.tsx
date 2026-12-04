@@ -188,7 +188,10 @@ export function PageHeader({
               <h1 ref={heading} className="inline">
                 {title}
               </h1>
-              {shownInfo && <InfoTip label={shownInfo.label}>{shownInfo.content}</InfoTip>}
+              {/* Pinned: the ⓘ is in the top bar, after the title there. */}
+              {shownInfo && !pinned && (
+                <InfoTip label={shownInfo.label}>{shownInfo.content}</InfoTip>
+              )}
             </span>
             {status && <span className="flex items-center text-base font-normal">{status}</span>}
             {spinner}
