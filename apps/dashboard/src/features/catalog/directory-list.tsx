@@ -143,7 +143,7 @@ export function DirectoryList({
         search={{
           value: query.q,
           onChange: (q) => setQuery({ q }),
-          placeholder: viewer.isAdmin ? "搜尋名稱、網址或負責人" : "搜尋名稱或網址",
+          placeholder: "搜尋應用",
         }}
         filters={[
           ...(kinds.length > 2

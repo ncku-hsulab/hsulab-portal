@@ -183,7 +183,7 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
       create={() => {}}
     />,
   );
-  for (const label of ["書籤", "單一登入", "OIDC", "SAML", "路由", "NAS", "搜尋名稱、網址或負責人"])
+  for (const label of ["書籤", "單一登入", "OIDC", "SAML", "路由", "NAS", "搜尋應用"])
     expect(markup).toContain(label);
   expect(markup.replaceAll("<wbr/>", "").replaceAll(/<\/?span>/g, "")).toContain(
     "notebook.apps.hsulab.test",

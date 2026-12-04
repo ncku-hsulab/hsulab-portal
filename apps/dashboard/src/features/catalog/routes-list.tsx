@@ -222,7 +222,7 @@ export function RoutesList({
             search={{
               value: query.q,
               onChange: (q) => setQuery({ q }),
-              placeholder: "搜尋名稱、網址或目的服務",
+              placeholder: "搜尋路由",
             }}
             filters={(["sync", "mode", "network", "machine"] as const).map((key) => ({
               label: filterNames[key],
