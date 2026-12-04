@@ -16,7 +16,13 @@ import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { registerSessionKey } from "../session/binding";
 import { sessionKeysSupported } from "../session/store";
 import { useResource } from "@/hooks/use-resource";
-import { createChainRoot, getDeviceChain, resetChain, type PasskeyToLink } from "../api/client";
+import {
+  createChainRoot,
+  getDeviceChain,
+  listMachines,
+  resetChain,
+  type PasskeyToLink,
+} from "../api/client";
 import { ConnectError } from "../api/request";
 import type { DeviceChain } from "../api/types";
 import type { Envelope } from "../signing/ceremony";
@@ -182,7 +188,20 @@ export function ChainBootstrap({
   // follows then signs with no prompt. A browser that cannot keep a key signs the root document, and
   // so does an ended chain: Connect roots only an empty chain from a delegation, so that one resets.
   const ended = chain.status === "ready" && chainEnded(chain.value);
-  if (sessionKeysSupported() && !ended)
+  if (ended)
+    return (
+      <RestartSigningStep
+        stepKey={stepKey}
+        enterFrom={enterFrom}
+        eyebrow={eyebrow}
+        passkey={root}
+        purpose={purpose}
+        cancelLabel={cancelLabel}
+        onDone={onReady}
+        onCancel={onCancel}
+      />
+    );
+  if (sessionKeysSupported())
     return (
       <BindStep
         stepKey={stepKey}
@@ -242,6 +261,101 @@ export function ChainBootstrap({
         void reread().then(onReady);
       }}
     />
+  );
+}
+
+/**
+ * Every signer was removed (an ended chain): one Passkey signs a new root, which Connect takes as a
+ * reset, the same request and the same connect.chain_reset notice as 重設. Machines that trusted the
+ * old signers say so here, as the reset ceremony does: each needs `sudo hsulab machine reset-lock`.
+ * The sign-in's browser key is registered right after, so what follows needs no further prompt
+ * beyond what it signs itself.
+ */
+export function RestartSigningStep({
+  stepKey,
+  enterFrom,
+  eyebrow,
+  passkey,
+  purpose,
+  cancelLabel = "取消",
+  onDone,
+  onCancel,
+}: {
+  stepKey?: string;
+  enterFrom?: "right" | "left";
+  eyebrow?: ReactNode;
+  passkey: Passkey;
+  /** What it is for here: 「核准 henrys-macbook」. */
+  purpose: string;
+  cancelLabel?: string;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const client = useQueryClient();
+  const [machines] = useConnect(["machines", "mine"], (signal) => listMachines("mine", signal));
+  const owned =
+    machines.status === "ready" ? machines.value.items.filter((machine) => machine.mine) : [];
+  const label = linkablePasskey(passkey).label;
+  return (
+    <SignStage
+      stepKey={stepKey}
+      enterFrom={enterFrom}
+      eyebrow={eyebrow}
+      machine="你的帳號"
+      hero={(phase) => (
+        <FlowHero
+          from={{ kind: "passkey", label }}
+          to={{ kind: "chain", label: "你的帳號" }}
+          link="開啟"
+          phase={phase}
+        />
+      )}
+      title="重新開啟簽署"
+      lead={`你的簽署裝置都已移除。用「${label}」重新開啟後，就能${purpose}。`}
+      actionLabel="用 Passkey 開啟"
+      showResult={false}
+      backLabel={cancelLabel}
+      onBack={onCancel}
+      prepare={async () => {
+        const current = await getDeviceChain();
+        const [input, signers] = await Promise.all([
+          signingInput(chainRootDocument(current.userId, linkablePasskey(passkey))),
+          portalChainPasskeys([passkey]),
+        ]);
+        return {
+          input,
+          chain: signers,
+          review: {
+            sentence: [{ text: "重新開啟簽署" }],
+            note: "之後加入電腦或新裝置時，用這把 Passkey 核准。",
+            rows: [],
+            also: [],
+            risks: [],
+            from: 0,
+            to: 0,
+          },
+        };
+      }}
+      submit={async (envelope) => {
+        await rootChain(envelope);
+      }}
+      onFinish={() => {
+        // The sign-in already delegated this browser to the same Passkey: no new prompt.
+        void registerSessionKey()
+          .catch(() => undefined)
+          .then(() => client.invalidateQueries({ queryKey: ["connect"] }))
+          .then(onDone);
+      }}
+    >
+      {owned.length > 0 && (
+        <p className="text-[13px] text-pretty text-muted-foreground">
+          {owned.length === 1 ? `「${owned[0]!.name}」` : `你的 ${owned.length} 台機器`}
+          {owned.length === 1 ? "需要" : "各需要"}執行一次{" "}
+          <code className="font-mono">sudo hsulab machine reset-lock</code>
+          ，改由新的簽署裝置管理。
+        </p>
+      )}
+    </SignStage>
   );
 }
 

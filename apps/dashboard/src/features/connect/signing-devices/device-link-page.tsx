@@ -14,7 +14,14 @@ import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
 import { Ceremony, CeremonyRoute, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
-import { AddPasskeyStep, linkablePasskey, rootCandidate, signingPasskeys } from "./chain-bootstrap";
+import {
+  AddPasskeyStep,
+  chainEnded,
+  linkablePasskey,
+  RestartSigningStep,
+  rootCandidate,
+  signingPasskeys,
+} from "./chain-bootstrap";
 import { Terminal, Words } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
 import type { Review } from "../signing/describe";
@@ -224,7 +231,11 @@ function Pending({
   const emptyChain = draft?.emptyChain === true;
   const chainHasPasskey = chain.keys.some((key) => key.kind === "PASSKEY" && !key.revokedAt);
   const agree = words !== null && words.join(" ") === request.words.join(" ");
-  const root = emptyChain ? rootCandidate(passkeys ?? []) : undefined;
+  // Every signer was removed (2026-12-04, hsulab machine add right after the last Passkey was
+  // revoked): nothing can approve the link, and Connect roots only an empty chain from a link. A
+  // Passkey turns signing back on first (a reset), then this page approves with it.
+  const ended = !emptyChain && chainEnded(chain);
+  const root = emptyChain || ended ? rootCandidate(passkeys ?? []) : undefined;
 
   if (different)
     return (
@@ -256,8 +267,8 @@ function Pending({
         }}
       />
     );
-  // An empty chain and no Passkey that can sign: add one here, then this page goes on.
-  if (emptyChain && passkeys !== null && !root)
+  // An empty or ended chain and no Passkey that can sign: add one here, then this page goes on.
+  if ((emptyChain || ended) && passkeys !== null && !root)
     return (
       <AddPasskeyStep
         stepKey="passkey"
@@ -266,6 +277,18 @@ function Pending({
         purpose={`把「${request.label}」加入簽名裝置`}
         unsupported={passkeys.length}
         onAdded={onPasskeyAdded}
+        onCancel={onBack}
+      />
+    );
+
+  if (ended && root && request.kind !== "PASSKEY")
+    return (
+      <RestartSigningStep
+        stepKey="restart"
+        eyebrow={eyebrow}
+        passkey={root}
+        purpose={`核准「${request.label}」`}
+        onDone={onLinked}
         onCancel={onBack}
       />
     );
@@ -318,6 +341,8 @@ function Pending({
   // signature also makes the Passkey the chain root (`passkeyRoot`, PROTOCOL.md 12.1a PK-1).
   return (
     <SignStage
+      // A new draft (the chain changed under it, e.g. turned back on above) is a new signature.
+      key={draft.challenge}
       stepKey="compare"
       eyebrow={`${eyebrow} · ${inTime(request.expiresAt, now)}失效`}
       machine={request.label}
