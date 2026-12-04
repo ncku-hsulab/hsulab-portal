@@ -1,6 +1,6 @@
 import { ChevronsUpDown, LayoutList, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { FilterTabs } from "@/components/filter-tabs";
+import { Segmented } from "@/components/segmented";
 import { Section, Row } from "@/components/list";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, PageHeader } from "@/components/page-layout";
@@ -143,7 +143,7 @@ export function ServiceView({
                 )}
               </span>
             }
-            info={
+            subtitle={
               service.url ? (
                 <a
                   href={service.url}
@@ -155,7 +155,6 @@ export function ServiceView({
                 </a>
               ) : undefined
             }
-            className="lg:mb-6"
           />
         }
       >
@@ -169,12 +168,12 @@ export function ServiceView({
           </section>
         ) : (
           <>
-            <FilterTabs
+            <Segmented
               label="期間"
               value={range}
               options={rangeOptions}
               onChange={onRange}
-              className="mb-6"
+              className="mb-5"
             />
             <div
               className={cn("transition-opacity duration-150", stale && "opacity-50")}
