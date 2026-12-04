@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/page-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
+import { groupBySection } from "@/lib/application-category";
 import type { CatalogRow } from "./catalog-rows";
 import {
   catalogEntries,
@@ -25,7 +26,7 @@ import {
 /** One entry as a list row: kind as a quiet column, its address, then what needs noticing. */
 export function entryRow(
   app: AdminApp,
-  options: { href: string; viewerId: string; showOwner: boolean },
+  options: { href: string; viewerId: string | null; showOwner: boolean },
 ): CatalogRow {
   const kind = kindOf(app);
   const status: CatalogRow["status"] = [];
@@ -77,18 +78,16 @@ const ssoOptions = [
 /**
  * 應用目錄 (管理主控台, every entry) and 我的應用 (我的工作區, one's own): 書籤, 單一登入, 路由
  * and NAS in one list with search, type / 登入 / 負責人 filters and sort, all in the URL. Sorted
- * by category it is grouped by the shared categories. Every row opens the same entry page.
+ * by category: the categories, then 成員的應用 (with owners), then 未分類. Every row opens the same entry page.
  */
 export function DirectoryList({
   apps,
-  categories,
   viewer,
   hrefOf,
   open,
   create,
 }: {
   apps: AdminApp[];
-  categories: string[];
   /** `isAdmin`: the console's view (every entry, owners shown and filterable). */
   viewer: { id: string; isAdmin: boolean };
   hrefOf: (id: string) => string;
@@ -102,19 +101,17 @@ export function DirectoryList({
   const kinds = kindFilters(entries);
   const query = normalize(viewer.isAdmin ? raw : { ...raw, owner: "all" }, kinds, owners);
   const shown = filterApps(entries, query, viewer.id);
-  const groups =
-    query.sort === "category"
-      ? categories.filter((category) => shown.some((app) => app.category === category))
-      : null;
+  // Categories, then 成員的應用 (with each owner), then 未分類: the rule every app list uses.
+  const groups = query.sort === "category" ? groupBySection(shown) : null;
   const term = query.q.trim();
-  const rows = (items: AdminApp[]) =>
+  const rows = (items: AdminApp[], everyOwner = false) =>
     items.map((app) => (
       <EntryRow
         key={app.id}
         row={entryRow(app, {
           href: hrefOf(app.id),
-          viewerId: viewer.id,
-          showOwner: viewer.isAdmin,
+          viewerId: everyOwner ? null : viewer.id,
+          showOwner: viewer.isAdmin || everyOwner,
         })}
         onOpen={open}
       />
@@ -205,17 +202,17 @@ export function DirectoryList({
           }
         />
       ) : groups ? (
-        groups.map((category, index) => {
-          const items = shown.filter((app) => app.category === category);
-          return (
-            // The tour points at one group, not the whole (tall) directory.
-            <div key={category} data-tour={index === 0 ? "apps-first" : undefined}>
-              <Section caption={<Caption title={category} count={items.length} />} label={category}>
-                {rows(items)}
-              </Section>
-            </div>
-          );
-        })
+        groups.map((group, index) => (
+          // The tour points at one group, not the whole (tall) directory.
+          <div key={group.key} data-tour={index === 0 ? "apps-first" : undefined}>
+            <Section
+              caption={<Caption title={group.title} count={group.items.length} />}
+              label={group.title}
+            >
+              {rows(group.items, group.section === "member")}
+            </Section>
+          </div>
+        ))
       ) : (
         <div data-tour="apps-first">
           <Section

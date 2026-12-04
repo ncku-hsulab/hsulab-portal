@@ -76,7 +76,10 @@ const gatewayRoute = (id: string, host: string, enabled: boolean, ingress: "WAN"
   tokenHeader: null,
 });
 
-const roles = (...keys: string[]) => ({ roles: keys.map((key) => ({ role: { key } })) });
+const roles = (...keys: string[]) => ({
+  displayName: "成員",
+  roles: keys.map((key) => ({ role: { key } })),
+});
 
 function fakeDb(published = true, ownedApps = false): Db {
   const body = JSON.stringify({
@@ -109,7 +112,7 @@ function fakeDb(published = true, ownedApps = false): Db {
           { id: routeA, application: { name: "Grafana", category: "基礎建設", owner: null } },
           {
             id: routeMember,
-            application: { name: "筆記", category: "工具", owner: roles("member") },
+            application: { name: "筆記", category: "未分類", owner: roles("member") },
           },
           {
             id: routeLab,
@@ -535,7 +538,8 @@ test("the overview joins every target with its metrics and marks missing data un
       category: null,
       url: "https://portal.hsulab.net/",
       ingress: null,
-      group: "lab" as const,
+      section: "category" as const,
+      owner: null,
     },
     {
       id: "nas",
@@ -544,7 +548,8 @@ test("the overview joins every target with its metrics and marks missing data un
       category: null,
       url: "https://nas.hsulab.net/",
       ingress: null,
-      group: "infrastructure" as const,
+      section: "category" as const,
+      owner: null,
     },
   ];
   const overview = buildOverview(
@@ -681,21 +686,23 @@ test("probe targets are core services plus enabled published routes, without sec
   );
 });
 
-test("服務狀態 groups the lab's services, the infrastructure and members' own apps", async () => {
+test("服務狀態 lists by category, then 成員的應用, then 未分類 (the rule every app list uses)", async () => {
   const targets = await probeTargets(fakeDb(true, true), config());
-  assert.deepEqual(Object.fromEntries(targets.map((target) => [target.id, target.group])), {
-    portal: "lab",
-    website: "lab",
-    nas: "infrastructure",
-    [`route-${routeA}`]: "infrastructure",
-    [`route-${routeGone}`]: "lab",
-    // Made by an administrator: one of the lab's services.
-    [`route-${routeLab}`]: "lab",
-    // Made by a member for themselves: listed apart.
+  assert.deepEqual(Object.fromEntries(targets.map((target) => [target.id, target.section])), {
+    portal: "category",
+    website: "category",
+    nas: "category",
+    [`route-${routeA}`]: "category",
+    // Gone from the catalog and run by no member: 未分類.
+    [`route-${routeGone}`]: "uncategorized",
+    // A member's app with a public category stays in that category.
+    [`route-${routeLab}`]: "category",
+    // A member's app without a category: 成員的應用.
     [`route-${routeMember}`]: "member",
   });
-  // The group is for the page; Prometheus labels stay as they were.
-  for (const group of toHttpSd(targets)) assert.ok(!("group" in group.labels));
+  assert.equal(targets.find((target) => target.id === `route-${routeMember}`)?.owner, "成員");
+  // The section is for the page; Prometheus labels stay as they were.
+  for (const group of toHttpSd(targets)) assert.ok(!("section" in group.labels));
 });
 
 test("the short cache shares one answer and retries failures sooner", async () => {

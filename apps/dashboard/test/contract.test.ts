@@ -117,9 +117,12 @@ test("accepts current admin app and audit shapes", () => {
     maintenance: null,
     iconId: null,
     owner: null,
+    section: "category",
     updatedAt: "2026-09-26T00:00:00.000Z",
   };
   expect(parseAdminApps([app])[0]?.enabled).toBe(false);
+  expect(parseAdminApps([app])[0]?.section).toBe("category");
+  expect(() => parseAdminApps([{ ...app, section: "lab" }])).toThrow();
   expect(parseAdminApps([app])[0]?.roles).toEqual(["member"]);
   expect(parseAdminApps([app])[0]?.directoryRoles).toEqual(["admin"]);
   expect(parseAdminApps([app])[0]?.iconId).toBeNull();

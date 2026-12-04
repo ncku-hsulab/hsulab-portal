@@ -300,6 +300,8 @@ export function parseDirectoryApps(value: unknown): DirectoryApp[] {
       maintenance: parseMaintenance(data.maintenance),
       iconId: iconId(data.iconId),
       links: parseLinks(data.links),
+      section: parseSection(data.section),
+      owner: data.owner === null || data.owner === undefined ? null : parseOwner(data.owner),
     };
   });
 }
@@ -331,6 +333,7 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       sortOrder: data.sortOrder,
       iconId: iconId(data.iconId),
       owner: data.owner === null ? null : parseOwner(data.owner),
+      section: parseSection(data.section),
       maintenance: parseMaintenance(data.maintenance),
       links: parseAdminLinks(data.links),
       ssoApplicationId: optionalId(data.ssoApplicationId),
@@ -339,6 +342,12 @@ export function parseAdminApps(value: unknown): AdminApp[] {
       updatedAt: text(data.updatedAt),
     };
   });
+}
+
+/** Where a list shows an app (categories, then 成員的應用, then 未分類). */
+export type AppSection = "category" | "member" | "uncategorized";
+export function parseSection(value: unknown): AppSection {
+  return choice(value, ["category", "member", "uncategorized"] as const);
 }
 
 /** A linked app's ID; an older API without the field means none. */

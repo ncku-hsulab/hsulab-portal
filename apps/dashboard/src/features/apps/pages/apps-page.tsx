@@ -1,4 +1,4 @@
-import { sortCategories } from "@/lib/application-category";
+import { groupBySection, sectionTitle } from "@/lib/application-category";
 import { Ellipsis, LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -49,20 +49,25 @@ export function AppsPage({ services }: { services: boolean }) {
   const [recentOverride, setRecentOverride] = useState<boolean | null>(null);
   const showRecent =
     recentOverride ?? (settings.status === "ready" ? settings.value.showRecent : true);
+  // The list waits for both answers, so its first frame is its last: 最近使用 never shows and
+  // then vanishes. Cached answers (coming back to the page) render at once. A failed settings
+  // read falls back to showing it.
+  const ready = resource.status === "ready" && settings.status !== "loading";
   const apps = resource.status === "ready" ? resource.value : [];
-  const categories = [all, ...sortCategories(apps.map((app) => app.category))];
+  // Categories, then 成員的應用, then 未分類: the order of the sections below.
+  const categories = [all, ...groupBySection(apps).map((group) => group.title)];
   // A category that is gone (or a mistyped link) shows everything.
   const category = categories.includes(list.category) ? list.category : all;
   const term = query.trim().toLocaleLowerCase();
   const filtered = apps.filter(
     (app) =>
-      (category === all || app.category === category) &&
+      (category === all || sectionTitle(app) === category) &&
       (!term ||
-        `${app.name} ${app.description} ${app.category}`.toLocaleLowerCase().includes(term)),
+        `${app.name} ${app.description} ${app.category} ${app.owner?.name ?? ""}`
+          .toLocaleLowerCase()
+          .includes(term)),
   );
-  const groups = categories.filter(
-    (name) => name !== all && filtered.some((app) => app.category === name),
-  );
+  const groups = groupBySection(filtered);
   const favorites = filtered.filter((app) => app.favorite);
   const recent = filtered
     .filter((app) => app.lastOpenedAt !== null)
@@ -94,13 +99,14 @@ export function AppsPage({ services }: { services: boolean }) {
   }
 
   /** One inset group per section (收藏, 最近使用, a category); `key` keeps each list apart. */
-  function group(caption: string, items: DirectoryApp[]) {
+  function group(caption: string, items: DirectoryApp[], showOwner = false) {
     return (
       <Section key={caption} caption={caption}>
         {items.map((app) => (
           <AppRow
             key={app.id}
             app={app}
+            showOwner={showOwner}
             saving={savingId !== null}
             onFavorite={() => void favorite(app)}
             onOpen={() => {
@@ -162,9 +168,9 @@ export function AppsPage({ services }: { services: boolean }) {
             : []
         }
       />
-      {resource.status !== "ready" ? (
+      {!ready ? (
         <DataState
-          status={resource.status}
+          status={resource.status === "ready" ? "loading" : resource.status}
           message={resource.status === "error" ? resource.message : undefined}
           onRetry={reload}
         />
@@ -193,11 +199,8 @@ export function AppsPage({ services }: { services: boolean }) {
             <>
               {favorites.length > 0 && group("收藏", favorites)}
               {showRecent && recent.length > 0 && group("最近使用", recent)}
-              {groups.map((name) =>
-                group(
-                  name,
-                  filtered.filter((app) => app.category === name),
-                ),
+              {groups.map((section) =>
+                group(section.title, section.items, section.section === "member"),
               )}
             </>
           )}

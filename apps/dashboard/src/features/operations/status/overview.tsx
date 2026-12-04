@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { NavigationRow, Section } from "@/components/list";
+import { groupBySection } from "@/lib/application-category";
 import { HistoryStrip, Sparkline, StateDot } from "./charts";
 import type { ServiceSummary } from "./client";
 import {
@@ -49,15 +50,12 @@ export function inAppClick(event: MouseEvent<HTMLAnchorElement>, open: () => voi
   open();
 }
 
-const groups = [
-  { key: "lab", caption: "實驗室服務" },
-  { key: "infrastructure", caption: "基礎建設" },
-  { key: "member", caption: "成員的應用", info: "成員自己建立的應用；它們中斷不影響實驗室服務。" },
-] as const;
+/** The ⓘ on 成員的應用. */
+const memberInfo = "成員自己建立、沒有公開類別的應用；它們中斷不影響實驗室服務。";
 
 /**
- * The services in three sections: the lab's services, the infrastructure under them, and apps
- * members made for themselves (listed apart, so they never crowd the main list). One row per
+ * The services by the rule every app list uses: the categories, then 成員的應用 (members' apps
+ * without a public category, each with its owner), then 未分類. One row per
  * service: state, name, the 30-day uptime, a response-time sparkline and the latest response
  * time, and the history strip under the name. The row opens the service.
  */
@@ -75,16 +73,14 @@ export function ServiceSections({
   /** Under the last section (更新於…). */
   footer?: ReactNode;
 }) {
-  const shown = groups
-    .map((group) => ({ ...group, items: services.filter((item) => item.group === group.key) }))
-    .filter((group) => group.items.length > 0);
+  const shown = groupBySection(services);
   return (
     <>
       {shown.map((group, index) => (
         <Section
           key={group.key}
-          caption={group.caption}
-          info={"info" in group ? group.info : undefined}
+          caption={group.title}
+          info={group.section === "member" ? memberInfo : undefined}
           footer={index === shown.length - 1 ? footer : undefined}
         >
           {group.items.map((service) => (
@@ -123,6 +119,12 @@ function ServiceRow({
       title={
         <>
           {service.name}
+          {service.owner && (
+            <span className="ml-1.5 text-[13px] font-normal text-muted-foreground">
+              <span className="sr-only">，</span>
+              {service.owner}
+            </span>
+          )}
           <span className="sr-only">
             ：{stateLabel[service.state]}
             {trend && `，24 小時平均回應時間 ${latencyText(Math.round(trend.mean))}`}

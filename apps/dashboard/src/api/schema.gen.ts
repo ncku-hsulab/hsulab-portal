@@ -14697,6 +14697,17 @@ export interface components {
             /** Format: uuid */
             iconId: string | null;
             links: components["schemas"]["DirectoryLink"][];
+            /**
+             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+             * @enum {string}
+             */
+            section: "category" | "member" | "uncategorized";
+            /** @description Who manages the app besides administrators; null means administrators only. */
+            owner: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
         };
         ApplicationMaintenance: {
             reason: string;
@@ -14831,10 +14842,12 @@ export interface components {
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
             /**
-             * @description lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves
+             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
              * @enum {string}
              */
-            group: "lab" | "infrastructure" | "member";
+            section: "category" | "member" | "uncategorized";
+            /** @description 成員的應用 only: the member who runs it */
+            owner: string | null;
             /** @enum {string} */
             state: "up" | "down" | "unknown";
             uptime: {
@@ -14981,10 +14994,12 @@ export interface components {
             /** @enum {string|null} */
             ingress: "wan" | "internal" | null;
             /**
-             * @description lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves
+             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
              * @enum {string}
              */
-            group: "lab" | "infrastructure" | "member";
+            section: "category" | "member" | "uncategorized";
+            /** @description 成員的應用 only: the member who runs it */
+            owner: string | null;
             /** @enum {string} */
             state: "up" | "down" | "unknown";
             uptime: {
@@ -15195,6 +15210,11 @@ export interface components {
                 id: string;
                 name: string;
             } | null;
+            /**
+             * @description category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+             * @enum {string}
+             */
+            section: "category" | "member" | "uncategorized";
             maintenance: components["schemas"]["ApplicationMaintenance"];
             links: components["schemas"]["ApplicationLink"][];
             /**

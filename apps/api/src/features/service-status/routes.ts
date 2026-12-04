@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { json, type RouteContext } from "../../http/context.ts";
-import { errorSchema } from "../../http/contracts.ts";
+import { appSectionSchema, errorSchema } from "../../http/contracts.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import { readBackups, type Backups } from "./backups.ts";
 import { readCluster, type ClusterDetail } from "./cluster.ts";
@@ -52,10 +52,8 @@ const targetSchema = {
       "Probed address; null for members when it is not public (LAN/VPN routes, NAS, mail)",
   }),
   ingress: z.enum(["wan", "internal"]).nullable(),
-  group: z.enum(["lab", "infrastructure", "member"]).openapi({
-    description:
-      "lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves",
-  }),
+  section: appSectionSchema,
+  owner: z.string().nullable().openapi({ description: "成員的應用 only: the member who runs it" }),
 };
 const ratio = z.number().min(0).max(1).nullable();
 const slotsOf = (item: z.ZodType, description: string) =>

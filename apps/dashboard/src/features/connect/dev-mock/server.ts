@@ -1024,17 +1024,22 @@ const portalPasskeys = [
 if (process.env.MOCK_PASSKEYS === "unsigned")
   for (const item of portalPasskeys) item.canSign = false;
 
-const mockApps = [
-  ["Jupyter", "https://notebook.example.test", true, -HOUR],
-  ["GitLab", "https://git.example.test", false, -3 * HOUR],
-  ["Grafana", "https://grafana.example.test", false, -26 * HOUR],
-  ["Wiki", "https://wiki.example.test", false, null],
-].map(([name, url, favorite, opened], index) => ({
+const mockApps = (
+  [
+    ["Jupyter", "https://notebook.example.test", true, -HOUR],
+    ["GitLab", "https://git.example.test", false, -3 * HOUR],
+    ["Grafana", "https://grafana.example.test", false, -26 * HOUR],
+    ["Wiki", "https://wiki.example.test", false, null],
+    // A member's own app without a category (成員的應用) and an admin one (未分類).
+    ["王小明的筆記", "https://notes.example.test", false, null, "未分類", people.wang],
+    ["範例應用", "https://sample.example.test", false, null, "未分類", null],
+  ] as const
+).map(([name, url, favorite, opened, category = "研究工具", owner = people.me], index) => ({
   id: `5d4c3b2a-1000-4000-8000-00000000000${index}`,
   slug: String(name).toLowerCase(),
   name,
   description: "",
-  category: "研究工具",
+  category,
   url,
   type: "BOOKMARK",
   favorite,
@@ -1042,6 +1047,8 @@ const mockApps = [
   maintenance: null,
   iconId: null,
   links: [],
+  owner: owner ? { id: owner.id, name: owner.name } : null,
+  section: category !== "未分類" ? "category" : owner === people.wang ? "member" : "uncategorized",
 }));
 /** Push devices the mock account has (the device setup adds this browser). */
 const pushDevices: {
@@ -1346,14 +1353,16 @@ createServer(async (req, res) => {
         ["route-grafana", "Grafana", "up", 30, "infrastructure"],
         ["mail", "信箱", "up", 9, "lab"],
         ["route-notes", "王小明的筆記", "up", 70, "member"],
+        ["route-sample", "範例應用", "up", 70, "uncategorized"],
       ].map(([id, name, state, certDays, group]) => ({
         id,
         name,
         kind: String(id).startsWith("route-") ? "route" : "core",
-        category: null,
+        category: group === "infrastructure" ? "基礎建設" : group === "lab" ? "實驗室服務" : null,
         url: null,
         ingress: null,
-        group,
+        section: group === "member" || group === "uncategorized" ? group : "category",
+        owner: group === "member" ? "王小明" : null,
         state,
         uptime: { day: 1, week: 0.999, month: 0.998 },
         latencyMs: 120,

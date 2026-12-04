@@ -1,6 +1,7 @@
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { latestPublished } from "../app-routes/store.ts";
+import { appSection, ownerWithRoles, type AppSection } from "../directory/sections.ts";
 
 /**
  * What Prometheus probes: Portal's own core services plus every enabled route in the last
@@ -15,14 +16,11 @@ export type ProbeTarget = {
   url: string;
   /** Routes only: whether the hostname is on the public or the LAN/VPN entrance. */
   ingress: "wan" | "internal" | null;
-  /**
-   * Where the status page lists it: the lab's services, the infrastructure under them, or an
-   * app a member made for themselves (owned by someone who is not an administrator).
-   */
-  group: ProbeGroup;
+  /** Where the status page lists it, by the same rule as every app list (`appSection`). */
+  section: AppSection;
+  /** 成員的應用 only: the member who runs it, shown on its row. */
+  owner: string | null;
 };
-
-export type ProbeGroup = "lab" | "infrastructure" | "member";
 
 /** The category that marks infrastructure, for core services and routes alike. */
 export const INFRASTRUCTURE = "基礎建設";
@@ -45,7 +43,8 @@ export function coreTargets(
     category,
     url,
     ingress: null,
-    group: category === INFRASTRUCTURE ? "infrastructure" : "lab",
+    section: "category",
+    owner: null,
   });
   const targets = [
     core("portal", "Portal", new URL("/", config.PUBLIC_ORIGIN).href),
@@ -74,7 +73,7 @@ export async function probeTargets(
             select: {
               name: true,
               category: true,
-              owner: { select: { roles: { select: { role: { select: { key: true } } } } } },
+              owner: ownerWithRoles,
             },
           },
         },
@@ -91,21 +90,24 @@ export async function probeTargets(
       category: app?.category || null,
       url: `https://${route.host}/`,
       ingress: route.ingress === "WAN" ? "wan" : "internal",
-      group: routeGroup(app),
+      ...placement(app),
     };
   });
   routeTargets.sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   return [...coreTargets(config), ...routeTargets];
 }
 
-/** A route's group: infrastructure by category, a member's own app by its owner, else the lab's. */
-export function routeGroup(
-  app: { category: string; owner: { roles: { role: { key: string } }[] } | null } | undefined,
-): ProbeGroup {
-  if (app?.category === INFRASTRUCTURE) return "infrastructure";
-  const owner = app?.owner;
-  if (owner && !owner.roles.some(({ role }) => role.key === "admin")) return "member";
-  return "lab";
+/** A route's section, and its owner's name when it is listed under 成員的應用. */
+function placement(
+  app:
+    | {
+        category: string;
+        owner: { displayName: string; roles: { role: { key: string } }[] } | null;
+      }
+    | undefined,
+): Pick<ProbeTarget, "section" | "owner"> {
+  const section = appSection({ category: app?.category ?? null, owner: app?.owner });
+  return { section, owner: section === "member" ? (app?.owner?.displayName ?? null) : null };
 }
 
 export function toHttpSd(targets: readonly ProbeTarget[]): HttpSdGroup[] {

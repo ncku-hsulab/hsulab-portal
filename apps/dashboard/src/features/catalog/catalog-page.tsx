@@ -313,10 +313,6 @@ export function CatalogPage({
       ) : (
         <DirectoryList
           apps={apps}
-          categories={mergeCategories(
-            categoriesResource.status === "ready" ? categoriesResource.value : [],
-            apps,
-          )}
           viewer={viewer}
           hrefOf={(id) => hrefOf(entryView(id))}
           open={(id) => go(entryView(id))}

@@ -19,3 +19,16 @@ export type MockContext = {
 export const HOUR = 3_600_000;
 export const iso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
 export const ok = (body: unknown, status = 200): MockReply => ({ status, body });
+
+/** The API's list section rule (features/directory/sections.ts): category, member, uncategorized. */
+export function mockSection(
+  category: unknown,
+  owner: { id: string } | null | undefined,
+  context: MockContext,
+): "category" | "member" | "uncategorized" {
+  const name = typeof category === "string" ? category.trim() : "";
+  if (name && name !== "未分類") return "category";
+  const admins = [context.people.li?.id, context.me.roles.includes("admin") ? context.me.id : ""];
+  if (owner && !admins.includes(owner.id)) return "member";
+  return "uncategorized";
+}

@@ -35,7 +35,8 @@ function parseSummary(value: unknown): ServiceSummary {
     category: maybe(service.category, text),
     url: maybe(service.url, text),
     ingress: maybe(service.ingress, (value) => choice(value, ["wan", "internal"] as const)),
-    group: choice(service.group, ["lab", "infrastructure", "member"]),
+    section: choice(service.section, ["category", "member", "uncategorized"]),
+    owner: maybe(service.owner, text),
     state: choice(service.state, ["up", "down", "unknown"]),
     uptime: {
       day: maybeNum(uptime.day),

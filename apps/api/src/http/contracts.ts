@@ -171,6 +171,15 @@ export const appSchema = z
     url: z.url(),
   })
   .openapi("Application");
+/** Where a list shows an app: see `appSection` (features/directory/sections.ts). */
+export const appSectionSchema = z.enum(["category", "member", "uncategorized"]).openapi({
+  description:
+    "category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.",
+});
+const listOwnerSchema = z
+  .object({ id: z.uuid(), name: z.string() })
+  .nullable()
+  .describe("Who manages the app besides administrators; null means administrators only.");
 export const maintenanceSchema = z
   .object({
     reason: z.string().trim().min(1).max(500),
@@ -186,6 +195,8 @@ export const directoryAppSchema = appSchema
     iconId: z.uuid().nullable(),
     /** Extra addresses this person may see, in order; the main URL stays `url`. */
     links: z.array(directoryLinkSchema),
+    section: appSectionSchema,
+    owner: listOwnerSchema,
   })
   .openapi("DirectoryApplication");
 export const favoriteAppSchema = z
@@ -263,10 +274,8 @@ export const adminAppSchema = appSchema
       .describe("Directory visibility roles; do not grant SSO access."),
     sortOrder: z.number().int(),
     iconId: z.uuid().nullable(),
-    owner: z
-      .object({ id: z.uuid(), name: z.string() })
-      .nullable()
-      .describe("Who manages the app besides administrators; null means administrators only."),
+    owner: listOwnerSchema,
+    section: appSectionSchema,
     maintenance: maintenanceSchema.nullable(),
     links: z.array(applicationLinkSchema),
     ssoApplicationId: z

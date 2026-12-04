@@ -242,10 +242,11 @@ export async function adminUsersMock(
         { portal: "單一入口", website: "實驗室網站", nas: "NAS", mail: "信箱" }[parts[2]] ??
         parts[2],
       kind: "core",
-      category: null,
+      category: parts[2] === "nas" ? "基礎建設" : "實驗室服務",
       url: "https://example.test",
       ingress: "wan",
-      group: parts[2] === "nas" ? "infrastructure" : "lab",
+      section: "category",
+      owner: null,
       state: down ? "down" : "up",
       uptime: { day: down ? 0.92 : 1, week: 0.999, month: 0.998 },
       latencyMs: down ? null : 120,

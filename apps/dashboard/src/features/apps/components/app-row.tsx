@@ -40,9 +40,12 @@ export function AppRow({
   saving,
   onFavorite,
   onOpen,
+  showOwner = false,
 }: {
   app: DirectoryApp;
   saving: boolean;
+  /** 成員的應用: whose app it is, before its line. */
+  showOwner?: boolean;
   onFavorite: () => void;
   onOpen: () => void;
 }) {
@@ -76,7 +79,9 @@ export function AppRow({
             </span>
           ) : (
             <span className="block truncate text-[13px] text-muted-foreground">
-              {app.description || kindNames[app.type]}
+              {[showOwner && app.owner?.name, app.description || kindNames[app.type]]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           )}
         </span>

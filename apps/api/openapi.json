@@ -3419,6 +3419,35 @@
                 "items": {
                   "$ref": "#/components/schemas/DirectoryLink"
                 }
+              },
+              "section": {
+                "type": "string",
+                "enum": [
+                  "category",
+                  "member",
+                  "uncategorized"
+                ],
+                "description": "category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類."
+              },
+              "owner": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "description": "Who manages the app besides administrators; null means administrators only."
               }
             },
             "required": [
@@ -3426,7 +3455,9 @@
               "lastOpenedAt",
               "maintenance",
               "iconId",
-              "links"
+              "links",
+              "section",
+              "owner"
             ]
           }
         ]
@@ -3976,14 +4007,21 @@
               null
             ]
           },
-          "group": {
+          "section": {
             "type": "string",
             "enum": [
-              "lab",
-              "infrastructure",
-              "member"
+              "category",
+              "member",
+              "uncategorized"
             ],
-            "description": "lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves"
+            "description": "category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "成員的應用 only: the member who runs it"
           },
           "state": {
             "type": "string",
@@ -4085,7 +4123,8 @@
           "category",
           "url",
           "ingress",
-          "group",
+          "section",
+          "owner",
           "state",
           "uptime",
           "latencyMs",
@@ -4636,14 +4675,21 @@
               null
             ]
           },
-          "group": {
+          "section": {
             "type": "string",
             "enum": [
-              "lab",
-              "infrastructure",
-              "member"
+              "category",
+              "member",
+              "uncategorized"
             ],
-            "description": "lab: the lab's services; infrastructure: what they run on; member: an app a member made for themselves"
+            "description": "category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "成員的應用 only: the member who runs it"
           },
           "state": {
             "type": "string",
@@ -4911,7 +4957,8 @@
           "category",
           "url",
           "ingress",
-          "group",
+          "section",
+          "owner",
           "state",
           "uptime",
           "latencyMs",
@@ -5559,6 +5606,15 @@
                 ],
                 "description": "Who manages the app besides administrators; null means administrators only."
               },
+              "section": {
+                "type": "string",
+                "enum": [
+                  "category",
+                  "member",
+                  "uncategorized"
+                ],
+                "description": "category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類."
+              },
               "maintenance": {
                 "$ref": "#/components/schemas/ApplicationMaintenance"
               },
@@ -5603,6 +5659,7 @@
               "sortOrder",
               "iconId",
               "owner",
+              "section",
               "maintenance",
               "links",
               "ssoApplicationId",

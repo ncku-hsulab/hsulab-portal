@@ -41,7 +41,9 @@ const routeId = "6a0c2a51-0b8e-4d1b-9a43-7a0b1f2d9c11";
 const me = "8b1f9d2e-1c3a-4e5f-9a7b-0c1d2e3f4a5b";
 
 function app(overrides: Partial<AdminApp>): AdminApp {
+  const category = overrides.category ?? "未分類";
   return {
+    section: category === "未分類" ? "uncategorized" : "category",
     id,
     slug: "example",
     name: "Example",
@@ -172,11 +174,11 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(draft.status?.map((state) => state.label)).toEqual(["未啟用"]);
   const markup = renderToStaticMarkup(
     <DirectoryList
-      apps={all.map((item) => ({
-        ...item,
-        category: item.category.replace("Lab Services", "未分類"),
-      }))}
-      categories={["研究工具", "未分類"]}
+      apps={all.map((item) =>
+        item.category === "Lab Services"
+          ? { ...item, category: "未分類", section: "uncategorized" as const }
+          : item,
+      )}
       viewer={{ id: me, isAdmin: true }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
@@ -200,7 +202,6 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   const member = renderToStaticMarkup(
     <DirectoryList
       apps={[oidc]}
-      categories={["研究工具"]}
       viewer={{ id: me, isAdmin: false }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}

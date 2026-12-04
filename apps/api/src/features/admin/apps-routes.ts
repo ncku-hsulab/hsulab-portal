@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { appSection, ownerWithRoles } from "../directory/sections.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   adminAppSchema,
@@ -50,7 +51,7 @@ type AppRecord = Prisma.ApplicationGetPayload<{
     directoryRoles: { include: { role: true } };
     appRoute: { select: { id: true; ssoApplicationId: true } };
     ssoRoute: { select: { applicationId: true } };
-    owner: { select: { id: true; displayName: true } };
+    owner: typeof ownerWithRoles;
     links: typeof linkInclude;
   };
 }>;
@@ -59,7 +60,7 @@ const appRelations = {
   directoryRoles: { include: { role: true } },
   appRoute: { select: { id: true, ssoApplicationId: true } },
   ssoRoute: { select: { applicationId: true } },
-  owner: { select: { id: true, displayName: true } },
+  owner: ownerWithRoles,
   links: linkInclude,
 } as const;
 /** Apps owned elsewhere: the NAS settings (by its OIDC client) or an app route. */
@@ -86,6 +87,7 @@ const adminView = (record: AppRecord, config: Config) => ({
   sortOrder: record.sortOrder,
   iconId: record.iconId,
   owner: record.owner ? { id: record.owner.id, name: record.owner.displayName } : null,
+  section: appSection(record),
   maintenance:
     record.maintenanceReason === null
       ? null

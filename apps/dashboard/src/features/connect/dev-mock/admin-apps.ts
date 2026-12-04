@@ -2,7 +2,15 @@
  * DEV ONLY. See admin.ts: the app catalog (應用目錄) and one app's pages: its SSO settings and
  * credentials, links, deletion preview, and the audit events 活動 reads.
  */
-import { HOUR, iso, ok, type MockContext, type MockReply, type MockRequest } from "./admin-shared";
+import {
+  HOUR,
+  iso,
+  mockSection,
+  ok,
+  type MockContext,
+  type MockReply,
+  type MockRequest,
+} from "./admin-shared";
 import { mockRouteApps, setRouteOwner } from "./admin-routes";
 
 type MockApp = Record<string, unknown> & { id: string; name: string; type: string };
@@ -14,7 +22,8 @@ let apps: MockApp[] | null = null;
 let categories = ["研究工具", "實驗室服務"];
 const ssoVersions = new Map<string, number>();
 
-function seed({ me }: MockContext): MockApp[] {
+function seed({ me, people }: MockContext): MockApp[] {
+  const wang = people.wang!;
   const base = {
     description: "",
     category: "研究工具",
@@ -84,6 +93,27 @@ function seed({ me }: MockContext): MockApp[] {
       enabled: false,
       roles: ["member"],
       sortOrder: 3,
+    },
+    {
+      ...base,
+      id: appId(4),
+      slug: "wang-notes",
+      name: "王小明的筆記",
+      url: "https://notes.example.test",
+      type: "BOOKMARK",
+      category: "未分類",
+      sortOrder: 4,
+      owner: { id: wang.id, name: wang.name },
+    },
+    {
+      ...base,
+      id: appId(5),
+      slug: "sample",
+      name: "範例應用",
+      url: "https://sample.example.test",
+      type: "BOOKMARK",
+      category: "未分類",
+      sortOrder: 5,
     },
   ];
 }
@@ -177,7 +207,13 @@ export async function adminAppsMock(
   // 活動 reads the unfiltered log page by page; filtered reads stay with server.ts.
   if (path === "/admin/audit" && [...request.url.searchParams.keys()].length === 0)
     return ok(appEvents());
-  if (path === "/admin/apps" && method === "GET") return ok([...apps, ...mockRouteApps(context)]);
+  if (path === "/admin/apps" && method === "GET")
+    return ok(
+      [...apps, ...mockRouteApps(context)].map((app) => ({
+        ...app,
+        section: mockSection(app.category, app.owner as { id: string } | null, context),
+      })),
+    );
 
   const parts = path.split("/").filter(Boolean);
   if (parts[0] !== "admin" || parts[1] !== "apps" || !parts[2]) return undefined;
