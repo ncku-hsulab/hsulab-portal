@@ -103,6 +103,7 @@ export function canOpenRoute(route: RoutePath, roles: readonly string[]): boolea
 /** Sections whose own sub-pages live under their path (e.g. /admin/routes/a/<id>). */
 const nestedSections: RoutePath[] = [
   "/mailbox",
+  "/notifications",
   "/account/nas",
   "/security/passkeys",
   "/admin/users",

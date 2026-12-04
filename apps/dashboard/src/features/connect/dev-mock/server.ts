@@ -1062,6 +1062,16 @@ const pushDevices: {
 
 const mockNotifications = [
   {
+    id: "9e8d7c6b-0000-4000-8000-000000000003",
+    topic: "alerts.system_alert",
+    category: "alerts",
+    title: "已恢復：應用 Grafana 無法連線等 3 項",
+    body: "以下告警都已解除：\n・應用 Grafana 無法連線\n・應用 Jupyter 無法連線\n・NAS 備份延遲",
+    url: "/status",
+    createdAt: iso(-10 * 60_000),
+    readAt: null,
+  },
+  {
     id: "9e8d7c6b-0000-4000-8000-000000000001",
     topic: "alert.backup",
     category: "alerts",

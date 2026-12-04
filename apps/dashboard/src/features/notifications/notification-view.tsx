@@ -1,0 +1,127 @@
+import {
+  Bell,
+  Cable,
+  Inbox,
+  Server,
+  Shield,
+  TriangleAlert,
+  UserRound,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
+import { ArrowUpRight, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
+import { ActionRow, NavigationRow, RowIcon, Section } from "@/components/list";
+import { PageHeader } from "@/components/page-layout";
+import { formatShortDate } from "@/lib/format-date";
+import { cn } from "@/lib/utils";
+import type { Category, InboxItem } from "./client";
+
+/** Each category's icon, the same in the list, the detail and 通知設定. */
+export const categoryIcon: Record<Category, LucideIcon> = {
+  account: UserRound,
+  security: Shield,
+  membership: UsersRound,
+  mailbox: Inbox,
+  connect: Cable,
+  alerts: TriangleAlert,
+  system: Server,
+};
+
+/** A notification's leading slot: its category's icon, with the unread dot beside it. */
+export function NotificationLeading({ item }: { item: InboxItem }) {
+  const Icon = categoryIcon[item.category] ?? Bell;
+  return (
+    <span className="relative flex items-center">
+      <span
+        aria-hidden
+        className={cn(
+          "absolute -left-3 size-2 rounded-full",
+          item.readAt ? "bg-transparent" : "bg-primary",
+        )}
+      />
+      <RowIcon icon={Icon} />
+    </span>
+  );
+}
+
+/**
+ * A notification's body as written: one paragraph per line, and lines that start with 「・」 as
+ * a list (an alert group's items). `clamp` is the list's two-line preview.
+ */
+export function NotificationBody({ text, clamp = false }: { text: string; clamp?: boolean }) {
+  if (clamp)
+    return (
+      <span className="line-clamp-2 whitespace-pre-line">
+        {text.replace(/\n・/g, "\n· ").trim()}
+      </span>
+    );
+  const blocks: ReactNode[] = [];
+  let items: string[] = [];
+  const flush = () => {
+    if (!items.length) return;
+    blocks.push(
+      <ul
+        key={`list-${blocks.length}`}
+        className="grid list-disc gap-1 pl-5 marker:text-muted-foreground"
+      >
+        {items.map((item, index) => (
+          <li key={`${index}-${item}`}>{item}</li>
+        ))}
+      </ul>,
+    );
+    items = [];
+  };
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("・")) items.push(trimmed.slice(1).trim());
+    else {
+      flush();
+      if (trimmed) blocks.push(<p key={`p-${blocks.length}`}>{trimmed}</p>);
+    }
+  }
+  flush();
+  return <div className="grid gap-2 text-[15px] leading-relaxed">{blocks}</div>;
+}
+
+/** One notification: its full text, when, and where it leads. */
+export function NotificationDetail({
+  item,
+  crumbs,
+  onOpenLink,
+  onDelete,
+}: {
+  item: InboxItem;
+  crumbs: { label: string; href: string; onNavigate?: () => void }[];
+  onOpenLink: (url: string) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      <PageHeader
+        phoneTitle="bar"
+        size="medium"
+        breadcrumbs={crumbs}
+        title={item.title}
+        subtitle={formatShortDate(item.createdAt)}
+      />
+      <Section label="內容">
+        <li className="flex gap-3 px-4 py-3">
+          <NotificationLeading item={{ ...item, readAt: item.readAt ?? item.createdAt }} />
+          <NotificationBody text={item.body} />
+        </li>
+      </Section>
+      <Section label="動作">
+        {item.url && (
+          <NavigationRow
+            icon={ArrowUpRight}
+            title="前往"
+            action
+            onClick={() => onOpenLink(item.url!)}
+          />
+        )}
+        <ActionRow icon={Trash2} label="刪除" destructive onClick={onDelete} />
+      </Section>
+    </>
+  );
+}

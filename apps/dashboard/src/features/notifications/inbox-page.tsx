@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { BellOff, CheckCheck, Ellipsis, Settings, Trash2 } from "lucide-react";
+import { BellOff, CheckCheck, Ellipsis, Pencil, Settings, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
@@ -7,7 +7,10 @@ import { AutoLoadRow } from "@/components/auto-load-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ListToolbar } from "@/components/list-toolbar";
 import { NavigationRow, Section } from "@/components/list";
-import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
+import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
+import { SwipeRow } from "@/components/swipe-row";
+import { ViewTransition } from "@/components/view-transition";
+import { useNestedPages } from "@/lib/nested-pages";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,7 +23,6 @@ import { useCursorList, type CursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
 import {
   clearRead,
   deleteNotifications,
@@ -33,7 +35,17 @@ import {
   type InboxItem,
 } from "./client";
 import { inboxKey, unreadKey } from "./notification-bell";
+import { NotificationBody, NotificationDetail, NotificationLeading } from "./notification-view";
 import { followLink } from "./push";
+
+/** /notifications (the list) or /notifications/n/<id> (one notification). */
+type View = { name: "list" } | { name: "item"; id: string };
+const parseView = (pathname: string): View => {
+  const id = pathname.match(/^\/notifications\/n\/([^/]+)/)?.[1];
+  return id ? { name: "item", id } : { name: "list" };
+};
+const viewPath = (view: View) =>
+  view.name === "item" ? `/notifications/n/${view.id}` : "/notifications";
 
 type Filter = "all" | Category;
 
@@ -99,6 +111,10 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
   const [clearing, setClearing] = useState<{ count: number } | null>(null);
   const [clearBusy, setClearBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const { view, go, back } = useNestedPages(parseView, viewPath);
+  // 編輯: select rows, then 刪除 them together.
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const loaded = list.status === "ready" ? list.items.filter((item) => !hidden.has(item.id)) : [];
   const hasRead = loaded.some((item) => item.readAt);
   // Search covers what has loaded; older pages keep loading as the list is scrolled.
@@ -109,37 +125,43 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
   const narrowed = words.length > 0 || filter !== "all" || unreadOnly;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications"] });
-  const show = (id: string, shown: boolean) =>
-    setHidden((current) => {
-      const next = new Set(current);
-      if (shown) next.delete(id);
-      else next.add(id);
-      return next;
-    });
 
   function remove(item: InboxItem, index: number) {
     // Keep keyboard focus in the list: the next row's delete button, or the previous one.
     const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>("[data-delete]");
     const focusNext = buttons?.[index + 1] ?? buttons?.[index - 1];
-    show(item.id, false);
+    removeMany([item]);
     focusNext?.focus();
+  }
+
+  /** Hides the rows at once and deletes them when the undo toast closes. */
+  function removeMany(items: InboxItem[]) {
+    if (!items.length) return;
+    const ids = items.map((item) => item.id);
+    setHidden((current) => new Set([...current, ...ids]));
     let settled = false;
+    const restore = () =>
+      setHidden((current) => {
+        const next = new Set(current);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
     const commit = () => {
       if (settled) return;
       settled = true;
-      deleteNotifications([item.id]).then(refresh, (failure: unknown) => {
-        show(item.id, true);
+      deleteNotifications(ids).then(refresh, (failure: unknown) => {
+        restore();
         toast.error(errorMessage(failure, "通知沒有刪除，請稍後再試。"));
       });
     };
-    toast("已刪除通知", {
-      description: item.title,
+    toast(items.length > 1 ? `已刪除 ${items.length} 則通知` : "已刪除通知", {
+      description: items.length > 1 ? undefined : items[0]!.title,
       duration: UNDO_MS,
       action: {
         label: "復原",
         onClick: () => {
           settled = true;
-          show(item.id, true);
+          restore();
         },
       },
       onAutoClose: commit,
@@ -188,47 +210,112 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
     }
   }
 
+  const crumbs = [
+    { label: "我的工作區", href: "/" },
+    { label: "收件匣", href: "/mailbox" },
+    { label: "通知", href: "/notifications" },
+  ];
+  const opened =
+    view.name === "item"
+      ? (list.status === "ready" ? list.items : []).find((item) => item.id === view.id)
+      : undefined;
+  const open = (item: InboxItem) => {
+    read(item);
+    go({ name: "item", id: item.id });
+  };
+  const stopEditing = () => {
+    setEditing(false);
+    setSelected(new Set());
+  };
+  const chosen = visible.filter((item) => selected.has(item.id));
+
+  if (view.name === "item")
+    return (
+      <ViewTransition viewKey={`item/${view.id}`} depth={1}>
+        {opened ? (
+          <NotificationDetail
+            item={opened}
+            crumbs={[
+              ...crumbs.slice(0, 2),
+              { ...crumbs[2]!, onNavigate: () => back({ name: "list" }) },
+            ]}
+            onOpenLink={(url) => followLink(url, navigate)}
+            onDelete={() => {
+              removeMany([opened]);
+              back({ name: "list" });
+            }}
+          />
+        ) : list.status !== "ready" ? (
+          <DataState status={list.status} message={list.message} onRetry={list.reload} rows={2} />
+        ) : (
+          <>
+            <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="通知" />
+            <EmptyState
+              icon={<BellOff />}
+              title="找不到這則通知"
+              info="可能已刪除，或超過 30 天。"
+              action={
+                <Button
+                  variant="ghost"
+                  className="rounded-full"
+                  onClick={() => back({ name: "list" })}
+                >
+                  回到通知
+                </Button>
+              }
+            />
+          </>
+        )}
+      </ViewTransition>
+    );
+
   return (
-    <>
+    <ViewTransition viewKey="list" depth={0}>
       <PageHeader
         phoneTitle="bar"
-        breadcrumbs={[
-          { label: "我的工作區", href: "/" },
-          { label: "收件匣", href: "/mailbox" },
-          { label: "通知", href: "/notifications" },
-        ]}
+        breadcrumbs={crumbs}
         title="通知"
         info="帳號、安全、權限與服務狀態的變更，保留 30 天。"
         refreshing={list.status === "ready" && list.refreshing}
         actions={
-          // One ⋯ menu: the inbox's actions, then its settings.
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label="通知選項"
-              className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
-            >
-              <Ellipsis className="size-5" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {unread > 0 && (
-                <DropdownMenuItem disabled={marking} onSelect={() => void readAll()}>
-                  <CheckCheck aria-hidden />
-                  全部標為已讀
+          editing ? (
+            <NavButton onClick={stopEditing}>完成</NavButton>
+          ) : (
+            // One ⋯ menu: the inbox's actions, then its settings.
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="通知選項"
+                className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
+              >
+                <Ellipsis className="size-5" aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {visible.length > 0 && (
+                  <DropdownMenuItem onSelect={() => setEditing(true)}>
+                    <Pencil aria-hidden />
+                    編輯
+                  </DropdownMenuItem>
+                )}
+                {unread > 0 && (
+                  <DropdownMenuItem disabled={marking} onSelect={() => void readAll()}>
+                    <CheckCheck aria-hidden />
+                    全部標為已讀
+                  </DropdownMenuItem>
+                )}
+                {hasRead && (
+                  <DropdownMenuItem variant="destructive" onSelect={() => void askClear()}>
+                    <Trash2 aria-hidden />
+                    清除已讀
+                  </DropdownMenuItem>
+                )}
+                {(unread > 0 || hasRead) && <DropdownMenuSeparator />}
+                <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
+                  <Settings aria-hidden />
+                  通知設定
                 </DropdownMenuItem>
-              )}
-              {hasRead && (
-                <DropdownMenuItem variant="destructive" onSelect={() => void askClear()}>
-                  <Trash2 aria-hidden />
-                  清除已讀
-                </DropdownMenuItem>
-              )}
-              {(unread > 0 || hasRead) && <DropdownMenuSeparator />}
-              <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
-                <Settings aria-hidden />
-                通知設定
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
         }
       />
       <ListToolbar
@@ -294,54 +381,40 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
         <div ref={listRef}>
           <Section label="通知">
             {visible.map((item, index) => (
-              // The row's link opens it; the delete button sits beside it, outside the link.
-              <li
+              <SwipeRow
                 key={item.id}
-                className="group relative flex items-center"
-                onClickCapture={(event) => {
-                  if ((event.target as Element).closest("a")) read(item);
-                }}
+                name={`通知：${item.title}`}
+                onDelete={() => remove(item, index)}
+                selecting={editing}
+                selected={selected.has(item.id)}
+                onSelectedChange={(on) =>
+                  setSelected((current) => {
+                    const next = new Set(current);
+                    if (on) next.add(item.id);
+                    else next.delete(item.id);
+                    return next;
+                  })
+                }
               >
-                <div className="min-w-0 flex-1">
-                  <NavigationRow
-                    as="div"
-                    href={item.url}
-                    onNavigate={() => followLink(item.url, navigate)}
-                    chevron={false}
-                    leading={
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "block size-2 rounded-full",
-                          item.readAt ? "bg-transparent" : "bg-primary",
-                        )}
-                      />
-                    }
-                    title={
-                      <span className={item.readAt ? undefined : "font-semibold"}>
-                        {!item.readAt && <span className="sr-only">未讀：</span>}
-                        {item.title}
-                      </span>
-                    }
-                    subtitle={<span className="line-clamp-2">{item.body}</span>}
-                    value={
-                      <time dateTime={item.createdAt} className="text-[13px] tabular-nums">
-                        {when(item.createdAt, now)}
-                      </time>
-                    }
-                  />
-                </div>
-                {/* Shown on hover or focus with a mouse; always there on touch screens. */}
-                <button
-                  type="button"
-                  data-delete
-                  aria-label={`刪除通知：${item.title}`}
-                  onClick={() => remove(item, index)}
-                  className="mr-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-muted hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100"
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </button>
-              </li>
+                <NavigationRow
+                  as="div"
+                  onClick={() => open(item)}
+                  chevron={false}
+                  leading={<NotificationLeading item={item} />}
+                  title={
+                    <span className={item.readAt ? undefined : "font-semibold"}>
+                      {!item.readAt && <span className="sr-only">未讀：</span>}
+                      {item.title}
+                    </span>
+                  }
+                  subtitle={<NotificationBody text={item.body} clamp />}
+                  value={
+                    <time dateTime={item.createdAt} className="text-[13px] tabular-nums">
+                      {when(item.createdAt, now)}
+                    </time>
+                  }
+                />
+              </SwipeRow>
             ))}
           </Section>
         </div>
@@ -369,6 +442,38 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
         busy={clearBusy}
         onConfirm={() => (clearing?.count ? void confirmClear() : setClearing(null))}
       />
-    </>
+      {editing && (
+        // 編輯's own bar, at the bottom like iOS Mail: select all, delete the chosen ones.
+        <div className="sticky bottom-0 z-20 -mx-4 mt-4 -mb-6 flex items-center gap-2 border-t border-border bg-background/90 px-4 py-2.5 backdrop-blur lg:mx-0 lg:-mb-9 lg:rounded-t-2xl">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 rounded-full"
+            onClick={() =>
+              setSelected(
+                chosen.length === visible.length
+                  ? new Set()
+                  : new Set(visible.map((item) => item.id)),
+              )
+            }
+          >
+            {chosen.length === visible.length && visible.length > 0 ? "全部取消" : "全選"}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            className="ml-auto h-11 rounded-full"
+            disabled={chosen.length === 0}
+            onClick={() => {
+              removeMany(chosen);
+              stopEditing();
+            }}
+          >
+            <Trash2 aria-hidden />
+            {chosen.length ? `刪除 ${chosen.length} 則` : "刪除"}
+          </Button>
+        </div>
+      )}
+    </ViewTransition>
   );
 }
