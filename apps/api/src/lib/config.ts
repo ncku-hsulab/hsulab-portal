@@ -24,10 +24,8 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   PUBLIC_ORIGIN: z.string().url(),
   /** The release tag this image was built from (Dockerfile ARG); absent in development. */
-  PORTAL_VERSION: z
-    .string()
-    .regex(/^v\d+\.\d+\.\d+$/)
-    .optional(),
+  // Display only: an unusual value never stops the API from starting.
+  PORTAL_VERSION: z.string().max(40).optional(),
   OTP_SECRET: z.string().min(32),
   SMTP_URL: z.string().url().optional(),
   MAIL_FROM: z.email().optional(),
