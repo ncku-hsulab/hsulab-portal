@@ -25,10 +25,10 @@ export function ownerErrorMessage(failure: unknown): string {
 }
 
 /**
- * 負責人 of a route (設定): its owner and admins may hand it to someone else. An owner who hands it
- * away no longer manages it and leaves the page; an admin may also set it to 無.
+ * 負責人 of an app of any kind (設定): its owner and admins may hand it to someone else. An owner
+ * who hands it away no longer manages it and leaves the page; an admin may also set it to 無.
  */
-export function RouteOwner({
+export function AppOwner({
   app,
   role,
   reload,
@@ -50,7 +50,7 @@ export function RouteOwner({
         title="負責人"
         info={
           role === "owner"
-            ? "交給另一位成員後，你就不能再管理這個路由。對方會收到通知。"
+            ? "交給另一位成員後，你就不能再管理這個應用。對方會收到通知。"
             : "可交給任何人，或設為無。新負責人會收到通知。"
         }
         value={app.owner?.name ?? "無"}
@@ -148,7 +148,7 @@ function OwnerSheet({
       title="負責人"
       info={
         role === "owner"
-          ? "交給另一位成員後，你就不能再管理這個路由。對方會收到通知。"
+          ? "交給另一位成員後，你就不能再管理這個應用。對方會收到通知。"
           : "可交給任何人，或設為無。新負責人會收到通知。"
       }
       submitLabel="儲存"
@@ -182,7 +182,7 @@ function OwnerSheet({
           <ValueRow label={search ? `找不到「${search}」` : "沒有可以交給的成員"} muted />
         ) : (
           <ChoiceRows
-            name="route-owner"
+            name="app-owner"
             value={choice}
             onChange={(next) => {
               setChoice(next);

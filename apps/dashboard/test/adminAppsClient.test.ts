@@ -6,7 +6,7 @@ import {
   updateApplication,
   type CreateApplicationInput,
 } from "../src/api/client";
-import { ownerErrorMessage } from "../src/features/catalog/route-owner";
+import { ownerErrorMessage } from "../src/features/catalog/app-owner";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {

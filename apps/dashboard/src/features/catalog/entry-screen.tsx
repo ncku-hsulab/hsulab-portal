@@ -59,7 +59,7 @@ import { DeleteApp } from "./delete-app";
 import { EntryActivity } from "./entry-activity";
 import { AppOverview, AppRoutesTab, EntrySettings, NasNotice } from "./entry-tabs";
 import { hostOf, kindLabel, kindOf } from "./model";
-import { RouteOwner } from "./route-owner";
+import { AppOwner } from "./app-owner";
 import { RouteSso } from "./route-sso";
 import {
   accessParent,
@@ -468,7 +468,7 @@ export function EntryScreen({
             go={nav.go}
             run={run}
             owner={
-              <RouteOwner
+              <AppOwner
                 app={app}
                 role={console ? "admin" : "owner"}
                 reload={reload}
@@ -548,6 +548,14 @@ export function EntryScreen({
             hrefOf={nav.hrefOf}
             go={nav.go}
             run={run}
+            owner={
+              <AppOwner
+                app={app}
+                role={console ? "admin" : "owner"}
+                reload={reload}
+                onHandedOff={onDeleted}
+              />
+            }
             deletion={<DeleteApp app={app} onDeleted={onDeleted} />}
           />
         );

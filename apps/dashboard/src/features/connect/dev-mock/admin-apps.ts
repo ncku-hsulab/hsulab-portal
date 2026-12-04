@@ -210,7 +210,12 @@ export async function adminAppsMock(
   const [, , , what, sub, op] = parts;
 
   if (!what && method === "PATCH") {
-    Object.assign(app, await request.json());
+    const body = await request.json();
+    if (body.ownerId !== undefined) {
+      const person = Object.values(context.people).find((item) => item.id === body.ownerId);
+      app.owner = person ? { id: person.id, name: person.name } : null;
+    }
+    Object.assign(app, body);
     if (typeof app.category === "string" && !categories.includes(app.category))
       categories = [...categories, app.category];
     return touch();

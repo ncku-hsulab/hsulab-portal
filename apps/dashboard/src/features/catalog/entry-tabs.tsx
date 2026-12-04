@@ -228,7 +228,7 @@ export function EntrySettings({
   hrefOf: (view: CatalogView) => string;
   go: (view: CatalogView) => void;
   run: Run;
-  /** 負責人, where it can be handed off (a route: RouteOwner). */
+  /** 負責人, handed off from here (AppOwner). */
   owner?: ReactNode;
   /** DeleteApp or DeleteRoute. */
   deletion: ReactNode;
