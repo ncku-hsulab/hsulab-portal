@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { EditSheet } from "@/components/edit-sheet";
-import { Field, settingsInput } from "@/components/settings-page";
+import { FieldRow, insetControl, Section } from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { errorMessage } from "@/lib/errors";
@@ -140,25 +140,27 @@ export function EmailEditor({
       onSubmit={() => void (step.name === "address" ? send(next) : verify())}
     >
       {step.name === "address" ? (
-        <Field id="account-new-email" label="新的 email">
-          <Input
-            id="account-new-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            autoCapitalize="off"
-            spellCheck={false}
-            required
-            maxLength={254}
-            disabled={busy}
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
-              setError("");
-            }}
-            className={settingsInput}
-          />
-        </Field>
+        <Section label="新的 email" inset>
+          <FieldRow id="account-new-email" label="新的 email">
+            <Input
+              id="account-new-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="off"
+              spellCheck={false}
+              required
+              maxLength={254}
+              disabled={busy}
+              value={value}
+              onChange={(event) => {
+                setValue(event.target.value);
+                setError("");
+              }}
+              className={insetControl}
+            />
+          </FieldRow>
+        </Section>
       ) : (
         <div className="grid grid-cols-1 gap-4">
           <label htmlFor="account-email-code" className="sr-only">

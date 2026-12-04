@@ -5,7 +5,15 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DeletionReview } from "@/components/deletion-review";
-import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
+import {
+  ActionRow,
+  FieldRow,
+  GroupAction,
+  Section,
+  ToggleRow,
+  ValueRow,
+  insetControl,
+} from "@/components/list";
 import { PageHeader } from "@/components/page-layout";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
@@ -144,7 +152,7 @@ function TokenOverview({
     <>
       {admin && (
         <Section caption="身分">
-          <Row
+          <ValueRow
             icon={token.owner ? UserRound : Bot}
             label={token.owner ? token.owner.displayName : "服務權杖"}
             detail={token.owner ? `@${token.owner.username}` : undefined}
@@ -152,15 +160,15 @@ function TokenOverview({
         </Section>
       )}
       <Section caption="使用" footnote={unused ? "90 天以上沒有使用，可以撤銷。" : undefined}>
-        <Row icon={Plus} label="建立" value={date(token.createdAt)} />
-        <Row
+        <ValueRow icon={Plus} label="建立" value={date(token.createdAt)} />
+        <ValueRow
           icon={KeyRound}
           label="最後使用"
           value={token.lastUsedAt ? formatShortDate(token.lastUsedAt) : "從未使用"}
           tone={unused ? "warn" : "default"}
         />
-        <Row icon={Hash} label="呼叫次數" value={token.useCount.toLocaleString()} />
-        <Row
+        <ValueRow icon={Hash} label="呼叫次數" value={token.useCount.toLocaleString()} />
+        <ValueRow
           icon={token.revokedAt ? Ban : Clock}
           label={token.revokedAt ? "撤銷" : "到期"}
           value={
@@ -178,16 +186,16 @@ function TokenOverview({
       <Section caption="可呼叫的應用">
         {token.routes.length ? (
           token.routes.map((route) => (
-            <Row key={route.id} icon={AppWindow} label={route.name} detail={route.hostname} />
+            <ValueRow key={route.id} icon={AppWindow} label={route.name} detail={route.hostname} />
           ))
         ) : (
-          <Row label="沒有" disabled />
+          <ValueRow label="沒有" disabled />
         )}
       </Section>
       {admin && active && <RateLimit token={token} reload={reload} />}
       {active && (
         <Section label="撤銷權杖">
-          <Row icon={Ban} label="撤銷權杖" destructive onClick={onRevoke} />
+          <ActionRow icon={Ban} label="撤銷權杖" destructive onClick={onRevoke} />
         </Section>
       )}
     </>
@@ -222,13 +230,9 @@ function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }
         info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。"
         action={
           changed ? (
-            <button
-              type="submit"
-              disabled={!valid || busy}
-              className="rounded-full px-2 py-1 font-semibold text-link hover:bg-muted disabled:text-muted-foreground"
-            >
+            <GroupAction disabled={!valid || busy} onClick={() => void save()}>
               儲存
-            </button>
+            </GroupAction>
           ) : undefined
         }
         footnote={valid ? undefined : "請輸入 1 到 100,000 之間的整數。"}
@@ -280,7 +284,7 @@ function TokenActivity({ token }: { token: AccessToken }) {
   return (
     <Section label="權杖活動" footnote="只記錄權杖本身；每次呼叫的明細不保存。">
       {tokenMoments(token).map((moment) => (
-        <Row
+        <ValueRow
           key={`${moment.title}-${moment.at}`}
           icon={moment.icon}
           label={moment.title}

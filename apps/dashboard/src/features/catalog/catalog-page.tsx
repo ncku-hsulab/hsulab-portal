@@ -323,8 +323,6 @@ export function CatalogPage({
           hrefOf={(id) => hrefOf(entryView(id))}
           open={(id) => go(entryView(id))}
           create={() => go({ name: "new" })}
-          reload={reload}
-          refreshing={refreshing}
         />
       ),
     );
@@ -366,7 +364,7 @@ export function CatalogPage({
         <EmptyState
           icon={<Network />}
           title="還不能新增路由"
-          description={blocked}
+          info={blocked}
           action={
             viewer.isAdmin &&
             routes.suffix && (
@@ -428,7 +426,7 @@ export function CatalogPage({
         <EmptyState
           icon={<AppWindow />}
           title="找不到這個項目"
-          description="可能已被刪除，或不是你管理的。"
+          info="可能已被刪除，或不是你管理的。"
           action={
             <Button
               variant="outline"

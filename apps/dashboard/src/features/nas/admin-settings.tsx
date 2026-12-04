@@ -8,8 +8,8 @@ import {
   enableApplication,
   getAdminApps,
 } from "@/api/client";
-import { Section, Row, ToggleRow } from "@/components/list";
-import { DataState } from "@/components/page-layout";
+import { ActionRow, NavigationRow, Section, ToggleRow, ValueRow } from "@/components/list";
+import { DataState, EmptyState } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { SsoPage } from "@/features/applications/components/sso-settings-panel";
@@ -50,18 +50,14 @@ export function NasSettingsView({
             : "已儲存的 NAS 權限暫不會自動套用。"
         }
       >
-        <Row
+        <ValueRow
           icon={Server}
           label="NAS API"
           value={data.configured ? "已連線" : "尚未設定"}
           tone={data.configured ? "good" : "muted"}
         />
-        <Row
-          icon={KeyRound}
-          label="連線帳號"
-          value={<code className="font-mono text-[14px]">{data.connector ?? "—"}</code>}
-        />
-        <Row
+        <ValueRow icon={KeyRound} label="連線帳號" value={data.connector ?? "—"} mono />
+        <ValueRow
           icon={RefreshCw}
           label="自動同步"
           value={data.automaticSync ? "已啟用" : "未啟用"}
@@ -71,7 +67,7 @@ export function NasSettingsView({
       <NasSsoGroup data={data} goSso={goSso} reload={reload} />
       <Section caption="群組" footnote="資料夾權限在 DSM 依這兩個群組設定。">
         {data.groups.map((row) => (
-          <Row
+          <ValueRow
             key={row.tier}
             icon={row.tier === "ADMIN" ? ShieldCheck : UsersRound}
             label={tierLabel[row.tier]}
@@ -149,9 +145,9 @@ function NasSsoGroup({
       caption="單一登入"
       info={data.app ? "啟用後，NAS 出現在有 NAS 帳號者的應用列表。" : undefined}
     >
-      <Row
+      <NavigationRow
         icon={ArrowUpRight}
-        label="DSM"
+        title="DSM"
         value={hostOf(data.dsmUrl)}
         href={data.dsmUrl}
         external
@@ -165,27 +161,22 @@ function NasSsoGroup({
             busy={busy}
             onChange={(enabled) => void toggle(enabled)}
           />
-          <Row
+          <ValueRow
             icon={UsersRound}
             label="誰能登入"
             value={roleText(data.app.roles.map((role) => role.key))}
           />
-          <Row
+          <NavigationRow
             icon={Settings2}
-            label="設定與憑證"
-            value={<code className="font-mono text-[14px]">{data.clientId}</code>}
+            title="設定與憑證"
+            value={data.clientId}
+            mono
             href={nasViewPath({ name: "sso" })}
             onNavigate={goSso}
           />
         </>
       ) : (
-        <Row
-          icon={Plus}
-          label="設定 NAS 單一登入"
-          action
-          busy={busy}
-          onClick={() => void setUp()}
-        />
+        <ActionRow icon={Plus} label="設定 NAS 單一登入" busy={busy} onClick={() => void setUp()} />
       )}
     </Section>
   );
@@ -232,11 +223,13 @@ export function NasSso({
 
 export function NasMissing({ text, back }: { text: string; back: () => void }) {
   return (
-    <div className="flex flex-col items-center px-6 py-12 text-center">
-      <p className="mb-5 font-medium">{text}</p>
-      <Button variant="outline" className="rounded-full" onClick={back}>
-        回到 NAS
-      </Button>
-    </div>
+    <EmptyState
+      title={text}
+      action={
+        <Button variant="outline" className="rounded-full" onClick={back}>
+          回到 NAS
+        </Button>
+      }
+    />
   );
 }

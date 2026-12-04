@@ -94,7 +94,8 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
             status={
               item && <StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />
             }
-            info={item ? `NAS 帳號 ${item.username}` : undefined}
+            navTitle={item?.displayName}
+            copyId={item ? { value: item.username, label: "NAS 帳號" } : undefined}
             refreshing={refreshing}
           />
           {item ? (
@@ -130,12 +131,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
             ) : (
               <>
                 <PageNotice data={data} openSettings={() => replace({ name: "settings" })} />
-                <NasAccountList
-                  items={data.items}
-                  onOpen={(id) => go({ name: "account", id })}
-                  reload={reload}
-                  refreshing={refreshing}
-                />
+                <NasAccountList items={data.items} onOpen={(id) => go({ name: "account", id })} />
               </>
             )}
           </SectionLayout>

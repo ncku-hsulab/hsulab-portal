@@ -3,8 +3,7 @@ import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Section, Row } from "@/components/list";
-import { CopyButton } from "@/features/nas/copy-button";
+import { CopyRow, NavigationRow, ProfileRow, Section, ValueRow } from "@/components/list";
 import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
 import { EmailEditor } from "../email/email-editor";
@@ -42,10 +41,10 @@ export function AccountPage({
     <>
       <div ref={settings}>
         <Section label="帳號資料">
-          <Row
-            leading={<InitialAvatar name={me.displayName} className="size-12 text-base" />}
-            label={<span className="text-[17px] font-semibold">{me.displayName}</span>}
-            detail={`@${me.username}`}
+          <ProfileRow
+            avatar={<InitialAvatar name={me.displayName} className="size-12 text-base" />}
+            name={me.displayName}
+            subtitle={`@${me.username}`}
             value={statusLabels[me.status]}
             tone={me.status === "ACTIVE" ? "good" : "warn"}
           />
@@ -54,36 +53,31 @@ export function AccountPage({
           caption="帳號"
           info="帳號 ID 不會變；使用者名稱與 Email 改了，登入方式和 SSO 關聯照舊。"
         >
-          <Row
+          <NavigationRow
             icon={UserRound}
-            label="使用者名稱"
+            title="使用者名稱"
             value={`@${me.username}`}
             href="#username"
             onNavigate={() => setEditing("username")}
           />
-          <Row
+          <NavigationRow
             icon={Mail}
-            label="Email"
+            title="Email"
             value={me.email}
             href="#email"
             onNavigate={() => setEditing("email")}
           />
-          <Row
-            icon={Hash}
-            label="帳號 ID"
-            value={<span className="font-mono text-[13px]">{me.id.slice(0, 8)}</span>}
-            trailing={<CopyButton value={me.id} label="帳號 ID" />}
-          />
+          <CopyRow icon={Hash} label="帳號 ID" value={me.id} display={me.id.slice(0, 8)} />
         </Section>
         <Section caption="權限" info="角色由入口平台管理；各應用內的資料權限依該應用設定。">
-          <Row
+          <ValueRow
             icon={BadgeCheck}
             label="角色"
             value={me.roles.length ? roleText(me.roles) : "沒有"}
           />
-          <Row
+          <NavigationRow
             icon={Shield}
-            label="帳號安全"
+            title="帳號安全"
             href="/security"
             onNavigate={() => goTo("/security")}
           />

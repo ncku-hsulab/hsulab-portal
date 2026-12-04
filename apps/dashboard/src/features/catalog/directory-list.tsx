@@ -1,10 +1,12 @@
-import { Plus } from "lucide-react";
+import { AppWindow, Plus } from "lucide-react";
 import type { AdminApp } from "@/api/contract";
 import { ListToolbar } from "@/components/list-toolbar";
-import { RefreshButton } from "@/components/page-layout";
+import { NavigationRow, RowIcon, Section } from "@/components/list";
+import { EmptyState } from "@/components/page-layout";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
-import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
+import type { CatalogRow } from "./catalog-rows";
 import {
   catalogEntries,
   directoryDefaults,
@@ -84,8 +86,6 @@ export function DirectoryList({
   hrefOf,
   open,
   create,
-  reload,
-  refreshing,
 }: {
   apps: AdminApp[];
   categories: string[];
@@ -94,8 +94,6 @@ export function DirectoryList({
   hrefOf: (id: string) => string;
   open: (id: string) => void;
   create: () => void;
-  reload: () => void;
-  refreshing?: boolean;
 }) {
   // A route and its sign-in app are one row.
   const entries = catalogEntries(apps);
@@ -109,23 +107,26 @@ export function DirectoryList({
       ? categories.filter((category) => shown.some((app) => app.category === category))
       : null;
   const term = query.q.trim();
-  const rows = (items: AdminApp[], label: string) => (
-    <CatalogRows
-      label={label}
-      columnWidths={["md:w-32"]}
-      onOpen={open}
-      rows={items.map((app) =>
-        entryRow(app, { href: hrefOf(app.id), viewerId: viewer.id, showOwner: viewer.isAdmin }),
-      )}
-    />
-  );
+  const rows = (items: AdminApp[]) =>
+    items.map((app) => (
+      <EntryRow
+        key={app.id}
+        row={entryRow(app, {
+          href: hrefOf(app.id),
+          viewerId: viewer.id,
+          showOwner: viewer.isAdmin,
+        })}
+        onOpen={open}
+      />
+    ));
 
   if (apps.length === 0)
     return (
       <div data-tour="apps-directory">
-        <PlainEmpty
+        <EmptyState
+          icon={<AppWindow />}
           title={viewer.isAdmin ? "還沒有項目" : "你還沒有建立項目"}
-          hint="新的應用先是未啟用的草稿。"
+          info="新的應用先是未啟用的草稿。"
           action={
             <Button className="rounded-full" onClick={create}>
               <Plus />
@@ -177,15 +178,14 @@ export function DirectoryList({
           options: [...directorySorts],
           onChange: (sort) => setQuery({ sort }),
         }}
-        trailing={<RefreshButton onClick={reload} refreshing={refreshing} />}
       />
       <p className="sr-only" aria-live="polite">
         顯示 {shown.length} 個項目
       </p>
       {shown.length === 0 ? (
-        <PlainEmpty
+        <EmptyState
           title={term ? `找不到「${term}」` : "沒有符合的項目"}
-          hint={
+          info={
             query.owner === "mine"
               ? "你建立的項目裡沒有符合的。"
               : term && !isFiltered({ ...query, q: "" })
@@ -208,26 +208,76 @@ export function DirectoryList({
         groups.map((category, index) => {
           const items = shown.filter((app) => app.category === category);
           return (
-            <RowGroup
-              key={category}
-              title={category}
-              count={items.length}
-              // The tour points at one group, not the whole (tall) directory.
-              tour={index === 0 ? "apps-first" : undefined}
-            >
-              {rows(items, category)}
-            </RowGroup>
+            // The tour points at one group, not the whole (tall) directory.
+            <div key={category} data-tour={index === 0 ? "apps-first" : undefined}>
+              <Section caption={<Caption title={category} count={items.length} />} label={category}>
+                {rows(items)}
+              </Section>
+            </div>
           );
         })
       ) : (
-        <RowGroup
-          title={query.sort === "updated" ? "最近更新" : "依名稱"}
-          count={shown.length}
-          tour="apps-first"
-        >
-          {rows(shown, "項目")}
-        </RowGroup>
+        <div data-tour="apps-first">
+          <Section
+            caption={
+              <Caption
+                title={query.sort === "updated" ? "最近更新" : "依名稱"}
+                count={shown.length}
+              />
+            }
+            label="項目"
+          >
+            {rows(shown)}
+          </Section>
+        </div>
       )}
     </div>
+  );
+}
+
+/** A group's caption: its name and how many. */
+function Caption({ title, count }: { title: string; count: number }) {
+  return (
+    <>
+      {title} <span className="font-normal tabular-nums">{count}</span>
+    </>
+  );
+}
+
+/**
+ * One entry: its kind's icon, name and state chips, the address (and owner) under it, the kind
+ * at the end on wide screens (read out on phones).
+ */
+function EntryRow({ row, onOpen }: { row: CatalogRow; onOpen: (id: string) => void }) {
+  const kind = row.columns?.[0];
+  return (
+    <NavigationRow
+      href={row.href}
+      onNavigate={() => onOpen(row.id)}
+      muted={row.muted}
+      leading={<RowIcon icon={row.icon} />}
+      title={row.title}
+      badges={row.status?.map((state) => (
+        <StatusBadge
+          key={state.label}
+          label={state.label}
+          tone={state.tone === "bad" ? "bad" : state.tone === "warn" ? "warn" : "neutral"}
+        />
+      ))}
+      subtitle={
+        <>
+          <span className="font-mono">{row.address}</span>
+          {row.detail && <> · {row.detail}</>}
+        </>
+      }
+      value={
+        kind && (
+          <span className="max-md:sr-only">
+            {kind.label}
+            {kind.sub && ` ${kind.sub}`}
+          </span>
+        )
+      }
+    />
   );
 }

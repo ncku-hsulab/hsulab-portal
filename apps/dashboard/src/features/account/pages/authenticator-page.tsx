@@ -5,7 +5,7 @@ import { disableTotp, getMfaStatus, regenerateRecoveryCodes, startTotpSetup } fr
 import type { TotpSetup } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { Section, Row } from "@/components/list";
+import { ActionRow, Section, ValueRow } from "@/components/list";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -134,11 +134,10 @@ export function AuthenticatorPage({
           label="驗證器"
           footnote="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼；Passkey 登入不受影響。"
         >
-          <Row icon={Smartphone} label="驗證器" value="未開啟" />
-          <Row
+          <ValueRow icon={Smartphone} label="驗證器" value="未開啟" />
+          <ActionRow
             icon={ShieldCheck}
             label="設定驗證器"
-            action
             busy={busy}
             onClick={() => void begin()}
           />
@@ -158,23 +157,22 @@ export function AuthenticatorPage({
               : undefined
           }
         >
-          <Row icon={Smartphone} label="驗證器" value="已開啟" tone="good" />
+          <ValueRow icon={Smartphone} label="驗證器" value="已開啟" tone="good" />
         </Section>
         <Section
           caption="復原碼"
           info="手機遺失時，用一組復原碼代替驗證器的代碼。每組只能用一次。"
           footnote={left <= 3 ? "快用完了，重新產生一組。" : undefined}
         >
-          <Row
+          <ValueRow
             icon={KeyRound}
             label="剩餘"
             value={`${left} 組`}
             tone={left <= 3 ? "warn" : "default"}
           />
-          <Row
+          <ActionRow
             icon={RefreshCw}
             label="重新產生復原碼"
-            action
             onClick={() => setConfirming("regenerate")}
           />
         </Section>
@@ -184,7 +182,7 @@ export function AuthenticatorPage({
           </Notice>
         )}
         <Section label="停用">
-          <Row
+          <ActionRow
             icon={ShieldOff}
             label="停用驗證器"
             destructive

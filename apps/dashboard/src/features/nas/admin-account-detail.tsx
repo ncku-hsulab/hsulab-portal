@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { getUser, updateUser, type UpdateUserInput } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Section, Row, ToggleRow } from "@/components/list";
+import { CopyRow, NavigationRow, Section, ToggleRow, ValueRow } from "@/components/list";
 import { Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -12,7 +12,6 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { describeNasError, type NasItem } from "./admin-model";
-import { CopyButton } from "./copy-button";
 import type { NasOverview } from "./client";
 
 type Tier = NasItem["tier"];
@@ -53,20 +52,16 @@ export function NasAccountDetail({
             : undefined
         }
       >
-        <Row
-          icon={HardDrive}
-          label={<code className="font-mono text-[14px] break-all">{item.username}</code>}
-          trailing={<CopyButton value={item.username} label="NAS 帳號" className="-mr-2" />}
-        />
-        <Row
+        <CopyRow icon={HardDrive} label="NAS 帳號" value={item.username} />
+        <ValueRow
           icon={KeyRound}
           label="密碼"
           value={item.passwordSetAt ? `${formatShortDate(item.passwordSetAt)} 設定` : "尚未設定"}
           tone={item.passwordSetAt ? "default" : "muted"}
         />
-        <Row
+        <NavigationRow
           icon={UserRound}
-          label="成員"
+          title="成員"
           value={`@${item.portalUsername}`}
           href={`/admin/users/u/${encodeURIComponent(item.userId)}`}
         />
@@ -168,7 +163,7 @@ function AccessRows({
           disabled={!ready}
           onChange={(on) => setPending({ tier: on ? shownTier : null })}
         />
-        <Row
+        <ValueRow
           icon={ShieldCheck}
           label="身分"
           trailing={
@@ -184,11 +179,7 @@ function AccessRows({
             />
           }
         />
-        <Row
-          icon={UsersRound}
-          label="群組"
-          value={<code className="font-mono text-[14px]">{groups.join(" + ") || "—"}</code>}
-        />
+        <ValueRow icon={UsersRound} label="群組" value={groups.join(" + ") || "—"} mono />
       </Section>
       <ConfirmDialog
         open={pending !== null}

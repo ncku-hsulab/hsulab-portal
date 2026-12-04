@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { getIdentities, getOAuthProviders, startOAuth, unlinkIdentity } from "@/api/client";
 import type { ProviderKey } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Section, Row, RowButton } from "@/components/list";
+import { ProfileRow, RowButton, Section } from "@/components/list";
 import { DataState, Notice } from "@/components/page-layout";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { useResource } from "@/hooks/use-resource";
@@ -83,9 +83,7 @@ export function LinkedAccountsPage() {
         </Notice>
       )}
       {waiting && (
-        <p role="status" className="mb-4 text-sm text-muted-foreground">
-          在新視窗完成連結…
-        </p>
+        <output className="mb-4 block text-sm text-muted-foreground">在新視窗完成連結…</output>
       )}
       {loading ? (
         <DataState
@@ -110,15 +108,15 @@ export function LinkedAccountsPage() {
           {providers.value.map(({ provider, configured }) => {
             const identity = identities.value.find((item) => item.provider === provider);
             return (
-              <Row
+              <ProfileRow
                 key={provider}
-                leading={
+                avatar={
                   <span className="grid size-8 place-items-center rounded-[9px] bg-muted">
                     <ProviderIcon provider={provider} className="size-[18px]" />
                   </span>
                 }
-                label={providerLabel[provider]}
-                detail={identity ? `@${identity.username}` : undefined}
+                name={providerLabel[provider]}
+                subtitle={identity ? `@${identity.username}` : undefined}
                 value={identity ? undefined : configured ? undefined : "未開放"}
                 tone="muted"
                 trailing={

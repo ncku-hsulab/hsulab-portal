@@ -11,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -89,6 +88,10 @@ export function NotificationSettingsPage() {
   );
 }
 
+/**
+ * One section per channel (站內 · Email · 推播), a switch per kind of notification. A kind the
+ * channel never carries has no row; one it must carry stays on.
+ */
 function Matrix({
   settings,
   saving,
@@ -99,83 +102,49 @@ function Matrix({
   onChange: (row: CategoryRow, channel: Channel, enabled: boolean) => void;
 }) {
   const required = settings.categories.filter((row) => row.required.includes("email"));
-  return (
-    <Section
-      caption="通知方式"
-      info={[
-        "站內通知會出現在鈴鐺裡。",
-        ...settings.categories.map((row) => `${row.label}：${row.hint}。`),
-        required.length
-          ? `${required.map((row) => row.label).join("、")}一律寄 Email，保護帳號安全。`
-          : "",
-      ].join(" ")}
-      footnote={
-        !settings.email.available
-          ? "伺服器沒有設定寄信，Email 通知暫時不會寄出。"
-          : !settings.email.verified
-            ? "信箱驗證前，不會寄送 Email 通知。"
-            : undefined
-      }
-    >
-      <li>
-        <table className="w-full">
-          <caption className="sr-only">每一類通知的接收方式</caption>
-          <thead>
-            <tr>
-              <th
-                scope="col"
-                className="px-4 pt-3 pb-1 text-left text-[13px] font-normal text-muted-foreground"
-              >
-                類別
-              </th>
-              {columns.map((column) => (
-                <th
-                  key={column.channel}
-                  scope="col"
-                  className="w-14 pt-3 pb-1 text-center text-[13px] font-normal text-muted-foreground last:pr-2 sm:w-16"
-                >
-                  {column.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {settings.categories.map((row) => (
-              <tr key={row.category} className="[&+&>*]:border-t [&+&>*]:border-border/80">
-                <th scope="row" className="min-h-12 py-3 pl-4 text-left text-[15px] font-normal">
-                  {row.label}
-                </th>
-                {columns.map((column) => {
-                  const required = row.required.includes(column.channel);
-                  // Not offered at all (e.g. mail is never copied into an email).
-                  if (row.unavailable.includes(column.channel))
-                    return (
-                      <td
-                        key={column.channel}
-                        className="py-3 text-center align-middle text-muted-foreground last:pr-2"
-                      >
-                        <span aria-hidden>–</span>
-                        <span className="sr-only">{`${row.label}不提供${column.label}`}</span>
-                      </td>
-                    );
-                  return (
-                    <td key={column.channel} className="py-3 text-center align-middle last:pr-2">
-                      <Switch
-                        aria-label={`${row.label}：${column.label}${required ? "（不能關閉）" : ""}`}
-                        checked={row.channels[column.channel]}
-                        disabled={required || saving}
-                        onCheckedChange={(enabled) => onChange(row, column.channel, enabled)}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </li>
-    </Section>
-  );
+  const info: Record<Channel, string> = {
+    inbox: [
+      "站內通知會出現在鈴鐺裡。",
+      ...settings.categories.map((row) => `${row.label}：${row.hint}。`),
+    ].join(" "),
+    email: required.length
+      ? `${required.map((row) => row.label).join("、")}一律寄 Email，保護帳號安全。`
+      : "",
+    push: "",
+  };
+  const footnote: Partial<Record<Channel, string>> = {
+    email: !settings.email.available
+      ? "伺服器沒有設定寄信，Email 通知暫時不會寄出。"
+      : !settings.email.verified
+        ? "信箱驗證前，不會寄送 Email 通知。"
+        : undefined,
+  };
+  return columns.map((column) => {
+    const rows = settings.categories.filter((row) => !row.unavailable.includes(column.channel));
+    if (rows.length === 0) return null;
+    return (
+      <Section
+        key={column.channel}
+        caption={column.label}
+        info={info[column.channel] || undefined}
+        footnote={footnote[column.channel]}
+      >
+        {rows.map((row) => {
+          const locked = row.required.includes(column.channel);
+          return (
+            <ToggleRow
+              key={row.category}
+              label={row.label}
+              detail={locked ? "不能關閉" : undefined}
+              checked={row.channels[column.channel]}
+              disabled={locked || saving}
+              onChange={(enabled) => onChange(row, column.channel, enabled)}
+            />
+          );
+        })}
+      </Section>
+    );
+  });
 }
 
 function Quiet({

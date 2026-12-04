@@ -1,7 +1,6 @@
 import { ArrowUpRight, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
-import { Section, Row } from "@/components/list";
+import { CopyRow, NavigationRow, Section, ValueRow } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
-import { Group } from "@/components/settings-page";
 import { TabIntro } from "@/components/tab-intro";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
@@ -9,7 +8,6 @@ import { useNestedPages } from "@/lib/nested-pages";
 import { accountCrumbs } from "@/features/account/crumbs";
 import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { ConnectGuide } from "./connect-guide";
-import { CopyButton } from "./copy-button";
 import { PasswordView } from "./password-view";
 import { SavedPassword } from "./saved-password";
 
@@ -66,7 +64,7 @@ export function NasAccountPage() {
             <EmptyState
               icon={<HardDrive />}
               title="還沒有 NAS 帳號"
-              description="請管理員為你開通，開通後會收到通知。"
+              info="請管理員為你開通，開通後會收到通知。"
             />
           ) : (
             <Overview
@@ -115,7 +113,7 @@ function Overview({
   const tier = tiers[account.tier];
   return (
     <>
-      <TabIntro>{tier.info}</TabIntro>
+      <TabIntro info={tier.info} />
       <Section
         label="NAS 帳號"
         footnote={
@@ -124,21 +122,16 @@ function Overview({
             : `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`
         }
       >
-        <Row
-          icon={HardDrive}
-          label={<span className="font-mono">{account.username}</span>}
-          detail={tier.label}
-          trailing={<CopyButton value={account.username} label="NAS 帳號" />}
-        />
-        <Row
+        <CopyRow icon={HardDrive} label="NAS 帳號" value={account.username} detail={tier.label} />
+        <ValueRow
           icon={RefreshCcw}
           label="狀態"
           value={sync[account.status].label}
           tone={sync[account.status].tone}
         />
-        <Row
+        <NavigationRow
           icon={ArrowUpRight}
-          label="開啟 NAS 網頁版"
+          title="開啟 NAS 網頁版"
           action
           href={dsmUrl}
           external
@@ -147,12 +140,12 @@ function Overview({
       </Section>
 
       {smbPath && (
-        <Group
-          title="在電腦上掛載"
+        <ConnectGuide
+          smbPath={smbPath}
+          username={account.username}
+          caption="在電腦上掛載"
           info="在 Finder 或檔案總管裡使用 NAS 的資料夾（SMB）。需要連上實驗室網路或 VPN，並使用 NAS 帳號與 SMB 密碼。"
-        >
-          <ConnectGuide smbPath={smbPath} username={account.username} />
-        </Group>
+        />
       )}
 
       <Section
@@ -160,13 +153,11 @@ function Overview({
         info="只用於掛載資料夾，和 HsuLab 登入分開。設定後可用 Passkey 加密保存，之後在這裡再次查看。"
       >
         {account.passwordSetAt && account.status === "ACTIVE" && (
-          <li>
-            <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
-          </li>
+          <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
         )}
-        <Row
+        <NavigationRow
           icon={KeyRound}
-          label={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
+          title={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
           value={account.passwordSetAt ? undefined : "尚未設定"}
           tone="warn"
           href={viewPath({ name: "password" })}

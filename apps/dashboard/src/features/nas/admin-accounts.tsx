@@ -1,8 +1,8 @@
 import { HardDrive } from "lucide-react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { ListToolbar } from "@/components/list-toolbar";
-import { EmptyState, RefreshButton } from "@/components/page-layout";
-import { ResourceRow, Rows } from "@/components/rows";
+import { ProfileRow, Section } from "@/components/list";
+import { EmptyState } from "@/components/page-layout";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
@@ -25,13 +25,9 @@ const tierWord = { MEMBER: "NAS 成員", ADMIN: "NAS 管理員" } as const;
 export function NasAccountList({
   items,
   onOpen,
-  reload,
-  refreshing,
 }: {
   items: readonly NasItem[];
   onOpen: (id: string) => void;
-  reload: () => void;
-  refreshing: boolean;
 }) {
   const [raw, setQuery] = useListQuery(nasQueryDefaults);
   const query = normalizeNasQuery(raw);
@@ -42,7 +38,7 @@ export function NasAccountList({
       <EmptyState
         icon={<HardDrive />}
         title="還沒有由 Portal 開通的 NAS 帳號"
-        description="在成員的「NAS」分頁開通 NAS 存取後，帳號會出現在這裡。"
+        info="在成員的「NAS」分頁開通 NAS 存取後，帳號會出現在這裡。"
       />
     );
   return (
@@ -85,13 +81,12 @@ export function NasAccountList({
             { value: "name", label: "名稱" },
           ],
         }}
-        trailing={<RefreshButton onClick={reload} refreshing={refreshing} />}
       />
       {rows.length === 0 ? (
         <EmptyState
           icon={<HardDrive />}
           title="沒有符合的帳號"
-          description="換個關鍵字、身分或狀態看看。"
+          info="換個關鍵字、身分或狀態看看。"
           action={
             isNasQueryNarrowed(query) && (
               <Button
@@ -105,20 +100,20 @@ export function NasAccountList({
           }
         />
       ) : (
-        <Rows label="NAS 帳號">
+        <Section label="NAS 帳號">
           {rows.map((item, index) => {
             const href = nasViewPath({ name: "account", id: item.userId });
             return (
-              <ResourceRow
+              <ProfileRow
                 key={item.userId}
                 index={index}
                 href={href}
                 onNavigate={() => onOpen(item.userId)}
                 muted={item.status === "DISABLED"}
-                leading={<InitialAvatar name={item.displayName} className="size-10" />}
-                title={item.displayName}
-                trailing={<StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />}
-                meta={
+                avatar={<InitialAvatar name={item.displayName} className="size-10" />}
+                name={item.displayName}
+                value={<StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />}
+                subtitle={
                   <>
                     <span className="font-mono text-[12.5px]">{item.username}</span>
                     {" · "}
@@ -128,7 +123,7 @@ export function NasAccountList({
               />
             );
           })}
-        </Rows>
+        </Section>
       )}
     </section>
   );

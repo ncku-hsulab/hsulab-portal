@@ -181,7 +181,6 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
       create={() => {}}
-      reload={() => {}}
     />,
   );
   for (const label of ["書籤", "單一登入", "OIDC", "SAML", "路由", "NAS", "搜尋名稱、網址或負責人"])
@@ -189,9 +188,11 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(markup.replaceAll("<wbr/>", "").replaceAll(/<\/?span>/g, "")).toContain(
     "notebook.apps.hsulab.test",
   );
-  // Filters: type, sign-in, owner (console); sort behind one button.
-  for (const label of ["全部類型", "用 HsuLab 登入", "全部負責人", "管理員管理", "依類別"])
-    expect(markup).toContain(label);
+  // Filters (type, sign-in, owner in the console) and sort open from one 「篩選」 button.
+  expect(markup).toContain('aria-label="篩選"');
+  const entries = catalogEntries(all);
+  expect(kindFilters(entries)[0]?.label).toBe("全部類型");
+  expect(ownerFilters(entries, me).map((option) => option.label)).toContain("全部負責人");
   expect(markup).toContain('data-tour="apps-first"');
   // Routes open the same entry page as everything else, below the directory.
   expect(markup).toContain(`href="/admin/apps/a/${route.id}"`);
@@ -204,7 +205,6 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
       create={() => {}}
-      reload={() => {}}
     />,
   );
   expect(member).not.toContain("全部負責人");

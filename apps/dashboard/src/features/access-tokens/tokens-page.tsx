@@ -2,16 +2,8 @@ import { KeyRound, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
-import {
-  DataState,
-  EmptyState,
-  NavButton,
-  Notice,
-  PageHeader,
-  RefreshButton,
-} from "@/components/page-layout";
-import { Rows } from "@/components/rows";
-import { Group } from "@/components/settings-page";
+import { DataState, EmptyState, NavButton, Notice, PageHeader } from "@/components/page-layout";
+import { Section } from "@/components/list";
 import { TabIntro } from "@/components/tab-intro";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
@@ -174,7 +166,6 @@ function TokensPage({ scope }: { scope: TokenScope }) {
         scope={scope}
         data={data}
         refreshing={resource.refreshing}
-        reload={reload}
         open={(id) => go({ name: "token", id, page: "overview" })}
         create={() => go({ name: "new" })}
         href={(id) => toPath({ name: "token", id, page: "overview" })}
@@ -218,7 +209,6 @@ function TokenList({
   scope,
   data,
   refreshing,
-  reload,
   open,
   create,
   href,
@@ -226,7 +216,6 @@ function TokenList({
   scope: TokenScope;
   data: AccessTokenList;
   refreshing: boolean;
-  reload: () => void;
   open: (id: string) => void;
   create: () => void;
   href: (id: string) => string;
@@ -243,15 +232,11 @@ function TokenList({
   const shown = filterTokens(data.items, query);
   const live = shown.filter((item) => !ended(item));
   const gone = shown.filter((item) => ended(item));
-  const createButton = admin ? (
-    <NavButton strong={false} disabled={!data.routes.length} onClick={create}>
+  // Nothing to create until an app accepts tokens: the Notice says so, no disabled button.
+  const createButton = data.routes.length > 0 && (
+    <NavButton strong={false} onClick={create}>
       新增
     </NavButton>
-  ) : (
-    <Button className="rounded-full" disabled={!data.routes.length} onClick={create}>
-      <Plus />
-      建立權杖
-    </Button>
   );
   const intro = admin ? (
     <PageHeader
@@ -260,26 +245,23 @@ function TokenList({
       title="存取權杖"
       info="所有人的個人權杖與服務權杖。服務權杖不屬於任何人，只能用在建立時選的應用。"
       refreshing={refreshing}
-      actions={createButton}
+      actions={createButton || undefined}
     />
   ) : (
-    <TabIntro actions={createButton}>讓工具與腳本直接呼叫應用的 API。</TabIntro>
+    <TabIntro info="讓工具與腳本直接呼叫應用的 API。" actions={createButton || undefined} />
   );
-  const rows = (items: typeof shown, label: string) => (
-    <Rows label={label}>
-      {items.map((item, index) => (
-        <TokenRow
-          key={item.id}
-          token={item}
-          admin={admin}
-          href={href(item.id)}
-          onOpen={() => open(item.id)}
-          index={index}
-          appear={!settled}
-        />
-      ))}
-    </Rows>
-  );
+  const rows = (items: typeof shown) =>
+    items.map((item, index) => (
+      <TokenRow
+        key={item.id}
+        token={item}
+        admin={admin}
+        href={href(item.id)}
+        onOpen={() => open(item.id)}
+        index={index}
+        appear={!settled}
+      />
+    ));
   return (
     <>
       {intro}
@@ -313,19 +295,25 @@ function TokenList({
               { value: "name", label: "名稱" },
             ],
           }}
-          trailing={<RefreshButton onClick={reload} refreshing={refreshing} />}
         />
       )}
       {data.items.length === 0 ? (
         <EmptyState
           icon={<KeyRound />}
           title="還沒有權杖"
-          description={
+          info={
             admin
               ? "服務權杖給實驗室的服務或排程使用，不屬於任何人。"
               : "建立一個權杖，讓腳本或工具（例如 Open WebUI）呼叫應用的 API。"
           }
-          action={data.routes.length > 0 && createButton}
+          action={
+            data.routes.length > 0 && (
+              <Button className="rounded-full" onClick={create}>
+                <Plus />
+                {admin ? "建立服務權杖" : "建立權杖"}
+              </Button>
+            )
+          }
         />
       ) : shown.length === 0 ? (
         <EmptyState
@@ -344,12 +332,8 @@ function TokenList({
         />
       ) : (
         <>
-          {live.length > 0 && (
-            <Group title={`使用中 · ${live.length}`}>{rows(live, "使用中的權杖")}</Group>
-          )}
-          {gone.length > 0 && (
-            <Group title={`已失效 · ${gone.length}`}>{rows(gone, "已失效的權杖")}</Group>
-          )}
+          {live.length > 0 && <Section caption={`使用中 · ${live.length}`}>{rows(live)}</Section>}
+          {gone.length > 0 && <Section caption={`已失效 · ${gone.length}`}>{rows(gone)}</Section>}
         </>
       )}
     </>

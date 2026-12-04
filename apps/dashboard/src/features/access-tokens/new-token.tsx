@@ -1,13 +1,11 @@
-import { AppWindow, Check, Copy } from "lucide-react";
+import { AppWindow } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
-import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
-import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
+import { CopyRow, FieldRow, Section, ToggleRow, ValueRow, insetControl } from "@/components/list";
 import { NavButton, Notice, PageHeader } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { cn } from "@/lib/utils";
 import { createToken, type AccessTokenList, type CreatedToken, type TokenScope } from "./client";
 import { tokenFailure } from "./token-rows";
 
@@ -120,13 +118,18 @@ export function NewTokenView({
         {step === "review" ? (
           <>
             <Section caption="內容">
-              <Row label="名稱" value={name.trim()} />
-              <Row label="有效期限" value={lifetimeLabel} />
-              {admin && <Row label="限流" value={limited ? `每分鐘 ${rate} 次` : "不限"} />}
+              <ValueRow label="名稱" value={name.trim()} />
+              <ValueRow label="有效期限" value={lifetimeLabel} />
+              {admin && <ValueRow label="限流" value={limited ? `每分鐘 ${rate} 次` : "不限"} />}
             </Section>
             <Section caption="可以使用的應用">
               {chosen.map((route) => (
-                <Row key={route.id} icon={AppWindow} label={route.name} detail={route.hostname} />
+                <ValueRow
+                  key={route.id}
+                  icon={AppWindow}
+                  label={route.name}
+                  detail={route.hostname}
+                />
               ))}
             </Section>
           </>
@@ -156,7 +159,7 @@ export function NewTokenView({
                   onChange={setRoutes}
                 />
               ) : (
-                <Row label="沒有可以用權杖的應用" disabled />
+                <ValueRow label="沒有可以用權杖的應用" disabled />
               )}
             </Section>
             <Section
@@ -199,30 +202,6 @@ export function NewTokenView({
   );
 }
 
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          setCopied(true);
-        } catch {
-          toast.error("無法存取剪貼簿，請手動複製。");
-        }
-      }}
-      className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-full hover:bg-muted",
-        copied ? "text-success" : "text-muted-foreground",
-      )}
-    >
-      {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-    </button>
-  );
-}
-
 /** The one-time secret; 完成 opens the new token's page. */
 export function CreatedView({
   created,
@@ -247,23 +226,17 @@ export function CreatedView({
         只會顯示這一次，請現在複製保存。
       </Notice>
       <Section caption={created.item.name}>
-        <li className="flex items-center gap-2 py-1.5 pr-2 pl-4">
-          <code className="min-w-0 flex-1 font-mono text-[14px] [overflow-wrap:anywhere] select-all">
-            {created.token}
-          </code>
-          <CopyButton value={created.token} label="複製權杖" />
-        </li>
+        <CopyRow label="權杖" value={created.token} />
       </Section>
       <Section
         caption="用法"
         info="在工具的「API key」欄位貼上權杖；路由設了自訂標頭時，改用那個標頭。"
       >
-        <li className="flex items-start gap-2 py-1.5 pr-2 pl-4">
-          <pre className="min-w-0 flex-1 overflow-x-auto py-1.5 font-mono text-[12px] leading-relaxed">
-            {example}
-          </pre>
-          <CopyButton value={example.replace("\\\n  ", "")} label="複製範例指令" />
-        </li>
+        <CopyRow
+          label="範例指令"
+          value={example.replace("\\\n  ", "")}
+          display={<span className="whitespace-pre-wrap">{example}</span>}
+        />
       </Section>
     </>
   );

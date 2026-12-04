@@ -2,7 +2,7 @@ import { ClipboardList, History } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getAudit } from "@/api/client";
 import type { AuditEvent } from "@/api/contract";
-import { Section, Row } from "@/components/list";
+import { ActionRow, Section, ValueRow } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { errorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
@@ -99,12 +99,12 @@ export function EntryActivity({ appId }: { appId: string }) {
         <EmptyState
           icon={<ClipboardList />}
           title={cursor === null ? "沒有紀錄" : "最近沒有紀錄"}
-          description={cursor === null ? undefined : "可以往前讀更早的稽核紀錄。"}
+          info={cursor === null ? undefined : "可以往前讀更早的稽核紀錄。"}
         />
       ) : (
         <Section label="活動" footnote={error || undefined}>
           {events.map((event) => (
-            <Row
+            <ValueRow
               key={event.id}
               label={actionLabels[event.action]}
               detail={`${event.actorName ?? "系統"} · ${formatDate(event.createdAt)}`}
@@ -118,10 +118,9 @@ export function EntryActivity({ appId }: { appId: string }) {
       )}
       {cursor !== null && (
         <Section label="更早的紀錄">
-          <Row
+          <ActionRow
             icon={History}
             label="載入更早的紀錄"
-            action
             busy={loading}
             onClick={() => void scan(cursor)}
           />

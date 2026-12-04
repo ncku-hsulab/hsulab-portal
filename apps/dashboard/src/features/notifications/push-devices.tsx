@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, Section, insetControl, Row } from "@/components/list";
+import { ActionRow, FieldRow, Section, ValueRow, insetControl } from "@/components/list";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,10 +101,9 @@ export function PushDevices({
 
   const enableRow =
     publicKey && (state === "prompt" || state === "granted") && !thisDevice ? (
-      <Row
+      <ActionRow
         icon={BellRing}
         label="在這個裝置開啟推播"
-        action
         busy={busy}
         onClick={() => void enable()}
       />
@@ -124,7 +123,7 @@ export function PushDevices({
         {settings.devices.map((device) => {
           const Icon = isPhone(device.label) ? Smartphone : Monitor;
           return (
-            <Row
+            <ValueRow
               key={device.id}
               icon={Icon}
               label={device.label}
@@ -159,7 +158,7 @@ export function PushDevices({
           );
         })}
         {enableRow}
-        {settings.devices.length === 0 && !enableRow && <Row label="沒有裝置" disabled />}
+        {settings.devices.length === 0 && !enableRow && <ValueRow label="沒有裝置" disabled />}
       </Section>
       <RenameSheet
         key={renaming?.id ?? "closed"}

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { changeUsername } from "@/api/client";
-import { Field, SaveBar, settingsInput } from "@/components/settings-page";
+import { FieldRow, insetControl, Section } from "@/components/list";
+import { SaveBar } from "@/components/settings-page";
 import { EditSheet } from "@/components/edit-sheet";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/errors";
@@ -66,26 +67,28 @@ export function UsernameEditor({
   }
 
   const field = (
-    <Field
-      id="account-username"
-      label="使用者名稱"
-      info="英文字母開頭，3–32 個英數字、點、底線或連字號；儲存為小寫。帳號 ID 與已連結的登入方式保持不變。"
-    >
-      <Input
+    <Section label="使用者名稱" inset={Boolean(onClose)}>
+      <FieldRow
         id="account-username"
-        required
-        minLength={3}
-        maxLength={32}
-        pattern="[a-zA-Z][a-zA-Z0-9._-]{2,31}"
-        autoCapitalize="off"
-        autoComplete="off"
-        spellCheck={false}
-        disabled={busy || saved}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        className={`${settingsInput} font-mono`}
-      />
-    </Field>
+        label="使用者名稱"
+        info="英文字母開頭，3–32 個英數字、點、底線或連字號；儲存為小寫。帳號 ID 與已連結的登入方式保持不變。"
+      >
+        <Input
+          id="account-username"
+          required
+          minLength={3}
+          maxLength={32}
+          pattern="[a-zA-Z][a-zA-Z0-9._-]{2,31}"
+          autoCapitalize="off"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={busy || saved}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          className={`${insetControl} font-mono`}
+        />
+      </FieldRow>
+    </Section>
   );
 
   if (onClose)

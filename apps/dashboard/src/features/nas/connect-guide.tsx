@@ -1,6 +1,6 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { cn } from "@/lib/utils";
-import { CopyLine } from "./copy-button";
+import { useState, type ReactNode } from "react";
+import { CopyRow, Section } from "@/components/list";
+import { Segmented } from "@/components/segmented";
 import {
   connectHint,
   connectSteps,
@@ -11,93 +11,63 @@ import {
 } from "./smb";
 
 const systems = Object.keys(desktopOsLabels) as DesktopOs[];
+const options = systems.map((system) => ({ value: system, label: desktopOsLabels[system] }));
 
 /**
- * The SMB address for the visitor's system, with tabs for the others. `children` are rows
- * that apply to every system (user name, password), placed in the same list.
+ * The SMB address for the visitor's system, with a segmented control for the others at the
+ * group's caption. `children` are rows that apply to every system, placed in the same group.
  */
 export function ConnectGuide({
   smbPath,
   username,
   initialOs,
+  caption,
+  info,
   children,
 }: {
   smbPath: string;
   username: string;
   initialOs?: DesktopOs;
+  /** The group's caption (「在電腦上掛載」) and its ⓘ. */
+  caption?: string;
+  info?: ReactNode;
   children?: ReactNode;
 }) {
   const [os, setOs] = useState<DesktopOs>(() => initialOs ?? visitorDesktopOs());
-  const id = useId();
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const target = parseSmbPath(smbPath);
   const steps = target
     ? connectSteps(os, target, username)
     : [{ label: "網路位置", value: smbPath }];
-
-  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const index = systems.indexOf(os);
-    const next =
-      event.key === "ArrowRight"
-        ? (index + 1) % systems.length
-        : event.key === "ArrowLeft"
-          ? (index + systems.length - 1) % systems.length
-          : event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? systems.length - 1
-              : null;
-    if (next === null) return;
-    event.preventDefault();
-    setOs(systems[next]!);
-    tabs.current[next]?.focus();
-  }
-
+  const section = (rows: ReactNode) => {
+    const action = (
+      <Segmented kind="tabs" label="電腦的作業系統" value={os} options={options} onChange={setOs} />
+    );
+    return caption ? (
+      <Section caption={caption} info={info} action={action} footer={connectHint[os]}>
+        {rows}
+      </Section>
+    ) : (
+      <Section label="連線方式" action={action} footer={connectHint[os]}>
+        {rows}
+      </Section>
+    );
+  };
   return (
     <div data-tour="nas-connect">
-      <div role="tablist" aria-label="電腦的作業系統" className="mb-2 flex gap-1">
-        {systems.map((system, index) => {
-          const selected = system === os;
-          return (
-            <button
-              key={system}
-              ref={(element) => {
-                tabs.current[index] = element;
-              }}
-              type="button"
-              role="tab"
-              id={`${id}-${system}`}
-              aria-selected={selected}
-              aria-controls={`${id}-panel`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => setOs(system)}
-              onKeyDown={onKeyDown}
-              className={cn(
-                "h-9 rounded-full px-4 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:h-10",
-                selected
-                  ? "bg-primary font-medium text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {desktopOsLabels[system]}
-            </button>
-          );
-        })}
-      </div>
-      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${os}`}>
-        <p className="mb-3 px-1 text-[13px] leading-relaxed text-muted-foreground">
-          {connectHint[os]}
-        </p>
-        <div className="overflow-hidden rounded-2xl bg-card py-1">
-          <ul>
-            {steps.map((step) => (
-              <CopyLine key={step.label} label={step.label} value={step.value} />
-            ))}
-            <CopyLine label="使用者名稱" value={username} />
-          </ul>
+      {section(
+        <>
+          {steps.map((step) => (
+            <CopyRow
+              key={step.label}
+              label={step.label}
+              value={step.value}
+              display={<span className="whitespace-pre-wrap">{step.value}</span>}
+            />
+          ))}
+          <CopyRow label="使用者名稱" value={username} />
           {children}
-        </div>
-      </div>
+        </>,
+      )}
     </div>
   );
 }

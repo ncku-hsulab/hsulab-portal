@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { Crumb } from "@/components/breadcrumbs";
 import { Notice, PageHeader } from "@/components/page-layout";
-import { Section, Row } from "@/components/list";
+import { ActionRow, CopyRow, FieldRow, Section, ValueRow, insetControl } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -13,7 +13,6 @@ import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { changeNasPassword, checkNasPassword, getVaultOptions, type NasAccount } from "./client";
-import { CopyLine } from "./copy-button";
 import { randomPassword } from "./password";
 import { RisingMark } from "./rising-mark";
 import { sealForChange, storePassword, VaultError, vaultMessages } from "./vault";
@@ -158,16 +157,15 @@ export function PasswordView({
       )}
 
       <Section label="新密碼" footnote="這組密碼能直接登入 NAS，建議用隨機密碼並存進密碼管理器。">
-        <Row
+        <ActionRow
           icon={Sparkles}
           label="產生並設定新密碼"
-          action
           busy={busy && !manual}
           disabled={busy || !active}
           onClick={() => setConfirming(true)}
         />
         {!manual && (
-          <Row
+          <ActionRow
             icon={PenLine}
             label="自己輸入密碼"
             disabled={busy || !active}
@@ -249,10 +247,10 @@ function AppliedView({
         </m.div>
       </div>
       <m.div {...reveal(0.6)}>
-        <ul className="overflow-hidden rounded-2xl bg-card py-1">
-          <CopyLine label="使用者名稱" value={applied.username} />
-          <CopyLine label="SMB 密碼" value={applied.password} />
-        </ul>
+        <Section label="NAS 登入資料" className="mb-0">
+          <CopyRow label="使用者名稱" value={applied.username} />
+          <CopyRow label="SMB 密碼" value={applied.password} />
+        </Section>
         <p
           className="mt-3 flex items-center gap-2 px-1 text-[13px] text-muted-foreground"
           aria-live="polite"
@@ -361,68 +359,58 @@ function ManualPassword({
 
   return (
     <form onSubmit={submit} className="mt-8">
-      <div className="overflow-hidden rounded-2xl bg-card focus-within:ring-2 focus-within:ring-ring/40">
-        <div className="flex items-center justify-between px-4 pt-3">
-          <label htmlFor="nas-password" className="text-[12px] text-muted-foreground">
-            自訂密碼
-          </label>
-          {password && (
-            <span id="nas-password-state" className="text-[12px] font-medium text-warning">
-              尚未儲存
-            </span>
-          )}
-        </div>
-        <div className="flex items-center pr-1.5 pb-1 pl-4">
-          <input
-            ref={input}
-            id="nas-password"
-            type={visible ? "text" : "password"}
-            value={password}
-            autoComplete="new-password"
-            spellCheck={false}
-            autoCapitalize="off"
-            maxLength={127}
-            disabled={busy || !active}
-            aria-describedby={password ? "nas-password-state" : undefined}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              setCheckError("");
-              onTyping();
-            }}
-            className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[16px] tracking-tight outline-none"
-          />
-          <button
-            type="button"
-            aria-label={visible ? "隱藏密碼" : "顯示密碼"}
-            aria-pressed={visible}
-            onClick={() => setVisible(!visible)}
-            className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted"
-          >
-            {visible ? (
-              <EyeOff className="size-4" aria-hidden />
-            ) : (
-              <Eye className="size-4" aria-hidden />
-            )}
-          </button>
-        </div>
-      </div>
-
-      <ul aria-label="密碼條件" className="mt-5 grid gap-2.5 px-1">
-        {checks.map((item) => (
-          <li key={item.label} className="flex items-center gap-2.5 text-[14px]">
-            <CheckIcon state={item.state} />
-            <span
-              className={cn(
-                item.state === "ok" && "text-foreground",
-                item.state === "bad" && "text-destructive",
-                (item.state === "idle" || item.state === "wait") && "text-muted-foreground",
-              )}
+      <Section caption="自訂密碼">
+        <FieldRow
+          id="nas-password"
+          label="密碼"
+          hint={password ? <span id="nas-password-state">尚未儲存</span> : undefined}
+        >
+          <span className="flex items-center">
+            <input
+              ref={input}
+              id="nas-password"
+              type={visible ? "text" : "password"}
+              value={password}
+              autoComplete="new-password"
+              spellCheck={false}
+              autoCapitalize="off"
+              maxLength={127}
+              disabled={busy || !active}
+              aria-describedby={password ? "nas-password-state" : undefined}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setCheckError("");
+                onTyping();
+              }}
+              className={cn(insetControl, "font-mono text-[16px] tracking-tight md:text-[16px]")}
+            />
+            <button
+              type="button"
+              aria-label={visible ? "隱藏密碼" : "顯示密碼"}
+              aria-pressed={visible}
+              onClick={() => setVisible(!visible)}
+              className="-mr-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted"
             >
-              {item.label}
-            </span>
-          </li>
+              {visible ? (
+                <EyeOff className="size-4" aria-hidden />
+              ) : (
+                <Eye className="size-4" aria-hidden />
+              )}
+            </button>
+          </span>
+        </FieldRow>
+      </Section>
+
+      <Section label="密碼條件">
+        {checks.map((item) => (
+          <ValueRow
+            key={item.label}
+            leading={<CheckIcon state={item.state} />}
+            label={item.label}
+            muted={item.state === "idle" || item.state === "wait"}
+          />
         ))}
-      </ul>
+      </Section>
 
       <SaveBar
         label="儲存密碼"

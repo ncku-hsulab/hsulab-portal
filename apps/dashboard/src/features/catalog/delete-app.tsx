@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { DeletionReview } from "@/components/deletion-review";
-import { Section, Row } from "@/components/list";
+import { ActionRow, Section } from "@/components/list";
 import { errorMessage } from "@/lib/errors";
 import { appDeletionLines, deleteApp, getAppDeletion, type AppDeletion } from "./app-deletion";
 
@@ -46,7 +46,13 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
   const lines = preview ? appDeletionLines(preview) : null;
   return (
     <Section label="刪除">
-      <Row icon={Trash2} label="刪除項目" destructive busy={loading} onClick={() => void open()} />
+      <ActionRow
+        icon={Trash2}
+        label="刪除項目"
+        destructive
+        busy={loading}
+        onClick={() => void open()}
+      />
       {preview && lines && (
         <DeletionReview
           open

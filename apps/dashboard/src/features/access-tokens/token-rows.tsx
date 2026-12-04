@@ -1,10 +1,8 @@
-import { Bot, ChevronRight, KeyRound } from "lucide-react";
-import { m, useReducedMotion } from "motion/react";
+import { Bot, KeyRound } from "lucide-react";
 import { ApiError } from "@/api/client";
+import { NavigationRow } from "@/components/list";
 import { Chip, type ResourceChip } from "@/components/resource-list";
-import { isPlainClick } from "@/lib/navigate";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/lib/utils";
 import { expired, idle, tokenErrors, type AccessToken } from "./client";
 
 export const tokenFailure = (error: unknown, fallback: string) =>
@@ -39,7 +37,7 @@ export function stateChips(token: AccessToken, admin: boolean): ResourceChip[] {
   ];
 }
 
-/** A frameless list row: name and chips, prefix and the apps it can call; opens the token. */
+/** A token in its Section: name and chips, prefix and the apps it can call; opens the token. */
 export function TokenRow({
   token,
   admin,
@@ -56,54 +54,25 @@ export function TokenRow({
   /** Rise in on the first load only; filters show rows at once. */
   appear: boolean;
 }) {
-  const reduced = useReducedMotion();
-  const muted = Boolean(token.revokedAt) || expired(token);
-  const Icon = token.owner ? KeyRound : Bot;
   return (
-    <m.li
-      initial={reduced || !appear ? false : { opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, delay: Math.min(index, 8) * 0.035, ease: [0.22, 1, 0.36, 1] }}
-    >
-      <a
-        href={href}
-        onClick={(event) => {
-          if (!isPlainClick(event)) return;
-          event.preventDefault();
-          onOpen();
-        }}
-        className="group flex min-h-16 items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:rounded-2xl sm:px-3"
-      >
-        <span
-          className={cn(
-            "grid size-11 shrink-0 place-items-center rounded-2xl bg-muted",
-            muted ? "text-muted-foreground" : "text-foreground/80",
-          )}
-        >
-          <Icon className="size-5" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span
-              className={cn("text-[15px] font-medium break-all", muted && "text-muted-foreground")}
-            >
-              {token.name}
-            </span>
-            {stateChips(token, admin).map((chip) => (
-              <Chip key={chip.label} {...chip} />
-            ))}
-          </span>
-          <span className="mt-0.5 block text-[13px] [overflow-wrap:anywhere] text-muted-foreground">
-            <span className="font-mono">{token.prefix}…</span>
-            {token.routes.length > 0 &&
-              ` · ${token.routes.map((route) => route.hostname).join(" · ")}`}
-          </span>
-        </span>
-        <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-          aria-hidden
-        />
-      </a>
-    </m.li>
+    <NavigationRow
+      href={href}
+      onNavigate={onOpen}
+      icon={token.owner ? KeyRound : Bot}
+      muted={Boolean(token.revokedAt) || expired(token)}
+      title={<span className="break-all">{token.name}</span>}
+      badges={stateChips(token, admin).map((chip) => (
+        <Chip key={chip.label} {...chip} />
+      ))}
+      subtitle={
+        <>
+          <span className="font-mono">{token.prefix}…</span>
+          {token.routes.length > 0 &&
+            ` · ${token.routes.map((route) => route.hostname).join(" · ")}`}
+        </>
+      }
+      appear={appear}
+      index={index}
+    />
   );
 }

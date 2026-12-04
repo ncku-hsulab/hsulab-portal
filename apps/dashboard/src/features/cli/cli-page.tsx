@@ -4,8 +4,7 @@ import { toast } from "sonner";
 import { getWebsiteApiBase } from "@/api/client";
 import { InsetSelect } from "@/components/choice-rows";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, Section, Row } from "@/components/list";
-import { CopyButton } from "@/features/nas/copy-button";
+import { ActionRow, CopyRow, FieldRow, NavigationRow, Section } from "@/components/list";
 import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
 import { CLI_VERSION, install, type Platform } from "./session";
@@ -32,17 +31,18 @@ async function copyText(text: string): Promise<boolean> {
 /** One command as a row: the text wraps instead of scrolling; copied in one tap. */
 function CommandRow({ command, label }: { command: string; label: string }) {
   return (
-    <li className="pl-4">
-      <div className="flex min-h-12 items-center gap-2 pr-2 [li+li_&]:border-t [li+li_&]:border-border/80">
-        <code className="min-w-0 flex-1 py-2.5 font-mono text-[13px] leading-6 break-all whitespace-pre-wrap">
+    <CopyRow
+      label={label}
+      value={command}
+      display={
+        <span className="whitespace-pre-wrap">
           <span aria-hidden className="mr-[1ch] text-muted-foreground select-none">
             $
           </span>
           {command}
-        </code>
-        <CopyButton value={command} label={label} />
-      </div>
-    </li>
+        </span>
+      }
+    />
   );
 }
 
@@ -55,9 +55,8 @@ function CopyPromptRow() {
     return () => clearTimeout(timer);
   }, [copied]);
   return (
-    <Row
+    <ActionRow
       icon={copied ? Check : Copy}
-      action
       label={<span aria-live="polite">{copied ? "已複製" : "複製提示詞"}</span>}
       onClick={() => void copyText(AGENT_PROMPT).then(setCopied)}
     />
@@ -155,18 +154,30 @@ export function CliPage() {
         footnote="適用於 Claude Code、Codex、Cursor。"
       >
         <CopyPromptRow />
-        <Row icon={FileText} label="提示詞" chevron onClick={() => setPromptOpen(true)} />
+        <ActionRow icon={FileText} label="提示詞" chevron onClick={() => setPromptOpen(true)} />
         <CommandRow command="hsulab agent skill install" label="安裝 skill 指令" />
       </Section>
 
       <Section caption="更多">
-        <Row icon={BookOpen} label="說明文件" href={REPO} external trailing={external} />
-        <Row icon={ListTree} label="指令參考" href={COMMANDS} external trailing={external} />
-        <Row icon={Braces} label="Portal API 文件" href="/api/docs" external trailing={external} />
+        <NavigationRow icon={BookOpen} title="說明文件" href={REPO} external trailing={external} />
+        <NavigationRow
+          icon={ListTree}
+          title="指令參考"
+          href={COMMANDS}
+          external
+          trailing={external}
+        />
+        <NavigationRow
+          icon={Braces}
+          title="Portal API 文件"
+          href="/api/docs"
+          external
+          trailing={external}
+        />
         {websiteApi.status === "ready" && websiteApi.value ? (
-          <Row
+          <NavigationRow
             icon={Braces}
-            label="網站 API 文件"
+            title="網站 API 文件"
             href={`${websiteApi.value}/docs`}
             external
             trailing={external}

@@ -44,16 +44,3 @@ export function CopyButton({
     </button>
   );
 }
-
-/** A labelled value with its copy button, as one row of a list. */
-export function CopyLine({ label, value }: { label: string; value: string }) {
-  return (
-    <li className="flex min-h-14 items-center gap-3 px-4 py-2.5">
-      <span className="min-w-0 flex-1">
-        <span className="block text-[12px] text-muted-foreground">{label}</span>
-        <code className="block font-mono text-[13px] break-all whitespace-pre-wrap">{value}</code>
-      </span>
-      <CopyButton value={value} label={label} />
-    </li>
-  );
-}

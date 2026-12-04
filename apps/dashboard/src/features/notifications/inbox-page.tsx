@@ -1,13 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { BellOff, CheckCheck, Settings2, Trash2 } from "lucide-react";
-import { useRef, useState, type MouseEvent } from "react";
+import { BellOff, CheckCheck, Ellipsis, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
 import { AutoLoadRow } from "@/components/auto-load-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
+import { NavigationRow, Section } from "@/components/list";
+import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useCursorList, type CursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
 import { errorMessage } from "@/lib/errors";
@@ -90,7 +97,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [clearing, setClearing] = useState<{ count: number } | null>(null);
   const [clearBusy, setClearBusy] = useState(false);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const loaded = list.status === "ready" ? list.items.filter((item) => !hidden.has(item.id)) : [];
   const hasRead = loaded.some((item) => item.readAt);
   // Search covers what has loaded; older pages keep loading as the list is scrolled.
@@ -162,14 +169,9 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
     }
   }
 
-  function open(event: MouseEvent<HTMLAnchorElement>, item: InboxItem) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      if (!item.readAt) void markRead([item.id]).then(refresh, () => undefined);
-      return;
-    }
-    event.preventDefault();
+  /** Any click on the row's link (a new tab too) marks it read. */
+  function read(item: InboxItem) {
     if (!item.readAt) void markRead([item.id]).then(refresh, () => undefined);
-    followLink(item.url, navigate);
   }
 
   async function readAll() {
@@ -199,38 +201,33 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
         refreshing={list.status === "ready" && list.refreshing}
         actions={
           <>
-            {hasRead && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="rounded-full"
-                onClick={() => void askClear()}
-              >
-                <Trash2 />
-                清除已讀
-              </Button>
+            {(hasRead || unread > 0) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label="通知選項"
+                  className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
+                >
+                  <Ellipsis className="size-5" aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  {unread > 0 && (
+                    <DropdownMenuItem disabled={marking} onSelect={() => void readAll()}>
+                      <CheckCheck aria-hidden />
+                      全部標為已讀
+                    </DropdownMenuItem>
+                  )}
+                  {hasRead && (
+                    <DropdownMenuItem variant="destructive" onSelect={() => void askClear()}>
+                      <Trash2 aria-hidden />
+                      清除已讀
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-            {unread > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="rounded-full"
-                disabled={marking}
-                onClick={() => void readAll()}
-              >
-                <CheckCheck />
-                全部標為已讀
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-              aria-label="通知設定"
-              onClick={() => navigate("/account/notifications")}
-            >
-              <Settings2 />
-            </Button>
+            <NavButton strong={false} onClick={() => navigate("/account/notifications")}>
+              設定
+            </NavButton>
           </>
         }
       />
@@ -271,7 +268,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
                   ? "沒有未讀通知"
                   : "這個類別沒有通知"
             }
-            description={
+            info={
               words.length > 0 && list.hasMore
                 ? "只搜尋已載入的通知；往下捲動會載入更早的。"
                 : undefined
@@ -290,64 +287,64 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
           <EmptyState
             icon={<BellOff />}
             title="目前沒有通知"
-            description="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
+            info="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
           />
         )
       ) : (
-        <ul ref={listRef} className="-mx-2 grid grid-cols-[minmax(0,1fr)] gap-0.5">
-          {visible.map((item, index) => (
-            <li
-              key={item.id}
-              className="group relative flex items-start rounded-2xl transition-colors hover:bg-accent/60"
-            >
-              <a
-                href={item.url}
-                aria-label={`${item.readAt ? "" : "未讀："}${item.title}。${item.body}`}
-                onClick={(event) => open(event, item)}
-                className="flex min-w-0 flex-1 gap-3 rounded-2xl py-3 pr-1 pl-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <div ref={listRef}>
+          <Section label="通知">
+            {visible.map((item, index) => (
+              // The row's link opens it; the delete button sits beside it, outside the link.
+              <li
+                key={item.id}
+                className="group relative flex items-center"
+                onClickCapture={(event) => {
+                  if ((event.target as Element).closest("a")) read(item);
+                }}
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "mt-[7px] size-2 shrink-0 rounded-full",
-                    item.readAt ? "bg-transparent" : "bg-primary",
-                  )}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-3">
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate text-[15px]",
-                        item.readAt ? "font-normal" : "font-semibold",
-                      )}
-                    >
-                      {item.title}
-                    </span>
-                    <time
-                      dateTime={item.createdAt}
-                      className="shrink-0 text-xs text-muted-foreground tabular-nums"
-                    >
-                      {when(item.createdAt, now)}
-                    </time>
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 text-[13.5px] [overflow-wrap:anywhere] text-muted-foreground">
-                    {item.body}
-                  </span>
-                </span>
-              </a>
-              {/* Shown on hover or focus with a mouse; always there on touch screens. */}
-              <button
-                type="button"
-                data-delete
-                aria-label={`刪除通知：${item.title}`}
-                onClick={() => remove(item, index)}
-                className="my-2 mr-1 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-background hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100"
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
+                <div className="min-w-0 flex-1">
+                  <NavigationRow
+                    as="div"
+                    href={item.url}
+                    onNavigate={() => followLink(item.url, navigate)}
+                    chevron={false}
+                    leading={
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "block size-2 rounded-full",
+                          item.readAt ? "bg-transparent" : "bg-primary",
+                        )}
+                      />
+                    }
+                    title={
+                      <span className={item.readAt ? undefined : "font-semibold"}>
+                        {!item.readAt && <span className="sr-only">未讀：</span>}
+                        {item.title}
+                      </span>
+                    }
+                    subtitle={<span className="line-clamp-2">{item.body}</span>}
+                    value={
+                      <time dateTime={item.createdAt} className="text-[13px] tabular-nums">
+                        {when(item.createdAt, now)}
+                      </time>
+                    }
+                  />
+                </div>
+                {/* Shown on hover or focus with a mouse; always there on touch screens. */}
+                <button
+                  type="button"
+                  data-delete
+                  aria-label={`刪除通知：${item.title}`}
+                  onClick={() => remove(item, index)}
+                  className="mr-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-muted hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100"
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </Section>
+        </div>
       )}
       {list.status === "ready" && (
         <AutoLoadRow

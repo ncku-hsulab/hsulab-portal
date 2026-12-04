@@ -1,11 +1,11 @@
-import { ArrowRight, Laptop, LogOut } from "lucide-react";
+import { ArrowRight, Laptop } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { getSessions, revokeSession } from "@/api/client";
 import type { AccountSession } from "@/api/contract";
-import { BrandMark } from "@/app/components/brand-mark";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataState, Notice } from "@/components/page-layout";
-import { Rows } from "@/components/rows";
+import { FieldRow, RowButton, Section, ValueRow } from "@/components/list";
+import { DataState, EmptyState, Notice } from "@/components/page-layout";
+import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -74,18 +74,8 @@ export function CliDevicesPage() {
 
   return (
     <>
-      <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-16">
-        <section aria-labelledby="cli-machines" className="min-w-0">
-          <div className="mb-3 flex items-baseline gap-2">
-            <h2 id="cli-machines" className="text-[15px] font-semibold">
-              已登入的電腦
-            </h2>
-            {sessions.status === "ready" && machines.length > 0 && (
-              <span className="text-[13px] text-muted-foreground tabular-nums">
-                {machines.length} 台
-              </span>
-            )}
-          </div>
+      <div className="grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-12">
+        <div className="min-w-0">
           {error && (
             <Notice tone="error" className="mb-3">
               {error}
@@ -99,111 +89,77 @@ export function CliDevicesPage() {
               rows={2}
             />
           ) : machines.length === 0 ? (
-            <div className="flex flex-col items-start gap-2 py-8">
-              <p className="text-[15px] font-medium">還沒有電腦登入</p>
-              <p className="text-[13.5px] text-muted-foreground">
-                在終端機執行 <code className="font-mono text-foreground">hsulab auth login</code>{" "}
-                後，會出現在這裡。
-              </p>
-            </div>
-          ) : (
-            <Rows label="已登入的電腦">
-              {machines.map((session) => (
-                <li key={session.id} className="group flex items-center gap-4 px-4 py-4 sm:px-1">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-muted text-foreground/80">
-                    <Laptop className="size-5" aria-hidden />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium" title={session.device}>
-                      {machineName(session.device)}
-                    </p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
-                      <span>{formatShortDate(session.createdAt)} 登入</span>
-                      <span aria-hidden>·</span>
-                      <span>{daysLeft(session.expiresAt, now)}</span>
-                      {session.ipAddress && (
-                        <span
-                          className="max-w-[16rem] truncate font-mono text-[12px] text-muted-foreground"
-                          title={session.ipAddress}
-                        >
-                          {session.ipAddress}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPending(session)}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  >
-                    <LogOut className="size-4" aria-hidden />
-                    登出
-                  </button>
-                </li>
-              ))}
-            </Rows>
-          )}
-        </section>
-
-        <section aria-labelledby="cli-code-title" className="w-full max-w-md min-w-0">
-          <h2 id="cli-code-title" className="mb-3 text-[15px] font-semibold">
-            用代碼登入
-          </h2>
-          <p className="text-[13.5px] text-pretty text-muted-foreground">
-            沒有瀏覽器的電腦，執行後會顯示一組代碼：
-          </p>
-          <div
-            aria-hidden
-            className="mt-3 overflow-hidden rounded-2xl bg-[#1f231e] font-mono text-[12.5px] leading-6 text-[#f6f5f0]"
-          >
-            <div className="flex h-9 items-center gap-2 px-4 text-[#a4ab9f]">
-              <BrandMark tone="dark" className="size-3.5" />
-              hsulab
-            </div>
-            <div className="px-4 pb-4">
-              <p>
-                <span className="text-[#a4ab9f]">$ </span>hsulab auth login --device
-              </p>
-              <p className="text-[#a4ab9f]">
-                → 代碼 <span className="text-[var(--marker)]">WDJB-MJHT</span>
-              </p>
-            </div>
-          </div>
-          <form onSubmit={submitCode} className="mt-6" noValidate>
-            <label htmlFor="cli-code" className="mb-2 block text-[13px] text-muted-foreground">
-              輸入那組代碼
-            </label>
-            <OtpInput
-              id="cli-code"
-              value={code}
-              onChange={(value) => {
-                setCode(value);
-                setCodeError("");
-              }}
-              length={CODE_LENGTH}
-              kind="alphanumeric"
-              invalid={Boolean(codeError)}
-              name="device-code"
-              label="8 個英數字的裝置代碼"
+            <EmptyState
+              icon={<Laptop />}
+              title="還沒有電腦登入"
+              info="在終端機執行 hsulab auth login 後，會出現在這裡。"
             />
-            <p
-              className={cn(
-                "mt-2 min-h-5 text-[13px] text-pretty",
-                codeError ? "text-destructive" : "text-muted-foreground",
-              )}
-            >
-              {codeError || "下一步會顯示是哪台電腦要求登入。"}
-            </p>
-            <button
-              type="submit"
-              disabled={code.length !== CODE_LENGTH}
-              className="mt-4 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-primary text-[14px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-40"
-            >
-              繼續
-              <ArrowRight className="size-4" aria-hidden />
-            </button>
-          </form>
-        </section>
+          ) : (
+            <Section caption={`已登入的電腦 · ${machines.length} 台`} label="已登入的電腦">
+              {machines.map((session) => (
+                <ValueRow
+                  key={session.id}
+                  icon={Laptop}
+                  label={machineName(session.device)}
+                  detail={[
+                    `${formatShortDate(session.createdAt)} 登入`,
+                    daysLeft(session.expiresAt, now),
+                    session.ipAddress,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  trailing={
+                    <RowButton
+                      destructive
+                      label={`登出 ${machineName(session.device)}`}
+                      onClick={() => setPending(session)}
+                    >
+                      登出
+                    </RowButton>
+                  }
+                />
+              ))}
+            </Section>
+          )}
+        </div>
+
+        <form onSubmit={submitCode} noValidate className="min-w-0">
+          <Section
+            caption="用代碼登入"
+            info="沒有瀏覽器的電腦，執行 hsulab auth login --device 後會顯示一組 8 個英數字的代碼。"
+            footer={
+              <span className={cn(codeError && "text-destructive")} aria-live="polite">
+                {codeError || "下一步會顯示是哪台電腦要求登入。"}
+              </span>
+            }
+          >
+            <FieldRow id="cli-code" label="代碼" stacked>
+              <div className="pb-2">
+                <OtpInput
+                  id="cli-code"
+                  value={code}
+                  onChange={(value) => {
+                    setCode(value);
+                    setCodeError("");
+                  }}
+                  length={CODE_LENGTH}
+                  kind="alphanumeric"
+                  invalid={Boolean(codeError)}
+                  name="device-code"
+                  label="8 個英數字的裝置代碼"
+                />
+              </div>
+            </FieldRow>
+          </Section>
+          <Button
+            type="submit"
+            disabled={code.length !== CODE_LENGTH}
+            className="h-11 w-full rounded-full"
+          >
+            繼續
+            <ArrowRight aria-hidden />
+          </Button>
+        </form>
       </div>
 
       <ConfirmDialog
