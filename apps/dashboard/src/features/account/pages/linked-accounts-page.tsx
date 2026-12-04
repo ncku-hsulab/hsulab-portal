@@ -104,7 +104,7 @@ export function LinkedAccountsPage() {
           rows={2}
         />
       ) : (
-        <Section label="連結帳號" footnote="連結後可以用它登入。">
+        <Section label="連結帳號" footer="連結後可以用它登入。">
           {providers.value.map(({ provider, configured }) => {
             const identity = identities.value.find((item) => item.provider === provider);
             return (

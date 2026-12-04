@@ -3,10 +3,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Passkey } from "@/api/contract";
 import { EditSheet } from "@/components/edit-sheet";
-import { InsetGroup, Row, RowButton } from "@/components/inset-group";
-import { DataState, Notice } from "@/components/page-layout";
+import { ActionRow, RowButton, Section, ToggleRow, ValueRow } from "@/components/list";
+import { Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
-import { SwitchRow } from "@/components/settings-page";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { useNavigate } from "@/lib/navigate";
@@ -152,10 +151,10 @@ export function PasskeySigningGroup({
 
   return (
     <>
-      <InsetGroup
+      <Section
         caption="簽署"
         info="開啟後，這把 Passkey 能為 HsuLab Connect 的機器簽署設定與分享。只支援 ES256 與 EdDSA；不支援的 Passkey 仍可登入。"
-        footnote={
+        footer={
           !canSign
             ? "這把只能登入，不能為機器簽署。"
             : key
@@ -164,20 +163,25 @@ export function PasskeySigningGroup({
         }
       >
         {!canSign ? (
-          <Row icon={PenLine} label="為機器簽署" value="不支援" tone="muted" />
+          <ValueRow icon={PenLine} label="為機器簽署" value="不支援" tone="muted" />
         ) : !up ? (
-          <Row icon={PenLine} label="為機器簽署" value="暫時無法讀取" tone="muted" />
+          <ValueRow icon={PenLine} label="為機器簽署" value="暫時無法讀取" tone="muted" />
         ) : chain.status !== "ready" ? (
-          <Row icon={PenLine} label="為機器簽署" value="…" tone="muted" />
+          <ValueRow icon={PenLine} label="為機器簽署" value="…" tone="muted" />
         ) : key ? (
           <>
-            <Row icon={PenLine} label="為機器簽署" value="已開啟" />
-            <Row icon={Trash2} label="停止簽署" destructive onClick={() => setStopping(key)} />
+            <ValueRow icon={PenLine} label="為機器簽署" value="已開啟" />
+            <ActionRow
+              icon={Trash2}
+              label="停止簽署"
+              destructive
+              onClick={() => setStopping(key)}
+            />
           </>
         ) : (
-          <Row icon={PenLine} label="開啟簽署" action onClick={() => setOpening(true)} />
+          <ActionRow icon={PenLine} label="開啟簽署" onClick={() => setOpening(true)} />
         )}
-      </InsetGroup>
+      </Section>
       {opening && ready && (
         <TurnOnSigning
           passkey={passkey}
@@ -337,12 +341,12 @@ export function SignerGroups() {
   return (
     <>
       {browsers.length > 0 && (
-        <InsetGroup
+        <Section
           caption="瀏覽器簽署"
           info="用 Passkey 登入的瀏覽器，在登入期間可以直接簽署，每次簽署都會通知你。授予 SSH 或管理權限只在登入後 10 分鐘內可以。登出或移除即失效。"
         >
           {browsers.map((key) => (
-            <Row
+            <ValueRow
               key={key.id}
               icon={Globe}
               label={key.label}
@@ -377,15 +381,15 @@ export function SignerGroups() {
               }
             />
           ))}
-        </InsetGroup>
+        </Section>
       )}
       {computers.length > 0 && (
-        <InsetGroup
+        <Section
           caption="電腦"
           info="執行 hsulab auth login 並核准加入的電腦。它們能為機器簽署，也能核准新的電腦。"
         >
           {computers.map((key) => (
-            <Row
+            <ValueRow
               key={key.id}
               icon={Laptop}
               label={key.label}
@@ -397,7 +401,7 @@ export function SignerGroups() {
               }
             />
           ))}
-        </InsetGroup>
+        </Section>
       )}
       {removing && (
         <RemoveSignerSheet
@@ -424,14 +428,19 @@ export function ResetSigningGroup({ passkeys }: { passkeys: Passkey[] }) {
   if (!up || chain.status !== "ready" || chain.value.keys.length === 0) return null;
   const signers = activeSigners(chain.value);
   const machines = chain.value.keys.filter((key) => !key.revokedAt && key.kind === "MACHINE");
-  const root = [...passkeys.filter(passkeyCanSign)].sort((a, b) =>
-    (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt),
-  )[0];
+  const root = passkeys
+    .filter(passkeyCanSign)
+    .sort((a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt))[0];
   return (
     <>
-      <InsetGroup label="重設簽署" footnote="所有 Passkey 和電腦都遺失時使用。">
-        <Row icon={RotateCcw} label="重設簽署" destructive onClick={() => setResetting(true)} />
-      </InsetGroup>
+      <Section label="重設簽署" footer="所有 Passkey 和電腦都遺失時使用。">
+        <ActionRow
+          icon={RotateCcw}
+          label="重設簽署"
+          destructive
+          onClick={() => setResetting(true)}
+        />
+      </Section>
       {resetting && (
         <ResetCeremony
           userId={chain.value.userId}
@@ -684,67 +693,56 @@ export function RemoveSignerSheet({
           />
         </div>
         {approved.length > 0 && (
-          <section aria-label="它核准加入的裝置" className="grid gap-2">
-            <h3 className="text-[13px] text-muted-foreground">它核准加入的裝置</h3>
-            <p className="text-[14px]">{approved.map((key) => key.label).join("、")}</p>
-            <div className="-mx-4">
-              <SwitchRow
-                id="remove-approved"
-                title="一併移除它加入的裝置"
-                hint="遺失或被盜時建議移除。"
-                checked={removeApproved}
-                disabled={busy}
-                onChange={setRemoveApproved}
-              />
-            </div>
-          </section>
-        )}
-        <section aria-label="它的存取" className="grid gap-2">
-          <h3 className="text-[13px] text-muted-foreground">它簽署或綁定、仍有效的存取</h3>
-          {grants.status !== "ready" ? (
-            <DataState
-              status={grants.status === "error" ? "error" : "loading"}
-              onRetry={() => undefined}
-              rows={1}
-            />
-          ) : grants.value.length === 0 ? (
-            <p className="text-[14px]">沒有。</p>
-          ) : (
-            <ul className="grid gap-1.5 text-[14px]">
-              {grants.value.map((grant) => (
-                <li key={grant.grantId} className="flex gap-2.5">
-                  <span
-                    aria-hidden
-                    className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-foreground/40"
-                  />
-                  <span>
-                    {grant.machineName} · {grant.granteeName} · {grantWordsFor(grant.permissions)} ·{" "}
-                    {grant.expiresAt ? left(grant.expiresAt) : "永久"}
-                    {grant.relation === "bound" && (
-                      <span className="text-muted-foreground"> · 綁定這台裝置，一定會結束</span>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        {grants.status === "ready" && grants.value.some((grant) => grant.relation === "signed") && (
-          <div className="-mx-4">
-            <SwitchRow
-              id="revoke-signed"
-              title="一併撤銷它簽署的存取"
-              hint={
-                reason === "lost"
-                  ? "遺失或被盜時建議撤銷，之後可以用其他裝置重新簽署。"
-                  : "換新裝置時可以保留。"
-              }
-              checked={revokeGrants}
+          <Section inset caption="它核准加入的裝置" className="mb-0">
+            {approved.map((key) => (
+              <ValueRow key={key.id} icon={Laptop} label={key.label} />
+            ))}
+            <ToggleRow
+              label="一併移除它加入的裝置"
+              detail="遺失或被盜時建議移除。"
+              checked={removeApproved}
               disabled={busy}
-              onChange={setRevokeGrants}
+              onChange={setRemoveApproved}
             />
-          </div>
+          </Section>
         )}
+        <Section inset caption="它簽署或綁定、仍有效的存取" className="mb-0">
+          {grants.status === "error" ? (
+            <ValueRow label="暫時無法讀取" muted />
+          ) : grants.status !== "ready" ? (
+            <ValueRow label="正在讀取…" busy muted />
+          ) : grants.value.length === 0 ? (
+            <ValueRow label="沒有" muted />
+          ) : (
+            grants.value.map((grant) => (
+              <ValueRow
+                key={grant.grantId}
+                label={`${grant.machineName} · ${grant.granteeName}`}
+                detail={[
+                  grantWordsFor(grant.permissions),
+                  grant.expiresAt ? left(grant.expiresAt) : "永久",
+                  grant.relation === "bound" ? "綁定這台裝置，一定會結束" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
+            ))
+          )}
+          {grants.status === "ready" &&
+            grants.value.some((grant) => grant.relation === "signed") && (
+              <ToggleRow
+                label="一併撤銷它簽署的存取"
+                detail={
+                  reason === "lost"
+                    ? "遺失或被盜時建議撤銷，之後可以用其他裝置重新簽署。"
+                    : "換新裝置時可以保留。"
+                }
+                checked={revokeGrants}
+                disabled={busy}
+                onChange={setRevokeGrants}
+              />
+            )}
+        </Section>
       </div>
     </EditSheet>
   );

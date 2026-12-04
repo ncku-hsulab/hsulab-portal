@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
-import { Section, Row } from "@/components/list";
+import { ActionRow, NavigationRow, Section } from "@/components/list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
@@ -104,19 +104,18 @@ export function SecurityOverviewPage() {
         <Section caption="建議處理">
           {todo.map((check) =>
             check.fix?.action.kind === "add-passkey" ? (
-              <Row
+              <ActionRow
                 key={check.id}
                 icon={Plus}
                 label="新增 Passkey"
-                action
                 busy={adding}
                 onClick={() => void addPasskey()}
               />
             ) : (
-              <Row
+              <NavigationRow
                 key={check.id}
                 icon={CircleAlert}
-                label={check.title}
+                title={check.title}
                 value={check.fix?.label}
                 tone="warn"
                 href={check.fix?.action.kind === "open" ? check.fix.action.href : check.href}
@@ -126,27 +125,27 @@ export function SecurityOverviewPage() {
         </Section>
       )}
       <Section caption="登入方式">
-        <Row
+        <NavigationRow
           icon={PasskeyIcon}
-          label="Passkey"
+          title="Passkey"
           value={passkeys ? (passkeys.length ? `${passkeys.length} 把` : "未設定") : undefined}
           tone={toneOf("passkey")}
           href="/security/passkeys"
           tour="security-passkey"
         />
         {mfa?.available !== false && (
-          <Row
+          <NavigationRow
             icon={Smartphone}
-            label="驗證器"
+            title="驗證器"
             value={mfa ? (mfa.totpEnabled ? "已開啟" : "未開啟") : undefined}
             tone={mfa && mfa.recoveryCodesRemaining <= 3 && mfa.totpEnabled ? "warn" : "default"}
             href="/security/authenticator"
             tour="security-authenticator"
           />
         )}
-        <Row
+        <NavigationRow
           icon={Link2}
-          label="連結帳號"
+          title="連結帳號"
           value={
             identities ? (identities.length ? `${identities.length} 個` : "未連結") : undefined
           }
@@ -155,24 +154,24 @@ export function SecurityOverviewPage() {
         />
       </Section>
       <Section caption="裝置與權杖">
-        <Row
+        <NavigationRow
           icon={MonitorSmartphone}
-          label="登入裝置"
+          title="登入裝置"
           value={sessions ? `${sessions.length} 台` : undefined}
           href="/security/sessions"
           tour="security-sessions"
         />
-        <Row
+        <NavigationRow
           icon={Bot}
-          label="存取權杖"
+          title="存取權杖"
           value={liveTokens ? (liveTokens.length ? `${liveTokens.length} 個` : "無") : undefined}
           tone={toneOf("tokens")}
           href="/security/tokens"
         />
         {(connect || signing) && (
-          <Row
+          <NavigationRow
             icon={PenLine}
-            label="簽署"
+            title="簽署"
             value={signing === "chain" ? "已開啟" : signing === "missing" ? "未開啟" : undefined}
             tone={signing === "missing" ? "warn" : "default"}
             href="/security/passkeys"

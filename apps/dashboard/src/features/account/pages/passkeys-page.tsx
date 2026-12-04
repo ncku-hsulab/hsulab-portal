@@ -15,9 +15,16 @@ import { getPasskeys, renamePasskey, revokePasskey } from "@/api/client";
 import type { Passkey } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row } from "@/components/inset-group";
+import {
+  ActionRow,
+  FieldRow,
+  insetControl,
+  NavigationRow,
+  Section,
+  ValueRow,
+} from "@/components/list";
 import { DataState, EmptyState, Notice, PageHeader } from "@/components/page-layout";
-import { Field, SaveBar, settingsInput } from "@/components/settings-page";
+import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ViewTransition } from "@/components/view-transition";
@@ -148,10 +155,9 @@ export function PasskeysPage() {
       ...levels,
     );
   const addRow = (
-    <Row
+    <ActionRow
       icon={Plus}
       label={registering ? "新增中…" : "新增 Passkey"}
-      action
       busy={registering}
       onClick={() => void add()}
     />
@@ -162,6 +168,7 @@ export function PasskeysPage() {
     content = (
       <>
         <PageHeader
+          phoneTitle="bar"
           breadcrumbs={crumbs({ label: "找不到", href: viewPath(view) })}
           title="Passkey"
         />
@@ -183,50 +190,51 @@ export function PasskeysPage() {
     content = (
       <>
         <PageHeader
+          phoneTitle="bar"
           breadcrumbs={crumbs({ label: passkeyTitle(passkey), href: viewPath(view) })}
           title={passkeyTitle(passkey)}
-          description={passkey.nickname && passkey.provider ? passkey.provider.name : undefined}
+          subtitle={passkey.nickname && passkey.provider ? passkey.provider.name : undefined}
         />
-        <InsetGroup
+        <Section
           caption="資訊"
           info="來源依註冊時回報的型號辨識，只供辨識。「已備份」是保存它的服務（例如 iCloud 鑰匙圈）回報的狀態。"
         >
-          <Row
+          <ValueRow
             icon={passkey.deviceType === "multiDevice" ? Cloud : Smartphone}
             label="類型"
             value={passkey.deviceType === "multiDevice" ? "可同步" : "只在這台裝置"}
           />
-          <Row icon={KeyRound} label="備份" value={passkey.backedUp ? "已備份" : "未回報"} />
-          <Row icon={CalendarPlus} label="建立" value={formatDate(passkey.createdAt)} />
-          <Row
+          <ValueRow icon={KeyRound} label="備份" value={passkey.backedUp ? "已備份" : "未回報"} />
+          <ValueRow icon={CalendarPlus} label="建立" value={formatDate(passkey.createdAt)} />
+          <ValueRow
             icon={Clock}
             label="上次使用"
             value={passkey.lastUsedAt ? formatDate(passkey.lastUsedAt) : "還沒用過"}
           />
-        </InsetGroup>
+        </Section>
         <PasskeySigningGroup
           passkey={passkey}
           autoOpen={signNext === passkey.id}
           onAutoOpened={() => setSignNext(null)}
         />
-        <InsetGroup label="名稱">
-          <Row
+        <Section label="名稱">
+          <NavigationRow
             icon={PencilLine}
-            label="名稱"
+            title="名稱"
             value={passkey.nickname ?? "未命名"}
             tone={passkey.nickname ? "default" : "muted"}
             href={viewPath({ name: "rename", id: passkey.id })}
             onNavigate={() => go({ name: "rename", id: passkey.id })}
           />
-        </InsetGroup>
-        <InsetGroup label="撤銷">
-          <Row
+        </Section>
+        <Section label="撤銷">
+          <ActionRow
             icon={Trash2}
             label="撤銷這把 Passkey"
             destructive
             onClick={() => setRevoking(passkey)}
           />
-        </InsetGroup>
+        </Section>
       </>
     );
   else if (view.name === "rename" && passkey)
@@ -259,18 +267,18 @@ export function PasskeysPage() {
             {error}
           </Notice>
         )}
-        <InsetGroup
+        <Section
           label="Passkey"
-          footnote={
+          footer={
             items.length > 0 ? "撤銷不會登出已登入的裝置。" : "用 Passkey 登入，不必等驗證碼。"
           }
         >
           {items.map((item) => (
-            <Row
+            <NavigationRow
               key={item.id}
               icon={PasskeyIcon}
-              label={passkeyTitle(item)}
-              detail={[
+              title={passkeyTitle(item)}
+              subtitle={[
                 passkeyCanSign(item) ? (signer(item) ? "可簽署" : null) : "只能登入",
                 item.lastUsedAt ? `上次使用 ${formatShortDate(item.lastUsedAt)}` : "還沒用過",
               ]
@@ -281,7 +289,7 @@ export function PasskeysPage() {
             />
           ))}
           {addRow}
-        </InsetGroup>
+        </Section>
         <ResetSigningGroup passkeys={items} />
       </>
     );
@@ -346,25 +354,33 @@ function RenameView({
   return (
     <form onSubmit={(event) => void submit(event)}>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={crumbs}
         title={created ? "幫它取個名字" : "名稱"}
-        description="只給你自己辨識。留空會用來源名稱。"
+        info="只給你自己辨識。留空會用來源名稱。"
       />
-      <Field id="passkey-name" label="名稱">
-        <Input
+      <Section label="名稱">
+        <FieldRow
           id="passkey-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={passkey.provider?.name ?? "例如：iPhone"}
-          autoComplete="off"
-          className={settingsInput}
-        />
-      </Field>
-      {tooLong && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          最多 {NICKNAME_MAX} 個字
-        </p>
-      )}
+          label="名稱"
+          hint={
+            tooLong && (
+              <span role="alert" className="text-destructive">
+                最多 {NICKNAME_MAX} 個字
+              </span>
+            )
+          }
+        >
+          <Input
+            id="passkey-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={passkey.provider?.name ?? "例如：iPhone"}
+            autoComplete="off"
+            className={insetControl}
+          />
+        </FieldRow>
+      </Section>
       <SaveBar
         label={created && !changed ? "略過" : "儲存"}
         busy={busy}

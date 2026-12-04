@@ -4,7 +4,7 @@ import { useState } from "react";
 import { getSessions, revokeAllSessions, revokeSession } from "@/api/client";
 import type { AccountSession } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row, RowButton } from "@/components/inset-group";
+import { ActionRow, RowButton, Section, ValueRow } from "@/components/list";
 import { DataState, EmptyState, Notice } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -62,7 +62,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
       : [];
 
   const row = (session: AccountSession): ReactNode => (
-    <Row
+    <ValueRow
       key={session.id}
       icon={isPhone(session.device) ? Smartphone : Monitor}
       label={session.device}
@@ -98,25 +98,25 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
         <EmptyState icon={<Monitor />} title="沒有登入中的裝置" />
       ) : (
         <>
-          {current.length > 0 && <InsetGroup caption="這台裝置">{current.map(row)}</InsetGroup>}
+          {current.length > 0 && <Section caption="這台裝置">{current.map(row)}</Section>}
           {others.length > 0 && (
-            <InsetGroup
+            <Section
               caption="其他裝置"
               info="仍有效的登入，每次最長 30 天。認不得的就登出，再檢查 Passkey。"
             >
               {others.map(row)}
-            </InsetGroup>
+            </Section>
           )}
           <SignerGroups />
           {list.length > 1 && (
-            <InsetGroup label="登出所有裝置">
-              <Row
+            <Section label="登出所有裝置">
+              <ActionRow
                 icon={LogOut}
                 label="登出所有裝置"
                 destructive
                 onClick={() => setPending({ kind: "all" })}
               />
-            </InsetGroup>
+            </Section>
           )}
         </>
       )}

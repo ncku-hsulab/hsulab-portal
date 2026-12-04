@@ -132,7 +132,7 @@ export function AuthenticatorPage({
       <>
         <Section
           label="驗證器"
-          footnote="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼；Passkey 登入不受影響。"
+          footer="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼；Passkey 登入不受影響。"
         >
           <ValueRow icon={Smartphone} label="驗證器" value="未開啟" />
           <ActionRow
@@ -151,7 +151,7 @@ export function AuthenticatorPage({
       <>
         <Section
           label="驗證器"
-          footnote={
+          footer={
             status.value.confirmedAt
               ? `${formatShortDate(status.value.confirmedAt)} 開啟`
               : undefined
@@ -162,7 +162,7 @@ export function AuthenticatorPage({
         <Section
           caption="復原碼"
           info="手機遺失時，用一組復原碼代替驗證器的代碼。每組只能用一次。"
-          footnote={left <= 3 ? "快用完了，重新產生一組。" : undefined}
+          footer={left <= 3 ? "快用完了，重新產生一組。" : undefined}
         >
           <ValueRow
             icon={KeyRound}
