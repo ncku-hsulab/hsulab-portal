@@ -281,7 +281,7 @@ try {
   const key = cliKey();
   const first = await login(alice, { connect_key: key.param }, true);
   assert.ok(first.offered, "核准並開啟簽署 is offered");
-  assert.ok(first.html.includes("第 2 把"), "link 1 (the passkey root is the first key)");
+  assert.ok(first.html.includes("第 2 個"), "link 1 (the passkey root is the first key)");
   const linked = first.body.hsulab_device_link as DeviceLink;
   assert.ok(linked, "the token response carries the signed link");
   const document = JSON.parse(Buffer.from(linked.payload, "base64url").toString()) as Record<
