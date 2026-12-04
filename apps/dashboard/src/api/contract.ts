@@ -119,7 +119,11 @@ export function parseReauthStatus(value: unknown): ReauthStatus {
 
 export function parseReauthResult(value: unknown): ReauthResult {
   const data = record(value);
-  return { userId: text(data.userId), recentUntil: text(data.recentUntil) };
+  return {
+    userId: text(data.userId),
+    recentUntil: text(data.recentUntil),
+    ...(typeof data.sessionKeyBound === "boolean" && { sessionKeyBound: data.sessionKeyBound }),
+  };
 }
 
 /** The app a sign-in continues to, as the API names it; `name` is null when it cannot. */

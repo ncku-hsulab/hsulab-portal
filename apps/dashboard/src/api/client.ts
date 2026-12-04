@@ -80,6 +80,11 @@ export class ApiError extends UserFacingError {
   }
 }
 
+/** A request the API's schema refused (`{ success: false, error: { name: "ZodError" } }`). */
+function invalidFields(body: unknown): boolean {
+  return typeof body === "object" && body !== null && "success" in body && body.success === false;
+}
+
 export async function request(
   path: string,
   { invalidate = true, ...options }: RequestInit & { invalidate?: boolean } = {},
@@ -204,6 +209,9 @@ export async function request(
       mfa_not_enabled: "尚未啟用驗證器。",
       invalid_mfa_code: "驗證器代碼或復原碼不正確，請再試一次。",
       invalid_credential: "這把 Passkey 無法驗證這個帳號，請改用其他方式。",
+      invalid_session_key: "這次驗證沒有完成，請再試一次。",
+      passkey_cannot_sign: "這把 Passkey 不支援簽署，請改用其他 Passkey。",
+      mfa_not_enrolled: "尚未啟用驗證器，請改用 Passkey 或 Email 驗證碼。",
       delivery_failed: "驗證碼暫時無法寄出，請稍後再試或改用 Passkey。",
       inventory_not_configured: "尚未設定同步來源的唯讀憑證。",
       inventory_account_mismatch: "同步來源與既有資料不符，請先確認伺服器的組織或帳號設定。",
@@ -221,9 +229,11 @@ export async function request(
     throw new ApiError(
       response.status,
       (code && knownErrors[code]) ||
-        (response.status === 400
-          ? "伺服器拒絕這筆資料，請檢查欄位與設定。"
-          : `入口服務暫時無法完成請求（${response.status}）。`),
+        (response.status === 400 && invalidFields(body)
+          ? "有欄位格式不正確，請檢查後再試。"
+          : response.status === 400
+            ? "伺服器拒絕這筆資料，請檢查欄位與設定。"
+            : `入口服務暫時無法完成請求（${response.status}）。`),
       code,
       body,
     );
@@ -323,11 +333,17 @@ export async function getReauthStatus(signal?: AbortSignal): Promise<ReauthStatu
   return parseReauthStatus(await request("/me/reauth", { signal }));
 }
 
+/** `notAfter`: this session's end, which a re-bound signing key may not outlive. */
 export async function getReauthPasskeyOptions(): Promise<{
   challengeId: string;
   options: unknown;
+  notAfter?: Date;
 }> {
-  return parsePasskeyOptions(await post("/me/reauth/passkey/options"));
+  const value = await post("/me/reauth/passkey/options");
+  const issued = parsePasskeyOptions(value);
+  const end = (value as { sessionExpiresAt?: unknown }).sessionExpiresAt;
+  const notAfter = typeof end === "string" ? new Date(end) : undefined;
+  return notAfter && Number.isFinite(notAfter.getTime()) ? { ...issued, notAfter } : issued;
 }
 
 /** `sessionKey`: the delegation this re-check also signs (a re-bind, PROTOCOL.md 12.3.2). */

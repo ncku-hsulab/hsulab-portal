@@ -2250,6 +2250,8 @@ export interface paths {
                             options: {
                                 challenge: string;
                             };
+                            /** Format: date-time */
+                            sessionExpiresAt: string;
                         };
                     };
                 };
@@ -2297,7 +2299,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2), with the same checks and errors as Passkey sign-in; its `expiresAt` may not outlive this session. */
+        /** @description 確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2); its `expiresAt` may not outlive this session (`sessionExpiresAt` of the options). The re-bind is optional: when the document names this challenge but is refused, or the Passkey cannot sign, re-verification still succeeds with `sessionKeyBound: false`. `invalid_session_key` only when the document does not name this challenge. */
         post: {
             parameters: {
                 query?: never;
@@ -14015,6 +14017,7 @@ export interface components {
             userId: string;
             /** Format: date-time */
             recentUntil: string;
+            sessionKeyBound?: boolean;
         };
         ReauthEmail: {
             code: string;

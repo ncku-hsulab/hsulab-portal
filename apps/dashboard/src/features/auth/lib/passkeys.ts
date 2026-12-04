@@ -9,6 +9,7 @@ import {
 import type { Me, Passkey, ReauthResult } from "@/api/contract";
 import {
   bindOptions,
+  forgetBinding,
   rememberBinding,
   type BoundOptions,
 } from "@/features/connect/session/binding";
@@ -139,7 +140,9 @@ export async function reverifyWithPasskey(
     await navigator.credentials.get({ publicKey: requestOptions(issued) }),
   );
   const result = await verifyReauthPasskey(issued.challengeId, credential, issued.sessionKey);
-  await rememberBinding(issued, credential).catch(() => undefined);
+  // The re-bind is optional: when Portal skipped it, this browser keeps its current key.
+  if (result.sessionKeyBound === false) await forgetBinding().catch(() => undefined);
+  else await rememberBinding(issued, credential).catch(() => undefined);
   return result;
 }
 

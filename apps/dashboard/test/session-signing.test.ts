@@ -65,6 +65,16 @@ describe("session key (PROTOCOL.md 12.3)", () => {
     expect(parseStrict(new TextDecoder().decode(fromBase64Url(payload)))).toEqual(document);
   });
 
+  test("a re-bind never outlives the session it belongs to (step-up, 2026-12-04)", async () => {
+    const record = await newSessionKey("Safari · Mac");
+    const now = new Date("2026-12-04T06:00:00.000Z");
+    // The session ends in 25 days; 30 days would be refused by Portal.
+    const sessionEnd = new Date("2026-12-29T23:56:15.738Z");
+    const document = delegationDocument(record, "bm9uY2U", now, sessionEnd);
+    expect(document.expiresAt).toBe("2026-12-29T23:56:15Z");
+    expect(Date.parse(String(document.expiresAt))).toBeLessThanOrEqual(sessionEnd.getTime());
+  });
+
   test("labels say Passkey-free browser and platform names", () => {
     const mac = {
       userAgent:

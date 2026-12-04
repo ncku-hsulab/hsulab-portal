@@ -259,9 +259,30 @@ try {
     },
   });
   const cookie = `${sessionCookieName(config.PUBLIC_ORIGIN)}=${token}`;
+  type ReauthOptions = Options & { sessionExpiresAt: string };
+  const reauthOptions = async (with_: string) =>
+    (await (await post("/me/reauth/passkey/options", {}, with_)).json()) as ReauthOptions;
+  const verifiedRecently = async (id: string) =>
+    (await db.session.findUniqueOrThrow({ where: { id } })).verifiedAt.getTime() >
+    Date.now() - 60_000;
   {
-    const issued = (await (await post("/me/reauth/passkey/options", {}, cookie)).json()) as Options;
-    // 29 days outlives this 20-day session.
+    const issued = await reauthOptions(cookie);
+    assert.equal(issued.sessionExpiresAt, session.expiresAt.toISOString());
+    // A document that does not name this challenge proves nothing fresh.
+    const wrongNonce = sessionKey("not-the-issued-challenge");
+    const refused = await post(
+      "/me/reauth/passkey/verify",
+      {
+        challengeId: issued.challengeId,
+        credential: assertion(signer, wrongNonce.challenge, ++counter),
+        sessionKey: wrongNonce.encoded,
+      },
+      cookie,
+    );
+    assert.equal(refused.status, 400);
+    assert.deepEqual(await refused.json(), { error: "invalid_session_key" });
+    // Production 2026-12-04: the browser asked for 30 days on a session with 25 left. 確認是你本人
+    // still succeeds; only the re-bind is skipped.
     const long = sessionKey(issued.options.challenge);
     const tooLong = await post(
       "/me/reauth/passkey/verify",
@@ -272,11 +293,15 @@ try {
       },
       cookie,
     );
-    assert.equal(tooLong.status, 400);
-    assert.deepEqual(await tooLong.json(), { error: "invalid_session_key" });
+    assert.equal(tooLong.status, 200, await tooLong.clone().text());
+    assert.equal(((await tooLong.json()) as Record<string, unknown>).sessionKeyBound, false);
+    assert.ok(await verifiedRecently(session.id));
+  }
+  {
+    const issued = await reauthOptions(cookie);
     const second = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
     const key = sessionKey(issued.options.challenge, {
-      expiresAt: second(Date.now() + 10 * 86_400_000),
+      expiresAt: second(Date.parse(issued.sessionExpiresAt)),
     });
     const rebound = await post(
       "/me/reauth/passkey/verify",
@@ -288,10 +313,38 @@ try {
       cookie,
     );
     assert.equal(rebound.status, 200, await rebound.clone().text());
-    assert.ok(
-      (await db.session.findUniqueOrThrow({ where: { id: session.id } })).verifiedAt.getTime() >
-        Date.now() - 60_000,
+    assert.equal(((await rebound.json()) as Record<string, unknown>).sessionKeyBound, true);
+  }
+  {
+    // A Passkey that cannot sign still re-verifies; the re-bind is skipped.
+    const rsaToken = sessionToken();
+    const rsaSession = await db.session.create({
+      data: {
+        userId: rsaUser.id,
+        tokenHash: sessionDigest(rsaToken),
+        authMethod: "PASSKEY",
+        verifiedAt: new Date(Date.now() - 3_600_000),
+        expiresAt: new Date(Date.now() + 20 * 86_400_000),
+      },
+    });
+    const rsaCookie = `${sessionCookieName(config.PUBLIC_ORIGIN)}=${rsaToken}`;
+    const issued = await reauthOptions(rsaCookie);
+    const second = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+    const key = sessionKey(issued.options.challenge, {
+      expiresAt: second(Date.now() + 10 * 86_400_000),
+    });
+    const response = await post(
+      "/me/reauth/passkey/verify",
+      {
+        challengeId: issued.challengeId,
+        credential: assertion(rsa, key.challenge, 3),
+        sessionKey: key.encoded,
+      },
+      rsaCookie,
     );
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(((await response.json()) as Record<string, unknown>).sessionKeyBound, false);
+    assert.ok(await verifiedRecently(rsaSession.id));
   }
 
   // ── connect.signing_request: pushed to the person's other devices only ──

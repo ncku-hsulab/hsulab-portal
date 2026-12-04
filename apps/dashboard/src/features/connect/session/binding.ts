@@ -17,8 +17,10 @@ import {
  * navigator.credentials.get() at once. Anything that fails here falls back to a plain sign-in.
  */
 
-export type IssuedOptions = { challengeId: string; options: unknown };
+export type IssuedOptions = { challengeId: string; options: unknown; notAfter?: Date };
 export type BoundOptions = IssuedOptions & { sessionKey?: string };
+
+const MIN_BINDING_MS = 60_000;
 
 type RequestOptionsJSON = { challenge: string; [key: string]: unknown };
 
@@ -31,9 +33,11 @@ export async function bindOptions(issued: IssuedOptions, rebind = false): Promis
   try {
     const options = issued.options as RequestOptionsJSON;
     if (typeof options?.challenge !== "string") return issued;
+    // Less than a minute of session left: nothing worth binding, re-check without it.
+    if (issued.notAfter && issued.notAfter.getTime() - Date.now() < MIN_BINDING_MS) return issued;
     const current = rebind ? await readSession() : undefined;
     const record = current ?? (await newSessionKey(browserLabel()));
-    const document = delegationDocument(record, options.challenge);
+    const document = delegationDocument(record, options.challenge, new Date(), issued.notAfter);
     const { payload, challenge } = await delegationChallenge(document);
     await writeSession(
       {
@@ -53,6 +57,9 @@ export async function bindOptions(issued: IssuedOptions, rebind = false): Promis
     return issued;
   }
 }
+
+/** After a re-check whose re-bind Portal skipped: drop the pending key it would have used. */
+export const forgetBinding = () => deleteSession("pending");
 
 /** After a verified sign-in or re-check: the pending key becomes this browser's, with its assertion. */
 export async function rememberBinding(bound: BoundOptions, credential: PublicKeyCredentialJSON) {

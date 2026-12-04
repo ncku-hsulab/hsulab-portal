@@ -1,4 +1,4 @@
-import { createRoute } from "@hono/zod-openapi";
+import { createRoute, z } from "@hono/zod-openapi";
 import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
@@ -20,9 +20,12 @@ import { mfaKey } from "../../lib/mfa.ts";
 import { RECENT_SIGN_IN_MS } from "../../lib/security.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "../auth/email-code.ts";
 import { optionsSchema, passkeyAssertionSchema } from "../auth/passkey.ts";
-import { checkSessionKey } from "../auth/session-key.ts";
+import { checkSessionKey, sessionKeyNonceChallenge } from "../auth/session-key.ts";
 import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { consumeSecondFactor } from "../auth/second-factor.ts";
+
+/** A re-bind's session-key document may not outlive this session (`expiresAt` ≤ this). */
+const reauthOptionsSchema = optionsSchema.extend({ sessionExpiresAt: z.iso.datetime() });
 
 const REAUTH_PURPOSE = "REAUTHENTICATE";
 const CHALLENGES_PER_MINUTE = 10;
@@ -121,7 +124,7 @@ export function registerReauthRoutes({
       method: "post",
       path: "/api/v1/me/reauth/passkey/options",
       responses: {
-        200: json(optionsSchema),
+        200: json(reauthOptionsSchema),
         401: json(errorSchema),
         404: json(errorSchema),
         429: json(errorSchema),
@@ -130,10 +133,14 @@ export function registerReauthRoutes({
     async (c) => {
       const auth = await signedIn(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      const credentials = await db.passkeyCredential.findMany({
-        where: { userId: auth.user.id },
-        select: { credentialId: true, transports: true },
-      });
+      const [credentials, session] = await Promise.all([
+        db.passkeyCredential.findMany({
+          where: { userId: auth.user.id },
+          select: { credentialId: true, transports: true },
+        }),
+        db.session.findUnique({ where: { id: auth.sessionId }, select: { expiresAt: true } }),
+      ]);
+      if (!session) return c.json({ error: "unauthorized" }, 401);
       if (credentials.length === 0) return c.json({ error: "not_found" }, 404);
       const recent = await db.passkeyChallenge.count({
         where: {
@@ -161,7 +168,10 @@ export function registerReauthRoutes({
           expiresAt: new Date(Date.now() + 120_000),
         },
       });
-      return c.json({ challengeId: challenge.id, options }, 200);
+      return c.json(
+        { challengeId: challenge.id, options, sessionExpiresAt: session.expiresAt.toISOString() },
+        200,
+      );
     },
   );
 
@@ -170,7 +180,7 @@ export function registerReauthRoutes({
       method: "post",
       path: "/api/v1/me/reauth/passkey/verify",
       description:
-        "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2), with the same checks and errors as Passkey sign-in; its `expiresAt` may not outlive this session.",
+        "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2); its `expiresAt` may not outlive this session (`sessionExpiresAt` of the options). The re-bind is optional: when the document names this challenge but is refused, or the Passkey cannot sign, re-verification still succeeds with `sessionKeyBound: false`. `invalid_session_key` only when the document does not name this challenge.",
       request: { body: json(passkeyAssertionSchema) },
       responses: {
         200: json(reauthResultSchema),
@@ -196,8 +206,12 @@ export function registerReauthRoutes({
         where: { credentialId: input.credential.id, userId: auth.user.id },
       });
       if (!challenge || !credential) return c.json({ error: "invalid_credential" }, 400);
-      // The re-bind: the assertion signs the session-key document instead of the challenge.
+      // The re-bind: the assertion signs the session-key document instead of the challenge. It is
+      // optional: a document that names this challenge but is refused (it outlives the session,
+      // or this Passkey cannot sign) still proves it is this person, so 確認是你本人 succeeds and
+      // only the re-bind is skipped (`sessionKeyBound: false`).
       let expectedChallenge = challenge.challenge;
+      let sessionKeyBound: boolean | undefined;
       if (input.sessionKey !== undefined) {
         const session = await db.session.findUnique({
           where: { id: auth.sessionId },
@@ -209,10 +223,16 @@ export function registerReauthRoutes({
           now: new Date(),
           sessionExpiresAt: session.expiresAt,
         });
-        if (!checked.ok) return c.json({ error: "invalid_session_key" }, 400);
-        if (!passkeyCanSign(new Uint8Array(credential.publicKey)))
-          return c.json({ error: "passkey_cannot_sign" }, 400);
-        expectedChallenge = checked.challenge;
+        if (checked.ok && passkeyCanSign(new Uint8Array(credential.publicKey))) {
+          expectedChallenge = checked.challenge;
+          sessionKeyBound = true;
+        } else {
+          const committed = sessionKeyNonceChallenge(input.sessionKey, challenge.challenge);
+          // Not bound to this challenge: the assertion proves nothing fresh.
+          if (!committed) return c.json({ error: "invalid_session_key" }, 400);
+          expectedChallenge = committed;
+          sessionKeyBound = false;
+        }
       }
       let verification;
       try {
@@ -255,7 +275,13 @@ export function registerReauthRoutes({
           if (used.count !== 1) throw stale;
           return renew(tx, auth, { factor: "passkey" });
         });
-        return c.json(result(auth, verifiedAt), 200);
+        return c.json(
+          {
+            ...result(auth, verifiedAt),
+            ...(sessionKeyBound !== undefined && { sessionKeyBound }),
+          },
+          200,
+        );
       } catch (error) {
         if (error === stale) return c.json({ error: "invalid_credential" }, 400);
         if (error instanceof SessionEnded) return c.json({ error: "unauthorized" }, 401);

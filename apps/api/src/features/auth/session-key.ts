@@ -137,3 +137,23 @@ export function checkSessionKey(
     challenge: createHash("sha256").update(bytes).digest("base64url"),
   };
 }
+
+/**
+ * The WebAuthn challenge a document commits to when its `nonce` is the issued challenge, even if
+ * the rest of the document is refused. Re-verification uses it to accept the assertion as a plain
+ * 確認是你本人 and skip only the re-bind; null when the document does not name this challenge.
+ */
+export function sessionKeyNonceChallenge(encoded: string, nonce: string): string | null {
+  if (encoded.length > MAX_CHARS) return null;
+  const bytes = decodeStrict(encoded);
+  if (!bytes?.length) return null;
+  let raw: unknown;
+  try {
+    raw = parseStrict(bytes.toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof raw !== "object" || raw === null || (raw as { nonce?: unknown }).nonce !== nonce)
+    return null;
+  return createHash("sha256").update(bytes).digest("base64url");
+}

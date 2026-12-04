@@ -336,7 +336,12 @@ export const reauthStatusSchema = z
   })
   .openapi("ReauthStatus");
 export const reauthResultSchema = z
-  .object({ userId: z.uuid(), recentUntil: z.iso.datetime() })
+  .object({
+    userId: z.uuid(),
+    recentUntil: z.iso.datetime(),
+    /** Only with a `sessionKey`: whether this browser's signing key was re-bound (false: skipped). */
+    sessionKeyBound: z.boolean().optional(),
+  })
   .openapi("ReauthResult");
 export const reauthEmailSchema = z
   .object({ code: z.string().regex(/^\d{8}$/) })

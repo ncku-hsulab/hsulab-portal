@@ -28,7 +28,10 @@ export function delegationDocument(
   record: SessionRecord,
   nonce: string,
   now = new Date(),
+  notAfter?: Date,
 ): JsonObject {
+  // A re-bind may not outlive the session it belongs to; seconds are cut, so it never does.
+  const end = Math.min(now.getTime() + SESSION_LIFETIME_MS, notAfter?.getTime() ?? Infinity);
   return {
     type: SESSION_KEY_TYPE,
     publicKey: record.point,
@@ -36,7 +39,7 @@ export function delegationDocument(
     label: record.label,
     nonce,
     issuedAt: policyTime(now),
-    expiresAt: policyTime(new Date(now.getTime() + SESSION_LIFETIME_MS)),
+    expiresAt: policyTime(new Date(end)),
   };
 }
 
