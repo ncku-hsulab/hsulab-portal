@@ -7,13 +7,13 @@ import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Section, ValueRow } from "@/components/list";
 import { createAppRoute, probeUpstream, type AppRoute, type AppRoutesOverview } from "../client";
-import { updateApplication } from "@/api/client";
+import { setAppPosition } from "@/api/client";
 import type { DirectoryApp } from "@/api/contract";
 import { CheckRows } from "@/components/choice-rows";
 import {
   DirectoryFields,
+  afterFor,
   neighbours,
-  sortOrderFor,
   type Position,
 } from "@/features/app-kinds/directory-fields";
 import { AppKindsHelpButton } from "@/features/app-kinds/help-dialog";
@@ -158,12 +158,11 @@ export function NewRouteView({
       const { route, receipt } = await createAppRoute(toInput(draft));
       recordSave({ routeId: route.id, receipt, label: "已建立", undo: { kind: "delete" } });
       // Its place in 應用目錄 (the route's create call has no field for it).
-      const sortOrder = sortOrderFor(
-        neighbours(directory, draft.category ?? DEFAULT_CATEGORY, isAdmin),
-        position,
-      );
-      if (draft.listed && sortOrder !== 0)
-        await updateApplication(route.applicationId, { sortOrder }).catch(() => undefined);
+      if (draft.listed)
+        await setAppPosition(
+          route.applicationId,
+          afterFor(neighbours(directory, draft.category ?? DEFAULT_CATEGORY, isAdmin), position),
+        ).catch(() => undefined);
       reload();
       onCreated(route);
     } catch (failure) {

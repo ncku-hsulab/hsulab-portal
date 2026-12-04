@@ -692,6 +692,15 @@ export async function getAppOwnerCandidates(
   });
 }
 
+/** Places an app in its 應用目錄 section (first, or after another app); the server renumbers it. */
+export async function setAppPosition(id: string, after: string | null): Promise<void> {
+  await request(`/admin/apps/${encodeURIComponent(id)}/position`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+    body: JSON.stringify({ after }),
+  });
+}
+
 export async function updateApplication(
   id: EnableApplicationId,
   input: components["schemas"]["UpdateApplication"],

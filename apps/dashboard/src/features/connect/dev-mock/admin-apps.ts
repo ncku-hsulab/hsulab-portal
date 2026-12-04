@@ -244,6 +244,8 @@ export async function adminAppsMock(
 
   const parts = path.split("/").filter(Boolean);
   if (parts[0] !== "admin" || parts[1] !== "apps" || !parts[2]) return undefined;
+  // 位置: the real server renumbers the section; the mock only says it did.
+  if (parts[3] === "position" && method === "PUT") return ok({ ok: true });
   // 負責人: who the app may be handed to (active people who can use lab services).
   if (parts[3] === "owner-candidates") {
     const query = (request.url.searchParams.get("query") ?? "").toLowerCase();

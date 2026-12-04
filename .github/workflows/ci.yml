@@ -206,6 +206,8 @@ jobs:
         run: node apps/api/test/application-links.integration.ts
       - name: Check handing an app to another owner
         run: node apps/api/test/app-owner.integration.ts
+      - name: Check placing an app in its directory section
+        run: node apps/api/test/app-position.integration.ts
       - name: Check the shared app category list and its member scope
         run: node apps/api/test/app-categories.integration.ts
       - name: Check the first-sign-in guide's per-user progress

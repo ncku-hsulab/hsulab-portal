@@ -9,6 +9,7 @@ import {
   errorSchema,
   okSchema,
   ownerCandidatesSchema,
+  appPositionSchema,
   updateAppSchema,
 } from "../../http/contracts.ts";
 import { CLI_CLIENT_ID } from "../cli-access/client.ts";
@@ -63,6 +64,34 @@ const appRelations = {
   owner: ownerWithRoles,
   links: linkInclude,
 } as const;
+/**
+ * The listed apps sharing `id`'s 應用目錄 section (appSection), in their current order: the
+ * same public category, or 成員的應用, or 未分類. A route's sign-in app is not listed on its own.
+ */
+async function sectionPeers(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<{ id: string; sortOrder: number }[] | null> {
+  const target = await tx.application.findUnique({
+    where: { id },
+    select: { category: true, owner: ownerWithRoles },
+  });
+  if (!target) return null;
+  const section = appSection(target);
+  const candidates = await tx.application.findMany({
+    where: {
+      OR: [{ listed: true }, { id }],
+      ssoRoute: { is: null },
+      ...(section === "category" ? { category: target.category } : {}),
+    },
+    select: { id: true, name: true, sortOrder: true, category: true, owner: ownerWithRoles },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+  return candidates
+    .filter((app) => appSection(app) === section)
+    .map(({ id: peer, sortOrder }) => ({ id: peer, sortOrder }));
+}
+
 /** Apps owned elsewhere: the NAS settings (by its OIDC client) or an app route. */
 const managedBy = (record: Pick<AppRecord, "oidcClientId" | "appRoute">, nasClientId: string) =>
   record.oidcClientId === nasClientId
@@ -501,6 +530,60 @@ export function registerAdminAppRoutes({
       return updated
         ? c.json(adminView(updated, config), 200)
         : c.json({ error: "not_found" }, 404);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/api/v1/admin/apps/{id}/position",
+      description:
+        "Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.",
+      request: { params: z.object({ id: z.uuid() }), body: json(appPositionSchema) },
+      responses: {
+        200: json(okSchema),
+        400: json(errorSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      const { id } = c.req.valid("param");
+      const { after } = c.req.valid("json");
+      if (!(await requireAppAccess(db, config, auth, id)))
+        return c.json({ error: "not_found" }, 404);
+      const result = await db.$transaction(async (tx) => {
+        const peers = await sectionPeers(tx, id);
+        if (!peers) return "not_found" as const;
+        const rest = peers.filter((peer) => peer.id !== id);
+        const at = after === null ? 0 : rest.findIndex((peer) => peer.id === after) + 1;
+        if (after !== null && at === 0) return "unknown_position" as const;
+        const ordered = [...rest.slice(0, at), { id }, ...rest.slice(at)];
+        for (const [index, peer] of ordered.entries()) {
+          const sortOrder = (index + 1) * 10;
+          const current = peers.find((item) => item.id === peer.id)?.sortOrder;
+          if (current !== sortOrder)
+            await tx.application.update({ where: { id: peer.id }, data: { sortOrder } });
+        }
+        await tx.auditEvent.create({
+          data: {
+            actorId: auth.user.id,
+            action: "application.update",
+            targetType: "application",
+            targetId: id,
+            outcome: "success",
+            detail: { fields: ["sortOrder"], after },
+          },
+        });
+        return "ok" as const;
+      });
+      if (result === "not_found") return c.json({ error: "not_found" }, 404);
+      if (result === "unknown_position") return c.json({ error: "unknown_position" }, 400);
+      return c.json({ ok: true as const }, 200);
     },
   );
 

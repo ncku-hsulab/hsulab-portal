@@ -30,13 +30,14 @@ export function neighbours<T extends Listed>(
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-Hant"));
 }
 
-/** The sort order that puts a new app at `position` among `apps` (sorted, as `neighbours`). */
-export function sortOrderFor(apps: readonly Listed[], position: Position): number {
-  if (apps.length === 0) return 0;
-  if (position === "start") return Math.max(0, apps[0]!.sortOrder - 1);
-  if (position === "end") return Math.min(9999, apps.at(-1)!.sortOrder + 1);
-  const after = apps.find((app) => app.id === position.after);
-  return Math.min(9999, (after ?? apps.at(-1)!).sortOrder + 1);
+/**
+ * What the server's position call takes for `position` among `apps` (sorted, as `neighbours`):
+ * the app it follows, or null for first. 最後面 follows the last one.
+ */
+export function afterFor(apps: readonly Listed[], position: Position): string | null {
+  if (position === "start" || apps.length === 0) return null;
+  if (position === "end") return apps.at(-1)!.id;
+  return apps.some((app) => app.id === position.after) ? position.after : apps.at(-1)!.id;
 }
 
 /**

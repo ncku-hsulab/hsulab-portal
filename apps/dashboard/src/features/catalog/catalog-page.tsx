@@ -10,6 +10,7 @@ import {
   removeApplicationIcon,
   updateApplication,
   getApps,
+  setAppPosition,
   uploadApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
@@ -220,10 +221,12 @@ export function CatalogPage({
         return true;
       }
       // Listing and place are set right after creation (the create call has no fields for them).
-      if (placement && (placement.sortOrder !== 0 || !placement.listed))
-        await updateApplication(created.id, placement).catch(() =>
-          toast.error(`已建立「${created.name}」，但位置沒有儲存；可在它的設定修改。`),
-        );
+      if (placement)
+        await (
+          placement.listed
+            ? setAppPosition(created.id, placement.after)
+            : updateApplication(created.id, { listed: false })
+        ).catch(() => toast.error(`已建立「${created.name}」，但位置沒有儲存；可在它的設定修改。`));
       toast.success(`已建立「${created.name}」草稿`);
       reload();
       replace(entryView(created.id, input.protocolSettings ? "sso" : "overview"));

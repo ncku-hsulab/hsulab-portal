@@ -11,8 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { scrollContentTo } from "@/lib/scroll-root";
 import {
   DirectoryFields,
+  afterFor,
   neighbours,
-  sortOrderFor,
   type Position,
 } from "@/features/app-kinds/directory-fields";
 import type { SsoSettings } from "../sso-client";
@@ -40,8 +40,8 @@ type Step = {
   info?: string;
 };
 
-/** What is set after creation: whether it is listed, and its place in its section. */
-export type DirectoryPlacement = { listed: boolean; sortOrder: number };
+/** What is set after creation: whether it is listed, and the app it follows (null: first). */
+export type DirectoryPlacement = { listed: boolean; after: string | null };
 
 const urlInfo = "HTTPS（本機可用 HTTP），不含帳密、查詢或片段。";
 
@@ -166,7 +166,7 @@ export function NewAppView({
         ? undefined
         : {
             listed,
-            sortOrder: sortOrderFor(neighbours(apps, category, isAdmin), position),
+            after: afterFor(neighbours(apps, category, isAdmin), position),
           },
     );
   }

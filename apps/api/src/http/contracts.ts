@@ -305,6 +305,14 @@ export const ownerCandidatesSchema = z
     people: z.array(z.object({ id: z.uuid(), name: z.string(), username: z.string() })),
   })
   .openapi("AppOwnerCandidates");
+/** Where an app goes in its 應用目錄 section: first (null), or right after another app. */
+export const appPositionSchema = z
+  .object({
+    after: z.uuid().nullable().describe("The app it follows in its section; null puts it first."),
+  })
+  .strict()
+  .openapi("AppPosition");
+
 /** Editable after creation; slug, type and OIDC client stay fixed (enabling checks them). */
 export const updateAppSchema = z
   .object({
