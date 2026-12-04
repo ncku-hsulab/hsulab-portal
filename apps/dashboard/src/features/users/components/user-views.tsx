@@ -185,7 +185,7 @@ export function UserSecurityTab({
       <Section
         caption="登入方式"
         info="只顯示數量與狀態，不顯示驗證因素本身。"
-        footnote={noPasskey ? "沒有 Passkey 時，只能用 Email 驗證碼登入。" : undefined}
+        footer={noPasskey ? "沒有 Passkey 時，只能用 Email 驗證碼登入。" : undefined}
       >
         <ValueRow
           icon={PasskeyIcon}
@@ -346,7 +346,7 @@ export function UserChangeForm({
           <Section
             caption="NAS 權限"
             info={`與 Portal 角色分開設定；停用的帳號不會取得 NAS 存取。${sessionsInfo}`}
-            footnote="待啟用帳號先保留權限，驗證 Email 後開通。"
+            footer="待啟用帳號先保留權限，驗證 Email 後開通。"
           >
             <NasChoiceList value={nasTier} onChange={setNasTier} />
           </Section>
@@ -372,7 +372,7 @@ export function UserChangeForm({
           <Section
             caption="Portal 角色"
             info={`至少保留一個角色；最後一位管理員不能移除管理員。${sessionsInfo}`}
-            footnote={otherRoles ? "另有這裡不能改的角色，請由主機管理者調整。" : undefined}
+            footer={otherRoles ? "另有這裡不能改的角色，請由主機管理者調整。" : undefined}
           >
             <CheckRows options={roleChoices} value={roles} onChange={setRoles} />
           </Section>
@@ -381,7 +381,7 @@ export function UserChangeForm({
           <Section
             caption="原因"
             info="系統會寄通知信給此人並記錄原因；此人重新登入後自行設定。"
-            footnote="會移除驗證器與復原碼，並登出此人的所有裝置。"
+            footer="會移除驗證器與復原碼，並登出此人的所有裝置。"
           >
             <li className="px-4 py-1.5">
               <Textarea

@@ -57,7 +57,7 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
     <Section
       caption="連結"
       info="我的應用卡片上，主要網址之外的入口（例如區網位址）。只決定顯示，不保護目的網址。"
-      footnote={links.length >= MAX_LINKS ? `最多 ${MAX_LINKS} 個。` : undefined}
+      footer={links.length >= MAX_LINKS ? `最多 ${MAX_LINKS} 個。` : undefined}
     >
       {links.map((link) => (
         <Row
@@ -155,7 +155,7 @@ function LinkSheet({
         disabled={!changed || invalid}
         onSubmit={() => void save()}
       >
-        <Section inset label="連結" footnote="區網位址可用 HTTP，其他一律 HTTPS。">
+        <Section inset label="連結" footer="區網位址可用 HTTP，其他一律 HTTPS。">
           <FieldRow id="link-label" label="名稱">
             <Input
               id="link-label"
@@ -186,7 +186,7 @@ function LinkSheet({
         <Section
           inset
           caption="誰看得到"
-          footnote={otherRoles ? "含這裡不支援的角色，儲存會保留。" : undefined}
+          footer={otherRoles ? "含這裡不支援的角色，儲存會保留。" : undefined}
         >
           <ToggleRow
             label="與應用相同"

@@ -44,7 +44,7 @@ export function NasSettingsView({
       <Section
         caption="連線"
         info="由伺服器設定。Portal 用連線帳號建立 NAS 帳號、調整群組與設定密碼，只在伺服器端使用。"
-        footnote={
+        footer={
           data.automaticSync
             ? "待啟用帳號驗證 Email 後，自動開通 NAS。"
             : "已儲存的 NAS 權限暫不會自動套用。"
@@ -65,7 +65,7 @@ export function NasSettingsView({
         />
       </Section>
       <NasSsoGroup data={data} goSso={goSso} reload={reload} />
-      <Section caption="群組" footnote="資料夾權限在 DSM 依這兩個群組設定。">
+      <Section caption="群組" footer="資料夾權限在 DSM 依這兩個群組設定。">
         {data.groups.map((row) => (
           <ValueRow
             key={row.tier}

@@ -118,7 +118,7 @@ export function GrantsEditor({
       <Section
         caption="成員"
         info="不靠角色、個別加入的人。"
-        footnote={noManager ? "沒有人可管理時，信件無法移到垃圾桶或刪除。" : undefined}
+        footer={noManager ? "沒有人可管理時，信件無法移到垃圾桶或刪除。" : undefined}
       >
         <AnimatePresence initial={false}>
           {members.map((member) => {

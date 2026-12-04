@@ -46,7 +46,7 @@ export function NasAccountDetail({
       <SyncState item={item} desired={desired} user={user} />
       <Section
         caption="帳號"
-        footnote={
+        footer={
           !item.passwordSetAt && item.status === "ACTIVE"
             ? "本人在「NAS 帳號」設定密碼後，才能用 SMB 或 DSM 登入。"
             : undefined

@@ -112,7 +112,7 @@ export function PushDevices({
     <>
       <Section
         caption="推播裝置"
-        footnote={
+        footer={
           !publicKey
             ? "伺服器沒有設定推播，暫時只有站內通知與 Email。"
             : state === "prompt" || state === "granted"

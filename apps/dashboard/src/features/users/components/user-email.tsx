@@ -89,7 +89,7 @@ export function UserEmailSection({
         <Section
           caption="新的 Email"
           info="確認後，登入驗證碼、通知與 NAS 帳號都改用新地址；此帳號在所有裝置上登出，並通知原本的地址。"
-          footnote={waiting ? "再寄一次會取代等待中的連結。" : "對方按下確認連結後才會變更。"}
+          footer={waiting ? "再寄一次會取代等待中的連結。" : "對方按下確認連結後才會變更。"}
         >
           <FieldRow id="admin-new-email" label="Email">
             <Input

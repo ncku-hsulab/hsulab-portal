@@ -141,7 +141,7 @@ export function AppSectionView({
         <>
           <Section
             label="名稱與網址"
-            footnote={ownUrl ? urlInfo : "網址跟著路由，在路由的「概覽」修改。"}
+            footer={ownUrl ? urlInfo : "網址跟著路由，在路由的「概覽」修改。"}
           >
             <FieldRow id="app-name" label="名稱">
               <Input
@@ -192,7 +192,7 @@ export function AppSectionView({
             <Section
               caption="誰看得到"
               info="只決定入口顯示，不授予登入或應用內權限。"
-              footnote={otherDirectoryRoles ? otherRolesNote : undefined}
+              footer={otherDirectoryRoles ? otherRolesNote : undefined}
             >
               <RoleRows
                 name="app-directory-roles"
@@ -205,7 +205,7 @@ export function AppSectionView({
             <Section
               caption="誰能登入"
               info="身份服務或 gateway 另外檢查；在入口隱藏不會取消登入資格。"
-              footnote={otherRoles ? otherRolesNote : undefined}
+              footer={otherRoles ? otherRolesNote : undefined}
             >
               <RoleRows name="app-roles" value={roles} onChange={setRoles} />
             </Section>
@@ -220,7 +220,7 @@ export function AppSectionView({
         </>
       )}
       {section === "listing" && (
-        <Section label="列表顯示" footnote="數字小的排在前面。">
+        <Section label="列表顯示" footer="數字小的排在前面。">
           <ToggleRow label="顯示於應用列表" checked={listed} onChange={setListed} />
           <FieldRow id="app-order" label="排序">
             <Input
@@ -239,7 +239,7 @@ export function AppSectionView({
       {section === "maintenance" && (
         <Section
           label="維護資訊"
-          footnote={app.type === "BOOKMARK" ? undefined : "要停止登入，請改用「停用」。"}
+          footer={app.type === "BOOKMARK" ? undefined : "要停止登入，請改用「停用」。"}
         >
           <ToggleRow label="顯示維護資訊" checked={maintenanceOn} onChange={setMaintenanceOn} />
           {maintenanceOn && (
@@ -314,7 +314,7 @@ function IconSection({
           await onUpload(file);
         }}
       />
-      <Section label="圖示" footnote={error || (app.iconId ? undefined : "未上傳時顯示名稱首字。")}>
+      <Section label="圖示" footer={error || (app.iconId ? undefined : "未上傳時顯示名稱首字。")}>
         <ActionRow
           icon={ImageUp}
           label={app.iconId ? "更換圖示" : "上傳圖示"}

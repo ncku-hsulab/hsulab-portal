@@ -119,7 +119,7 @@ export function CliPage() {
       <Section
         caption="安裝"
         info="之後用 hsulab update 更新；安裝時會核對校驗碼與簽章。"
-        footnote={`最新版本 ${CLI_VERSION}`}
+        footer={`最新版本 ${CLI_VERSION}`}
       >
         <FieldRow id="cli-platform" label="系統">
           <InsetSelect
@@ -151,7 +151,7 @@ export function CliPage() {
       <Section
         caption="AI agent"
         info="貼上提示詞，寫下任務。或安裝 skill，之後不用再貼；Codex 請加上 --target codex。發布或刪除前，agent 會先問你。"
-        footnote="適用於 Claude Code、Codex、Cursor。"
+        footer="適用於 Claude Code、Codex、Cursor。"
       >
         <CopyPromptRow />
         <ActionRow icon={FileText} label="提示詞" chevron onClick={() => setPromptOpen(true)} />

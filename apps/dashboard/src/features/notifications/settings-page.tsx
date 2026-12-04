@@ -127,7 +127,7 @@ function Matrix({
         key={column.channel}
         caption={column.label}
         info={info[column.channel] || undefined}
-        footnote={footnote[column.channel]}
+        footer={footnote[column.channel]}
       >
         {rows.map((row) => {
           const locked = row.required.includes(column.channel);
@@ -163,7 +163,7 @@ function Quiet({
     <Section
       caption="勿擾時段"
       info="這段時間的推播會延到結束後才送出；Email 照常寄出。"
-      footnote={value ? `時區 ${zone}` : undefined}
+      footer={value ? `時區 ${zone}` : undefined}
     >
       <ToggleRow
         icon={Moon}

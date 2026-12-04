@@ -276,7 +276,7 @@ function PublishSheet({
           <Section
             inset
             label="服務"
-            footnote={
+            footer={
               nameProblem ||
               (name ? serviceAddress(name, machine.name) : `名稱.${machine.name}.hsulab.internal`)
             }

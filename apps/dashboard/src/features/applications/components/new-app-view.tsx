@@ -169,7 +169,7 @@ export function NewAppView({
         )}
         {current.key === "basics" && (
           <>
-            <Section label="名稱與網址" footnote={urlInfo}>
+            <Section label="名稱與網址" footer={urlInfo}>
               <FieldRow id="new-name" label="名稱">
                 <Input
                   id="new-name"
@@ -236,7 +236,7 @@ export function NewAppView({
         {current.key === "sso" && (
           <>
             {type === "OIDC" && customClientId && (
-              <Section label="Client ID" footnote="留空會自動產生；建立後不能更改。">
+              <Section label="Client ID" footer="留空會自動產生；建立後不能更改。">
                 <FieldRow id="new-client" label="Client ID">
                   <Input
                     id="new-client"

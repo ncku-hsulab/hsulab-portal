@@ -116,7 +116,7 @@ function Overview({
       <TabIntro info={tier.info} />
       <Section
         label="NAS 帳號"
-        footnote={
+        footer={
           active
             ? "網頁版用 HsuLab 帳號直接登入。"
             : `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`

@@ -164,7 +164,7 @@ export function NewTokenView({
             </Section>
             <Section
               caption="有效期限"
-              footnote={lifetime === "never" ? "永不過期的權杖外洩時只能手動撤銷。" : undefined}
+              footer={lifetime === "never" ? "永不過期的權杖外洩時只能手動撤銷。" : undefined}
             >
               <ChoiceRows
                 name="token-lifetime"

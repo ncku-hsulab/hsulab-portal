@@ -34,7 +34,7 @@ export function IncidentSummary({
 }) {
   const totals = incidentTotals(incidents);
   return (
-    <Section caption="過去 30 天" info={incidentInfo(stepSeconds)} footnote={footnote}>
+    <Section caption="過去 30 天" info={incidentInfo(stepSeconds)} footer={footnote}>
       <Row label="中斷" value={totals.count ? `${totals.count} 次` : "沒有"} />
       {totals.count > 0 && <Row label="合計" value={`約 ${durationText(totals.seconds)}`} />}
       {totals.ongoing > 0 && <Row label="仍在中斷" value={`${totals.ongoing} 個`} tone="bad" />}

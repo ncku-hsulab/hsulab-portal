@@ -76,7 +76,7 @@ export function SshPage({ machine, role }: MachineProps) {
           <Section
             caption="登入方式"
             info="入口憑證用入口帳號登入，8 小時有效並自動更新。開啟需要簽署，關閉立即生效。"
-            footnote="你自己的金鑰與密碼一律可用。"
+            footer="你自己的金鑰與密碼一律可用。"
           >
             {machine.portalCertSupported === false || remoteWindows ? (
               <ValueRow icon={BadgeCheck} label="入口憑證" value="Windows 不支援" tone="muted" />

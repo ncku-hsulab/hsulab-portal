@@ -308,7 +308,7 @@ export function MailboxScreen({
 function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: AdminMailbox }) {
   const Kind = kindMeta[box.kind].icon;
   return (
-    <Section caption="信箱" footnote={box.kind === "personal" ? "只有擁有者能讀。" : undefined}>
+    <Section caption="信箱" footer={box.kind === "personal" ? "只有擁有者能讀。" : undefined}>
       <ValueRow
         icon={AtSign}
         label={
@@ -427,7 +427,7 @@ function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void })
       <form onSubmit={(event) => void submit(event)}>
         <Section
           caption="名稱"
-          footnote={error ? <span className="text-destructive">{error}</span> : undefined}
+          footer={error ? <span className="text-destructive">{error}</span> : undefined}
         >
           <FieldRow id="mailbox-label" label="名稱">
             <span className="flex items-center gap-2">

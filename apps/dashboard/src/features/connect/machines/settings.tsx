@@ -270,7 +270,7 @@ function RenameSheet({
       <Section
         inset
         label="名稱"
-        footnote={
+        footer={
           name && !isDnsLabel(name)
             ? "只能用小寫英文字母、數字與 -，最多 40 個字。"
             : `${name || current}.ssh.hsulab.internal`

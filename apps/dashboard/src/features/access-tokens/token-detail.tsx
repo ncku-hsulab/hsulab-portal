@@ -159,7 +159,7 @@ function TokenOverview({
           />
         </Section>
       )}
-      <Section caption="使用" footnote={unused ? "90 天以上沒有使用，可以撤銷。" : undefined}>
+      <Section caption="使用" footer={unused ? "90 天以上沒有使用，可以撤銷。" : undefined}>
         <ValueRow icon={Plus} label="建立" value={date(token.createdAt)} />
         <ValueRow
           icon={KeyRound}
@@ -235,7 +235,7 @@ function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }
             </GroupAction>
           ) : undefined
         }
-        footnote={valid ? undefined : "請輸入 1 到 100,000 之間的整數。"}
+        footer={valid ? undefined : "請輸入 1 到 100,000 之間的整數。"}
       >
         <ToggleRow icon={Gauge} label="每分鐘上限" checked={limited} onChange={setLimited} />
         {limited && (
@@ -282,7 +282,7 @@ export function tokenMoments(token: AccessToken, now = Date.now()): Moment[] {
 
 function TokenActivity({ token }: { token: AccessToken }) {
   return (
-    <Section label="權杖活動" footnote="只記錄權杖本身；每次呼叫的明細不保存。">
+    <Section label="權杖活動" footer="只記錄權杖本身；每次呼叫的明細不保存。">
       {tokenMoments(token).map((moment) => (
         <ValueRow
           key={`${moment.title}-${moment.at}`}

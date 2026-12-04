@@ -190,7 +190,7 @@ export function NewUserView({ onCreated }: { onCreated: (user: AdminUser) => voi
           </Section>
         )}
         {step === 1 && (
-          <Section label="角色" footnote={roles.length === 0 ? "至少選一個。" : undefined}>
+          <Section label="角色" footer={roles.length === 0 ? "至少選一個。" : undefined}>
             <CheckRows options={roleChoices} value={roles} onChange={setRoles} />
           </Section>
         )}

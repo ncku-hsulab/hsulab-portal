@@ -146,7 +146,7 @@ export function UserScreen({
           {header()}
           <Section
             label="使用者名稱"
-            footnote="改用新名稱登入；帳號 ID 與 SSO 關聯不變。"
+            footer="改用新名稱登入；帳號 ID 與 SSO 關聯不變。"
             className="mb-0"
           >
             <ValueRow icon={UsersRound} label="目前" value={`@${user.username}`} />

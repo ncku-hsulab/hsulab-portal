@@ -156,7 +156,7 @@ export function PasswordView({
         </Notice>
       )}
 
-      <Section label="新密碼" footnote="這組密碼能直接登入 NAS，建議用隨機密碼並存進密碼管理器。">
+      <Section label="新密碼" footer="這組密碼能直接登入 NAS，建議用隨機密碼並存進密碼管理器。">
         <ActionRow
           icon={Sparkles}
           label="產生並設定新密碼"
