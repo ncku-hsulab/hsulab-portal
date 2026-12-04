@@ -102,7 +102,7 @@ export function syncStatus(
     return status(
       "outdated",
       "閘道版本過舊",
-      `${outdated.agentId}${outdated.agentVersion ? `（${outdated.agentVersion}）` : ""} 讀不懂目前的存取資料，請更新閘道映像。`,
+      "有閘道讀不懂目前的存取資料，請更新閘道映像。",
       "warn",
     );
   const errorsHere = (agent: GatewaySync["agents"][number]) =>

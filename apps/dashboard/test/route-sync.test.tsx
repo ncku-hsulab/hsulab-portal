@@ -71,7 +71,7 @@ test("an online gateway that cannot read the access format says so, offline ones
   );
   expect(status.state).toBe("outdated");
   expect(status.label).toBe("閘道版本過舊");
-  expect(status.hint).toContain("gw-old（v0.1.83）");
+  expect(status.hint).toBe("有閘道讀不懂目前的存取資料，請更新閘道映像。");
   expect(state(sync({ agents: [agent(), { ...old, online: false }] }))).toBe("applied");
 });
 

@@ -18,8 +18,15 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeletionReview } from "@/components/deletion-review";
 import { InsetGroup, Row, ToggleRow, type RowTone } from "@/components/inset-group";
-import { formatDate } from "@/lib/format-date";
-import { deleteAppRoute, updateAppRoute, type AppRoute, type AppRoutesOverview } from "../client";
+import { InfoTip } from "@/components/info-tip";
+import { relativeTime } from "@/features/operations/sync/model";
+import {
+  deleteAppRoute,
+  updateAppRoute,
+  type AppRoute,
+  type AppRoutesOverview,
+  type GatewaySync,
+} from "../client";
 import { leaseLabel, useNow } from "../lib/lease";
 import { recordEdit, useGatewaySync, useRouteSave } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
@@ -310,43 +317,63 @@ export function RouteSync({
           }
         />
       </InsetGroup>
-      <InsetGroup caption="閘道" info="每個閘道各自載入設定；離線的閘道上線後會自動同步。">
+      <InsetGroup caption="閘道" info="改設定後會自動套用，不需重新啟動閘道。">
         {sync.agents.length === 0 ? (
           <Row icon={Server} label="還沒有閘道連線過" />
         ) : (
-          sync.agents.map((agent) => {
-            const errors = agent.routeErrors.filter((error) => error.routeId === route.id);
-            const failing = errors.some((error) => error.code !== "direct_unavailable");
-            const behind =
-              sync.configVersion !== null && (agent.appliedVersion ?? 0) < sync.configVersion;
-            const [label, tone]: [string, RowTone] = !agent.online
-              ? ["離線", "muted"]
-              : failing
-                ? ["無法提供", "warn"]
-                : behind
-                  ? ["同步中", "muted"]
-                  : ["已載入", "good"];
-            return (
-              <Row
-                key={agent.agentId}
-                icon={Server}
-                label={<span className="font-mono text-[14px]">{agent.agentId}</span>}
-                detail={[
-                  agent.online
-                    ? `第 ${agent.appliedVersion ?? "–"} 版`
-                    : `最後連線 ${formatDate(agent.lastSeenAt)}`,
-                  errors.length > 0 ? `${errors.length} 個問題` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                value={label}
-                tone={tone}
-              />
-            );
-          })
+          sync.agents.map((agent) => (
+            <GatewayRow key={agent.agentId} agent={agent} route={route} sync={sync} />
+          ))
         )}
       </InsetGroup>
     </>
+  );
+}
+
+/**
+ * One gateway, in plain words: whether this route's settings are in effect there. The pod name and
+ * the configuration number are diagnostics, behind the ⓘ.
+ */
+function GatewayRow({
+  agent,
+  route,
+  sync,
+}: {
+  agent: GatewaySync["agents"][number];
+  route: AppRoute;
+  sync: GatewaySync;
+}) {
+  const now = useNow(30_000);
+  const errors = agent.routeErrors.filter((error) => error.routeId === route.id);
+  const failing = errors.some((error) => error.code !== "direct_unavailable");
+  const behind = sync.configVersion !== null && (agent.appliedVersion ?? 0) < sync.configVersion;
+  const seen = relativeTime(agent.lastSeenAt, now);
+  const [value, tone, detail]: [string, RowTone, string] = !agent.online
+    ? ["離線", "muted", `最後連線 ${seen}`]
+    : agent.outdated
+      ? ["版本過舊", "warn", "請更新閘道映像"]
+      : failing
+        ? ["無法套用", "warn", `${errors.length} 個問題`]
+        : behind
+          ? ["同步中", "muted", "正在套用設定"]
+          : ["已同步", "good", `設定已同步 · ${seen}`];
+  return (
+    <Row
+      icon={Server}
+      label={
+        <>
+          閘道
+          <InfoTip label="這個閘道">
+            {agent.agentId}
+            {agent.agentVersion ? ` · ${agent.agentVersion}` : ""} · 設定第{" "}
+            {agent.appliedVersion ?? "–"} 版
+          </InfoTip>
+        </>
+      }
+      detail={detail}
+      value={value}
+      tone={tone}
+    />
   );
 }
 
