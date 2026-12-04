@@ -1,4 +1,5 @@
 import { ListFilter, Search, X } from "lucide-react";
+import { Bleed } from "@/components/bleed";
 import { Popover } from "radix-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -86,12 +87,14 @@ export function ListToolbar<S extends string = string>({
     <div
       data-tour={tour}
       className={cn(
-        "sticky top-[var(--sticky-top)] z-20 -mx-4 grid gap-2 bg-background px-4 sm:mx-0 sm:px-0",
+        "sticky top-[var(--sticky-top)] isolate z-20 -mx-4 grid gap-2 px-4 sm:mx-0 sm:px-0",
         toolbarPad,
         toolbarGap,
         className,
       )}
     >
+      {/* The bar's backdrop spans the content area; its controls stay on the column. */}
+      <Bleed />
       {scopes && (
         <Segmented
           label={scopes.label}

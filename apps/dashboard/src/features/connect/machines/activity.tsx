@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { Bleed } from "@/components/bleed";
 import { Activity } from "lucide-react";
 import { useState } from "react";
 import { ActionRow, Section, ValueRow } from "@/components/list";
@@ -71,7 +72,8 @@ export function ActivityPage({ machine }: MachineProps) {
   return (
     <>
       <MachineHeader title="最近連線" />
-      <div className="sticky top-[var(--sticky-top)] z-10 -mx-4 mb-4 bg-background/95 px-4 py-2 backdrop-blur sm:mx-0 sm:px-0">
+      <div className="sticky top-[var(--sticky-top)] isolate z-10 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:px-0">
+        <Bleed />
         <Segmented label="連線類型" value={kind} onChange={setKind} options={kinds} />
       </div>
       {query.status === "pending" ? (

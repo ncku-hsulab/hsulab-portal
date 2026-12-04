@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { Bleed } from "@/components/bleed";
 import { m, useReducedMotion } from "motion/react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -240,11 +241,10 @@ function WideSection<T extends string>({
       </div>
       {fits ? (
         <>
-          <nav
-            aria-label={label}
-            className="sticky top-[var(--sticky-top)] z-20 mb-5 overflow-hidden bg-background/90 backdrop-blur-md"
-          >
-            <ul className="flex gap-1 border-b border-border">
+          <nav aria-label={label} className="sticky top-[var(--sticky-top)] isolate z-20 mb-5">
+            {/* Backdrop and hairline across the content area; the tabs stay on the column. */}
+            <Bleed className="border-b border-border" />
+            <ul className="flex gap-1">
               {pages.map((page) => {
                 const active = page.value === value;
                 return (

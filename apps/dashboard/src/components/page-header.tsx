@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import { Bleed } from "@/components/bleed";
 import { Breadcrumbs, type Crumb } from "./breadcrumbs";
 import { InfoTip } from "./info-tip";
 import {
@@ -284,17 +285,23 @@ function CompactBar({
       <div
         inert={!collapsed}
         className={cn(
-          "absolute inset-x-0 top-0 flex h-12 items-center justify-center gap-2 border-b border-border bg-background/90 px-24 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none",
+          // The bar's contents stay on the column; its backdrop and hairline span the whole
+          // content area (Bleed).
+          "absolute inset-x-0 top-0 isolate flex h-12 items-center justify-center px-24 transition-opacity duration-200 motion-reduce:transition-none",
           collapsed ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >
-        <span className={cn("min-w-0 truncate", type.barTitle, "text-[15px]")}>{title}</span>
-        {refreshing && (
-          <Loader2
-            className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
-            aria-hidden
-          />
-        )}
+        <Bleed className="border-b border-border" />
+        <span className={cn("relative min-w-0", type.barTitle, "text-[15px]")}>
+          <span className="block truncate">{title}</span>
+          {/* After the title, outside its box: the centred title never moves. */}
+          {refreshing && (
+            <Loader2
+              className="absolute top-1/2 left-full ml-2 size-4 -translate-y-1/2 animate-spin text-muted-foreground motion-reduce:animate-none"
+              aria-hidden
+            />
+          )}
+        </span>
       </div>
     </div>
   );

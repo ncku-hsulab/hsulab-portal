@@ -78,6 +78,9 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 - `scopes`: 2–4 primary scopes (收件匣 / 已加星號 / 封存 / 垃圾桶) as a segmented control in the bar: its own full-width line on phones, before the search from `sm` up. More choices than that are a filter.
 - No refresh button, no chip rows under the search, no second row of menus.
 
+
+**Sticky bars bleed (2026-12-04).** The desktop compact title bar, a list's toolbar and a section's tab row keep their contents on the page's column, but their backdrop (translucent, blurred) and hairline span the whole area they pin in: the content area from the sidebar edge to the window edge, or a split view's own pane (`data-bleed-area`). They draw it with `Bleed` (`components/bleed.tsx`); pages never style a sticky bar's background themselves. The compact bar's refresh spinner sits after the title, outside its box, so the centred title never moves.
+
 ## 3. Lists, sections and rows
 
 `components/list.tsx`:

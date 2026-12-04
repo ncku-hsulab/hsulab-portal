@@ -543,6 +543,8 @@ export function MailboxPage({
           tabIndex={-1}
           aria-label="信件"
           data-tour="mailbox-list"
+          // The list column's own bars (search, filters) stay within it.
+          data-bleed-area=""
           className="flex min-h-0 flex-col border-r border-border outline-none"
         >
           <div className="shrink-0 border-b border-border pt-1">{toolbar}</div>
