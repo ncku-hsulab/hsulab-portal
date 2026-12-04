@@ -36,7 +36,7 @@ export function NotificationLeading({ item }: { item: InboxItem }) {
       <span
         aria-hidden
         className={cn(
-          "absolute -left-3 size-2 rounded-full",
+          "absolute -left-[11px] size-2 rounded-full",
           item.readAt ? "bg-transparent" : "bg-primary",
         )}
       />

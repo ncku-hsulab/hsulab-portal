@@ -15,6 +15,11 @@ const OPEN_EVENT = "hsulab:swipe-open";
  * - in 編輯 (`selecting`), a check circle on the leading edge and a tap selects the row.
  *
  * `children` is the row itself (a `NavigationRow as="div"`); this draws the `li` around it.
+ *
+ * The sliding layer owns the row's look, so nothing is drawn in pieces (2026-12-04): its hover
+ * and press tint span the whole row; one separator runs from the text (`inset`) to the row's
+ * trailing edge; the red 刪除 behind it exists only while a swipe shows it. The row's own tint
+ * and hairline are turned off inside it.
  */
 export function SwipeRow({
   children,
@@ -23,6 +28,7 @@ export function SwipeRow({
   selecting = false,
   selected = false,
   onSelectedChange,
+  inset = 60,
 }: {
   children: ReactNode;
   /** What the row is, for the buttons' names (「刪除通知：…」). */
@@ -31,6 +37,8 @@ export function SwipeRow({
   selecting?: boolean;
   selected?: boolean;
   onSelectedChange?: (selected: boolean) => void;
+  /** Where the row's text starts (padding, leading icon, gap): the separator starts there. */
+  inset?: number;
 }) {
   const [swiped, setOffset] = useState(0);
   // 編輯 closes an open row.
@@ -61,26 +69,33 @@ export function SwipeRow({
   }, [open]);
 
   const label = `刪除${name}`;
+  // In 編輯 the check circle (16 px padding and 24 px) comes before the row's own padding.
+  const separatorStart = inset + (selecting ? 40 : 0);
   return (
     <li ref={self} className="group/swipe relative overflow-hidden">
-      {/* Behind the row: what a swipe reveals. */}
-      <button
-        type="button"
-        tabIndex={open ? 0 : -1}
-        aria-hidden={!open}
-        onClick={() => {
-          setOffset(0);
-          onDelete();
-        }}
-        className="absolute inset-y-0 right-0 flex items-center justify-center bg-destructive text-[15px] font-medium text-white"
-        style={{ width: ACTION_WIDTH }}
-      >
-        刪除
-      </button>
+      {/* Behind the row, only while a swipe shows it (so it never peeks out at the edges). */}
+      {(open || dragging) && (
+        <button
+          type="button"
+          onClick={() => {
+            setOffset(0);
+            onDelete();
+          }}
+          className="absolute inset-y-0 right-0 flex items-center justify-center bg-destructive text-[15px] font-medium text-white"
+          style={{ width: ACTION_WIDTH }}
+        >
+          刪除
+        </button>
+      )}
       <div
         className={cn(
           "relative flex touch-pan-y items-stretch bg-card",
-          !dragging && "transition-transform duration-200 motion-reduce:transition-none",
+          // The tint covers the whole row; the row inside draws none of its own.
+          "pointer-fine:hover:bg-muted/50 has-[.group:active]:bg-muted/70 has-[.group:focus-visible]:bg-muted/70",
+          "[&_.group]:!bg-transparent [&_.group>span]:!border-t-0",
+          dragging
+            ? "transition-colors"
+            : "transition-[transform,background-color] duration-200 motion-reduce:transition-none",
         )}
         style={{ transform: `translateX(${offset}px)` }}
         onPointerDown={(event) => {
@@ -127,6 +142,12 @@ export function SwipeRow({
           }
         }}
       >
+        {/* One hairline, from the text to the trailing edge (not on the first row). */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-0 right-0 hidden h-px bg-border/80 [li+li_&]:block"
+          style={{ left: separatorStart }}
+        />
         {selecting && (
           <span className="flex shrink-0 items-center pl-4">
             <label
@@ -150,8 +171,7 @@ export function SwipeRow({
         )}
         <div className="min-w-0 flex-1">{children}</div>
         {!selecting && (
-          // The hairline between rows continues under the button (row.body's rule).
-          <span className="flex shrink-0 items-center pr-2 transition-colors pointer-coarse:hidden group-has-[a:hover,button:hover]/swipe:bg-muted/50 [li+li_&]:border-t [li+li_&]:border-border/80">
+          <span className="flex shrink-0 items-center pr-2 pointer-coarse:hidden">
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
