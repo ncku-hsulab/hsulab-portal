@@ -542,14 +542,11 @@ try {
     (await request(`/admin/apps/${mineId}`, member.token, "PATCH", { name: "Renamed" })).status,
     200,
   );
+  // Its owner may hand it to another member (app-owner.integration.ts), never to no one.
   assert.equal(
-    (
-      await request(`/admin/apps/${mineId}`, member.token, "PATCH", {
-        ownerId: other.user.id,
-      })
-    ).status,
+    (await request(`/admin/apps/${mineId}`, member.token, "PATCH", { ownerId: null })).status,
     403,
-    "members cannot hand an app over",
+    "an owner cannot leave an app ownerless",
   );
   for (const [target, method, body] of [
     [minePath, "GET", undefined],
