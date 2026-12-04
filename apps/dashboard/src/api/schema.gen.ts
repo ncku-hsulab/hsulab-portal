@@ -15054,6 +15054,8 @@ export interface components {
                 id: string;
                 name: string;
             } | null;
+            /** @description Order within its section (then by name). */
+            sortOrder: number;
         };
         ApplicationMaintenance: {
             reason: string;

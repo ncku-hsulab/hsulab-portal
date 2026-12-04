@@ -89,6 +89,7 @@ export function registerDirectoryRoutes({
             iconId,
             links,
             owner,
+            sortOrder,
           }) => ({
             id,
             slug,
@@ -105,6 +106,7 @@ export function registerDirectoryRoutes({
               .filter((link) => linkVisible(link.roles, directoryRoleKeys(auth.roles)))
               .map((link) => ({ id: link.id, label: link.label, url: link.url })),
             section: appSection({ category, owner }),
+            sortOrder,
             owner: owner ? { id: owner.id, name: owner.displayName } : null,
             maintenance:
               maintenanceReason === null

@@ -199,6 +199,7 @@ export const directoryAppSchema = appSchema
     links: z.array(directoryLinkSchema),
     section: appSectionSchema,
     owner: listOwnerSchema,
+    sortOrder: z.number().int().describe("Order within its section (then by name)."),
   })
   .openapi("DirectoryApplication");
 export const favoriteAppSchema = z

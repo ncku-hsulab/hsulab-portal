@@ -3456,6 +3456,10 @@
                   "name"
                 ],
                 "description": "Who manages the app besides administrators; null means administrators only."
+              },
+              "sortOrder": {
+                "type": "integer",
+                "description": "Order within its section (then by name)."
               }
             },
             "required": [
@@ -3465,7 +3469,8 @@
               "iconId",
               "links",
               "section",
-              "owner"
+              "owner",
+              "sortOrder"
             ]
           }
         ]

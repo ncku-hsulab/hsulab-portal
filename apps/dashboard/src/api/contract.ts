@@ -306,6 +306,7 @@ export function parseDirectoryApps(value: unknown): DirectoryApp[] {
       links: parseLinks(data.links),
       section: parseSection(data.section),
       owner: data.owner === null || data.owner === undefined ? null : parseOwner(data.owner),
+      sortOrder: typeof data.sortOrder === "number" ? data.sortOrder : 0,
     };
   });
 }
