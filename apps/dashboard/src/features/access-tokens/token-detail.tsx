@@ -1,4 +1,5 @@
 import { Activity, AppWindow, Ban, Bot, Clock, Gauge, KeyRound, LayoutList } from "lucide-react";
+import { NumberInput } from "@/components/number-input";
 import { Hash, Plus, UserRound } from "lucide-react";
 import { formatShortDate } from "@/lib/format-date";
 import { useState, type FormEvent } from "react";
@@ -17,7 +18,6 @@ import {
 import { PageHeader } from "@/components/page-layout";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
-import { Input } from "@/components/ui/input";
 import {
   expired,
   idle,
@@ -241,14 +241,13 @@ function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }
         {limited && (
           <FieldRow id="token-limit" label="上限">
             <span className="flex items-center gap-2">
-              <Input
+              <NumberInput
                 id="token-limit"
-                type="number"
-                inputMode="numeric"
                 min={1}
                 max={100_000}
                 value={limit}
-                onChange={(event) => setLimit(event.target.value)}
+                onChange={setLimit}
+                placeholder="600"
                 className={insetControl}
               />
               <span className="shrink-0 text-[15px] text-muted-foreground">次／分</span>

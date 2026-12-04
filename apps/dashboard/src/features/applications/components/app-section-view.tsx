@@ -1,4 +1,5 @@
 import { ImageUp, Trash2 } from "lucide-react";
+import { NumberInput } from "@/components/number-input";
 import { useRef, useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ApplicationIcon } from "@/components/application-icon";
@@ -223,14 +224,13 @@ export function AppSectionView({
         <Section label="列表顯示" footer="數字小的排在前面。">
           <ToggleRow label="顯示於應用列表" checked={listed} onChange={setListed} />
           <FieldRow id="app-order" label="排序">
-            <Input
+            <NumberInput
               id="app-order"
-              type="number"
-              inputMode="numeric"
               min={0}
               max={9999}
               value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
+              onChange={setSortOrder}
+              placeholder="0"
               className={`${insetControl} text-right font-mono`}
             />
           </FieldRow>

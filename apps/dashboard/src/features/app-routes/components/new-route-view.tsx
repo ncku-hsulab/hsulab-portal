@@ -121,7 +121,7 @@ export function NewRouteView({
     ingress: "WAN",
     // Without approved networks only HsuLab Connect can reach a service.
     ...(data.allowAnyUpstream || data.networks.length > 0
-      ? { upstream: { scheme: "http", host: "", port: 80, insecure: false }, machine: null }
+      ? { upstream: { scheme: "http", host: "", port: 0, insecure: false }, machine: null }
       : { upstream: null, machine: { machineId: "", service: "", mode: "AUTO" } }),
     enabled: true,
     access: "SSO",

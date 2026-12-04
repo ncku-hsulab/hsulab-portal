@@ -1,4 +1,5 @@
 import { Boxes, Laptop, Plus, Route, Trash2 } from "lucide-react";
+import { NumberInput } from "@/components/number-input";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
@@ -301,11 +302,12 @@ export function PublishSheet({
               />
             </FieldRow>
             <FieldRow id="service-port" label="連接埠">
-              <Input
+              <NumberInput
                 id="service-port"
-                inputMode="numeric"
+                min={1}
+                max={65535}
                 value={port}
-                onChange={(event) => setPort(event.target.value.replace(/\D/g, "").slice(0, 5))}
+                onChange={setPort}
                 placeholder="8888"
                 className={insetControl}
               />

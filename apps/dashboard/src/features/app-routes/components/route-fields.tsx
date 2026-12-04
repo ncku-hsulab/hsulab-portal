@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { NumberInput } from "@/components/number-input";
 import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
 import {
   Cable,
@@ -191,7 +192,7 @@ function inNetworks(host: string, networks: UpstreamNetwork[]) {
 
 type Address = NonNullable<Draft["upstream"]>;
 type Machine = NonNullable<Draft["machine"]>;
-const emptyAddress: Address = { scheme: "http", host: "", port: 80, insecure: false };
+const emptyAddress: Address = { scheme: "http", host: "", port: 0, insecure: false };
 const emptyMachine: Machine = { machineId: "", service: "", mode: "AUTO" };
 
 /** The route's target: an IP address, or a service on a HsuLab Connect machine. */
@@ -260,8 +261,12 @@ const SERVICE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Whether the target step can go on: a machine route needs a machine and a service. */
-export function targetReady(draft: Pick<Draft, "machine">): boolean {
-  if (!draft.machine) return true;
+export function targetReady(draft: Pick<Draft, "machine" | "upstream">): boolean {
+  if (!draft.machine) {
+    // 直接連線: a port in range (the field may be empty while editing).
+    const port = draft.upstream?.port ?? 0;
+    return !draft.upstream || (Number.isInteger(port) && port >= 1 && port <= 65535);
+  }
   return MACHINE_ID.test(draft.machine.machineId) && SERVICE_NAME.test(draft.machine.service);
 }
 
@@ -421,15 +426,14 @@ function AddressFields({
         />
       </FieldRow>
       <FieldRow id="route-port" label="連接埠">
-        <input
+        <NumberInput
           id="route-port"
-          type="number"
-          inputMode="numeric"
           min={1}
           max={65535}
-          value={upstream.port}
-          onChange={(event) => setUpstream({ port: Number(event.target.value) })}
-          required
+          // 0 is the empty field (a new route has no port yet).
+          value={upstream.port ? String(upstream.port) : ""}
+          onChange={(text) => setUpstream({ port: text === "" ? 0 : Number(text) })}
+          placeholder="8080"
           className={cn(insetControl, mono)}
         />
       </FieldRow>

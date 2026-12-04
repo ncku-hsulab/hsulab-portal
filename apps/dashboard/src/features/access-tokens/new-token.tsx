@@ -1,4 +1,5 @@
 import { AppWindow } from "lucide-react";
+import { NumberInput } from "@/components/number-input";
 import { useId, useState, type FormEvent } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { CopyRow, FieldRow, Section, ToggleRow, ValueRow, insetControl } from "@/components/list";
@@ -179,14 +180,13 @@ export function NewTokenView({
                 {limited && (
                   <FieldRow id={`${formId}-limit`} label="上限">
                     <span className="flex items-center gap-2">
-                      <Input
+                      <NumberInput
                         id={`${formId}-limit`}
-                        type="number"
-                        inputMode="numeric"
                         min={1}
                         max={100_000}
                         value={limit}
-                        onChange={(event) => setLimit(event.target.value)}
+                        onChange={setLimit}
+                        placeholder="600"
                         className={insetControl}
                       />
                       <span className="shrink-0 text-[15px] text-muted-foreground">次／分</span>
