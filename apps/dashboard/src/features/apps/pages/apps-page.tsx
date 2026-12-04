@@ -142,6 +142,26 @@ export function AppsPage({ services }: { services: boolean }) {
       />
       <DeviceSetupCard />
       <AttentionStrip services={services} />
+      <ListToolbar
+        tour="apps-search"
+        search={{
+          value: query,
+          onChange: (q) => setList({ q }),
+          placeholder: "搜尋應用名稱或用途",
+        }}
+        filters={
+          categories.length > 2
+            ? [
+                {
+                  label: "類別",
+                  value: category,
+                  options: categories.map((name) => ({ value: name, label: name })),
+                  onChange: (next) => setList({ category: next }),
+                },
+              ]
+            : []
+        }
+      />
       {resource.status !== "ready" ? (
         <DataState
           status={resource.status}
@@ -150,27 +170,6 @@ export function AppsPage({ services }: { services: boolean }) {
         />
       ) : (
         <>
-          <ListToolbar
-            tour="apps-search"
-            className="mb-4"
-            search={{
-              value: query,
-              onChange: (q) => setList({ q }),
-              placeholder: "搜尋應用名稱或用途",
-            }}
-            filters={
-              categories.length > 2
-                ? [
-                    {
-                      label: "依類別篩選",
-                      value: category,
-                      options: categories.map((name) => ({ value: name, label: name })),
-                      onChange: (next) => setList({ category: next }),
-                    },
-                  ]
-                : []
-            }
-          />
           <p className="sr-only" aria-live="polite">
             顯示 {filtered.length} 個應用
           </p>
