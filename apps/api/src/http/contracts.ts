@@ -286,6 +286,11 @@ export const adminAppSchema = appSchema
 export const appCategoriesSchema = z
   .object({ categories: z.array(z.string()) })
   .openapi("ApplicationCategories");
+export const ownerCandidatesSchema = z
+  .object({
+    people: z.array(z.object({ id: z.uuid(), name: z.string(), username: z.string() })),
+  })
+  .openapi("AppOwnerCandidates");
 /** Editable after creation; slug, type and OIDC client stay fixed (enabling checks them). */
 export const updateAppSchema = z
   .object({

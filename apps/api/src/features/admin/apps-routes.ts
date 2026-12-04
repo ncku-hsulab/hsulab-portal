@@ -7,6 +7,7 @@ import {
   createAppSchema,
   errorSchema,
   okSchema,
+  ownerCandidatesSchema,
   updateAppSchema,
 } from "../../http/contracts.ts";
 import { CLI_CLIENT_ID } from "../cli-access/client.ts";
@@ -17,6 +18,7 @@ import {
   canUseLabServices,
   isReservedApp,
   manageableAppsWhere,
+  ownerCandidatesWhere,
   ownerChangeError,
   requireAppAccess,
 } from "./app-access.ts";
@@ -238,6 +240,50 @@ export function registerAdminAppRoutes({
         apps
           .filter((record) => hasAdminRole(auth) || !isReservedApp(config, record))
           .map((record) => adminView(record, config)),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/api/v1/admin/apps/{id}/owner-candidates",
+      description:
+        "People the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20.",
+      request: {
+        params: z.object({ id: z.uuid() }),
+        query: z.object({ query: z.string().trim().max(100).optional() }),
+      },
+      responses: {
+        200: json(ownerCandidatesSchema),
+        401: json(errorSchema),
+        403: json(errorSchema),
+        404: json(errorSchema),
+      },
+    }),
+    async (c) => {
+      const auth = await authenticateRequest(c);
+      if (!auth) return c.json({ error: "unauthorized" }, 401);
+      if (!canUseLabServices(auth)) return c.json({ error: "forbidden" }, 403);
+      const { id } = c.req.valid("param");
+      if (!(await requireAppAccess(db, config, auth, id)))
+        return c.json({ error: "not_found" }, 404);
+      const { query } = c.req.valid("query");
+      const people = await db.user.findMany({
+        where: ownerCandidatesWhere(query),
+        select: { id: true, displayName: true, username: true },
+        orderBy: [{ displayName: "asc" }, { id: "asc" }],
+        take: 20,
+      });
+      return c.json(
+        {
+          people: people.map((person) => ({
+            id: person.id,
+            name: person.displayName,
+            username: person.username,
+          })),
+        },
         200,
       );
     },

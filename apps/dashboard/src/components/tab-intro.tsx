@@ -12,7 +12,7 @@ import { type } from "./tokens";
 export const SubPage = createContext<{ title: string; wide: boolean } | null>(null);
 
 /**
- * The top line of a section's sub-page (帳號安全 › 簽名裝置): its ⓘ (`info`) and its own
+ * The top line of a section's sub-page (帳號安全 › 驗證器): its ⓘ (`info`) and its own
  * actions. An ⓘ always follows a visible title (docs/UI-PATTERNS.md §6), so:
  *
  * - phones (and pages outside a section): the ⓘ joins the page's title, wherever it is (the

@@ -125,7 +125,7 @@ export function ShareSheet({
                         avatar={<InitialAvatar name={person.name} className="size-8 text-[13px]" />}
                         name={person.name}
                         subtitle={
-                          noChain ? `@${person.username} · 還沒有簽名裝置` : `@${person.username}`
+                          noChain ? `@${person.username} · 還沒開啟簽署` : `@${person.username}`
                         }
                         onClick={() => {
                           if (noChain) {

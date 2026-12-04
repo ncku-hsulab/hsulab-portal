@@ -64,6 +64,22 @@ export function ownerChangeError(
   return next.status === "ACTIVE" && canOwn ? null : "owner_not_member";
 }
 
+/** Who can be offered as the next owner: active people who can use lab services. */
+export function ownerCandidatesWhere(query?: string): Prisma.UserWhereInput {
+  return {
+    status: "ACTIVE",
+    roles: { some: { role: { key: { in: ["member", "admin"] } } } },
+    ...(query
+      ? {
+          OR: [
+            { displayName: { contains: query, mode: "insensitive" } },
+            { username: { contains: query, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+}
+
 /** The apps a person may list. `mine` narrows an administrator's list to the apps they own. */
 export function manageableAppsWhere(
   auth: AppActor,

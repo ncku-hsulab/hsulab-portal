@@ -101,6 +101,19 @@ try {
   assert.equal(await error(response), "unknown_owner");
   assert.equal(await ownerOf(), owner.id);
 
+  // The owner can find who to hand it to: active people who can use lab services, by name.
+  const candidates = async (cookie: string, query: string) =>
+    api.request(`/api/v1/admin/apps/${appId}/owner-candidates?query=${encodeURIComponent(query)}`, {
+      headers: { cookie, origin: config.PUBLIC_ORIGIN, "x-requested-with": "XMLHttpRequest" },
+    });
+  assert.equal((await candidates(next.cookie, prefix)).status, 404);
+  const found = (await (await candidates(owner.cookie, prefix)).json()) as {
+    people: { id: string; username: string }[];
+  };
+  const ids = found.people.map((person) => person.id);
+  assert.ok(ids.includes(next.id) && ids.includes(admin.id) && ids.includes(owner.id));
+  assert.ok(!ids.includes(outsider.id), "website-only accounts cannot own apps");
+
   // The owner hands it to another member, who is told.
   response = await patch(owner.cookie, { ownerId: next.id });
   assert.equal(response.status, 200);
