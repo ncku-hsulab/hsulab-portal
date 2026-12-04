@@ -1391,19 +1391,30 @@ createServer(async (req, res) => {
           roles: ["member"],
           status: "PENDING",
         },
-      ].map(({ id, username, displayName, email, roles, status }, index) => ({
+        {
+          id: "b0b0b0b0-0000-4000-8000-00000000e2e0",
+          username: "e2e-bot",
+          name: "E2E 測試",
+          displayName: "E2E 測試",
+          email: "e2e-bot@automation.invalid",
+          roles: ["member"],
+          status: "ACTIVE",
+          kind: "AUTOMATION",
+        },
+      ].map(({ id, username, displayName, email, roles, status, ...rest }, index) => ({
         id,
         username,
         displayName,
         email,
         roles,
         status,
+        ...("kind" in rest ? { kind: rest.kind } : {}),
         passkeys: status === "ACTIVE" && username !== people.wang.username ? 1 : 0,
         createdAt: new Date(
           Date.parse("2026-09-01T08:00:00Z") + index * 86_400_000 * 20,
         ).toISOString(),
       })),
-      total: 3,
+      total: 4,
       nextCursor: null,
     });
   if (path === "/admin/audit")

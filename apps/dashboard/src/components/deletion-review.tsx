@@ -31,6 +31,7 @@ export function DeletionReview({
   hold,
   summary,
   confirmLabel,
+  verb = "刪除",
   onDelete,
 }: {
   open: boolean;
@@ -44,6 +45,8 @@ export function DeletionReview({
   /** The hold step's one-line restatement of what goes. */
   summary?: string;
   confirmLabel: string;
+  /** The action in the dialog's own words (「刪除」 by default; 「撤銷」 for a revocation). */
+  verb?: string;
   /** True when it worked; the dialog then closes. */
   onDelete: () => Promise<boolean>;
 }) {
@@ -91,21 +94,21 @@ export function DeletionReview({
               <AlertDialogDescription id="deletion-review-description">
                 {step === "hold"
                   ? "按住按鈕約 1 秒刪除，放開就取消。鍵盤可按住空白鍵或 Enter。"
-                  : "刪除後無法復原。"}
+                  : `${verb}後無法復原。`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             {step === "review" ? (
               <div className="grid gap-4">
-                <Lines heading="一起刪除" lines={removed} dot="bg-destructive" />
+                <Lines heading={`一起${verb}`} lines={removed} dot="bg-destructive" />
                 <Lines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
                 {children}
               </div>
             ) : (
               <div className="grid gap-2 text-[15px] leading-relaxed">
-                <p>{summary ?? `上面\u00a0${removed.length}\u00a0項會一起刪除。`}</p>
+                <p>{summary ?? `上面\u00a0${removed.length}\u00a0項會一起${verb}。`}</p>
                 {early && (
                   <output className="block text-sm text-destructive">
-                    放開了，沒有刪除。要按住到填滿。
+                    放開了，沒有{verb}。要按住到填滿。
                   </output>
                 )}
               </div>
@@ -124,7 +127,7 @@ export function DeletionReview({
                 onClick={() => (hold ? setStep("hold") : void commit())}
               >
                 {busy && <Loader2 className="animate-spin" aria-hidden />}
-                {hold ? "繼續刪除" : confirmLabel}
+                {hold ? `繼續${verb}` : confirmLabel}
               </Button>
             </>
           ) : (

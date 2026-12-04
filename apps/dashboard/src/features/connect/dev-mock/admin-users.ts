@@ -27,8 +27,29 @@ function users({ me, people }: MockContext) {
       status: "PENDING",
       nasTier: null,
     },
+    // An automation test account (2026-12-04): signs in only with its key.
+    {
+      id: BOT_ID,
+      username: "e2e-bot",
+      displayName: "E2E 測試",
+      email: "e2e-bot@automation.invalid",
+      roles: ["member"],
+      status: botRevoked ? "DISABLED" : "ACTIVE",
+      kind: "AUTOMATION",
+      nasTier: null,
+    },
   ];
 }
+
+const BOT_ID = "b0b0b0b0-0000-4000-8000-00000000e2e0";
+let botRevoked = false;
+let botKey = {
+  keyId: `sha256:${"3f".repeat(32)}`,
+  label: "實驗室 Mac",
+  createdAt: iso(-3 * DAY),
+  lastUsedAt: iso(-2 * HOUR) as string | null,
+  revokedAt: null as string | null,
+};
 
 const mailboxes = ({ me, people }: MockContext) => [
   {
@@ -127,6 +148,43 @@ export async function adminUsersMock(
   const { path, method } = request;
   const parts = path.split("/").filter(Boolean);
   const all = users(context);
+
+  if (path === "/admin/automation-accounts" && method === "POST") {
+    const input = await request.json();
+    return ok(
+      {
+        id: BOT_ID,
+        username: String(input.username),
+        displayName: String(input.displayName),
+        email: `${String(input.username)}@automation.invalid`,
+        roles: input.roles ?? ["member"],
+        status: "ACTIVE",
+        kind: "AUTOMATION",
+        key: botKey,
+      },
+      201,
+    );
+  }
+  if (parts[0] === "admin" && parts[1] === "automation-accounts" && parts[2] === BOT_ID) {
+    if (!parts[3] && method === "GET")
+      return ok({ keys: [botKey], activeSessions: botRevoked ? 0 : 1 });
+    if (parts[3] === "key" && method === "PUT") {
+      const input = await request.json();
+      botKey = {
+        keyId: `sha256:${"7a".repeat(32)}`,
+        label: String(input.keyLabel),
+        createdAt: iso(0),
+        lastUsedAt: null,
+        revokedAt: null,
+      };
+      return ok(botKey);
+    }
+    if (parts[3] === "revoke" && method === "POST") {
+      botRevoked = true;
+      botKey = { ...botKey, revokedAt: iso(0) };
+      return ok({ ...all.find((item) => item.id === BOT_ID), status: "DISABLED" });
+    }
+  }
 
   // /admin/users/{id}[/security|/email]
   if (parts[0] === "admin" && parts[1] === "users" && parts[2]) {

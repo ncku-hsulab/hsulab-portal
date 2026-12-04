@@ -115,10 +115,11 @@ export function AutomationOverview({
           sessions ? `${sessions} 個登入立即結束` : "之後不能再登入",
           "HsuLab Connect 撤銷它的簽署金鑰",
         ]}
-        kept={["稽核紀錄", "帳號保留為停用，不能再啟用"]}
+        kept={["稽核紀錄", "帳號（停用，不能再啟用）"]}
         hold
         summary="金鑰、登入與簽署會一起停止。"
         confirmLabel="撤銷帳號"
+        verb="撤銷"
         onDelete={revoke}
       />
     </>
