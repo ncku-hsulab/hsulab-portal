@@ -71,10 +71,14 @@ export function ListToolbar<S extends string = string>({
   className?: string;
 }) {
   const slot = useRef<HTMLDivElement>(null);
+  // A bar that still carries its own trailing buttons (應用路由, until Phase B) has no room for
+  // the header's actions too.
+  const hasTrailing = Boolean(trailing);
   useEffect(() => {
+    if (hasTrailing) return;
     setToolbarSlot(slot.current);
     return () => setToolbarSlot(null);
-  }, []);
+  }, [hasTrailing]);
   const active: ToolbarChip[] = [
     ...filters
       .filter((filter) => filter.value !== filter.options[0]?.value)

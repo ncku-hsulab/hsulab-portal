@@ -123,9 +123,10 @@ export function PageHeader({
       const wide = !window.matchMedia?.(BAR_QUERY).matches;
       observer = new IntersectionObserver(
         ([entry]) => {
+          // A heading not laid out yet (a zero box at the origin) has not scrolled away.
+          const box = entry!.boundingClientRect;
           const away =
-            !entry!.isIntersecting &&
-            entry!.boundingClientRect.top < (entry!.rootBounds?.top ?? 0) + 1;
+            !entry!.isIntersecting && box.height > 0 && box.top < (entry!.rootBounds?.top ?? 0) + 1;
           setCollapsed(away);
           setNavBarCollapsed(own, away);
         },
