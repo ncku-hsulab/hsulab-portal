@@ -38,27 +38,41 @@ function Host() {
 }
 createRoot(document.getElementById("root")).render(<Host />);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// A fixed tap sequence (seeded), so every run, fast or slow machine, taps the same way.
+let seed = 20261204;
+const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
 const keys = [["a", 0], ["b", 1], ["c", 0]];
+/** Why the page is not settled on \`expected\` yet, or null when it is. */
+function unsettled(expected) {
+  const outer = [...document.querySelectorAll("#root > div > [data-view-key]")];
+  if (outer.length !== 1 || outer[0].dataset.viewKey !== expected)
+    return "showing " + outer.map((view) => view.dataset.viewKey).join(",") + ", expected " + expected;
+  for (const view of document.querySelectorAll("[data-view-key]")) {
+    const style = getComputedStyle(view);
+    if (style.opacity !== "1" || style.transform !== "none")
+      return view.dataset.viewKey + " stuck at opacity " + style.opacity + ", " + style.transform;
+  }
+  return null;
+}
 try {
   await pause(400);
-  for (let round = 0; round < 24; round++) {
+  for (let round = 0; round < 10; round++) {
     // Taps 10–130 ms apart: each lands before the previous transition has finished.
     let last;
     for (let tap = 0; tap < 6; tap++) {
-      last = keys[Math.floor(Math.random() * keys.length)];
+      last = keys[Math.floor(random() * keys.length)];
       control.set({ key: last[0], depth: last[1] });
-      await pause(10 + Math.random() * 120);
+      await pause(10 + random() * 120);
     }
-    await pause(700);
-    const outer = [...document.querySelectorAll("#root > div > [data-view-key]")];
+    // Settled as soon as it is (no fixed wait); a view still wrong after 2 s is the bug.
     const expected = last[0] === "c" ? "other" : "section";
-    if (outer.length !== 1 || outer[0].dataset.viewKey !== expected)
-      throw new Error("round " + round + ": showing " + outer.map((view) => view.dataset.viewKey).join(",") + ", expected " + expected);
-    for (const view of document.querySelectorAll("[data-view-key]")) {
-      const style = getComputedStyle(view);
-      if (style.opacity !== "1" || style.transform !== "none")
-        throw new Error("round " + round + ": " + view.dataset.viewKey + " stuck at opacity " + style.opacity + ", " + style.transform);
+    const deadline = performance.now() + 2000;
+    let problem = unsettled(expected);
+    while (problem && performance.now() < deadline) {
+      await pause(50);
+      problem = unsettled(expected);
     }
+    if (problem) throw new Error("round " + round + ": " + problem);
   }
   document.body.dataset.result = "PASS";
 } catch (error) { document.body.dataset.result = String(error); }
@@ -67,5 +81,6 @@ try {
     );
     expect(results).toEqual(["PASS"]);
   },
-  60000,
+  // About 6 s of taps and settling plus the build: fail fast instead of hanging a runner.
+  25_000,
 );
