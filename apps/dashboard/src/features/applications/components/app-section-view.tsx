@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ApplicationIcon } from "@/components/application-icon";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FieldRow, Footnote, Section, insetControl, Row, ToggleRow } from "@/components/list";
+import { ActionRow, FieldRow, Footnote, Section, insetControl, ToggleRow } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -315,15 +315,14 @@ function IconSection({
         }}
       />
       <Section label="圖示" footnote={error || (app.iconId ? undefined : "未上傳時顯示名稱首字。")}>
-        <Row
+        <ActionRow
           icon={ImageUp}
           label={app.iconId ? "更換圖示" : "上傳圖示"}
-          action
           disabled={busy}
           onClick={() => input.current?.click()}
         />
         {app.iconId && (
-          <Row
+          <ActionRow
             icon={Trash2}
             label="移除圖示"
             destructive

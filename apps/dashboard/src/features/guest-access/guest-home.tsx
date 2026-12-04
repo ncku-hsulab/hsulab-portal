@@ -1,5 +1,6 @@
 import { ArrowUpRight, Loader2, LogOut } from "lucide-react";
 import { useState } from "react";
+import { NavigationRow, Section, ValueRow } from "@/components/list";
 import { Button } from "@/components/ui/button";
 import { guestApi, type GuestMe } from "./client";
 import { GuestShell, StepHeading, TextAction } from "./guest-shell";
@@ -24,33 +25,26 @@ export function GuestHome({ me, onSignedOut }: { me: GuestMe; onSignedOut: () =>
           .filter(Boolean)
           .join(" · ")}
       />
-      <section aria-label={t.apps} className="mt-8">
-        <h2 className="mb-2 text-xs font-medium text-muted-foreground">{t.apps}</h2>
+      <Section inset caption={t.apps} className="mt-8 mb-0">
         {me.apps.length ? (
-          <ul className="overflow-hidden rounded-2xl bg-card">
-            {me.apps.map((app) => (
-              <li key={app.url} className="[&+&]:border-t [&+&]:border-border/80">
-                <a
-                  href={app.url}
-                  className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/70 focus-visible:outline-none"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px]">{app.name}</span>
-                    {app.expiresAt && (
-                      <span className="block text-[13px] text-muted-foreground">
-                        {t.accessUntil(dateIn(lang, app.expiresAt))}
-                      </span>
-                    )}
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground" aria-hidden />
-                </a>
-              </li>
-            ))}
-          </ul>
+          me.apps.map((app) => (
+            <NavigationRow
+              key={app.url}
+              href={app.url}
+              // Another app's own address: a full page load, never the in-app router.
+              onNavigate={() => window.location.assign(app.url)}
+              title={app.name}
+              subtitle={app.expiresAt ? t.accessUntil(dateIn(lang, app.expiresAt)) : undefined}
+              chevron={false}
+              trailing={
+                <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              }
+            />
+          ))
         ) : (
-          <p className="text-sm text-muted-foreground">{t.noApps}</p>
+          <ValueRow label={t.noApps} disabled />
         )}
-      </section>
+      </Section>
       <Button
         variant="outline"
         disabled={busy}

@@ -3,8 +3,7 @@ import { m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
-import { InfoTip } from "@/components/info-tip";
-import { FieldRow, Section, insetControl, Row } from "@/components/list";
+import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { StepHeading, StepList } from "@/components/step-list";
 import { Input } from "@/components/ui/input";
@@ -184,14 +183,8 @@ export function NewAppView({
               </FieldRow>
               <FieldRow
                 id="new-slug"
-                label={
-                  <span>
-                    識別碼
-                    <InfoTip label="識別碼">
-                      小寫英文字母開頭，接小寫字母、數字或連字號，3–64 字；建立後不能更改。
-                    </InfoTip>
-                  </span>
-                }
+                label="識別碼"
+                info="小寫英文字母開頭，接小寫字母、數字或連字號，3–64 字；建立後不能更改。"
               >
                 <Input
                   id="new-slug"
@@ -295,7 +288,7 @@ export function NewAppView({
                 ...(type === "BOOKMARK" ? [] : [["能登入", roleText(roles)]]),
               ] as [string, string][]
             ).map(([label, value]) => (
-              <Row key={label} label={label} value={value} />
+              <ValueRow key={label} label={label} value={value} />
             ))}
           </Section>
         )}

@@ -1,21 +1,11 @@
-import {
-  Bookmark,
-  Check,
-  Copy,
-  KeyRound,
-  ShieldCheck,
-  Waypoints,
-  type LucideIcon,
-} from "lucide-react";
+import { Bookmark, KeyRound, ShieldCheck, Waypoints, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { FieldRow, Section, insetControl } from "@/components/list";
+import { CopyRow as ListCopyRow, FieldRow, Section, insetControl } from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { roleChoices } from "@/lib/roles";
-import { cn } from "@/lib/utils";
 
 export const typeMeta: Record<
   AdminApp["type"],
@@ -56,44 +46,19 @@ export { roleChoices, roleText } from "@/lib/roles";
 export const isSso = (app: Pick<AdminApp, "type">) => app.type === "OIDC" || app.type === "SAML";
 
 /**
- * One value to copy into the other application, as a row of an Section: the label above,
- * the value in mono (wrapping, never truncated), a copy button at the end.
+ * One value to copy into the other application, as a row of a Section: the list's CopyRow (one
+ * behaviour everywhere), skipped when there is no value. Line breaks (several redirect URIs) stay.
  */
 export function CopyRow({ label, value }: { label: string; value: string | null }) {
-  const [copied, setCopied] = useState(false);
   if (value === null || value === "") return null;
   return (
-    <li className="pl-4">
-      <div className="flex min-h-12 items-center gap-3 py-2.5 pr-2 [li+li_&]:border-t [li+li_&]:border-border/80">
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px] text-muted-foreground">{label}</span>
-          <code className="block font-mono text-[13px] break-all whitespace-pre-wrap">{value}</code>
-        </span>
-        <button
-          type="button"
-          aria-label={copied ? `已複製 ${label}` : `複製 ${label}`}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(value);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            } catch {
-              toast.error("無法複製，請手動選取。");
-            }
-          }}
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none",
-            copied ? "text-success" : "text-link",
-          )}
-        >
-          {copied ? (
-            <Check className="size-4" aria-hidden />
-          ) : (
-            <Copy className="size-4" aria-hidden />
-          )}
-        </button>
-      </div>
-    </li>
+    <ListCopyRow
+      label={label}
+      value={value}
+      display={
+        value.includes("\n") ? <span className="whitespace-pre-wrap">{value}</span> : undefined
+      }
+    />
   );
 }
 
@@ -215,9 +180,6 @@ export function CategoryRows({
     </Section>
   );
 }
-
-/** The frameless shared list (components/rows). */
-export { rowsClass as listClass } from "@/components/rows";
 
 /** Fields of one app that a settings page may change. */
 export type AppChanges = components["schemas"]["UpdateApplication"];

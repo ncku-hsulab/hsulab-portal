@@ -16,7 +16,7 @@ import { useCursorList } from "@/hooks/use-cursor-list";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
 import { consoleAttention } from "./model";
-import { AttentionList, OverviewRow, OverviewSection, rowList, SectionState } from "./parts";
+import { AttentionList, OverviewNote, OverviewRow, OverviewSection, SectionState } from "./parts";
 import { overallSummary } from "@/features/operations/status/model";
 
 /**
@@ -77,7 +77,7 @@ export function ConsoleOverview() {
           {monitoring.status !== "ready" ? (
             <SectionState status={monitoring.status} error="服務狀態暫時無法載入。" />
           ) : !services ? (
-            <p className="px-1 py-3 text-[14px] text-muted-foreground">尚未設定服務監控。</p>
+            <OverviewNote>尚未設定服務監控。</OverviewNote>
           ) : (
             <ServiceSummaryRows services={services} />
           )}
@@ -90,24 +90,22 @@ export function ConsoleOverview() {
           {backups.status !== "ready" ? (
             <SectionState status={backups.status} error="備份狀態暫時無法載入。" />
           ) : !backups.value.configured || !backups.value.schedules.length ? (
-            <p className="px-1 py-3 text-[14px] text-muted-foreground">
+            <OverviewNote>
               {backups.value.configured ? "監控中找不到備份排程。" : "尚未設定監控。"}
-            </p>
+            </OverviewNote>
           ) : (
-            <ul className={rowList}>
-              {backups.value.schedules.map((schedule) => {
-                const age = backupAge(schedule);
-                return (
-                  <OverviewRow
-                    key={schedule.name}
-                    href="/admin/system"
-                    tone={age.overdue ? "bad" : "good"}
-                    title={backupScheduleLabel(schedule.name)}
-                    trailing={`上次成功 ${age.text}`}
-                  />
-                );
-              })}
-            </ul>
+            backups.value.schedules.map((schedule) => {
+              const age = backupAge(schedule);
+              return (
+                <OverviewRow
+                  key={schedule.name}
+                  href="/admin/system"
+                  tone={age.overdue ? "bad" : "good"}
+                  title={backupScheduleLabel(schedule.name)}
+                  trailing={`上次成功 ${age.text}`}
+                />
+              );
+            })
           )}
         </OverviewSection>
         <OverviewSection
@@ -142,44 +140,42 @@ function LabCounts({ pending, passkeyless }: { pending?: number; passkeyless?: n
     machines.status === "ready" ? machines.value.items.filter((item) => item.online).length : 0;
   return (
     <OverviewSection title="實驗室資源">
-      <ul className={rowList}>
+      <OverviewRow
+        href="/admin/users"
+        title="成員"
+        detail={
+          pending === undefined
+            ? undefined
+            : [pending && `${pending} 個待啟用`, passkeyless && `${passkeyless} 位沒有 Passkey`]
+                .filter(Boolean)
+                .join(" · ") || "全部已啟用並設定 Passkey"
+        }
+        trailing={total === undefined ? "…" : `${total}`}
+      />
+      <OverviewRow
+        href="/admin/apps"
+        title="應用目錄"
+        trailing={count(apps.status, apps.status === "ready" ? apps.value.length : undefined)}
+      />
+      <OverviewRow
+        href="/admin/routes"
+        title="應用路由"
+        trailing={count(
+          routes.status,
+          routes.status === "ready" ? routes.value.routes.length : undefined,
+        )}
+      />
+      {connectUp && (
         <OverviewRow
-          href="/admin/users"
-          title="成員"
-          detail={
-            pending === undefined
-              ? undefined
-              : [pending && `${pending} 個待啟用`, passkeyless && `${passkeyless} 位沒有 Passkey`]
-                  .filter(Boolean)
-                  .join(" · ") || "全部已啟用並設定 Passkey"
-          }
-          trailing={total === undefined ? "…" : `${total}`}
-        />
-        <OverviewRow
-          href="/admin/apps"
-          title="應用目錄"
-          trailing={count(apps.status, apps.status === "ready" ? apps.value.length : undefined)}
-        />
-        <OverviewRow
-          href="/admin/routes"
-          title="應用路由"
+          href="/admin/connect"
+          title="HsuLab Connect 機器"
+          detail={machines.status === "ready" ? `${online} 台在線上` : undefined}
           trailing={count(
-            routes.status,
-            routes.status === "ready" ? routes.value.routes.length : undefined,
+            machines.status,
+            machines.status === "ready" ? machines.value.items.length : undefined,
           )}
         />
-        {connectUp && (
-          <OverviewRow
-            href="/admin/connect"
-            title="HsuLab Connect 機器"
-            detail={machines.status === "ready" ? `${online} 台在線上` : undefined}
-            trailing={count(
-              machines.status,
-              machines.status === "ready" ? machines.value.items.length : undefined,
-            )}
-          />
-        )}
-      </ul>
+      )}
     </OverviewSection>
   );
 }
@@ -188,22 +184,19 @@ function LatestAudit() {
   const audit = useCursorList(auditList);
   if (audit.status !== "ready")
     return <SectionState status={audit.status} error="稽核紀錄暫時無法載入。" />;
-  if (!audit.items.length)
-    return <p className="px-1 py-3 text-[14px] text-muted-foreground">還沒有稽核紀錄。</p>;
-  return (
-    <ul className={rowList}>
-      {audit.items.slice(0, 6).map((event) => (
-        <OverviewRow
-          key={event.id}
-          href="/admin/audit"
-          tone={event.outcome === "failure" ? "bad" : undefined}
-          title={auditActionLabel(event.action)}
-          detail={[actorText(event), auditTargetLabel(event.targetType)].join(" · ")}
-          trailing={formatShortDate(event.createdAt)}
-        />
-      ))}
-    </ul>
-  );
+  if (!audit.items.length) return <OverviewNote>還沒有稽核紀錄。</OverviewNote>;
+  return audit.items
+    .slice(0, 6)
+    .map((event) => (
+      <OverviewRow
+        key={event.id}
+        href="/admin/audit"
+        tone={event.outcome === "failure" ? "bad" : undefined}
+        title={auditActionLabel(event.action)}
+        detail={[actorText(event), auditTargetLabel(event.targetType)].join(" · ")}
+        trailing={formatShortDate(event.createdAt)}
+      />
+    ));
 }
 
 const toneOf = { good: "good", bad: "bad", none: "quiet", warn: "warn" } as const;
@@ -216,7 +209,7 @@ function ServiceSummaryRows({
   const summary = overallSummary(services);
   const down = services.filter((service) => service.state === "down");
   return (
-    <ul className={rowList}>
+    <>
       <OverviewRow
         href="/status"
         tone={toneOf[summary.tone]}
@@ -232,6 +225,6 @@ function ServiceSummaryRows({
           detail="無法連線"
         />
       ))}
-    </ul>
+    </>
   );
 }

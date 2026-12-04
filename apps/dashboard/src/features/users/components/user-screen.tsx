@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { AdminUser } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Section, Row, type RowTone } from "@/components/list";
+import { NavigationRow, Section, ValueRow, type RowTone } from "@/components/list";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusBadge } from "@/components/status-badge";
@@ -103,7 +103,7 @@ export function UserScreen({
             <EmptyState
               icon={<UserX />}
               title="找不到這個帳號"
-              description="它可能已被移除，或網址不完整。"
+              info="它可能已被移除，或網址不完整。"
               action={
                 <Button
                   variant="outline"
@@ -149,7 +149,7 @@ export function UserScreen({
             footnote="改用新名稱登入；帳號 ID 與 SSO 關聯不變。"
             className="mb-0"
           >
-            <Row icon={UsersRound} label="目前" value={`@${user.username}`} />
+            <ValueRow icon={UsersRound} label="目前" value={`@${user.username}`} />
           </Section>
           <div className="mt-7">
             <UsernameEditor
@@ -260,7 +260,7 @@ export function UserScreen({
           }
           navTitle={user.displayName}
           status={<StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />}
-          info={`@${user.username} · ${user.email}`}
+          subtitle={`@${user.username} · ${user.email}`}
           copyId={{ value: user.id, label: "帳號 ID" }}
           refreshing={resource.status === "ready" && resource.refreshing}
           className="lg:mb-6"
@@ -280,10 +280,10 @@ function UserNasAccount({ user }: { user: AdminUser }) {
   if (!account) return null;
   return (
     <Section caption="NAS 帳號">
-      <Row
+      <NavigationRow
         icon={HardDrive}
-        label={account.username}
-        detail={account.tier === "ADMIN" ? "NAS 管理員" : "NAS 一般成員"}
+        title={account.username}
+        subtitle={account.tier === "ADMIN" ? "NAS 管理員" : "NAS 一般成員"}
         value={nasStatus[account.status]}
         tone={rowTone[nasTone[account.status]]}
         href={`/admin/nas/${account.userId}`}

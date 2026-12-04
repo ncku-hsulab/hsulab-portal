@@ -3,7 +3,7 @@ import { useCallback, useId, useState, type FormEvent, type ReactNode } from "re
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
-import { FieldRow, Section, insetControl, Row } from "@/components/list";
+import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
 import { NavButton, Notice } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
 import { getUserPendingEmail, startUserEmailChange } from "@/features/account/email/client";
@@ -76,9 +76,9 @@ export function UserEmailSection({
         </Notice>
       )}
       <Section caption="目前">
-        <Row icon={Mail} label={<span className="wrap-anywhere">{user.email}</span>} />
+        <ValueRow icon={Mail} label={<span className="wrap-anywhere">{user.email}</span>} />
         {waiting && (
-          <Row
+          <ValueRow
             icon={MailCheck}
             label="等待確認"
             detail={`${waiting.email} · ${formatShortDate(waiting.expiresAt)} 前有效`}

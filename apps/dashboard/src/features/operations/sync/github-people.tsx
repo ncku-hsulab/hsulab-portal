@@ -1,6 +1,8 @@
+import { GitBranch } from "lucide-react";
 import { InitialAvatar } from "@/components/initial-avatar";
+import { Footnote, ProfileRow, sectionSurface } from "@/components/list";
 import { ListToolbar } from "@/components/list-toolbar";
-import { DataState } from "@/components/page-layout";
+import { DataState, EmptyState } from "@/components/page-layout";
 import { VirtualList } from "@/components/virtual-list";
 import { useResource } from "@/hooks/use-resource";
 import { loadGithubPeople, type GithubPeople, type GithubPerson } from "../client";
@@ -46,11 +48,14 @@ function People({
   const rows = filterPeople(value.people, { q: query.q, group: current });
   if (value.people.length === 0)
     return (
-      <p className="py-10 text-center text-sm text-pretty text-muted-foreground">
-        {value.observedAt
-          ? "還沒有人。成員綁定 GitHub 後會出現在這裡。"
-          : "還沒有同步過，成員狀態會在第一次同步後出現。"}
-      </p>
+      <EmptyState
+        icon={<GitBranch />}
+        title={
+          value.observedAt
+            ? "還沒有人。成員綁定 GitHub 後會出現在這裡。"
+            : "還沒有同步過，成員狀態會在第一次同步後出現。"
+        }
+      />
     );
   return (
     <>
@@ -72,22 +77,24 @@ function People({
           },
         ]}
       />
-      {rows.length === 0 && (
-        <p className="py-10 text-center text-sm text-muted-foreground">沒有符合的人。</p>
+      {rows.length === 0 ? (
+        <EmptyState title="沒有符合的人。" />
+      ) : (
+        <VirtualList
+          items={rows}
+          getKey={(person) => person.githubId}
+          estimateSize={64}
+          label="GitHub 成員"
+          className={sectionSurface}
+          itemClassName="min-w-0"
+          renderItem={(person) => <PersonRow person={person} mode={value.mode} />}
+        />
       )}
-      <VirtualList
-        items={rows}
-        getKey={(person) => person.githubId}
-        estimateSize={64}
-        label="GitHub 成員"
-        className="-mx-4 mt-2 sm:mx-0"
-        renderItem={(person) => <PersonRow person={person} mode={value.mode} />}
-      />
-      <p className="mt-4 text-[12.5px] text-pretty text-muted-foreground">
+      <Footnote>
         {value.mode === "membership"
           ? "本人綁定 GitHub 後由 Portal 邀請；停用或解除綁定時只撤除 Portal 加入的資格。"
           : "目前只讀取名單，Portal 不會邀請或移除任何人。"}
-      </p>
+      </Footnote>
     </>
   );
 }
@@ -96,11 +103,12 @@ function PersonRow({ person, mode }: { person: GithubPerson; mode: GithubPeople[
   const state = describePerson(person, mode);
   const name = person.account?.displayName ?? person.login;
   return (
-    <div className="relative flex items-start gap-3 px-4 py-3 before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/70 sm:px-0 sm:before:inset-x-0 [li:first-child>&]:before:hidden">
-      <InitialAvatar name={name} className="mt-0.5 size-8 text-xs" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] leading-snug font-medium">{name}</p>
-        <p className="truncate text-[12.5px] leading-snug text-muted-foreground">
+    <ProfileRow
+      as="div"
+      avatar={<InitialAvatar name={name} className="size-8 text-xs" />}
+      name={name}
+      subtitle={
+        <>
           <a
             href={person.profileUrl}
             target="_blank"
@@ -110,21 +118,10 @@ function PersonRow({ person, mode }: { person: GithubPerson; mode: GithubPeople[
             @{person.login}
           </a>
           {person.account && <span> · {person.account.email}</span>}
-        </p>
-        {state.detail && (
-          <p className="mt-0.5 text-[12.5px] leading-snug text-pretty text-muted-foreground sm:hidden">
-            {state.detail}
-          </p>
-        )}
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-0.5 text-right sm:w-64 sm:items-start sm:text-left">
-        <StatusText label={state.label} tone={state.tone} />
-        {state.detail && (
-          <span className="hidden text-[12.5px] leading-snug text-pretty text-muted-foreground sm:block">
-            {state.detail}
-          </span>
-        )}
-      </div>
-    </div>
+          {state.detail && <span className="block text-pretty">{state.detail}</span>}
+        </>
+      }
+      trailing={<StatusText label={state.label} tone={state.tone} />}
+    />
   );
 }

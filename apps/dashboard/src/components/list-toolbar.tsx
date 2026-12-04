@@ -11,7 +11,7 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { ChoiceRows } from "./choice-rows";
-import { Section } from "./list";
+import { ActionRow, Section } from "./list";
 import { setToolbarSlot } from "./nav-bar-state";
 import { Segmented, type SegmentedOption } from "./segmented";
 import { controlHeight, toolbarGap, toolbarPad } from "./tokens";
@@ -24,6 +24,8 @@ export type ToolbarFilter = {
   options: ToolbarOption[];
   value: string;
   onChange: (value: string) => void;
+  /** A row after the choices that opens a picker (「選擇成員…」); the panel closes first. */
+  more?: { label: string; onSelect: () => void };
 };
 /** A filter set elsewhere (a link, a row): only its chip, with a ×. */
 export type ToolbarChip = { label: string; onClear: () => void };
@@ -330,6 +332,15 @@ function FilterPanel({
             options={filter.options}
             onChange={filter.onChange}
           />
+          {filter.more && (
+            <ActionRow
+              label={filter.more.label}
+              onClick={() => {
+                onDone();
+                filter.more?.onSelect();
+              }}
+            />
+          )}
         </Section>
       ))}
       {sort && (

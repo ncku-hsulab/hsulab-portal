@@ -3,7 +3,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Segmented } from "@/components/segmented";
-import { Section, Row, RowButton } from "@/components/list";
+import { ProfileRow, RowButton, Section, ValueRow } from "@/components/list";
 import type { MailboxAdminOverview, MemberGrant, RoleGrant } from "../client";
 
 type Level = "none" | "read" | "manage";
@@ -100,17 +100,18 @@ export function GrantsEditor({
     <>
       <Section caption="角色" info="有這個角色的人都能使用；拿到角色就自動可用，拿掉就失去存取。">
         {data.roles.map((role) => (
-          <li key={role.key} className={rowClass}>
-            <span className={bodyClass}>
-              <span className="min-w-0 flex-1 truncate text-[15px]">{role.label}</span>
+          <ValueRow
+            key={role.key}
+            label={role.label}
+            trailing={
               <LevelPicker
                 label={`${role.label} 的權限`}
                 value={levelOf(roles.find((grant) => grant.key === role.key))}
                 levels={["none", "read", "manage"]}
                 onChange={(level) => setRole(role.key, level)}
               />
-            </span>
-          </li>
+            }
+          />
         ))}
       </Section>
 
@@ -182,11 +183,11 @@ export function GrantsEditor({
           </span>
         </li>
         {candidates.map((person) => (
-          <Row
+          <ProfileRow
             key={person.id}
-            leading={<InitialAvatar name={person.displayName} className="size-8 text-xs" />}
-            label={person.displayName}
-            detail={`@${person.username}`}
+            avatar={<InitialAvatar name={person.displayName} className="size-8 text-xs" />}
+            name={person.displayName}
+            subtitle={`@${person.username}`}
             trailing={
               <RowButton
                 label={`加入 ${person.displayName}`}
@@ -200,7 +201,7 @@ export function GrantsEditor({
             }
           />
         ))}
-        {needle && candidates.length === 0 && <Row label="找不到符合的帳號" disabled />}
+        {needle && candidates.length === 0 && <ValueRow label="找不到符合的帳號" disabled />}
       </Section>
     </>
   );

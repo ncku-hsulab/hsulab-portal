@@ -5,7 +5,9 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from
 import { getUser } from "@/api/client";
 import type { AuditEvent } from "@/api/contract";
 import { AutoLoadRow } from "@/components/auto-load-row";
-import { DataState, EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
+import { Section, ValueRow } from "@/components/list";
+import { ListToolbar } from "@/components/list-toolbar";
+import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { VIRTUAL_FROM, type VirtualListHandle } from "@/components/virtual-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
@@ -23,7 +25,6 @@ import { AppLink } from "@/lib/navigate";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { auditQueryList } from "../audit-list";
 import { ActorPicker } from "../audit/actor-picker";
-import { FilterChip, FilterMenu, FilterMenuItem } from "@/components/filter-menu";
 import {
   ActionText,
   actorText,
@@ -70,20 +71,14 @@ export function AuditPage() {
         info="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。"
         refreshing={list.status === "ready" && list.refreshing}
       />
-      <AuditFilterBar
-        query={query}
-        onChange={setQuery}
-        trailing={<RefreshButton onClick={list.reload} refreshing={list.refreshing} />}
-      />
+      <AuditFilterBar query={query} onChange={setQuery} />
       {list.status !== "ready" ? (
         <DataState status={list.status} message={list.message} onRetry={list.reload} />
       ) : rows.length === 0 ? (
         <EmptyState
           icon={<ClipboardList />}
           title={narrowed ? "沒有符合的紀錄" : "沒有稽核紀錄"}
-          description={
-            narrowed ? "換個操作者、動作或時間範圍看看。" : "登入與管理操作會記錄在這裡。"
-          }
+          info={narrowed ? "換個操作者、動作或時間範圍看看。" : "登入與管理操作會記錄在這裡。"}
           action={
             narrowed && (
               <Button
@@ -171,73 +166,66 @@ function useAccountName(id: string): string {
 function AuditFilterBar({
   query,
   onChange,
-  trailing,
 }: {
   query: AuditQuery;
   onChange: (patch: Partial<AuditQuery>) => void;
-  trailing?: React.ReactNode;
 }) {
   const [picking, setPicking] = useState(false);
   const actorName = useAccountName(query.actor === "system" ? "" : query.actor);
   const subjectName = useAccountName(query.subject);
-  const actorOptions = [
-    { value: "system", label: "系統" },
-    ...(query.actor && query.actor !== "system" ? [{ value: query.actor, label: actorName }] : []),
-  ];
   return (
-    <div className="mb-4 grid gap-3">
-      <div className="rail -mx-4 flex items-center gap-2 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-        <FilterMenu
-          label="操作者"
-          allLabel="所有人"
-          value={query.actor}
-          options={actorOptions}
-          onChange={(actor) => onChange({ actor })}
-          extra={<FilterMenuItem onSelect={() => setPicking(true)}>選擇成員…</FilterMenuItem>}
-        />
-        <FilterMenu
-          label="動作"
-          allLabel="所有動作"
-          value={query.action}
-          options={auditActionGroups}
-          onChange={(action) => onChange({ action })}
-        />
-        <FilterMenu
-          label="對象類型"
-          allLabel="所有類型"
-          value={query.type}
-          options={auditTargetTypes}
-          onChange={(type) => onChange({ type })}
-        />
-        <FilterMenu
-          label="時間"
-          allLabel="所有時間"
-          value={query.range === "all" ? "" : query.range}
-          options={auditRanges.filter((item) => item.value !== "all").map((item) => ({ ...item }))}
-          onChange={(range) => onChange({ range: range || "all", from: "", to: "" })}
-        />
-        {query.subject && (
-          <FilterChip label={`與 ${subjectName} 有關`} onClear={() => onChange({ subject: "" })} />
-        )}
-        {query.target && (
-          <FilterChip
-            label={`對象 ${query.target.slice(0, 8)}`}
-            onClear={() => onChange({ target: "" })}
-          />
-        )}
-        {isAuditNarrowed(query) && (
-          <button
-            type="button"
-            onClick={() => onChange(auditQueryDefaults)}
-            className="h-9 shrink-0 rounded-full px-3 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            清除篩選
-          </button>
-        )}
-        {trailing && <span className="ml-auto shrink-0">{trailing}</span>}
-      </div>
+    <>
+      <ListToolbar
+        filters={[
+          {
+            label: "操作者",
+            value: query.actor,
+            onChange: (actor) => onChange({ actor }),
+            more: { label: "選擇成員…", onSelect: () => setPicking(true) },
+            options: [
+              { value: "", label: "所有人" },
+              { value: "system", label: "系統" },
+              ...(query.actor && query.actor !== "system"
+                ? [{ value: query.actor, label: actorName }]
+                : []),
+            ],
+          },
+          {
+            label: "動作",
+            value: query.action,
+            onChange: (action) => onChange({ action }),
+            options: [{ value: "", label: "所有動作" }, ...auditActionGroups],
+          },
+          {
+            label: "對象類型",
+            value: query.type,
+            onChange: (type) => onChange({ type }),
+            options: [{ value: "", label: "所有類型" }, ...auditTargetTypes],
+          },
+          {
+            label: "時間",
+            value: query.range,
+            onChange: (range) => onChange({ range, from: "", to: "" }),
+            options: auditRanges.map((item) => ({ ...item })),
+          },
+        ]}
+        chips={[
+          ...(query.subject
+            ? [{ label: `與 ${subjectName} 有關`, onClear: () => onChange({ subject: "" }) }]
+            : []),
+          ...(query.target
+            ? [
+                {
+                  label: `對象 ${query.target.slice(0, 8)}`,
+                  onClear: () => onChange({ target: "" }),
+                },
+              ]
+            : []),
+        ]}
+      />
       {query.range === "custom" && (
-        <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+        // A custom range's dates: the filter sheet has no date fields (component gap).
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
           <label className="inline-flex items-center gap-2">
             從
             <input
@@ -268,21 +256,22 @@ function AuditFilterBar({
           onChange({ actor });
         }}
       />
-    </div>
+    </>
   );
 }
 
 /** Phones: one event per row, in words; tap the actor to see only theirs. */
 function AuditCards({ rows, onActor }: { rows: AuditEvent[]; onActor: (actor: string) => void }) {
   return (
-    <ul aria-label="稽核事件" className="-mx-4 divide-y divide-border">
+    <Section label="稽核事件">
       {rows.map((event) => {
         const target = auditTargetHref(event);
         return (
-          <li key={event.id} className="flex items-start gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-medium">{auditActionLabel(event.action)}</p>
-              <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">
+          <ValueRow
+            key={event.id}
+            label={auditActionLabel(event.action)}
+            detail={
+              <>
                 {event.actorId ? (
                   <button
                     type="button"
@@ -306,13 +295,13 @@ function AuditCards({ rows, onActor }: { rows: AuditEvent[]; onActor: (actor: st
                 <time dateTime={event.createdAt} className="tabular-nums">
                   {formatShortDate(event.createdAt)}
                 </time>
-              </p>
-            </div>
-            <OutcomeBadge outcome={event.outcome} />
-          </li>
+              </>
+            }
+            trailing={<OutcomeBadge outcome={event.outcome} />}
+          />
         );
       })}
-    </ul>
+    </Section>
   );
 }
 

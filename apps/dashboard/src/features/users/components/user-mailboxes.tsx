@@ -1,6 +1,6 @@
 import { Inbox, MailX, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import type { AdminUser } from "@/api/contract";
-import { Section, Row } from "@/components/list";
+import { NavigationRow, Section } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { loadMailboxAdmin, type AdminMailbox } from "@/features/mailbox-admin/client";
@@ -51,17 +51,17 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
       <EmptyState
         icon={<Inbox />}
         title="沒有可讀的信箱"
-        description="在信箱管理加入此人，或替他建立個人信箱。"
+        info="在信箱管理加入此人，或替他建立個人信箱。"
       />
     );
   return (
     <Section caption="可讀的信箱" info="共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。">
       {access.map(({ box, how, manage }) => (
-        <Row
+        <NavigationRow
           key={box.id}
           icon={box.enabled ? icons[box.kind] : MailX}
-          label={box.label}
-          detail={[box.address ?? "未知收件人", how, manage && "可管理", !box.enabled && "已停用"]
+          title={box.label}
+          subtitle={[box.address ?? "未知收件人", how, manage && "可管理", !box.enabled && "已停用"]
             .filter(Boolean)
             .join(" · ")}
           href={`/admin/mailboxes/m/${box.id}`}

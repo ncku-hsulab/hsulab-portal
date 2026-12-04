@@ -23,7 +23,7 @@ import {
 } from "@/api/client";
 import { isAssignedRole, type AdminUser } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Section, Row } from "@/components/list";
+import { ActionRow, NavigationRow, Section, ValueRow } from "@/components/list";
 import { DataState, NavButton, Notice } from "@/components/page-layout";
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { providerLabel } from "@/components/provider-icons";
@@ -96,16 +96,16 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
   return (
     <>
       <Section caption="帳號" info={sessionsInfo}>
-        <Row
+        <NavigationRow
           icon={UsersRound}
-          label="使用者名稱"
+          title="使用者名稱"
           value={`@${user.username}`}
           {...row(section("username"))}
         />
-        <Row icon={Mail} label="Email" value={user.email} {...row(section("email"))} />
-        <Row
+        <NavigationRow icon={Mail} title="Email" value={user.email} {...row(section("email"))} />
+        <NavigationRow
           icon={ToggleRight}
-          label="帳號狀態"
+          title="帳號狀態"
           value={statusLabel[user.status]}
           tone={user.status === "PENDING" ? "warn" : "default"}
           {...row(section("status"))}
@@ -114,20 +114,25 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
       </Section>
       {wide && (
         <Section caption="存取">
-          <Row
+          <NavigationRow
             icon={ShieldCheck}
-            label="角色"
+            title="角色"
             value={roleText(user.roles)}
             {...row(tab("roles"))}
           />
-          <Row
+          <NavigationRow
             icon={PasskeyIcon}
-            label="Passkey"
+            title="Passkey"
             value={passkeySummary(passkeys) ?? "…"}
             tone={passkeys === 0 && user.status === "ACTIVE" ? "warn" : "default"}
             {...row(tab("security"))}
           />
-          <Row icon={HardDrive} label="NAS" value={nasLabel(user.nasTier)} {...row(tab("nas"))} />
+          <NavigationRow
+            icon={HardDrive}
+            title="NAS"
+            value={nasLabel(user.nasTier)}
+            {...row(tab("nas"))}
+          />
         </Section>
       )}
     </>
@@ -148,7 +153,7 @@ function ResendInvitationRow({ user }: { user: AdminUser }) {
     }
   }
   return (
-    <Row icon={Send} label="重寄啟用通知" action busy={sending} onClick={() => void invite()} />
+    <ActionRow icon={Send} label="重寄啟用通知" busy={sending} onClick={() => void invite()} />
   );
 }
 
@@ -182,22 +187,26 @@ export function UserSecurityTab({
         info="只顯示數量與狀態，不顯示驗證因素本身。"
         footnote={noPasskey ? "沒有 Passkey 時，只能用 Email 驗證碼登入。" : undefined}
       >
-        <Row
+        <ValueRow
           icon={PasskeyIcon}
           label="Passkey"
           value={passkeySummary(value.passkeys)}
           tone={noPasskey ? "warn" : "default"}
         />
-        <Row
+        <ValueRow
           icon={Smartphone}
           label="驗證器"
           value={value.totpEnabled ? "已開啟" : "未開啟"}
           tone={value.totpEnabled ? "default" : "muted"}
         />
         {value.totpEnabled && (
-          <Row icon={KeyRound} label="剩餘復原碼" value={`${value.recoveryCodesRemaining} 組`} />
+          <ValueRow
+            icon={KeyRound}
+            label="剩餘復原碼"
+            value={`${value.recoveryCodesRemaining} 組`}
+          />
         )}
-        <Row
+        <ValueRow
           icon={Link2}
           label="連結帳號"
           value={
@@ -208,13 +217,13 @@ export function UserSecurityTab({
         />
       </Section>
       <Section caption="裝置">
-        <Row icon={MonitorSmartphone} label="登入中" value={`${value.activeSessions} 個`} />
+        <ValueRow icon={MonitorSmartphone} label="登入中" value={`${value.activeSessions} 個`} />
       </Section>
       {value.totpEnabled && user.id !== currentUserId && (
         <Section label="重設驗證器">
-          <Row
+          <NavigationRow
             icon={RotateCcw}
-            label="重設驗證器"
+            title="重設驗證器"
             destructive
             href={viewPath(reset)}
             onNavigate={() => go(reset)}

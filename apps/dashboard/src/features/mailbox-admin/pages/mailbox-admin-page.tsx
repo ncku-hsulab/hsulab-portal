@@ -65,7 +65,7 @@ export function MailboxAdminPage() {
           <EmptyState
             icon={<MailX />}
             title="找不到這個信箱"
-            description="它可能已被移除，或網址不完整。"
+            info="它可能已被移除，或網址不完整。"
             action={
               <Button
                 variant="outline"
@@ -101,7 +101,7 @@ export function MailboxAdminPage() {
           <NewMailboxView data={data} replace={replace} reload={reload} />
         </>
       );
-    else content = <MailboxList data={data} nav={nav} reload={reload} refreshing={refreshing} />;
+    else content = <MailboxList data={data} nav={nav} refreshing={refreshing} />;
   }
 
   // One key per mailbox: its tabs keep the header mounted.

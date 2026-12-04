@@ -345,17 +345,22 @@ export function Row({
   );
 }
 
-/** A row that opens a page: icon · title (chips) · subtitle · value · chevron. */
+/**
+ * A row that opens a page: icon · title (chips) · subtitle · value · chevron. With `onClick`
+ * instead of `href` it opens something that is not a page (a sheet, a step) and still shows the
+ * chevron.
+ */
 export function NavigationRow({
   title,
   subtitle,
   ...props
 }: Omit<RowProps, "label" | "detail" | "onClick" | "href"> & {
-  href: string;
   title: ReactNode;
   subtitle?: ReactNode;
-}) {
-  return <Row label={title} detail={subtitle} {...props} />;
+} & ({ href: string; onClick?: undefined } | { onClick: () => void; href?: undefined })) {
+  return (
+    <Row label={title} detail={subtitle} {...props} chevron={props.chevron ?? !props.external} />
+  );
 }
 
 /** A value to read: label · value. A long value goes under the label on phones. */

@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Section, Row } from "@/components/list";
+import { ActionRow, Row, Section, ValueRow } from "@/components/list";
 import { DataState, EmptyState, Notice } from "@/components/page-layout";
 import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
@@ -281,16 +281,15 @@ export function SsoPage({
                 {view.hasSecret ? (
                   <>
                     {secret !== null && <CopyRow label="Client secret" value={secret} />}
-                    <Row
+                    <ActionRow
                       icon={secret === null ? Eye : EyeOff}
                       label={secret === null ? "驗證並查看" : "隱藏"}
-                      action
                       busy={busy}
                       onClick={secret === null ? () => void showSecret() : () => setSecret(null)}
                     />
                   </>
                 ) : (
-                  <Row
+                  <ValueRow
                     icon={KeyRound}
                     label="Client secret"
                     value={view.revoked ? "已撤銷" : "公開 client 不用"}
@@ -325,17 +324,16 @@ export function SsoPage({
               >
                 <CopyRow label="SHA-256 指紋" value={view.certificateFingerprint} />
                 {view.certificateExpiresAt && (
-                  <Row
+                  <ValueRow
                     icon={CalendarClock}
                     label="到期"
                     value={formatShortDate(view.certificateExpiresAt)}
                   />
                 )}
                 {view.certificatePem && (
-                  <Row
+                  <ActionRow
                     icon={Download}
                     label="下載公開憑證"
-                    action
                     onClick={() =>
                       download(
                         view.certificatePem!,
@@ -346,10 +344,9 @@ export function SsoPage({
                   />
                 )}
                 {view.metadataXml && (
-                  <Row
+                  <ActionRow
                     icon={Download}
                     label="下載 IdP metadata"
-                    action
                     onClick={() =>
                       download(
                         view.metadataXml!,
@@ -380,15 +377,14 @@ export function SsoPage({
               </Section>
               <Section caption="憑證">
                 {(settings.type === "SAML" || settings.authMethod !== "none") && (
-                  <Row
+                  <ActionRow
                     icon={RefreshCw}
                     label={app.type === "OIDC" ? "重新產生 secret" : "重新產生簽章憑證"}
-                    action
                     disabled={busy || !view.available}
                     onClick={() => setConfirm("rotate")}
                   />
                 )}
-                <Row
+                <ActionRow
                   icon={ShieldOff}
                   label="撤銷登入憑證"
                   destructive

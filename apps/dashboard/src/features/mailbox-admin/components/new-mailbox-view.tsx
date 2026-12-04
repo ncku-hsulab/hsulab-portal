@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { ChoiceRows } from "@/components/choice-rows";
-import { FieldRow, Section, insetControl, Row } from "@/components/list";
+import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { StepHeading, StepList } from "@/components/step-list";
 import { Input } from "@/components/ui/input";
@@ -107,7 +107,7 @@ function OwnerPicker({
           </label>
         </li>
       ))}
-      {people.length === 0 && <Row label="找不到符合的帳號" disabled />}
+      {people.length === 0 && <ValueRow label="找不到符合的帳號" disabled />}
     </Section>
   );
 }
@@ -115,20 +115,6 @@ function OwnerPicker({
 const pickerRow = "flex w-full items-center gap-3 pr-4 pl-4";
 const pickerBody =
   "flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 [li+li_&]:border-t [li+li_&]:border-border/80";
-
-/** A value to check before creating: the label left, the whole value right, wrapping if long. */
-function ReviewRow({ label, value }: { label: string; value: string }) {
-  return (
-    <li className="pl-4">
-      <div className="flex min-h-12 items-start gap-3 py-3 pr-4 [li+li_&]:border-t [li+li_&]:border-border/80">
-        <span className="w-[6.5rem] shrink-0 text-[15px] sm:w-32">{label}</span>
-        <span className="min-w-0 flex-1 text-right text-[15px] break-words text-muted-foreground">
-          {value}
-        </span>
-      </div>
-    </li>
-  );
-}
 
 /** A mailbox in four short steps, then its own page. */
 export function NewMailboxView({
@@ -306,7 +292,7 @@ export function NewMailboxView({
                 ],
               ] as const
             ).map(([name, value]) => (
-              <ReviewRow key={name} label={name} value={value} />
+              <ValueRow key={name} label={name} value={value} />
             ))}
           </Section>
         )}

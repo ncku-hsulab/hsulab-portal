@@ -5,11 +5,17 @@ import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
-import { EmptyState, NavButton, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
+import { EmptyState, NavButton, Notice, PageHeader } from "@/components/page-layout";
 import { Breakable, Chip } from "@/components/resource-list";
 import { SectionLayout, withIcons } from "@/components/section-layout";
-import { ResourceRow, RowIcon, Rows } from "@/components/rows";
-import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
+import {
+  FieldRow,
+  NavigationRow,
+  Section,
+  ToggleRow,
+  ValueRow,
+  insetControl,
+} from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
@@ -65,12 +71,10 @@ export type MailboxNav = {
 export function MailboxList({
   data,
   nav,
-  reload,
   refreshing,
 }: {
   data: MailboxAdminOverview;
   nav: MailboxNav;
-  reload: () => void;
   refreshing: boolean;
 }) {
   const [raw, setQuery] = useListQuery(mailboxQueryDefaults);
@@ -135,13 +139,12 @@ export function MailboxList({
             { value: "messages", label: "信件最多" },
           ],
         }}
-        trailing={<RefreshButton onClick={reload} refreshing={refreshing} />}
       />
       {shown.length === 0 ? (
         <EmptyState
           icon={<Inbox />}
           title={isMailboxQueryNarrowed(query) ? "沒有符合的信箱" : "還沒有信箱"}
-          description={
+          info={
             isMailboxQueryNarrowed(query)
               ? "換個關鍵字、類型或狀態看看。"
               : "新增共用信箱後，成員就能在收件匣讀到寄給它的信。"
@@ -164,25 +167,26 @@ export function MailboxList({
           }
         />
       ) : (
-        <Rows label="信箱">
+        <Section label="信箱">
           {shown.map((box, index) => {
             const view: View = { name: "mailbox", id: box.id, tab: "overview" };
             return (
-              <ResourceRow
+              <NavigationRow
                 key={box.id}
+                appear
                 index={index}
                 href={viewPath(view)}
                 onNavigate={() => nav.go(view)}
-                leading={<RowIcon icon={box.enabled ? kindMeta[box.kind].icon : MailX} />}
+                icon={box.enabled ? kindMeta[box.kind].icon : MailX}
                 muted={!box.enabled}
                 title={box.label}
-                trailing={
+                badges={
                   <>
                     <Chip label={kindMeta[box.kind].label} tone="info" />
                     {!box.enabled && <Chip label="已停用" />}
                   </>
                 }
-                meta={
+                subtitle={
                   <>
                     <span className="font-mono text-[12.5px] text-foreground/80">
                       <Breakable text={box.address ?? "未知收件人"} />
@@ -196,7 +200,7 @@ export function MailboxList({
               />
             );
           })}
-        </Rows>
+        </Section>
       )}
     </>
   );
@@ -288,7 +292,7 @@ export function MailboxScreen({
                 tone={box.enabled ? "good" : "quiet"}
               />
             }
-            info={`${kindMeta[box.kind].label}信箱 · ${box.address ?? "收下寄到未知地址的信"}`}
+            subtitle={`${kindMeta[box.kind].label}信箱 · ${box.address ?? "收下寄到未知地址的信"}`}
             copyId={{ value: box.id, label: "信箱 ID" }}
             refreshing={refreshing}
             className="lg:mb-6"
@@ -305,7 +309,7 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
   const Kind = kindMeta[box.kind].icon;
   return (
     <Section caption="信箱" footnote={box.kind === "personal" ? "只有擁有者能讀。" : undefined}>
-      <Row
+      <ValueRow
         icon={AtSign}
         label={
           <span className="font-mono text-[14px] wrap-anywhere">
@@ -313,8 +317,10 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
           </span>
         }
       />
-      {box.kind === "personal" && <Row icon={Kind} label="擁有者" value={whoText(box, data)} />}
-      <Row icon={Mail} label="信件" value={`${box.messages} 封`} />
+      {box.kind === "personal" && (
+        <ValueRow icon={Kind} label="擁有者" value={whoText(box, data)} />
+      )}
+      <ValueRow icon={Mail} label="信件" value={`${box.messages} 封`} />
     </Section>
   );
 }

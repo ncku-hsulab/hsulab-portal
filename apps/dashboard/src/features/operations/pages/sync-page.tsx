@@ -3,7 +3,7 @@ import { useIsFetching } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getSyncOverview } from "@/api/client";
 import type { SyncOverview } from "@/api/contract";
-import { DataState, PageHeader, RefreshButton } from "@/components/page-layout";
+import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { TabCount } from "@/components/resource-tabs";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
@@ -92,12 +92,10 @@ export function SyncPage() {
             status={overview ? <Overall overview={overview} now={now} /> : undefined}
             info="GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"
             refreshing={refreshing && overview !== null}
-            actions={<RefreshButton onClick={() => void reread()} refreshing={refreshing} />}
             className="lg:mb-6"
           />
         }
       >
-        {" "}
         {!overview ? (
           <DataState
             status={resource.status === "error" ? "error" : "loading"}
@@ -144,8 +142,7 @@ function SourceTab({
   onQuery: (patch: Partial<SyncQuery>) => void;
 }) {
   const source = overview.sources.find((item) => item.provider === provider);
-  if (!source)
-    return <p className="py-10 text-center text-sm text-muted-foreground">沒有這個同步來源。</p>;
+  if (!source) return <EmptyState title="沒有這個同步來源。" />;
   return (
     <>
       <SourceLine
@@ -155,13 +152,11 @@ function SourceTab({
         now={now}
         onQueued={() => void reread()}
       />
-      <div className="mt-6">
-        {provider === "github" ? (
-          <GithubPeopleSection query={query} onQuery={onQuery} />
-        ) : (
-          <CloudflareResources source={source} query={query} onQuery={onQuery} />
-        )}
-      </div>
+      {provider === "github" ? (
+        <GithubPeopleSection query={query} onQuery={onQuery} />
+      ) : (
+        <CloudflareResources source={source} query={query} onQuery={onQuery} />
+      )}
     </>
   );
 }

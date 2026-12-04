@@ -33,7 +33,7 @@ const sections: TocItem[] = [
   { id: "troubleshooting", title: "疑難排解" },
 ];
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function DocSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-6 pt-10 first:pt-0">
       <h2
@@ -133,7 +133,7 @@ export function GatewayDocsPage() {
         />
         <TableOfContents items={sections} variant="inline" />
 
-        <Section id="overview" title="概覽">
+        <DocSection id="overview" title="概覽">
           <p>
             需要登入或權杖的路徑，閘道會在轉給你的服務前加上 <C>X-HsuLab-Identity</C>：一份 ES256
             簽章的 compact JWS（JWT 格式），有效 60 秒，只對這條路由的網址有效。
@@ -148,9 +148,9 @@ export function GatewayDocsPage() {
             label="公開金鑰組網址"
             caption="公開金鑰（JWKS，可快取 5 分鐘）"
           />
-        </Section>
+        </DocSection>
 
-        <Section id="how-it-works" title="運作方式">
+        <DocSection id="how-it-works" title="運作方式">
           <FlowDiagram />
           <p>
             Traefik 收到請求後先問同一台主機上的閘道 agent。agent 只查記憶體中的存取狀態，不呼叫
@@ -161,18 +161,18 @@ export function GatewayDocsPage() {
             能解開的方式隨存取狀態送達。同一個登入在同一條路由上的簽章會重複使用到剩 30
             秒為止，所以每個請求的額外成本只是一次記憶體查詢。
           </p>
-        </Section>
+        </DocSection>
 
-        <Section id="headers" title="收到的標頭">
+        <DocSection id="headers" title="收到的標頭">
           <Reference rows={headerRows} label="閘道轉給應用的標頭" extra="出現於：" />
           <p className="text-[14px] text-muted-foreground">
             HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳送；簽章裡的 <C>name</C>{" "}
             是一般 UTF-8 字串。閘道 cookie 與 <C>hsl_</C> 存取權杖不會轉給應用；應用自己的 cookie
             與其他 <C>Authorization</C> 照常保留。
           </p>
-        </Section>
+        </DocSection>
 
-        <Section id="verify" title="身分簽章（JWS）驗證">
+        <DocSection id="verify" title="身分簽章（JWS）驗證">
           <Steps>
             {[
               <>
@@ -198,25 +198,25 @@ export function GatewayDocsPage() {
               </>,
             ]}
           </Steps>
-        </Section>
+        </DocSection>
 
-        <Section id="claims" title="Claims">
+        <DocSection id="claims" title="Claims">
           <Reference rows={claimRows} label="身分簽章的 claims" />
           <p className="text-[14px] text-muted-foreground">
             JWS 標頭為 <C>{'{"alg":"ES256","kid":"…","typ":"JWT"}'}</C>；<C>kid</C> 是金鑰的 RFC
             7638 thumbprint。
           </p>
-        </Section>
+        </DocSection>
 
-        <Section id="examples" title="程式碼範例">
+        <DocSection id="examples" title="程式碼範例">
           <p>
             每個範例都是可直接執行的最小服務，Portal
             的測試會用本機產生的金鑰組實際執行它們。環境變數 <C>APP_HOST</C> 是你的路由網址。
           </p>
           <CodeTabs samples={samples} value={language} onChange={setLanguage} />
-        </Section>
+        </DocSection>
 
-        <Section id="rotation" title="金鑰輪替">
+        <DocSection id="rotation" title="金鑰輪替">
           <ul className="list-disc space-y-2 pl-5">
             <li>
               金鑰每 30 天自動輪替。新金鑰先出現在金鑰組中，10
@@ -229,9 +229,9 @@ export function GatewayDocsPage() {
             </li>
             <li>不要把公鑰寫死在程式或設定檔中。</li>
           </ul>
-        </Section>
+        </DocSection>
 
-        <Section id="security" title="安全須知">
+        <DocSection id="security" title="安全須知">
           <Checklist
             items={[
               [
@@ -258,9 +258,9 @@ export function GatewayDocsPage() {
               ],
             ]}
           />
-        </Section>
+        </DocSection>
 
-        <Section id="demo" title="範例應用">
+        <DocSection id="demo" title="範例應用">
           <p>
             範例應用（whoami）顯示閘道轉給它的身分、簽章驗證結果與原因、解碼後的 claims
             及收到的身分標頭，並提供 <C>GET /api/whoami</C>。原始碼在 Portal repo 的{" "}
@@ -275,9 +275,9 @@ export function GatewayDocsPage() {
             {EXAMPLE_HOST}
             <ArrowUpRight className="size-4 opacity-60" aria-hidden />
           </a>
-        </Section>
+        </DocSection>
 
-        <Section id="troubleshooting" title="疑難排解">
+        <DocSection id="troubleshooting" title="疑難排解">
           <Reference
             label="常見問題"
             rows={[
@@ -298,7 +298,7 @@ export function GatewayDocsPage() {
               },
             ]}
           />
-        </Section>
+        </DocSection>
       </article>
       <TableOfContents items={sections} variant="aside" />
     </div>

@@ -1,5 +1,8 @@
 import type { SyncJob, SyncOverview } from "@/api/contract";
+import { Cloud, History } from "lucide-react";
+import { Section, ValueRow } from "@/components/list";
 import { ListToolbar } from "@/components/list-toolbar";
+import { EmptyState } from "@/components/page-layout";
 import { StatusText } from "@/components/status-text";
 import { formatShortDate } from "@/lib/format-date";
 import {
@@ -9,10 +12,6 @@ import {
   type SyncQuery,
   type SyncTone,
 } from "./model";
-
-const row =
-  "relative flex items-start justify-between gap-3 px-4 py-3 before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/70 sm:px-0 sm:before:inset-x-0 first:before:hidden";
-const empty = "py-10 text-center text-sm text-muted-foreground";
 
 const kinds = { zone: "網域", tunnel: "Tunnel", worker: "Worker" };
 const resourceStates: Record<string, [string, SyncTone]> = {
@@ -43,12 +42,14 @@ export function CloudflareResources({
 }) {
   const resources = source.snapshot?.resources ?? [];
   const shown = filterResources(resources, query);
-  if (!source.configured) return <p className={empty}>設定 Cloudflare 憑證後，資源會列在這裡。</p>;
+  if (!source.configured)
+    return <EmptyState icon={<Cloud />} title="設定 Cloudflare 憑證後，資源會列在這裡。" />;
   if (resources.length === 0)
     return (
-      <p className={empty}>
-        {source.snapshot ? "帳號目前沒有網域、Tunnel 或 Worker。" : "更新後會列在這裡。"}
-      </p>
+      <EmptyState
+        icon={<Cloud />}
+        title={source.snapshot ? "帳號目前沒有網域、Tunnel 或 Worker。" : "更新後會列在這裡。"}
+      />
     );
   return (
     <>
@@ -69,21 +70,23 @@ export function CloudflareResources({
           },
         ]}
       />
-      {shown.length === 0 && <p className={empty}>沒有符合的資源。</p>}
-      <ul aria-label="Cloudflare 資源" className="-mx-4 sm:mx-0">
-        {shown.map((item) => {
-          const [label, tone] = resourceStates[item.status] ?? [item.status, "quiet"];
-          return (
-            <li key={`${item.kind}:${item.id}`} className={row}>
-              <span className="min-w-0">
-                <span className="block truncate text-[15px]">{item.name}</span>
-                <span className="text-[12.5px] text-muted-foreground">{kinds[item.kind]}</span>
-              </span>
-              <StatusText label={label} tone={tone} />
-            </li>
-          );
-        })}
-      </ul>
+      {shown.length === 0 ? (
+        <EmptyState title="沒有符合的資源。" />
+      ) : (
+        <Section label="Cloudflare 資源">
+          {shown.map((item) => {
+            const [label, tone] = resourceStates[item.status] ?? [item.status, "quiet"];
+            return (
+              <ValueRow
+                key={`${item.kind}:${item.id}`}
+                label={item.name}
+                detail={kinds[item.kind]}
+                trailing={<StatusText label={label} tone={tone} />}
+              />
+            );
+          })}
+        </Section>
+      )}
     </>
   );
 }
@@ -98,7 +101,8 @@ export function SyncHistory({
   query: SyncQuery;
   onQuery: (patch: Partial<SyncQuery>) => void;
 }) {
-  if (jobs.length === 0) return <p className={empty}>更新來源後，工作紀錄會列在這裡。</p>;
+  if (jobs.length === 0)
+    return <EmptyState icon={<History />} title="更新來源後，工作紀錄會列在這裡。" />;
   const shown = filterJobs(jobs, query);
   const failed = jobs.filter((job) => job.status === "failed").length;
   return (
@@ -128,28 +132,31 @@ export function SyncHistory({
           },
         ]}
       />
-      {shown.length === 0 && <p className={empty}>沒有符合的工作。</p>}
-      <ul aria-label="同步工作紀錄" className="-mx-4 sm:mx-0">
-        {shown.map((job) => {
-          const [label, tone] = jobStates[job.status];
-          return (
-            <li key={job.id} className={row}>
-              <span className="min-w-0">
-                <span className="block text-[15px]">
-                  {job.provider === "github" ? "GitHub" : "Cloudflare"}
-                  <span className="text-muted-foreground"> · {formatShortDate(job.updatedAt)}</span>
-                </span>
-                {(job.errorCode || job.summary) && (
-                  <span className="block text-[12.5px] text-pretty text-muted-foreground">
-                    {job.errorCode ? describeFailure(job.errorCode) : job.summary}
-                  </span>
-                )}
-              </span>
-              <StatusText label={label} tone={tone} />
-            </li>
-          );
-        })}
-      </ul>
+      {shown.length === 0 ? (
+        <EmptyState title="沒有符合的工作。" />
+      ) : (
+        <Section label="同步工作紀錄">
+          {shown.map((job) => {
+            const [label, tone] = jobStates[job.status];
+            return (
+              <ValueRow
+                key={job.id}
+                label={
+                  <>
+                    {job.provider === "github" ? "GitHub" : "Cloudflare"}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {formatShortDate(job.updatedAt)}
+                    </span>
+                  </>
+                }
+                detail={job.errorCode ? describeFailure(job.errorCode) : job.summary || undefined}
+                trailing={<StatusText label={label} tone={tone} />}
+              />
+            );
+          })}
+        </Section>
+      )}
     </>
   );
 }

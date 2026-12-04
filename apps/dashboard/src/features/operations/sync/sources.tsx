@@ -2,17 +2,16 @@ import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { refreshInventory } from "@/api/client";
 import type { SyncJob, SyncOverview } from "@/api/contract";
+import { ActionRow, Section, ValueRow } from "@/components/list";
 import { StatusText } from "@/components/status-text";
-import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/lib/utils";
 import { isActive, sourceHealth } from "./model";
 
 const names = { github: "GitHub", cloudflare: "Cloudflare" } as const;
 
 /**
- * One source in one quiet line: target and mode, health, last and next sync, and a refresh
- * button whose result (queued, cooldown, error) reads inline below.
+ * One source as a short group: target, mode, health, last and next sync, and a refresh row
+ * whose result (queued, cooldown, error) reads in the group's footer.
  */
 export function SourceLine({
   source,
@@ -47,56 +46,29 @@ export function SourceLine({
   }
   const mode =
     source.provider === "github" && source.mode === "membership" ? "同步成員資格" : "唯讀";
+  const footer = message ? (
+    <span className={message.error ? "text-destructive" : undefined}>{message.text}</span>
+  ) : health.problem ? (
+    <span className={health.tone === "bad" ? "text-destructive" : undefined}>{health.problem}</span>
+  ) : undefined;
   return (
-    <div className="flex items-start gap-3">
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
-          <StatusText label={health.label} tone={health.tone} />
-          <span className="min-w-0 truncate">
-            {source.target ?? "尚未指定帳號"} · {mode}
-          </span>
-        </p>
-        {health.timing.length > 0 && (
-          <p className="mt-0.5 text-[13px] text-muted-foreground">{health.timing.join(" · ")}</p>
-        )}
-        {health.problem && (
-          <p
-            className={cn(
-              "mt-1 text-[13px] text-pretty",
-              health.tone === "bad" ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {health.problem}
-          </p>
-        )}
-        <output
-          className={cn(
-            "block text-[13px] text-pretty empty:hidden",
-            message?.error ? "mt-1 text-destructive" : "mt-1 text-muted-foreground",
-          )}
-        >
-          {message?.text}
-        </output>
-      </div>
-      {source.configured && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="-mt-2 -mr-2 rounded-full text-muted-foreground hover:text-foreground"
-          disabled={sending || running}
-          aria-label={`從 ${name} 更新`}
-          title={`從 ${name} 更新`}
-          onClick={() => void refresh()}
-        >
-          <RefreshCw
-            className={cn(
-              "size-4",
-              (sending || running) && "animate-spin motion-reduce:animate-none",
-            )}
-            aria-hidden
+    <>
+      <Section label={`${name} 同步`} footer={footer}>
+        <ValueRow
+          label={source.target ?? "尚未指定帳號"}
+          detail={[mode, ...health.timing].join(" · ")}
+          trailing={<StatusText label={health.label} tone={health.tone} />}
+        />
+        {source.configured && (
+          <ActionRow
+            icon={RefreshCw}
+            label={`從 ${name} 更新`}
+            busy={sending || running}
+            onClick={() => void refresh()}
           />
-        </Button>
-      )}
-    </div>
+        )}
+      </Section>
+      <output className="sr-only">{message?.text}</output>
+    </>
   );
 }

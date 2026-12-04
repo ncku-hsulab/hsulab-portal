@@ -1,12 +1,16 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { NavigationRow, Section, ValueRow } from "@/components/list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { statusDot, type StatusTone } from "@/components/status-text";
 import { AppLink } from "@/lib/navigate";
 import { cn } from "@/lib/utils";
 import type { Attention } from "./model";
 
-/** A titled block of an overview, with a link to the page that has all of it. */
+/**
+ * A titled group of an overview, with a link to the page that has all of it. Its children are
+ * rows (OverviewRow, OverviewNote, SectionState).
+ */
 export function OverviewSection({
   title,
   more,
@@ -19,13 +23,14 @@ export function OverviewSection({
   className?: string;
 }) {
   return (
-    <section aria-label={title} className={cn("min-w-0", className)}>
-      <div className="mb-2 flex min-h-8 items-center justify-between gap-2 px-1">
-        <h2 className="text-[13px] font-medium text-muted-foreground">{title}</h2>
-        {more && (
+    <Section
+      caption={title}
+      className={cn("mb-0 min-w-0", className)}
+      action={
+        more && (
           <AppLink
             href={more.href}
-            className="group inline-flex items-center gap-0.5 rounded-full text-[13px] text-muted-foreground hover:text-foreground"
+            className="group -mr-2 inline-flex min-h-9 items-center gap-0.5 rounded-full px-2.5 text-[13px] text-link hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
           >
             {more.label}
             <ChevronRight
@@ -33,14 +38,15 @@ export function OverviewSection({
               aria-hidden
             />
           </AppLink>
-        )}
-      </div>
+        )
+      }
+    >
       {children}
-    </section>
+    </Section>
   );
 }
 
-/** A frameless row that leads somewhere: a dot, a title, a quiet line and the way to fix it. */
+/** A row that leads somewhere: a state dot, a title, a quiet line, a value and the chevron. */
 export function OverviewRow({
   href,
   tone,
@@ -55,31 +61,22 @@ export function OverviewRow({
   trailing?: ReactNode;
 }) {
   return (
-    <li>
-      <AppLink
-        href={href}
-        className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:rounded-2xl sm:px-3"
-      >
-        {tone && (
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", statusDot[tone])} />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14.5px] font-medium text-pretty">{title}</span>
-          {detail && (
-            <span className="block truncate text-[13px] text-muted-foreground">{detail}</span>
-          )}
-        </span>
-        {trailing && <span className="shrink-0 text-[13px] text-muted-foreground">{trailing}</span>}
-        <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-          aria-hidden
-        />
-      </AppLink>
-    </li>
+    <NavigationRow
+      href={href}
+      leading={
+        tone && <span aria-hidden className={cn("block size-2 rounded-full", statusDot[tone])} />
+      }
+      title={title}
+      subtitle={detail}
+      value={trailing}
+    />
   );
 }
 
-export const rowList = "-mx-4 divide-y divide-border sm:mx-0";
+/** One quiet line in place of rows (nothing to show, not set up). */
+export function OverviewNote({ children }: { children: ReactNode }) {
+  return <ValueRow label={children} disabled />;
+}
 
 const toneOf: Record<Attention["tone"], StatusTone> = { bad: "bad", warn: "warn", info: "pending" };
 
@@ -96,34 +93,30 @@ export function AttentionList({
 }) {
   if (!items.length)
     return loading ? (
-      <Skeleton className="h-14 rounded-2xl" />
+      <SectionState status="loading" error="" />
     ) : (
-      <p className="px-1 py-3 text-[14px] text-muted-foreground">{empty}</p>
+      <OverviewNote>{empty}</OverviewNote>
     );
-  return (
-    <ul className={rowList}>
-      {items.map((item) => (
-        <OverviewRow
-          key={item.id}
-          href={item.href}
-          tone={toneOf[item.tone]}
-          title={item.title}
-          detail={item.detail}
-          trailing={<span className="hidden sm:inline">{item.action}</span>}
-        />
-      ))}
-    </ul>
-  );
+  return items.map((item) => (
+    <OverviewRow
+      key={item.id}
+      href={item.href}
+      tone={toneOf[item.tone]}
+      title={item.title}
+      detail={item.detail}
+      trailing={<span className="hidden sm:inline">{item.action}</span>}
+    />
+  ));
 }
 
-/** A section's own state: a small skeleton while loading, one quiet line when it failed. */
+/** A section's own state: placeholder rows while loading, one quiet line when it failed. */
 export function SectionState({ status, error }: { status: "loading" | "error"; error: string }) {
   return status === "loading" ? (
-    <div className="grid gap-2">
-      <Skeleton className="h-12 rounded-2xl" />
-      <Skeleton className="h-12 rounded-2xl" />
-    </div>
+    <>
+      <ValueRow label={<Skeleton className="h-3.5 w-40" />} />
+      <ValueRow label={<Skeleton className="h-3.5 w-28" />} />
+    </>
   ) : (
-    <p className="px-1 py-3 text-[14px] text-muted-foreground">{error}</p>
+    <OverviewNote>{error}</OverviewNote>
   );
 }

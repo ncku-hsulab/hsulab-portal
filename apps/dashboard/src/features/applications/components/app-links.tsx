@@ -9,7 +9,7 @@ import {
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
+import { ActionRow, FieldRow, Row, Section, ToggleRow, insetControl } from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { RoleRows, roleText } from "./app-shared";
 
@@ -72,7 +72,7 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
         />
       ))}
       {links.length < MAX_LINKS && (
-        <Row icon={Plus} label="新增連結" action disabled={busy} onClick={() => open(null)} />
+        <ActionRow icon={Plus} label="新增連結" disabled={busy} onClick={() => open(null)} />
       )}
       <LinkSheet
         key={session}
@@ -199,12 +199,12 @@ function LinkSheet({
         {link && (
           <Section inset label="管理連結">
             {onMove?.up && (
-              <Row icon={ArrowUp} label="往上移" action disabled={busy} onClick={onMove.up} />
+              <ActionRow icon={ArrowUp} label="往上移" disabled={busy} onClick={onMove.up} />
             )}
             {onMove?.down && (
-              <Row icon={ArrowDown} label="往下移" action disabled={busy} onClick={onMove.down} />
+              <ActionRow icon={ArrowDown} label="往下移" disabled={busy} onClick={onMove.down} />
             )}
-            <Row
+            <ActionRow
               icon={Trash2}
               label="刪除連結"
               destructive

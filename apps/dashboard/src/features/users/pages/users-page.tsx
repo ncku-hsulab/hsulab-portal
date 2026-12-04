@@ -150,7 +150,7 @@ function UserList({ go }: { go: (view: View) => void }) {
         }
       />
       <ListToolbar
-        search={{ value: text, onChange: setText, placeholder: "搜尋姓名、帳號或 Email" }}
+        search={{ value: text, onChange: setText, placeholder: "搜尋成員" }}
         filters={[
           {
             label: "狀態",

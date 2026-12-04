@@ -175,7 +175,10 @@ function Dependencies() {
   const [resource] = useResource(loadServiceStatus, ["admin", "status"], true, false, REFRESH_MS);
   if (resource.status !== "ready") return null;
   return (
-    <Section caption="Portal 元件" info="Portal 自己的資料庫、儲存與寄信，直接檢查，不經 Prometheus。">
+    <Section
+      caption="Portal 元件"
+      info="Portal 自己的資料庫、儲存與寄信，直接檢查，不經 Prometheus。"
+    >
       {resource.value.services.map((service) => {
         const [label, tone] = dependencyState[service.status];
         return (
