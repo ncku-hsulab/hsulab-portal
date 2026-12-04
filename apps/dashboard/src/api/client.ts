@@ -139,6 +139,7 @@ export async function request(
       );
     }
     const knownErrors: Record<string, string> = {
+      ...appOwnerErrors,
       nas_not_configured: "NAS 帳號服務尚未啟用。",
       nas_unavailable: "暫時無法連線至 NAS，請稍後再試。",
       nas_timeout: "NAS 回應逾時。請重新載入帳號狀態後再試。",
@@ -656,6 +657,32 @@ export async function deleteApplicationLink(id: EnableApplicationId, linkId: str
 
 export async function reorderApplicationLinks(id: EnableApplicationId, ids: string[]) {
   await request(`${linksPath(id)}/order`, jsonBody("PUT", { ids }));
+}
+
+/** Refusals of a new owner (`PATCH /admin/apps/{id}` with `ownerId`), in one line each. */
+export const appOwnerErrors: Record<string, string> = {
+  owner_required: "負責人不能留空。",
+  owner_not_member: "只能交給已啟用的實驗室成員。",
+  unknown_owner: "找不到這個人，請重新選擇。",
+};
+
+export type AppOwnerCandidate = components["schemas"]["AppOwnerCandidates"]["people"][number];
+
+/** People the app may be handed to (asked by its owner or an admin), matched by name; ≤ 20. */
+export async function getAppOwnerCandidates(
+  id: EnableApplicationId,
+  query: string,
+  signal?: AbortSignal,
+): Promise<AppOwnerCandidate[]> {
+  const term = query.trim();
+  const search = term ? `?${new URLSearchParams({ query: term })}` : "";
+  const body = record(
+    await request(`/admin/apps/${encodeURIComponent(id)}/owner-candidates${search}`, { signal }),
+  );
+  return items(body.people, (item) => {
+    const person = record(item);
+    return { id: text(person.id), name: text(person.name), username: text(person.username) };
+  });
 }
 
 export async function updateApplication(

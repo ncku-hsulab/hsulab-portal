@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row, RowButton } from "@/components/inset-group";
+import { ActionRow, RowButton, Section, ValueRow } from "@/components/list";
 import { DataState } from "@/components/page-layout";
 import {
   loadRouteHistory,
@@ -212,11 +212,11 @@ export function RouteHistory({
       ) : !revisions ? (
         <DataState status="loading" onRetry={() => undefined} rows={3} />
       ) : (
-        <InsetGroup caption="版本" info="保留最近 50 個版本。還原會成為一次新的變更，立即生效。">
+        <Section caption="版本" info="保留最近 50 個版本。還原會成為一次新的變更，立即生效。">
           {revisions.map((revision) => {
             const current = revision.revision === route.revision;
             return (
-              <Row
+              <ValueRow
                 key={revision.revision}
                 icon={current ? Check : revision.changed.length ? Pencil : Plus}
                 label={<span className="[overflow-wrap:anywhere]">{what(revision)}</span>}
@@ -247,9 +247,9 @@ export function RouteHistory({
             );
           })}
           {next !== null && (
-            <Row icon={History} label="更早的版本" action onClick={() => void more()} />
+            <ActionRow icon={History} label="更早的版本" onClick={() => void more()} />
           )}
-        </InsetGroup>
+        </Section>
       )}
       <ConfirmDialog
         open={confirm !== null}

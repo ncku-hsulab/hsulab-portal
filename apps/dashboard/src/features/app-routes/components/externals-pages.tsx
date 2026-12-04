@@ -21,15 +21,18 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
 import { InitialAvatar } from "@/components/initial-avatar";
 import {
+  ActionRow,
   FieldRow,
-  InsetGroup,
   insetControl,
-  Row,
+  NavigationRow,
+  ProfileRow,
   RowButton,
+  Section,
   ToggleRow,
-} from "@/components/inset-group";
+  ValueRow,
+} from "@/components/list";
+import { ListToolbar } from "@/components/list-toolbar";
 import { DataState } from "@/components/page-layout";
-import { Segmented } from "@/components/segmented";
 import { formatShortDate } from "@/lib/format-date";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -92,6 +95,15 @@ type Lifetime = (typeof lifetimes)[number]["value"];
 const expiryOf = (lifetime: Lifetime) =>
   lifetime === "never" ? null : new Date(Date.now() + Number(lifetime) * DAY * 1000).toISOString();
 
+/** A list still loading inside its section, or a failed read with a retry. */
+function PendingRow({ failed, retry }: { failed: boolean; retry: () => void }) {
+  return failed ? (
+    <ActionRow icon={RotateCcw} label="再試一次" detail="目前無法讀取" onClick={retry} />
+  ) : (
+    <ValueRow label="正在讀取…" busy />
+  );
+}
+
 function useExternals(routeId: string) {
   return useQuery({
     queryKey: ["route-externals", routeId],
@@ -121,9 +133,9 @@ export function ExternalsPage({
   return (
     <>
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
-      <InsetGroup
+      <Section
         label="外部人員"
-        footnote={on && lastAudience ? "需要登入時，至少要有一種人能登入。" : undefined}
+        footer={on && lastAudience ? "需要登入時，至少要有一種人能登入。" : undefined}
       >
         <ToggleRow
           icon={LogIn}
@@ -134,27 +146,27 @@ export function ExternalsPage({
           disabled={on && lastAudience}
           onChange={(enabled) => save({ accessPolicy: { ...policy, externals: { enabled } } })}
         />
-      </InsetGroup>
+      </Section>
       {on && (
-        <InsetGroup
+        <Section
           caption="誰可以登入"
-          footnote={empty ? "名單和規則都是空的，目前沒有外部人員能登入。" : undefined}
+          footer={empty ? "名單和規則都是空的，目前沒有外部人員能登入。" : undefined}
         >
-          <Row
+          <NavigationRow
             icon={AtSign}
-            label="可以登入的信箱"
+            title="可以登入的信箱"
             value={externals.data ? `${patterns.length} 條規則` : undefined}
             {...link("patterns")}
           />
-          <Row
+          <NavigationRow
             icon={UsersRound}
-            label="訪客名單"
+            title="訪客名單"
             value={counts ? `${counts.guests} 位` : undefined}
             {...link("guests")}
           />
-          <Row
+          <NavigationRow
             icon={Inbox}
-            label="申請"
+            title="申請"
             value={
               externals.data
                 ? externals.data.settings.requestAccess
@@ -167,9 +179,9 @@ export function ExternalsPage({
             tone={counts?.pending ? "warn" : "default"}
             {...link("requests")}
           />
-          <Row
+          <NavigationRow
             icon={CalendarClock}
-            label="登入頁與期限"
+            title="登入頁與期限"
             value={
               externals.data
                 ? `最長 ${daysText(externals.data.settings.maxSessionSeconds)}`
@@ -177,7 +189,7 @@ export function ExternalsPage({
             }
             {...link("sign-in")}
           />
-        </InsetGroup>
+        </Section>
       )}
       {dialog}
     </>
@@ -203,7 +215,7 @@ export function PatternsPage({ route }: PageProps) {
     externals.data.patterns.filter((row) => row.effect === effect);
   const rows = (effect: "ALLOW" | "DENY") =>
     group(effect).map((row) => (
-      <Row
+      <ValueRow
         key={row.id}
         label={<span className="font-mono text-[14px]">{row.pattern}</span>}
         detail={row.broad ? "包含很多單位" : (row.note ?? undefined)}
@@ -231,18 +243,18 @@ export function PatternsPage({ route }: PageProps) {
     ));
   return (
     <>
-      <InsetGroup
+      <Section
         caption="允許"
         info="符合的人登入後自動加入訪客名單，之後可以個別撤銷。"
-        footnote={group("ALLOW").length ? undefined : "沒有規則：只有名單上的人能登入。"}
+        footer={group("ALLOW").length ? undefined : "沒有規則：只有名單上的人能登入。"}
       >
         {rows("ALLOW")}
-        <Row icon={Plus} label="新增規則" action onClick={() => setAdding(true)} />
-      </InsetGroup>
+        <ActionRow icon={Plus} label="新增規則" onClick={() => setAdding(true)} />
+      </Section>
       {group("DENY").length > 0 && (
-        <InsetGroup caption="排除" info="排除優先於允許規則；名單上的人不受影響。">
+        <Section caption="排除" info="排除優先於允許規則；名單上的人不受影響。">
           {rows("DENY")}
-        </InsetGroup>
+        </Section>
       )}
       {adding && (
         <PatternSheet
@@ -299,7 +311,7 @@ function PatternSheet({
         error={error}
         onSubmit={() => (effect === "ALLOW" ? setConfirm(true) : void add())}
       >
-        <InsetGroup inset label="規則">
+        <Section inset label="規則">
           <ChoiceRows
             name="pattern-effect"
             value={effect}
@@ -309,11 +321,11 @@ function PatternSheet({
               { value: "DENY", label: "排除" },
             ]}
           />
-        </InsetGroup>
-        <InsetGroup
+        </Section>
+        <Section
           inset
           label="信箱"
-          footnote={
+          footer={
             broad ? (
               <span className="text-warning">會包含很多學校或單位的信箱。</span>
             ) : (
@@ -337,14 +349,14 @@ function PatternSheet({
           </FieldRow>
           {effect === "ALLOW" &&
             presets.map((preset) => (
-              <Row
+              <ActionRow
                 key={preset.pattern}
                 label={preset.label}
                 value={<span className="font-mono text-[13px]">{preset.pattern}</span>}
                 onClick={() => setPattern(preset.pattern)}
               />
             ))}
-        </InsetGroup>
+        </Section>
       </EditSheet>
       <ConfirmDialog
         open={confirm}
@@ -373,30 +385,31 @@ export function GuestsPage({
   });
   return (
     <>
-      <Segmented
-        label="篩選訪客"
-        value={filter}
-        onChange={setFilter}
-        className="mb-4"
-        options={[
-          { value: "all", label: "全部" },
-          { value: "active", label: "有效" },
-          { value: "expiring", label: "快到期" },
-          { value: "expired", label: "已到期" },
-          { value: "revoked", label: "已撤銷" },
+      <ListToolbar
+        filters={[
+          {
+            label: "狀態",
+            value: filter,
+            onChange: (value) => setFilter(value as GuestFilter),
+            options: [
+              { value: "all", label: "全部" },
+              { value: "active", label: "有效" },
+              { value: "expiring", label: "快到期" },
+              { value: "expired", label: "已到期" },
+              { value: "revoked", label: "已撤銷" },
+            ],
+          },
         ]}
       />
-      <InsetGroup label="訪客">
-        <Row icon={UserRoundPlus} label="新增或邀請" action onClick={() => setAdding(true)} />
+      <Section label="訪客" footer={guests.data?.length === 0 ? "沒有符合的訪客。" : undefined}>
+        <ActionRow icon={UserRoundPlus} label="新增或邀請" onClick={() => setAdding(true)} />
         {guests.data ? (
           guests.data.map((guest) => (
-            <Row
+            <ProfileRow
               key={guest.id}
-              leading={
-                <InitialAvatar name={guest.name ?? guest.email} className="size-8 text-xs" />
-              }
-              label={guest.name ?? guest.email}
-              detail={[
+              avatar={<InitialAvatar name={guest.name ?? guest.email} className="size-8 text-xs" />}
+              name={guest.name ?? guest.email}
+              subtitle={[
                 guest.name ? guest.email : sourceText[guest.source],
                 guest.status !== "active"
                   ? statusText[guest.status]
@@ -406,24 +419,16 @@ export function GuestsPage({
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              tone={guest.status === "revoked" ? "muted" : "default"}
+              muted={guest.status === "revoked"}
+              chevron
               href={hrefOf(guest.id)}
               onNavigate={() => go(guest.id)}
             />
           ))
         ) : (
-          <li className="px-4 py-3">
-            <DataState
-              status={guests.isError ? "error" : "loading"}
-              onRetry={() => void guests.refetch()}
-              rows={2}
-            />
-          </li>
+          <PendingRow failed={guests.isError} retry={() => void guests.refetch()} />
         )}
-      </InsetGroup>
-      {guests.data?.length === 0 && (
-        <p className="-mt-4 px-4 text-[13px] text-muted-foreground">沒有符合的訪客。</p>
-      )}
+      </Section>
       {adding && (
         <AddGuestsSheet
           onClose={() => setAdding(false)}
@@ -486,7 +491,7 @@ function AddGuestsSheet({
         if (message) setError(message);
       }}
     >
-      <InsetGroup inset label="email" footnote="一行一個，或用逗號分開；最多 500 個。">
+      <Section inset label="email" footer="一行一個，或用逗號分開；最多 500 個。">
         <FieldRow id="guest-emails" label="email" stacked>
           <textarea
             id="guest-emails"
@@ -499,18 +504,18 @@ function AddGuestsSheet({
             className={cn(insetControl, "resize-none py-2 font-mono text-[14px]")}
           />
         </FieldRow>
-      </InsetGroup>
-      <InsetGroup inset caption="期限">
+      </Section>
+      <Section inset caption="期限">
         <ChoiceRows
           name="guest-lifetime"
           value={lifetime}
           onChange={setLifetime}
           options={[...lifetimes]}
         />
-      </InsetGroup>
-      <InsetGroup inset label="邀請信">
+      </Section>
+      <Section inset label="邀請信">
         <ToggleRow label="寄邀請信" detail="附上應用網址" checked={notify} onChange={setNotify} />
-      </InsetGroup>
+      </Section>
     </EditSheet>
   );
 }
@@ -531,9 +536,9 @@ export function GuestPage({
   const guest = guests.data?.find((item) => item.id === grantId);
   if (!guest)
     return guests.data ? (
-      <InsetGroup label="訪客">
-        <Row label="這位訪客已不在名單上" tone="muted" />
-      </InsetGroup>
+      <Section label="訪客">
+        <ValueRow label="這位訪客已不在名單上" muted />
+      </Section>
     ) : (
       <DataState
         status={guests.isError ? "error" : "loading"}
@@ -557,56 +562,58 @@ export function GuestPage({
   }
   return (
     <>
-      <InsetGroup label="訪客">
-        <Row
-          leading={<InitialAvatar name={guest.name ?? guest.email} />}
-          label={guest.name ?? guest.email}
-          detail={guest.name ? guest.email : undefined}
+      <Section label="訪客">
+        <ProfileRow
+          avatar={<InitialAvatar name={guest.name ?? guest.email} />}
+          name={guest.name ?? guest.email}
+          subtitle={guest.name ? guest.email : undefined}
         />
-        <Row
+        <ValueRow
           label="狀態"
           value={statusText[guest.status]}
           tone={guest.status === "active" ? "good" : "muted"}
         />
-        <Row label="來源" value={sourceText[guest.source]} />
-        <Row
-          label="期限"
+        <ValueRow label="來源" value={sourceText[guest.source]} />
+        <NavigationRow
+          title="期限"
           value={guest.expiresAt ? dayText(guest.expiresAt) : "不限"}
-          chevron
           onClick={() => setExpiry(true)}
         />
-        <Row
+        <ValueRow
           label="上次登入"
           value={guest.lastSignInAt ? formatShortDate(guest.lastSignInAt) : "還沒登入過"}
         />
-        {guest.note && <Row label="備註" detail={guest.note} />}
-      </InsetGroup>
-      <InsetGroup
+        {guest.note && <ValueRow label="備註" detail={guest.note} />}
+      </Section>
+      <Section
         label="動作"
-        footnote={guest.status === "revoked" ? undefined : "撤銷後，符合允許規則也不能再登入。"}
+        footer={guest.status === "revoked" ? undefined : "撤銷後，符合允許規則也不能再登入。"}
       >
-        <Row
+        <ActionRow
           icon={LogOut}
           label="登出所有裝置"
           value={guest.sessions ? `${guest.sessions} 個` : "無"}
-          action
           disabled={!guest.sessions}
           busy={busy === "sessions/revoke"}
           onClick={() => void act("sessions/revoke", "已登出所有裝置")}
         />
         {guest.status === "revoked" ? (
-          <Row
+          <ActionRow
             icon={RotateCcw}
             label="恢復"
-            action
             busy={busy === "restore"}
             onClick={() => void act("restore", "已恢復")}
           />
         ) : (
-          <Row icon={Ban} label="撤銷" destructive onClick={() => setConfirm("revoke")} />
+          <ActionRow icon={Ban} label="撤銷" destructive onClick={() => setConfirm("revoke")} />
         )}
-        <Row icon={Trash2} label="從名單移除" destructive onClick={() => setConfirm("delete")} />
-      </InsetGroup>
+        <ActionRow
+          icon={Trash2}
+          label="從名單移除"
+          destructive
+          onClick={() => setConfirm("delete")}
+        />
+      </Section>
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
@@ -667,14 +674,14 @@ function ExpirySheet({
         if (message) setError(message);
       }}
     >
-      <InsetGroup inset label="從今天起">
+      <Section inset label="從今天起">
         <ChoiceRows
           name="guest-expiry"
           value={lifetime}
           onChange={setLifetime}
           options={[...lifetimes]}
         />
-      </InsetGroup>
+      </Section>
     </EditSheet>
   );
 }
@@ -704,7 +711,7 @@ export function RequestsPage({ route }: PageProps) {
   }
   return (
     <>
-      <InsetGroup label="申請" footnote="不在名單上的人可以送出申請；核准後會寄信通知。">
+      <Section label="申請" footer="不在名單上的人可以送出申請；核准後會寄信通知。">
         <ToggleRow
           icon={ListChecks}
           label="允許申請使用"
@@ -726,18 +733,16 @@ export function RequestsPage({ route }: PageProps) {
             }
           }}
         />
-      </InsetGroup>
-      <InsetGroup caption="待審">
+      </Section>
+      <Section caption="待審">
         {requests.data ? (
           requests.data.length ? (
             requests.data.map((item) => (
-              <Row
+              <ProfileRow
                 key={item.id}
-                leading={
-                  <InitialAvatar name={item.name ?? item.email} className="size-8 text-xs" />
-                }
-                label={item.name ?? item.email}
-                detail={[
+                avatar={<InitialAvatar name={item.name ?? item.email} className="size-8 text-xs" />}
+                name={item.name ?? item.email}
+                subtitle={[
                   item.name ? item.email : null,
                   item.message,
                   formatShortDate(item.createdAt),
@@ -766,18 +771,12 @@ export function RequestsPage({ route }: PageProps) {
               />
             ))
           ) : (
-            <Row label="沒有待審的申請" tone="muted" />
+            <ValueRow label="沒有待審的申請" muted />
           )
         ) : (
-          <li className="px-4 py-3">
-            <DataState
-              status={requests.isError ? "error" : "loading"}
-              onRetry={() => void requests.refetch()}
-              rows={1}
-            />
-          </li>
+          <PendingRow failed={requests.isError} retry={() => void requests.refetch()} />
         )}
-      </InsetGroup>
+      </Section>
     </>
   );
 }
@@ -825,15 +824,15 @@ export function SignInSettingsPage({ route }: PageProps) {
   const grantDays = settings.defaultGrantDays;
   return (
     <>
-      <InsetGroup caption="最長保持登入" info="訪客登入時自己選，最長不超過這裡；全站上限 30 天。">
+      <Section caption="最長保持登入" info="訪客登入時自己選，最長不超過這裡；全站上限 30 天。">
         <ChoiceRows
           name="max-stay"
           value={String(settings.maxSessionSeconds)}
           onChange={(value) => void save({ maxSessionSeconds: Number(value) })}
           options={maxChoices.map((value) => ({ value: String(value), label: daysText(value) }))}
         />
-      </InsetGroup>
-      <InsetGroup caption="預設">
+      </Section>
+      <Section caption="預設">
         <ChoiceRows
           name="default-stay"
           value={String(Math.min(settings.defaultSessionSeconds, settings.maxSessionSeconds))}
@@ -842,8 +841,8 @@ export function SignInSettingsPage({ route }: PageProps) {
             .filter((value) => value <= settings.maxSessionSeconds)
             .map((value) => ({ value: String(value), label: daysText(value) }))}
         />
-      </InsetGroup>
-      <InsetGroup caption="詢問名字" info="名字是訪客自己填的，應用收到時不代表已驗證。">
+      </Section>
+      <Section caption="詢問名字" info="名字是訪客自己填的，應用收到時不代表已驗證。">
         <ChoiceRows
           name="name-mode"
           value={settings.nameMode}
@@ -854,8 +853,8 @@ export function SignInSettingsPage({ route }: PageProps) {
             { value: "REQUIRED", label: "必填" },
           ]}
         />
-      </InsetGroup>
-      <InsetGroup caption="邀請與核准的期限">
+      </Section>
+      <Section caption="邀請與核准的期限">
         <ChoiceRows
           name="grant-days"
           value={grantDays === null ? "never" : String(grantDays)}
@@ -864,8 +863,8 @@ export function SignInSettingsPage({ route }: PageProps) {
           }
           options={[...lifetimes]}
         />
-      </InsetGroup>
-      <InsetGroup caption="登入頁">
+      </Section>
+      <Section caption="登入頁">
         <FieldRow id="welcome-text" label="歡迎文字" stacked>
           <textarea
             id="welcome-text"
@@ -886,9 +885,8 @@ export function SignInSettingsPage({ route }: PageProps) {
             className={insetControl}
           />
         </FieldRow>
-        <Row
+        <ActionRow
           label="儲存"
-          action
           busy={busy}
           disabled={texts === null}
           onClick={() =>
@@ -898,7 +896,7 @@ export function SignInSettingsPage({ route }: PageProps) {
             })
           }
         />
-      </InsetGroup>
+      </Section>
     </>
   );
 }

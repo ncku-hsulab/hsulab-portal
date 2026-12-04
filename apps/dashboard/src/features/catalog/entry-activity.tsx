@@ -102,7 +102,7 @@ export function EntryActivity({ appId }: { appId: string }) {
           info={cursor === null ? undefined : "可以往前讀更早的稽核紀錄。"}
         />
       ) : (
-        <Section label="活動" footnote={error || undefined}>
+        <Section label="活動" footer={error || undefined}>
           {events.map((event) => (
             <ValueRow
               key={event.id}

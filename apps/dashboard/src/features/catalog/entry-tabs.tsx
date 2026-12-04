@@ -17,12 +17,12 @@ import {
 import { useState, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Section, Row, ToggleRow } from "@/components/list";
+import { CopyRow, NavigationRow, Section, ToggleRow, ValueRow } from "@/components/list";
 import { EmptyState } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { GATEWAY_DOCS_PATH } from "@/features/integration-docs/link";
 import { AppLinks } from "@/features/applications/components/app-links";
-import { CopyRow, roleText, typeNote } from "@/features/applications/components/app-shared";
+import { roleText, typeNote } from "@/features/applications/components/app-shared";
 import { formatDate } from "@/lib/format-date";
 import { AppLink } from "@/lib/navigate";
 import { hostOf, kindLabel, kindMeta, kindOf } from "./model";
@@ -74,7 +74,7 @@ export function AppOverview({
         <Section
           caption="狀態"
           info="停用後不出現在應用列表，也不能經入口登入。"
-          footnote={
+          footer={
             kind === "sso" && !app.enabled ? (
               <>
                 草稿。先完成
@@ -102,38 +102,40 @@ export function AppOverview({
       )}
 
       <Section caption="資訊">
-        <Row icon={kindMeta[kind].icon} label="類型" value={kindLabel(app)} />
-        <Row icon={Globe} label="網址" value={hostOf(app.url)} href={app.url} external />
-        <Row icon={Tag} label="類別" value={app.category} {...link(section("basics"))} />
-        {console && <Row icon={UserRound} label="負責人" value={app.owner?.name ?? "管理員"} />}
-        <Row icon={CalendarClock} label="更新" value={formatDate(app.updatedAt)} />
+        <ValueRow icon={kindMeta[kind].icon} label="類型" value={kindLabel(app)} />
+        <NavigationRow icon={Globe} title="網址" value={hostOf(app.url)} href={app.url} external />
+        <NavigationRow icon={Tag} title="類別" value={app.category} {...link(section("basics"))} />
+        {console && (
+          <ValueRow icon={UserRound} label="負責人" value={app.owner?.name ?? "管理員"} />
+        )}
+        <ValueRow icon={CalendarClock} label="更新" value={formatDate(app.updatedAt)} />
       </Section>
 
       <Section caption="存取">
-        <Row
+        <NavigationRow
           icon={UsersRound}
-          label="誰看得到"
+          title="誰看得到"
           value={roleText(app.directoryRoles)}
           {...link(entryView(app.id, "access"))}
         />
         {kind !== "bookmark" && (
-          <Row
+          <NavigationRow
             icon={KeyRound}
-            label="誰能登入"
+            title="誰能登入"
             value={roleText(app.roles)}
             {...link(entryView(app.id, "access"))}
           />
         )}
-        <Row
+        <NavigationRow
           icon={ListOrdered}
-          label="列表顯示"
+          title="列表顯示"
           value={app.listed ? "顯示" : "不顯示"}
           {...link(section("listing"))}
         />
         {app.maintenance && (
-          <Row
+          <NavigationRow
             icon={Wrench}
-            label="維護中"
+            title="維護中"
             value={app.maintenance.reason}
             tone="warn"
             {...link(section("maintenance"))}
@@ -163,11 +165,11 @@ export function AppOverview({
 /** The NAS app's sign-in, switch and accounts live in NAS 帳號 (管理主控台). */
 export function NasNotice({ console }: { console: boolean }) {
   return (
-    <Section label="NAS" footnote="NAS 的單一登入、啟用和帳號都在 NAS 帳號設定。">
+    <Section label="NAS" footer="NAS 的單一登入、啟用和帳號都在 NAS 帳號設定。">
       {console ? (
-        <Row icon={HardDrive} label="NAS 帳號" href="/admin/nas" />
+        <NavigationRow icon={HardDrive} title="NAS 帳號" href="/admin/nas" />
       ) : (
-        <Row icon={HardDrive} label="NAS 帳號" value="由管理員設定" />
+        <ValueRow icon={HardDrive} label="NAS 帳號" value="由管理員設定" />
       )}
     </Section>
   );
@@ -184,14 +186,14 @@ export function AppRoutesTab({ app, newRouteHref }: { app: AdminApp; newRouteHre
       <EmptyState
         icon={<RouteIcon />}
         title="由另一條路由使用"
-        description="在那條路由的「存取」解除連結。"
+        info="在那條路由的「存取」解除連結。"
       />
     );
   return (
     <EmptyState
       icon={<RouteIcon />}
       title="沒有路由"
-      description={
+      info={
         kind === "sso"
           ? "建立路由後，在路由的「存取」附加這個應用。"
           : "要有實驗室網址並要求登入，就建立一條路由。"
@@ -218,6 +220,7 @@ export function EntrySettings({
   hrefOf,
   go,
   run,
+  owner,
   deletion,
 }: {
   app: AdminApp;
@@ -225,6 +228,8 @@ export function EntrySettings({
   hrefOf: (view: CatalogView) => string;
   go: (view: CatalogView) => void;
   run: Run;
+  /** 負責人, where it can be handed off (a route: RouteOwner). */
+  owner?: ReactNode;
   /** DeleteApp or DeleteRoute. */
   deletion: ReactNode;
 }) {
@@ -236,27 +241,27 @@ export function EntrySettings({
   return (
     <>
       <Section caption="入口顯示">
-        <Row
+        <NavigationRow
           icon={Tag}
-          label={kind === "route" ? "名稱與類別" : "名稱與網址"}
+          title={kind === "route" ? "名稱與類別" : "名稱與網址"}
           value={app.name}
           {...page("basics")}
         />
-        <Row
+        <NavigationRow
           icon={ListOrdered}
-          label="列表顯示"
+          title="列表顯示"
           value={app.listed ? "顯示" : "不顯示"}
           {...page("listing")}
         />
-        <Row
+        <NavigationRow
           icon={ImageIcon}
-          label="圖示"
+          title="圖示"
           value={app.iconId ? "已上傳" : "名稱首字"}
           {...page("icon")}
         />
-        <Row
+        <NavigationRow
           icon={Wrench}
-          label="維護資訊"
+          title="維護資訊"
           value={app.maintenance ? "維護中" : "關閉"}
           tone={app.maintenance ? "warn" : "default"}
           {...page("maintenance")}
@@ -272,9 +277,11 @@ export function EntrySettings({
 
       {kind === "route" && (
         <Section caption="整合" info="在服務中取得並驗證登入身分。">
-          <Row icon={BookOpen} label="應用整合" href={GATEWAY_DOCS_PATH} />
+          <NavigationRow icon={BookOpen} title="應用整合" href={GATEWAY_DOCS_PATH} />
         </Section>
       )}
+
+      {owner}
 
       {deletion}
     </>

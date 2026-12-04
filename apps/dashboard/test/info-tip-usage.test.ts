@@ -11,9 +11,6 @@ const src = join(import.meta.dir, "../src");
 const allowed = new Set([
   // The shell's top bar draws the page's ⓘ after the pinned title.
   "app/components/phone-nav-bar.tsx",
-  // The route detail is still being changed on another branch (Phase B of the 2026-12-04
-  // rebuild); it moves to `info` props then.
-  "features/catalog/entry-screen.tsx",
 ]);
 
 function files(dir: string): string[] {
@@ -35,8 +32,6 @@ test("no feature page imports InfoTip directly", () => {
 test("no feature page passes a refresh button to a list", () => {
   const offenders = files(join(src, "features"))
     .map((path) => relative(src, path))
-    // 應用路由 is still being changed on another branch (Phase B of the 2026-12-04 rebuild).
-    .filter((path) => !path.startsWith("features/catalog/routes-list"))
     .filter((path) => /\bRefreshButton\b/.test(readFileSync(join(src, path), "utf8")));
   expect(offenders).toEqual([]);
 });

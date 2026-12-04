@@ -25,7 +25,7 @@ import { NewRouteView } from "@/features/app-routes/components/new-route-view";
 import { syncPending } from "@/features/app-routes/lib/sync-status";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { NewAppView } from "@/features/applications/components/new-app-view";
-import { GatewayDocsButton } from "@/features/integration-docs/link";
+import { RoutesMoreMenu } from "@/features/integration-docs/link";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { useNavigate } from "@/lib/navigate";
@@ -246,7 +246,7 @@ export function CatalogPage({
       actions={
         view.name === "networks" ? undefined : isRoutesBase(base) ? (
           <>
-            <GatewayDocsButton />
+            <RoutesMoreMenu />
             <NavButton
               strong={false}
               tour="routes-new"
@@ -308,9 +308,7 @@ export function CatalogPage({
           hrefOf={(id) => hrefOf(entryView(id))}
           open={(id) => go(entryView(id))}
           create={() => go({ name: "new-kind", kind: "route" })}
-          reload={reload}
           openNetworks={openNetworks}
-          refreshing={refreshing}
         />
       ) : (
         <DirectoryList

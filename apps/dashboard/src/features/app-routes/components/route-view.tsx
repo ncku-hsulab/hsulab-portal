@@ -17,8 +17,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeletionReview } from "@/components/deletion-review";
-import { InsetGroup, Row, ToggleRow, type RowTone } from "@/components/inset-group";
-import { InfoTip } from "@/components/info-tip";
+import {
+  ActionRow,
+  NavigationRow,
+  Section,
+  ToggleRow,
+  ValueRow,
+  type RowTone,
+} from "@/components/list";
 import { relativeTime } from "@/features/operations/sync/model";
 import {
   deleteAppRoute,
@@ -141,10 +147,10 @@ export function RouteOverview({
   return (
     <>
       <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
-      <InsetGroup
+      <Section
         caption="連線"
         info="儲存後立即生效，10 秒內可以復原；較早的版本在「活動」還原。"
-        footnote={
+        footer={
           !save && status.tone === "warn"
             ? status.hint
             : route.machine
@@ -152,22 +158,22 @@ export function RouteOverview({
               : undefined
         }
       >
-        <Row
+        <NavigationRow
           icon={Globe}
-          label="網址"
-          detail={<span className="font-mono">{route.hostname}</span>}
+          title="網址"
+          subtitle={<span className="font-mono">{route.hostname}</span>}
           {...row("general")}
         />
-        <Row
+        <NavigationRow
           icon={Network}
-          label="入口"
+          title="入口"
           value={`${ingressLabel[route.ingress]}${route.ingress === "WAN" && !data.wanConfigured ? " · 尚未啟用" : ""}`}
           {...row("ingress")}
         />
-        <Row
+        <NavigationRow
           icon={Server}
-          label="目的服務"
-          detail={
+          title="目的服務"
+          subtitle={
             route.machine ? (
               upstreamText(route)
             ) : (
@@ -176,8 +182,8 @@ export function RouteOverview({
           }
           {...row("target")}
         />
-      </InsetGroup>
-      <InsetGroup caption="狀態" info="停用時，開啟網址會看到「服務暫停中」。">
+      </Section>
+      <Section caption="狀態" info="停用時，開啟網址會看到「服務暫停中」。">
         <ToggleRow
           icon={Power}
           label="啟用"
@@ -186,13 +192,13 @@ export function RouteOverview({
           onChange={(enabled) => void toggle(enabled)}
         />
         {route.lease && (
-          <Row
+          <ValueRow
             icon={Timer}
             label="租約"
             value={[leaseLabel(route.lease, now), route.lease.device].filter(Boolean).join(" · ")}
           />
         )}
-      </InsetGroup>
+      </Section>
       {sheets.sheet}
     </>
   );
@@ -231,26 +237,26 @@ export function RouteAccessSettings({
   return (
     <>
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
-      <InsetGroup caption="誰可以開啟" info="「規則」可以讓個別路徑不同。儲存後立即生效。">
+      <Section caption="誰可以開啟" info="「規則」可以讓個別路徑不同。儲存後立即生效。">
         <AccessRows route={route} hrefOf={pageHref} go={goPage} externals={externals} />
-        <Row
+        <NavigationRow
           icon={Shield}
-          label="來源 IP"
+          title="來源 IP"
           value={route.sourceAllowlist.length ? route.sourceAllowlist.join("、") : "不限制"}
           {...section("allowlist")}
         />
-      </InsetGroup>
-      <InsetGroup caption="工具">
-        <Row icon={ScanSearch} label="存取預覽" {...page("preview")} />
-        <Row icon={KeyRound} label="服務權杖" {...page("tokens")} />
-        <Row
+      </Section>
+      <Section caption="工具">
+        <NavigationRow icon={ScanSearch} title="存取預覽" {...page("preview")} />
+        <NavigationRow icon={KeyRound} title="服務權杖" {...page("tokens")} />
+        <ActionRow
           icon={LogOut}
           label="登出所有人"
           destructive
           busy={signingOut}
           onClick={() => setConfirmSignOut(true)}
         />
-      </InsetGroup>
+      </Section>
       <ConfirmDialog
         open={confirmSignOut}
         onOpenChange={setConfirmSignOut}
@@ -299,8 +305,8 @@ export function RouteSync({
   return (
     <>
       <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
-      <InsetGroup label="同步狀態" footnote={status.tone === "good" ? undefined : status.hint}>
-        <Row
+      <Section label="同步狀態" footer={status.tone === "good" ? undefined : status.hint}>
+        <ValueRow
           icon={Icon}
           label={
             <span
@@ -316,16 +322,16 @@ export function RouteSync({
             </span>
           }
         />
-      </InsetGroup>
-      <InsetGroup caption="閘道" info="改設定後會自動套用，不需重新啟動閘道。">
+      </Section>
+      <Section caption="閘道" info="改設定後會自動套用，不需重新啟動閘道。">
         {sync.agents.length === 0 ? (
-          <Row icon={Server} label="還沒有閘道連線過" />
+          <ValueRow icon={Server} label="還沒有閘道連線過" />
         ) : (
           sync.agents.map((agent) => (
             <GatewayRow key={agent.agentId} agent={agent} route={route} sync={sync} />
           ))
         )}
-      </InsetGroup>
+      </Section>
     </>
   );
 }
@@ -358,16 +364,14 @@ function GatewayRow({
           ? ["同步中", "muted", "正在套用設定"]
           : ["已同步", "good", `設定已同步 · ${seen}`];
   return (
-    <Row
+    <ValueRow
       icon={Server}
-      label={
+      label="閘道"
+      info={
         <>
-          閘道
-          <InfoTip label="這個閘道">
-            {agent.agentId}
-            {agent.agentVersion ? ` · ${agent.agentVersion}` : ""} · 設定第{" "}
-            {agent.appliedVersion ?? "–"} 版
-          </InfoTip>
+          {agent.agentId}
+          {agent.agentVersion ? ` · ${agent.agentVersion}` : ""} · 設定第{" "}
+          {agent.appliedVersion ?? "–"} 版
         </>
       }
       detail={detail}
@@ -417,8 +421,8 @@ export function DeleteRoute({
 
   const ssoName = `單一登入「${linkedSso?.name ?? route.name}」`;
   return (
-    <InsetGroup label="刪除路由">
-      <Row
+    <Section label="刪除路由">
+      <ActionRow
         icon={Trash2}
         label="刪除路由"
         destructive
@@ -444,9 +448,9 @@ export function DeleteRoute({
           onDelete={() => remove(withSso)}
         >
           {linkedSso.manageable && (
-            <InsetGroup inset label="也刪除單一登入" className="mb-0">
+            <Section inset label="也刪除單一登入" className="mb-0">
               <ToggleRow label={`也刪除${ssoName}`} checked={withSso} onChange={setWithSso} />
-            </InsetGroup>
+            </Section>
           )}
         </DeletionReview>
       ) : (
@@ -464,6 +468,6 @@ export function DeleteRoute({
           }}
         />
       )}
-    </InsetGroup>
+    </Section>
   );
 }

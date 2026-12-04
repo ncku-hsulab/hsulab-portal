@@ -1,6 +1,8 @@
 import { CheckCircle2, Clock3, Network, Plus, RouteOff, TriangleAlert } from "lucide-react";
+import { NavigationRow, Section } from "@/components/list";
 import { ListToolbar } from "@/components/list-toolbar";
-import { RefreshButton } from "@/components/page-layout";
+import { EmptyState } from "@/components/page-layout";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import type { AppRoute, AppRoutesOverview, GatewaySync } from "@/features/app-routes/client";
 import { accessMeta, upstreamText } from "@/features/app-routes/components/shared";
@@ -8,8 +10,6 @@ import { leaseLabel, leaseShortLabel, useNow } from "@/features/app-routes/lib/l
 import { useGatewaySync } from "@/features/app-routes/lib/route-saves";
 import { latestTarget, syncStatus } from "@/features/app-routes/lib/sync-status";
 import { useListQuery } from "@/hooks/use-list-query";
-import { CatalogRows, PlainEmpty, RowGroup, type CatalogRow } from "./catalog-rows";
-import { kindMeta } from "./model";
 
 /** Whether the gateways serve the newest configuration: one quiet line, words only when off. */
 function GatewayLine({ data, sync }: { data: AppRoutesOverview; sync: GatewaySync }) {
@@ -144,9 +144,7 @@ export function RoutesList({
   hrefOf,
   open,
   create,
-  reload,
   openNetworks,
-  refreshing,
 }: {
   data: AppRoutesOverview;
   /** Members manage only their own routes; networks stay with admins. */
@@ -155,9 +153,7 @@ export function RoutesList({
   hrefOf: (applicationId: string) => string;
   open: (applicationId: string) => void;
   create: () => void;
-  reload: () => void;
   openNetworks: () => void;
-  refreshing?: boolean;
 }) {
   const suffix = data.suffix ?? "apps.hsulab.net";
   const sync = useGatewaySync(data.sync);
@@ -194,17 +190,19 @@ export function RoutesList({
       <GatewayLine data={data} sync={sync} />
 
       {data.routes.length === 0 ? (
-        <PlainEmpty
-          title="還沒有路由"
-          hint={
+        <EmptyState
+          icon={<Network />}
+          // When nothing can be added yet, the line says why.
+          title={
             !data.suffix
               ? "伺服器尚未設定應用路由網域"
               : canCreate
-                ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter`
+                ? "還沒有路由"
                 : isAdmin
                   ? "先設定可轉送網段"
                   : "管理員設定可轉送網段後即可新增"
           }
+          info={canCreate ? `例如讓 notebook.${suffix} 連到實驗室的 Jupyter` : undefined}
           action={
             (canCreate || (isAdmin && data.suffix)) && (
               <Button
@@ -237,15 +235,14 @@ export function RoutesList({
               options: options.sort,
               onChange: (sort) => setQuery({ sort }),
             }}
-            trailing={<RefreshButton onClick={reload} refreshing={refreshing} />}
           />
           <p className="sr-only" aria-live="polite">
             顯示 {shown.length} 條路由
           </p>
           {shown.length === 0 ? (
-            <PlainEmpty
+            <EmptyState
               title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的路由"}
-              hint="換個關鍵字或篩選條件看看。"
+              info="換個關鍵字或篩選條件看看。"
               action={
                 narrowed && (
                   <Button
@@ -259,51 +256,71 @@ export function RoutesList({
               }
             />
           ) : (
-            <RowGroup title="路由" count={shown.length}>
-              <CatalogRows
-                label="路由"
-                columnWidths={["md:w-14", "md:w-32"]}
-                onOpen={(id) => open(data.routes.find((route) => route.id === id)!.applicationId)}
-                rows={shown.map((route): CatalogRow => {
-                  const status: CatalogRow["status"] = [];
-                  if (unserved.has(route.id))
-                    status.push({
-                      label: outside.has(route.id) ? "不在核准網段" : "閘道未提供",
-                      tone: "warn",
-                    });
-                  else if (syncOf(route) === "syncing") status.push({ label: "同步中" });
-                  if (!route.enabled) status.push({ label: "已停用" });
-                  if (route.lease)
-                    status.push({
-                      label: leaseShortLabel(route.lease, now),
-                      title: leaseLabel(route.lease, now),
-                    });
-                  return {
-                    id: route.id,
-                    href: hrefOf(route.applicationId),
-                    icon: route.enabled ? accessMeta[route.access].icon : RouteOff,
-                    iconClass: kindMeta.route.text,
-                    title: route.name,
-                    address: route.hostname,
-                    detail: `→ ${upstreamText(route).replace(/^https?:\/\//, "")}${route.lease?.device ? ` · ${route.lease.device}` : ""}`,
-                    columns: [
-                      { label: route.ingress === "WAN" ? "外部" : "內網" },
-                      {
-                        label: !route.accessPolicy.externals.enabled
-                          ? accessMeta[route.access].label
-                          : route.accessPolicy.members.enabled || route.access === "PUBLIC"
-                            ? `${accessMeta[route.access].label}＋外部`
-                            : "只限外部人員",
-                        sub: route.sourceAllowlist.length ? "· 限 IP" : undefined,
-                        tone: route.access === "PUBLIC" ? "bad" : undefined,
-                      },
-                    ],
-                    status,
-                    muted: !route.enabled,
-                  };
-                })}
-              />
-            </RowGroup>
+            <Section
+              caption={
+                <>
+                  路由 <span className="font-normal tabular-nums">{shown.length}</span>
+                </>
+              }
+              label="路由"
+            >
+              {shown.map((route) => {
+                const status: { label: string; tone?: "warn"; title?: string }[] = [];
+                if (unserved.has(route.id))
+                  status.push({
+                    label: outside.has(route.id) ? "不在核准網段" : "閘道未提供",
+                    tone: "warn",
+                  });
+                else if (syncOf(route) === "syncing") status.push({ label: "同步中" });
+                if (!route.enabled) status.push({ label: "已停用" });
+                if (route.lease)
+                  status.push({
+                    label: leaseShortLabel(route.lease, now),
+                    title: leaseLabel(route.lease, now),
+                  });
+                const access = !route.accessPolicy.externals.enabled
+                  ? accessMeta[route.access].label
+                  : route.accessPolicy.members.enabled || route.access === "PUBLIC"
+                    ? `${accessMeta[route.access].label}＋外部`
+                    : "只限外部人員";
+                return (
+                  <NavigationRow
+                    key={route.id}
+                    href={hrefOf(route.applicationId)}
+                    onNavigate={() => open(route.applicationId)}
+                    icon={route.enabled ? accessMeta[route.access].icon : RouteOff}
+                    muted={!route.enabled}
+                    title={route.name}
+                    badges={status.map((state) => (
+                      <span key={state.label} title={state.title} className="inline-flex">
+                        <StatusBadge label={state.label} tone={state.tone ?? "neutral"} />
+                      </span>
+                    ))}
+                    subtitle={
+                      <>
+                        <span className="font-mono">{route.hostname}</span>{" "}
+                        <span className="max-sm:hidden">
+                          {`→ ${upstreamText(route).replace(/^https?:\/\//, "")}${route.lease?.device ? ` · ${route.lease.device}` : ""}`}
+                        </span>
+                      </>
+                    }
+                    // Where it is reached and who may open it: a quiet column on wide screens,
+                    // read out on phones.
+                    value={
+                      <span className="max-md:sr-only">
+                        {route.ingress === "WAN" ? "外部" : "內網"} ·{" "}
+                        <span
+                          className={route.access === "PUBLIC" ? "text-destructive" : undefined}
+                        >
+                          {access}
+                        </span>
+                        {route.sourceAllowlist.length ? " · 限 IP" : ""}
+                      </span>
+                    }
+                  />
+                );
+              })}
+            </Section>
           )}
         </>
       )}

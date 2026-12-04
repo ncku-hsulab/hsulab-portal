@@ -5,7 +5,7 @@ import { m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup } from "@/components/inset-group";
+import { Section, ValueRow } from "@/components/list";
 import { createAppRoute, probeUpstream, type AppRoute, type AppRoutesOverview } from "../client";
 import { recordSave } from "../lib/route-saves";
 import {
@@ -57,18 +57,11 @@ function Summary({ draft, data }: { draft: Draft; data: AppRoutesOverview }) {
     ...(input.listed ? [["類別", input.category ?? DEFAULT_CATEGORY] as [string, string]] : []),
   ];
   return (
-    <InsetGroup label="摘要">
+    <Section label="摘要">
       {rows.map(([label, value]) => (
-        <li key={label} className="pl-4">
-          <div className="flex min-h-12 items-baseline gap-3 py-3 pr-4 text-[15px] [li+li_&]:border-t [li+li_&]:border-border/80">
-            <span className="w-[6.5rem] shrink-0 sm:w-32">{label}</span>
-            <span className="min-w-0 flex-1 text-right break-words text-muted-foreground">
-              {value}
-            </span>
-          </div>
-        </li>
+        <ValueRow key={label} label={label} value={value} />
       ))}
-    </InsetGroup>
+    </Section>
   );
 }
 

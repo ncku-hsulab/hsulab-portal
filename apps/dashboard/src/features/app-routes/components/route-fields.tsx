@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { suffixOf } from "../client";
 import { CategoryField } from "@/components/category-field";
-import { FieldRow, InsetGroup, insetControl, ToggleRow } from "@/components/inset-group";
+import { FieldRow, insetControl, Section, ToggleRow } from "@/components/list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { AppRouteInput, RouteAccess, UpstreamNetwork } from "../client";
@@ -76,7 +76,7 @@ const insetText =
 export function GeneralFields(props: Props) {
   const { draft, set, inset } = props;
   return (
-    <InsetGroup label="名稱與網址" inset={inset} footnote="名稱也顯示在入口。">
+    <Section label="名稱與網址" inset={inset} footer="名稱也顯示在入口。">
       <FieldRow id="route-name" label="名稱">
         <input
           id="route-name"
@@ -89,7 +89,7 @@ export function GeneralFields(props: Props) {
         />
       </FieldRow>
       <HostRow {...props} />
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -125,13 +125,9 @@ function HostRow({ draft, set, suffixes }: Props) {
 /** The address alone, edited from a route's 概覽. */
 export function HostFields(props: Props) {
   return (
-    <InsetGroup
-      label="網址"
-      inset={props.inset}
-      footnote="小寫英數與連字號；舊網址會立即停止運作。"
-    >
+    <Section label="網址" inset={props.inset} footer="小寫英數與連字號；舊網址會立即停止運作。">
       <HostRow {...props} />
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -144,11 +140,11 @@ export function IngressFields({
 }: Pick<Props, "draft" | "set" | "wanConfigured" | "wanAddress" | "inset">) {
   return (
     <div data-tour="route-ingress">
-      <InsetGroup
+      <Section
         caption="入口"
         inset={inset}
         info="從哪裡可以連到這個網址；誰能登入另外設定。"
-        footnote={
+        footer={
           draft.ingress !== "WAN"
             ? undefined
             : wanConfigured
@@ -165,7 +161,7 @@ export function IngressFields({
             { value: "INTERNAL", label: "內網／VPN", hint: "實驗室網路或 VPN", icon: Network },
           ]}
         />
-      </InsetGroup>
+      </Section>
     </div>
   );
 }
@@ -203,7 +199,7 @@ export function TargetFields(props: Props) {
   const kind = draft.machine ? "machine" : "address";
   return (
     <>
-      <InsetGroup label="目的類型" inset={inset}>
+      <Section label="目的類型" inset={inset}>
         <ChoiceRows
           name="route-target-kind"
           value={kind}
@@ -222,7 +218,7 @@ export function TargetFields(props: Props) {
             { value: "machine", label: "機器上的服務", hint: "經 HsuLab Connect", icon: Laptop },
           ]}
         />
-      </InsetGroup>
+      </Section>
       {draft.upstream && <AddressFields {...props} upstream={draft.upstream} />}
       {draft.machine && (
         <MachineFields
@@ -274,14 +270,14 @@ function MachineFields({
           fallback={<ManualMachineFields machine={machine} update={update} inset={inset} />}
         />
       </Suspense>
-      <InsetGroup caption="連線方式" inset={inset}>
+      <Section caption="連線方式" inset={inset}>
         <ChoiceRows
           name="route-machine-mode"
           value={machine.mode}
           onChange={(mode) => update({ mode })}
           options={machineModes}
         />
-      </InsetGroup>
+      </Section>
     </>
   );
 }
@@ -299,7 +295,7 @@ function ManualMachineFields({
   const badId = machine.machineId !== "" && !MACHINE_ID.test(machine.machineId);
   const badService = machine.service !== "" && !SERVICE_NAME.test(machine.service);
   return (
-    <InsetGroup
+    <Section
       caption="機器"
       inset={inset}
       info="機器 ID 在機器頁面上可複製。服務須在機器政策開放公開路由。"
@@ -344,7 +340,7 @@ function ManualMachineFields({
           className={cn(insetControl, mono)}
         />
       </FieldRow>
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -359,7 +355,7 @@ function AddressFields({
   const outside = !allowAnyUpstream && !inNetworks(upstream.host, networks);
   const allowed = networks.map((network) => network.cidr).join("、") || "尚未設定";
   return (
-    <InsetGroup
+    <Section
       caption="位址"
       inset={inset}
       info={
@@ -423,7 +419,7 @@ function AddressFields({
           onChange={(insecure) => setUpstream({ insecure })}
         />
       )}
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -432,10 +428,10 @@ const roleOptions = (roles: Role[]) => roles.map((role) => ({ key: role.key, lab
 export function AccessFields({ draft, set, roles, inset }: Props) {
   return (
     <>
-      <InsetGroup
+      <Section
         label="誰可以開啟"
         inset={inset}
-        footnote={
+        footer={
           draft.access === "PUBLIC" ? (
             <span className="text-warning">任何人都能開啟，請確認服務本身有保護。</span>
           ) : undefined
@@ -452,9 +448,9 @@ export function AccessFields({ draft, set, roles, inset }: Props) {
             icon,
           }))}
         />
-      </InsetGroup>
+      </Section>
       {draft.access === "SSO_ROLES" && (
-        <InsetGroup
+        <Section
           caption="可開啟的角色"
           inset={inset}
           info="至少選一個。角色在「成員」指派，改動立即生效。"
@@ -464,7 +460,7 @@ export function AccessFields({ draft, set, roles, inset }: Props) {
             value={draft.accessRoles}
             onChange={(accessRoles) => set({ accessRoles })}
           />
-        </InsetGroup>
+        </Section>
       )}
     </>
   );
@@ -472,11 +468,11 @@ export function AccessFields({ draft, set, roles, inset }: Props) {
 
 export function AllowlistFields({ draft, set, inset }: Props) {
   return (
-    <InsetGroup
+    <Section
       caption="來源 IP 限制"
       inset={inset}
       info="每行一個 IP 或 CIDR，例如 140.116.0.0/16（成大校內）。其他來源會看到 403。"
-      footnote="留空不限制。"
+      footer="留空不限制。"
     >
       <FieldRow id="route-allowlist" label="允許的來源" stacked>
         <textarea
@@ -490,7 +486,7 @@ export function AllowlistFields({ draft, set, inset }: Props) {
           className={cn(insetText, mono)}
         />
       </FieldRow>
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -498,15 +494,15 @@ export function ListingFields({ draft, set, roles, categories = [], inset }: Pro
   const choices = sortCategories([DEFAULT_CATEGORY, ...categories]);
   return (
     <>
-      <InsetGroup label="入口" inset={inset}>
+      <Section label="入口" inset={inset}>
         <ToggleRow
           label="顯示在入口"
           checked={draft.listed}
           onChange={(listed) => set({ listed })}
         />
-      </InsetGroup>
+      </Section>
       {draft.listed && (
-        <InsetGroup
+        <Section
           caption="誰在入口看得到"
           inset={inset}
           info="只決定入口列表的可見性，不影響誰能開啟。"
@@ -516,7 +512,7 @@ export function ListingFields({ draft, set, roles, categories = [], inset }: Pro
             value={draft.directoryRoles}
             onChange={(directoryRoles) => set({ directoryRoles })}
           />
-        </InsetGroup>
+        </Section>
       )}
       {draft.listed && (
         <CategoryField

@@ -1,6 +1,11 @@
-import { BookOpen } from "lucide-react";
+import { BookOpen, Ellipsis } from "lucide-react";
 import type { MouseEvent } from "react";
-import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export const GATEWAY_DOCS_PATH = "/docs/gateway";
 
@@ -16,14 +21,24 @@ export function openGatewayDocs(event?: MouseEvent<HTMLElement>) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-/** The 應用整合 link in 應用路由's header. */
-export function GatewayDocsButton() {
+/** 應用路由's ⋯ menu: 應用整合 as its item, so the header keeps one icon and 新增. */
+export function RoutesMoreMenu() {
   return (
-    <Button asChild variant="ghost" className="rounded-full">
-      <a href={GATEWAY_DOCS_PATH} onClick={openGatewayDocs} aria-label="應用整合">
-        <BookOpen />
-        <span className="hidden sm:inline">應用整合</span>
-      </a>
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="應用路由選項"
+        className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
+      >
+        <Ellipsis className="size-5" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem asChild>
+          <a href={GATEWAY_DOCS_PATH} onClick={openGatewayDocs}>
+            <BookOpen aria-hidden />
+            應用整合
+          </a>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

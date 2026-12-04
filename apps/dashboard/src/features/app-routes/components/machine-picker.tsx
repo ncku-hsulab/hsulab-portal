@@ -1,5 +1,5 @@
 import { Laptop, Plus, Server, Settings2, TriangleAlert } from "lucide-react";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { NavigationRow, Section, ValueRow } from "@/components/list";
 import { EmptyState, Notice } from "@/components/page-layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -95,7 +95,7 @@ export function MachinePicker({
   const servicesHref = chosen ? `/connect/m/${chosen.name}/services` : null;
   return (
     <>
-      <InsetGroup
+      <Section
         caption="機器"
         inset={inset}
         info={scope === "all" ? "所有機器。" : "你擁有的機器。管理員在管理主控台可選所有機器。"}
@@ -117,27 +117,25 @@ export function MachinePicker({
             icon: machine.kind === "LAB" ? Server : Laptop,
           }))}
         />
-      </InsetGroup>
+      </Section>
       {target.machineId !== "" && (
-        <InsetGroup
+        <Section
           caption="服務"
           inset={inset}
           info="機器政策裡開放公開路由的服務。"
-          footnote={
+          footer={
             detail.status === "ready" && closed.length > 0 && open.length > 0
               ? `未開放：${closed.map((service) => service.name).join("、")}`
               : undefined
           }
         >
           {detail.status === "loading" ? (
-            <li className="px-4 py-3">
-              <Skeleton className="h-6 rounded-lg" />
-            </li>
+            <ValueRow label="正在讀取服務…" busy />
           ) : detail.status === "error" ? (
-            <Row icon={TriangleAlert} label={detail.message} />
+            <ValueRow icon={TriangleAlert} label={detail.message} />
           ) : open.length === 0 ? (
             <>
-              <Row
+              <ValueRow
                 icon={TriangleAlert}
                 label="沒有開放公開路由的服務"
                 detail={
@@ -146,7 +144,9 @@ export function MachinePicker({
                     : undefined
                 }
               />
-              {servicesHref && <Row icon={Settings2} label="開放服務" action href={servicesHref} />}
+              {servicesHref && (
+                <NavigationRow icon={Settings2} title="開放服務" action href={servicesHref} />
+              )}
             </>
           ) : (
             <>
@@ -167,11 +167,11 @@ export function MachinePicker({
                 }))}
               />
               {closed.length > 0 && servicesHref && (
-                <Row icon={Settings2} label="開放其他服務" action href={servicesHref} />
+                <NavigationRow icon={Settings2} title="開放其他服務" action href={servicesHref} />
               )}
             </>
           )}
-        </InsetGroup>
+        </Section>
       )}
     </>
   );

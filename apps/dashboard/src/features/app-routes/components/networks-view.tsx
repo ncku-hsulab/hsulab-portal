@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, InsetGroup, insetControl, Row, RowButton } from "@/components/inset-group";
+import { ActionRow, FieldRow, insetControl, RowButton, Section, ValueRow } from "@/components/list";
 import { cn } from "@/lib/utils";
 import {
   addUpstreamNetwork,
@@ -84,17 +84,17 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
 
   return (
     <>
-      <InsetGroup
+      <Section
         caption="可轉送網段"
         info={
           data.allowAnyUpstream
             ? "目前可直接指定 IPv4／IPv6，不需登錄網段，這些網段可以移除。本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。"
             : "路由只能轉送到這些網段內的 IP（公網或私網 IPv4／IPv6）。本機、叢集內部、metadata 與封鎖的位址永遠不允許。"
         }
-        footnote={data.allowAnyUpstream ? "目前不限制目的地。" : undefined}
+        footer={data.allowAnyUpstream ? "目前不限制目的地。" : undefined}
       >
         {data.networks.map((network) => (
-          <Row
+          <ValueRow
             key={network.id}
             icon={Network}
             label={<span className="font-mono">{network.cidr}</span>}
@@ -112,8 +112,8 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
             }
           />
         ))}
-        <Row icon={Plus} label="新增網段" action onClick={() => openAdd(true)} />
-      </InsetGroup>
+        <ActionRow icon={Plus} label="新增網段" onClick={() => openAdd(true)} />
+      </Section>
 
       <EditSheet
         open={adding}
@@ -126,7 +126,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
         error={error}
         onSubmit={() => void add()}
       >
-        <InsetGroup inset label="網段" footnote="例如 10.70.0.0/16、2001:db8::/32。">
+        <Section inset label="網段" footer="例如 10.70.0.0/16、2001:db8::/32。">
           <FieldRow id="network-cidr" label="CIDR">
             <input
               id="network-cidr"
@@ -152,7 +152,7 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
               className={insetControl}
             />
           </FieldRow>
-        </InsetGroup>
+        </Section>
       </EditSheet>
 
       {removing?.preview && (

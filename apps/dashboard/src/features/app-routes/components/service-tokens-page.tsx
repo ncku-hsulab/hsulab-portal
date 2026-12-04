@@ -5,10 +5,17 @@ import { toast } from "sonner";
 import { CheckRows, ChoiceRows } from "@/components/choice-rows";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
-import { DataState, Notice } from "@/components/page-layout";
+import {
+  ActionRow,
+  CopyRow,
+  FieldRow,
+  insetControl,
+  NavigationRow,
+  Section,
+  ValueRow,
+} from "@/components/list";
+import { Notice } from "@/components/page-layout";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { CopyButton } from "@/features/nas/copy-button";
 import { formatDate } from "@/lib/format-date";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -46,51 +53,46 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
   const active = (query.data ?? []).filter((token) => !token.revokedAt);
   return (
     <>
-      <InsetGroup
+      <Section
         caption="服務權杖"
         info="給應用自己的伺服器用：經由閘道呼叫這個應用，或用目錄 API 讀取誰能使用它。只綁定這條路由。"
       >
-        {query.isPending || query.isError ? (
-          <li className="px-4 py-3">
-            <DataState
-              status={query.isError ? "error" : "loading"}
-              onRetry={() => void query.refetch()}
-              rows={1}
-            />
-          </li>
+        {query.isPending ? (
+          <ValueRow label="正在讀取…" busy />
+        ) : query.isError ? (
+          <ActionRow
+            icon={RefreshCw}
+            label="再試一次"
+            detail={errorMessage(query.error, "目前無法讀取權杖。")}
+            onClick={() => void query.refetch()}
+          />
         ) : (
           active.map((token) => (
-            <Row
+            <NavigationRow
               key={token.id}
               icon={KeyRound}
-              label={token.name}
-              detail={[
+              title={token.name}
+              subtitle={[
                 token.scopes.map((scope) => scopeLabel[scope]).join("、"),
                 token.lastUsedAt ? `上次使用 ${formatDate(token.lastUsedAt)}` : "尚未使用",
                 token.previousValidUntil ? "輪替中" : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              chevron
               onClick={() => setOpen(token)}
             />
           ))
         )}
-        <Row icon={Plus} label="新增服務權杖" action onClick={() => setCreating(true)} />
-      </InsetGroup>
+        <ActionRow icon={Plus} label="新增服務權杖" onClick={() => setCreating(true)} />
+      </Section>
       {secret && (
         <>
           <Notice tone="warning" className="mb-3">
             「{secret.name}」的權杖只會顯示這一次，請現在複製保存。
           </Notice>
-          <InsetGroup label="新的權杖">
-            <li className="flex items-center gap-2 py-1.5 pr-2 pl-4">
-              <code className="min-w-0 flex-1 font-mono text-[14px] [overflow-wrap:anywhere] select-all">
-                {secret.token}
-              </code>
-              <CopyButton value={secret.token} label="權杖" />
-            </li>
-          </InsetGroup>
+          <Section label="新的權杖">
+            <CopyRow label="權杖" value={secret.token} />
+          </Section>
         </>
       )}
       {creating && (
@@ -185,7 +187,7 @@ function NewTokenSheet({
         if (message) setError(message);
       }}
     >
-      <InsetGroup inset label="名稱">
+      <Section inset label="名稱">
         <FieldRow id="service-token-name" label="名稱">
           <input
             id="service-token-name"
@@ -196,8 +198,8 @@ function NewTokenSheet({
             className={insetControl}
           />
         </FieldRow>
-      </InsetGroup>
-      <InsetGroup inset caption="用途" info="讀取使用者：用目錄 API 查詢誰能使用這個應用。">
+      </Section>
+      <Section inset caption="用途" info="讀取使用者：用目錄 API 查詢誰能使用這個應用。">
         <CheckRows
           options={[
             { key: "DIRECTORY", label: scopeLabel.DIRECTORY },
@@ -206,15 +208,15 @@ function NewTokenSheet({
           value={scopes}
           onChange={setScopes}
         />
-      </InsetGroup>
-      <InsetGroup inset caption="期限">
+      </Section>
+      <Section inset caption="期限">
         <ChoiceRows
           name="service-token-lifetime"
           value={lifetime}
           onChange={setLifetime}
           options={[...lifetimes]}
         />
-      </InsetGroup>
+      </Section>
     </EditSheet>
   );
 }
@@ -240,36 +242,41 @@ function TokenSheet({
   return (
     <>
       <EditSheet open onOpenChange={(value) => !value && onClose()} title={token.name}>
-        <InsetGroup inset label="權杖">
-          <Row label="開頭" value={<span className="font-mono">{token.prefix}…</span>} />
-          <Row label="用途" value={token.scopes.map((scope) => scopeLabel[scope]).join("、")} />
-          <Row label="到期" value={token.expiresAt ? formatDate(token.expiresAt) : "永不過期"} />
-          <Row
+        <Section inset label="權杖">
+          <ValueRow label="開頭" value={<span className="font-mono">{token.prefix}…</span>} />
+          <ValueRow
+            label="用途"
+            value={token.scopes.map((scope) => scopeLabel[scope]).join("、")}
+          />
+          <ValueRow
+            label="到期"
+            value={token.expiresAt ? formatDate(token.expiresAt) : "永不過期"}
+          />
+          <ValueRow
             label="上次使用"
             value={token.lastUsedAt ? formatDate(token.lastUsedAt) : "尚未使用"}
           />
           {token.previousValidUntil && (
-            <Row label="舊權杖可用到" value={formatDate(token.previousValidUntil)} />
+            <ValueRow label="舊權杖可用到" value={formatDate(token.previousValidUntil)} />
           )}
-        </InsetGroup>
-        <InsetGroup inset label="輪替" footnote="舊權杖再用 1 小時，讓伺服器有時間換上新的。">
-          <Row
+        </Section>
+        <Section inset label="輪替" footer="舊權杖再用 1 小時，讓伺服器有時間換上新的。">
+          <ActionRow
             icon={RefreshCw}
             label="輪替"
-            action
             busy={busy}
             onClick={() => void run(() => onRotate(1))}
           />
-        </InsetGroup>
-        <InsetGroup inset label="撤銷">
-          <Row
+        </Section>
+        <Section inset label="撤銷">
+          <ActionRow
             icon={Trash2}
             label="撤銷"
             destructive
             busy={busy}
             onClick={() => setConfirm(true)}
           />
-        </InsetGroup>
+        </Section>
       </EditSheet>
       <ConfirmDialog
         open={confirm}

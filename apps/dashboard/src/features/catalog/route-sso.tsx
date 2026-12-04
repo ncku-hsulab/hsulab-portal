@@ -4,11 +4,12 @@ import type { AdminApp } from "@/api/contract";
 import { disableApplication, enableApplication } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { Section, Row, ToggleRow } from "@/components/list";
+import { ChoiceRows } from "@/components/choice-rows";
+import { ActionRow, NavigationRow, Section, ToggleRow, ValueRow } from "@/components/list";
 import { toast } from "sonner";
 import { linkRouteSso, unlinkRouteSso } from "@/features/app-routes/client";
 import { routeErrorMessage } from "@/features/app-routes/components/shared";
-import { roleText, SelectRows } from "@/features/applications/components/app-shared";
+import { roleText } from "@/features/applications/components/app-shared";
 import { entryView, type CatalogView } from "./views";
 
 type Run = (action: () => Promise<unknown>, success: string, failure: string) => Promise<boolean>;
@@ -61,10 +62,9 @@ export function RouteSso({
         caption="單一登入"
         info="服務本身也用 HsuLab 帳號登入時，把它的 OIDC／SAML 應用附加在這裡，入口只顯示這一項。"
       >
-        <Row
+        <ActionRow
           icon={Plus}
           label="附加單一登入"
-          action
           disabled={busy}
           onClick={() => {
             if (candidates.length === 0) return go({ name: "sso-new", id: entryId });
@@ -102,7 +102,7 @@ export function RouteSso({
           }}
         >
           <Section inset label="單一登入">
-            <SelectRows
+            <ChoiceRows
               name="route-sso"
               value={choice}
               onChange={setChoice}
@@ -110,10 +110,10 @@ export function RouteSso({
                 ...candidates.map((app) => ({
                   value: app.id,
                   label: app.name,
-                  detail: app.type === "OIDC" ? (app.oidcClientId ?? "OIDC") : `SAML · ${app.slug}`,
+                  hint: app.type === "OIDC" ? (app.oidcClientId ?? "OIDC") : `SAML · ${app.slug}`,
                   icon: app.type === "OIDC" ? KeyRound : ShieldCheck,
                 })),
-                { value: NEW, label: "建立新的", detail: "從這條路由帶入", icon: Plus },
+                { value: NEW, label: "建立新的", hint: "從這條路由帶入", icon: Plus },
               ]}
             />
           </Section>
@@ -125,20 +125,20 @@ export function RouteSso({
     <Section
       caption="單一登入"
       info="服務用這個應用向 HsuLab 登入。入口只顯示這個路由；登入資格照這裡的設定另外檢查。"
-      footnote={linked ? undefined : "設定由管理員管理。"}
+      footer={linked ? undefined : "設定由管理員管理。"}
     >
       {linked ? (
         <>
-          <Row
+          <NavigationRow
             icon={linked.type === "OIDC" ? KeyRound : ShieldCheck}
-            label={`${linked.type} 設定`}
+            title={`${linked.type} 設定`}
             value={linked.type === "OIDC" ? (linked.oidcClientId ?? "Client ID") : "metadata"}
             href={hrefOf(entryView(entryId, "sso"))}
             onNavigate={() => go(entryView(entryId, "sso"))}
           />
-          <Row
+          <NavigationRow
             icon={UsersRound}
-            label="誰能登入"
+            title="誰能登入"
             value={roleText(linked.roles)}
             href={hrefOf({ name: "sso-access", id: entryId })}
             onNavigate={() => go({ name: "sso-access", id: entryId })}
@@ -153,12 +153,11 @@ export function RouteSso({
           />
         </>
       ) : (
-        <Row icon={KeyRound} label="單一登入" value="已附加" />
+        <ValueRow icon={KeyRound} label="單一登入" value="已附加" />
       )}
-      <Row
+      <ActionRow
         icon={Link2Off}
         label="解除連結"
-        action
         disabled={busy}
         onClick={() => setConfirm("unlink")}
       />

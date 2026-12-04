@@ -12,9 +12,9 @@ import { useEffect, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
-import { InfoTip } from "@/components/info-tip";
-import { Section, Row } from "@/components/list";
+import { NavigationRow, Section } from "@/components/list";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
+import { TabIntro } from "@/components/tab-intro";
 import { DRILL_IN_QUERY, SectionLayout, withIcons } from "@/components/section-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -59,6 +59,7 @@ import { DeleteApp } from "./delete-app";
 import { EntryActivity } from "./entry-activity";
 import { AppOverview, AppRoutesTab, EntrySettings, NasNotice } from "./entry-tabs";
 import { hostOf, kindLabel, kindOf } from "./model";
+import { RouteOwner } from "./route-owner";
 import { RouteSso } from "./route-sso";
 import {
   accessParent,
@@ -115,16 +116,6 @@ export function tabsOf(app: AdminApp, console: boolean): EntryTab[] {
     ...(console ? (["activity"] as const) : []),
     "settings",
   ];
-}
-
-/** A page below a tab: its own heading (the entry's name stays the page title). */
-function PaneHeading({ title, info }: { title: string; info?: ReactNode }) {
-  return (
-    <h2 className="mb-4 text-lg font-semibold tracking-tight">
-      {title}
-      {info && <InfoTip label={title}>{info}</InfoTip>}
-    </h2>
-  );
 }
 
 function RouteStatus({ data, route }: { data: AppRoutesOverview; route: AppRoute }) {
@@ -223,7 +214,7 @@ export function EntryScreen({
     <EmptyState
       icon={<AppWindow />}
       title={text}
-      description="可能已解除連結，或由別人管理。"
+      info="可能已解除連結，或由別人管理。"
       action={
         <Button variant="outline" className="rounded-full" onClick={() => nav.replace(at(tab))}>
           回到{tabLabels[tab]}
@@ -415,7 +406,7 @@ export function EntryScreen({
   if (sub)
     content = (
       <>
-        <PaneHeading title={sub.title} info={sub.info} />
+        <TabIntro title={sub.title} info={sub.info} />
         {sub.content}
       </>
     );
@@ -451,9 +442,9 @@ export function EntryScreen({
               reload={reload}
             />
             <Section caption="入口顯示" info="只決定入口列表的可見性，不影響誰能開啟。">
-              <Row
+              <NavigationRow
                 icon={UsersRound}
-                label="誰看得到"
+                title="誰看得到"
                 value={app.listed ? roleText(app.directoryRoles) : "不顯示"}
                 href={nav.hrefOf({ name: "section", id: app.id, section: "visibility" })}
                 onNavigate={() => nav.go({ name: "section", id: app.id, section: "visibility" })}
@@ -476,6 +467,14 @@ export function EntryScreen({
             hrefOf={nav.hrefOf}
             go={nav.go}
             run={run}
+            owner={
+              <RouteOwner
+                app={app}
+                role={console ? "admin" : "owner"}
+                reload={reload}
+                onHandedOff={onDeleted}
+              />
+            }
             deletion={
               <DeleteRoute
                 route={ready.route}
@@ -655,7 +654,7 @@ export function EntryScreen({
                 />
               )
             }
-            info={[
+            subtitle={[
               kindLabel(app),
               isRoute && ready ? ready.route.hostname : hostOf(app.url),
               console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,
@@ -673,7 +672,6 @@ export function EntryScreen({
                 <ArrowUpRight className="size-4" aria-hidden />
               </a>
             }
-            className="lg:mb-6"
           />
         }
       >

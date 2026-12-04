@@ -3,7 +3,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
+import {
+  ActionRow,
+  FieldRow,
+  insetControl,
+  NavigationRow,
+  Section,
+  ValueRow,
+} from "@/components/list";
 import { cn } from "@/lib/utils";
 import {
   ruleMethods,
@@ -93,6 +100,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
   const usesTokens = rules.some((rule) => rule.mode === "SSO_OR_TOKEN" || rule.mode === "TOKEN");
   const probePath = normalize(probe) ?? "/";
   const matched = matchRule(rules, probePath, probeMethod);
+  const matchedMode = matched ? modeLabel(matched.mode) : routeModeLabel(route);
 
   async function save(payload: Payload) {
     setBusy(true);
@@ -152,25 +160,23 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
 
   return (
     <>
-      <InsetGroup
+      <Section
         caption="路徑規則"
         info="讓個別路徑有自己的存取方式，例如 /api 改用存取權杖。路徑涵蓋底下所有路徑；最長的優先，同一路徑指定方法的優先。"
       >
         {rules.map((rule) => (
-          <Row
+          <NavigationRow
             key={rule.key}
             icon={modeIcon(rule.mode)}
-            label={<span className="font-mono">{rule.prefix}</span>}
-            detail={ruleDetail(rule)}
-            chevron
+            title={<span className="font-mono">{rule.prefix}</span>}
+            subtitle={ruleDetail(rule)}
             onClick={() => open({ rule, isNew: false })}
           />
         ))}
-        <Row icon={RouteIcon} label="其他路徑" value={routeModeLabel(route)} tone="muted" />
-        <Row
+        <ValueRow icon={RouteIcon} label="其他路徑" value={routeModeLabel(route)} tone="muted" />
+        <ActionRow
           icon={Plus}
           label="新增規則"
-          action
           onClick={() =>
             open({
               rule: {
@@ -184,24 +190,23 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
             })
           }
         />
-      </InsetGroup>
+      </Section>
 
       {usesTokens && (
-        <InsetGroup
+        <Section
           caption="權杖"
           info="多數工具的「API key」欄位會送 Authorization: Bearer。應用自己也用 Authorization 時，才改用自訂標頭。閘道驗證後會拿掉權杖，應用收不到。"
         >
-          <Row
+          <NavigationRow
             icon={KeyRound}
-            label="標頭"
+            title="標頭"
             value={<span className="font-mono">{route.tokenHeader ?? "Authorization"}</span>}
-            chevron
             onClick={() => open("header")}
           />
-        </InsetGroup>
+        </Section>
       )}
 
-      <InsetGroup caption="試試看" info="輸入路徑與方法，看會套用哪條規則。">
+      <Section caption="試試看" info="輸入路徑與方法，看會套用哪條規則。">
         <FieldRow id="rule-probe-method" label="方法">
           <InsetSelect
             id="rule-probe-method"
@@ -224,18 +229,19 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
             className={cn(insetControl, "font-mono")}
           />
         </FieldRow>
-        <li aria-live="polite" className="pl-4">
-          <span className="flex min-h-12 items-center gap-3 pr-4 text-[15px] [li+li_&]:border-t [li+li_&]:border-border/80">
-            <span className="min-w-0 flex-1 truncate">
+        <ValueRow
+          label={
+            // Read out whenever the answer changes; the value repeats it for sighted readers.
+            <output aria-live="polite">
               <span className="text-muted-foreground">套用 </span>
               <span className="font-mono">{matched ? normalize(matched.prefix) : "其他路徑"}</span>
-            </span>
-            <span className="shrink-0 font-medium">
-              {matched ? modeLabel(matched.mode) : routeModeLabel(route)}
-            </span>
-          </span>
-        </li>
-      </InsetGroup>
+              <span className="sr-only"> · {matchedMode}</span>
+            </output>
+          }
+          value={<span aria-hidden>{matchedMode}</span>}
+          tone="default"
+        />
+      </Section>
 
       {editing && editing !== "header" && (
         <RuleSheet
@@ -325,7 +331,7 @@ function RuleSheet({
       error={error}
       onSubmit={() => onSave(draft)}
     >
-      <InsetGroup inset label="路徑">
+      <Section inset label="路徑">
         <FieldRow
           id="rule-prefix"
           label="路徑"
@@ -347,26 +353,26 @@ function RuleSheet({
             className={cn(insetControl, "font-mono")}
           />
         </FieldRow>
-      </InsetGroup>
-      <InsetGroup inset caption="存取方式">
+      </Section>
+      <Section inset caption="存取方式">
         <ChoiceRows
           name="rule-mode"
           value={draft.mode}
           onChange={(mode) => update({ mode })}
           options={modes}
         />
-      </InsetGroup>
+      </Section>
       {(audienceChoice || draft.audience !== "ANY") && draft.mode !== "TOKEN" && (
-        <InsetGroup inset caption="限" info="登入的人之中，誰能開啟這個路徑。">
+        <Section inset caption="限" info="登入的人之中，誰能開啟這個路徑。">
           <ChoiceRows
             name="rule-audience"
             value={draft.audience}
             onChange={(audience) => update({ audience })}
             options={audiences}
           />
-        </InsetGroup>
+        </Section>
       )}
-      <InsetGroup inset caption="方法" footnote="不選就是全部方法。">
+      <Section inset caption="方法" footer="不選就是全部方法。">
         <CheckRows
           options={ruleMethods.map((method) => ({
             key: method,
@@ -377,11 +383,11 @@ function RuleSheet({
             update({ methods: ruleMethods.filter((method) => methods.includes(method)) })
           }
         />
-      </InsetGroup>
+      </Section>
       {!isNew && (
-        <InsetGroup inset label="刪除規則">
-          <Row icon={Trash2} label="刪除規則" destructive busy={busy} onClick={onDelete} />
-        </InsetGroup>
+        <Section inset label="刪除規則">
+          <ActionRow icon={Trash2} label="刪除規則" destructive busy={busy} onClick={onDelete} />
+        </Section>
       )}
     </EditSheet>
   );
@@ -416,7 +422,7 @@ function HeaderSheet({
       error={error}
       onSubmit={() => onSave(next)}
     >
-      <InsetGroup inset label="權杖標頭">
+      <Section inset label="權杖標頭">
         <ChoiceRows
           name="token-header"
           value={custom ? "custom" : "bearer"}
@@ -430,9 +436,9 @@ function HeaderSheet({
             { value: "custom", label: "自訂標頭" },
           ]}
         />
-      </InsetGroup>
+      </Section>
       {custom && (
-        <InsetGroup inset label="自訂標頭名稱" footnote="以 X- 開頭，例如 X-Api-Key。">
+        <Section inset label="自訂標頭名稱" footer="以 X- 開頭，例如 X-Api-Key。">
           <FieldRow id="token-header-name" label="名稱">
             <input
               id="token-header-name"
@@ -444,7 +450,7 @@ function HeaderSheet({
               className={cn(insetControl, "font-mono")}
             />
           </FieldRow>
-        </InsetGroup>
+        </Section>
       )}
     </EditSheet>
   );

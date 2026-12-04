@@ -3,7 +3,15 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
+import {
+  ActionRow,
+  FieldRow,
+  insetControl,
+  NavigationRow,
+  Section,
+  ToggleRow,
+  ValueRow,
+} from "@/components/list";
 import { cn } from "@/lib/utils";
 import {
   ruleMethods,
@@ -89,10 +97,10 @@ export function AccessModePage({ data, route, reload }: PageProps) {
   return (
     <>
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
-      <InsetGroup
+      <Section
         caption="存取方式"
         info="免登入時，應用可以放「登入」連結（/_hsulab/login）；已登入的人進入時會帶著身分。"
-        footnote={
+        footer={
           policy.mode === "PUBLIC" ? (
             <span className="text-warning">任何人都能開啟，請確認服務本身有保護。</span>
           ) : undefined
@@ -107,7 +115,7 @@ export function AccessModePage({ data, route, reload }: PageProps) {
             { value: "PUBLIC", label: "免登入", hint: "任何人都能開啟", icon: Globe },
           ]}
         />
-      </InsetGroup>
+      </Section>
       {dialog}
     </>
   );
@@ -126,11 +134,9 @@ export function MembersPage({ data, route, reload }: PageProps) {
   return (
     <>
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
-      <InsetGroup
+      <Section
         label="HsuLab 成員"
-        footnote={
-          members.enabled && lastAudience ? "需要登入時，至少要有一種人能登入。" : undefined
-        }
+        footer={members.enabled && lastAudience ? "需要登入時，至少要有一種人能登入。" : undefined}
       >
         <ToggleRow
           icon={UsersRound}
@@ -140,9 +146,9 @@ export function MembersPage({ data, route, reload }: PageProps) {
           disabled={members.enabled && lastAudience}
           onChange={(enabled) => setMembers({ enabled })}
         />
-      </InsetGroup>
+      </Section>
       {members.enabled && (
-        <InsetGroup caption="哪些成員">
+        <Section caption="哪些成員">
           <ChoiceRows
             name="route-members"
             value={members.rolesOnly ? "roles" : "all"}
@@ -164,10 +170,10 @@ export function MembersPage({ data, route, reload }: PageProps) {
               { value: "roles", label: "指定角色" },
             ]}
           />
-        </InsetGroup>
+        </Section>
       )}
       {members.enabled && members.rolesOnly && (
-        <InsetGroup caption="角色" info="角色在「成員」指派，改動立即生效。">
+        <Section caption="角色" info="角色在「成員」指派，改動立即生效。">
           <CheckRows
             options={data.roles.map((role) => ({
               key: role.key,
@@ -179,7 +185,7 @@ export function MembersPage({ data, route, reload }: PageProps) {
             value={route.accessRoles}
             onChange={(accessRoles) => save({ accessRoles })}
           />
-        </InsetGroup>
+        </Section>
       )}
       {dialog}
     </>
@@ -253,7 +259,7 @@ export function AccessPreviewPage({ route }: PageProps) {
   const good = result && (result.outcome === "allowed" || result.outcome === "allowed_anonymous");
   return (
     <>
-      <InsetGroup label="誰與路徑" footnote="信箱留空代表未登入的訪客。">
+      <Section label="誰與路徑" footer="信箱留空代表未登入的訪客。">
         <FieldRow id="preview-who" label="信箱">
           <input
             id="preview-who"
@@ -288,11 +294,11 @@ export function AccessPreviewPage({ route }: PageProps) {
             className={cn(insetControl, "font-mono")}
           />
         </FieldRow>
-        <Row icon={Search} label="檢查" action busy={busy} onClick={() => void check()} />
-      </InsetGroup>
+        <ActionRow icon={Search} label="檢查" busy={busy} onClick={() => void check()} />
+      </Section>
       {result && (
-        <InsetGroup caption="結果" label="結果">
-          <Row
+        <Section caption="結果">
+          <ValueRow
             icon={good ? CircleCheck : CircleSlash}
             label={
               <span className={good ? "text-success" : "text-destructive"}>
@@ -314,9 +320,9 @@ export function AccessPreviewPage({ route }: PageProps) {
           {result.reasons
             .filter((reason) => reasonText[reason])
             .map((reason) => (
-              <Row key={reason} label={reasonText[reason]} />
+              <ValueRow key={reason} label={reasonText[reason]} />
             ))}
-        </InsetGroup>
+        </Section>
       )}
     </>
   );
@@ -342,16 +348,16 @@ export function AccessRows({
   });
   return (
     <>
-      <Row
+      <NavigationRow
         icon={policy.mode === "PUBLIC" ? Globe : Lock}
-        label="存取方式"
+        title="存取方式"
         value={policy.mode === "PUBLIC" ? "免登入" : "需要登入"}
         tone={policy.mode === "PUBLIC" ? "warn" : "default"}
         {...link("mode")}
       />
-      <Row
+      <NavigationRow
         icon={UsersRound}
-        label="HsuLab 成員"
+        title="HsuLab 成員"
         value={
           !policy.members.enabled
             ? "關閉"
@@ -362,9 +368,9 @@ export function AccessRows({
         {...link("members")}
       />
       {externals && (
-        <Row
+        <NavigationRow
           icon={LogIn}
-          label="外部人員"
+          title="外部人員"
           value={policy.externals.enabled ? "開啟" : "關閉"}
           {...link("externals")}
         />
