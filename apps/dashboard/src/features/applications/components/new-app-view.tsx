@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import { InfoTip } from "@/components/info-tip";
-import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { StepHeading, StepList } from "@/components/step-list";
 import { Input } from "@/components/ui/input";
@@ -151,7 +151,7 @@ export function NewAppView({
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
         {current.key === "type" && (
-          <InsetGroup label="協定">
+          <Section label="協定">
             <SelectRows
               name="app-type"
               value={type as SsoType}
@@ -166,11 +166,11 @@ export function NewAppView({
                 icon: typeMeta[value].icon,
               }))}
             />
-          </InsetGroup>
+          </Section>
         )}
         {current.key === "basics" && (
           <>
-            <InsetGroup label="名稱與網址" footnote={urlInfo}>
+            <Section label="名稱與網址" footnote={urlInfo}>
               <FieldRow id="new-name" label="名稱">
                 <Input
                   id="new-name"
@@ -231,7 +231,7 @@ export function NewAppView({
                   className={textareaControl}
                 />
               </FieldRow>
-            </InsetGroup>
+            </Section>
             <CategoryRows
               id="new-category"
               value={category}
@@ -243,7 +243,7 @@ export function NewAppView({
         {current.key === "sso" && (
           <>
             {type === "OIDC" && customClientId && (
-              <InsetGroup label="Client ID" footnote="留空會自動產生；建立後不能更改。">
+              <Section label="Client ID" footnote="留空會自動產生；建立後不能更改。">
                 <FieldRow id="new-client" label="Client ID">
                   <Input
                     id="new-client"
@@ -254,7 +254,7 @@ export function NewAppView({
                     className={`${insetControl} font-mono text-[14px] md:text-[14px]`}
                   />
                 </FieldRow>
-              </InsetGroup>
+              </Section>
             )}
             <SsoSettingsForm
               value={sso}
@@ -267,23 +267,23 @@ export function NewAppView({
         {current.key === "access" && (
           <>
             {!forRoute && (
-              <InsetGroup caption="誰看得到">
+              <Section caption="誰看得到">
                 <RoleRows
                   name="new-directory-roles"
                   value={directoryRoles}
                   onChange={setDirectoryRoles}
                 />
-              </InsetGroup>
+              </Section>
             )}
             {type !== "BOOKMARK" && (
-              <InsetGroup caption="誰能登入">
+              <Section caption="誰能登入">
                 <RoleRows name="new-roles" value={roles} onChange={setRoles} />
-              </InsetGroup>
+              </Section>
             )}
           </>
         )}
         {current.key === "confirm" && (
-          <InsetGroup label="檢查">
+          <Section label="檢查">
             {(
               [
                 ["類型", typeMeta[type].label],
@@ -297,7 +297,7 @@ export function NewAppView({
             ).map(([label, value]) => (
               <Row key={label} label={label} value={value} />
             ))}
-          </InsetGroup>
+          </Section>
         )}
       </m.div>
       <SaveBar

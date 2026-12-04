@@ -2,7 +2,7 @@ import { AppWindow, Check, Copy } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
-import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
 import { NavButton, Notice, PageHeader } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -87,10 +87,11 @@ export function NewTokenView({
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={crumbs}
         title={step === "review" ? "確認" : admin ? "建立服務權杖" : "建立權杖"}
         navTitle={admin ? "建立服務權杖" : "建立權杖"}
-        description={
+        info={
           step === "review"
             ? "建立後權杖只會顯示一次。"
             : admin
@@ -118,20 +119,20 @@ export function NewTokenView({
       <form id={formId} onSubmit={(event) => void submit(event)}>
         {step === "review" ? (
           <>
-            <InsetGroup caption="內容">
+            <Section caption="內容">
               <Row label="名稱" value={name.trim()} />
               <Row label="有效期限" value={lifetimeLabel} />
               {admin && <Row label="限流" value={limited ? `每分鐘 ${rate} 次` : "不限"} />}
-            </InsetGroup>
-            <InsetGroup caption="可以使用的應用">
+            </Section>
+            <Section caption="可以使用的應用">
               {chosen.map((route) => (
                 <Row key={route.id} icon={AppWindow} label={route.name} detail={route.hostname} />
               ))}
-            </InsetGroup>
+            </Section>
           </>
         ) : (
           <>
-            <InsetGroup label="名稱">
+            <Section label="名稱">
               <FieldRow id={`${formId}-name`} label="名稱">
                 <Input
                   id={`${formId}-name`}
@@ -142,8 +143,8 @@ export function NewTokenView({
                   className={insetControl}
                 />
               </FieldRow>
-            </InsetGroup>
-            <InsetGroup caption="可以使用的應用">
+            </Section>
+            <Section caption="可以使用的應用">
               {data.routes.length ? (
                 <CheckRows
                   options={data.routes.map((route) => ({
@@ -157,8 +158,8 @@ export function NewTokenView({
               ) : (
                 <Row label="沒有可以用權杖的應用" disabled />
               )}
-            </InsetGroup>
-            <InsetGroup
+            </Section>
+            <Section
               caption="有效期限"
               footnote={lifetime === "never" ? "永不過期的權杖外洩時只能手動撤銷。" : undefined}
             >
@@ -168,12 +169,9 @@ export function NewTokenView({
                 onChange={setLifetime}
                 options={lifetimes.map(({ value, label }) => ({ value, label }))}
               />
-            </InsetGroup>
+            </Section>
             {admin && (
-              <InsetGroup
-                caption="限流"
-                info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。"
-              >
+              <Section caption="限流" info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。">
                 <ToggleRow label="每分鐘上限" checked={limited} onChange={setLimited} />
                 {limited && (
                   <FieldRow id={`${formId}-limit`} label="上限">
@@ -192,7 +190,7 @@ export function NewTokenView({
                     </span>
                   </FieldRow>
                 )}
-              </InsetGroup>
+              </Section>
             )}
           </>
         )}
@@ -240,6 +238,7 @@ export function CreatedView({
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={crumbs}
         title="權杖已建立"
         actions={<NavButton onClick={done}>完成</NavButton>}
@@ -247,15 +246,15 @@ export function CreatedView({
       <Notice tone="warning" className="mb-6">
         只會顯示這一次，請現在複製保存。
       </Notice>
-      <InsetGroup caption={created.item.name}>
+      <Section caption={created.item.name}>
         <li className="flex items-center gap-2 py-1.5 pr-2 pl-4">
           <code className="min-w-0 flex-1 font-mono text-[14px] [overflow-wrap:anywhere] select-all">
             {created.token}
           </code>
           <CopyButton value={created.token} label="複製權杖" />
         </li>
-      </InsetGroup>
-      <InsetGroup
+      </Section>
+      <Section
         caption="用法"
         info="在工具的「API key」欄位貼上權杖；路由設了自訂標頭時，改用那個標頭。"
       >
@@ -265,7 +264,7 @@ export function CreatedView({
           </pre>
           <CopyButton value={example.replace("\\\n  ", "")} label="複製範例指令" />
         </li>
-      </InsetGroup>
+      </Section>
     </>
   );
 }

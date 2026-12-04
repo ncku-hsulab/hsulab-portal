@@ -127,8 +127,9 @@ export function GatewayDocsPage() {
     <div className="xl:grid xl:grid-cols-[minmax(0,46rem)_13rem] xl:justify-between xl:gap-12">
       <article className="min-w-0">
         <PageHeader
+          phoneTitle="bar"
           title="應用整合"
-          description="經過 HsuLab 閘道的應用如何得知訪客是誰，並驗證這份身分確實來自閘道。"
+          info="經過 HsuLab 閘道的應用如何得知訪客是誰，並驗證這份身分確實來自閘道。"
         />
         <TableOfContents items={sections} variant="inline" />
 

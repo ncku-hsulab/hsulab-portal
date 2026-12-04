@@ -1,4 +1,4 @@
-import { FieldRow, InsetGroup, ToggleRow } from "@/components/inset-group";
+import { FieldRow, Section, ToggleRow } from "@/components/list";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectRows, textareaControl } from "./app-shared";
 import type { SsoSettings } from "../sso-client";
@@ -60,7 +60,7 @@ export function SsoSettingsForm({
       <legend className="sr-only">{value.type} 接入設定</legend>
       {value.type === "OIDC" ? (
         <>
-          <InsetGroup caption="回呼網址" info="每行一個，必須完全相符，不接受萬用字元。">
+          <Section caption="回呼網址" info="每行一個，必須完全相符，不接受萬用字元。">
             <FieldRow id="sso-redirect" label="Redirect URI" stacked>
               <Textarea
                 id="sso-redirect"
@@ -85,8 +85,8 @@ export function SsoSettingsForm({
                 className={monoArea}
               />
             </FieldRow>
-          </InsetGroup>
-          <InsetGroup
+          </Section>
+          <Section
             caption="Client 驗證"
             info="機密 client 用 secret 換 token；公開 client（手機或前端應用）沒有 secret，也拿不到 refresh token。PKCE 防止授權碼被攔截，公開 client 必須開啟。"
           >
@@ -117,8 +117,8 @@ export function SsoSettingsForm({
               disabled={disabled || value.authMethod === "none"}
               onChange={(pkceRequired) => onChange({ ...value, pkceRequired })}
             />
-          </InsetGroup>
-          <InsetGroup caption="ID token 簽章" info="目的應用不支援 ES256 時改用 RS256。">
+          </Section>
+          <Section caption="ID token 簽章" info="目的應用不支援 ES256 時改用 RS256。">
             <SelectRows
               name="sso-alg"
               value={value.signingAlgorithm}
@@ -128,8 +128,8 @@ export function SsoSettingsForm({
                 { value: "RS256", label: "RS256" },
               ]}
             />
-          </InsetGroup>
-          <InsetGroup
+          </Section>
+          <Section
             caption="Scopes"
             info="openid 必選。profile 提供 preferred_username；offline_access 需要機密 client。"
           >
@@ -148,11 +148,11 @@ export function SsoSettingsForm({
                 .filter((scope) => scope !== "offline_access" || value.authMethod !== "none")
                 .map((scope) => ({ value: scope, label: scope, disabled: scope === "openid" }))}
             />
-          </InsetGroup>
+          </Section>
         </>
       ) : (
         <>
-          <InsetGroup
+          <Section
             caption="SP metadata"
             info="從目的應用匯出；須含簽章憑證與單一 HTTP-POST ACS，登入要求必須簽署。"
           >
@@ -168,8 +168,8 @@ export function SsoSettingsForm({
                 className={monoArea}
               />
             </FieldRow>
-          </InsetGroup>
-          <InsetGroup caption="NameID" info="目的應用用來對應帳號的欄位。">
+          </Section>
+          <Section caption="NameID" info="目的應用用來對應帳號的欄位。">
             <SelectRows
               name="sso-nameid"
               value={value.nameId}
@@ -180,8 +180,8 @@ export function SsoSettingsForm({
                 { value: "email", label: "Email" },
               ]}
             />
-          </InsetGroup>
-          <InsetGroup label="加密">
+          </Section>
+          <Section label="加密">
             <ToggleRow
               label="加密 assertion"
               detail="SP 須提供加密憑證"
@@ -189,7 +189,7 @@ export function SsoSettingsForm({
               disabled={disabled}
               onChange={(encrypted) => onChange({ ...value, encrypted })}
             />
-          </InsetGroup>
+          </Section>
         </>
       )}
     </fieldset>

@@ -17,7 +17,7 @@ import {
 import { useState, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row, ToggleRow } from "@/components/inset-group";
+import { Section, Row, ToggleRow } from "@/components/list";
 import { EmptyState } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { GATEWAY_DOCS_PATH } from "@/features/integration-docs/link";
@@ -71,7 +71,7 @@ export function AppOverview({
       {kind === "nas" && <NasNotice console={console} />}
 
       {hasOwnSwitch(app) && (
-        <InsetGroup
+        <Section
           caption="狀態"
           info="停用後不出現在應用列表，也不能經入口登入。"
           footnote={
@@ -98,18 +98,18 @@ export function AppOverview({
             disabled={busy}
             onChange={(next) => setConfirm(next ? "enable" : "disable")}
           />
-        </InsetGroup>
+        </Section>
       )}
 
-      <InsetGroup caption="資訊">
+      <Section caption="資訊">
         <Row icon={kindMeta[kind].icon} label="類型" value={kindLabel(app)} />
         <Row icon={Globe} label="網址" value={hostOf(app.url)} href={app.url} external />
         <Row icon={Tag} label="類別" value={app.category} {...link(section("basics"))} />
         {console && <Row icon={UserRound} label="負責人" value={app.owner?.name ?? "管理員"} />}
         <Row icon={CalendarClock} label="更新" value={formatDate(app.updatedAt)} />
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup caption="存取">
+      <Section caption="存取">
         <Row
           icon={UsersRound}
           label="誰看得到"
@@ -139,7 +139,7 @@ export function AppOverview({
             {...link(section("maintenance"))}
           />
         )}
-      </InsetGroup>
+      </Section>
 
       <ConfirmDialog
         open={confirm !== null}
@@ -163,13 +163,13 @@ export function AppOverview({
 /** The NAS app's sign-in, switch and accounts live in NAS 帳號 (管理主控台). */
 export function NasNotice({ console }: { console: boolean }) {
   return (
-    <InsetGroup label="NAS" footnote="NAS 的單一登入、啟用和帳號都在 NAS 帳號設定。">
+    <Section label="NAS" footnote="NAS 的單一登入、啟用和帳號都在 NAS 帳號設定。">
       {console ? (
         <Row icon={HardDrive} label="NAS 帳號" href="/admin/nas" />
       ) : (
         <Row icon={HardDrive} label="NAS 帳號" value="由管理員設定" />
       )}
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -235,7 +235,7 @@ export function EntrySettings({
   };
   return (
     <>
-      <InsetGroup caption="入口顯示">
+      <Section caption="入口顯示">
         <Row
           icon={Tag}
           label={kind === "route" ? "名稱與類別" : "名稱與網址"}
@@ -261,19 +261,19 @@ export function EntrySettings({
           tone={app.maintenance ? "warn" : "default"}
           {...page("maintenance")}
         />
-      </InsetGroup>
+      </Section>
 
       <AppLinks app={app} busy={busy} run={run} />
 
-      <InsetGroup caption="識別資訊" info="建立後不能更改；需要時建立新的項目。">
+      <Section caption="識別資訊" info="建立後不能更改；需要時建立新的項目。">
         <CopyRow label="識別碼" value={app.slug} />
         {app.oidcClientId && <CopyRow label="OIDC client ID" value={app.oidcClientId} />}
-      </InsetGroup>
+      </Section>
 
       {kind === "route" && (
-        <InsetGroup caption="整合" info="在服務中取得並驗證登入身分。">
+        <Section caption="整合" info="在服務中取得並驗證登入身分。">
           <Row icon={BookOpen} label="應用整合" href={GATEWAY_DOCS_PATH} />
-        </InsetGroup>
+        </Section>
       )}
 
       {deletion}

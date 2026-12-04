@@ -2,7 +2,7 @@ import { ClipboardList, History } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getAudit } from "@/api/client";
 import type { AuditEvent } from "@/api/contract";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { errorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
@@ -102,7 +102,7 @@ export function EntryActivity({ appId }: { appId: string }) {
           description={cursor === null ? undefined : "可以往前讀更早的稽核紀錄。"}
         />
       ) : (
-        <InsetGroup label="活動" footnote={error || undefined}>
+        <Section label="活動" footnote={error || undefined}>
           {events.map((event) => (
             <Row
               key={event.id}
@@ -114,10 +114,10 @@ export function EntryActivity({ appId }: { appId: string }) {
               tone="warn"
             />
           ))}
-        </InsetGroup>
+        </Section>
       )}
       {cursor !== null && (
-        <InsetGroup label="更早的紀錄">
+        <Section label="更早的紀錄">
           <Row
             icon={History}
             label="載入更早的紀錄"
@@ -125,7 +125,7 @@ export function EntryActivity({ appId }: { appId: string }) {
             busy={loading}
             onClick={() => void scan(cursor)}
           />
-        </InsetGroup>
+        </Section>
       )}
     </>
   );

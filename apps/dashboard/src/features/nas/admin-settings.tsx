@@ -8,7 +8,7 @@ import {
   enableApplication,
   getAdminApps,
 } from "@/api/client";
-import { InsetGroup, Row, ToggleRow } from "@/components/inset-group";
+import { Section, Row, ToggleRow } from "@/components/list";
 import { DataState } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -41,7 +41,7 @@ export function NasSettingsView({
 }) {
   return (
     <>
-      <InsetGroup
+      <Section
         caption="連線"
         info="由伺服器設定。Portal 用連線帳號建立 NAS 帳號、調整群組與設定密碼，只在伺服器端使用。"
         footnote={
@@ -67,9 +67,9 @@ export function NasSettingsView({
           value={data.automaticSync ? "已啟用" : "未啟用"}
           tone={data.automaticSync ? "default" : "muted"}
         />
-      </InsetGroup>
+      </Section>
       <NasSsoGroup data={data} goSso={goSso} reload={reload} />
-      <InsetGroup caption="群組" footnote="資料夾權限在 DSM 依這兩個群組設定。">
+      <Section caption="群組" footnote="資料夾權限在 DSM 依這兩個群組設定。">
         {data.groups.map((row) => (
           <Row
             key={row.tier}
@@ -79,7 +79,7 @@ export function NasSettingsView({
             value={`${row.accounts} 個帳號`}
           />
         ))}
-      </InsetGroup>
+      </Section>
     </>
   );
 }
@@ -145,7 +145,7 @@ function NasSsoGroup({
     }
   }
   return (
-    <InsetGroup
+    <Section
       caption="單一登入"
       info={data.app ? "啟用後，NAS 出現在有 NAS 帳號者的應用列表。" : undefined}
     >
@@ -187,7 +187,7 @@ function NasSsoGroup({
           onClick={() => void setUp()}
         />
       )}
-    </InsetGroup>
+    </Section>
   );
 }
 

@@ -3,7 +3,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Segmented } from "@/components/segmented";
-import { InsetGroup, Row, RowButton } from "@/components/inset-group";
+import { Section, Row, RowButton } from "@/components/list";
 import type { MailboxAdminOverview, MemberGrant, RoleGrant } from "../client";
 
 type Level = "none" | "read" | "manage";
@@ -98,10 +98,7 @@ export function GrantsEditor({
 
   return (
     <>
-      <InsetGroup
-        caption="角色"
-        info="有這個角色的人都能使用；拿到角色就自動可用，拿掉就失去存取。"
-      >
+      <Section caption="角色" info="有這個角色的人都能使用；拿到角色就自動可用，拿掉就失去存取。">
         {data.roles.map((role) => (
           <li key={role.key} className={rowClass}>
             <span className={bodyClass}>
@@ -115,9 +112,9 @@ export function GrantsEditor({
             </span>
           </li>
         ))}
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup
+      <Section
         caption="成員"
         info="不靠角色、個別加入的人。"
         footnote={noManager ? "沒有人可管理時，信件無法移到垃圾桶或刪除。" : undefined}
@@ -204,7 +201,7 @@ export function GrantsEditor({
           />
         ))}
         {needle && candidates.length === 0 && <Row label="找不到符合的帳號" disabled />}
-      </InsetGroup>
+      </Section>
     </>
   );
 }

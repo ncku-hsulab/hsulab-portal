@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { CopyButton } from "@/features/nas/copy-button";
 import { roleText } from "@/lib/roles";
 import { UsernameEditor } from "../components/username-editor";
@@ -41,7 +41,7 @@ export function AccountPage({
   return (
     <>
       <div ref={settings}>
-        <InsetGroup label="帳號資料">
+        <Section label="帳號資料">
           <Row
             leading={<InitialAvatar name={me.displayName} className="size-12 text-base" />}
             label={<span className="text-[17px] font-semibold">{me.displayName}</span>}
@@ -49,8 +49,8 @@ export function AccountPage({
             value={statusLabels[me.status]}
             tone={me.status === "ACTIVE" ? "good" : "warn"}
           />
-        </InsetGroup>
-        <InsetGroup
+        </Section>
+        <Section
           caption="帳號"
           info="帳號 ID 不會變；使用者名稱與 Email 改了，登入方式和 SSO 關聯照舊。"
         >
@@ -74,8 +74,8 @@ export function AccountPage({
             value={<span className="font-mono text-[13px]">{me.id.slice(0, 8)}</span>}
             trailing={<CopyButton value={me.id} label="帳號 ID" />}
           />
-        </InsetGroup>
-        <InsetGroup caption="權限" info="角色由入口平台管理；各應用內的資料權限依該應用設定。">
+        </Section>
+        <Section caption="權限" info="角色由入口平台管理；各應用內的資料權限依該應用設定。">
           <Row
             icon={BadgeCheck}
             label="角色"
@@ -87,7 +87,7 @@ export function AccountPage({
             href="/security"
             onNavigate={() => goTo("/security")}
           />
-        </InsetGroup>
+        </Section>
       </div>
       <UsernameEditor
         open={editing === "username"}

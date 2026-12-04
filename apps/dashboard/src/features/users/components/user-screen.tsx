@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { AdminUser } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { InsetGroup, Row, type RowTone } from "@/components/inset-group";
+import { Section, Row, type RowTone } from "@/components/list";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusBadge } from "@/components/status-badge";
@@ -97,7 +97,7 @@ export function UserScreen({
   if (!user)
     return (
       <>
-        <PageHeader breadcrumbs={crumbs} title={name} />
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={name} />
         {resource.status === "error" ? (
           resource.httpStatus === 404 ? (
             <EmptyState
@@ -133,19 +133,24 @@ export function UserScreen({
   // title's line.
   if (section) {
     const header = (submit?: ReactNode) => (
-      <PageHeader breadcrumbs={crumbs} title={userSectionLabel[section]} actions={submit} />
+      <PageHeader
+        phoneTitle="bar"
+        breadcrumbs={crumbs}
+        title={userSectionLabel[section]}
+        actions={submit}
+      />
     );
     if (section === "username")
       return (
         <>
           {header()}
-          <InsetGroup
+          <Section
             label="使用者名稱"
             footnote="改用新名稱登入；帳號 ID 與 SSO 關聯不變。"
             className="mb-0"
           >
             <Row icon={UsersRound} label="目前" value={`@${user.username}`} />
-          </InsetGroup>
+          </Section>
           <div className="mt-7">
             <UsernameEditor
               key={user.username}
@@ -245,6 +250,7 @@ export function UserScreen({
       phoneRoot="list+content"
       header={
         <PageHeader
+          phoneTitle="bar"
           breadcrumbs={crumbs}
           title={
             <span className="inline-flex items-center gap-3">
@@ -254,8 +260,8 @@ export function UserScreen({
           }
           navTitle={user.displayName}
           status={<StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />}
-          description={`@${user.username} · ${user.email}`}
-          resourceId={{ value: user.id, label: "帳號 ID" }}
+          info={`@${user.username} · ${user.email}`}
+          copyId={{ value: user.id, label: "帳號 ID" }}
           refreshing={resource.status === "ready" && resource.refreshing}
           className="lg:mb-6"
         />
@@ -273,7 +279,7 @@ function UserNasAccount({ user }: { user: AdminUser }) {
   const account = overview.value.items.find((item) => item.userId === user.id);
   if (!account) return null;
   return (
-    <InsetGroup caption="NAS 帳號">
+    <Section caption="NAS 帳號">
       <Row
         icon={HardDrive}
         label={account.username}
@@ -282,6 +288,6 @@ function UserNasAccount({ user }: { user: AdminUser }) {
         tone={rowTone[nasTone[account.status]]}
         href={`/admin/nas/${account.userId}`}
       />
-    </InsetGroup>
+    </Section>
   );
 }

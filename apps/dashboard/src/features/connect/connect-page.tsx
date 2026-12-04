@@ -205,15 +205,14 @@ function ConnectSection({
   };
   const header = (
     <PageHeader
+      phoneTitle="large"
       // The crumbs stop at the section, so a phone's back link leads out of it rather than to
       // a sibling tab.
       breadcrumbs={nav.crumbs([])}
       title="HsuLab Connect"
       navTitle="Connect"
       refreshing={refreshing}
-      description={
-        adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"
-      }
+      info={adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"}
       actions={
         <NavButton strong={false} onClick={() => nav.go({ name: "add" })}>
           加入

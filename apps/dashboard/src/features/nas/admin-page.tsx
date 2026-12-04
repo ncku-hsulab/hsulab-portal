@@ -48,6 +48,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
     content = (
       <>
         <PageHeader
+          phoneTitle="bar"
           breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
           title="NAS 帳號"
         />
@@ -78,6 +79,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
       content = (
         <>
           <PageHeader
+            phoneTitle="bar"
             breadcrumbs={[root, section, { label: item?.displayName ?? "帳號", href: "" }]}
             title={
               item ? (
@@ -92,7 +94,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
             status={
               item && <StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />
             }
-            description={item ? `NAS 帳號 ${item.username}` : undefined}
+            info={item ? `NAS 帳號 ${item.username}` : undefined}
             refreshing={refreshing}
           />
           {item ? (
@@ -155,12 +157,13 @@ function Header({ data, refreshing }: { data: NasOverview; refreshing: boolean }
   const status = nasStatusLine(data);
   return (
     <PageHeader
+      phoneTitle="bar"
       breadcrumbs={[root, { label: "NAS 帳號", href: "/admin/nas" }]}
       title="NAS 帳號"
       refreshing={refreshing}
       // The connection beside the title; the rest (sync, counts) behind the ⓘ.
       status={<StatusText label={status.parts[0]!} tone={status.tone} className="font-normal" />}
-      description={status.parts.slice(1).join(" · ") || undefined}
+      info={status.parts.slice(1).join(" · ") || undefined}
       className="lg:mb-6"
     />
   );

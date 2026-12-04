@@ -1,7 +1,7 @@
 import { ChevronsUpDown, LayoutList, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { FilterTabs } from "@/components/filter-tabs";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DataState, PageHeader } from "@/components/page-layout";
 import { Breakable } from "@/components/resource-list";
@@ -90,7 +90,7 @@ export function ServiceView({
   if (!service)
     return (
       <>
-        <PageHeader breadcrumbs={trail} title={name} />
+        <PageHeader phoneTitle="bar" breadcrumbs={trail} title={name} />
         <DataState
           status={resource.status === "error" ? "error" : "loading"}
           message={resource.status === "error" ? resource.message : undefined}
@@ -126,6 +126,7 @@ export function ServiceView({
         phoneRoot="list+content"
         header={
           <PageHeader
+            phoneTitle="bar"
             breadcrumbs={trail}
             title={service.name}
             refreshing={resource.status === "ready" && resource.refreshing}
@@ -142,7 +143,7 @@ export function ServiceView({
                 )}
               </span>
             }
-            description={
+            info={
               service.url ? (
                 <a
                   href={service.url}
@@ -213,7 +214,7 @@ function OverviewTab({ service }: { service: ServiceDetail }) {
         );
   return (
     <>
-      <InsetGroup
+      <Section
         caption={`${shown}可用率`}
         action={
           <span className="text-muted-foreground tabular-nums">
@@ -238,13 +239,13 @@ function OverviewTab({ service }: { service: ServiceDetail }) {
             <span>現在</span>
           </p>
         </li>
-      </InsetGroup>
-      <InsetGroup caption="可用率">
+      </Section>
+      <Section caption="可用率">
         <Row label="24 小時" value={percent(service.uptime.day)} />
         <Row label="7 天" value={percent(service.uptime.week)} />
         <Row label="30 天" value={percent(service.uptime.month)} />
-      </InsetGroup>
-      <InsetGroup caption="目前">
+      </Section>
+      <Section caption="目前">
         <Row icon={Timer} label="回應時間" value={latencyText(service.latencyMs)} />
         <Row
           icon={ShieldCheck}
@@ -252,7 +253,7 @@ function OverviewTab({ service }: { service: ServiceDetail }) {
           value={cert.text}
           tone={cert.tone === "good" ? "default" : cert.tone === "bad" ? "bad" : "warn"}
         />
-      </InsetGroup>
+      </Section>
     </>
   );
 }
@@ -268,7 +269,7 @@ function LatencyTab({ service }: { service: ServiceDetail }) {
   return (
     <>
       {/* One control row per page: the period above; which time is a menu on the caption. */}
-      <InsetGroup
+      <Section
         label={measureLabel[measure]}
         caption={<MeasureMenu value={measure} onChange={setMeasure} />}
         info={latencyInfo}
@@ -300,12 +301,12 @@ function LatencyTab({ service }: { service: ServiceDetail }) {
             scrub={scrub}
           />
         </li>
-      </InsetGroup>
-      <InsetGroup caption="時間組成" info={`${shown}每次檢測的平均時間組成。${latencyInfo}`}>
+      </Section>
+      <Section caption="時間組成" info={`${shown}每次檢測的平均時間組成。${latencyInfo}`}>
         <li className="px-4 py-3.5">
           <PhaseBar values={service.phasesMs} />
         </li>
-      </InsetGroup>
+      </Section>
     </>
   );
 }

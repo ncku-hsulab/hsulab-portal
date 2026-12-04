@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ApiError, createUser, getUsers } from "@/api/client";
 import { isAssignedRole, type AdminUser } from "@/api/contract";
 import { CheckRows } from "@/components/choice-rows";
-import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { StepHeading, StepList } from "@/components/step-list";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -136,7 +136,7 @@ export function NewUserView({ onCreated }: { onCreated: (user: AdminUser) => voi
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
         {step === 0 && (
-          <InsetGroup label="基本資料">
+          <Section label="基本資料">
             <FieldRow id="new-user-name" label="顯示名稱">
               <input
                 id="new-user-name"
@@ -187,20 +187,20 @@ export function NewUserView({ onCreated }: { onCreated: (user: AdminUser) => voi
                 className={insetControl}
               />
             </FieldRow>
-          </InsetGroup>
+          </Section>
         )}
         {step === 1 && (
-          <InsetGroup label="角色" footnote={roles.length === 0 ? "至少選一個。" : undefined}>
+          <Section label="角色" footnote={roles.length === 0 ? "至少選一個。" : undefined}>
             <CheckRows options={roleChoices} value={roles} onChange={setRoles} />
-          </InsetGroup>
+          </Section>
         )}
         {step === 2 && (
-          <InsetGroup label="NAS 存取">
+          <Section label="NAS 存取">
             <NasChoiceList value={nasTier} onChange={setNasTier} />
-          </InsetGroup>
+          </Section>
         )}
         {step === 3 && (
-          <InsetGroup label="確認">
+          <Section label="確認">
             {(
               [
                 ["顯示名稱", displayName.trim(), 0],
@@ -212,7 +212,7 @@ export function NewUserView({ onCreated }: { onCreated: (user: AdminUser) => voi
             ).map(([name, value, at]) => (
               <Row key={name} label={name} value={value} chevron onClick={() => moveTo(at)} />
             ))}
-          </InsetGroup>
+          </Section>
         )}
       </m.div>
       <SaveBar

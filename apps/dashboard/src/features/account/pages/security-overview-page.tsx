@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
@@ -101,7 +101,7 @@ export function SecurityOverviewPage() {
   return (
     <>
       {todo.length > 0 && (
-        <InsetGroup caption="建議處理">
+        <Section caption="建議處理">
           {todo.map((check) =>
             check.fix?.action.kind === "add-passkey" ? (
               <Row
@@ -123,9 +123,9 @@ export function SecurityOverviewPage() {
               />
             ),
           )}
-        </InsetGroup>
+        </Section>
       )}
-      <InsetGroup caption="登入方式">
+      <Section caption="登入方式">
         <Row
           icon={PasskeyIcon}
           label="Passkey"
@@ -153,8 +153,8 @@ export function SecurityOverviewPage() {
           href="/security/linked"
           tour="security-linked"
         />
-      </InsetGroup>
-      <InsetGroup caption="裝置與權杖">
+      </Section>
+      <Section caption="裝置與權杖">
         <Row
           icon={MonitorSmartphone}
           label="登入裝置"
@@ -178,7 +178,7 @@ export function SecurityOverviewPage() {
             href="/security/passkeys"
           />
         )}
-      </InsetGroup>
+      </Section>
     </>
   );
 }

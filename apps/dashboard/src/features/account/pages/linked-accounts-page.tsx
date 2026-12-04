@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { getIdentities, getOAuthProviders, startOAuth, unlinkIdentity } from "@/api/client";
 import type { ProviderKey } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row, RowButton } from "@/components/inset-group";
+import { Section, Row, RowButton } from "@/components/list";
 import { DataState, Notice } from "@/components/page-layout";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { useResource } from "@/hooks/use-resource";
@@ -106,7 +106,7 @@ export function LinkedAccountsPage() {
           rows={2}
         />
       ) : (
-        <InsetGroup label="連結帳號" footnote="連結後可以用它登入。">
+        <Section label="連結帳號" footnote="連結後可以用它登入。">
           {providers.value.map(({ provider, configured }) => {
             const identity = identities.value.find((item) => item.provider === provider);
             return (
@@ -141,7 +141,7 @@ export function LinkedAccountsPage() {
               />
             );
           })}
-        </InsetGroup>
+        </Section>
       )}
       <ConfirmDialog
         open={pending !== null}

@@ -188,13 +188,14 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={[
           { label: "我的工作區", href: "/" },
           { label: "收件匣", href: "/mailbox" },
           { label: "通知", href: "/notifications" },
         ]}
         title="通知"
-        description="帳號、安全、權限與服務狀態的變更，保留 30 天。"
+        info="帳號、安全、權限與服務狀態的變更，保留 30 天。"
         refreshing={list.status === "ready" && list.refreshing}
         actions={
           <>

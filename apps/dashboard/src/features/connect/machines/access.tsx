@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { GroupAction, InsetGroup, Row, RowButton, ToggleRow } from "@/components/inset-group";
+import { GroupAction, Section, Row, RowButton, ToggleRow } from "@/components/list";
 import { errorMessage } from "@/lib/errors";
 import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";
@@ -55,7 +55,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
     <>
       <MachineHeader title="存取與分享" />
       {pending.length > 0 && (
-        <InsetGroup caption="待核准">
+        <Section caption="待核准">
           {pending.map((request) => {
             const view = { name: "request", id: request.id } as const;
             return (
@@ -74,10 +74,10 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
               />
             );
           })}
-        </InsetGroup>
+        </Section>
       )}
 
-      <InsetGroup
+      <Section
         caption="分享對象"
         action={
           role.sign ? (
@@ -123,10 +123,10 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
             );
           })
         )}
-      </InsetGroup>
+      </Section>
 
       {admins && (
-        <InsetGroup
+        <Section
           caption="管理員"
           info="管理員看得到這台機器的資訊；能不能開轉發或 SSH 由這裡決定。開啟需要簽署，關閉立即生效。"
         >
@@ -157,11 +157,11 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
               value={effective.adminsTunnel ? "允許" : "不允許"}
             />
           )}
-        </InsetGroup>
+        </Section>
       )}
 
       {machine.policy && (
-        <InsetGroup caption="簽署者" info="只有簽署者能擴大這台機器的存取。">
+        <Section caption="簽署者" info="只有簽署者能擴大這台機器的存取。">
           {machine.kind === "PERSONAL" ? (
             <Row
               leading={
@@ -193,10 +193,10 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
               />
             ))
           )}
-        </InsetGroup>
+        </Section>
       )}
 
-      <InsetGroup label="紀錄">
+      <Section label="紀錄">
         <Row
           icon={History}
           label="簽署紀錄"
@@ -204,7 +204,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
           href={nav.href(history)}
           onNavigate={() => nav.go(history)}
         />
-      </InsetGroup>
+      </Section>
 
       <ShareSheet machine={machine} open={sharing} onOpenChange={setSharing} />
       <ConfirmDialog

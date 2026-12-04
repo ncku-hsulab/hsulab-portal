@@ -10,7 +10,7 @@ import {
   setShowRecentApps,
 } from "@/api/client";
 import type { DirectoryApp } from "@/api/contract";
-import { InsetGroup } from "@/components/inset-group";
+import { Section } from "@/components/list";
 import { ListToolbar } from "@/components/list-toolbar";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
@@ -96,7 +96,7 @@ export function AppsPage({ services }: { services: boolean }) {
   /** One inset group per section (收藏, 最近使用, a category); `key` keeps each list apart. */
   function group(caption: string, items: DirectoryApp[]) {
     return (
-      <InsetGroup key={caption} caption={caption}>
+      <Section key={caption} caption={caption}>
         {items.map((app) => (
           <AppRow
             key={app.id}
@@ -110,13 +110,14 @@ export function AppsPage({ services }: { services: boolean }) {
             }}
           />
         ))}
-      </InsetGroup>
+      </Section>
     );
   }
 
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         title="應用"
         refreshing={resource.status === "ready" && resource.refreshing}
         actions={

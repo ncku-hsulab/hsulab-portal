@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { getWebsiteApiBase } from "@/api/client";
 import { InsetSelect } from "@/components/choice-rows";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, InsetGroup, Row } from "@/components/inset-group";
+import { FieldRow, Section, Row } from "@/components/list";
 import { CopyButton } from "@/features/nas/copy-button";
 import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
@@ -117,7 +117,7 @@ export function CliPage() {
 
   return (
     <>
-      <InsetGroup
+      <Section
         caption="安裝"
         info="之後用 hsulab update 更新；安裝時會核對校驗碼與簽章。"
         footnote={`最新版本 ${CLI_VERSION}`}
@@ -133,23 +133,23 @@ export function CliPage() {
           </InsetSelect>
         </FieldRow>
         <CommandRow command={install[platform].command} label="安裝指令" />
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup
+      <Section
         caption="登入"
         info="在瀏覽器核准這台電腦，30 天有效。沒有瀏覽器時加上 --device，再到「裝置」輸入代碼。"
       >
         <CommandRow command="hsulab auth login" label="登入指令" />
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup
+      <Section
         caption="公開服務"
         info="把本機服務公開成實驗室網址。用 --subdomain 指定網址，--access 決定誰能開啟。"
       >
         <CommandRow command="hsulab expose 3000" label="公開服務指令" />
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup
+      <Section
         caption="AI agent"
         info="貼上提示詞，寫下任務。或安裝 skill，之後不用再貼；Codex 請加上 --target codex。發布或刪除前，agent 會先問你。"
         footnote="適用於 Claude Code、Codex、Cursor。"
@@ -157,9 +157,9 @@ export function CliPage() {
         <CopyPromptRow />
         <Row icon={FileText} label="提示詞" chevron onClick={() => setPromptOpen(true)} />
         <CommandRow command="hsulab agent skill install" label="安裝 skill 指令" />
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup caption="更多">
+      <Section caption="更多">
         <Row icon={BookOpen} label="說明文件" href={REPO} external trailing={external} />
         <Row icon={ListTree} label="指令參考" href={COMMANDS} external trailing={external} />
         <Row icon={Braces} label="Portal API 文件" href="/api/docs" external trailing={external} />
@@ -172,7 +172,7 @@ export function CliPage() {
             trailing={external}
           />
         ) : null}
-      </InsetGroup>
+      </Section>
 
       <PromptSheet open={promptOpen} onOpenChange={setPromptOpen} />
     </>

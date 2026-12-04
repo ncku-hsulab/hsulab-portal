@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { FieldRow, InsetGroup, insetControl } from "@/components/inset-group";
+import { FieldRow, Section, insetControl } from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { roleChoices } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -56,7 +56,7 @@ export { roleChoices, roleText } from "@/lib/roles";
 export const isSso = (app: Pick<AdminApp, "type">) => app.type === "OIDC" || app.type === "SAML";
 
 /**
- * One value to copy into the other application, as a row of an InsetGroup: the label above,
+ * One value to copy into the other application, as a row of an Section: the label above,
  * the value in mono (wrapping, never truncated), a copy button at the end.
  */
 export function CopyRow({ label, value }: { label: string; value: string | null }) {
@@ -107,7 +107,7 @@ export type SelectOption<T extends string> = {
 };
 
 /**
- * Choices as rows of an InsetGroup, iOS style: a check mark on the chosen ones. One choice
+ * Choices as rows of an Section, iOS style: a check mark on the chosen ones. One choice
  * (radio) or several (`multiple`, checkboxes). Native inputs carry the state for assistive tech.
  */
 export function SelectRows<T extends string>({
@@ -185,7 +185,7 @@ export function CategoryRows({
 }) {
   const [typing, setTyping] = useState(value !== "" && !categories.includes(value));
   return (
-    <InsetGroup caption="類別" info="同類別的項目在列表中排在一起。">
+    <Section caption="類別" info="同類別的項目在列表中排在一起。">
       <SelectRows
         name={`${id}-choice`}
         options={[
@@ -212,7 +212,7 @@ export function CategoryRows({
           />
         </FieldRow>
       )}
-    </InsetGroup>
+    </Section>
   );
 }
 

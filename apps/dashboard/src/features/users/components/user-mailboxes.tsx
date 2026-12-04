@@ -1,6 +1,6 @@
 import { Inbox, MailX, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import type { AdminUser } from "@/api/contract";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { loadMailboxAdmin, type AdminMailbox } from "@/features/mailbox-admin/client";
@@ -55,7 +55,7 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
       />
     );
   return (
-    <InsetGroup caption="可讀的信箱" info="共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。">
+    <Section caption="可讀的信箱" info="共用信箱的權限在信箱管理調整；個人信箱只屬於擁有者。">
       {access.map(({ box, how, manage }) => (
         <Row
           key={box.id}
@@ -67,6 +67,6 @@ export function UserMailboxesTab({ user }: { user: AdminUser }) {
           href={`/admin/mailboxes/m/${box.id}`}
         />
       ))}
-    </InsetGroup>
+    </Section>
   );
 }

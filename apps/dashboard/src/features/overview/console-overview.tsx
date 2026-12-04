@@ -64,9 +64,10 @@ export function ConsoleOverview() {
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={[{ label: "管理主控台", href: "/admin" }]}
         title="管理總覽"
-        description="實驗室的服務、成員與需要處理的問題。"
+        info="實驗室的服務、成員與需要處理的問題。"
       />
       <div className="grid gap-x-10 gap-y-9 lg:grid-cols-2">
         <OverviewSection title="需要處理" className="lg:col-span-2">

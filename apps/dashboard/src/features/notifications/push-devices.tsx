@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row } from "@/components/list";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -111,7 +111,7 @@ export function PushDevices({
     ) : null;
   return (
     <>
-      <InsetGroup
+      <Section
         caption="推播裝置"
         footnote={
           !publicKey
@@ -160,7 +160,7 @@ export function PushDevices({
         })}
         {enableRow}
         {settings.devices.length === 0 && !enableRow && <Row label="沒有裝置" disabled />}
-      </InsetGroup>
+      </Section>
       <RenameSheet
         key={renaming?.id ?? "closed"}
         device={renaming}
@@ -225,7 +225,7 @@ function RenameSheet({
       error={error}
       onSubmit={() => void save()}
     >
-      <InsetGroup inset label="裝置名稱">
+      <Section inset label="裝置名稱">
         <FieldRow id="device-label" label="名稱">
           <Input
             id="device-label"
@@ -236,7 +236,7 @@ function RenameSheet({
             className={insetControl}
           />
         </FieldRow>
-      </InsetGroup>
+      </Section>
     </EditSheet>
   );
 }

@@ -9,7 +9,7 @@ import { EmptyState, NavButton, Notice, PageHeader, RefreshButton } from "@/comp
 import { Breakable, Chip } from "@/components/resource-list";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { ResourceRow, RowIcon, Rows } from "@/components/rows";
-import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
@@ -81,9 +81,10 @@ export function MailboxList({
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={nav.crumbs([])}
         title="信箱管理"
-        description={`@${data.domain} 的收件地址與誰能讀。寄到沒有設定地址的信，一律收進隔離匣。`}
+        info={`@${data.domain} 的收件地址與誰能讀。寄到沒有設定地址的信，一律收進隔離匣。`}
         refreshing={refreshing}
         actions={
           <NavButton strong={false} onClick={() => nav.go({ name: "new" })}>
@@ -278,6 +279,7 @@ export function MailboxScreen({
         phoneRoot="list+content"
         header={
           <PageHeader
+            phoneTitle="bar"
             breadcrumbs={crumbs}
             title={box.label}
             status={
@@ -286,8 +288,8 @@ export function MailboxScreen({
                 tone={box.enabled ? "good" : "quiet"}
               />
             }
-            description={`${kindMeta[box.kind].label}信箱 · ${box.address ?? "收下寄到未知地址的信"}`}
-            resourceId={{ value: box.id, label: "信箱 ID" }}
+            info={`${kindMeta[box.kind].label}信箱 · ${box.address ?? "收下寄到未知地址的信"}`}
+            copyId={{ value: box.id, label: "信箱 ID" }}
             refreshing={refreshing}
             className="lg:mb-6"
           />
@@ -302,7 +304,7 @@ export function MailboxScreen({
 function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: AdminMailbox }) {
   const Kind = kindMeta[box.kind].icon;
   return (
-    <InsetGroup caption="信箱" footnote={box.kind === "personal" ? "只有擁有者能讀。" : undefined}>
+    <Section caption="信箱" footnote={box.kind === "personal" ? "只有擁有者能讀。" : undefined}>
       <Row
         icon={AtSign}
         label={
@@ -313,7 +315,7 @@ function MailboxOverview({ data, box }: { data: MailboxAdminOverview; box: Admin
       />
       {box.kind === "personal" && <Row icon={Kind} label="擁有者" value={whoText(box, data)} />}
       <Row icon={Mail} label="信件" value={`${box.messages} 封`} />
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -407,17 +409,17 @@ function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void })
   return (
     <>
       {box.kind !== "quarantine" && (
-        <InsetGroup caption="狀態" info="停用後新信改收進隔離匣；既有信件保留，成員暫時看不到。">
+        <Section caption="狀態" info="停用後新信改收進隔離匣；既有信件保留，成員暫時看不到。">
           <ToggleRow
             label="啟用"
             checked={box.enabled}
             busy={toggling}
             onChange={(enabled) => void toggle(enabled)}
           />
-        </InsetGroup>
+        </Section>
       )}
       <form onSubmit={(event) => void submit(event)}>
-        <InsetGroup
+        <Section
           caption="名稱"
           footnote={error ? <span className="text-destructive">{error}</span> : undefined}
         >
@@ -445,7 +447,7 @@ function SettingsTab({ box, reload }: { box: AdminMailbox; reload: () => void })
               )}
             </span>
           </FieldRow>
-        </InsetGroup>
+        </Section>
       </form>
     </>
   );

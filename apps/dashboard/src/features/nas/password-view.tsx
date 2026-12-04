@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { Crumb } from "@/components/breadcrumbs";
 import { Notice, PageHeader } from "@/components/page-layout";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -145,9 +145,10 @@ export function PasswordView({
   return (
     <div>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={crumbs}
         title="SMB 密碼"
-        description="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
+        info="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
       />
 
       {account.errorCode === "nas_password_result_unknown" && (
@@ -156,10 +157,7 @@ export function PasswordView({
         </Notice>
       )}
 
-      <InsetGroup
-        label="新密碼"
-        footnote="這組密碼能直接登入 NAS，建議用隨機密碼並存進密碼管理器。"
-      >
+      <Section label="新密碼" footnote="這組密碼能直接登入 NAS，建議用隨機密碼並存進密碼管理器。">
         <Row
           icon={Sparkles}
           label="產生並設定新密碼"
@@ -177,7 +175,7 @@ export function PasswordView({
             chevron
           />
         )}
-      </InsetGroup>
+      </Section>
       {error && !manual && (
         <p role="alert" className="mt-2 px-1 text-sm text-destructive">
           {error}

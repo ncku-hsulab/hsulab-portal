@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { useState } from "react";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
 import { errorMessage } from "@/lib/errors";
@@ -87,7 +87,7 @@ export function ActivityPage({ machine }: MachineProps) {
       ) : (
         <>
           {[...days].map(([day, items]) => (
-            <InsetGroup key={day} caption={day}>
+            <Section key={day} caption={day}>
               {items.map((event) => (
                 <Row
                   key={event.id}
@@ -99,17 +99,17 @@ export function ActivityPage({ machine }: MachineProps) {
                   }
                 />
               ))}
-            </InsetGroup>
+            </Section>
           ))}
           {query.hasNextPage && (
-            <InsetGroup label="更早">
+            <Section label="更早">
               <Row
                 label="載入更早的連線"
                 action
                 busy={query.isFetchingNextPage}
                 onClick={() => void query.fetchNextPage()}
               />
-            </InsetGroup>
+            </Section>
           )}
         </>
       )}

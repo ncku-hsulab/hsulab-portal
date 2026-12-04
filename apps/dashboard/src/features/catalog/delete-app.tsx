@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { DeletionReview } from "@/components/deletion-review";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { errorMessage } from "@/lib/errors";
 import { appDeletionLines, deleteApp, getAppDeletion, type AppDeletion } from "./app-deletion";
 
@@ -45,7 +45,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
 
   const lines = preview ? appDeletionLines(preview) : null;
   return (
-    <InsetGroup label="刪除">
+    <Section label="刪除">
       <Row icon={Trash2} label="刪除項目" destructive busy={loading} onClick={() => void open()} />
       {preview && lines && (
         <DeletionReview
@@ -74,6 +74,6 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
           )}
         </DeletionReview>
       )}
-    </InsetGroup>
+    </Section>
   );
 }

@@ -1,7 +1,7 @@
 import { BadgeCheck, Clock, SquareTerminal, UserRound } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { Footnote, InsetGroup, Row, RowButton, ToggleRow } from "@/components/inset-group";
+import { Footnote, Section, Row, RowButton, ToggleRow } from "@/components/list";
 import { Group } from "@/components/settings-page";
 import { left, sshAddress } from "../lib/format";
 import { Terminal } from "../lib/ui";
@@ -41,19 +41,19 @@ export function SshPage({ machine, role }: MachineProps) {
         </Footnote>
       </Group>
       {role.grantee && mine && (
-        <InsetGroup label="我的存取">
+        <Section label="我的存取">
           <Row
             icon={UserRound}
             label="登入帳號"
             value={mine.sshAccounts.length ? mine.sshAccounts.join("、") : "你在這台的帳號"}
           />
           {mine.expiresAt && <Row icon={Clock} label="到期" value={left(mine.expiresAt)} />}
-        </InsetGroup>
+        </Section>
       )}
 
       {role.manage && ssh && (
         <>
-          <InsetGroup
+          <Section
             caption="SSH 服務"
             info="開啟需要簽署；關閉立即生效，透過 Connect 的 SSH 連線會中斷。"
           >
@@ -72,8 +72,8 @@ export function SshPage({ machine, role }: MachineProps) {
                   : void reducer.reduce("disable_ssh", `${machine.name} 的 SSH 已關閉`)
               }
             />
-          </InsetGroup>
-          <InsetGroup
+          </Section>
+          <Section
             caption="登入方式"
             info="入口憑證用入口帳號登入，8 小時有效並自動更新。開啟需要簽署，關閉立即生效。"
             footnote="你自己的金鑰與密碼一律可用。"
@@ -97,9 +97,9 @@ export function SshPage({ machine, role }: MachineProps) {
                 }
               />
             )}
-          </InsetGroup>
+          </Section>
           {effective.portalCert && (
-            <InsetGroup caption="帳號對應" info="沒有對應的人，用和入口帳號同名的本機帳號。">
+            <Section caption="帳號對應" info="沒有對應的人，用和入口帳號同名的本機帳號。">
               {effective.accountMap.length === 0 ? (
                 <Row label="同名帳號" disabled />
               ) : (
@@ -135,7 +135,7 @@ export function SshPage({ machine, role }: MachineProps) {
                   }),
                 )
               )}
-            </InsetGroup>
+            </Section>
           )}
         </>
       )}

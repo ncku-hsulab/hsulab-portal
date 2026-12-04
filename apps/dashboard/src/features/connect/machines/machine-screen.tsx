@@ -192,7 +192,7 @@ export function MachineScreen({
   if (resolved.status === "error" && resolved.httpStatus === 404)
     return (
       <>
-        <PageHeader breadcrumbs={crumbs} title={name} />
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={name} />
         <Quiet title="找不到這台機器">它可能已被移除，或沒有分享給你。</Quiet>
       </>
     );
@@ -201,7 +201,7 @@ export function MachineScreen({
       resolved.status === "error" ? resolved : detail.status === "error" ? detail : null;
     return (
       <>
-        <PageHeader breadcrumbs={crumbs} title={current} />
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={current} />
         <DataState
           status={failed ? "error" : "loading"}
           message={failed?.message}
@@ -255,15 +255,16 @@ export function MachineScreen({
   if (deep)
     return (
       <>
-        <PageHeader breadcrumbs={crumbs} title={deepTitle} />
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={deepTitle} />
         {content}
       </>
     );
   const header = (
     <PageHeader
+      phoneTitle="bar"
       breadcrumbs={machineCrumbs}
       title={machine.name}
-      resourceId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
+      copyId={role.manage ? { value: machine.id, label: "機器 ID" } : undefined}
       refreshing={detail.status === "ready" && detail.refreshing}
       status={
         <span className="flex flex-wrap items-center gap-2">
@@ -271,7 +272,7 @@ export function MachineScreen({
           <StatusText label={state.label} tone={state.tone} />
         </span>
       }
-      description={[
+      info={[
         `擁有者 ${owner}`,
         machine.os,
         machine.daemonVersion && `hsulabd ${machine.daemonVersion}`,

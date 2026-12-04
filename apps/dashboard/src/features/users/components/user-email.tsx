@@ -3,7 +3,7 @@ import { useCallback, useId, useState, type FormEvent, type ReactNode } from "re
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
-import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row } from "@/components/list";
 import { NavButton, Notice } from "@/components/page-layout";
 import { Input } from "@/components/ui/input";
 import { getUserPendingEmail, startUserEmailChange } from "@/features/account/email/client";
@@ -75,7 +75,7 @@ export function UserEmailSection({
           {error}
         </Notice>
       )}
-      <InsetGroup caption="目前">
+      <Section caption="目前">
         <Row icon={Mail} label={<span className="wrap-anywhere">{user.email}</span>} />
         {waiting && (
           <Row
@@ -84,9 +84,9 @@ export function UserEmailSection({
             detail={`${waiting.email} · ${formatShortDate(waiting.expiresAt)} 前有效`}
           />
         )}
-      </InsetGroup>
+      </Section>
       <form id={formId} onSubmit={(event) => void submit(event)}>
-        <InsetGroup
+        <Section
           caption="新的 Email"
           info="確認後，登入驗證碼、通知與 NAS 帳號都改用新地址；此帳號在所有裝置上登出，並通知原本的地址。"
           footnote={waiting ? "再寄一次會取代等待中的連結。" : "對方按下確認連結後才會變更。"}
@@ -111,7 +111,7 @@ export function UserEmailSection({
               className={insetControl}
             />
           </FieldRow>
-        </InsetGroup>
+        </Section>
       </form>
     </>
   );

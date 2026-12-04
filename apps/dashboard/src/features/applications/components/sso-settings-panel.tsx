@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState, Notice } from "@/components/page-layout";
 import { SaveBar } from "@/components/settings-page";
 import { Button } from "@/components/ui/button";
@@ -268,13 +268,13 @@ export function SsoPage({
             />
           ) : settings.type === "OIDC" ? (
             <>
-              <InsetGroup caption="填入目的應用" info="只影響這個應用的登入。">
+              <Section caption="填入目的應用" info="只影響這個應用的登入。">
                 <CopyRow label="Issuer" value={view.issuer} />
                 <CopyRow label="Discovery URL" value={view.discoveryUrl} />
                 <CopyRow label="Client ID" value={view.clientId} />
                 <CopyRow label="Redirect URI" value={settings.redirectUris.join("\n")} />
-              </InsetGroup>
-              <InsetGroup
+              </Section>
+              <Section
                 caption="Client secret"
                 info="查看要重新驗證並留下稽核紀錄；60 秒或離開視窗後自動隱藏。"
               >
@@ -296,11 +296,8 @@ export function SsoPage({
                     value={view.revoked ? "已撤銷" : "公開 client 不用"}
                   />
                 )}
-              </InsetGroup>
-              <InsetGroup
-                caption="其他參數"
-                info="目的應用須支援 Authorization Code 與 PKCE S256。"
-              >
+              </Section>
+              <Section caption="其他參數" info="目的應用須支援 Authorization Code 與 PKCE S256。">
                 <CopyRow label="JWKS URL" value={view.jwksUrl} />
                 <CopyRow label="Client 驗證方式" value={settings.authMethod} />
                 <CopyRow label="Scopes" value={settings.scopes.join(" ")} />
@@ -312,17 +309,17 @@ export function SsoPage({
                     value={settings.postLogoutRedirectUris.join("\n")}
                   />
                 )}
-              </InsetGroup>
+              </Section>
             </>
           ) : (
             <>
-              <InsetGroup caption="填入目的應用" info="只影響這個應用的登入。">
+              <Section caption="填入目的應用" info="只影響這個應用的登入。">
                 <CopyRow label="IdP Entity ID" value={view.entityId} />
                 <CopyRow label="SSO URL（HTTP-Redirect）" value={view.ssoUrl} />
                 <CopyRow label="IdP Metadata URL" value={view.metadataUrl} />
                 <CopyRow label="NameID" value={settings.nameId} />
-              </InsetGroup>
-              <InsetGroup
+              </Section>
+              <Section
                 caption="簽章憑證"
                 info="SAML 用公開憑證建立信任，不用 client secret；IdP 私鑰留在伺服器，無法下載。"
               >
@@ -362,13 +359,13 @@ export function SsoPage({
                     }
                   />
                 )}
-              </InsetGroup>
+              </Section>
             </>
           )}
 
           {settings && (
             <>
-              <InsetGroup label="設定">
+              <Section label="設定">
                 <Row
                   icon={PencilLine}
                   label="接入設定"
@@ -380,8 +377,8 @@ export function SsoPage({
                     goEdit();
                   }}
                 />
-              </InsetGroup>
-              <InsetGroup caption="憑證">
+              </Section>
+              <Section caption="憑證">
                 {(settings.type === "SAML" || settings.authMethod !== "none") && (
                   <Row
                     icon={RefreshCw}
@@ -398,7 +395,7 @@ export function SsoPage({
                   disabled={busy || view.revoked || !view.available}
                   onClick={() => setConfirm("revoke")}
                 />
-              </InsetGroup>
+              </Section>
             </>
           )}
 

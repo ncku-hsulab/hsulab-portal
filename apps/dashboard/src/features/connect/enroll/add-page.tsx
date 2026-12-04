@@ -20,7 +20,11 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
   }
   return (
     <>
-      <PageHeader breadcrumbs={nav.crumbs([{ label: "加入機器", href: "" }])} title="加入機器" />
+      <PageHeader
+        phoneTitle="bar"
+        breadcrumbs={nav.crumbs([{ label: "加入機器", href: "" }])}
+        title="加入機器"
+      />
       <Group title="從筆電加入伺服器（建議）">
         <Terminal
           lines={["hsulab machine add --ssh user@host --name gpu1"]}

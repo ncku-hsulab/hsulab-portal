@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { ChoiceRows } from "@/components/choice-rows";
-import { FieldRow, InsetGroup, insetControl, Row } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { StepHeading, StepList } from "@/components/step-list";
 import { Input } from "@/components/ui/input";
@@ -58,7 +58,7 @@ function OwnerPicker({
       (!needle || `${person.displayName} ${person.username}`.toLowerCase().includes(needle)),
   );
   return (
-    <InsetGroup caption="擁有者">
+    <Section caption="擁有者">
       <li className={pickerRow}>
         <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-muted text-muted-foreground">
           <Search className="size-[18px]" aria-hidden />
@@ -108,7 +108,7 @@ function OwnerPicker({
         </li>
       ))}
       {people.length === 0 && <Row label="找不到符合的帳號" disabled />}
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -240,7 +240,7 @@ export function NewMailboxView({
           />
         )}
         {step === 1 && (
-          <InsetGroup label="地址與名稱">
+          <Section label="地址與名稱">
             <FieldRow id="mailbox-address" label="地址">
               {/* The domain follows the typed name; a tap anywhere on the row focuses the field. */}
               <label htmlFor="mailbox-address" className="flex cursor-text items-center">
@@ -277,7 +277,7 @@ export function NewMailboxView({
                 className={insetControl}
               />
             </FieldRow>
-          </InsetGroup>
+          </Section>
         )}
         {step === 2 &&
           (kind === "personal" ? (
@@ -292,7 +292,7 @@ export function NewMailboxView({
             />
           ))}
         {step === 3 && (
-          <InsetGroup label="確認">
+          <Section label="確認">
             {(
               [
                 ["類型", kindMeta[kind].label],
@@ -308,7 +308,7 @@ export function NewMailboxView({
             ).map(([name, value]) => (
               <ReviewRow key={name} label={name} value={value} />
             ))}
-          </InsetGroup>
+          </Section>
         )}
       </m.div>
       <SaveBar

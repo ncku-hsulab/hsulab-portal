@@ -64,9 +64,10 @@ export function AuditPage() {
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={crumbs}
         title="稽核紀錄"
-        description="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。"
+        info="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。"
         refreshing={list.status === "ready" && list.refreshing}
       />
       <AuditFilterBar

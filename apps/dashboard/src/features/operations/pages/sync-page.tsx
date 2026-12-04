@@ -86,10 +86,11 @@ export function SyncPage() {
         phoneRoot="list+content"
         header={
           <PageHeader
+            phoneTitle="bar"
             breadcrumbs={crumbs}
             title="同步中心"
             status={overview ? <Overall overview={overview} now={now} /> : undefined}
-            description="GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"
+            info="GitHub 與 Cloudflare 的同步狀態、資源與工作紀錄。"
             refreshing={refreshing && overview !== null}
             actions={<RefreshButton onClick={() => void reread()} refreshing={refreshing} />}
             className="lg:mb-6"

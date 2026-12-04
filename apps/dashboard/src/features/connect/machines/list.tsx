@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ListToolbar } from "@/components/list-toolbar";
-import { InsetGroup, Row, RowButton } from "@/components/inset-group";
+import { Section, Row, RowButton } from "@/components/list";
 import { DataState, Notice } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
@@ -109,11 +109,11 @@ export function MachinesPage({
     />
   );
   const rows = (list: Machine[], label: string, detail?: (machine: Machine) => string) => (
-    <InsetGroup label={label}>
+    <Section label={label}>
       {list.map((machine) => (
         <MachineRow key={machine.id} machine={machine} nav={nav} detail={detail?.(machine)} />
       ))}
-    </InsetGroup>
+    </Section>
   );
   const noMatch = (
     <Quiet
@@ -253,7 +253,7 @@ function LabMachines({
   );
   if (!lab.length) return null;
   return (
-    <InsetGroup caption="實驗室機器" className="mt-7">
+    <Section caption="實驗室機器" className="mt-7">
       {lab.map((machine) => (
         <Row
           key={machine.id}
@@ -262,7 +262,7 @@ function LabMachines({
           trailing={<RowButton onClick={() => onRequest(machine)}>請求存取</RowButton>}
         />
       ))}
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -275,11 +275,11 @@ function ByOwner({ machines, nav }: { machines: Machine[]; nav: ConnectNav }) {
   return (
     <>
       {[...groups].map(([owner, owned]) => (
-        <InsetGroup key={owner} caption={owner}>
+        <Section key={owner} caption={owner}>
           {owned.map((machine) => (
             <MachineRow key={machine.id} machine={machine} nav={nav} />
           ))}
-        </InsetGroup>
+        </Section>
       ))}
     </>
   );

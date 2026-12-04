@@ -287,7 +287,7 @@ export function CatalogPage({
       section(state)
     ) : (
       <>
-        <PageHeader breadcrumbs={crumbs([])} title={title} />
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs([])} title={title} />
         {state}
       </>
     );
@@ -403,9 +403,10 @@ export function CatalogPage({
     content = (
       <>
         <PageHeader
+          phoneTitle="bar"
           breadcrumbs={crumbs(levels)}
           title={kind ? newTitles[kind] : "新增"}
-          description={
+          info={
             kind === "route"
               ? "幫實驗室的服務取個網址，可以要求先登入 HsuLab。建立後立即生效。"
               : kind
@@ -419,7 +420,11 @@ export function CatalogPage({
   } else if (!app)
     content = (
       <>
-        <PageHeader breadcrumbs={crumbs([{ label: "找不到", href: "" }])} title="找不到這個項目" />
+        <PageHeader
+          phoneTitle="bar"
+          breadcrumbs={crumbs([{ label: "找不到", href: "" }])}
+          title="找不到這個項目"
+        />
         <EmptyState
           icon={<AppWindow />}
           title="找不到這個項目"
@@ -551,9 +556,10 @@ function ListSection({
   const withNetworks = base === "/admin/routes";
   const header = (
     <PageHeader
+      phoneTitle="bar"
       breadcrumbs={crumbs}
       title={title}
-      description={description}
+      info={description}
       actions={actions}
       refreshing={refreshing}
     />

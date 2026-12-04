@@ -1,5 +1,5 @@
 import { ArrowUpRight, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { Group } from "@/components/settings-page";
 import { TabIntro } from "@/components/tab-intro";
@@ -116,7 +116,7 @@ function Overview({
   return (
     <>
       <TabIntro>{tier.info}</TabIntro>
-      <InsetGroup
+      <Section
         label="NAS 帳號"
         footnote={
           active
@@ -144,7 +144,7 @@ function Overview({
           external
           tour="nas-account"
         />
-      </InsetGroup>
+      </Section>
 
       {smbPath && (
         <Group
@@ -155,7 +155,7 @@ function Overview({
         </Group>
       )}
 
-      <InsetGroup
+      <Section
         caption="SMB 密碼"
         info="只用於掛載資料夾，和 HsuLab 登入分開。設定後可用 Passkey 加密保存，之後在這裡再次查看。"
       >
@@ -173,7 +173,7 @@ function Overview({
           onNavigate={openPassword}
           tour="nas-password"
         />
-      </InsetGroup>
+      </Section>
     </>
   );
 }

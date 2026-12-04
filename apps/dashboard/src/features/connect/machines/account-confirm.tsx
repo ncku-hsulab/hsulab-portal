@@ -1,5 +1,5 @@
 import { Check, Folder, Loader2, Server, UserPlus, UserRound, UsersRound } from "lucide-react";
-import { Footnote, InsetGroup, Row } from "@/components/inset-group";
+import { Footnote, Section, Row } from "@/components/list";
 import { useEffect, useState } from "react";
 import { DataState, Notice } from "@/components/page-layout";
 import { Group } from "@/components/settings-page";
@@ -107,7 +107,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
   return (
     <>
       {back}
-      <InsetGroup
+      <Section
         caption="hsulabd 只會執行這一步"
         info={`之後要復原：在「本機帳號」刪除 ${value.account}，簽署後連同家目錄一起刪除；或在機器上執行 hsulab machine accounts remove ${value.account}。`}
       >
@@ -124,7 +124,7 @@ export function AccountConfirmPage({ machine, viewer, nav, cid }: MachineProps &
           value={groups.length ? groups.join("、") : "不加入"}
           tone={groups.some((group) => privileged.includes(group)) ? "warn" : "default"}
         />
-      </InsetGroup>
+      </Section>
       <Group title="指令">
         <Terminal lines={operations} />
         <Footnote>

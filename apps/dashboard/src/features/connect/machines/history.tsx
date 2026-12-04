@@ -1,5 +1,5 @@
 import { History } from "lucide-react";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import { formatShortDate } from "@/lib/format-date";
 import { listPolicyVersions } from "../api/client";
@@ -43,7 +43,7 @@ export function HistoryPage({ machine }: MachineProps) {
       ) : versions.value.length === 0 ? (
         <EmptyState icon={<History />} title="還沒有簽署紀錄" />
       ) : (
-        <InsetGroup label="簽署紀錄">
+        <Section label="簽署紀錄">
           {versions.value.map((version) => (
             <Row
               key={version.version}
@@ -64,7 +64,7 @@ export function HistoryPage({ machine }: MachineProps) {
               value={<span className="tabular-nums">v{version.version}</span>}
             />
           ))}
-        </InsetGroup>
+        </Section>
       )}
     </>
   );

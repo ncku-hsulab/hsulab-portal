@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Moon } from "lucide-react";
-import { FieldRow, InsetGroup, ToggleRow } from "@/components/inset-group";
+import { FieldRow, Section, ToggleRow } from "@/components/list";
 import { DataState } from "@/components/page-layout";
 import {
   Select,
@@ -100,7 +100,7 @@ function Matrix({
 }) {
   const required = settings.categories.filter((row) => row.required.includes("email"));
   return (
-    <InsetGroup
+    <Section
       caption="通知方式"
       info={[
         "站內通知會出現在鈴鐺裡。",
@@ -174,7 +174,7 @@ function Matrix({
           </tbody>
         </table>
       </li>
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -191,7 +191,7 @@ function Quiet({
   const set = (patch: Partial<QuietHours>) =>
     onChange({ start: 22 * 60, end: 7 * 60, ...value, timeZone: zone, ...patch });
   return (
-    <InsetGroup
+    <Section
       caption="勿擾時段"
       info="這段時間的推播會延到結束後才送出；Email 照常寄出。"
       footnote={value ? `時區 ${zone}` : undefined}
@@ -225,7 +225,7 @@ function Quiet({
           </FieldRow>
         </>
       )}
-    </InsetGroup>
+    </Section>
   );
 }
 

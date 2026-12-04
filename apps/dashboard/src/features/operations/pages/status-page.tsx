@@ -90,6 +90,7 @@ export function StatusPage({
     else content = <IncidentsView onOpen={open} />;
     const header = (
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={trail}
         title="服務狀態"
         status={
@@ -97,7 +98,7 @@ export function StatusPage({
             <SummaryLine services={monitoring.services} className="text-[14px] text-foreground" />
           ) : undefined
         }
-        description="實驗室服務的可用率、回應時間與中斷紀錄。"
+        info="實驗室服務的可用率、回應時間與中斷紀錄。"
         refreshing={fetching && monitoring !== null}
       />
     );

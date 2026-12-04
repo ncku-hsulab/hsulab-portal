@@ -6,11 +6,11 @@ import {
   FieldRow,
   Footnote,
   GroupAction,
-  InsetGroup,
+  Section,
   insetControl,
   Row,
   ToggleRow,
-} from "@/components/inset-group";
+} from "@/components/list";
 import { EmptyState } from "@/components/page-layout";
 import { Group } from "@/components/settings-page";
 import { Segmented } from "@/components/segmented";
@@ -39,7 +39,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
   return (
     <>
       <MachineHeader title="服務" />
-      <InsetGroup
+      <Section
         caption="服務"
         info={
           role.grantee
@@ -74,7 +74,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
             />
           ))
         )}
-      </InsetGroup>
+      </Section>
       {machine.mine && (
         <Group title="擁有者連線">
           <Terminal
@@ -122,7 +122,7 @@ export function ServicePage({
   const address = `${serviceAddress(service.name, machine.name)}:${service.port}`;
   return (
     <>
-      <InsetGroup label="位址">
+      <Section label="位址">
         <Row
           icon={Boxes}
           label={<span className="font-mono text-[14px] [overflow-wrap:anywhere]">{address}</span>}
@@ -130,9 +130,9 @@ export function ServicePage({
         />
         <Row label="協定" value={service.protocol} />
         {role.manage && <Row label="可使用" value={`${service.users} 人`} />}
-      </InsetGroup>
+      </Section>
       {(service.routes.length > 0 || (role.manage && service.protocol === "HTTP")) && (
-        <InsetGroup
+        <Section
           caption="應用路由"
           info={
             role.manage && service.protocol === "HTTP"
@@ -166,20 +166,20 @@ export function ServicePage({
           {service.routes.map((route) => (
             <Row key={route.host} icon={Route} label={route.host} />
           ))}
-        </InsetGroup>
+        </Section>
       )}
       {role.grantee && (
-        <InsetGroup
+        <Section
           caption="我的電腦"
           info="套用到你所有已登入的電腦；hsulab connect off 可以單獨關閉一台。"
         >
           <MountSwitch machineId={machine.id} service={service} onChanged={() => void refresh()} />
-        </InsetGroup>
+        </Section>
       )}
       {role.manage && (
-        <InsetGroup label="移除">
+        <Section label="移除">
           <Row icon={Trash2} label="移除服務" destructive onClick={() => setRemoving(true)} />
-        </InsetGroup>
+        </Section>
       )}
       {removing && (
         <DeletionReview
@@ -278,7 +278,7 @@ function PublishSheet({
       canContinue={valid}
       form={
         <>
-          <InsetGroup
+          <Section
             inset
             label="服務"
             footnote={
@@ -318,15 +318,15 @@ function PublishSheet({
                 ]}
               />
             </FieldRow>
-          </InsetGroup>
+          </Section>
           {protocol === "HTTP" && (
-            <InsetGroup inset caption="應用路由" info="之後可以在應用路由把公開網址接到這個服務。">
+            <Section inset caption="應用路由" info="之後可以在應用路由把公開網址接到這個服務。">
               <ToggleRow
                 label="允許應用路由指向它"
                 checked={publicRoute}
                 onChange={setPublicRoute}
               />
-            </InsetGroup>
+            </Section>
           )}
         </>
       }

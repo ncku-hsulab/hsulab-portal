@@ -13,14 +13,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import {
-  FieldRow,
-  InsetGroup,
-  insetControl,
-  Row,
-  RowButton,
-  ToggleRow,
-} from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row, RowButton, ToggleRow } from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
@@ -75,7 +68,7 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
   return (
     <>
       <MachineHeader title="設定" />
-      <InsetGroup
+      <Section
         caption="hsulabd"
         info="自動更新在沒有連線 10 分鐘後安裝，最晚 24 小時；每次都驗證發行簽章。重新啟動時連線會中斷幾秒。"
       >
@@ -141,9 +134,9 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
             onClick={() => setConfirm("restart")}
           />
         )}
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup caption="連線">
+      <Section caption="連線">
         <Row
           icon={Radio}
           label={machine.online ? "已連線" : "離線"}
@@ -155,9 +148,9 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           value={machine.online ? machine.transport?.toUpperCase() : undefined}
           tone={machine.online ? "good" : "muted"}
         />
-      </InsetGroup>
+      </Section>
 
-      <InsetGroup
+      <Section
         caption="一般"
         info="改名後，每個人的 hosts 與 SSH 設定約 1 秒內跟著更新；舊網址 30 天內會自動導向。"
       >
@@ -173,20 +166,17 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           label="類型"
           value={machine.kind === "LAB" ? "實驗室機器" : "個人機器"}
         />
-      </InsetGroup>
+      </Section>
 
       {role.manage && (
-        <InsetGroup
-          caption="移除機器"
-          info="hsulabd 會停止並解除安裝，分享出去的存取與路由一起結束。"
-        >
+        <Section caption="移除機器" info="hsulabd 會停止並解除安裝，分享出去的存取與路由一起結束。">
           <Row
             icon={Trash2}
             label={`移除 ${machine.name}`}
             destructive
             onClick={() => setRemoving(true)}
           />
-        </InsetGroup>
+        </Section>
       )}
 
       <ConfirmDialog
@@ -270,7 +260,7 @@ function RenameSheet({
           .finally(() => setBusy(false));
       }}
     >
-      <InsetGroup
+      <Section
         inset
         label="名稱"
         footnote={
@@ -288,7 +278,7 @@ function RenameSheet({
             autoComplete="off"
           />
         </FieldRow>
-      </InsetGroup>
+      </Section>
     </EditSheet>
   );
 }

@@ -3,14 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ApplicationIcon } from "@/components/application-icon";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import {
-  FieldRow,
-  Footnote,
-  InsetGroup,
-  insetControl,
-  Row,
-  ToggleRow,
-} from "@/components/inset-group";
+import { FieldRow, Footnote, Section, insetControl, Row, ToggleRow } from "@/components/list";
 import { SaveBar } from "@/components/settings-page";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -146,7 +139,7 @@ export function AppSectionView({
     <form onSubmit={(event) => void submit(event)}>
       {section === "basics" && (
         <>
-          <InsetGroup
+          <Section
             label="名稱與網址"
             footnote={ownUrl ? urlInfo : "網址跟著路由，在路由的「概覽」修改。"}
           >
@@ -184,7 +177,7 @@ export function AppSectionView({
                 className={textareaControl}
               />
             </FieldRow>
-          </InsetGroup>
+          </Section>
           <CategoryRows
             id="app-category"
             value={category}
@@ -196,7 +189,7 @@ export function AppSectionView({
       {section === "access" && (
         <>
           {!signInOnly && (
-            <InsetGroup
+            <Section
               caption="誰看得到"
               info="只決定入口顯示，不授予登入或應用內權限。"
               footnote={otherDirectoryRoles ? otherRolesNote : undefined}
@@ -206,16 +199,16 @@ export function AppSectionView({
                 value={directoryRoles}
                 onChange={setDirectoryRoles}
               />
-            </InsetGroup>
+            </Section>
           )}
           {ownSignIn && (
-            <InsetGroup
+            <Section
               caption="誰能登入"
               info="身份服務或 gateway 另外檢查；在入口隱藏不會取消登入資格。"
               footnote={otherRoles ? otherRolesNote : undefined}
             >
               <RoleRows name="app-roles" value={roles} onChange={setRoles} />
-            </InsetGroup>
+            </Section>
           )}
           {!ownSignIn && app.type !== "BOOKMARK" && (
             <Footnote>
@@ -227,7 +220,7 @@ export function AppSectionView({
         </>
       )}
       {section === "listing" && (
-        <InsetGroup label="列表顯示" footnote="數字小的排在前面。">
+        <Section label="列表顯示" footnote="數字小的排在前面。">
           <ToggleRow label="顯示於應用列表" checked={listed} onChange={setListed} />
           <FieldRow id="app-order" label="排序">
             <Input
@@ -241,10 +234,10 @@ export function AppSectionView({
               className={`${insetControl} text-right font-mono`}
             />
           </FieldRow>
-        </InsetGroup>
+        </Section>
       )}
       {section === "maintenance" && (
-        <InsetGroup
+        <Section
           label="維護資訊"
           footnote={app.type === "BOOKMARK" ? undefined : "要停止登入，請改用「停用」。"}
         >
@@ -275,7 +268,7 @@ export function AppSectionView({
               </FieldRow>
             </>
           )}
-        </InsetGroup>
+        </Section>
       )}
       <SaveBar label="儲存" busy={busy} disabled={!changed || invalid} />
     </form>
@@ -321,10 +314,7 @@ function IconSection({
           await onUpload(file);
         }}
       />
-      <InsetGroup
-        label="圖示"
-        footnote={error || (app.iconId ? undefined : "未上傳時顯示名稱首字。")}
-      >
+      <Section label="圖示" footnote={error || (app.iconId ? undefined : "未上傳時顯示名稱首字。")}>
         <Row
           icon={ImageUp}
           label={app.iconId ? "更換圖示" : "上傳圖示"}
@@ -341,7 +331,7 @@ function IconSection({
             onClick={() => setConfirming(true)}
           />
         )}
-      </InsetGroup>
+      </Section>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

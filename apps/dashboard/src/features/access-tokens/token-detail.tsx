@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DeletionReview } from "@/components/deletion-review";
-import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
 import { PageHeader } from "@/components/page-layout";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { StatusText } from "@/components/status-text";
@@ -70,6 +70,7 @@ export function TokenView({
         phoneRoot="list+content"
         header={
           <PageHeader
+            phoneTitle="bar"
             breadcrumbs={crumbs}
             title={token.name}
             status={
@@ -78,7 +79,7 @@ export function TokenView({
                 tone={active ? "good" : "quiet"}
               />
             }
-            resourceId={{ value: token.prefix, label: "權杖前綴" }}
+            copyId={{ value: token.prefix, label: "權杖前綴" }}
           />
         }
       >
@@ -142,15 +143,15 @@ function TokenOverview({
   return (
     <>
       {admin && (
-        <InsetGroup caption="身分">
+        <Section caption="身分">
           <Row
             icon={token.owner ? UserRound : Bot}
             label={token.owner ? token.owner.displayName : "服務權杖"}
             detail={token.owner ? `@${token.owner.username}` : undefined}
           />
-        </InsetGroup>
+        </Section>
       )}
-      <InsetGroup caption="使用" footnote={unused ? "90 天以上沒有使用，可以撤銷。" : undefined}>
+      <Section caption="使用" footnote={unused ? "90 天以上沒有使用，可以撤銷。" : undefined}>
         <Row icon={Plus} label="建立" value={date(token.createdAt)} />
         <Row
           icon={KeyRound}
@@ -173,8 +174,8 @@ function TokenOverview({
           }
           tone={soon === null ? "default" : "warn"}
         />
-      </InsetGroup>
-      <InsetGroup caption="可呼叫的應用">
+      </Section>
+      <Section caption="可呼叫的應用">
         {token.routes.length ? (
           token.routes.map((route) => (
             <Row key={route.id} icon={AppWindow} label={route.name} detail={route.hostname} />
@@ -182,12 +183,12 @@ function TokenOverview({
         ) : (
           <Row label="沒有" disabled />
         )}
-      </InsetGroup>
+      </Section>
       {admin && active && <RateLimit token={token} reload={reload} />}
       {active && (
-        <InsetGroup label="撤銷權杖">
+        <Section label="撤銷權杖">
           <Row icon={Ban} label="撤銷權杖" destructive onClick={onRevoke} />
-        </InsetGroup>
+        </Section>
       )}
     </>
   );
@@ -216,7 +217,7 @@ function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }
   }
   return (
     <form onSubmit={(event) => void save(event)}>
-      <InsetGroup
+      <Section
         caption="限流"
         info="超過上限的請求收到 429，不影響其他權杖與瀏覽器的使用。"
         action={
@@ -250,7 +251,7 @@ function RateLimit({ token, reload }: { token: AccessToken; reload: () => void }
             </span>
           </FieldRow>
         )}
-      </InsetGroup>
+      </Section>
     </form>
   );
 }
@@ -277,7 +278,7 @@ export function tokenMoments(token: AccessToken, now = Date.now()): Moment[] {
 
 function TokenActivity({ token }: { token: AccessToken }) {
   return (
-    <InsetGroup label="權杖活動" footnote="只記錄權杖本身；每次呼叫的明細不保存。">
+    <Section label="權杖活動" footnote="只記錄權杖本身；每次呼叫的明細不保存。">
       {tokenMoments(token).map((moment) => (
         <Row
           key={`${moment.title}-${moment.at}`}
@@ -292,6 +293,6 @@ function TokenActivity({ token }: { token: AccessToken }) {
           }
         />
       ))}
-    </InsetGroup>
+    </Section>
   );
 }

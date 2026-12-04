@@ -5,17 +5,10 @@ import type { UserListItem } from "@/api/contract";
 import { AutoLoadRow } from "@/components/auto-load-row";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { FilterMenu } from "@/components/filter-menu";
 import { ListToolbar } from "@/components/list-toolbar";
-import {
-  DataState,
-  EmptyState,
-  NavButton,
-  PageHeader,
-  RefreshButton,
-} from "@/components/page-layout";
+import { ProfileRow, sectionSurface } from "@/components/list";
+import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
-import { ResourceRow, rowsClass } from "@/components/rows";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
@@ -78,9 +71,10 @@ export function UsersPage({
     content = (
       <>
         <PageHeader
+          phoneTitle="bar"
           breadcrumbs={nav.crumbs([{ label: "新增成員", href: "" }])}
           title="新增成員"
-          description="建立後寄出啟用通知。"
+          info="建立後寄出啟用通知。"
         />
         <NewUserView
           onCreated={(user) => {
@@ -138,9 +132,10 @@ function UserList({ go }: { go: (view: View) => void }) {
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={[root, { label: "成員", href: "/admin/users" }]}
         title="成員"
-        description={
+        info={
           total === undefined
             ? "實驗室的帳號、角色與登入方式。"
             : narrowed
@@ -169,6 +164,12 @@ function UserList({ go }: { go: (view: View) => void }) {
             ],
           },
           {
+            label: "角色",
+            value: query.role,
+            onChange: (role) => setQuery({ role }),
+            options: [{ value: "all", label: "所有角色" }, ...roleOptions],
+          },
+          {
             label: "Passkey",
             value: query.passkey,
             onChange: (passkey) => setQuery({ passkey: passkey as UserQuery["passkey"] }),
@@ -188,20 +189,6 @@ function UserList({ go }: { go: (view: View) => void }) {
             { value: "name", label: "名稱" },
           ],
         }}
-        trailing={
-          <span className="flex items-center gap-1">
-            <FilterMenu
-              label="角色"
-              allLabel="所有角色"
-              value={query.role === "all" ? "" : query.role}
-              options={roleOptions}
-              onChange={(role) => setQuery({ role: role || "all" })}
-            />
-            <span className="hidden sm:inline-flex">
-              <RefreshButton onClick={list.reload} refreshing={list.refreshing} />
-            </span>
-          </span>
-        }
       />
       {list.status !== "ready" ? (
         <DataState status={list.status} message={list.message} onRetry={list.reload} />
@@ -209,9 +196,7 @@ function UserList({ go }: { go: (view: View) => void }) {
         <EmptyState
           icon={<UsersRound />}
           title={narrowed ? "沒有符合的帳號" : "還沒有帳號"}
-          description={
-            narrowed ? "換個關鍵字、狀態或角色看看。" : "新增成員後，對方會收到啟用通知。"
-          }
+          info={narrowed ? "換個關鍵字、狀態或角色看看。" : "新增成員後，對方會收到啟用通知。"}
           action={
             narrowed ? (
               <Button
@@ -242,7 +227,7 @@ function UserList({ go }: { go: (view: View) => void }) {
             complete={!list.hasMore}
             handle={memory.handle}
             initialSizes={memory.initialSizes}
-            className={rowsClass}
+            className={sectionSurface}
             itemClassName="min-w-0"
             renderItem={(user) => <UserRow user={user} go={go} />}
           />
@@ -267,14 +252,14 @@ function UserList({ go }: { go: (view: View) => void }) {
 function UserRow({ user, go }: { user: UserListItem; go: (view: View) => void }) {
   const view: View = { name: "user", id: user.id, tab: "overview" };
   return (
-    <ResourceRow
+    <ProfileRow
       as="div"
       href={viewPath(view)}
       onNavigate={() => go(view)}
       muted={user.status === "DISABLED"}
-      leading={<InitialAvatar name={user.displayName} className="size-10" />}
-      title={user.displayName}
-      trailing={
+      avatar={<InitialAvatar name={user.displayName} className="size-10" />}
+      name={user.displayName}
+      badges={
         <>
           {user.status !== "ACTIVE" && (
             <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
@@ -288,7 +273,7 @@ function UserRow({ user, go }: { user: UserListItem; go: (view: View) => void })
           )}
         </>
       }
-      meta={`@${user.username} · ${roleText(user.roles.filter((role) => role !== "admin")) || "—"}`}
+      subtitle={`@${user.username} · ${roleText(user.roles.filter((role) => role !== "admin")) || "—"}`}
     />
   );
 }

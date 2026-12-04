@@ -447,12 +447,13 @@ export function MailboxPage({
   const unreadTotal = unread("all");
   const heading = (
     <PageHeader
+      phoneTitle="bar"
       breadcrumbs={[
         { label: "我的工作區", href: "/" },
         { label: "收件匣", href: "/mailbox" },
       ]}
       title="收件匣"
-      description={
+      info={
         scenario === "ready" || scenario === "empty"
           ? unreadTotal
             ? `${unreadTotal} 封未讀`

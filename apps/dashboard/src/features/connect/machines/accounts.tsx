@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DeletionReview } from "@/components/deletion-review";
 import { DataState } from "@/components/page-layout";
-import { InsetGroup, Row, RowButton, ToggleRow } from "@/components/inset-group";
+import { Section, Row, RowButton, ToggleRow } from "@/components/list";
 import { bytesText } from "@/features/operations/status/model";
 import { formatShortDate } from "@/lib/format-date";
 import { listLocalAccounts } from "../api/client";
@@ -36,13 +36,13 @@ export function AccountsPage({ machine, role }: MachineProps) {
     <>
       <MachineHeader title="本機帳號" />
       {!linux ? (
-        <InsetGroup label="本機帳號">
+        <Section label="本機帳號">
           <Row icon={UsersRound} label="共用伺服器" value="只支援 Linux" tone="muted" />
-        </InsetGroup>
+        </Section>
       ) : (
         <>
           {shared && (
-            <InsetGroup
+            <Section
               caption="共用伺服器"
               info={`連線的人沒有帳號時，經他本人確認後建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
             >
@@ -71,7 +71,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
                   value={sharedOn ? "已開啟" : "未開啟"}
                 />
               )}
-            </InsetGroup>
+            </Section>
           )}
           {accounts.status !== "ready" ? (
             <DataState
@@ -81,7 +81,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
               rows={2}
             />
           ) : (
-            <InsetGroup caption="hsulabd 建立的帳號">
+            <Section caption="hsulabd 建立的帳號">
               {accounts.value.length === 0 ? (
                 <Row label="還沒有" disabled />
               ) : (
@@ -111,7 +111,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
                   />
                 ))
               )}
-            </InsetGroup>
+            </Section>
           )}
         </>
       )}

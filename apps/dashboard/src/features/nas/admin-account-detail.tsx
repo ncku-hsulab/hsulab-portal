@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { getUser, updateUser, type UpdateUserInput } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row, ToggleRow } from "@/components/inset-group";
+import { Section, Row, ToggleRow } from "@/components/list";
 import { Notice } from "@/components/page-layout";
 import { Segmented } from "@/components/segmented";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -45,7 +45,7 @@ export function NasAccountDetail({
   return (
     <article aria-label={`${item.displayName} 的 NAS 帳號`} className="min-w-0">
       <SyncState item={item} desired={desired} user={user} />
-      <InsetGroup
+      <Section
         caption="帳號"
         footnote={
           !item.passwordSetAt && item.status === "ACTIVE"
@@ -70,7 +70,7 @@ export function NasAccountDetail({
           value={`@${item.portalUsername}`}
           href={`/admin/users/u/${encodeURIComponent(item.userId)}`}
         />
-      </InsetGroup>
+      </Section>
       <AccessRows
         key={`${item.userId}:${desired ?? "none"}`}
         item={item}
@@ -160,7 +160,7 @@ function AccessRows({
         : "";
   return (
     <>
-      <InsetGroup caption="權限" info="與 Portal 角色分開設定；變更後系統自動同步到 NAS。">
+      <Section caption="權限" info="與 Portal 角色分開設定；變更後系統自動同步到 NAS。">
         <ToggleRow
           icon={Power}
           label="NAS 存取"
@@ -189,7 +189,7 @@ function AccessRows({
           label="群組"
           value={<code className="font-mono text-[14px]">{groups.join(" + ") || "—"}</code>}
         />
-      </InsetGroup>
+      </Section>
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}

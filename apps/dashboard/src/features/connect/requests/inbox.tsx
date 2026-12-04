@@ -1,6 +1,6 @@
 import { Inbox } from "lucide-react";
 import { InitialAvatar } from "@/components/initial-avatar";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState } from "@/components/page-layout";
 import type { StatusTone } from "@/components/status-text";
 import { listRequests } from "../api/client";
@@ -91,7 +91,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
           }
         />
       ) : (
-        <InsetGroup label={incoming ? "待我核准" : "我送出的"}>
+        <Section label={incoming ? "待我核准" : "我送出的"}>
           {requests.value.map((request) => {
             const status = requestStatus(request);
             const view = { name: "request", id: request.id } as const;
@@ -131,7 +131,7 @@ export function RequestsPage({ box, nav }: { box: "incoming" | "outgoing"; nav: 
               />
             );
           })}
-        </InsetGroup>
+        </Section>
       )}
     </>
   );

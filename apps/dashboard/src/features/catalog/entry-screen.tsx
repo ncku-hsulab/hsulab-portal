@@ -13,7 +13,7 @@ import type { AdminApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InfoTip } from "@/components/info-tip";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { DRILL_IN_QUERY, SectionLayout, withIcons } from "@/components/section-layout";
 import { ViewTransition } from "@/components/view-transition";
@@ -450,7 +450,7 @@ export function EntryScreen({
               run={run}
               reload={reload}
             />
-            <InsetGroup caption="入口顯示" info="只決定入口列表的可見性，不影響誰能開啟。">
+            <Section caption="入口顯示" info="只決定入口列表的可見性，不影響誰能開啟。">
               <Row
                 icon={UsersRound}
                 label="誰看得到"
@@ -458,7 +458,7 @@ export function EntryScreen({
                 href={nav.hrefOf({ name: "section", id: app.id, section: "visibility" })}
                 onNavigate={() => nav.go({ name: "section", id: app.id, section: "visibility" })}
               />
-            </InsetGroup>
+            </Section>
           </>
         );
         break;
@@ -597,7 +597,7 @@ export function EntryScreen({
         viewKey={`sub/${view.name}${view.name === "access" ? `/${view.page}/${view.key ?? ""}` : ""}`}
         depth={catalogDepth(view)}
       >
-        <PageHeader breadcrumbs={crumbs} title={sub.title} description={sub.info} />
+        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={sub.title} info={sub.info} />
         {sub.content}
       </ViewTransition>
     );
@@ -638,10 +638,11 @@ export function EntryScreen({
         phoneRoot="list+content"
         header={
           <PageHeader
+            phoneTitle="bar"
             breadcrumbs={crumbs}
             title={app.name}
             refreshing={refreshing}
-            resourceId={{ value: app.slug, label: "識別碼" }}
+            copyId={{ value: app.slug, label: "識別碼" }}
             status={
               isRoute ? (
                 ready ? (
@@ -654,7 +655,7 @@ export function EntryScreen({
                 />
               )
             }
-            description={[
+            info={[
               kindLabel(app),
               isRoute && ready ? ready.route.hostname : hostOf(app.url),
               console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,

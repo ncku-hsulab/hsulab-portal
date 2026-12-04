@@ -111,7 +111,7 @@ function TokensPage({ scope }: { scope: TokenScope }) {
     );
     return admin ? (
       <>
-        <PageHeader breadcrumbs={listCrumbs.admin} title="存取權杖" />
+        <PageHeader phoneTitle="bar" breadcrumbs={listCrumbs.admin} title="存取權杖" />
         {state}
       </>
     ) : (
@@ -198,7 +198,7 @@ export const AdminTokensPage = () => <TokensPage scope="admin" />;
 function Gone({ crumbs, text, back }: { crumbs: Crumb[]; text: string; back: () => void }) {
   return (
     <>
-      <PageHeader breadcrumbs={crumbs} title="存取權杖" />
+      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="存取權杖" />
       <EmptyState
         title={text}
         action={
@@ -255,9 +255,10 @@ function TokenList({
   );
   const intro = admin ? (
     <PageHeader
+      phoneTitle="bar"
       breadcrumbs={listCrumbs.admin}
       title="存取權杖"
-      description="所有人的個人權杖與服務權杖。服務權杖不屬於任何人，只能用在建立時選的應用。"
+      info="所有人的個人權杖與服務權杖。服務權杖不屬於任何人，只能用在建立時選的應用。"
       refreshing={refreshing}
       actions={createButton}
     />

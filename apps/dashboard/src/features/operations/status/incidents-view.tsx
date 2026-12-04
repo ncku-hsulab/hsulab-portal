@@ -1,4 +1,4 @@
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState } from "@/components/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { formatShortDate } from "@/lib/format-date";
@@ -34,11 +34,11 @@ export function IncidentSummary({
 }) {
   const totals = incidentTotals(incidents);
   return (
-    <InsetGroup caption="過去 30 天" info={incidentInfo(stepSeconds)} footnote={footnote}>
+    <Section caption="過去 30 天" info={incidentInfo(stepSeconds)} footnote={footnote}>
       <Row label="中斷" value={totals.count ? `${totals.count} 次` : "沒有"} />
       {totals.count > 0 && <Row label="合計" value={`約 ${durationText(totals.seconds)}`} />}
       {totals.ongoing > 0 && <Row label="仍在中斷" value={`${totals.ongoing} 個`} tone="bad" />}
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -52,7 +52,7 @@ export function IncidentList({
 }) {
   if (incidents.length === 0) return null;
   return byDay(incidents).map(({ day, items }) => (
-    <InsetGroup key={day} caption={day}>
+    <Section key={day} caption={day}>
       {items.map((incident) => {
         const ongoing = incident.end === null;
         const when = `${clockText(incident.start)}${
@@ -78,7 +78,7 @@ export function IncidentList({
           />
         );
       })}
-    </InsetGroup>
+    </Section>
   ));
 }
 

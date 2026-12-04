@@ -23,7 +23,7 @@ import {
 } from "@/api/client";
 import { isAssignedRole, type AdminUser } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { DataState, NavButton, Notice } from "@/components/page-layout";
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { providerLabel } from "@/components/provider-icons";
@@ -55,7 +55,7 @@ export type NasChoice = (typeof nasChoices)[number]["value"];
 export const nasLabel = (tier: AdminUser["nasTier"]) =>
   nasChoices.find((choice) => choice.value === (tier ?? "NONE"))!.label;
 
-/** The NAS tiers as check-mark rows; render inside an InsetGroup. */
+/** The NAS tiers as check-mark rows; render inside an Section. */
 export function NasChoiceList({
   value,
   onChange,
@@ -95,7 +95,7 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
   const row = (view: View) => ({ href: viewPath(view), onNavigate: () => go(view) });
   return (
     <>
-      <InsetGroup caption="帳號" info={sessionsInfo}>
+      <Section caption="帳號" info={sessionsInfo}>
         <Row
           icon={UsersRound}
           label="使用者名稱"
@@ -111,9 +111,9 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
           {...row(section("status"))}
         />
         {user.status === "PENDING" && <ResendInvitationRow user={user} />}
-      </InsetGroup>
+      </Section>
       {wide && (
-        <InsetGroup caption="存取">
+        <Section caption="存取">
           <Row
             icon={ShieldCheck}
             label="角色"
@@ -128,7 +128,7 @@ export function UserOverviewTab({ user, go }: { user: AdminUser; go: (view: View
             {...row(tab("security"))}
           />
           <Row icon={HardDrive} label="NAS" value={nasLabel(user.nasTier)} {...row(tab("nas"))} />
-        </InsetGroup>
+        </Section>
       )}
     </>
   );
@@ -177,7 +177,7 @@ export function UserSecurityTab({
   const reset: View = { name: "section", id: user.id, section: "mfa" };
   return (
     <>
-      <InsetGroup
+      <Section
         caption="登入方式"
         info="只顯示數量與狀態，不顯示驗證因素本身。"
         footnote={noPasskey ? "沒有 Passkey 時，只能用 Email 驗證碼登入。" : undefined}
@@ -206,12 +206,12 @@ export function UserSecurityTab({
               : "沒有"
           }
         />
-      </InsetGroup>
-      <InsetGroup caption="裝置">
+      </Section>
+      <Section caption="裝置">
         <Row icon={MonitorSmartphone} label="登入中" value={`${value.activeSessions} 個`} />
-      </InsetGroup>
+      </Section>
       {value.totpEnabled && user.id !== currentUserId && (
-        <InsetGroup label="重設驗證器">
+        <Section label="重設驗證器">
           <Row
             icon={RotateCcw}
             label="重設驗證器"
@@ -219,7 +219,7 @@ export function UserSecurityTab({
             href={viewPath(reset)}
             onNavigate={() => go(reset)}
           />
-        </InsetGroup>
+        </Section>
       )}
     </>
   );
@@ -334,16 +334,16 @@ export function UserChangeForm({
       )}
       <form id={formId} onSubmit={submit}>
         {change === "nas" && (
-          <InsetGroup
+          <Section
             caption="NAS 權限"
             info={`與 Portal 角色分開設定；停用的帳號不會取得 NAS 存取。${sessionsInfo}`}
             footnote="待啟用帳號先保留權限，驗證 Email 後開通。"
           >
             <NasChoiceList value={nasTier} onChange={setNasTier} />
-          </InsetGroup>
+          </Section>
         )}
         {change === "status" && (
-          <InsetGroup
+          <Section
             caption="帳號狀態"
             info={`驗證 Email 後才能啟用；誤停用且未驗證的帳號可改回待啟用，再重寄通知。最後一位管理員不能停用。${sessionsInfo}`}
           >
@@ -357,19 +357,19 @@ export function UserChangeForm({
                 { value: "DISABLED", label: "停用", hint: "不能登入，所有裝置登出" },
               ]}
             />
-          </InsetGroup>
+          </Section>
         )}
         {change === "roles" && (
-          <InsetGroup
+          <Section
             caption="Portal 角色"
             info={`至少保留一個角色；最後一位管理員不能移除管理員。${sessionsInfo}`}
             footnote={otherRoles ? "另有這裡不能改的角色，請由主機管理者調整。" : undefined}
           >
             <CheckRows options={roleChoices} value={roles} onChange={setRoles} />
-          </InsetGroup>
+          </Section>
         )}
         {change === "mfa" && (
-          <InsetGroup
+          <Section
             caption="原因"
             info="系統會寄通知信給此人並記錄原因；此人重新登入後自行設定。"
             footnote="會移除驗證器與復原碼，並登出此人的所有裝置。"
@@ -385,7 +385,7 @@ export function UserChangeForm({
                 className="min-h-20 resize-none rounded-none border-0 bg-transparent px-0 text-[15px] shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
               />
             </li>
-          </InsetGroup>
+          </Section>
         )}
         {!header && <SaveBar label={label} busy={busy} disabled={disabled} error={error} />}
       </form>

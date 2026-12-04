@@ -5,7 +5,7 @@ import { disableTotp, getMfaStatus, regenerateRecoveryCodes, startTotpSetup } fr
 import type { TotpSetup } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, Row } from "@/components/list";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
@@ -130,7 +130,7 @@ export function AuthenticatorPage({
   else if (!status.value.totpEnabled)
     body = (
       <>
-        <InsetGroup
+        <Section
           label="驗證器"
           footnote="用 Email 或 GitHub／Discord 登入時，再輸入一次代碼；Passkey 登入不受影響。"
         >
@@ -142,7 +142,7 @@ export function AuthenticatorPage({
             busy={busy}
             onClick={() => void begin()}
           />
-        </InsetGroup>
+        </Section>
         {error && <Notice tone="error">{error}</Notice>}
       </>
     );
@@ -150,7 +150,7 @@ export function AuthenticatorPage({
     const left = status.value.recoveryCodesRemaining;
     body = (
       <>
-        <InsetGroup
+        <Section
           label="驗證器"
           footnote={
             status.value.confirmedAt
@@ -159,8 +159,8 @@ export function AuthenticatorPage({
           }
         >
           <Row icon={Smartphone} label="驗證器" value="已開啟" tone="good" />
-        </InsetGroup>
-        <InsetGroup
+        </Section>
+        <Section
           caption="復原碼"
           info="手機遺失時，用一組復原碼代替驗證器的代碼。每組只能用一次。"
           footnote={left <= 3 ? "快用完了，重新產生一組。" : undefined}
@@ -177,20 +177,20 @@ export function AuthenticatorPage({
             action
             onClick={() => setConfirming("regenerate")}
           />
-        </InsetGroup>
+        </Section>
         {error && (
           <Notice tone="error" className="mb-7">
             {error}
           </Notice>
         )}
-        <InsetGroup label="停用">
+        <Section label="停用">
           <Row
             icon={ShieldOff}
             label="停用驗證器"
             destructive
             onClick={() => setConfirming("disable")}
           />
-        </InsetGroup>
+        </Section>
       </>
     );
   }
@@ -198,7 +198,7 @@ export function AuthenticatorPage({
   return (
     <>
       {/* The recovery screen stands alone; in 帳號安全 the section header names the page. */}
-      {recovery && <PageHeader title="驗證器與復原碼" />}
+      {recovery && <PageHeader phoneTitle="bar" title="驗證器與復原碼" />}
       <StepSlide stepKey={step.name} direction={direction}>
         {body}
       </StepSlide>

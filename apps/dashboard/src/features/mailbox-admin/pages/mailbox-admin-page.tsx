@@ -40,7 +40,7 @@ export function MailboxAdminPage() {
   if (resource.status !== "ready")
     content = (
       <>
-        <PageHeader breadcrumbs={nav.crumbs([])} title="信箱管理" />
+        <PageHeader phoneTitle="bar" breadcrumbs={nav.crumbs([])} title="信箱管理" />
         <DataState
           status={resource.status}
           message={resource.status === "error" ? resource.message : undefined}
@@ -57,7 +57,11 @@ export function MailboxAdminPage() {
     if (view.name === "mailbox" && !box)
       content = (
         <>
-          <PageHeader breadcrumbs={nav.crumbs([{ label: "信箱", href: "" }])} title="信箱" />
+          <PageHeader
+            phoneTitle="bar"
+            breadcrumbs={nav.crumbs([{ label: "信箱", href: "" }])}
+            title="信箱"
+          />
           <EmptyState
             icon={<MailX />}
             title="找不到這個信箱"
@@ -89,9 +93,10 @@ export function MailboxAdminPage() {
       content = (
         <>
           <PageHeader
+            phoneTitle="bar"
             breadcrumbs={nav.crumbs([{ label: "新增信箱", href: "" }])}
             title="新增信箱"
-            description="選擇類型、地址與名稱、誰可以使用，確認後立即生效。"
+            info="選擇類型、地址與名稱、誰可以使用，確認後立即生效。"
           />
           <NewMailboxView data={data} replace={replace} reload={reload} />
         </>

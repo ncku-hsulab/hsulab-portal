@@ -9,7 +9,7 @@ import { reportRouteFailure } from "@/lib/route-diagnostics";
 export function RoutePending({ route }: { route: RoutePath }) {
   return (
     <div aria-busy="true">
-      <PageHeader title={routeLabel(route)} />
+      <PageHeader phoneTitle="bar" title={routeLabel(route)} />
       <output aria-label="正在載入頁面" className="grid gap-3">
         <Skeleton className="h-20 rounded-2xl" />
         <Skeleton className="h-20 rounded-2xl" />

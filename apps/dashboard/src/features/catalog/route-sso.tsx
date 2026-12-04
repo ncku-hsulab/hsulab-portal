@@ -4,7 +4,7 @@ import type { AdminApp } from "@/api/contract";
 import { disableApplication, enableApplication } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { InsetGroup, Row, ToggleRow } from "@/components/inset-group";
+import { Section, Row, ToggleRow } from "@/components/list";
 import { toast } from "sonner";
 import { linkRouteSso, unlinkRouteSso } from "@/features/app-routes/client";
 import { routeErrorMessage } from "@/features/app-routes/components/shared";
@@ -57,7 +57,7 @@ export function RouteSso({
 
   if (!linkedId)
     return (
-      <InsetGroup
+      <Section
         caption="單一登入"
         info="服務本身也用 HsuLab 帳號登入時，把它的 OIDC／SAML 應用附加在這裡，入口只顯示這一項。"
       >
@@ -101,7 +101,7 @@ export function RouteSso({
             }
           }}
         >
-          <InsetGroup inset label="單一登入">
+          <Section inset label="單一登入">
             <SelectRows
               name="route-sso"
               value={choice}
@@ -116,13 +116,13 @@ export function RouteSso({
                 { value: NEW, label: "建立新的", detail: "從這條路由帶入", icon: Plus },
               ]}
             />
-          </InsetGroup>
+          </Section>
         </EditSheet>
-      </InsetGroup>
+      </Section>
     );
 
   return (
-    <InsetGroup
+    <Section
       caption="單一登入"
       info="服務用這個應用向 HsuLab 登入。入口只顯示這個路由；登入資格照這裡的設定另外檢查。"
       footnote={linked ? undefined : "設定由管理員管理。"}
@@ -196,6 +196,6 @@ export function RouteSso({
           if (done) setConfirm(null);
         }}
       />
-    </InsetGroup>
+    </Section>
   );
 }

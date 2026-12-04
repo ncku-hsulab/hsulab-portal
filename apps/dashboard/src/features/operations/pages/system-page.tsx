@@ -26,9 +26,10 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
   return (
     <>
       <PageHeader
+        phoneTitle="bar"
         breadcrumbs={crumbs}
         title="系統設定"
-        description="Portal 本身的元件與備份，以及各項實驗室設定的位置。"
+        info="Portal 本身的元件與備份，以及各項實驗室設定的位置。"
       />
       <Group title="Portal 元件">
         <Dependencies />

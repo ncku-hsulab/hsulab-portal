@@ -9,7 +9,7 @@ import {
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, InsetGroup, insetControl, Row, ToggleRow } from "@/components/inset-group";
+import { FieldRow, Section, insetControl, Row, ToggleRow } from "@/components/list";
 import { Input } from "@/components/ui/input";
 import { RoleRows, roleText } from "./app-shared";
 
@@ -54,7 +54,7 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
 
   const index = editing ? links.findIndex((link) => link.id === editing.id) : -1;
   return (
-    <InsetGroup
+    <Section
       caption="連結"
       info="我的應用卡片上，主要網址之外的入口（例如區網位址）。只決定顯示，不保護目的網址。"
       footnote={links.length >= MAX_LINKS ? `最多 ${MAX_LINKS} 個。` : undefined}
@@ -91,7 +91,7 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
         }
         onOpenChange={(next) => !next && setEditing(undefined)}
       />
-    </InsetGroup>
+    </Section>
   );
 }
 
@@ -155,7 +155,7 @@ function LinkSheet({
         disabled={!changed || invalid}
         onSubmit={() => void save()}
       >
-        <InsetGroup inset label="連結" footnote="區網位址可用 HTTP，其他一律 HTTPS。">
+        <Section inset label="連結" footnote="區網位址可用 HTTP，其他一律 HTTPS。">
           <FieldRow id="link-label" label="名稱">
             <Input
               id="link-label"
@@ -182,8 +182,8 @@ function LinkSheet({
               className={`${insetControl} font-mono text-[14px] md:text-[14px]`}
             />
           </FieldRow>
-        </InsetGroup>
-        <InsetGroup
+        </Section>
+        <Section
           inset
           caption="誰看得到"
           footnote={otherRoles ? "含這裡不支援的角色，儲存會保留。" : undefined}
@@ -195,9 +195,9 @@ function LinkSheet({
             onChange={setInherit}
           />
           {!inherit && <RoleRows name="link-roles" value={roles} onChange={setRoles} />}
-        </InsetGroup>
+        </Section>
         {link && (
-          <InsetGroup inset label="管理連結">
+          <Section inset label="管理連結">
             {onMove?.up && (
               <Row icon={ArrowUp} label="往上移" action disabled={busy} onClick={onMove.up} />
             )}
@@ -211,7 +211,7 @@ function LinkSheet({
               disabled={busy}
               onClick={() => setConfirmDelete(true)}
             />
-          </InsetGroup>
+          </Section>
         )}
       </EditSheet>
       {link && (
