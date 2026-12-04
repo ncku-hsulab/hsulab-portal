@@ -5,7 +5,6 @@ import {
   CircleAlert,
   Link2,
   MonitorSmartphone,
-  PenLine,
   Plus,
   Smartphone,
 } from "lucide-react";
@@ -16,7 +15,6 @@ import { ActionRow, NavigationRow, Section } from "@/components/list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
-import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { useSigningState } from "@/features/connect/signing-devices/signers";
 import { useResource } from "@/hooks/use-resource";
 import { useNavigate } from "@/lib/navigate";
@@ -58,7 +56,6 @@ const actionable = (check: SecurityCheck) =>
  */
 export function SecurityOverviewPage() {
   const { checks, loading, input } = useSecurityChecks();
-  const connect = useConnectAvailability() === "up";
   const reauth = useReauth();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -90,7 +87,7 @@ export function SecurityOverviewPage() {
     );
 
   const todo = checks.filter(actionable);
-  const { passkeys, mfa, identities, sessions, tokens, signing } = input;
+  const { passkeys, mfa, identities, sessions, tokens } = input;
   const liveTokens = tokens?.filter(
     (token) => !token.revokedAt && (token.expiresAt === null || Date.parse(token.expiresAt) > now),
   );
@@ -168,15 +165,6 @@ export function SecurityOverviewPage() {
           tone={toneOf("tokens")}
           href="/security/tokens"
         />
-        {(connect || signing) && (
-          <NavigationRow
-            icon={PenLine}
-            title="簽署"
-            value={signing === "chain" ? "已開啟" : signing === "missing" ? "未開啟" : undefined}
-            tone={signing === "missing" ? "warn" : "default"}
-            href="/security/passkeys"
-          />
-        )}
       </Section>
     </>
   );
