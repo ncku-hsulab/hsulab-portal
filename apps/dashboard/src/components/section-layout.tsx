@@ -242,7 +242,7 @@ function WideSection<T extends string>({
         <>
           <nav
             aria-label={label}
-            className="sticky top-[var(--sticky-top)] z-20 mb-6 overflow-hidden bg-background"
+            className="sticky top-[var(--sticky-top)] z-20 mb-5 overflow-hidden bg-background/90 backdrop-blur-md"
           >
             <ul className="flex gap-1 border-b border-border">
               {pages.map((page) => {

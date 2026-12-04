@@ -245,6 +245,7 @@ export async function adminUsersMock(
       category: null,
       url: "https://example.test",
       ingress: "wan",
+      group: parts[2] === "nas" ? "infrastructure" : "lab",
       state: down ? "down" : "up",
       uptime: { day: down ? 0.92 : 1, week: 0.999, month: 0.998 },
       latencyMs: down ? null : 120,

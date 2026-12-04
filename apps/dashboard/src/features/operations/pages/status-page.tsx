@@ -1,6 +1,7 @@
 import { useIsFetching } from "@tanstack/react-query";
 import { Activity, Boxes, Server, TriangleAlert } from "lucide-react";
 import type { Crumb } from "@/components/breadcrumbs";
+import { Section, ValueRow } from "@/components/list";
 import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { useResource } from "@/hooks/use-resource";
@@ -11,7 +12,7 @@ import { StateDot } from "../status/charts";
 import { loadMonitoring, type Monitoring } from "../status/client";
 import { ClusterView } from "../status/cluster-view";
 import { IncidentsView } from "../status/incidents-view";
-import { ServiceRows, SummaryLine } from "../status/overview";
+import { ServiceSections, SummaryLine } from "../status/overview";
 import { ServiceView } from "../status/service-view";
 import { SectionLayout, withIcons } from "@/components/section-layout";
 import { parseView, statusTabs, viewPath } from "../status/view-path";
@@ -81,7 +82,7 @@ export function StatusPage({
         <EmptyState
           icon={<Activity />}
           title="尚未設定監控"
-          description="設定 PROMETHEUS_URL 後，這裡會列出各服務。"
+          info="設定 PROMETHEUS_URL 後，這裡會列出各服務。"
         />
       );
     else if (tab === "services")
@@ -151,15 +152,13 @@ function Services({
 }) {
   return (
     <>
-      <ServiceRows
+      <ServiceSections
         services={monitoring.services}
         historyEnd={monitoring.historyEnd}
         stepSeconds={monitoring.historyStepSeconds}
         onOpen={onOpen}
+        footer={`更新於 ${formatShortDate(monitoring.checkedAt)}`}
       />
-      <p className="mt-3 text-[12px] text-pretty text-muted-foreground">
-        更新於 {formatShortDate(monitoring.checkedAt)}
-      </p>
       {isAdmin && <Dependencies />}
     </>
   );
@@ -176,24 +175,19 @@ function Dependencies() {
   const [resource] = useResource(loadServiceStatus, ["admin", "status"], true, false, REFRESH_MS);
   if (resource.status !== "ready") return null;
   return (
-    <section className="mt-10" aria-labelledby="dependencies-title">
-      <h2 id="dependencies-title" className="mb-3 text-[13px] font-medium text-muted-foreground">
-        Portal 元件
-      </h2>
-      <ul className="grid gap-2 text-[14px]">
-        {resource.value.services.map((service) => {
-          const [label, tone] = dependencyState[service.status];
-          return (
-            <li key={service.key} className="flex items-center gap-2.5">
-              <StateDot tone={tone} />
-              <span className="flex-1">{service.label}</span>
-              <span className={tone === "bad" ? "text-destructive" : "text-muted-foreground"}>
-                {label}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <Section caption="Portal 元件" info="Portal 自己的資料庫、儲存與寄信，直接檢查，不經 Prometheus。">
+      {resource.value.services.map((service) => {
+        const [label, tone] = dependencyState[service.status];
+        return (
+          <ValueRow
+            key={service.key}
+            leading={<StateDot tone={tone} className="mx-[3px]" />}
+            label={service.label}
+            value={label}
+            tone={tone === "bad" ? "bad" : "default"}
+          />
+        );
+      })}
+    </Section>
   );
 }

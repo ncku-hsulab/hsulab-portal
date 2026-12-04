@@ -1,5 +1,5 @@
-import { ChevronRight } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
+import { NavigationRow, Section } from "@/components/list";
 import { HistoryStrip, Sparkline, StateDot } from "./charts";
 import type { ServiceSummary } from "./client";
 import {
@@ -49,71 +49,112 @@ export function inAppClick(event: MouseEvent<HTMLAnchorElement>, open: () => voi
   open();
 }
 
+const groups = [
+  { key: "lab", caption: "實驗室服務" },
+  { key: "infrastructure", caption: "基礎建設" },
+  { key: "member", caption: "成員的應用", info: "成員自己建立的應用；它們中斷不影響實驗室服務。" },
+] as const;
+
 /**
- * One row per service: state, name, a 24-hour response-time sparkline, the latest response
- * time, 30-day uptime, and the history strip. Full width on phones; the row opens the service.
+ * The services in three sections: the lab's services, the infrastructure under them, and apps
+ * members made for themselves (listed apart, so they never crowd the main list). One row per
+ * service: state, name, the 30-day uptime, a response-time sparkline and the latest response
+ * time, and the history strip under the name. The row opens the service.
  */
-export function ServiceRows({
+export function ServiceSections({
   services,
   historyEnd,
   stepSeconds,
   onOpen,
+  footer,
 }: {
   services: readonly ServiceSummary[];
   historyEnd: string;
   stepSeconds: number;
   onOpen: (id: string) => void;
+  /** Under the last section (更新於…). */
+  footer?: ReactNode;
 }) {
+  const shown = groups
+    .map((group) => ({ ...group, items: services.filter((item) => item.group === group.key) }))
+    .filter((group) => group.items.length > 0);
   return (
-    <ul aria-label="服務" className="-mx-4 grid gap-1 sm:mx-0">
-      {services.map((service) => {
-        const tone = stateTone[service.state];
-        const trend = seriesStats(service.latencyTrend);
-        return (
-          <li key={service.id}>
-            <a
-              href={`/status/${encodeURIComponent(service.id)}`}
-              onClick={(event) => inAppClick(event, () => onOpen(service.id))}
-              className="group block px-4 py-3 transition-colors hover:bg-foreground/[0.035] focus-visible:bg-foreground/[0.035] focus-visible:outline-none sm:-mx-3 sm:rounded-xl sm:px-3"
-            >
-              <span className="flex items-center gap-2.5">
-                <StateDot tone={tone} />
-                <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
-                  {service.name}
-                  <span className="sr-only">
-                    ：{stateLabel[service.state]}
-                    {trend && `，24 小時平均回應時間 ${latencyText(Math.round(trend.mean))}`}
-                  </span>
-                </span>
-                <Sparkline values={service.latencyTrend} className="w-11 shrink-0 sm:w-20" />
-                <span className="w-14 text-right text-[13px] text-muted-foreground tabular-nums">
-                  {service.state === "down" ? (
-                    <span className="text-destructive">中斷</span>
-                  ) : (
-                    latencyText(service.latencyMs)
-                  )}
-                </span>
-                <span
-                  className="w-16 text-right text-[14px] font-medium tabular-nums"
-                  aria-label={`30 天可用率 ${percent(service.uptime.month)}`}
-                >
-                  {percent(service.uptime.month)}
-                </span>
-                <ChevronRight
-                  className="-mr-1 size-4 shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5"
-                  aria-hidden
-                />
-              </span>
-              <HistoryStrip
-                history={service.history}
-                end={historyEnd}
-                stepSeconds={stepSeconds}
-                className="mt-2 mr-5 ml-[18px] h-5"
-              />
-            </a>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      {shown.map((group, index) => (
+        <Section
+          key={group.key}
+          caption={group.caption}
+          info={"info" in group ? group.info : undefined}
+          footer={index === shown.length - 1 ? footer : undefined}
+        >
+          {group.items.map((service) => (
+            <ServiceRow
+              key={service.id}
+              service={service}
+              historyEnd={historyEnd}
+              stepSeconds={stepSeconds}
+              onOpen={onOpen}
+            />
+          ))}
+        </Section>
+      ))}
+    </>
+  );
+}
+
+function ServiceRow({
+  service,
+  historyEnd,
+  stepSeconds,
+  onOpen,
+}: {
+  service: ServiceSummary;
+  historyEnd: string;
+  stepSeconds: number;
+  onOpen: (id: string) => void;
+}) {
+  const tone = stateTone[service.state];
+  const trend = seriesStats(service.latencyTrend);
+  return (
+    <NavigationRow
+      href={`/status/${encodeURIComponent(service.id)}`}
+      onNavigate={() => onOpen(service.id)}
+      leading={<StateDot tone={tone} className="mx-[3px]" />}
+      title={
+        <>
+          {service.name}
+          <span className="sr-only">
+            ：{stateLabel[service.state]}
+            {trend && `，24 小時平均回應時間 ${latencyText(Math.round(trend.mean))}`}
+          </span>
+        </>
+      }
+      subtitle={
+        <HistoryStrip
+          history={service.history}
+          end={historyEnd}
+          stepSeconds={stepSeconds}
+          className="mt-1 h-4"
+        />
+      }
+      trailing={
+        <span className="flex shrink-0 items-center gap-2.5">
+          <Sparkline values={service.latencyTrend} className="hidden w-16 sm:block" />
+          <span className="w-12 text-right text-[13px] text-muted-foreground tabular-nums">
+            {service.state === "down" ? (
+              <span className="text-destructive">中斷</span>
+            ) : (
+              latencyText(service.latencyMs)
+            )}
+          </span>
+          <span
+            className="w-14 text-right text-[15px] font-medium tabular-nums"
+            aria-label={`30 天可用率 ${percent(service.uptime.month)}`}
+          >
+            {percent(service.uptime.month)}
+          </span>
+        </span>
+      }
+    />
   );
 }
