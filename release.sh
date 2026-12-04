@@ -65,6 +65,22 @@ main() {
   # If publication is interrupted, retry only: gh release create <version> --verify-tag --generate-notes
   gh release create "$version" --repo "$repo" --verify-tag --generate-notes
   echo "Release published; follow Actions for image build and production deployment."
+  agent_notice "$version"
+}
+
+# The gateway agent image is pinned in hsulab-infra, not deployed by the Portal receiver. A new agent
+# reads the previous access format too, so bump it right after this release's image is built.
+agent_notice() {
+  local previous
+  previous=$(git describe --tags --abbrev=0 "$1^" 2>/dev/null) || return 0
+  git diff --quiet "$previous" "$1" -- apps/api/src/features/app-routes/ apps/api/src/features/gateway-guests/ && return 0
+  cat >&2 <<NOTICE
+
+Gateway agent code changed since $previous. Once the receiver deploys $1, set the agent image in
+hsulab-infra clusters/lab/infrastructure/public-ingress/apps-gateway/gateway-resources.yaml to the
+deployed Portal API image (kubectl -n hsulab-production get deploy portal), push, and reconcile Flux.
+Until then an old agent may report "stale access" and 單一登入 paths answer 503.
+NOTICE
 }
 
 # Sourcing the script only defines the functions (to check the CI lookup without releasing).

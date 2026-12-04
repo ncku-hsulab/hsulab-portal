@@ -109,6 +109,14 @@ standalone gateway manifest, or make the Portal release receiver patch agent
 images. Initial PVC mounting requires a reviewed common-ingress rollout window;
 later agent-only image updates must not roll shared Traefik.
 
+**Bump the agent with every Portal release that changes gateway code.** The receiver
+updates Portal only. A new agent still reads the previous access format, but an old
+agent cannot read a newer one: it reports `stale access`, `HsuLabGatewayAgentUnhealthy`
+fires and every 單一登入 path answers 503 (v0.1.84, 2026-12-04, about 40 minutes).
+`release.sh` prints this step when `app-routes/` or `gateway-guests/` changed: once the
+release is deployed, set `gateway-resources.yaml` in infra to the deployed Portal API
+digest, push, and reconcile Flux.
+
 ## Publication, credentials and release gates
 
 Saving is not publishing. Admins explicitly publish a signed config, then the
