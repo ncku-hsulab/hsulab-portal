@@ -43,6 +43,7 @@ const stepOf: Record<string, number> = {
   not_ip: 1,
   blocked_target: 1,
   network_not_approved: 1,
+  service_not_found: 1,
   invalid_target: 1,
   service_not_public: 1,
   machine_owner_required: 1,

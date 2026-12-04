@@ -48,7 +48,7 @@ export const kindName: Record<NewKind, string> = {
 export const connections = {
   address: {
     name: "直接連線",
-    line: "服務在實驗室網路上，入口直接連過去。",
+    line: "服務在實驗室網路或叢集內，入口直接連過去。",
   },
   machine: {
     name: "HsuLab Connect",
@@ -92,7 +92,7 @@ export const help: HelpSection[] = [
     id: "connections",
     title: "直接連線與 HsuLab Connect",
     paragraphs: [
-      "直接連線：服務在實驗室網路上，入口直接連到它的位址與連接埠。機器上不必安裝任何東西，位址須在核准的網段內。",
+      "直接連線：服務在實驗室網路上或叢集內，入口直接連到它的位址與連接埠。機器上不必安裝任何東西；IP 須在核准的網段內，叢集內服務則填名稱（服務.命名空間.svc）。",
       "HsuLab Connect：機器上的 hsulabd 主動連到 HsuLab，入口經由這條連線送出請求。不需要公開 IP，也不必修改防火牆。",
     ],
   },

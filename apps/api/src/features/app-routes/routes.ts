@@ -45,6 +45,7 @@ import {
   type Cidr,
 } from "./gateway-config.ts";
 import { compilable, compileInTx, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
+import { upstreamAddresses } from "./cluster-dns.ts";
 import {
   commitRemoval,
   createRouteChanges,
@@ -168,6 +169,7 @@ export function registerAppRouteRoutes(
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
       ]);
       const now = Date.now();
+      const reaches = await upstreamAddresses(routes.map((route) => route.upstreamHost));
       return c.json(
         {
           configured: publishable,
@@ -183,7 +185,9 @@ export function registerAppRouteRoutes(
             label: network.label,
             routes: routes.filter((route) => {
               const parsed = parseCidr(network.cidr);
-              return parsed && route.upstreamHost ? cidrHas(parsed, route.upstreamHost) : false;
+              return parsed
+                ? reaches(route.upstreamHost).some((address) => cidrHas(parsed, address))
+                : false;
             }).length,
           })),
           routes: routes.map((route) => routeView(route, suffixes)),
@@ -495,8 +499,10 @@ export function registerAppRouteRoutes(
       .filter((item) => item.id !== removed.id)
       .map((item) => parseCidr(item.cidr))
       .filter((item): item is Cidr => item !== null);
-    const loses = (host: string | null | undefined) =>
-      Boolean(host) && cidrHas(parsed, host!) && !rest.some((item) => cidrHas(item, host!));
+    const reaches = await upstreamAddresses(routes.map((route) => route.upstreamHost));
+    const losesAddress = (address: string) =>
+      cidrHas(parsed, address) && !rest.some((item) => cidrHas(item, address));
+    const loses = (host: string | null | undefined) => reaches(host).some(losesAddress);
     const view = (route: (typeof routes)[number]) => ({
       id: route.id,
       hostname: suffixes
@@ -509,7 +515,7 @@ export function registerAppRouteRoutes(
         .filter(
           (route) =>
             route.machineDirectCandidate &&
-            loses(parseCandidate(route.machineDirectCandidate)?.host),
+            losesAddress(parseCandidate(route.machineDirectCandidate)?.host ?? ""),
         )
         .map(view),
     };

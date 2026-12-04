@@ -60,11 +60,13 @@ const unservedCodes: Record<string, string> = {
   invalid_config: "這條路由目前不符合閘道規則（例如目的位址後來被封鎖），閘道沒有提供它。",
   network_not_approved:
     "目的 IP 已不在任何可轉送網段內（網段被移除了），閘道暫停提供；新增涵蓋它的網段或改目的地後會自動恢復。",
+  service_not_found: "查不到這個叢集內服務，閘道暫停提供；服務建立後會自動恢復。",
 };
 
 /** Reasons specific enough to be the label itself, not just "not served". */
 const unservedLabels: Record<string, string> = {
   network_not_approved: "目的地不在核准網段",
+  service_not_found: "找不到叢集內服務",
 };
 
 /** Served, but not the way it was set: the gateway uses the tunnel instead of the direct path. */

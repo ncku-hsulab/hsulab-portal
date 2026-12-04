@@ -6,9 +6,11 @@ import {
   cidrContains,
   parseCidr,
   parseGatewayConfig,
+  serviceName,
   type Cidr,
   type GatewayConfig,
 } from "./gateway-config.ts";
+import { upstreamAddresses } from "./cluster-dns.ts";
 import { servable } from "./config-compiler.ts";
 import { publicServices } from "./machine-target.ts";
 import { agentReads } from "./agent-formats.ts";
@@ -66,6 +68,8 @@ const NOT_IN_CONFIG = "invalid_config";
 const NOT_PUBLIC = "service_not_public";
 /** Left out because no approved network covers its address (say, the network was removed). */
 const OUTSIDE_NETWORKS = "network_not_approved";
+/** Left out because its Service name does not resolve (yet). */
+const NO_SERVICE = "service_not_found";
 
 /**
  * Routes missing from the newest configuration, with why: D12 for machine routes, the approved
@@ -84,24 +88,30 @@ async function notServed(
       where: { id: { in: missing }, machineId: { not: null } },
       select: { id: true, machineId: true, machineService: true },
     }),
-    latest.allowAnyUpstream
-      ? []
-      : db.appRoute.findMany({
-          where: { id: { in: missing }, upstreamHost: { not: null } },
-          select: { id: true, upstreamHost: true },
-        }),
+    db.appRoute.findMany({
+      where: { id: { in: missing }, upstreamHost: { not: null } },
+      select: { id: true, upstreamHost: true },
+    }),
   ]);
   const approved = latest.networks
     .map(parseCidr)
     .filter((network): network is Cidr => network !== null);
-  const outside = new Set(
+  const reaches = await upstreamAddresses(addresses.map((route) => route.upstreamHost));
+  const unresolved = new Set(
     addresses
-      .filter(
-        (route) =>
-          route.upstreamHost &&
-          !approved.some((network) => cidrContains(network, route.upstreamHost!)),
-      )
+      .filter((route) => serviceName(route.upstreamHost!) && !reaches(route.upstreamHost).length)
       .map((route) => route.id),
+  );
+  const outside = new Set(
+    latest.allowAnyUpstream
+      ? []
+      : addresses
+          .filter((route) =>
+            reaches(route.upstreamHost).some(
+              (address) => !approved.some((network) => cidrContains(network, address)),
+            ),
+          )
+          .map((route) => route.id),
   );
   const allowed = await publicServices(
     db,
@@ -114,9 +124,11 @@ async function notServed(
     routeId,
     code: unpublished.has(routeId)
       ? NOT_PUBLIC
-      : outside.has(routeId)
-        ? OUTSIDE_NETWORKS
-        : NOT_IN_CONFIG,
+      : unresolved.has(routeId)
+        ? NO_SERVICE
+        : outside.has(routeId)
+          ? OUTSIDE_NETWORKS
+          : NOT_IN_CONFIG,
   }));
 }
 

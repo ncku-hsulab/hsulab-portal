@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { NumberInput } from "@/components/number-input";
+import { Segmented } from "@/components/segmented";
 import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
 import {
   Cable,
@@ -370,6 +371,16 @@ function ManualMachineFields({
   );
 }
 
+/** A Kubernetes Service name as the API accepts it: `<svc>.<ns>.svc[.cluster.local]`. */
+const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+export const SERVICE_HOST = new RegExp(`^${LABEL}\\.${LABEL}\\.svc(?:\\.cluster\\.local)?$`);
+
+type HostKind = "ip" | "service";
+const hostKinds = [
+  { value: "ip", label: "IP 位址" },
+  { value: "service", label: "叢集內服務" },
+] as const;
+
 function AddressFields({
   set,
   networks,
@@ -378,18 +389,41 @@ function AddressFields({
   inset,
 }: Props & { upstream: Address }) {
   const setUpstream = (patch: Partial<Address>) => set({ upstream: { ...upstream, ...patch } });
-  const outside = !allowAnyUpstream && !inNetworks(upstream.host, networks);
+  const [hostKind, setHostKind] = useState<HostKind>(
+    SERVICE_HOST.test(upstream.host) ? "service" : "ip",
+  );
+  // Switching keeps what was typed for the other kind.
+  const [otherHost, setOtherHost] = useState("");
+  const service = hostKind === "service";
+  const outside = !service && !allowAnyUpstream && !inNetworks(upstream.host, networks);
+  const badName = service && upstream.host !== "" && !SERVICE_HOST.test(upstream.host);
   const allowed = networks.map((network) => network.cidr).join("、") || "尚未設定";
+  const tls = "入口一律 HTTPS；選 HTTP 時到目的服務不加密。";
   return (
     <Section
       caption="位址"
       inset={inset}
       info={
-        allowAnyUpstream
-          ? "可直接填 IPv4 或 IPv6；本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。入口一律 HTTPS；選 HTTP 時到目的服務不加密。"
-          : `只接受 IP，避免 DNS 被改指向別處。須在可轉送網段內：${allowed}。入口一律 HTTPS；選 HTTP 時到目的服務不加密。`
+        service
+          ? `叢集內的 Service，以名稱連線，服務重建後仍有效。名稱須解析到 Service 位址（10.43.0.0/16），不接受 ExternalName 與系統命名空間；解析不到時先儲存，等服務出現才開放。${tls}`
+          : allowAnyUpstream
+            ? `可直接填 IPv4 或 IPv6；本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。${tls}`
+            : `只接受 IP，避免 DNS 被改指向別處。須在可轉送網段內：${allowed}。${tls}`
       }
     >
+      <FieldRow label="目的地">
+        <Segmented
+          label="目的地"
+          value={hostKind}
+          options={hostKinds}
+          onChange={(next) => {
+            if (next === hostKind) return;
+            setOtherHost(upstream.host);
+            setUpstream({ host: otherHost });
+            setHostKind(next);
+          }}
+        />
+      </FieldRow>
       <FieldRow id="route-scheme" label="協定">
         <InsetSelect
           id="route-scheme"
@@ -405,23 +439,30 @@ function AddressFields({
       </FieldRow>
       <FieldRow
         id="route-ip"
-        label="IP 位址"
+        label={service ? "服務名稱" : "IP 位址"}
         hint={
           outside ? (
             <span className="text-destructive">不在可轉送網段（{allowed}）</span>
+          ) : service ? (
+            <span className={cn(badName && "text-destructive")}>服務.命名空間.svc</span>
           ) : undefined
         }
       >
         <input
           id="route-ip"
           value={upstream.host}
-          onChange={(event) => setUpstream({ host: event.target.value.trim() })}
+          onChange={(event) =>
+            setUpstream({
+              host: service ? event.target.value.trim().toLowerCase() : event.target.value.trim(),
+            })
+          }
           required
-          inputMode="text"
+          inputMode={service ? "url" : "text"}
           autoCapitalize="off"
+          autoCorrect="off"
           spellCheck={false}
-          placeholder="10.70.50.20"
-          aria-invalid={outside}
+          placeholder={service ? "grafana.monitoring.svc" : "10.70.50.20"}
+          aria-invalid={outside || badName}
           className={cn(insetControl, mono)}
         />
       </FieldRow>

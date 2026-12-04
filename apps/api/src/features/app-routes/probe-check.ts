@@ -20,7 +20,7 @@ export const probeJobSchema = z
     id: z.uuid(),
     seq: z.number().int().positive(),
     scheme: z.enum(["http", "https"]),
-    host: z.string().min(2).max(45),
+    host: z.string().min(2).max(253),
     port: z.number().int().min(1).max(65535),
     insecure: z.boolean(),
     path: z.string().max(256).regex(PROBE_PATH),

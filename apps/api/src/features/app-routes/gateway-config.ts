@@ -135,7 +135,11 @@ export function parseCidrList(value: string | undefined): Cidr[] {
     });
 }
 
-export type TargetProblem = "not_ip" | "blocked_target" | "network_not_approved";
+export type TargetProblem =
+  | "not_ip"
+  | "blocked_target"
+  | "network_not_approved"
+  | "service_not_found";
 
 /** Why an upstream IP may not be used, or null when it may. */
 export function targetProblem(
@@ -154,6 +158,95 @@ export function targetProblem(
   if (!allowAnyUpstream && !approved.some((network) => cidrContains(network, address)))
     return "network_not_approved";
   return null;
+}
+
+// ── In-cluster Services ─────────────────────────────────────────────────────
+
+/** The cluster's Service range: a Service name must resolve inside it, and only inside it. */
+export const SERVICE_CIDR = cidrs(["10.43.0.0/16"])[0]!;
+const DNS_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const SERVICE_NAME = new RegExp(
+  `^(${DNS_LABEL})\\.(${DNS_LABEL})\\.svc(?:\\.cluster\\.local)?\\.?$`,
+);
+/** Namespaces whose Services are never a route target, whatever they resolve to. */
+export const RESERVED_NAMESPACES = new Set(["kube-system", "kube-public", "kube-node-lease"]);
+
+/**
+ * A Kubernetes Service name, `<svc>.<ns>.svc` or `<svc>.<ns>.svc.cluster.local` (any case),
+ * as its stored form `<svc>.<ns>.svc.cluster.local`; null for anything else.
+ */
+export function serviceName(host: string): { name: string; namespace: string } | null {
+  const match = SERVICE_NAME.exec(host.trim().toLowerCase());
+  return match ? { name: `${match[1]}.${match[2]}.svc.cluster.local`, namespace: match[2]! } : null;
+}
+
+/** An upstream host as stored: Service names in full, anything else as typed. */
+export function normalizeUpstreamHost(host: string): string {
+  return serviceName(host)?.name ?? host.trim();
+}
+
+/**
+ * What a Service name resolved to. `alias`: the name answered with a CNAME (an ExternalName
+ * Service), never followed. `missing`: no such name (or DNS unreachable with nothing cached).
+ */
+export type ServiceResolution = { addresses: readonly string[] } | { problem: "missing" | "alias" };
+export type ServiceResolutions = ReadonlyMap<string, ServiceResolution>;
+
+/** The Service names among these hosts, in stored form, once each. */
+export function serviceNames(hosts: Iterable<string | null | undefined>): string[] {
+  const names = new Set<string>();
+  for (const host of hosts) {
+    const service = host ? serviceName(host) : null;
+    if (service) names.add(service.name);
+  }
+  return [...names];
+}
+
+/**
+ * Why an upstream host may not be used, or null when it may: an IP as `targetProblem`, or a
+ * Service name by what it resolves to right now. Every address of a Service must lie in the
+ * Service range and pass every hard block; without `allowAnyUpstream` it must also be in an
+ * approved network. A name that does not resolve is `service_not_found`: kept, not served.
+ */
+export function upstreamProblem(
+  host: string,
+  approved: readonly Cidr[],
+  blocked: readonly Cidr[] = [],
+  allowAnyUpstream = false,
+  resolutions: ServiceResolutions = new Map(),
+): TargetProblem | null {
+  const service = serviceName(host);
+  if (!service) return targetProblem(host, approved, blocked, allowAnyUpstream);
+  if (RESERVED_NAMESPACES.has(service.namespace)) return "blocked_target";
+  const resolved = resolutions.get(service.name);
+  if (!resolved || ("problem" in resolved && resolved.problem === "missing"))
+    return "service_not_found";
+  if ("problem" in resolved) return "blocked_target";
+  if (!resolved.addresses.length) return "service_not_found";
+  for (const address of resolved.addresses) {
+    if (!cidrContains(SERVICE_CIDR, address)) return "blocked_target";
+    const problem = targetProblem(address, approved, blocked, true);
+    if (problem) return problem;
+    if (!allowAnyUpstream && !approved.some((network) => cidrContains(network, address)))
+      return "network_not_approved";
+  }
+  return null;
+}
+
+/**
+ * The addresses traffic for this host goes to: the IP itself, or what a Service name resolved
+ * to; null for a name that did not resolve to addresses.
+ */
+export function hostAddresses(
+  host: string,
+  resolutions: ServiceResolutions = new Map(),
+): readonly string[] | null {
+  const service = serviceName(host);
+  if (!service) return [host];
+  const resolved = resolutions.get(service.name);
+  return resolved && "addresses" in resolved && resolved.addresses.length
+    ? resolved.addresses
+    : null;
 }
 
 /** Public/private networks are allowed; wholly forbidden ranges are never useful approvals. */
@@ -203,7 +296,8 @@ const ingressSchema = z.enum(["INTERNAL", "WAN"]);
 const sourceAllowlist = z.array(z.string().max(49)).max(64);
 const addressFields = {
   scheme: z.enum(["http", "https"]),
-  host: z.string().max(45),
+  /** An IP, or (format 2 only) a Service name in stored form. */
+  host: z.string().max(253),
   port: z.number().int().min(1).max(65535),
   insecure: z.boolean(),
 };
@@ -489,6 +583,7 @@ export function configIssues(
     >[];
   },
   blocked: readonly Cidr[] = [],
+  resolutions: ServiceResolutions = new Map(),
 ): { global: string[]; routes: RouteIssue[] } {
   const global: string[] = [];
   const routes: RouteIssue[] = [];
@@ -509,7 +604,13 @@ export function configIssues(
     // A machine's direct candidate never fails the route: without it the relay still serves
     // it (Portal leaves a failing candidate out; the agent re-checks and falls back).
     if (route.upstream.kind === "address") {
-      const target = targetProblem(route.upstream.host, approved, blocked, config.allowAnyUpstream);
+      const target = upstreamProblem(
+        route.upstream.host,
+        approved,
+        blocked,
+        config.allowAnyUpstream,
+        resolutions,
+      );
       if (target) issue(target);
     }
     if (route.sourceAllowlist.some((value) => !parseCidr(value)))
@@ -527,14 +628,16 @@ export function configIssues(
 }
 
 /**
- * Checked on both sides: unique hosts under the suffix, strict IP targets obeying the signed
- * network policy and all hard blocks, plus valid client CIDRs.
+ * Checked on both sides: unique hosts under the suffix, strict IP targets (or Service names, by
+ * what each side resolves them to) obeying the signed network policy and all hard blocks, plus
+ * valid client CIDRs.
  */
 export function configProblems(
   config: Parameters<typeof configIssues>[0],
   blocked: readonly Cidr[] = [],
+  resolutions: ServiceResolutions = new Map(),
 ): string[] {
-  const { global, routes } = configIssues(config, blocked);
+  const { global, routes } = configIssues(config, blocked, resolutions);
   return [...global, ...routes.map((issue) => `${issue.routeId}: ${issue.message}`)];
 }
 

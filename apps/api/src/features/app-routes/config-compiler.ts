@@ -10,8 +10,10 @@ import {
   gatewayConfigSchema,
   parseCidrList,
   parseGatewayConfig,
+  serviceNames,
   signConfig,
   type Cidr,
+  type ServiceResolutions,
   type GatewayConfig,
   type GatewayRoute,
   type GatewayUpstream,
@@ -19,6 +21,7 @@ import {
   type Requirement,
 } from "./gateway-config.ts";
 import { publicServices, serviceKey } from "./machine-target.ts";
+import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
 import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 
 /**
@@ -183,22 +186,41 @@ export type Compiled = {
   skipped: { routeId: string; code: string }[];
 };
 
+/** Saved but not served until it does: a Service name that does not resolve (yet). */
+const WAITING = new Set(["service_not_found"]);
+
+/** The Service names a configuration routes to, as resolved now. */
+export async function desiredResolutions(
+  desired: Desired,
+  resolver: ServiceResolver = serviceResolver,
+): Promise<ServiceResolutions> {
+  const names = serviceNames(
+    desired.routes.map((route) => (route.upstream.kind === "address" ? route.upstream.host : null)),
+  );
+  return names.length ? resolver.resolve(names) : new Map();
+}
+
 /**
  * Settles which routes the next configuration serves. Global problems, and problems of the
  * routes this change touched, refuse the change. A route this change did not touch that no
  * longer passes (say, an operator blocked its address since) is left out, so one stale route
- * never freezes everyone else's changes; the sync status reports it.
+ * never freezes everyone else's changes; the sync status reports it. A Service name that does
+ * not resolve is left out too, touched or not: it was saved on purpose and is served once the
+ * Service exists (the 30-second reconcile compiles it in).
  */
 export function settle(
   desired: Desired,
   blocked: string | undefined,
   touched: readonly string[],
+  resolutions: ServiceResolutions = new Map(),
 ): { config: Desired; skipped: Compiled["skipped"] } {
   const blocks = parseCidrList(blocked);
   desired = withoutRefusedCandidates(desired, blocks);
-  const issues = configIssues(desired, blocks);
+  const issues = configIssues(desired, blocks, resolutions);
   if (issues.global.length) throw new ConfigInvalidError(issues.global[0]!, null);
-  const own = issues.routes.find((issue) => touched.includes(issue.routeId));
+  const own = issues.routes.find(
+    (issue) => touched.includes(issue.routeId) && !WAITING.has(issue.code),
+  );
   if (own) throw new ConfigInvalidError(own.code, own.routeId);
   const skipped = new Map<string, string>();
   for (const issue of issues.routes)
@@ -261,7 +283,7 @@ export async function latestVersion(db: Client): Promise<number | null> {
 export async function compileInTx(
   tx: Prisma.TransactionClient,
   config: Config,
-  options: { actorId: string | null; touched: readonly string[] },
+  options: { actorId: string | null; touched: readonly string[]; resolver?: ServiceResolver },
   now = new Date(),
 ): Promise<Compiled> {
   const suffixes = routeSuffixes(config);
@@ -274,6 +296,7 @@ export async function compileInTx(
     desired,
     config.GATEWAY_BLOCKED_CIDRS,
     options.touched,
+    await desiredResolutions(desired, options.resolver),
   );
   const latest = await tx.gatewayConfigVersion.findFirst({ orderBy: { version: "desc" } });
   const previous = latest ? publishedContent(latest.body) : null;

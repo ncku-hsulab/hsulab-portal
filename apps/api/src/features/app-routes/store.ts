@@ -11,8 +11,11 @@ import {
   parseCidr,
   parseCidrList,
   RESERVED_LABELS,
-  targetProblem,
+  normalizeUpstreamHost,
+  serviceNames,
+  upstreamProblem,
 } from "./gateway-config.ts";
+import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
 
 export type AccessPolicy = z.infer<typeof accessPolicySchema>;
 export type LegacyAccess = z.infer<typeof legacyAccessSchema>;
@@ -115,7 +118,7 @@ export function targetColumns(input: Pick<RouteInput, "upstream" | "machine">) {
   const machine = input.machine ?? null;
   return {
     upstreamScheme: input.upstream?.scheme ?? null,
-    upstreamHost: input.upstream?.host ?? null,
+    upstreamHost: input.upstream ? normalizeUpstreamHost(input.upstream.host) : null,
     upstreamPort: input.upstream?.port ?? null,
     upstreamInsecure: input.upstream?.scheme === "https" && input.upstream.insecure,
     machineId: machine?.machineId ?? null,
@@ -182,6 +185,7 @@ export type InputProblem =
   | "not_ip"
   | "blocked_target"
   | "network_not_approved"
+  | "service_not_found"
   | "invalid_source_allowlist"
   | "unknown_role"
   | "roles_required"
@@ -192,7 +196,9 @@ export type InputProblem =
 
 /**
  * Checks a complete route against the approved networks, blocked ranges and known roles.
- * Returns the normalized client allowlist, or the first problem.
+ * Returns the normalized client allowlist, or the first problem. A Service name that does not
+ * resolve is saved (it is left out of the gateway until it does); any other target problem
+ * refuses the change.
  */
 export async function checkRouteInput(
   db: Client,
@@ -202,6 +208,7 @@ export async function checkRouteInput(
     portalHost: string;
     blocked: string | undefined;
     allowAnyUpstream?: boolean;
+    resolver?: ServiceResolver;
   },
 ): Promise<{ sourceAllowlist: string[] } | { problem: InputProblem }> {
   const host = routeHost(options.suffixes, input.hostnameLabel, input.ingress);
@@ -216,13 +223,18 @@ export async function checkRouteInput(
     const networks = (await db.upstreamNetwork.findMany({ select: { cidr: true } }))
       .map((network) => parseCidr(network.cidr))
       .filter((network) => network !== null);
-    const target = targetProblem(
+    const names = serviceNames([input.upstream.host]);
+    const resolutions = names.length
+      ? await (options.resolver ?? serviceResolver).resolve(names)
+      : new Map();
+    const target = upstreamProblem(
       input.upstream.host,
       networks,
       parseCidrList(options.blocked),
       options.allowAnyUpstream,
+      resolutions,
     );
-    if (target) return { problem: target };
+    if (target && target !== "service_not_found") return { problem: target };
   }
   const sourceAllowlist: string[] = [];
   for (const value of input.sourceAllowlist) {

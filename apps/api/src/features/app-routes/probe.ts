@@ -12,7 +12,14 @@ import {
   probeRateLimitedSchema,
   probeSchema,
 } from "./contracts.ts";
-import { parseCidr, parseCidrList, targetProblem } from "./gateway-config.ts";
+import {
+  normalizeUpstreamHost,
+  parseCidr,
+  parseCidrList,
+  serviceNames,
+  upstreamProblem,
+} from "./gateway-config.ts";
+import { serviceResolver } from "./cluster-dns.ts";
 import { probeReportSchema, type ProbeJob } from "./probe-check.ts";
 import { z } from "@hono/zod-openapi";
 
@@ -116,11 +123,14 @@ export function registerProbeRoutes(
       const networks = (await db.upstreamNetwork.findMany({ select: { cidr: true } }))
         .map((network) => parseCidr(network.cidr))
         .filter((network) => network !== null);
-      const problem = targetProblem(
-        input.host,
+      const host = normalizeUpstreamHost(input.host);
+      const names = serviceNames([host]);
+      const problem = upstreamProblem(
+        host,
         networks,
         parseCidrList(config.GATEWAY_BLOCKED_CIDRS),
         config.GATEWAY_ALLOW_ANY_UPSTREAM,
+        names.length ? await serviceResolver.resolve(names) : new Map(),
       );
       if (problem) return c.json({ error: problem }, 400);
       const userId = result.auth.user.id;
@@ -151,7 +161,7 @@ export function registerProbeRoutes(
           data: {
             userId,
             scheme: input.scheme,
-            host: input.host,
+            host,
             port: input.port,
             insecure: input.scheme === "https" && Boolean(input.insecure),
             path: input.path,
@@ -165,7 +175,7 @@ export function registerProbeRoutes(
             targetType: "gateway_probe",
             targetId: probe.id,
             outcome: "success",
-            detail: { scheme: input.scheme, host: input.host, port: input.port },
+            detail: { scheme: input.scheme, host, port: input.port },
           },
         });
         return { id: probe.id };

@@ -417,6 +417,32 @@ try {
     });
   }
 
+  {
+    // An in-cluster Service name that does not resolve (no such Service here): saved in its
+    // full form, left out of the signed configuration, and reported as such; a host name that
+    // is not a Service is still refused.
+    const named = await ok("/admin/app-routes", {
+      ...input("svc"),
+      upstream: { scheme: "http", host: `Later-${suffix}.Lab.svc`, port: 80, insecure: false },
+    });
+    assert.equal(named.upstream.host, `later-${suffix}.lab.svc.cluster.local`);
+    assert.ok(!(await served()).routes.some((item) => item.id === named.id));
+    assert.deepEqual((await gatewaySync(db, [named.id])).notServed, [
+      { routeId: named.id, code: "service_not_found" },
+    ]);
+    const other = await call("/admin/app-routes", {
+      ...input("dns"),
+      upstream: { scheme: "http", host: "grafana.example.com", port: 80, insecure: false },
+    });
+    assert.deepEqual([other.status, other.body], [400, { error: "not_ip" }]);
+    const system = await call("/admin/app-routes", {
+      ...input("sys"),
+      upstream: { scheme: "http", host: "kube-dns.kube-system.svc", port: 53, insecure: false },
+    });
+    assert.deepEqual([system.status, system.body], [400, { error: "blocked_target" }]);
+    await ok(`/admin/app-routes/${named.id}/delete`, {});
+  }
+
   process.stdout.write(
     "Route changes: version per change in the same transaction, 10 concurrent creates without loss, concurrent field merge and 409 naming the editor, CLI source, revert revalidated, history, machine routes (P5, leases).\n",
   );

@@ -10,7 +10,12 @@ const category = z.string().trim().min(1).max(80);
 export const upstreamSchema = z
   .object({
     scheme: z.enum(["http", "https"]),
-    host: z.string().trim().min(2).max(45),
+    /**
+     * An IP, or an in-cluster Service name (`<service>.<namespace>.svc`, stored as
+     * `….svc.cluster.local`). A name must resolve to Service addresses only; one that does not
+     * resolve is saved and served once it does.
+     */
+    host: z.string().trim().min(2).max(253),
     port: z.number().int().min(1).max(65535),
     /** HTTPS upstream with a self-signed certificate. */
     insecure: z.boolean(),
@@ -409,8 +414,8 @@ export const deleteAppRouteSchema = z
 /** A reachability check of an upstream, run by every online gateway agent. */
 export const probeInputSchema = z
   .object({
-    /** An IP literal, validated exactly like a route upstream. */
-    host: z.string().trim().min(2).max(45),
+    /** An IP or a Service name, validated exactly like a route upstream. */
+    host: z.string().trim().min(2).max(253),
     port: z.number().int().min(1).max(65535),
     scheme: z.enum(["http", "https"]),
     /** HTTPS upstream with a self-signed certificate. */

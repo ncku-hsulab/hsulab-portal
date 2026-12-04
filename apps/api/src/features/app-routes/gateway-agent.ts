@@ -42,6 +42,7 @@ import {
   type RoutingProjection,
 } from "./gateway-routing.ts";
 import { TraefikWriter } from "./traefik-writer.ts";
+import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
 import { READABLE_ACCESS_FORMATS } from "./agent-formats.ts";
 import {
   probeBatchSchema,
@@ -54,6 +55,11 @@ import {
   candidateProblem,
   configIssues,
   directHost,
+  hostAddresses,
+  upstreamProblem,
+  serviceName,
+  serviceNames,
+  type ServiceResolutions,
   parseCidr,
   parseCidrList,
   parseGatewayConfig,
@@ -258,6 +264,7 @@ export function acceptConfig(
   blocked: string | undefined,
   wanEnabled = false,
   relayConfigured = false,
+  resolutions: ServiceResolutions = new Map(),
 ):
   | { config: GatewayConfig; quarantined: RouteError[]; degraded: RouteError[] }
   | { refused: string } {
@@ -273,7 +280,7 @@ export function acceptConfig(
   if (appliedVersion !== null && parsed.version < appliedVersion)
     return { refused: "older_version" };
   const blocks = parseCidrList(blocked);
-  const issues = configIssues(parsed, blocks);
+  const issues = configIssues(parsed, blocks, resolutions);
   if (issues.global.length) return { refused: `invalid: ${issues.global[0]}` };
   const quarantined = new Map<string, string>();
   for (const issue of issues.routes)
@@ -291,6 +298,30 @@ export function acceptConfig(
     quarantined: [...quarantined].map(([routeId, code]) => ({ routeId, code })).sort(byRoute),
     degraded: machines.degraded.filter((error) => !quarantined.has(error.routeId)).sort(byRoute),
   };
+}
+
+/**
+ * The Service names a signed configuration routes to, resolved now; checked again on every
+ * apply and recheck (each heartbeat), so a name that starts resolving somewhere forbidden is
+ * quarantined within one tick. Unverified or unreadable bodies name nothing.
+ */
+export async function signedServiceResolutions(
+  signed: Signed,
+  publicKey: string,
+  resolver: ServiceResolver = serviceResolver,
+): Promise<ServiceResolutions> {
+  if (!verifyConfig(signed.body, signed.signature, publicKey)) return new Map();
+  let names: string[];
+  try {
+    names = serviceNames(
+      parseGatewayConfig(JSON.parse(signed.body)).routes.map((route) =>
+        route.upstream.kind === "address" ? route.upstream.host : null,
+      ),
+    );
+  } catch {
+    return new Map();
+  }
+  return names.length ? resolver.resolve(names) : new Map();
 }
 
 /**
@@ -364,18 +395,28 @@ export const PROBE_CONCURRENCY = 8;
 /**
  * Runs a probe unless this agent's own hard blocks (interface addresses, operator blocks,
  * discovered ingress pods) refuse its target; Portal checked the approved networks already.
+ * A Service name is resolved here and checked like a route's (Service range, hard blocks), and
+ * the probe connects to the address it checked, never to a second lookup.
  */
 export async function probeLocally(
   job: ProbeJob,
   blocked: string,
   run: (job: ProbeJob) => Promise<ProbeOutcome> = runProbe,
+  resolver: ServiceResolver = serviceResolver,
 ): Promise<ProbeOutcome> {
+  let target = job;
   try {
-    if (targetProblem(job.host, [], parseCidrList(blocked), true)) return refusedOutcome(job);
+    const blocks = parseCidrList(blocked);
+    const service = serviceName(job.host);
+    if (service) {
+      const resolutions = await resolver.resolve([service.name]);
+      if (upstreamProblem(service.name, [], blocks, true, resolutions)) return refusedOutcome(job);
+      target = { ...job, host: hostAddresses(service.name, resolutions)![0]! };
+    } else if (targetProblem(job.host, [], blocks, true)) return refusedOutcome(job);
   } catch {
     return refusedOutcome(job);
   }
-  return run(job);
+  return run(target);
 }
 
 export { settingsSchema as agentSettingsSchema };
@@ -617,6 +658,8 @@ export async function runAgent(settings: Settings) {
   const accessOutage = outageTracker();
   const configOutage = outageTracker();
   let ingressBlocks: ReturnType<typeof parseCidrList> | null = null;
+  /** What the applied configuration's Service names resolved to when it was last checked. */
+  let resolutions: ServiceResolutions = new Map();
   let ingressError: string | null = null;
   async function refreshIngress() {
     if (!settings.GATEWAY_INGRESS_POD_HOST) return;
@@ -683,6 +726,7 @@ export async function runAgent(settings: Settings) {
     else if (source === "disk") received ??= signed;
     // Without proof of the ingress pods' own addresses nothing new is applied (see tick).
     if (settings.GATEWAY_INGRESS_POD_HOST && !ingressBlocks) return;
+    const resolved = await signedServiceResolutions(signed, settings.GATEWAY_CONFIG_PUBLIC_KEY);
     const decision = acceptConfig(
       signed,
       applied?.version ?? null,
@@ -695,6 +739,7 @@ export async function runAgent(settings: Settings) {
         .join(","),
       settings.GATEWAY_WAN_ENABLED,
       Boolean(settings.GATEWAY_RELAY_URL),
+      resolved,
     );
     if ("refused" in decision) {
       lastError = `${source === "disk" ? "disk" : "portal"}: ${decision.refused}`;
@@ -703,6 +748,7 @@ export async function runAgent(settings: Settings) {
     const isNew = applied?.version !== decision.config.version;
     const quarantine = new Map(decision.quarantined.map((error) => [error.routeId, error.code]));
     policy = new PolicyTable(decision.config, quarantine);
+    resolutions = resolved;
     applied = decision.config;
     appliedSigned = signed;
     // A refusal is resolved; an ongoing Portal outage is not (the tick re-checks the held copy).
@@ -844,7 +890,12 @@ export async function runAgent(settings: Settings) {
     if (settings.GATEWAY_INGRESS_POD_HOST) {
       const route = policy?.routes.get(routeId)?.route;
       const direct = route ? directHost(route.upstream) : null;
-      if (!ingressBlocks || (direct && targetProblem(direct, [], ingressBlocks, true))) {
+      const addresses = direct ? hostAddresses(direct, resolutions) : [];
+      if (
+        !ingressBlocks ||
+        !addresses ||
+        addresses.some((address) => targetProblem(address, [], ingressBlocks!, true))
+      ) {
         response.writeHead(503, {
           "content-type": "application/json",
           "cache-control": "no-store",

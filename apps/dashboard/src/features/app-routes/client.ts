@@ -431,9 +431,10 @@ export async function deleteUpstreamNetwork(id: string): Promise<void> {
 export const routeErrors: Record<string, string> = {
   invalid_hostname: "網址名稱只能用小寫英數與連字號，且不能以連字號開頭或結尾。",
   reserved_hostname: "這個名稱保留給登入或管理用途，請換一個。",
-  not_ip: "目的地請填 IP 位址（不接受主機名稱，避免 DNS 被改指向其他地方）。",
+  not_ip: "目的地請填 IP 位址，或叢集內服務的名稱（服務.命名空間.svc）。其他主機名稱不接受。",
   blocked_target:
-    "這個 IP 屬於禁止轉送的範圍（本機、metadata、政策限制的叢集位址、控制節點、入口 VIP、本代理或管理員封鎖的位址）。",
+    "這個目的地屬於禁止轉送的範圍（本機、metadata、政策限制的叢集位址、控制節點、入口 VIP、本代理或管理員封鎖的位址）。叢集內服務須解析到 Service 位址，不接受 ExternalName 與系統命名空間。",
+  service_not_found: "查不到這個叢集內服務，請確認名稱與命名空間。",
   network_not_approved: "這個 IP 不在可轉送網段內，請先新增網段或確認位址。",
   invalid_source_allowlist: "來源 IP 白名單有無法辨識的項目；每行一個 IP 或 CIDR。",
   roles_required: "限定角色時至少要選一個角色。",

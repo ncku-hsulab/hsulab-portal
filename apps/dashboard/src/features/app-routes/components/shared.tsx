@@ -27,7 +27,9 @@ export const upstreamText = (route: {
   if (route.machine)
     return `機器 ${route.machine.machineId.slice(0, 8) || "…"} · ${route.machine.service || "…"} · ${machineModeLabel[route.machine.mode]}`;
   if (!route.upstream) return "未設定";
-  const { scheme, host, port, insecure } = route.upstream;
+  const { scheme, port, insecure } = route.upstream;
+  // A Service name reads as people type it: grafana.monitoring.svc.
+  const host = route.upstream.host.replace(/\.svc\.cluster\.local$/, ".svc");
   return `${scheme}://${host.includes(":") ? `[${host}]` : host}:${port}${insecure ? "（接受自簽）" : ""}`;
 };
 

@@ -766,10 +766,11 @@ model AppRoute {
   id                     String                  @id @default(uuid()) @db.Uuid
   hostnameLabel          String                  @unique @db.VarChar(63)
   ingress                AppRouteIngress         @default(INTERNAL)
-  /// The IP upstream; null exactly when the route points at a HsuLab Connect machine.
+  /// The address upstream; null exactly when the route points at a HsuLab Connect machine.
   upstreamScheme         String?                 @db.VarChar(5)
-  /// An IP literal only (no names), so DNS cannot redirect the route elsewhere.
-  upstreamHost           String?                 @db.VarChar(45)
+  /// An IP literal, or an in-cluster Service name (`<svc>.<ns>.svc.cluster.local`) that is
+  /// resolved and checked on save, compile and every gateway heartbeat. No other names.
+  upstreamHost           String?                 @db.VarChar(253)
   upstreamPort           Int?
   /// HTTPS upstreams with self-signed certificates; plaintext stays inside the lab network.
   upstreamInsecure       Boolean                 @default(false)
@@ -1023,7 +1024,7 @@ model GatewayProbe {
   user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   scheme    String               @db.VarChar(5)
   /// An IP literal checked like a route upstream.
-  host      String               @db.VarChar(45)
+  host      String               @db.VarChar(253)
   port      Int
   insecure  Boolean
   path      String               @db.VarChar(256)
