@@ -438,6 +438,7 @@ export function MailboxPage({
 
   // Where the page sits and its name; compact, so the panes keep the height.
   const unreadTotal = unread("all");
+  const currentBox = mailboxes.find((box) => box.id === mailboxId);
   const heading = (
     <PageHeader
       phoneTitle="bar"
@@ -448,9 +449,10 @@ export function MailboxPage({
       title="收件匣"
       size="medium"
       refreshing={remote?.refreshing}
+      // Only when there is an address to show: an empty subtitle would leave an empty card.
       subtitle={
-        roomy ? undefined : (
-          <SelectedMailboxAddress mailbox={mailboxes.find((box) => box.id === mailboxId)} />
+        roomy || !currentBox || currentBox.kind === "quarantine" ? undefined : (
+          <SelectedMailboxAddress mailbox={currentBox} />
         )
       }
       info={

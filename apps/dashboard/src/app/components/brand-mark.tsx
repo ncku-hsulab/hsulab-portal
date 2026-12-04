@@ -22,7 +22,7 @@ export function BrandLockup({ className }: { className?: string }) {
   return (
     <span className={cn("flex min-w-0 items-center gap-1.5", className)}>
       <BrandMark />
-      <span className="min-w-0 leading-none">
+      <span data-brand-text className="min-w-0 leading-none">
         <span className="block font-brand text-[24px] font-extrabold tracking-[0.035em]">
           HSULAB
         </span>

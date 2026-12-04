@@ -39,7 +39,7 @@ export function PhoneNavBar({
   /** The parent's short name (a product's tab-bar label), tried when its name does not fit. */
   shortLabel?: string;
   onBack: () => void;
-  /** The leading brand on a product's own page; hidden while the title shows. */
+  /** The leading brand on a product's own page; only its mark beside a pinned title. */
   brand: ReactNode;
   title?: string;
   collapsed: boolean;
@@ -81,8 +81,9 @@ export function PhoneNavBar({
       const style = getComputedStyle(node);
       const padLeft = parseFloat(style.paddingLeft);
       const inner = node.clientWidth - padLeft - parseFloat(style.paddingRight);
-      // The brand gives way to a shown title; a back link stays.
-      const leading = back ? (start.current?.firstElementChild as HTMLElement | null) : null;
+      // A back link and a pinned title's brand mark stay; a scrolled-in title covers the brand.
+      const leading =
+        back || pinned ? (start.current?.firstElementChild as HTMLElement | null) : null;
       const startWidth = leading?.offsetWidth ?? 0;
       const endWidth = end.current?.offsetWidth ?? 0;
       const natural = (titleMeasure.current?.offsetWidth ?? 0) + (info ? 22 : 0);
@@ -101,7 +102,7 @@ export function PhoneNavBar({
     if (end.current) observer.observe(end.current);
     if (start.current) observer.observe(start.current);
     return () => observer.disconnect();
-  }, [back, title, info, chosen]);
+  }, [back, pinned, title, info, chosen]);
 
   useLayoutEffect(() => {
     const node = bar.current;
@@ -147,9 +148,11 @@ export function PhoneNavBar({
           <div
             className={cn(
               "transition-opacity duration-200 motion-reduce:transition-none",
-              showTitle && "pointer-events-none opacity-0",
-              // A pinned title is there from the first frame and takes the brand's room.
-              pinned && showTitle && "hidden",
+              // A pinned title is there from the first frame: the brand keeps its mark and
+              // gives the title the room of its name. A title shown on scroll covers it.
+              pinned
+                ? showTitle && "[&_[data-brand-text]]:hidden"
+                : showTitle && "pointer-events-none opacity-0",
             )}
           >
             {brand}
