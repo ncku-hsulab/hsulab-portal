@@ -34,6 +34,36 @@ file-provider directory and read-only mount of a **new dynamic PVC**. It adds:
   policy allowing only the exact independent-agent labels in kube-system.
   The API allowance no longer selects shared-Traefik pods.
 
+### Application NetworkPolicies
+
+叢集內服務請允許 Traefik 與 portal-gateway-agent 連入。
+
+Routed traffic arrives from the kube-system Traefik pods, but 測試連線 (`hsulab expose`,
+saving a route) connects from the `portal-gateway-agent` pod. A namespace that denies by
+default and admits only Traefik makes kube-router reject the probe, so Portal shows it as
+refused while the route itself may work. Add the agent as a second source, on the upstream
+port only:
+
+```yaml
+ingress:
+  - from:
+      - namespaceSelector:
+          matchLabels: { kubernetes.io/metadata.name: kube-system }
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: traefik
+            app.kubernetes.io/instance: traefik-kube-system
+      - namespaceSelector:
+          matchLabels: { kubernetes.io/metadata.name: kube-system }
+        podSelector:
+          matchLabels: { app.kubernetes.io/name: portal-gateway-agent }
+    ports:
+      - { protocol: TCP, port: 8080 }
+```
+
+`examples/whoami.yaml` follows this. When every gateway reports a cluster address as refused,
+the probe result's `hint` says so.
+
 The agent has required PodAffinity to Traefik's existing complete pod selector,
 with topology key `kubernetes.io/hostname`. It follows Traefik; no new selector or
 placement rule is imposed on Traefik. RWO multi-pod access requires both pods on

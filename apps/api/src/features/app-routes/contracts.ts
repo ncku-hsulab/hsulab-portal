@@ -438,6 +438,12 @@ export const probeSchema = z
     id: z.uuid(),
     /** `done` once every online gateway answered or the probe's 30 s deadline passed. */
     status: z.enum(["pending", "done", "expired"]),
+    /**
+     * A plain-words note on the results, or null: set when a cluster address (a Service name
+     * or a pod/Service IP) was refused by every gateway that answered, which usually means
+     * its NetworkPolicy admits only the ingress, not the probe.
+     */
+    hint: z.string().nullable(),
     target: z.object({
       scheme: z.enum(["http", "https"]),
       host: z.string(),

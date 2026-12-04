@@ -409,7 +409,7 @@ function AddressFields({
       inset={inset}
       info={
         service
-          ? `叢集內的 Service，以名稱連線，服務重建後仍有效。名稱須解析到 Service 位址（10.43.0.0/16），不接受 ExternalName 與系統命名空間；解析不到時先儲存，等服務出現才開放。${tls}`
+          ? `叢集內的 Service，以名稱連線，服務重建後仍有效。名稱須解析到 Service 位址（10.43.0.0/16），不接受 ExternalName 與系統命名空間；解析不到時先儲存，等服務出現才開放。NetworkPolicy 請允許 Traefik 與 portal-gateway-agent 連入。${tls}`
           : allowAnyUpstream
             ? `可直接填 IPv4 或 IPv6；本機、metadata、Kubernetes API、控制節點、入口 VIP 與封鎖位址仍禁止。${tls}`
             : `只接受 IP，避免 DNS 被改指向別處。須在可轉送網段內：${allowed}。${tls}`

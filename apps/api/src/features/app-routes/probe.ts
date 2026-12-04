@@ -13,9 +13,11 @@ import {
   probeSchema,
 } from "./contracts.ts";
 import {
+  cidrContains,
   normalizeUpstreamHost,
   parseCidr,
   parseCidrList,
+  serviceName,
   serviceNames,
   upstreamProblem,
 } from "./gateway-config.ts";
@@ -76,6 +78,24 @@ export function probeStatus(
   if (now - createdAt >= PROBE_TTL_MS) return "expired";
   if (now - createdAt >= PROBE_DEADLINE_MS) return "done";
   return online.every((agent) => answered.includes(agent)) ? "done" : "pending";
+}
+
+/** Pod and Service addresses; with a Service name, the targets a NetworkPolicy can guard. */
+const CLUSTER_RANGES = ["10.42.0.0/16", "10.43.0.0/16"].map((cidr) => parseCidr(cidr)!);
+
+export const CLUSTER_REFUSED_HINT = "叢集內服務只允許入口連入時，測試會被拒絕；路由本身可能正常";
+
+/**
+ * A line for the person reading the results, or null. A cluster target that every gateway
+ * found refused is most often a NetworkPolicy admitting only Traefik: kube-router rejects
+ * the agent's connection, while routed traffic still arrives through Traefik.
+ */
+export function probeHint(host: string, tcp: readonly string[]): string | null {
+  const cluster =
+    serviceName(host) !== null || CLUSTER_RANGES.some((range) => cidrContains(range, host));
+  return cluster && tcp.length > 0 && tcp.every((code) => code === "refused")
+    ? CLUSTER_REFUSED_HINT
+    : null;
 }
 
 const retryAfter = (oldest: Date | undefined, now: number) =>
@@ -223,10 +243,15 @@ export function registerProbeRoutes(
         online.map((row) => row.agentId),
         now,
       );
+      const results = status === "expired" ? [] : probe.results;
       return c.json(
         {
           id: probe.id,
           status,
+          hint: probeHint(
+            probe.host,
+            results.map((row) => row.tcp),
+          ),
           target: {
             scheme: probe.scheme as "http" | "https",
             host: probe.host,
@@ -235,19 +260,16 @@ export function registerProbeRoutes(
             path: probe.path,
             websocket: probe.websocket,
           },
-          results:
-            status === "expired"
-              ? []
-              : probe.results.map((row) => ({
-                  gatewayId: row.agentId,
-                  // Agents have no separate display name; the pod/agent id is what admins see.
-                  gatewayName: row.agentId,
-                  tcp: row.tcp as "ok",
-                  http: row.httpStatus === null ? null : { status: row.httpStatus },
-                  tls: row.tls as "ok" | "invalid" | null,
-                  websocket: row.websocket as "ok" | "rejected" | "not_tested" | null,
-                  latencyMs: row.latencyMs,
-                })),
+          results: results.map((row) => ({
+            gatewayId: row.agentId,
+            // Agents have no separate display name; the pod/agent id is what admins see.
+            gatewayName: row.agentId,
+            tcp: row.tcp as "ok",
+            http: row.httpStatus === null ? null : { status: row.httpStatus },
+            tls: row.tls as "ok" | "invalid" | null,
+            websocket: row.websocket as "ok" | "rejected" | "not_tested" | null,
+            latencyMs: row.latencyMs,
+          })),
         },
         200,
       );

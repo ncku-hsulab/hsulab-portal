@@ -230,10 +230,12 @@ try {
   assert.equal(read.status, 200);
   const view = (await read.json()) as {
     status: string;
+    hint: string | null;
     target: Record<string, unknown>;
     results: Record<string, unknown>[];
   };
   assert.equal(view.status, "done");
+  assert.equal(view.hint, null, "not a cluster address");
   assert.deepEqual(view.target, {
     scheme: "https",
     host: "10.71.0.20",

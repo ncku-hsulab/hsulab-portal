@@ -16,7 +16,13 @@ import {
   runProbe,
   type ProbeJob,
 } from "../src/features/app-routes/probe-check.ts";
-import { PROBE_DEADLINE_MS, PROBE_TTL_MS, probeStatus } from "../src/features/app-routes/probe.ts";
+import {
+  CLUSTER_REFUSED_HINT,
+  PROBE_DEADLINE_MS,
+  PROBE_TTL_MS,
+  probeHint,
+  probeStatus,
+} from "../src/features/app-routes/probe.ts";
 
 const fast = { tcpMs: 1000, httpMs: 1500, websocketMs: 1500 };
 
@@ -249,4 +255,15 @@ test("a probe is pending until every online gateway answered or its deadline pas
   assert.equal(probeStatus(created, [], [], created), "done", "no online gateway to wait for");
   assert.equal(probeStatus(created, [], ["a"], created + PROBE_DEADLINE_MS), "done");
   assert.equal(probeStatus(created, ["a"], ["a"], created + PROBE_TTL_MS), "expired");
+});
+
+test("a refused cluster address explains that the NetworkPolicy may admit only the ingress", () => {
+  const name = "portal-gateway-example.hsulab-production.svc.cluster.local";
+  assert.equal(probeHint(name, ["refused"]), CLUSTER_REFUSED_HINT);
+  assert.equal(probeHint("10.43.168.41", ["refused", "refused"]), CLUSTER_REFUSED_HINT);
+  assert.equal(probeHint("10.42.0.241", ["refused"]), CLUSTER_REFUSED_HINT);
+  assert.equal(probeHint(name, ["refused", "ok"]), null, "one gateway got through");
+  assert.equal(probeHint(name, ["timeout"]), null);
+  assert.equal(probeHint(name, []), null, "nothing answered yet");
+  assert.equal(probeHint("10.71.0.20", ["refused"]), null, "a lab machine: no such policy");
 });

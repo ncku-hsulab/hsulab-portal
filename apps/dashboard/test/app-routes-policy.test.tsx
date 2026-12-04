@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadAppRoutes, type AppRoutesOverview } from "../src/features/app-routes/client";
+import {
+  loadAppRoutes,
+  probeUpstream,
+  type AppRoutesOverview,
+} from "../src/features/app-routes/client";
 import {
   IngressFields,
   TargetFields,
@@ -124,4 +128,24 @@ test("ingress choices use existing controls and distinguish a WAN draft from a w
     />,
   );
   expect(configured).toContain("不會自動修改 DNS 或防火牆");
+});
+
+test("a refused probe carries Portal's hint into the warning", async () => {
+  const hint = "叢集內服務只允許入口連入時，測試會被拒絕；路由本身可能正常";
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "POST"
+      ? Response.json({ id: "00000000-0000-4000-8000-000000000001" }, { status: 202 })
+      : Response.json({
+          id: String(input),
+          status: "done",
+          hint,
+          results: [{ tcp: "refused", tls: null }],
+        })) as typeof fetch;
+  const result = await probeUpstream({
+    scheme: "http",
+    host: "portal-gateway-example.hsulab-production.svc.cluster.local",
+    port: 8080,
+    insecure: false,
+  } as Parameters<typeof probeUpstream>[0]);
+  expect(result).toEqual({ status: "failed", reason: "連線被拒絕", hint });
 });

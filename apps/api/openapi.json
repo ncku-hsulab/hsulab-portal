@@ -2159,6 +2159,12 @@
               "expired"
             ]
           },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "target": {
             "type": "object",
             "properties": {
@@ -2274,6 +2280,7 @@
         "required": [
           "id",
           "status",
+          "hint",
           "target",
           "results"
         ]

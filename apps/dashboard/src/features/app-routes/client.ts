@@ -312,6 +312,8 @@ export type ProbeResult = {
   status: "ok" | "failed" | "unknown";
   /** Why it failed, in plain words; null when it worked or nothing could be checked. */
   reason: string | null;
+  /** Portal's note on a failure (a refused cluster address may be its NetworkPolicy). */
+  hint: string | null;
 };
 
 const tcpReasons: Record<string, string> = {
@@ -346,12 +348,13 @@ export async function probeUpstream(
         return { tcp: text(result.tcp), tls: nullableText(result.tls) };
       });
       if (probe.status !== "pending" || Date.now() > deadline) {
-        if (!results.length) return { status: "unknown", reason: null };
+        if (!results.length) return { status: "unknown", reason: null, hint: null };
         if (results.some((result) => result.tcp === "ok" && result.tls !== "invalid"))
-          return { status: "ok", reason: null };
+          return { status: "ok", reason: null, hint: null };
         const first = results[0]!;
         return {
           status: "failed",
+          hint: nullableText(probe.hint),
           reason:
             first.tcp === "ok" && first.tls === "invalid"
               ? "TLS 憑證不受信任"
@@ -361,7 +364,7 @@ export async function probeUpstream(
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   } catch {
-    return { status: "unknown", reason: null };
+    return { status: "unknown", reason: null, hint: null };
   }
 }
 

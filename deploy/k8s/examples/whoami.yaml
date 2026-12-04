@@ -81,7 +81,8 @@ spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
 ---
-# In: only the shared Traefik pods (the apps gateway). Out: DNS and the Portal API for JWKS.
+# In: the shared Traefik pods (the apps gateway) and the gateway agent, whose 測試連線 would
+# otherwise be refused. Out: DNS and the Portal API for JWKS.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -99,6 +100,10 @@ spec:
             matchLabels:
               app.kubernetes.io/name: traefik
               app.kubernetes.io/instance: traefik-kube-system
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: portal-gateway-agent }
       ports:
         - { protocol: TCP, port: 8080 }
   egress:

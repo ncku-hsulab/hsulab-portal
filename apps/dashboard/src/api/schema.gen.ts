@@ -15427,6 +15427,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             status: "pending" | "done" | "expired";
+            hint: string | null;
             target: {
                 /** @enum {string} */
                 scheme: "http" | "https";

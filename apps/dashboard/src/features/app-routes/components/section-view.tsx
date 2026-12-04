@@ -38,7 +38,7 @@ export const draftOf = (route: AppRoute): Draft => ({
 /** Asked before saving: what the change opens up, or that the new upstream did not answer. */
 type Pending =
   | { kind: "widening"; reasons: WideningReason[] }
-  | { kind: "probe"; reason: string; reasons: WideningReason[] };
+  | { kind: "probe"; reason: string; hint: string | null; reasons: WideningReason[] };
 
 /**
  * One setting of one route, edited in a sheet over the route page. Saving applies it at once;
@@ -110,7 +110,12 @@ export function SectionSheet({
       const probe = await probeUpstream(input.upstream);
       setChecking(false);
       if (probe.status === "failed")
-        return setPending({ kind: "probe", reason: probe.reason ?? "無法連線", reasons });
+        return setPending({
+          kind: "probe",
+          reason: probe.reason ?? "無法連線",
+          hint: probe.hint,
+          reasons,
+        });
     }
     if (reasons.length) return setPending({ kind: "widening", reasons });
     void save();
@@ -158,7 +163,7 @@ export function SectionSheet({
         }
         description={
           pending?.kind === "probe"
-            ? ["服務開始監聽前，網址會回應錯誤。", ...lines].join(" ")
+            ? [pending.hint ?? "服務開始監聽前，網址會回應錯誤。", ...lines].join(" ")
             : `${lines.join(" ")} 儲存後立即生效。`
         }
         confirmLabel={pending?.kind === "probe" ? "仍要儲存" : "儲存"}

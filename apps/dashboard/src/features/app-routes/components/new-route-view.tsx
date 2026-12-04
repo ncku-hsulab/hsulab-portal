@@ -140,7 +140,9 @@ export function NewRouteView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmPublic, setConfirmPublic] = useState(false);
-  const [unreachable, setUnreachable] = useState<string | null>(null);
+  const [unreachable, setUnreachable] = useState<{ reason: string; hint: string | null } | null>(
+    null,
+  );
   const [checking, setChecking] = useState(false);
   const [position, setPosition] = useState<Position>("end");
   const set = (patch: Partial<Draft>) => {
@@ -194,7 +196,8 @@ export function NewRouteView({
       setChecking(true);
       const probe = await probeUpstream(upstream);
       setChecking(false);
-      if (probe.status === "failed") return setUnreachable(probe.reason ?? "無法連線");
+      if (probe.status === "failed")
+        return setUnreachable({ reason: probe.reason ?? "無法連線", hint: probe.hint });
     }
     confirmThenCreate();
   }
@@ -295,8 +298,8 @@ export function NewRouteView({
       <ConfirmDialog
         open={unreachable !== null}
         onOpenChange={(open) => !open && setUnreachable(null)}
-        title={`目的服務沒有回應（${unreachable ?? ""}），仍要建立？`}
-        description="服務開始監聽前，網址會回應錯誤。"
+        title={`目的服務沒有回應（${unreachable?.reason ?? ""}），仍要建立？`}
+        description={unreachable?.hint ?? "服務開始監聽前，網址會回應錯誤。"}
         confirmLabel="仍要建立"
         onConfirm={() => {
           setUnreachable(null);
