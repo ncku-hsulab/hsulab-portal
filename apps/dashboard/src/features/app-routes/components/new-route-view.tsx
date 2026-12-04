@@ -96,6 +96,7 @@ export function NewRouteView({
   directory = [],
   isAdmin = false,
   viewer,
+  via,
 }: {
   data: AppRoutesOverview;
   /** The shared category list. */
@@ -112,6 +113,8 @@ export function NewRouteView({
   isAdmin?: boolean;
   /** Who is creating it: machines are added inside the flow. */
   viewer?: Viewer;
+  /** 連線 as picked in 新增應用; 直接連線 only where it can reach something. */
+  via?: "address" | "machine" | null;
 }) {
   const reduced = useReducedMotion();
   const member = data.roles.some((role) => role.key === "member") ? ["member"] : [];
@@ -121,7 +124,7 @@ export function NewRouteView({
     // New routes are public by default (the CLI's `--ingress wan` too).
     ingress: "WAN",
     // Without approved networks only HsuLab Connect can reach a service.
-    ...(data.allowAnyUpstream || data.networks.length > 0
+    ...(via !== "machine" && (data.allowAnyUpstream || data.networks.length > 0)
       ? { upstream: { scheme: "http", host: "", port: 0, insecure: false }, machine: null }
       : { upstream: null, machine: { machineId: "", service: "", mode: "AUTO" } }),
     enabled: true,

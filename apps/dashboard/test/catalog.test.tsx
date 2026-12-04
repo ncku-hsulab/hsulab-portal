@@ -291,22 +291,17 @@ test("an entry's tabs follow its kind and context", () => {
   expect(tabsOf(nas, true)).toEqual(["overview", "sso", "access", "activity", "settings"]);
 });
 
-test("新增 asks what to add and explains why a route cannot be added yet", () => {
+test("新增 tells the kinds apart in a few words and explains why a route cannot be added yet", () => {
   const markup = (blocked: string | null) =>
-    renderToStaticMarkup(
-      <NewItemChooser
-        hrefOf={(kind) => `/admin/apps/new/${kind}`}
-        pick={() => {}}
-        routeBlocked={blocked}
-      />,
-    );
+    renderToStaticMarkup(<NewItemChooser pick={() => {}} routeBlocked={blocked} />);
   const open = markup(null);
   expect(open).toContain('data-tour="app-new-type"');
-  for (const kind of ["bookmark", "sso", "route"])
-    expect(open).toContain(`href="/admin/apps/new/${kind}"`);
+  // One card per kind (the phone carousel renders without a window), each with its 選擇.
+  for (const name of ["書籤", "單一登入應用", "自架服務"]) expect(open).toContain(`選擇${name}`);
+  expect(open).not.toContain("差在哪裡");
   const blocked = markup("伺服器尚未設定應用路由網域");
   expect(blocked).toContain("伺服器尚未設定應用路由網域");
-  expect(blocked).not.toContain('href="/admin/apps/new/route"');
+  expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*>選擇自架服務<\/button>/);
 });
 
 test("the category picker offers the shared list and a new name", () => {

@@ -32,38 +32,34 @@ const dependencyState = {
   disabled: ["未啟用", "quiet"],
 } as const;
 
-type Place = { href: string; icon: LucideIcon; title: string; summary: string };
+type Place = { href: string; icon: LucideIcon; title: string };
 const settings: Place[] = [
   {
     href: "/admin/system/networks",
     icon: Network,
     title: "網段",
-    summary: "自架服務可以直接連線的位址",
   },
   {
     href: "/admin/system/roles",
     icon: UsersRound,
     title: "角色",
-    summary: "團隊角色與成員",
   },
-  { href: "/admin/mailboxes", icon: Inbox, title: "信箱管理", summary: "收件地址、隔離匣與誰能讀" },
+  { href: "/admin/mailboxes", icon: Inbox, title: "信箱管理" },
   {
     href: "/admin/nas",
     icon: HardDrive,
     title: "NAS 帳號",
-    summary: "NAS 連線、單一登入與群組對應",
   },
   {
     href: "/admin/sync",
     icon: RefreshCcw,
     title: "同步中心",
-    summary: "GitHub 與 Cloudflare 的同步",
   },
-  { href: "/admin/tokens", icon: Bot, title: "存取權杖", summary: "所有人的權杖、服務權杖與限流" },
+  { href: "/admin/tokens", icon: Bot, title: "存取權杖" },
 ];
 const records: Place[] = [
-  { href: "/admin/audit", icon: ClipboardList, title: "稽核紀錄", summary: "登入與管理操作的紀錄" },
-  { href: "/status", icon: Activity, title: "服務狀態", summary: "可用率與中斷紀錄" },
+  { href: "/admin/audit", icon: ClipboardList, title: "稽核紀錄" },
+  { href: "/status", icon: Activity, title: "服務狀態" },
 ];
 
 /**
@@ -96,7 +92,6 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
       key={item.href}
       icon={item.icon}
       title={item.title}
-      value={item.summary}
       href={item.href}
       onNavigate={() =>
         item.href === "/admin/system/networks"

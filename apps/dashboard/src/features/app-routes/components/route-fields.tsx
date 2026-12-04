@@ -297,7 +297,11 @@ function MachineFields({
           fallback={<ManualMachineFields machine={machine} update={update} inset={inset} />}
         />
       </Suspense>
-      <Section caption="路徑" inset={inset} info="入口連到機器的方式。">
+      <Section
+        caption="路徑"
+        inset={inset}
+        info="入口連到機器的方式。自動：能直連就直連，否則經中繼。只用直連時，應用需驗證 X-HsuLab-Identity。"
+      >
         <ChoiceRows
           name="route-machine-mode"
           value={machine.mode}

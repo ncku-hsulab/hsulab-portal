@@ -93,6 +93,7 @@ export function Diagram({
   height = 140,
   label,
   className,
+  bare = false,
 }: {
   nodes: DiagramNode[];
   edges: DiagramEdge[];
@@ -101,6 +102,8 @@ export function Diagram({
   /** What the diagram shows, for screen readers. */
   label: string;
   className?: string;
+  /** The picture alone: the phase notes and dots are for screen readers only. */
+  bare?: boolean;
 }) {
   const reduced = useReducedMotion() ?? false;
   const [phase, setPhase] = useState(0);
@@ -271,7 +274,13 @@ export function Diagram({
         )}
       </svg>
       <figcaption className="sr-only">{label}</figcaption>
-      {reduced || phases.length === 1 ? (
+      {bare ? (
+        <ol className="sr-only">
+          {phases.map((item) => (
+            <li key={item.note}>{item.note}</li>
+          ))}
+        </ol>
+      ) : reduced || phases.length === 1 ? (
         <ol className="mt-2 grid gap-1 text-[13px] text-muted-foreground">
           {phases.map((item, index) => (
             <li key={item.note} className="flex gap-2">

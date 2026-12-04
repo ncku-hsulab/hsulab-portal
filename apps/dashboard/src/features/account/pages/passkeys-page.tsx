@@ -193,7 +193,12 @@ export function PasskeysPage() {
           phoneTitle="bar"
           breadcrumbs={crumbs({ label: passkeyTitle(passkey), href: viewPath(view) })}
           title={passkeyTitle(passkey)}
-          subtitle={passkey.nickname && passkey.provider ? passkey.provider.name : undefined}
+          // The provider under the name, unless the name already is it.
+          subtitle={
+            passkey.nickname && passkey.provider && passkey.provider.name !== passkey.nickname
+              ? passkey.provider.name
+              : undefined
+          }
         />
         <Section
           caption="資訊"

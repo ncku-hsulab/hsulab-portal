@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/page-layout";
 import { Section } from "@/components/list";
+import { Segmented } from "@/components/segmented";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { cn } from "@/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
@@ -9,7 +10,7 @@ import { Terminal } from "../lib/ui";
 
 export const CODE_LENGTH = 8;
 
-/** 加入機器 (proposal §2.10): both enrollment methods, so nobody has to remember CLI flags. */
+/** 加入機器 (proposal §2.10): every enrollment method, one at a time, so nobody has to remember CLI flags. */
 export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNav }) {
   return (
     <>
@@ -52,82 +53,99 @@ export function AddMachineBody({
     go();
   }
   const Wrapper = form ? "form" : "div";
+  // One way at a time (2026-12-04): the switch says which, the details are behind ⓘ.
+  const [how, setHow] = useState<"ssh" | "code" | "batch">("ssh");
+  const ways = [
+    { value: "ssh", label: "從電腦" },
+    { value: "code", label: "在機器上" },
+    ...(isAdmin ? [{ value: "batch", label: "批次" }] : []),
+  ] as { value: "ssh" | "code" | "batch"; label: string }[];
   return (
     <>
-      <Section
-        caption="從筆電加入伺服器（建議）"
-        footer="透過 SSH 安裝並簽署，不經過入口，也不用比對代碼。"
-      >
-        <Terminal
-          lines={["hsulab machine add --ssh user@host --name gpu1"]}
-          copy="hsulab machine add --ssh user@host --name gpu1"
-        />
-      </Section>
-      <Section
-        caption="在機器上加入"
-        footer="終端機會顯示 QR code 與代碼，用手機掃描或在這裡輸入。"
-      >
-        <Terminal
-          lines={["sudo hsulab machine add", "→ 代碼 WDJB-MJHT"]}
-          copy="sudo hsulab machine add"
-        />
-      </Section>
-      <div className="mb-6">
-        <Wrapper
-          {...(form
-            ? { onSubmit: submit, noValidate: true }
-            : {
-                // Enter continues with the code, never the surrounding form's 下一步.
-                onKeyDown: (event: React.KeyboardEvent) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  go();
-                },
-              })}
-          className="max-w-md sm:px-4"
-        >
-          <label htmlFor="enroll-code" className="mb-2 block text-[13px] text-muted-foreground">
-            輸入代碼
-          </label>
-          <OtpInput
-            id="enroll-code"
-            value={code}
-            onChange={(value) => {
-              setCode(value);
-              setError("");
-            }}
-            length={CODE_LENGTH}
-            kind="alphanumeric"
-            invalid={Boolean(error)}
-            name="enrollment-code"
-            label="8 個英數字的加入代碼"
-          />
-          <p
-            className={cn(
-              "mt-2 min-h-5 text-[13px]",
-              error ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {error || "下一步會顯示是哪台機器要求加入。"}
-          </p>
-          <button
-            type={form ? "submit" : "button"}
-            onClick={form ? undefined : go}
-            disabled={code.length !== CODE_LENGTH}
-            className="mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-primary text-[14px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-40"
-          >
-            繼續
-            <ArrowRight className="size-4" aria-hidden />
-          </button>
-        </Wrapper>
+      <div className="mb-4 sm:px-4">
+        <Segmented label="加入方式" value={how} options={ways} onChange={setHow} />
       </div>
-      {isAdmin && (
-        <Section caption="實驗室批次加入" footer="簽署一組加入權杖，交給要加入的伺服器。">
+      {how === "ssh" && (
+        <Section
+          caption="從電腦加入（建議）"
+          info="透過 SSH 在伺服器上安裝並簽署，不經過入口，也不用比對代碼。"
+          footer="在你的電腦上執行。"
+        >
+          <Terminal
+            lines={["hsulab machine add --ssh user@host --name gpu1"]}
+            copy="hsulab machine add --ssh user@host --name gpu1"
+          />
+        </Section>
+      )}
+      {how === "batch" && (
+        <Section caption="批次加入" info="簽署一組加入權杖，交給要加入的伺服器。">
           <Terminal
             lines={["hsulab machine join-token --lab --count 10 --expires 1h"]}
             copy="hsulab machine join-token --lab --count 10 --expires 1h"
           />
         </Section>
+      )}
+      {how === "code" && (
+        <>
+          <Section
+            caption="在機器上執行"
+            info="終端機會顯示 QR code 與代碼，用手機掃描或在下面輸入。"
+          >
+            <Terminal
+              lines={["sudo hsulab machine add", "→ 代碼 WDJB-MJHT"]}
+              copy="sudo hsulab machine add"
+            />
+          </Section>
+          <div className="mb-6">
+            <Wrapper
+              {...(form
+                ? { onSubmit: submit, noValidate: true }
+                : {
+                    // Enter continues with the code, never the surrounding form's 下一步.
+                    onKeyDown: (event: React.KeyboardEvent) => {
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      go();
+                    },
+                  })}
+              className="max-w-md sm:px-4"
+            >
+              <label htmlFor="enroll-code" className="mb-2 block text-[13px] text-muted-foreground">
+                輸入代碼
+              </label>
+              <OtpInput
+                id="enroll-code"
+                value={code}
+                onChange={(value) => {
+                  setCode(value);
+                  setError("");
+                }}
+                length={CODE_LENGTH}
+                kind="alphanumeric"
+                invalid={Boolean(error)}
+                name="enrollment-code"
+                label="8 個英數字的加入代碼"
+              />
+              <p
+                className={cn(
+                  "mt-2 min-h-5 text-[13px]",
+                  error ? "text-destructive" : "text-muted-foreground",
+                )}
+              >
+                {error || "下一步會顯示要求加入的機器。"}
+              </p>
+              <button
+                type={form ? "submit" : "button"}
+                onClick={form ? undefined : go}
+                disabled={code.length !== CODE_LENGTH}
+                className="mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-primary text-[14px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-40"
+              >
+                繼續
+                <ArrowRight className="size-4" aria-hidden />
+              </button>
+            </Wrapper>
+          </div>
+        </>
       )}
     </>
   );

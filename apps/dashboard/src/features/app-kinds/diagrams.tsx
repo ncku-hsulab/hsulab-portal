@@ -1,3 +1,4 @@
+import type { NewKind } from "@/features/catalog/views";
 import type { HelpSection } from "./copy";
 import { Diagram, type DiagramEdge, type DiagramNode, type DiagramPhase } from "./diagram";
 
@@ -197,10 +198,83 @@ const signing: Spec = {
 
 const specs: Record<HelpSection["id"], Spec> = { kinds, connections, paths, enroll, signing };
 
-export function HelpDiagram({ id, className }: { id: HelpSection["id"]; className?: string }) {
+/** One kind's own lane, for the 新增應用 picker (the help dialog compares all three). */
+const kindLanes: Record<NewKind, Spec> = {
+  bookmark: {
+    label: "書籤：訪客直接開啟網址",
+    height: 70,
+    nodes: [
+      { id: "v", x: 50, y: 35, width: 64, label: "訪客" },
+      { id: "b", x: 250, y: 35, width: 112, label: "網站", sub: "不經 HsuLab" },
+    ],
+    edges: [{ id: "e", from: "v", to: "b", label: "知道網址就能開" }],
+    phases: [{ path: ["e"], nodes: ["b"], note: "書籤只是應用目錄裡的連結。" }],
+  },
+  sso: {
+    label: "單一登入應用：服務向 HsuLab 確認身分",
+    height: 70,
+    nodes: [
+      { id: "v", x: 40, y: 35, width: 56, label: "訪客" },
+      { id: "s", x: 160, y: 35, width: 96, label: "服務", badge: "SSO" },
+      { id: "id", x: 278, y: 35, width: 72, label: "HsuLab", tone: "muted" },
+    ],
+    edges: [
+      { id: "e1", from: "v", to: "s" },
+      { id: "e2", from: "s", to: "id", dashed: true, label: "確認" },
+    ],
+    phases: [
+      { path: ["e1"], nodes: ["s"], note: "訪客打開服務。" },
+      { path: ["e2"], nodes: ["id"], note: "服務向 HsuLab 確認身分。" },
+    ],
+  },
+  route: {
+    label: "自架服務：入口先檢查，再轉給你的服務",
+    height: 70,
+    nodes: [
+      { id: "v", x: 40, y: 35, width: 56, label: "訪客" },
+      { id: "g", x: 160, y: 35, width: 84, label: "入口", tone: "accent" },
+      { id: "r", x: 274, y: 35, width: 80, label: "你的服務" },
+    ],
+    edges: [
+      { id: "e1", from: "v", to: "g" },
+      { id: "e2", from: "g", to: "r" },
+    ],
+    phases: [
+      { path: ["e1", "e2"], nodes: ["r"], note: "通過入口的檢查，送到你的服務。" },
+      { path: ["e1", "e2"], nodes: ["g"], blocked: "e2", note: "沒有權限的人在入口被擋下。" },
+    ],
+  },
+};
+
+export function KindDiagram({ kind, className }: { kind: NewKind; className?: string }) {
+  const spec = kindLanes[kind];
+  return (
+    <Diagram
+      bare
+      label={spec.label}
+      height={spec.height}
+      nodes={spec.nodes}
+      edges={spec.edges}
+      phases={spec.phases}
+      className={className}
+    />
+  );
+}
+
+export function HelpDiagram({
+  id,
+  className,
+  bare = false,
+}: {
+  id: HelpSection["id"];
+  className?: string;
+  /** The picture alone (the 說明 dialog's paragraphs say the rest). */
+  bare?: boolean;
+}) {
   const spec = specs[id];
   return (
     <Diagram
+      bare={bare}
       label={spec.label}
       height={spec.height}
       nodes={spec.nodes}

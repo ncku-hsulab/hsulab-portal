@@ -1,42 +1,28 @@
 /**
- * The words of 新增應用 and its 說明 dialog, in one place. docs/APP-KINDS.md is the same text
- * for people reading the repository: change both together.
+ * The words of 新增應用 and its 說明 dialog, in one place. docs/APP-KINDS.md is the long form
+ * for people reading the repository: change both together. The picker tells the kinds apart in
+ * a few words; the 說明 dialog explains them. They never repeat each other's sentences.
  */
 import type { NewKind } from "@/features/catalog/views";
 
-export type KindCopy = {
-  kind: NewKind;
-  name: string;
-  /** One line under the name. */
-  line: string;
-  examples: string;
-  /** What it protects, in one line. */
-  protects: string;
+/**
+ * The 新增應用 picker's words: a short line per kind (≤ 14 characters) and two or three short
+ * points. Deliberately not the 說明 dialog's sentences (that one explains; this one tells apart).
+ */
+export const picker: Record<NewKind, { short: string; points: string[] }> = {
+  bookmark: {
+    short: "只放連結",
+    points: ["控制誰在目錄看得到", "網址本身不受保護", "例：課程網站、Overleaf"],
+  },
+  sso: {
+    short: "接上已架好的服務",
+    points: ["用 HsuLab 帳號登入", "OIDC 或 SAML", "例：GitLab、Grafana、NAS"],
+  },
+  route: {
+    short: "發佈你架的服務",
+    points: ["名稱.apps.hsulab.net", "入口先檢查登入", "例：Jupyter、模型 API"],
+  },
 };
-
-export const kinds: KindCopy[] = [
-  {
-    kind: "bookmark",
-    name: "書籤",
-    line: "把常用網址放進應用目錄。",
-    examples: "課程網站、共用文件、Overleaf",
-    protects: "只決定誰看得到，網址本身不受保護。",
-  },
-  {
-    kind: "sso",
-    name: "單一登入應用",
-    line: "讓已經架好的服務改用 HsuLab 帳號登入。",
-    examples: "GitLab、Grafana、NAS",
-    protects: "用 OIDC 或 SAML 連結，由服務自己檢查登入。",
-  },
-  {
-    kind: "route",
-    name: "自架服務",
-    line: "用 名稱.apps.hsulab.net 開放你架的服務。",
-    examples: "Jupyter、實驗網頁、模型 API",
-    protects: "可加上單一登入：沒登入的人進不來。",
-  },
-];
 
 export const kindName: Record<NewKind, string> = {
   bookmark: "書籤",
@@ -48,19 +34,19 @@ export const kindName: Record<NewKind, string> = {
 export const connections = {
   address: {
     name: "直接連線",
-    line: "服務在實驗室網路或叢集內，入口直接連過去。",
+    line: "連到實驗室網路或叢集",
   },
   machine: {
     name: "HsuLab Connect",
-    line: "在機器上裝 hsulabd，不用公開 IP 或改防火牆。",
+    line: "機器裝 hsulabd，免公開 IP",
   },
 } as const;
 
 /** Connect's paths, for the 路徑 choice. */
 export const paths = {
-  AUTO: { name: "自動", line: "能直連就直連，否則經中繼。" },
-  DIRECT: { name: "只用直連", line: "入口直接連到機器；應用需驗證 X-HsuLab-Identity。" },
-  TUNNEL: { name: "只經中繼", line: "一律經 relay.hsulab.net 轉送。" },
+  AUTO: { name: "自動", line: "能直連就直連" },
+  DIRECT: { name: "只用直連", line: "入口直接連到機器" },
+  TUNNEL: { name: "只經中繼", line: "一律經 relay.hsulab.net" },
 } as const;
 
 /** 授權這台電腦: the second step after a CLI sign-in. */

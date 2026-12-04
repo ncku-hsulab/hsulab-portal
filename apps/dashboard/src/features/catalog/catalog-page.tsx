@@ -36,7 +36,7 @@ import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
 import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
 import { kindOf, mergeCategories, ownedByViewer } from "./model";
-import { NewItemChooser } from "./new-item";
+import { NewItemChooser, type RouteVia } from "./new-item";
 import {
   catalogDepth,
   catalogPath,
@@ -111,6 +111,8 @@ export function CatalogPage({
   const { view, go, replace, back } = pages;
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  /** 自架服務's 連線 as picked in 新增應用 (null: the flow's own default). */
+  const [via, setVia] = useState<RouteVia | null>(null);
   const [ssoBusy, setSsoBusy] = useState(false);
   const [createError, setCreateError] = useState("");
   const reauth = useReauth();
@@ -310,8 +312,10 @@ export function CatalogPage({
     if (!kind)
       body = (
         <NewItemChooser
-          hrefOf={(next) => hrefOf({ name: "new-kind", kind: next })}
-          pick={(next) => go({ name: "new-kind", kind: next })}
+          pick={(next, how) => {
+            setVia(how ?? null);
+            go({ name: "new-kind", kind: next });
+          }}
           routeBlocked={blocked}
         />
       );
@@ -340,6 +344,7 @@ export function CatalogPage({
         />
       ) : (
         <NewRouteView
+          via={via}
           data={routes}
           categories={categories}
           machineScope={viewer.isAdmin ? "all" : "mine"}
