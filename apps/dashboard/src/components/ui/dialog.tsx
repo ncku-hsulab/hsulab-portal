@@ -1,4 +1,6 @@
 import * as React from "react";
+import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
+import { keyboardTransition } from "@/lib/keyboard-viewport";
 import { cn } from "@/lib/utils";
 import { fromTourNote } from "@/features/tours/note-guard";
 import { XIcon } from "lucide-react";
@@ -53,11 +55,14 @@ function DialogContent({
   children,
   showCloseButton = true,
   surface = "classic",
+  style,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   surface?: DialogSurface;
 }) {
+  // Both surfaces stay on the visible screen above a software keyboard (keyboard-viewport).
+  useKeyboardViewport();
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay surface={surface} />
@@ -66,9 +71,12 @@ function DialogContent({
         className={cn(
           surface === "adaptive"
             ? "dialog-surface"
-            : "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+            : "fixed top-[calc(var(--dialog-viewport-top,0px)+var(--dialog-viewport-height,100dvh)/2)] left-[50%] z-50 grid max-h-[calc(var(--dialog-viewport-height,100dvh)-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className,
         )}
+        style={
+          surface === "adaptive" ? style : { ...keyboardTransition("top, max-height"), ...style }
+        }
         {...props}
         onInteractOutside={(event) => {
           // Using a tour's note is not a click outside the panel.

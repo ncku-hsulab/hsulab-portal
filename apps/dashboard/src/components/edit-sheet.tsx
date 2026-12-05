@@ -74,10 +74,8 @@ export function EditSheet({
         data-tour={tour}
         onInteractOutside={(event) => event.preventDefault()}
         className={cn(
-          "gap-0 border-0 p-0",
-          side === "right"
-            ? "w-full sm:max-w-md"
-            : "max-h-[92dvh] rounded-t-[28px] pb-[env(safe-area-inset-bottom)]",
+          "gap-0 border-0",
+          side === "right" ? "w-full sm:max-w-md" : "rounded-t-[28px]",
         )}
       >
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">

@@ -16,7 +16,8 @@
   .dialog-surface {
     position: fixed;
     z-index: 50;
-    top: 50%;
+    /* Centred in the visible screen: above a software keyboard, if one is up. */
+    top: calc(var(--dialog-viewport-top, 0px) + var(--dialog-viewport-height, 100dvh) / 2);
     left: 50%;
     display: grid;
     /* One column that may shrink below its content's min-content width, so a long address
@@ -25,7 +26,7 @@
     gap: 1.25rem;
     width: calc(100% - 2rem);
     max-width: 27rem;
-    max-height: calc(100dvh - 2rem);
+    max-height: calc(var(--dialog-viewport-height, 100dvh) - 2rem);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -39,6 +40,10 @@
       0 1px 2px rgb(20 24 18 / 0.06),
       0 24px 64px -24px rgb(20 24 18 / 0.38);
     outline: none;
+    /* Moves with the keyboard, on its curve (keyboard.css). */
+    transition-property: top, bottom, max-height, padding-bottom;
+    transition-duration: var(--keyboard-duration, 0s);
+    transition-timing-function: var(--keyboard-ease, ease);
     /* Chinese breaks between phrases (at punctuation and spaces), not inside a word such as
        空白鍵; a phrase longer than the line still wraps. Lines keep the full width. */
     line-break: strict;
@@ -56,14 +61,19 @@
     .dialog-surface {
       top: auto;
       right: 0;
-      bottom: 0;
+      /* Rides on top of the keyboard and its accessory bar. */
+      bottom: var(--dialog-viewport-bottom, 0px);
       left: 0;
       width: 100%;
       max-width: none;
-      max-height: calc(100dvh - 1.5rem);
+      max-height: calc(
+        var(--dialog-viewport-height, 100dvh) - max(1.5rem, env(safe-area-inset-top))
+      );
       translate: none;
       border-radius: 1.5rem 1.5rem 0 0;
-      padding: 1.5rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+      /* The home indicator's inset, unless the keyboard already covers it. */
+      padding: 1.5rem 1.25rem
+        calc(1rem + max(0px, env(safe-area-inset-bottom) - var(--dialog-viewport-bottom, 0px)));
       box-shadow: 0 -16px 48px -24px rgb(20 24 18 / 0.32);
     }
     .dialog-surface[data-state="open"] {

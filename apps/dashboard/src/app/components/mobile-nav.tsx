@@ -124,7 +124,7 @@ export function MoreSheet({
         side="bottom"
         data-tour="sheet"
         showCloseButton={false}
-        className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-[28px] border-0 px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+        className="gap-0 overflow-y-auto rounded-t-[28px] border-0 px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] [--sheet-max:85dvh]"
       >
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border" aria-hidden />
         <SheetTitle className="sr-only">更多頁面</SheetTitle>

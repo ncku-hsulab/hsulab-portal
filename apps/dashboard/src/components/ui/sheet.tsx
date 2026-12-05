@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
+import { keyboardTransition } from "@/lib/keyboard-viewport";
 import { cn } from "@/lib/utils";
 import { fromTourNote } from "@/features/tours/note-guard";
 import { XIcon } from "lucide-react";
@@ -38,33 +40,46 @@ function SheetOverlay({
   );
 }
 
+/**
+ * Sheets sit on the visible screen: above a software keyboard (and its accessory bar), never
+ * taller than what is left, easing with the keyboard (lib/keyboard-viewport, keyboard.css).
+ * A bottom sheet's height cap is `--sheet-max` (default 92dvh); its content scrolls inside.
+ */
+const keyboardEase = keyboardTransition("top, bottom, max-height, padding-bottom");
+
 function SheetContent({
   className,
   children,
   side = "right",
   showCloseButton = true,
+  style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
 }) {
+  useKeyboardViewport();
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+          (side === "right" || side === "left") &&
+            "top-[var(--dialog-viewport-top,0px)] bottom-[var(--dialog-viewport-bottom,0px)] w-3/4 sm:max-w-sm",
           side === "right" &&
-            "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+            "right-0 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           side === "left" &&
-            "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
+            "left-0 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
           side === "top" &&
-            "inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+            "inset-x-0 top-[var(--dialog-viewport-top,0px)] h-auto max-h-[min(var(--sheet-max,92dvh),var(--dialog-viewport-height,100dvh))] border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
           side === "bottom" &&
-            "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+            // The home indicator's inset, unless the keyboard already covers it.
+            "inset-x-0 bottom-[var(--dialog-viewport-bottom,0px)] h-auto max-h-[min(var(--sheet-max,92dvh),calc(var(--dialog-viewport-height,100dvh)-max(8px,env(safe-area-inset-top))))] border-t pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--dialog-viewport-bottom,0px)))] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           className,
         )}
+        style={{ ...keyboardEase, ...style }}
         {...props}
         onInteractOutside={(event) => {
           // Using a tour's note is not a click outside the panel.

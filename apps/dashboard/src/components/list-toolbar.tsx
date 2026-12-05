@@ -262,7 +262,7 @@ function FilterButton({
         <SheetContent
           side="bottom"
           showCloseButton={false}
-          className="max-h-[85dvh] gap-0 rounded-t-[28px] border-0 p-0 pb-[env(safe-area-inset-bottom)]"
+          className="gap-0 rounded-t-[28px] border-0 [--sheet-max:85dvh]"
         >
           <SheetHeader className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
             <span
