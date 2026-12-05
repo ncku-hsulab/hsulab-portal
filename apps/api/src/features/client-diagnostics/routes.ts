@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
-import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+import { overLimit } from "../../lib/rate-limit.ts";
 
 /** Error reports kept per person per minute; one broken page should not flood the log. */
-const reports = rateLimit("client-error", 5, 60_000);
+const reports = LIMITS.clientError;
 
 const reportSchema = z.strictObject({
   route: z.enum([

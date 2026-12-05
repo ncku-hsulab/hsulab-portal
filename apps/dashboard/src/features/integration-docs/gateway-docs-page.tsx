@@ -167,8 +167,8 @@ export function GatewayDocsPage() {
           <Reference rows={headerRows} label="閘道轉給應用的標頭" extra="出現於：" />
           <p className="text-[14px] text-muted-foreground">
             HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳送；簽章裡的 <C>name</C>{" "}
-            是一般 UTF-8 字串。閘道 cookie 與 <C>hsl_</C> 存取權杖不會轉給應用；應用自己的 cookie
-            與其他 <C>Authorization</C> 照常保留。
+            是一般 UTF-8 字串。閘道 cookie 與 <C>hsl_</C> 路由存取權杖不會轉給應用；應用自己的
+            cookie 與其他 <C>Authorization</C> 照常保留。
           </p>
         </DocSection>
 
@@ -250,7 +250,7 @@ export function GatewayDocsPage() {
               ],
               [
                 "權杖請求",
-                "以存取權杖通過的請求帶 token_id 與 token_kind。服務權杖沒有帳號（沒有 sub），由應用決定它能做什麼；權杖本身不會轉給應用。",
+                "以路由存取權杖通過的請求帶 token_id 與 token_kind。服務權杖沒有帳號（沒有 sub），由應用決定它能做什麼；權杖本身不會轉給應用。",
               ],
               [
                 "權限即時性",

@@ -197,7 +197,7 @@ const SHIELDS: { id: string; label: string; node?: string; edge?: string; note: 
   { id: "roles", label: "角色", node: "gate", note: "限定角色" },
   { id: "externals", label: "外部人員", node: "visitor", note: "Email 驗證" },
   { id: "rules", label: "路徑規則", edge: "out", note: "/api 另設規則" },
-  { id: "tokens", label: "存取權杖", edge: "in", note: "Bearer 權杖" },
+  { id: "tokens", label: "路由存取權杖", edge: "in", note: "Bearer 權杖" },
 ];
 
 function layoutOf(kind: NewKind, via: RouteVia): Layout {

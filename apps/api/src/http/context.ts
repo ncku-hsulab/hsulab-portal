@@ -6,6 +6,14 @@ import type { Db } from "../lib/db.ts";
 import type { Mailer } from "../lib/mail.ts";
 import type { AccessTokenResolver } from "../features/cli-access/tokens.ts";
 import {
+  isApiTokenValue,
+  resolveApiToken,
+  type ApiTokenGrant,
+} from "../features/api-tokens/tokens.ts";
+import type { ApiScopeName } from "../lib/api-policy.ts";
+import { clientInfo } from "../lib/device.ts";
+import { sourceKey } from "../lib/rate-limit.ts";
+import {
   isActiveSession,
   isRecentSignIn,
   sessionCookieName,
@@ -21,8 +29,13 @@ export type Authenticated = {
   recoveryRequired: boolean;
   /** An automation test account (signs in only with its key; see features/automation). */
   automation: boolean;
-  /** How the request proved the session: the browser cookie, or a CLI access token. */
-  via: "cookie" | "bearer";
+  /**
+   * How the request proved who it is: the browser cookie, a CLI access token ("bearer"), or a
+   * personal API token ("api_token": never an administrator, never recently verified).
+   */
+  via: "cookie" | "bearer" | "api_token";
+  /** For `via: "api_token"`: which token and what it may do. */
+  apiToken?: { id: string; prefix: string; scopes: ApiScopeName[] };
 };
 
 /** Thrown for an `Authorization: Bearer` value that is not a valid Portal API token. */
@@ -46,6 +59,8 @@ export function isRecentlyVerified(
   // A key sign-in is never a person's step-up: an automation test account cannot do what needs
   // 確認是你本人 in Portal, even as an administrator. (Connect's auth_time gate is separate.)
   if (auth.automation) return false;
+  // Neither is a script's API token.
+  if (auth.via === "api_token") return false;
   return isRecentSignIn(auth.verifiedAt);
 }
 
@@ -71,6 +86,27 @@ export const json = <T extends z.ZodTypeAny>(schema: T, description = "OK") => (
   content: { "application/json": { schema } },
   description,
 });
+
+/** The visitor's limiter key (an IPv4 address or an IPv6 /64). */
+export function sourceOf(c: Context, config: Pick<Config, "TRUST_PROXY" | "TRUSTED_PROXY_IPS">) {
+  return sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
+}
+
+const apiTokenGrants = new WeakMap<Request, Promise<ApiTokenGrant | null>>();
+/**
+ * The request's API token, looked up once per request (the API guard and the route handler
+ * both ask). Null when the Bearer value is not an API token or not a valid one.
+ */
+export function apiTokenOf(c: Context, db: Db, config: Config): Promise<ApiTokenGrant | null> {
+  const bearer = bearerToken(c);
+  if (!bearer || !isApiTokenValue(bearer)) return Promise.resolve(null);
+  let grant = apiTokenGrants.get(c.req.raw);
+  if (!grant) {
+    grant = resolveApiToken(db, bearer, sourceOf(c, config));
+    apiTokenGrants.set(c.req.raw, grant);
+  }
+  return grant;
+}
 
 /** Session lookup and cookie clearing, bound to this deployment's database and origin. */
 export function sessionHelpers(
@@ -126,11 +162,43 @@ export function sessionHelpers(
     const bearer = bearerToken(c);
     if (bearer === null)
       return authenticate(getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN)), allowRecovery);
+    if (isApiTokenValue(bearer)) return apiTokenAuth(c);
     const grant = bearer && accessTokens ? await accessTokens(bearer) : null;
     // CLI sessions are never recovery sessions; the person must be fully signed in.
     const auth = grant ? await load({ id: grant.sessionId }, false, "bearer") : null;
     if (!auth || auth.user.id !== grant?.userId) throw new InvalidBearerToken();
     return auth;
+  }
+
+  /** A personal API token acts as its owner, without administrator rights. */
+  async function apiTokenAuth(c: Context): Promise<Authenticated> {
+    const grant = await apiTokenOf(c, db, config);
+    const user = grant
+      ? await db.user.findUnique({
+          where: { id: grant.userId },
+          include: { roles: { include: { role: true } } },
+        })
+      : null;
+    if (
+      !grant ||
+      !user ||
+      user.status !== "ACTIVE" ||
+      user.mfaRecoveryRequired ||
+      user.kind === "AUTOMATION"
+    )
+      throw new InvalidBearerToken();
+    return {
+      user,
+      roles: user.roles.map((row) => row.role.key).filter((key) => key !== "admin"),
+      sessionId: `api-token:${grant.id}`,
+      method: "API_TOKEN",
+      // Never a recent verification (see isRecentlyVerified).
+      verifiedAt: new Date(0),
+      recoveryRequired: false,
+      automation: false,
+      via: "api_token",
+      apiToken: { id: grant.id, prefix: grant.prefix, scopes: grant.scopes },
+    };
   }
 
   function clearSessionCookie(c: Context) {

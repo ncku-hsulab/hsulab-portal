@@ -137,7 +137,7 @@ const workspaceTree: NavGroup[] = [
           { href: "/security/authenticator", label: "驗證器" },
           { href: "/security/linked", label: "連結帳號" },
           { href: "/security/sessions", label: "登入裝置" },
-          { href: "/security/tokens", label: "存取權杖" },
+          { href: "/security/tokens", label: "權杖" },
         ],
       },
       {
@@ -195,7 +195,7 @@ const consoleTree: NavGroup[] = [
   {
     title: "維運",
     items: [
-      { path: "/admin/tokens", label: "存取權杖", short: "權杖", icon: Bot },
+      { path: "/admin/tokens", label: "權杖", short: "權杖", icon: Bot },
       { path: "/admin/sync", label: "同步中心", short: "同步", icon: RefreshCcw },
       { path: "/admin/audit", label: "稽核紀錄", short: "稽核", icon: ClipboardList },
       { path: "/admin/system", label: "系統設定", short: "系統", icon: Settings2 },

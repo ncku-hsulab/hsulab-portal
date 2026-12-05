@@ -73,7 +73,7 @@ const tabs: {
     icon: MonitorSmartphone,
     tour: "security-sessions",
   },
-  { value: "tokens", label: "存取權杖", href: "/security/tokens", icon: Bot },
+  { value: "tokens", label: "權杖", href: "/security/tokens", icon: Bot },
   // 核准新電腦 (/security/devices/link/…): a ceremony below 登入裝置, never a tab of its own.
   { value: "devices", label: "核准新電腦", href: "/security/devices", icon: MonitorSmartphone },
 ];

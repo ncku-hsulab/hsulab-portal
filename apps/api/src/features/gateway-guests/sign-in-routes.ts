@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
@@ -6,7 +7,7 @@ import { json } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
 import { routeHost } from "../app-routes/suffixes.ts";
 import { guestAccessRequested } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -109,8 +110,8 @@ export function registerGuestSignInRoutes(
   config: Config,
   guests: GuestService,
 ): void {
-  const startsPerSource = rateLimit("guest-start", 10, 10 * 60_000);
-  const checksPerSource = rateLimit("guest-check", 30, 10 * 60_000);
+  const startsPerSource = LIMITS.guestStart;
+  const checksPerSource = LIMITS.guestCheck;
   const source = (c: Context) =>
     sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
 

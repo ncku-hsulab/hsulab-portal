@@ -7,6 +7,7 @@ import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/cli
 import { ActionRow, NavigationRow, Section } from "@/components/list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
+import { apiTokenEnded, getApiTokens } from "@/features/api-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useSigningState } from "@/features/connect/signing-devices/signers";
 import { useResource } from "@/hooks/use-resource";
@@ -24,6 +25,7 @@ export function useSecurityChecks() {
   const [identities] = useResource(getIdentities, ["account", "identities"]);
   const [sessions] = useResource(getSessions, ["account", "sessions"]);
   const [tokens] = useResource((signal) => getTokens("me", signal), ["access-tokens", "me"]);
+  const [apiTokens] = useResource((signal) => getApiTokens("me", signal), ["api-tokens", "me"]);
   const signing = useSigningState();
   const loading = [passkeys, mfa, identities, sessions].some(
     (resource) => resource.status === "loading",
@@ -36,7 +38,8 @@ export function useSecurityChecks() {
     tokens: value(tokens)?.items,
     signing: signing ?? undefined,
   };
-  return { checks: securityChecks(input), loading, input };
+  const liveApiTokens = value(apiTokens)?.items.filter((token) => !apiTokenEnded(token)).length;
+  return { checks: securityChecks(input), loading, input, liveApiTokens };
 }
 
 /** Checks that ask for something, shown first as one action row each. */
@@ -48,7 +51,7 @@ const actionable = (check: SecurityCheck) =>
  * row per sub-page with its state on the right. What needs doing comes first, as action rows.
  */
 export function SecurityOverviewPage() {
-  const { checks, loading, input } = useSecurityChecks();
+  const { checks, loading, input, liveApiTokens } = useSecurityChecks();
   const reauth = useReauth();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -81,9 +84,14 @@ export function SecurityOverviewPage() {
 
   const todo = checks.filter(actionable);
   const { passkeys, mfa, identities, sessions, tokens } = input;
-  const liveTokens = tokens?.filter(
+  const liveRouteTokens = tokens?.filter(
     (token) => !token.revokedAt && (token.expiresAt === null || Date.parse(token.expiresAt) > now),
-  );
+  ).length;
+  // Both kinds: API 權杖 and 路由存取權杖.
+  const liveTokens =
+    liveRouteTokens === undefined || liveApiTokens === undefined
+      ? undefined
+      : liveRouteTokens + liveApiTokens;
   const toneOf = (id: SecurityCheck["id"]) => {
     const state = checks.find((check) => check.id === id)?.state;
     return state === "warn" ? "warn" : state === "todo" ? "warn" : "default";
@@ -153,8 +161,8 @@ export function SecurityOverviewPage() {
         />
         <NavigationRow
           icon={Bot}
-          title="存取權杖"
-          value={liveTokens ? (liveTokens.length ? `${liveTokens.length} 個` : "無") : undefined}
+          title="權杖"
+          value={liveTokens === undefined ? undefined : liveTokens ? `${liveTokens} 個` : "無"}
           tone={toneOf("tokens")}
           href="/security/tokens"
         />

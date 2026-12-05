@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
 import { hasAdminRole } from "../../lib/security.ts";
@@ -13,7 +14,7 @@ import {
 } from "./contracts.ts";
 import { nasConfigured, NasError, passwordStrength, withDsm } from "./dsm.ts";
 import { clearNasVault, NAS_VAULT_PURPOSE, Stale, vaultAssertionVerifier } from "./vault.ts";
-import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+import { overLimit } from "../../lib/rate-limit.ts";
 
 const raw = (value: string) => Buffer.from(value, "base64url");
 
@@ -39,8 +40,8 @@ export function registerNasRoutes({
     smbPath: config.NAS_API_ORIGIN ? `\\\\${new URL(config.NAS_API_ORIGIN).hostname}\\home` : null,
   };
   /** Per-person request budgets across API replicas; strength checks have their own. */
-  const requests = rateLimit("nas-request", 12, 60_000);
-  const strengthChecks = rateLimit("nas-strength", 20, 60_000);
+  const requests = LIMITS.nasRequest;
+  const strengthChecks = LIMITS.nasStrength;
   const budget = async (actorId: string, rule = requests) => !(await overLimit(db, rule, actorId));
   app.openapi(
     createRoute({

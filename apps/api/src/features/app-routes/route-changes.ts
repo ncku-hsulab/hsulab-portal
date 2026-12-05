@@ -55,7 +55,7 @@ import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 /** Revisions kept per route (older ones go with the next change; retention removes old ones). */
 export const KEPT_REVISIONS = 50;
 
-export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MACHINE";
+export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MACHINE" | "API";
 export type Actor = { id: string | null; source: Source };
 export type Receipt = { revision: number; configVersion: number | null; generation: number };
 

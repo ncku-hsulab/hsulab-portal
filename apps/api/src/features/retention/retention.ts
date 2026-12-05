@@ -99,6 +99,12 @@ export async function pruneHistory(
     "SystemAlert",
     cond`$."status" = 'RESOLVED' AND $."updatedAt" < ${history}`,
   );
+  // API tokens ended (revoked or expired) more than the history window ago.
+  await prune(
+    "apiTokens",
+    "ApiToken",
+    cond`($."revokedAt" < ${history} OR $."expiresAt" < ${history})`,
+  );
   await prune(
     "notificationActionTokens",
     "NotificationActionToken",

@@ -167,6 +167,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_rate_limit_test bun run db:deploy
           node apps/api/test/rate-limit.integration.ts
+      - name: Check personal API tokens, scopes and the API guard
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_api_tokens_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_api_tokens_test bun run db:deploy
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_api_tokens_test node apps/api/test/api-tokens.integration.ts
       - name: Check gateway triggers cover every column the access state reads
         run: |
           node --input-type=module <<'NODE'

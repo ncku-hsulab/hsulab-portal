@@ -308,7 +308,7 @@ export const routeRevisionSchema = z
     revision: z.number().int().positive(),
     /** Fields this revision changed; empty for the first one. */
     changed: z.array(z.string()),
-    source: z.enum(["WEB", "CLI", "LEASE", "REVERT", "SYSTEM", "MIGRATION", "MACHINE"]),
+    source: z.enum(["WEB", "CLI", "LEASE", "REVERT", "SYSTEM", "MIGRATION", "MACHINE", "API"]),
     actor: z.object({ id: z.uuid(), name: z.string() }).nullable(),
     createdAt: z.iso.datetime(),
     /** The route as it was saved; null when it cannot be read any more. */

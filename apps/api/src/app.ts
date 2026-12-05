@@ -22,6 +22,10 @@ import { registerNasRoutes } from "./features/nas/routes.ts";
 import { registerNasVaultRoutes } from "./features/nas/vault.ts";
 import { registerOnboardingRoutes } from "./features/onboarding/routes.ts";
 import { registerAccessTokenRoutes } from "./features/access-tokens/routes.ts";
+import { registerApiTokenRoutes } from "./features/api-tokens/routes.ts";
+import { apiGuard } from "./http/api-guard.ts";
+import { portalDocument } from "./http/openapi-doc.ts";
+import { BODY_LIMIT_ANNOUNCEMENT, BODY_LIMIT_DEFAULT } from "./lib/api-policy.ts";
 import { registerAppDirectoryRoutes } from "./features/app-directory/routes.ts";
 import { registerAdminStatusRoutes } from "./features/admin/status-routes.ts";
 import { registerServiceStatusRoutes } from "./features/service-status/routes.ts";
@@ -126,7 +130,7 @@ export function createApp({
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
   app.use("*", secureHeaders());
   const normalLimit = bodyLimit({
-    maxSize: 16_384,
+    maxSize: BODY_LIMIT_DEFAULT,
     onError: (c) => c.json({ error: "body_too_large" }, 413),
   });
   const iconLimit = bodyLimit({
@@ -139,6 +143,10 @@ export function createApp({
   });
   const alertLimit = bodyLimit({
     maxSize: ALERT_BODY_LIMIT,
+    onError: (c) => c.json({ error: "body_too_large" }, 413),
+  });
+  const announcementLimit = bodyLimit({
+    maxSize: BODY_LIMIT_ANNOUNCEMENT,
     onError: (c) => c.json({ error: "body_too_large" }, 413),
   });
   const mailLimit = bodyLimit({
@@ -154,7 +162,9 @@ export function createApp({
           ? bridgeLimit
           : c.req.method === "POST" && c.req.path === ALERTS_PATH
             ? alertLimit
-            : normalLimit)(c, next),
+            : c.req.path.startsWith("/api/v1/announcements")
+              ? announcementLimit
+              : normalLimit)(c, next),
   );
   app.use("/api/v1/*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
@@ -197,6 +207,7 @@ export function createApp({
     }
     await next();
   });
+  app.use("/api/v1/*", apiGuard({ db, config, authenticateRequest }));
   const context: RouteContext = {
     app,
     db,
@@ -264,6 +275,7 @@ export function createApp({
   registerNasVaultRoutes(context);
   registerOnboardingRoutes(context);
   registerAccessTokenRoutes(context);
+  registerApiTokenRoutes(context);
   registerAppDirectoryRoutes(context, guestDirectory(guests));
   registerIconRoutes(context, iconStorage);
   registerDestinationRoutes(context, iconStorage);
@@ -273,9 +285,11 @@ export function createApp({
   registerNotificationRoutes(context);
   registerAlertRoutes(context);
   registerConnectBridge(context);
-  app.doc31("/api/openapi.json", {
-    openapi: "3.1.0",
-    info: { title: "HsuLab Portal API", version: "1.0.0" },
+  // The public document leaves out internal operations; the full one is exported for types.
+  let publicDocument: string | null = null;
+  app.get("/api/openapi.json", (c) => {
+    publicDocument ??= JSON.stringify(portalDocument(app, origin, true));
+    return c.body(publicDocument, 200, { "content-type": "application/json" });
   });
   registerApiDocsRoutes(app);
   registerGateway(app, config, db, guests, bus?.changes(GATEWAY_CHANNEL));

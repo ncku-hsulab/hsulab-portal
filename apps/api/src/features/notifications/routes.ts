@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import type { Context } from "hono";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { hasAdminRole } from "../../lib/security.ts";
-import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+import { overLimit } from "../../lib/rate-limit.ts";
 import { performAction } from "./act.ts";
 import {
   deleteNotifications,
@@ -143,11 +144,11 @@ export function registerNotificationRoutes({
     return auth ? { userId: auth.user.id, isAdmin: hasAdminRole(auth) } : null;
   }
   // Per address and overall; the action token is the credential, this bounds guessing.
-  const actPerClient = rateLimit("notification-act", 30, 10 * 60_000);
-  const actOverall = rateLimit("notification-act-all", 600, 10 * 60_000);
-  const tests = rateLimit("notification-test", 1, 30_000);
+  const actPerClient = LIMITS.notificationAct;
+  const actOverall = LIMITS.notificationActAll;
+  const tests = LIMITS.notificationTest;
   // Deleting is the viewer's own data; this only bounds a runaway client.
-  const deletes = rateLimit("notification-delete", 60, 60_000);
+  const deletes = LIMITS.notificationDelete;
 
   app.openapi(
     createRoute({

@@ -266,7 +266,7 @@ try {
     assert.equal((await call("/me/reauth/mfa/verify", { recoveryCode: "zzzz-zzzz" })).status, 400);
   assert.deepEqual(
     await (await call("/me/reauth/mfa/verify", { recoveryCode: "zzzz-zzzz" })).json(),
-    { error: "too_many_attempts" },
+    { error: "too_many_attempts", retryAfter: 60 },
   );
 
   // Case 3: an ended session cannot be re-verified back to life.

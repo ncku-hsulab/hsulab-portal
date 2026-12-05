@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import type { Context } from "hono";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { hasAdminRole, normalizedIdentity } from "../../lib/security.ts";
-import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+import { overLimit } from "../../lib/rate-limit.ts";
 import {
   applyEmailChange,
   changeForLink,
@@ -66,8 +67,8 @@ export function registerEmailRoutes({
 }: RouteContext): void {
   const signedIn = (c: Context) => authenticateRequest(c);
   // The link token is the credential; this bounds guessing per address and overall.
-  const linkPerClient = rateLimit("email-link", 30, 10 * 60_000);
-  const linkOverall = rateLimit("email-link-all", 600, 10 * 60_000);
+  const linkPerClient = LIMITS.emailLink;
+  const linkOverall = LIMITS.emailLinkAll;
   const linkLimited = async (c: Context) =>
     (await overLimit(db, linkOverall, "all")) ||
     (await overLimit(

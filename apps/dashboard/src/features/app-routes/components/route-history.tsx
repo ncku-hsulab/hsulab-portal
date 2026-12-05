@@ -27,6 +27,7 @@ const sourceLabel: Record<RouteRevision["source"], string> = {
   SYSTEM: "系統",
   MIGRATION: "升級",
   MACHINE: "HsuLab Connect",
+  API: "API 權杖",
 };
 
 export const snapshotFieldLabel: Record<string, string> = {

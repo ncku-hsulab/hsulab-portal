@@ -299,7 +299,7 @@ test("新增 shows the three kinds, what each protects, and why a route cannot b
   expect(open).toContain('data-tour="app-new-type"');
   for (const name of ["書籤", "單一登入", "自架服務"]) expect(open).toContain(name);
   // 自架服務 is chosen first: its 入口 and the protections it adds are on the stage.
-  for (const shield of ["單一登入", "角色", "外部人員", "路徑規則", "存取權杖"])
+  for (const shield of ["單一登入", "角色", "外部人員", "路徑規則", "路由存取權杖"])
     expect(open).toContain(`>${shield}</button>`);
   expect(open).toContain("入口強制");
   expect(open).not.toContain("差在哪裡");

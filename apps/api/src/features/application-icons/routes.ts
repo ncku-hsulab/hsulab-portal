@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { LIMITS } from "../../lib/api-policy.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json, type RouteContext } from "../../http/context.ts";
@@ -6,10 +7,10 @@ import { hasAdminRole } from "../../lib/security.ts";
 import { directoryWhere } from "../directory/access.ts";
 import { canUseLabServices, manageableAppsWhere, requireAppAccess } from "../admin/app-access.ts";
 import { createIconStorage, IconError, processIcon } from "./storage.ts";
-import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+import { overLimit } from "../../lib/rate-limit.ts";
 
-const iconUploads = rateLimit("icon-upload", 5, 60_000);
-const allIconUploads = rateLimit("icon-upload-all", 20, 60_000);
+const iconUploads = LIMITS.iconUpload;
+const allIconUploads = LIMITS.iconUploadAll;
 
 const params = z.object({ id: z.uuid() });
 const versionHeaders = z.object({ "if-match": z.union([z.uuid(), z.literal("none")]) });

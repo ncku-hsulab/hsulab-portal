@@ -1,10 +1,11 @@
 import { isSameOriginPost } from "../../idp/same-origin.ts";
+import { LIMITS } from "../../lib/api-policy.ts";
 import type { IncomingMessage } from "node:http";
 import type Provider from "oidc-provider";
 import type { Configuration, KoaContextWithOIDC } from "oidc-provider";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
 import {
   cookieFromHeader,
   isActiveSession,
@@ -240,8 +241,8 @@ export function cliDeviceFlow(
  * limits code entry per address and per browser session.
  */
 export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, issuer: string) {
-  const perAddress = rateLimit("cli-device-address", 10, 60_000);
-  const perSession = rateLimit("cli-device-session", 10, 60_000);
+  const perAddress = LIMITS.cliDeviceAddress;
+  const perSession = LIMITS.cliDeviceSession;
   provider.on("device_authorization.success", (ctx, body: Record<string, unknown>) => {
     body.interval = CLI_POLL_INTERVAL_SECONDS;
     const code = ctx.oidc.entities.DeviceCode;

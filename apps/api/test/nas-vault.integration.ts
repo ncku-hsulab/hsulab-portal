@@ -240,7 +240,10 @@ const sealed = (byte: number) => ({
 });
 async function expectError(response: Response, status: number, error: string) {
   assert.equal(response.status, status);
-  assert.deepEqual(await response.json(), { error });
+  const body = (await response.json()) as { error: string; retryAfter?: number };
+  // A 429 also says when to retry (the API guard's one shape).
+  if (status === 429) assert.ok(Number(body.retryAfter) >= 1);
+  assert.equal(body.error, error);
 }
 
 try {

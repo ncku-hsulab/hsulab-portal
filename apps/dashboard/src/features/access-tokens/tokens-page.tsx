@@ -10,6 +10,19 @@ import { ViewTransition } from "@/components/view-transition";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
+import {
+  getApiTokens,
+  apiTokenEnded,
+  type ApiTokenList,
+  type CreatedApiToken,
+} from "@/features/api-tokens/client";
+import {
+  ApiTokenRow,
+  ApiTokenView,
+  ChooseKindView,
+  CreatedApiTokenView,
+  NewApiTokenView,
+} from "@/features/api-tokens/views";
 import { getTokens, type AccessTokenList, type CreatedToken, type TokenScope } from "./client";
 import {
   ended,
@@ -25,15 +38,34 @@ import { TokenRow } from "./token-rows";
 
 type View =
   | { name: "overview" }
+  /** 新增 on the person's own page: which kind. */
+  | { name: "choose" }
+  /** A route access token (a service token for administrators). */
   | { name: "new" }
   | { name: "created" }
-  | { name: "token"; id: string; page: TokenPage };
+  | { name: "token"; id: string; page: TokenPage }
+  | { name: "new-api" }
+  | { name: "created-api" }
+  | { name: "api"; id: string }
+  | { name: "rotated-api"; id: string };
 
 /** The URL scheme of one scope's pages; module-level, so `useNestedPages` gets stable functions. */
 function router(base: string) {
+  const own = base === "/security/tokens";
+  const uuid = /^[0-9a-f-]{36}$/;
   const parse = (pathname: string): View => {
     const parts = pathname.slice(base.length).split("/").filter(Boolean);
-    if (parts[0] === "new") return parts[1] === "done" ? { name: "created" } : { name: "new" };
+    if (parts[0] === "new") {
+      if (own && parts[1] === "api")
+        return parts[2] === "done" ? { name: "created-api" } : { name: "new-api" };
+      if (own && parts[1] === "route") return { name: "new" };
+      if (parts[1] === "done") return { name: "created" };
+      return own ? { name: "choose" } : { name: "new" };
+    }
+    if (parts[0] === "a" && parts[1] && uuid.test(parts[1]))
+      return own && parts[2] === "new"
+        ? { name: "rotated-api", id: parts[1] }
+        : { name: "api", id: parts[1] };
     if (parts[0] === "t" && parts[1] && /^[0-9a-f-]{36}$/.test(parts[1]))
       return {
         name: "token",
@@ -42,35 +74,50 @@ function router(base: string) {
       };
     return { name: "overview" };
   };
-  const toPath = (view: View) =>
-    view.name === "overview"
-      ? base
-      : view.name === "new"
-        ? `${base}/new`
-        : view.name === "created"
-          ? `${base}/new/done`
-          : `${base}/t/${view.id}${view.page === "activity" ? "/activity" : ""}`;
+  const toPath = (view: View): string => {
+    switch (view.name) {
+      case "overview":
+        return base;
+      case "choose":
+        return `${base}/new`;
+      case "new":
+        return own ? `${base}/new/route` : `${base}/new`;
+      case "created":
+        return `${base}/new/done`;
+      case "new-api":
+        return `${base}/new/api`;
+      case "created-api":
+        return `${base}/new/api/done`;
+      case "api":
+        return `${base}/a/${view.id}`;
+      case "rotated-api":
+        return `${base}/a/${view.id}/new`;
+      case "token":
+        return `${base}/t/${view.id}${view.page === "activity" ? "/activity" : ""}`;
+    }
+  };
   return { parse, toPath };
 }
 const routers = { me: router("/security/tokens"), admin: router("/admin/tokens") };
 
-/** Where the list sits: 我的工作區 › 帳號安全 › 存取權杖, or 管理主控台 › 存取權杖. */
+/** Where the list sits: 我的工作區 › 帳號安全 › 權杖, or 管理主控台 › 權杖. */
 const listCrumbs: Record<TokenScope, Crumb[]> = {
   me: [
     { label: "我的工作區", href: "/" },
     { label: "帳號安全", href: "/security" },
-    { label: "存取權杖", href: "/security/tokens" },
+    { label: "權杖", href: "/security/tokens" },
   ],
   admin: [
     { label: "管理主控台", href: "/admin" },
-    { label: "存取權杖", href: "/admin/tokens" },
+    { label: "權杖", href: "/admin/tokens" },
   ],
 };
 
 /**
- * Access tokens: the person's own (`me`, a tab of 帳號安全) or everyone's plus service tokens
- * (`admin`). The list, 建立權杖 (fill in → review → the one-time secret → the new token) and one
- * page per token with 概覽 · 活動.
+ * 權杖: two kinds, kept apart. API 權杖 call the Portal API as their owner (scoped); 路由存取權杖
+ * pass a route's gateway (personal, or service tokens for administrators). The person's own
+ * page (`me`, a tab of 帳號安全) or everyone's (`admin`): the list in two groups, 新增 (which
+ * kind → fill in → review → the one-time secret → the new token) and one page per token.
  */
 function TokensPage({ scope }: { scope: TokenScope }) {
   const { parse, toPath } = routers[scope];
@@ -81,7 +128,14 @@ function TokensPage({ scope }: { scope: TokenScope }) {
     true,
     true,
   );
+  const [apiResource, reloadApi] = useResource(
+    (signal) => getApiTokens(scope, signal),
+    ["api-tokens", scope],
+    true,
+    true,
+  );
   const [created, setCreated] = useState<CreatedToken | null>(null);
+  const [createdApi, setCreatedApi] = useState<CreatedApiToken | null>(null);
   const admin = scope === "admin";
   // The list crumb goes back through history when we came from it.
   const crumbs = (...levels: Crumb[]): Crumb[] => {
@@ -93,17 +147,21 @@ function TokensPage({ scope }: { scope: TokenScope }) {
     ];
   };
 
-  if (resource.status !== "ready") {
+  const pending = resource.status !== "ready" ? resource : apiResource;
+  if (resource.status !== "ready" || apiResource.status !== "ready") {
     const state = (
       <DataState
-        status={resource.status}
-        message={resource.status === "error" ? resource.message : undefined}
-        onRetry={reload}
+        status={pending.status === "ready" ? "loading" : pending.status}
+        message={pending.status === "error" ? pending.message : undefined}
+        onRetry={() => {
+          reload();
+          reloadApi();
+        }}
       />
     );
     return admin ? (
       <>
-        <PageHeader phoneTitle="bar" breadcrumbs={listCrumbs.admin} title="存取權杖" />
+        <PageHeader phoneTitle="bar" breadcrumbs={listCrumbs.admin} title="權杖" />
         {state}
       </>
     ) : (
@@ -111,15 +169,80 @@ function TokensPage({ scope }: { scope: TokenScope }) {
     );
   }
   const data = resource.value;
+  const apiData = apiResource.value;
   const token = view.name === "token" ? data.items.find((item) => item.id === view.id) : undefined;
+  const apiToken =
+    view.name === "api" || view.name === "rotated-api"
+      ? apiData.items.find((item) => item.id === view.id)
+      : undefined;
   const here = (label: string) => ({ label, href: toPath(view) });
   let content: React.ReactNode;
-  if (view.name === "new")
+  if (view.name === "choose")
+    content = (
+      <ChooseKindView
+        crumbs={crumbs(here("新增權杖"))}
+        canRoute={data.routes.length > 0}
+        apiHref={toPath({ name: "new-api" })}
+        routeHref={toPath({ name: "new" })}
+        onApi={() => go({ name: "new-api" })}
+        onRoute={() => go({ name: "new" })}
+      />
+    );
+  else if (view.name === "new-api")
+    content = (
+      <NewApiTokenView
+        list={apiData}
+        crumbs={crumbs(here("新 API 權杖"))}
+        onCreated={(result) => {
+          setCreatedApi(result);
+          reloadApi();
+          replace({ name: "created-api" });
+        }}
+      />
+    );
+  else if (view.name === "created-api" || view.name === "rotated-api")
+    content =
+      createdApi && (view.name === "created-api" || createdApi.item.id === view.id) ? (
+        <CreatedApiTokenView
+          created={createdApi}
+          rotated={view.name === "rotated-api"}
+          crumbs={crumbs(here(view.name === "rotated-api" ? "已換新權杖" : "權杖已建立"))}
+          done={() => replace({ name: "api", id: createdApi.item.id })}
+        />
+      ) : (
+        <Gone
+          crumbs={crumbs(here("權杖已建立"))}
+          text="權杖只在建立時顯示一次"
+          back={() => replace({ name: "overview" })}
+        />
+      );
+  else if (view.name === "api")
+    content = apiToken ? (
+      <ApiTokenView
+        scope={scope}
+        token={apiToken}
+        list={apiData.scopes}
+        crumbs={crumbs({ label: apiToken.name, href: toPath(view) })}
+        onRotated={(result) => {
+          setCreatedApi(result);
+          replace({ name: "rotated-api", id: result.item.id });
+        }}
+        onRevoked={() => replace({ name: "api", id: apiToken.id })}
+        reload={reloadApi}
+      />
+    ) : (
+      <Gone
+        crumbs={crumbs(here("找不到"))}
+        text="找不到這個權杖"
+        back={() => replace({ name: "overview" })}
+      />
+    );
+  else if (view.name === "new")
     content = (
       <NewTokenView
         scope={scope}
         data={data}
-        crumbs={crumbs(here(admin ? "建立服務權杖" : "建立權杖"))}
+        crumbs={crumbs(here(admin ? "建立服務權杖" : "建立路由存取權杖"))}
         onCreated={(result) => {
           setCreated(result);
           reload();
@@ -165,19 +288,29 @@ function TokensPage({ scope }: { scope: TokenScope }) {
       <TokenList
         scope={scope}
         data={data}
-        refreshing={resource.refreshing}
+        apiData={apiData}
+        refreshing={resource.refreshing || apiResource.refreshing}
         open={(id) => go({ name: "token", id, page: "overview" })}
-        create={() => go({ name: "new" })}
+        openApi={(id) => go({ name: "api", id })}
+        create={() => go({ name: admin ? "new" : "choose" })}
         href={(id) => toPath({ name: "token", id, page: "overview" })}
+        apiHref={(id) => toPath({ name: "api", id })}
       />
     );
   // A token's two tabs share one key: switching keeps its header and tabs, with no slide.
   const viewKey = view.name === "token" ? `token/${view.id}` : toPath(view);
+  const depth =
+    view.name === "overview"
+      ? 0
+      : view.name === "created" || view.name === "created-api" || view.name === "new-api"
+        ? 2
+        : view.name === "rotated-api"
+          ? 2
+          : view.name === "new" && !admin
+            ? 2
+            : 1;
   return (
-    <ViewTransition
-      viewKey={viewKey}
-      depth={view.name === "overview" ? 0 : view.name === "created" ? 2 : 1}
-    >
+    <ViewTransition viewKey={viewKey} depth={depth}>
       {content}
     </ViewTransition>
   );
@@ -189,12 +322,12 @@ export const AdminTokensPage = () => <TokensPage scope="admin" />;
 function Gone({ crumbs, text, back }: { crumbs: Crumb[]; text: string; back: () => void }) {
   return (
     <>
-      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="存取權杖" />
+      <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title="權杖" />
       <EmptyState
         title={text}
         action={
           <Button variant="outline" className="rounded-full" onClick={back}>
-            回到存取權杖
+            回到權杖
           </Button>
         }
       />
@@ -208,17 +341,23 @@ const TOOLBAR_FROM = 6;
 function TokenList({
   scope,
   data,
+  apiData,
   refreshing,
   open,
+  openApi,
   create,
   href,
+  apiHref,
 }: {
   scope: TokenScope;
   data: AccessTokenList;
+  apiData: ApiTokenList;
   refreshing: boolean;
   open: (id: string) => void;
+  openApi: (id: string) => void;
   create: () => void;
   href: (id: string) => string;
+  apiHref: (id: string) => string;
 }) {
   const admin = scope === "admin";
   const [raw, setQuery] = useListQuery(tokenQueryDefaults);
@@ -232,8 +371,28 @@ function TokenList({
   const shown = filterTokens(data.items, query);
   const live = shown.filter((item) => !ended(item));
   const gone = shown.filter((item) => ended(item));
-  // Nothing to create until an app accepts tokens: the Notice says so, no disabled button.
-  const createButton = data.routes.length > 0 && (
+  const needle = query.q.trim().toLowerCase();
+  const apiShown = apiData.items
+    .filter(
+      (item) =>
+        !needle ||
+        item.name.toLowerCase().includes(needle) ||
+        item.prefix.toLowerCase().includes(needle) ||
+        (admin && item.owner.displayName.toLowerCase().includes(needle)),
+    )
+    .filter((item) =>
+      query.state === "ended"
+        ? apiTokenEnded(item)
+        : query.state === "active" || query.state === "attention"
+          ? !apiTokenEnded(item)
+          : true,
+    );
+  const apiLive = apiShown.filter((item) => !apiTokenEnded(item));
+  const apiGone = apiShown.filter((item) => apiTokenEnded(item));
+  const total = data.items.length + apiData.items.length;
+  // Administrators create service tokens only (never someone's API token).
+  const canCreate = !admin || data.routes.length > 0;
+  const createButton = canCreate && (
     <NavButton strong={false} onClick={create}>
       新增
     </NavButton>
@@ -242,13 +401,16 @@ function TokenList({
     <PageHeader
       phoneTitle="bar"
       breadcrumbs={listCrumbs.admin}
-      title="存取權杖"
-      info="所有人的個人權杖與服務權杖。服務權杖不屬於任何人，只能用在建立時選的應用。"
+      title="權杖"
+      info="所有人的 API 權杖與路由存取權杖，以及服務權杖。管理員可以撤銷別人的權杖，但看不到權杖內容。"
       refreshing={refreshing}
       actions={createButton || undefined}
     />
   ) : (
-    <TabIntro info="讓工具與腳本直接呼叫應用的 API。" actions={createButton || undefined} />
+    <TabIntro
+      info="API 權杖讓腳本呼叫 Portal API；路由存取權杖讓程式通過自架服務路由的登入保護。"
+      actions={createButton || undefined}
+    />
   );
   const rows = (items: typeof shown) =>
     items.map((item, index) => (
@@ -262,10 +424,24 @@ function TokenList({
         appear={!settled}
       />
     ));
+  const apiRows = (items: typeof apiShown) =>
+    items.map((item, index) => (
+      <ApiTokenRow
+        key={item.id}
+        token={item}
+        list={apiData.scopes}
+        admin={admin}
+        href={apiHref(item.id)}
+        onOpen={() => openApi(item.id)}
+        index={index}
+        appear={!settled}
+      />
+    ));
+  const anyShown = shown.length + apiShown.length > 0;
   return (
     <>
       {intro}
-      {data.items.length >= TOOLBAR_FROM && (
+      {total >= TOOLBAR_FROM && (
         <ListToolbar
           search={{
             value: query.q,
@@ -296,17 +472,17 @@ function TokenList({
           }}
         />
       )}
-      {data.items.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           icon={<KeyRound />}
-          title={data.routes.length ? "還沒有權杖" : "還沒有應用開放權杖"}
+          title="還沒有權杖"
           info={
             admin
-              ? "服務權杖給實驗室的服務或排程使用，不屬於任何人。"
-              : "建立一個權杖，讓腳本或工具（例如 Open WebUI）呼叫應用的 API。"
+              ? "成員建立的權杖與服務權杖會列在這裡。"
+              : "API 權杖讓腳本呼叫 Portal API；路由存取權杖讓程式通過路由的登入保護。"
           }
           action={
-            data.routes.length > 0 && (
+            canCreate && (
               <Button className="rounded-full" onClick={create}>
                 <Plus />
                 {admin ? "建立服務權杖" : "建立權杖"}
@@ -314,7 +490,7 @@ function TokenList({
             )
           }
         />
-      ) : shown.length === 0 ? (
+      ) : !anyShown ? (
         <EmptyState
           title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的權杖"}
           action={
@@ -331,15 +507,28 @@ function TokenList({
         />
       ) : (
         <>
+          {apiLive.length > 0 && (
+            <Section
+              caption={`API 權杖 · ${apiLive.length}`}
+              info="以擁有者的身分呼叫 Portal API，只能做建立時勾選的事，沒有管理員權限。"
+            >
+              {apiRows(apiLive)}
+            </Section>
+          )}
           {live.length > 0 && (
             <Section
-              caption={`使用中 · ${live.length}`}
-              footer={data.routes.length ? undefined : "目前沒有應用開放權杖，暫時無法新增。"}
+              caption={`路由存取權杖 · ${live.length}`}
+              info="通過自架服務路由的登入保護；每個權杖只開啟它列出的路由。"
             >
               {rows(live)}
             </Section>
           )}
-          {gone.length > 0 && <Section caption={`已失效 · ${gone.length}`}>{rows(gone)}</Section>}
+          {apiGone.length + gone.length > 0 && (
+            <Section caption={`已失效 · ${apiGone.length + gone.length}`}>
+              {apiRows(apiGone)}
+              {rows(gone)}
+            </Section>
+          )}
         </>
       )}
     </>

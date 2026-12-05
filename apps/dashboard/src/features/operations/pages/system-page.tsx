@@ -55,7 +55,7 @@ const settings: Place[] = [
     icon: RefreshCcw,
     title: "同步中心",
   },
-  { href: "/admin/tokens", icon: Bot, title: "存取權杖" },
+  { href: "/admin/tokens", icon: Bot, title: "權杖" },
 ];
 const records: Place[] = [
   { href: "/admin/audit", icon: ClipboardList, title: "稽核紀錄" },

@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import { X509Certificate } from "node:crypto";
 import type { Application, ApplicationSso } from "../../generated/prisma/client.ts";
 import { errorSchema } from "../../http/contracts.ts";
@@ -22,9 +23,9 @@ import {
   samlIssuer,
   SsoError,
 } from "./settings.ts";
-import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+import { overLimit } from "../../lib/rate-limit.ts";
 
-const ssoRequests = rateLimit("sso-request", 10, 60_000);
+const ssoRequests = LIMITS.ssoRequest;
 
 type Record = Application & { sso: ApplicationSso | null };
 function view(config: Config, app: Record) {

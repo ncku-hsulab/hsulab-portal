@@ -31,7 +31,9 @@ test("health and generated API spec work without a database connection", async (
   assert.equal(spec.status, 200);
   const document: unknown = await spec.json();
   assert.equal(typeof document, "object");
-  assert.match(JSON.stringify(document), /\/api\/v1\/auth\/passkey\/verify/);
+  // The public document: account operations yes, sign-in internals no (see api-policy.test).
+  assert.match(JSON.stringify(document), /\/api\/v1\/me"/);
+  assert.doesNotMatch(JSON.stringify(document), /\/api\/v1\/auth\/passkey\/verify/);
 });
 
 test("cross-origin API mutations are rejected before touching persistence", async () => {

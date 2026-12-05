@@ -202,6 +202,39 @@ export const accessTokenExpiring = defineTopic({
   }),
 });
 
+export const apiTokenExpiring = defineTopic({
+  key: "security.api_token_expiring",
+  category: "security",
+  data: z.object({ name: label, expiresAt: z.iso.datetime() }),
+  url: () => "/security/tokens",
+  render: (data, context) => ({
+    title: "API 權杖快到期",
+    body: `API 權杖「${data.name}」將於 ${formatDate(
+      data.expiresAt,
+      context.timeZone,
+    )} 到期，到期後使用它的腳本會無法呼叫 API。需要時請建立新權杖。`,
+  }),
+});
+
+/** Someone (a person, an API token or an address) keeps hitting the API's rate limits. */
+export const apiRateLimited = defineTopic({
+  key: "security.api_rate_limited",
+  category: "security",
+  data: z.object({
+    /** Who: a person's name, an API token's prefix, or an address. */
+    who: label,
+    kind: z.enum(["user", "token", "ip"]),
+    count: z.number().int().min(1),
+  }),
+  url: () => "/admin/audit?action=api",
+  render: (data) => ({
+    title: "API 被大量呼叫",
+    body: `${
+      data.kind === "token" ? "API 權杖 " : data.kind === "ip" ? "來源 " : ""
+    }${data.who} 在一小時內被限流 ${data.count} 次。請到稽核查看，需要時撤銷權杖或停用帳號。`,
+  }),
+});
+
 // 成員與應用
 
 const person = z.object({ username: label, displayName: label });
@@ -894,6 +927,8 @@ const all: readonly Topic<unknown>[] = [
   mfaChanged,
   linkedAccountChanged,
   accessTokenExpiring,
+  apiTokenExpiring,
+  apiRateLimited,
   userCreated,
   automationCreated,
   automationSignedIn,

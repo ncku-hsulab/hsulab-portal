@@ -142,7 +142,7 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
       checks.push({
         id: "tokens",
         state: "warn",
-        title: "檢查存取權杖",
+        title: "檢查權杖",
         detail: [
           expiring.length > 0 && `${expiring.length} 個快到期`,
           idle.length > 0 && `${idle.length} 個閒置`,
@@ -165,7 +165,7 @@ export function securityChecks(input: CheckInput): SecurityCheck[] {
       checks.push({
         id: "tokens",
         state: "done",
-        title: "存取權杖",
+        title: "權杖",
         detail: `${active.length} 個`,
         href: "/security/tokens",
       });

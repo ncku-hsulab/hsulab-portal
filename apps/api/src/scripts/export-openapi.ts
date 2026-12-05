@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import openapiTS, { astToString } from "openapi-typescript";
 import type { OpenAPI3 } from "openapi-typescript";
 import { createApp } from "../app.ts";
+import { portalDocument } from "../http/openapi-doc.ts";
 import { readConfig } from "../lib/config.ts";
 import { createDb } from "../lib/db.ts";
 import { zodModule } from "./openapi-zod.ts";
@@ -16,9 +17,8 @@ const app = createApp({
   config,
   mailer: { async sendCode() {}, async sendNotice() {} },
 });
-const response = await app.request("/api/openapi.json");
-if (!response.ok) throw new Error("OpenAPI generation failed");
-const document: unknown = await response.json();
+// Everything, internal operations included: the dashboard's types need them all.
+const document: unknown = portalDocument(app, new URL(config.PUBLIC_ORIGIN).origin, false);
 if (!document || typeof document !== "object" || !("openapi" in document))
   throw new Error("Invalid OpenAPI document");
 /**

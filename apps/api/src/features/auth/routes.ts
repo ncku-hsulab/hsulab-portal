@@ -1,4 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -12,7 +13,7 @@ import {
 import { normalizedIdentity, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "./email-code.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -30,8 +31,8 @@ export function registerAuthRoutes({
 }: RouteContext): void {
   // Per visitor address: bounds one source spraying many accounts with codes or guesses.
   // Per-account cooldown, quota and attempts are kept with the codes themselves.
-  const startsPerSource = rateLimit("email-start", 30, 10 * 60_000);
-  const verifiesPerSource = rateLimit("email-verify", 60, 10 * 60_000);
+  const startsPerSource = LIMITS.emailStart;
+  const verifiesPerSource = LIMITS.emailVerify;
   const source = (c: Context) =>
     sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
 

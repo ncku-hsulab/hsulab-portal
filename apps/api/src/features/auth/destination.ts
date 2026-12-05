@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import type { Context } from "hono";
 import { safeReturnTo } from "../../../../../packages/return-to.ts";
 import { errorSchema } from "../../http/contracts.ts";
@@ -6,7 +7,7 @@ import { json, type RouteContext } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
 import { oidcAdapter } from "../../idp/oidc-adapter.ts";
 import { createIconStorage, type IconStorage } from "../application-icons/storage.ts";
 import { routeReturnTarget } from "../gateway/gateway.ts";
@@ -119,7 +120,7 @@ export function registerDestinationRoutes(
   storage: IconStorage | null = createIconStorage(config),
 ): void {
   // Per visitor address; the name and icon reads of one page view share it.
-  const perSource = rateLimit("destination", 60, 60_000);
+  const perSource = LIMITS.destination;
   const limited = (c: Context) =>
     overLimit(
       db,

@@ -455,7 +455,9 @@ test("public code endpoints are limited per visitor address", async () => {
     assert.equal((await post("start", { identity: `nobody-${count}` })).status, 200);
   const limited = await post("start", { identity: user.username });
   assert.equal(limited.status, 429);
-  assert.deepEqual(await limited.json(), { error: "rate_limited" });
+  // Every 429 says when to retry (the API guard fills in what a feature leaves out).
+  assert.equal(limited.headers.get("retry-after"), "60");
+  assert.deepEqual(await limited.json(), { error: "rate_limited", retryAfter: 60 });
   for (let count = 0; count < 60; count++)
     assert.equal((await post("verify", { identity: user.username, code: "00000000" })).status, 401);
   assert.equal((await post("verify", { identity: user.username, code: "00000000" })).status, 429);

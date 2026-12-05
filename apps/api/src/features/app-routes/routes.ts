@@ -4,7 +4,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
-import type { RouteContext } from "../../http/context.ts";
+import type { Authenticated, RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { hasAdminRole } from "../../lib/security.ts";
 import {
@@ -136,10 +136,10 @@ export function registerAppRouteRoutes(
       },
     });
 
-  /** Who saved a change: the CLI (bearer token) or the web. */
-  const actorOf = (auth: { user: { id: string }; via: "cookie" | "bearer" }): Actor => ({
+  /** Who saved a change: the CLI (bearer token), a script (API token) or the web. */
+  const actorOf = (auth: { user: { id: string }; via: Authenticated["via"] }): Actor => ({
     id: auth.user.id,
-    source: auth.via === "bearer" ? "CLI" : "WEB",
+    source: auth.via === "bearer" ? "CLI" : auth.via === "api_token" ? "API" : "WEB",
   });
 
   const changeResponse = (c: Context, result: ChangeResult) => answerChange(c, result, suffixes);

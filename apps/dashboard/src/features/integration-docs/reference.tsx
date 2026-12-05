@@ -62,7 +62,7 @@ export const headerRows: ReferenceRow[] = [
     when: "帳號有頭像時（Portal 目前尚未提供頭像）",
   },
   { name: "X-Auth-Request-Kind", text: "身分類型，目前固定 member。", when: "有帳號身分時" },
-  { name: "X-HsuLab-Token-Id", text: "存取權杖 ID。", when: "以存取權杖通過的請求" },
+  { name: "X-HsuLab-Token-Id", text: "路由存取權杖 ID。", when: "以路由存取權杖通過的請求" },
 ];
 
 export const claimRows: ReferenceRow[] = [
@@ -95,7 +95,7 @@ export const claimRows: ReferenceRow[] = [
   { name: "name", type: "string", text: "顯示名稱（一般 UTF-8 字串）。" },
   { name: "roles", type: "string[]", text: "簽發當下的 Portal 角色。" },
   { name: "picture", type: "string", text: "頭像網址，只在帳號有頭像時出現。" },
-  { name: "token_id", type: "string", text: "存取權杖 ID，只在以權杖存取時出現。" },
+  { name: "token_id", type: "string", text: "路由存取權杖 ID，只在以權杖存取時出現。" },
   {
     name: "token_kind",
     type: '"personal" | "service"',
@@ -125,7 +125,7 @@ export const claimRows: ReferenceRow[] = [
 export const curlSample = `# 公開金鑰組
 curl -s ${KEYS_URL}
 
-# 用存取權杖呼叫範例應用，看閘道轉給服務的身分
+# 用路由存取權杖呼叫範例應用，看閘道轉給服務的身分
 curl -s -H "Authorization: Bearer $HSULAB_TOKEN" https://${EXAMPLE_HOST}/api/whoami
 
 # 只解碼、不驗證：除錯時檢視 claims

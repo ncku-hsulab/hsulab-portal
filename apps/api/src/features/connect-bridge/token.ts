@@ -1,8 +1,9 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
+import { LIMITS } from "../../lib/api-policy.ts";
 import { SignJWT } from "jose";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type Authenticated, type RouteContext } from "../../http/context.ts";
-import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+import { overLimit } from "../../lib/rate-limit.ts";
 import { connectAdmin } from "./admin.ts";
 import type { BridgeDeps } from "./context.ts";
 import type { ConnectKeys } from "./keys.ts";
@@ -91,7 +92,7 @@ export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDe
   // The fixed allowlist: Connect only.
   const resources = new Set([config.CONNECT_AUDIENCE]);
   // Like other token issuance: a person rarely needs more than one a minute.
-  const perSession = rateLimit("connect-token", 30, 60_000);
+  const perSession = LIMITS.connectToken;
 
   app.openapi(
     createRoute({

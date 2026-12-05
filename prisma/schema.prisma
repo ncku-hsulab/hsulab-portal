@@ -140,6 +140,7 @@ model User {
   accessTokens          AccessToken[]            @relation("AccessTokenOwner")
   appSubjectLinks       AppSubjectLink[]
   createdAccessTokens   AccessToken[]            @relation("AccessTokenCreator")
+  apiTokens             ApiToken[]
   onboarding            OnboardingProgress?
   ownedApplications     Application[]            @relation("ApplicationOwner")
   notifications         Notification[]
@@ -851,6 +852,8 @@ enum RouteChangeSource {
   MIGRATION
   /// HsuLab Connect machine events (P5): address changes, machine or service removal.
   MACHINE
+  /// A script with a personal API token.
+  API
 }
 
 /// One saved state of a route (its RouteSnapshot), for history, field merges and revert.
@@ -993,6 +996,48 @@ model AccessToken {
 enum AccessTokenScope {
   GATEWAY
   DIRECTORY
+}
+
+/// A personal API token: a script calls the Portal API as its owner, limited to its scopes,
+/// never with administrator rights and never as a recent identity check. (Route access tokens,
+/// which pass the apps gateway, are AccessToken.)
+model ApiToken {
+  id                 String     @id @default(uuid()) @db.Uuid
+  userId             String     @db.Uuid
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String     @db.VarChar(80)
+  /// The first characters (hsp_…), so people can tell their tokens apart.
+  prefix             String     @db.VarChar(16)
+  tokenHash          String     @unique
+  /// Rotation overlap: the previous secret keeps working until previousValidUntil.
+  previousHash       String?    @unique
+  previousValidUntil DateTime?
+  scopes             ApiScope[]
+  /// Always set: at most a year after creation.
+  expiresAt          DateTime
+  /// Written at most once a minute.
+  lastUsedAt         DateTime?
+  /// The limiter's source key (an IPv4 address or an IPv6 /64).
+  lastUsedFrom       String?    @db.VarChar(64)
+  rotatedAt          DateTime?
+  revokedAt          DateTime?
+  revokedById        String?    @db.Uuid
+  createdAt          DateTime   @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+enum ApiScope {
+  PROFILE_READ
+  APPS_READ
+  APPS_WRITE
+  GUESTS_WRITE
+  NOTIFICATIONS_READ
+  NOTIFICATIONS_WRITE
+  ANNOUNCEMENTS_READ
+  ANNOUNCEMENTS_WRITE
+  STATUS_READ
 }
 
 enum SubjectKind {
