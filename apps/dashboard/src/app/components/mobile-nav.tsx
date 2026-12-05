@@ -12,7 +12,7 @@ import { holds, tabBarPaths, type ConsoleContext, type NavGroup } from "../navig
 import type { RoutePath } from "../routes";
 import { cn } from "@/lib/utils";
 import { ContextSwitcher } from "./context-switcher";
-import { tourAnchor } from "./sidebar-nav";
+import { NavBadge, tourAnchor, type NavBadges } from "./sidebar-nav";
 
 const tabClass =
   "flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary";
@@ -25,6 +25,7 @@ export function MobileTabBar({
   route,
   onNavigate,
   onMore,
+  badges = {},
 }: {
   /** A ceremony covers the screen: the bar stays in place but is inert underneath it. */
   hidden?: boolean;
@@ -33,12 +34,15 @@ export function MobileTabBar({
   route: RoutePath;
   onNavigate: (href: string) => void;
   onMore: () => void;
+  badges?: NavBadges;
 }) {
   const nodes = groups.flatMap((group) => group.items);
   const tabs = tabBarPaths[context]
     .map((path) => nodes.find((node) => node.path === path))
     .filter((node) => node !== undefined);
   const inTabs = tabs.some((node) => holds(node, route));
+  // Something unread behind 更多 (公告) puts a dot on it.
+  const moreUnread = nodes.some((node) => !tabs.includes(node) && (badges[node.path] ?? 0) > 0);
   return (
     <nav
       aria-label="快速導覽"
@@ -73,8 +77,17 @@ export function MobileTabBar({
             data-tour="nav-more"
             className={tabClass}
           >
-            <Ellipsis className="size-5" aria-hidden />
+            <span className="relative">
+              <Ellipsis className="size-5" aria-hidden />
+              {moreUnread && (
+                <span
+                  aria-hidden
+                  className="absolute -top-0.5 -right-1 size-2 rounded-full bg-primary"
+                />
+              )}
+            </span>
             更多
+            {moreUnread && <span className="sr-only">，有未讀</span>}
           </button>
         </li>
       </ul>
@@ -93,7 +106,9 @@ export function MoreSheet({
   onNavigate,
   onSwitch,
   onSearch,
+  badges = {},
 }: {
+  badges?: NavBadges;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   context: ConsoleContext;
@@ -178,6 +193,7 @@ export function MoreSheet({
                     >
                       <Icon className="size-4 text-muted-foreground" aria-hidden />
                       <span className="truncate">{node.label}</span>
+                      <NavBadge count={badges[node.path]} />
                     </AppLink>
                   </li>
                 );

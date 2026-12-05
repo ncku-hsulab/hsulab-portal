@@ -9,6 +9,7 @@ export type RoutePath =
   | "/cli"
   | "/cli/devices"
   | "/mailbox"
+  | "/announcements"
   | "/account"
   | "/account/nas"
   | "/account/notifications"
@@ -40,6 +41,7 @@ const labels: Record<RoutePath, string> = {
   "/cli": "hsulab-cli",
   "/cli/devices": "裝置",
   "/mailbox": "收件匣",
+  "/announcements": "公告",
   "/account": "個人資料",
   "/account/nas": "NAS 帳號",
   "/account/notifications": "通知設定",
@@ -98,6 +100,7 @@ export function canOpenRoute(route: RoutePath, roles: readonly string[]): boolea
 /** Sections whose own sub-pages live under their path (e.g. /admin/routes/a/<id>). */
 const nestedSections: RoutePath[] = [
   "/mailbox",
+  "/announcements",
   "/notifications",
   "/account/nas",
   "/security/passkeys",

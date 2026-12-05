@@ -1538,7 +1538,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        route: "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/tokens" | "/admin/users" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/docs/gateway" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
+                        route: "/mailbox" | "/account" | "/account/nas" | "/account/notifications" | "/notifications" | "/announcements" | "/security" | "/security/passkeys" | "/security/authenticator" | "/security/linked" | "/security/sessions" | "/security/tokens" | "/admin/users" | "/admin/apps" | "/admin/routes" | "/admin/mailboxes" | "/admin/system" | "/admin/nas" | "/admin/tokens" | "/admin/sync" | "/status" | "/cli" | "/cli/devices" | "/admin/audit" | "/docs/gateway" | "/connect" | "/security/devices" | "/" | "/services/apps" | "/services/routes" | "/admin" | "/admin/connect";
                         /** @enum {string} */
                         code: "chunk_fetch_failed" | "syntax_error" | "uninitialized_binding" | "undefined_reference" | "render_failed";
                         /** @enum {string} */
@@ -19535,29 +19535,27 @@ export interface components {
             /** @enum {string|null} */
             category: "UPDATE" | "FEATURE" | "NEW_APP" | "MAINTENANCE" | "REQUEST" | null;
             pinned: boolean;
-            maintenance: components["schemas"]["MaintenanceWindow"];
+            maintenance: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            } | null;
             /** Format: date-time */
             expiresAt: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             editedAt: string | null;
-            author: components["schemas"]["AnnouncementPerson"];
+            author: {
+                /** Format: uuid */
+                id: string;
+                username: string;
+                displayName: string;
+            } | null;
             mine: boolean;
             read: boolean;
         };
-        MaintenanceWindow: {
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-        } | null;
-        AnnouncementPerson: {
-            /** Format: uuid */
-            id: string;
-            username: string;
-            displayName: string;
-        } | null;
         AnnouncementUnread: {
             unread: number;
         };
@@ -19570,7 +19568,12 @@ export interface components {
                 team: boolean;
                 members: number;
             }[];
-            people: components["schemas"]["AnnouncementPerson"][];
+            people: {
+                /** Format: uuid */
+                id: string;
+                username: string;
+                displayName: string;
+            }[];
             poster: {
                 canPost: boolean;
                 canForceEmail: boolean;
@@ -19611,7 +19614,13 @@ export interface components {
             category: "UPDATE" | "FEATURE" | "NEW_APP" | "MAINTENANCE" | "REQUEST" | null;
             /** @default false */
             pinned: boolean;
-            maintenance?: components["schemas"]["MaintenanceWindow"];
+            /** @default null */
+            maintenance: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            } | null;
             /**
              * Format: date-time
              * @default null
@@ -19636,7 +19645,12 @@ export interface components {
                     id: string;
                     name: string;
                 }[];
-                people: components["schemas"]["AnnouncementPerson"][];
+                people: {
+                    /** Format: uuid */
+                    id: string;
+                    username: string;
+                    displayName: string;
+                }[];
             };
             delivery: {
                 push: boolean;
@@ -19655,7 +19669,12 @@ export interface components {
             /** @enum {string|null} */
             category?: "UPDATE" | "FEATURE" | "NEW_APP" | "MAINTENANCE" | "REQUEST" | null;
             pinned?: boolean;
-            maintenance?: components["schemas"]["MaintenanceWindow"];
+            maintenance?: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            } | null;
             /** Format: date-time */
             expiresAt?: string | null;
         };

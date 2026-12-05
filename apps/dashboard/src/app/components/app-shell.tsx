@@ -41,6 +41,7 @@ import { ContextSwitcher } from "./context-switcher";
 import { MobileTabBar, MoreSheet } from "./mobile-nav";
 import { PhoneNavBar } from "./phone-nav-bar";
 import { SidebarNav } from "./sidebar-nav";
+import { useAnnouncementUnread } from "@/features/announcements/use-unread";
 import { VersionRow } from "./version-row";
 
 function AccountMenu({
@@ -183,6 +184,8 @@ export function AppShell({
   const isAdmin = me.roles.includes("admin");
   const connect = useConnectAvailability();
   const groups = navTree(context, { roles: me.roles, connect });
+  const announcements = useAnnouncementUnread(!me.recoveryRequired);
+  const badges = { "/announcements": announcements };
   // A confirmation or binding step (ceremony) fills the screen: no bars, no sidebar.
   const [focus, withFocus] = useFocusLayoutState();
   const bar = useNavBarState();
@@ -268,7 +271,13 @@ export function AppShell({
           </button>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
-          <SidebarNav groups={groups} route={route} pathname={pathname} onNavigate={navigate} />
+          <SidebarNav
+            groups={groups}
+            route={route}
+            pathname={pathname}
+            onNavigate={navigate}
+            badges={badges}
+          />
         </nav>
         <div className="border-t border-sidebar-border p-3">{accountMenu()}</div>
       </aside>
@@ -341,6 +350,7 @@ export function AppShell({
         route={route}
         onNavigate={navigate}
         onMore={() => setMoreOpen(true)}
+        badges={badges}
       />
       <MoreSheet
         open={moreOpen}
@@ -352,6 +362,7 @@ export function AppShell({
         onNavigate={navigate}
         onSwitch={onSwitchContext}
         onSearch={onOpenPalette}
+        badges={badges}
       />
     </div>,
   );

@@ -56,6 +56,7 @@ const filters: { value: Filter; label: string; admin?: boolean }[] = [
   { value: "membership", label: "成員與應用" },
   { value: "mailbox", label: "信箱" },
   { value: "connect", label: "Connect" },
+  { value: "announcements", label: "公告" },
   // Administrator categories: the server never sends them to members.
   { value: "alerts", label: "系統告警", admin: true },
   { value: "system", label: "Portal 背景工作", admin: true },

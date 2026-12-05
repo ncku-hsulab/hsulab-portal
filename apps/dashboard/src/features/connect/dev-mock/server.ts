@@ -33,6 +33,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { keyWords, signerChainWords } from "../signing/fingerprint";
 import { adminMock } from "./admin";
 import { guestPublicMock } from "./admin-guests";
+import { announcementsMock, announcementsState } from "./announcements";
 import { canonicalize, type JsonObject } from "../signing/jcs";
 
 const PORTAL_PORT = Number(process.env.MOCK_PORTAL_PORT ?? 3011);
@@ -1122,6 +1123,24 @@ createServer(async (req, res) => {
     );
     if (reply) return send(res, reply.status, reply.body);
   }
+  if (url.pathname === "/__mock/announcements" && req.method === "POST") {
+    announcementsState(url.searchParams.get("state"), { me, people });
+    return send(res, 200, { ok: true });
+  }
+  if (path.startsWith("/announcements")) {
+    let parsed: Record<string, unknown> | undefined;
+    const reply = await announcementsMock(
+      {
+        path,
+        method: req.method ?? "GET",
+        url,
+        req,
+        json: async () => (parsed ??= await body(req)),
+      },
+      { me, people },
+    );
+    if (reply) return send(res, reply.status, reply.body);
+  }
   const asGuest = (req.headers.cookie ?? "").includes("mock_as=guest");
   if (path.startsWith("/gateway/") || path.startsWith("/guest/")) {
     let parsed: Record<string, unknown> | undefined;
@@ -1262,6 +1281,14 @@ createServer(async (req, res) => {
           required: ["inbox"],
           unavailable: [],
           channels: { inbox: true, email: true, push: true },
+        },
+        {
+          category: "announcements",
+          label: "公告",
+          hint: "成員與管理員發佈的更新、新功能、維護時間與請求",
+          required: ["inbox"],
+          unavailable: [],
+          channels: { inbox: true, email: false, push: true },
         },
       ],
       quietHours: null,

@@ -92,6 +92,7 @@ import {
   AccountSection,
   NasAdminPage,
   InboxPage,
+  AnnouncementsPage,
   AdminTokensPage,
   SecuritySection,
   AuthenticatorPage,
@@ -183,6 +184,8 @@ function Screen({
       return <AccountSection route={route} me={me} onMeChanged={onMeChanged} />;
     case "/notifications":
       return <InboxPage me={me} navigate={navigate} />;
+    case "/announcements":
+      return <AnnouncementsPage me={me} navigate={navigate} />;
     case "/admin/nas":
       return <NasAdminPage currentUserId={me.id} />;
     case "/admin/tokens":
@@ -242,6 +245,7 @@ const ownHeader = new Set<RoutePath>([
   "/account/nas",
   "/account/notifications",
   "/notifications",
+  "/announcements",
   "/security",
   "/security/passkeys",
   "/security/authenticator",

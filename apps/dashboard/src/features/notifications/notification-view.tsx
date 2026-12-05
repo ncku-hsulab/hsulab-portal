@@ -2,6 +2,7 @@ import {
   Bell,
   Cable,
   Inbox,
+  Megaphone,
   Server,
   Shield,
   TriangleAlert,
@@ -24,6 +25,7 @@ export const categoryIcon: Record<Category, LucideIcon> = {
   membership: UsersRound,
   mailbox: Inbox,
   connect: Cable,
+  announcements: Megaphone,
   alerts: TriangleAlert,
   system: Server,
 };

@@ -9543,7 +9543,24 @@
             "type": "boolean"
           },
           "maintenance": {
-            "$ref": "#/components/schemas/MaintenanceWindow"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ]
           },
           "expiresAt": {
             "type": [
@@ -9564,7 +9581,27 @@
             "format": "date-time"
           },
           "author": {
-            "$ref": "#/components/schemas/AnnouncementPerson"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "username": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "username",
+              "displayName"
+            ]
           },
           "mine": {
             "type": "boolean"
@@ -9586,49 +9623,6 @@
           "author",
           "mine",
           "read"
-        ]
-      },
-      "MaintenanceWindow": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "properties": {
-          "start": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "end": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "start",
-          "end"
-        ]
-      },
-      "AnnouncementPerson": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "username": {
-            "type": "string"
-          },
-          "displayName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "username",
-          "displayName"
         ]
       },
       "AnnouncementUnread": {
@@ -9679,7 +9673,24 @@
           "people": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AnnouncementPerson"
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "username": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "username",
+                "displayName"
+              ]
             }
           },
           "poster": {
@@ -9837,7 +9848,25 @@
             "default": false
           },
           "maintenance": {
-            "$ref": "#/components/schemas/MaintenanceWindow"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "default": null,
+            "required": [
+              "start",
+              "end"
+            ]
           },
           "expiresAt": {
             "type": [
@@ -9913,7 +9942,24 @@
                   "people": {
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/AnnouncementPerson"
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "username",
+                        "displayName"
+                      ]
                     }
                   }
                 },
@@ -10004,7 +10050,24 @@
             "type": "boolean"
           },
           "maintenance": {
-            "$ref": "#/components/schemas/MaintenanceWindow"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ]
           },
           "expiresAt": {
             "type": [
@@ -12752,6 +12815,7 @@
                       "/account/nas",
                       "/account/notifications",
                       "/notifications",
+                      "/announcements",
                       "/security",
                       "/security/passkeys",
                       "/security/authenticator",

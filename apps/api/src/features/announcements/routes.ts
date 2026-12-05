@@ -25,12 +25,8 @@ import { announcementCategories } from "./topic.ts";
 
 const category = z.enum(announcementCategories);
 const emailMode = z.enum(["OFF", "OPT_IN", "FORCED"]);
-const person = z
-  .object({ id: z.uuid(), username: z.string(), displayName: z.string() })
-  .openapi("AnnouncementPerson");
-const window = z
-  .object({ start: z.iso.datetime(), end: z.iso.datetime() })
-  .openapi("MaintenanceWindow");
+const person = z.object({ id: z.uuid(), username: z.string(), displayName: z.string() });
+const window = z.object({ start: z.iso.datetime(), end: z.iso.datetime() });
 
 const summarySchema = z
   .object({

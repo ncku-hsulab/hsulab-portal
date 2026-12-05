@@ -14,6 +14,7 @@ const reportSchema = z.strictObject({
     "/account/nas",
     "/account/notifications",
     "/notifications",
+    "/announcements",
     "/security",
     "/security/passkeys",
     "/security/authenticator",

@@ -27,6 +27,12 @@ const loadAdminTokensPage = () =>
   }));
 export const AdminTokensPage = lazy(timedImport("AdminTokensPage", loadAdminTokensPage));
 
+const loadAnnouncementsPage = () =>
+  import("@/features/announcements/announcements-page").then((module) => ({
+    default: module.AnnouncementsPage,
+  }));
+export const AnnouncementsPage = lazy(loadAnnouncementsPage);
+
 const loadInboxPage = () =>
   import("@/features/notifications/inbox-page").then((module) => ({ default: module.InboxPage }));
 export const InboxPage = lazy(timedImport("InboxPage", loadInboxPage));
@@ -114,6 +120,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/account/nas": loadAccountSection,
   "/account/notifications": loadAccountSection,
   "/notifications": loadInboxPage,
+  "/announcements": loadAnnouncementsPage,
   "/admin/nas": loadNasAdminPage,
   "/security/tokens": loadSecuritySection,
   "/admin/tokens": loadAdminTokensPage,

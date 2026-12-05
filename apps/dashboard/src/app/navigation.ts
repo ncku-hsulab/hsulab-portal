@@ -8,6 +8,7 @@ import {
   Inbox,
   Gauge,
   LayoutGrid,
+  Megaphone,
   RefreshCcw,
   Settings2,
   Shield,
@@ -82,6 +83,7 @@ const workspaceTree: NavGroup[] = [
           { href: "/notifications", label: "通知" },
         ],
       },
+      { path: "/announcements", label: "公告", short: "公告", icon: Megaphone },
     ],
   },
   {

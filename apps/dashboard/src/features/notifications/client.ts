@@ -17,6 +17,7 @@ export const categoryValues = [
   "membership",
   "mailbox",
   "connect",
+  "announcements",
   "alerts",
   "system",
 ] as const;

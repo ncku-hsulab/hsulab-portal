@@ -8,17 +8,38 @@ import type { RoutePath } from "../routes";
 export const tourAnchor = (prefix: "nav" | "sheet", path: string) =>
   `${prefix}-${path === "/" ? "home" : path.slice(1).replaceAll("/", "-")}`;
 
+/** Unread counts per entry (公告), shown at the entry's end. */
+export type NavBadges = Partial<Record<string, number>>;
+
+/** A small count pill at an entry's end; nothing at zero. */
+export function NavBadge({ count, active }: { count: number | undefined; active?: boolean }) {
+  if (!count) return null;
+  return (
+    <span
+      className={cn(
+        "relative ml-auto grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1 text-[11px] leading-none font-semibold tabular-nums",
+        active ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground",
+      )}
+    >
+      {count > 99 ? "99+" : count}
+      <span className="sr-only"> 則未讀</span>
+    </span>
+  );
+}
+
 /** A product entry; the active one shows its children (one level) under it. */
 function NavEntry({
   node,
   route,
   pathname,
   onNavigate,
+  badge,
 }: {
   node: NavNode;
   route: RoutePath;
   pathname: string;
   onNavigate: (href: string) => void;
+  badge?: number | undefined;
 }) {
   const reduced = useReducedMotion();
   const Icon = node.icon;
@@ -48,6 +69,7 @@ function NavEntry({
         )}
         <Icon className="relative size-4 shrink-0" aria-hidden />
         <span className="relative truncate">{node.label}</span>
+        <NavBadge count={badge} active={active} />
       </AppLink>
       {children.length > 0 && (
         <ul className="mt-0.5 mb-1 grid gap-px pl-[30px]" aria-label={`${node.label} 頁面`}>
@@ -89,11 +111,13 @@ export function SidebarNav({
   route,
   pathname,
   onNavigate,
+  badges = {},
 }: {
   groups: NavGroup[];
   route: RoutePath;
   pathname: string;
   onNavigate: (href: string) => void;
+  badges?: NavBadges;
 }) {
   return (
     <>
@@ -112,6 +136,7 @@ export function SidebarNav({
                 route={route}
                 pathname={pathname}
                 onNavigate={onNavigate}
+                badge={badges[node.path]}
               />
             ))}
           </ul>
