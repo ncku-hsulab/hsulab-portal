@@ -10,6 +10,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { SignerGroups } from "@/features/connect/signing-devices/signers";
+import { ThisDeviceRequestsRow } from "@/features/auth/device-approval/setting-rows";
 
 const methodLabel: Record<AccountSession["authMethod"], string> = {
   EMAIL: "電子郵件",
@@ -17,6 +18,7 @@ const methodLabel: Record<AccountSession["authMethod"], string> = {
   GITHUB: "GitHub",
   DISCORD: "Discord",
   AUTOMATION_KEY: "自動化金鑰",
+  DEVICE: "其他裝置核准",
 };
 
 const isPhone = (device: string) => /iOS|iPhone|iPad|Android/.test(device);
@@ -67,7 +69,11 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
       key={session.id}
       icon={isPhone(session.device) ? Smartphone : Monitor}
       label={session.device}
-      detail={`${methodLabel[session.authMethod]} · ${formatShortDate(session.createdAt)} 登入`}
+      detail={`${
+        session.authMethod === "DEVICE" && session.approvedBy
+          ? `由 ${session.approvedBy} 核准`
+          : methodLabel[session.authMethod]
+      } · ${formatShortDate(session.createdAt)} 登入`}
       trailing={
         <RowButton
           destructive
@@ -99,7 +105,12 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
         <EmptyState icon={<Monitor />} title="沒有登入中的裝置" />
       ) : (
         <>
-          {current.length > 0 && <Section caption="這台裝置">{current.map(row)}</Section>}
+          {current.length > 0 && (
+            <Section caption="這台裝置">
+              {current.map(row)}
+              <ThisDeviceRequestsRow />
+            </Section>
+          )}
           {others.length > 0 && (
             <Section
               caption="其他裝置"

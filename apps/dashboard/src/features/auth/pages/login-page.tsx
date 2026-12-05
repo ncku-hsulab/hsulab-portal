@@ -25,6 +25,13 @@ import { LoginBackdrop } from "../components/login-backdrop";
 import { OtpInput } from "../components/otp-input";
 import { ProviderButtons, SendCodeButton } from "../components/login-actions";
 import { SignInCeremony } from "../components/sign-in-ceremony";
+import {
+  mailCodeInstead,
+  startSignIn,
+  waitForApproval,
+  type RequestState,
+  type Started,
+} from "../device-approval/api";
 import { SecondStep } from "../components/second-step";
 import {
   DestinationLine,
@@ -96,6 +103,11 @@ export function LoginPage({
   const [providers, setProviders] = useState<ProviderKey[]>([]);
   const [sent, setSent] = useState(false);
   const human = useHumanCheck("sign_in");
+  // 用其他裝置核准登入: every identity gets a request and a number (2026-12-06), so the screen
+  // never says whether the account exists; the email code is always accepted on it too.
+  const [pending, setPending] = useState<Started | null>(null);
+  const [approval, setApproval] = useState<RequestState>("pending");
+  const [mailed, setMailed] = useState(false);
   // Signed in: the ceremony greets the person, then the app continues.
   const [welcome, setWelcome] = useState<Me | null>(null);
   const onAuthenticated = (me: Me) => setWelcome(me);
@@ -161,10 +173,11 @@ export function LoginPage({
       if (step === "identity") {
         const headers = await human.headers();
         if (!headers) return; // 取消 in the check: stay here with the email kept.
-        await startEmailLogin(identity.trim(), headers);
-        // A short 「已寄出」 before the code step slides in.
+        setPending(await startSignIn(identity.trim(), headers));
+        setApproval("pending");
+        setMailed(false);
         setSent(true);
-        await new Promise((resolve) => window.setTimeout(resolve, reduced ? 0 : 450));
+        await new Promise((resolve) => window.setTimeout(resolve, reduced ? 0 : 200));
         setSent(false);
         setStep("code");
       } else {
@@ -283,10 +296,18 @@ export function LoginPage({
   async function resend() {
     setBusy("resend");
     try {
-      const headers = await human.headers();
-      if (!headers) return;
-      await startEmailLogin(identity.trim(), headers);
-      setMessage({ error: false, text: "已重新寄送；伺服器可能有冷卻時間。" });
+      // 改寄驗證碼 follows the start: the server skips the human check for it.
+      if (pending) await mailCodeInstead(pending.requestId);
+      else {
+        const headers = await human.headers();
+        if (!headers) return;
+        await startEmailLogin(identity.trim(), headers);
+      }
+      setMessage({
+        error: false,
+        text: mailed ? "已重新寄送；伺服器可能有冷卻時間。" : "若帳號存在，驗證碼已寄出。",
+      });
+      setMailed(true);
     } catch (error) {
       if (error instanceof ApiError && error.code === "challenge_required") human.forget();
       setMessage({ error: true, text: failure(error, "目前無法重新寄送。") });
@@ -294,6 +315,30 @@ export function LoginPage({
       setBusy(null);
     }
   }
+
+  // While the number is on screen, wait for the other device; the server holds each call.
+  const signedIn = useRef(onAuthenticated);
+  useEffect(() => {
+    signedIn.current = onAuthenticated;
+  });
+  useEffect(() => {
+    // After 改寄驗證碼 the screen is the code's alone, for every identity alike.
+    if (step !== "code" || !pending || approval !== "pending" || mailed) return;
+    const controller = new AbortController();
+    void (async () => {
+      while (!controller.signal.aborted) {
+        try {
+          const answer = await waitForApproval(pending.requestId, controller.signal);
+          if (answer.me) return signedIn.current(answer.me);
+          if (answer.state !== "pending") return setApproval(answer.state);
+        } catch {
+          if (controller.signal.aborted) return;
+          await new Promise((resolve) => window.setTimeout(resolve, 3_000));
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [step, pending, approval, mailed]);
 
   const reduced = useReducedMotion() ?? false;
   const direction = step === "identity" ? -1 : 1;
@@ -370,6 +415,7 @@ export function LoginPage({
                             setStep("identity");
                             setCode("");
                             setMessage(null);
+                            setPending(null);
                           }}
                           className="group -ml-1 mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
                         >
@@ -379,16 +425,12 @@ export function LoginPage({
                           />
                           返回
                         </button>
-                        <h1 className="text-[28px] leading-tight font-bold tracking-tight">
-                          輸入驗證碼
-                        </h1>
-                        <p className="mt-1.5 text-sm text-muted-foreground">
-                          若 <span className="text-foreground">{identity}</span>{" "}
-                          可使用電子郵件登入，驗證碼已寄出。
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          如果幾分鐘內沒收到，可能是嘗試太多次，請稍後再試。
-                        </p>
+                        <ApprovalWait
+                          number={pending?.number ?? null}
+                          state={approval}
+                          mailed={mailed}
+                          identity={identity}
+                        />
                       </>
                     )}
 
@@ -426,9 +468,9 @@ export function LoginPage({
                           </div>
                         </div>
                       ) : (
-                        <div className="grid gap-1.5">
-                          <Label htmlFor="login-code" className="sr-only">
-                            8 位數驗證碼
+                        <div className="grid gap-2">
+                          <Label htmlFor="login-code" className="text-sm text-muted-foreground">
+                            或輸入寄到信箱的驗證碼
                           </Label>
                           <OtpInput
                             id="login-code"
@@ -490,7 +532,7 @@ export function LoginPage({
                         onClick={() => void resend()}
                         className="mt-4 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
                       >
-                        {busy === "resend" ? "寄送中…" : "重新寄送"}
+                        {busy === "resend" ? "寄送中…" : mailed ? "沒收到？重新寄送" : "改寄驗證碼"}
                       </button>
                     )}
                   </>
@@ -503,6 +545,71 @@ export function LoginPage({
       <footer className="px-5 pb-6 text-center text-xs text-muted-foreground">
         HsuLab 單一入口 · 國立成功大學 敏求智慧運算學院
       </footer>
+    </div>
+  );
+}
+
+/**
+ * The number to tap on another signed-in device, or what ended the request. The same for every
+ * identity: an unknown account or one without devices also shows a number (2026-12-06).
+ */
+function ApprovalWait({
+  number,
+  state,
+  mailed,
+  identity,
+}: {
+  number: number | null;
+  state: RequestState;
+  mailed: boolean;
+  identity: string;
+}) {
+  const reduced = useReducedMotion() ?? false;
+  if (mailed)
+    return (
+      <div aria-live="polite">
+        <h1 className="text-[28px] leading-tight font-bold tracking-tight">輸入驗證碼</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          若 <span className="text-foreground">{identity}</span> 可使用電子郵件登入，驗證碼已寄出。
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          如果幾分鐘內沒收到，可能是嘗試太多次，請稍後再試。
+        </p>
+      </div>
+    );
+  const ended =
+    state === "denied"
+      ? "這次登入沒有被核准"
+      : state === "mismatch"
+        ? "數字不符，這次登入已取消"
+        : state === "expired"
+          ? "請求已逾時"
+          : state === "cancelled"
+            ? "請求已取消"
+            : null;
+  return (
+    <div aria-live="polite">
+      <h1 className="text-[28px] leading-tight font-bold tracking-tight">
+        {ended ?? "到你的其他裝置上核准"}
+      </h1>
+      {ended ? (
+        <p className="mt-1.5 text-sm text-muted-foreground">可以改用驗證碼登入。</p>
+      ) : (
+        <>
+          <m.p
+            initial={reduced ? false : { opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: "spring", stiffness: 420, damping: 28 }}
+            className="mt-6 text-[64px] leading-none font-semibold tracking-tight tabular-nums"
+            aria-label={number === null ? undefined : `數字 ${number}`}
+          >
+            {number ?? "··"}
+          </m.p>
+          <p className="mt-4 text-sm text-pretty text-muted-foreground">
+            點選 {number ?? ""}，並用 Passkey 確認。沒收到通知時，請在已登入的裝置上打開 Portal。
+          </p>
+        </>
+      )}
     </div>
   );
 }

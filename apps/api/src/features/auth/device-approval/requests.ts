@@ -163,7 +163,7 @@ export async function startRequest(
             requestId: id,
             title: "要讓新裝置登入嗎？",
             body: `${device} 正在登入你的帳號`,
-            url: `/approve-sign-in/${id}`,
+            url: `/apps?sign-in-request=${id}`,
             tag: `sign-in:${id}`,
           },
         }));

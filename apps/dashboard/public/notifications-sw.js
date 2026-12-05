@@ -3,7 +3,8 @@
  * between the browser and the portal (sign-in, SSO and API requests are untouched).
  *
  * - push: shows the notification; its data keeps the deep link and, for action buttons,
- *   the one-time token.
+ *   the one-time token. A sign-in approval request is also handed to open windows, and its
+ *   closing push replaces the request's notification and closes it.
  * - notificationclick on the body: focus an open dashboard window and send it to the link,
  *   or open a new one.
  * - notificationclick on a button: POST /api/v1/notifications/act { token, action } without
@@ -87,6 +88,50 @@ self.addEventListener("push", (event) => {
     typeof payload.token === "string" && actions.some((item) => item.kind === "portal")
       ? payload.token
       : null;
+  // 用其他裝置核准登入: open windows show the request at once; a closing push replaces the
+  // request's notification (same tag; Safari requires every push to show one) and closes it.
+  const signIn =
+    (payload.kind === "sign_in_request" || payload.kind === "sign_in_closed") &&
+    typeof payload.requestId === "string" &&
+    /^[0-9a-f-]{36}$/.test(payload.requestId)
+      ? { kind: payload.kind, id: payload.requestId }
+      : null;
+  if (signIn) {
+    event.waitUntil(
+      self.clients
+        .matchAll({ type: "window" })
+        .then((windows) =>
+          windows.forEach((client) =>
+            client.postMessage({
+              type:
+                signIn.kind === "sign_in_request"
+                  ? "hsulab:sign-in-request"
+                  : "hsulab:sign-in-closed",
+              id: signIn.id,
+            }),
+          ),
+        )
+        .catch(() => undefined),
+    );
+  }
+  if (signIn?.kind === "sign_in_closed") {
+    const tag = `sign-in:${signIn.id}`;
+    event.waitUntil(
+      self.registration
+        .showNotification(text(payload.title, "已在其他裝置處理", 120), {
+          tag,
+          icon: ICON,
+          badge: ICON,
+          lang: "zh-Hant",
+          silent: true,
+          data: { url: FALLBACK },
+        })
+        .then(() => self.registration.getNotifications({ tag }))
+        .then((shown) => shown.forEach((notification) => notification.close()))
+        .catch(() => undefined),
+    );
+    return;
+  }
   const forward = forwardEntries(payload, actions);
   // A button shows only when it can work: Portal's with its token, forwards with their entry.
   const shown = actions.filter((item) =>

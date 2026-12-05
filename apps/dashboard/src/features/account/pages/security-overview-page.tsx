@@ -10,6 +10,7 @@ import { getTokens } from "@/features/access-tokens/client";
 import { apiTokenEnded, getApiTokens } from "@/features/api-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useSigningState } from "@/features/connect/signing-devices/signers";
+import { DeviceApprovalRow } from "@/features/auth/device-approval/setting-rows";
 import { useResource } from "@/hooks/use-resource";
 import { useNavigate } from "@/lib/navigate";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
@@ -150,6 +151,7 @@ export function SecurityOverviewPage() {
           href="/security/linked"
           tour="security-linked"
         />
+        <DeviceApprovalRow />
       </Section>
       <Section caption="裝置與權杖">
         <NavigationRow

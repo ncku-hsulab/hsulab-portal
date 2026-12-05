@@ -28,6 +28,7 @@ const TourCenter = lazy(() =>
   import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourCenter })),
 );
 import { useDeviceSetup } from "@/features/device-setup/use-device-setup";
+import { SignInApprovalHost } from "@/features/auth/device-approval/approval-host";
 import { setupHoldsTour, useDeviceSetupLauncher } from "@/features/device-setup/launcher";
 // 設定這台裝置 loads when it first opens.
 // External people's pages load only for them.
@@ -472,6 +473,7 @@ function Dashboard({
             </Suspense>
           )}
         </AnimatePresence>
+        {!me.recoveryRequired && <SignInApprovalHost />}
         {setupUsed && (
           <Suspense fallback={null}>
             <DeviceSetupScreen setup={setup} />

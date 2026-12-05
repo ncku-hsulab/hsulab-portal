@@ -6,8 +6,8 @@ import { ProviderIcon, providerLabel } from "@/components/provider-icons";
 import { cn } from "@/lib/utils";
 
 /**
- * The email field's own submit button, inside the field's pill: 「寄送驗證碼」 with an arrow
- * that nudges on hover, a spinner while sending, then 「已寄出」 with a check.
+ * The identity field's own submit button, inside the field's pill: 「下一步」 with an arrow
+ * that nudges on hover, a spinner while starting, then a check.
  */
 export function SendCodeButton({
   state,
@@ -36,16 +36,16 @@ export function SendCodeButton({
           {state === "sending" ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden />
-              寄送中
+              下一步
             </>
           ) : state === "sent" ? (
             <>
               <Check className="size-4" aria-hidden />
-              已寄出
+              下一步
             </>
           ) : (
             <>
-              寄送驗證碼
+              下一步
               <ArrowRight
                 className="-mr-0.5 size-4 transition-transform duration-300 group-hover:translate-x-0.5 motion-reduce:transition-none"
                 aria-hidden
