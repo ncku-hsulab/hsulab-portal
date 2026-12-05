@@ -75,7 +75,8 @@ test("the public document hides internal operations and lists categories in orde
   );
   for (const { key, operation } of operations(doc)) {
     assert.equal(operation.tags?.length, 1, key);
-    assert.ok(operation.responses?.["429"], `${key} documents 429`);
+    if (POLICIES[key]?.limits?.length)
+      assert.ok(operation.responses?.["429"], `${key} documents 429`);
     assert.ok(operation.security?.length, `${key} says how to call it`);
   }
   // Schemas only internal operations use are gone.
@@ -113,7 +114,7 @@ test("policy lookup prefers literal paths and reads parameters", () => {
 });
 
 test("limits read as Chinese sentences", () => {
-  assert.equal(describeLimit(LIMITS.tokenWrite), "每分鐘 60 次（每個權杖）");
+  assert.equal(describeLimit(LIMITS.guestInvite), "每小時 20 次（每人）");
   assert.equal(describeLimit(LIMITS.announcementPerDay), "每天 30 次（每人）");
   assert.equal(describeLimit(LIMITS.emailStart), "每 10 分鐘 30 次（每個來源 IP）");
 });

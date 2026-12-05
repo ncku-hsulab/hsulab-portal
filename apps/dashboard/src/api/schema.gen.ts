@@ -6,7 +6,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：不需登入　**限流**：一般限額 */
+        /** @description **呼叫方式**：不需登入　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -23,21 +23,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Ok"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -60,7 +45,7 @@ export interface paths {
         /**
          * @description The release this API runs (null in development), for the account menu.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -89,21 +74,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -124,7 +94,7 @@ export interface paths {
         /**
          * @description Public CLI bootstrap: OIDC issuer, the built-in client ID and the resource indicators to request.
          *
-         *     **呼叫方式**：不需登入　**限流**：一般限額
+         *     **呼叫方式**：不需登入　**限流**：不限
          */
         get: {
             parameters: {
@@ -142,21 +112,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["CliConfig"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -317,7 +272,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -334,21 +289,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Ok"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -368,7 +308,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -387,19 +327,13 @@ export interface paths {
                         "application/json": components["schemas"]["PasskeyOptions"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -422,7 +356,7 @@ export interface paths {
         /**
          * @description Signs in with a Passkey. With `sessionKey`, the same assertion also authorizes this browser's session key (hsulab-connect PROTOCOL §12.3.2): the challenge it signs is base64url(SHA-256(the document's bytes)) and the document's `nonce` is the issued challenge. 400 `invalid_session_key` when the document is not canonical, names another challenge, is not issued within 2 minutes of now, outlives 30 days or the session, or has a bad key; 400 `passkey_cannot_sign` when this Passkey cannot sign Connect documents (sign in without `sessionKey`).
          *
-         *     **呼叫方式**：瀏覽器　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器　**限流**：不限
          */
         post: {
             parameters: {
@@ -465,21 +399,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -497,7 +416,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -530,19 +449,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -560,7 +473,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：不需登入　**限流**：一般限額 */
+        /** @description **呼叫方式**：不需登入　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -577,21 +490,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["OAuthProvider"][];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -613,7 +511,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -675,19 +573,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -705,7 +597,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -733,21 +625,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -765,7 +642,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -793,21 +670,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -827,7 +689,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -855,21 +717,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -887,7 +734,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -926,21 +773,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -958,7 +790,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -1027,21 +859,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -1063,7 +880,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -1134,21 +951,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -1160,7 +962,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -1186,21 +988,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -1403,7 +1190,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -1440,21 +1227,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -1871,7 +1643,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -1899,21 +1671,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -1937,7 +1694,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -1990,21 +1747,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -2018,7 +1760,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2066,21 +1808,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -2098,7 +1825,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2135,21 +1862,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -2167,7 +1879,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2241,21 +1953,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -2271,7 +1968,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -2299,21 +1996,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -2333,7 +2015,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2381,21 +2063,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -2411,7 +2078,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -2439,21 +2106,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -2473,7 +2125,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2519,21 +2171,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -2560,7 +2197,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2611,21 +2248,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -2652,7 +2274,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2689,21 +2311,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -2721,7 +2328,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2767,21 +2374,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -2797,7 +2389,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -2825,21 +2417,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -2859,7 +2436,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -2896,19 +2473,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -2931,7 +2502,7 @@ export interface paths {
         /**
          * @description 確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2); its `expiresAt` may not outlive this session (`sessionExpiresAt` of the options). The re-bind is optional: when the document names this challenge but is refused, or the Passkey cannot sign, re-verification still succeeds with `sessionKeyBound: false`. `invalid_session_key` only when the document does not name this challenge.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -2974,21 +2545,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -3006,7 +2562,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -3034,19 +2590,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description OK */
@@ -3075,7 +2625,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -3117,21 +2667,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -3149,7 +2684,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -3191,19 +2726,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -3221,7 +2750,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -3258,28 +2787,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
         /**
          * @description Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -3358,21 +2872,6 @@ export interface paths {
                         "application/json": components["schemas"]["GatewayConfigInvalid"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -3397,7 +2896,7 @@ export interface paths {
         /**
          * @description Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         patch: {
             parameters: {
@@ -3478,21 +2977,6 @@ export interface paths {
                         "application/json": components["schemas"]["GatewayConfigInvalid"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -3509,7 +2993,7 @@ export interface paths {
         /**
          * @description Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Like every change it takes effect at once.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -3563,21 +3047,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -3598,7 +3067,7 @@ export interface paths {
         /**
          * @description Keeps a leased route alive and records when its computer was last seen. A TEMPORARY lease is extended to 120 s from now. 410 means the route was deleted (on the web, by a CLI, or because its lease expired), so the caller must stop rather than create it again; 409 not_leased means it is no longer leased.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -3665,21 +3134,6 @@ export interface paths {
                         "application/json": components["schemas"]["AppRouteGone"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -3697,7 +3151,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -3766,21 +3220,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -3799,7 +3238,7 @@ export interface paths {
         /**
          * @description What removing this approved network changes. Nothing changes.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -3848,21 +3287,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -3885,7 +3309,7 @@ export interface paths {
         /**
          * @description Removes an approved network, never refused while routes use it: routes no other network covers stay saved but are left out of the gateway configuration (sync status network_not_approved), as GET …/deletion lists.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -3943,21 +3367,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -3979,7 +3388,7 @@ export interface paths {
          * @deprecated
          * @description Deprecated no-op, kept so older CLIs keep working: every route change takes effect when it is saved. Answers with the current configuration version (compiling first when a deployment setting changed).
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -4031,21 +3440,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -4064,7 +3458,7 @@ export interface paths {
         /**
          * @description Deprecated, kept for one release: the latest configuration in format 1 for agents of the previous release. Current agents follow `/api/v1/gateway-agent/stream`.
          *
-         *     **呼叫方式**：閘道代理　**限流**：一般限額
+         *     **呼叫方式**：閘道代理　**限流**：不限
          */
         get: {
             parameters: {
@@ -4112,21 +3506,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -4146,7 +3525,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：閘道代理　**限流**：一般限額 */
+        /** @description **呼叫方式**：閘道代理　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -4179,21 +3558,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -4214,7 +3578,7 @@ export interface paths {
         /**
          * @description Queues a reachability check of an upstream (validated like a route upstream) for every online gateway. Limited to 10 per minute per person and 60 per minute in all.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：同時最多 1 個
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -4266,19 +3630,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["GatewayProbeRateLimited"];
                     };
                 };
             };
@@ -4299,7 +3657,7 @@ export interface paths {
         /**
          * @description A probe's results; only the person who queued it, or an administrator.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -4348,21 +3706,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -4383,7 +3726,7 @@ export interface paths {
         /**
          * @description The route's revisions, newest first, 20 at a time (up to 50 are kept, for 180 days).
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -4435,21 +3778,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -4472,7 +3800,7 @@ export interface paths {
         /**
          * @description 復原 and 還原成這個版本: puts the fields changed after `toRevision` back as they were then, as a new revision that takes effect at once. Validated again like any change (networks and blocks may have changed since). 409 when the route is no longer at `expectedRevision`.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -4553,21 +3881,6 @@ export interface paths {
                         "application/json": components["schemas"]["GatewayConfigInvalid"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -4586,7 +3899,7 @@ export interface paths {
         /**
          * @description Where the gateways stand: the newest configuration version and access generation, and what each agent acked. With `since` (a previous `cursor`) it waits up to 20 s for a change and answers 204 when there was none.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -4633,21 +3946,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -4665,7 +3963,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -4722,28 +4020,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
         /**
          * @description Creates a service token for this route; the secret is shown once.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人）
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -4806,21 +4089,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -4838,7 +4106,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人） */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -4901,21 +4169,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -4933,7 +4186,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -4991,21 +4244,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -5026,7 +4264,7 @@ export interface paths {
         /**
          * @description What the gateway would decide for this person, path and method right now, with the reasons in order. Uses the same rule matcher as the gateway.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -5080,21 +4318,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -5115,7 +4338,7 @@ export interface paths {
         /**
          * @description 「登出所有人」: ends every member and external person's session on this app at once; they sign in again on the next visit.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -5164,21 +4387,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -5194,7 +4402,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -5251,27 +4459,12 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         /**
          * @description External people's sign-in settings for the route; the stay is at most 30 days.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         put: {
             parameters: {
@@ -5334,21 +4527,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         post?: never;
@@ -5370,7 +4548,7 @@ export interface paths {
         /**
          * @description Adds an allow or deny rule: `*@example.edu`, `*@*.example.edu` or one address. `*@*` and single-label domains are refused.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -5447,21 +4625,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -5479,7 +4642,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -5537,21 +4700,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -5570,7 +4718,7 @@ export interface paths {
         /**
          * @description The guest list: everyone admitted, by invitation, approval, pattern or by hand.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -5629,21 +4777,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -5751,7 +4884,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -5814,21 +4947,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -5845,7 +4963,7 @@ export interface paths {
         /**
          * @description Revokes the guest: signed out at once, and kept as a denial (a pattern cannot let them back in).
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -5902,21 +5020,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -5939,7 +5042,7 @@ export interface paths {
         /**
          * @description Lets a revoked guest in again.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -5996,21 +5099,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -6033,7 +5121,7 @@ export interface paths {
         /**
          * @description Signs the guest out of this app on every device.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -6090,21 +5178,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -6127,7 +5200,7 @@ export interface paths {
         /**
          * @description Removes the entry (and its sessions). A pattern may let the person in again; revoke to keep them out.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -6186,21 +5259,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -6216,7 +5274,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -6273,21 +5331,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -6310,7 +5353,7 @@ export interface paths {
         /**
          * @description Adds the person to the guest list and emails them the app's address.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -6377,21 +5420,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -6412,7 +5440,7 @@ export interface paths {
         /**
          * @description Declines; the person may ask again after 7 days.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -6471,21 +5499,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -6504,7 +5517,7 @@ export interface paths {
         /**
          * @description What deleting this app removes and what stays. Nothing changes.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -6553,21 +5566,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -6590,7 +5588,7 @@ export interface paths {
         /**
          * @description Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too, which takes effect at once like every route change.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         post: {
             parameters: {
@@ -6639,21 +5637,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -6674,7 +5657,7 @@ export interface paths {
         /**
          * @description Links an OIDC/SAML app to the route so both are one catalog entry. The app keeps its client and sign-in roles; it is no longer listed on its own.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -6746,21 +5729,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -6781,7 +5749,7 @@ export interface paths {
         /**
          * @description Separates the route and its sign-in app again; the app keeps its client and appears on its own.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -6830,21 +5798,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -6860,7 +5813,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -6888,24 +5841,9 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         put: {
             parameters: {
                 query?: never;
@@ -6947,21 +5885,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         post?: never;
@@ -6978,7 +5901,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -7006,21 +5929,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -7040,7 +5948,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -7093,21 +6001,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -7125,7 +6018,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -7171,21 +6064,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -7304,7 +6182,7 @@ export interface paths {
         /**
          * @description Accounts, 50 per page. Filters combine; `total` counts every matching account. With `sort=name` or `oldest` the cursor still pages through the same order.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 60 次（每人）
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -7358,25 +6236,10 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人） */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人）；每小時 120 次（每人） */
         post: {
             parameters: {
                 query?: never;
@@ -7457,7 +6320,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -7505,21 +6368,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -7527,7 +6375,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人） */
         patch: {
             parameters: {
                 query?: never;
@@ -7629,7 +6477,7 @@ export interface paths {
         /**
          * @description A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.
          *
-         *     **呼叫方式**：不需登入　**限流**：一般限額
+         *     **呼叫方式**：不需登入　**限流**：不限
          */
         post: {
             parameters: {
@@ -7654,19 +6502,13 @@ export interface paths {
                         "application/json": components["schemas"]["AutomationChallenge"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -7689,7 +6531,7 @@ export interface paths {
         /**
          * @description Creates an automation test account with its public key. It is ACTIVE at once, has the address `<username>@automation.invalid` (never mailed) and signs in only with the key. The admin role needs `confirmAdmin: true`.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）
          */
         post: {
             parameters: {
@@ -7780,7 +6622,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -7828,21 +6670,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -7864,7 +6691,7 @@ export interface paths {
         /**
          * @description Replaces the account's key. The old key stops at once and the account's sessions end.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         put: {
             parameters: {
@@ -7936,21 +6763,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         post?: never;
@@ -7972,7 +6784,7 @@ export interface paths {
         /**
          * @description Revokes the account in one step: it is disabled, its key and every session end, and HsuLab Connect revokes its signing keys when the directory reports it. It cannot be turned back on.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）
          */
         post: {
             parameters: {
@@ -8051,7 +6863,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -8099,21 +6911,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -8133,7 +6930,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人） */
         post: {
             parameters: {
                 query?: never;
@@ -8219,7 +7016,7 @@ export interface paths {
         /**
          * @description Audit events, newest first, 50 per page (51 returned when more exist). Filters combine. `action` matches the key or any key under it (`auth` matches `auth.passkey`); `actor=system` matches events without an actor; `from` is inclusive and `to` exclusive.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 60 次（每人）
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -8275,21 +7072,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -8307,7 +7089,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -8335,21 +7117,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -8370,7 +7137,7 @@ export interface paths {
         /**
          * @description Prometheus http_sd target list. Requires `Authorization: Bearer PROBE_SD_TOKEN`; 404 when no token is configured.
          *
-         *     **呼叫方式**：閘道代理　**限流**：一般限額
+         *     **呼叫方式**：閘道代理　**限流**：不限
          */
         get: {
             parameters: {
@@ -8408,21 +7175,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -8443,7 +7195,7 @@ export interface paths {
         /**
          * @description Uptime and response time of every probed service, for members and administrators. Members see public addresses only.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`status:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`status:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -8470,21 +7222,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
                 /** @description OK */
@@ -8516,7 +7253,7 @@ export interface paths {
         /**
          * @description Outages of every probed service in the last 30 days, newest first; for members and administrators.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`status:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`status:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -8554,21 +7291,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -8598,7 +7320,7 @@ export interface paths {
         /**
          * @description Node, workload and volume figures over the last 24 hours; administrators only (node, namespace and pod names are internal).
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -8636,21 +7358,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -8680,7 +7387,7 @@ export interface paths {
         /**
          * @description When each backup CronJob last succeeded (kube-state-metrics, the series the backup alerts read); administrators only.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -8707,21 +7414,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
                 /** @description OK */
@@ -8753,7 +7445,7 @@ export interface paths {
         /**
          * @description One service over a range; for members and administrators.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`status:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`status:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -8795,21 +7487,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -8836,7 +7513,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -8864,21 +7541,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -8896,7 +7558,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -8924,21 +7586,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -8956,7 +7603,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -8984,21 +7631,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -9018,7 +7650,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -9057,19 +7689,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -9087,7 +7713,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: {
@@ -9127,25 +7753,10 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -9205,21 +7816,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -9238,7 +7834,7 @@ export interface paths {
         /**
          * @description Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and team roles (all for administrators, the ones held for others), matched by name.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -9289,21 +7885,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -9324,7 +7905,7 @@ export interface paths {
         /**
          * @description The shared category list for bookmarks, SSO apps and routes. Members get the categories they see in the directory plus those of their own apps.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限
          */
         get: {
             parameters: {
@@ -9362,21 +7943,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -9396,7 +7962,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -9462,21 +8028,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -9498,7 +8049,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每小時 120 次（每人） */
         patch: {
             parameters: {
                 query?: never;
@@ -9599,7 +8150,7 @@ export interface paths {
         /**
          * @description Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.
          *
-         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
         put: {
             parameters: {
@@ -9662,21 +8213,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         post?: never;
@@ -9695,7 +8231,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -9752,21 +8288,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -9785,7 +8306,7 @@ export interface paths {
         /**
          * @description Team roles (newest first), then the fixed system roles.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -9823,28 +8344,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
         /**
          * @description Creates a team role. Its key is generated (`team:` and 8 hex digits) and never changes; the name may.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -9896,21 +8402,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -9929,7 +8420,7 @@ export interface paths {
         /**
          * @description A role with its members and the apps it owns.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -9978,21 +8469,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -10003,7 +8479,7 @@ export interface paths {
         /**
          * @description Renames a team role (its key stays).
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）
          */
         patch: {
             parameters: {
@@ -10097,7 +8573,7 @@ export interface paths {
         /**
          * @description Puts a person in a team role. Takes effect on their next request: apps the role owns, routes limited to it.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -10169,21 +8645,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -10205,7 +8666,7 @@ export interface paths {
         /**
          * @description Takes a person out of a team role; managing its apps ends at once.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         delete: {
             parameters: {
@@ -10273,21 +8734,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         options?: never;
@@ -10305,7 +8751,7 @@ export interface paths {
         /**
          * @description What deleting a team role changes: its members lose it; apps it owns become administrator-managed; it leaves the access, directory, mailbox and link rules that name it (a route limited to it alone then admits no members until roles are chosen again).
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -10363,21 +8809,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -10400,7 +8831,7 @@ export interface paths {
         /**
          * @description Deletes a team role, as GET …/deletion describes. Never refused for what uses it; system roles cannot be deleted.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）
          */
         post: {
             parameters: {
@@ -10488,7 +8919,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -10536,25 +8967,10 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -10625,21 +9041,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -10661,7 +9062,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -10724,21 +9125,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -10752,7 +9138,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -10801,21 +9187,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -10832,7 +9203,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         put: {
             parameters: {
                 query?: never;
@@ -10894,21 +9265,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         post?: never;
@@ -10925,7 +9281,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -10991,19 +9347,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description OK */
@@ -11470,7 +9820,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -11534,19 +9884,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description OK */
@@ -12308,7 +10652,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -12336,24 +10680,9 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         put: {
             parameters: {
                 query?: never;
@@ -12404,21 +10733,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         post?: never;
@@ -12435,7 +10749,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -12490,25 +10804,10 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人） */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -12568,21 +10867,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -12600,7 +10884,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -12657,21 +10941,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -12687,7 +10956,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -12742,25 +11011,10 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人） */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -12820,21 +11074,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -12856,7 +11095,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -12918,21 +11157,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -12949,7 +11173,7 @@ export interface paths {
         /**
          * @description A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人）
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -13012,21 +11236,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -13044,7 +11253,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -13101,21 +11310,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -13134,7 +11328,7 @@ export interface paths {
         /**
          * @description My API tokens (active and ended), newest first.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -13190,19 +11384,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13211,7 +11399,7 @@ export interface paths {
         /**
          * @description Creates an API token; the secret is in the answer only. Needs a recent identity check. 409 `too_many_tokens` at 20 active tokens.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人）
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -13281,19 +11469,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13316,7 +11498,7 @@ export interface paths {
         /**
          * @description A new secret, shown once. The old one keeps working for `overlapHours` (0–24); needs a recent identity check.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人）
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -13379,19 +11561,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13411,7 +11587,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -13468,19 +11644,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13501,7 +11671,7 @@ export interface paths {
         /**
          * @description Everyone's active API tokens and those ended in the last 30 days.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -13557,19 +11727,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13591,7 +11755,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -13648,19 +11812,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13681,7 +11839,7 @@ export interface paths {
         /**
          * @description The app this service token belongs to, who may sign in to it, and the token.
          *
-         *     **呼叫方式**：服務權杖　**限流**：一般限額
+         *     **呼叫方式**：服務權杖　**限流**：不限
          */
         get: {
             parameters: {
@@ -13722,19 +11880,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13757,7 +11909,7 @@ export interface paths {
         /**
          * @description One person by `sub` (the identity header's). 404 when they cannot open the app and it has not seen them in the last 90 days, exactly as for an unknown `sub`.
          *
-         *     **呼叫方式**：服務權杖　**限流**：一般限額
+         *     **呼叫方式**：服務權杖　**限流**：不限
          */
         get: {
             parameters: {
@@ -13807,19 +11959,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13844,7 +11990,7 @@ export interface paths {
         /**
          * @description Up to 100 `sub`s and 100 emails in one request (counts as one). Emails match only people in scope.
          *
-         *     **呼叫方式**：服務權杖　**限流**：一般限額
+         *     **呼叫方式**：服務權杖　**限流**：不限
          */
         post: {
             parameters: {
@@ -13890,19 +12036,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -13923,7 +12063,7 @@ export interface paths {
         /**
          * @description Everyone who can open the app now, by `sub`, up to 200 at a time. `updatedSince` lists only people whose details changed since then.
          *
-         *     **呼叫方式**：服務權杖　**限流**：一般限額
+         *     **呼叫方式**：服務權杖　**限流**：不限
          */
         get: {
             parameters: {
@@ -13975,19 +12115,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description OK */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -14007,7 +12141,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：不需登入　**限流**：一般限額 */
+        /** @description **呼叫方式**：不需登入　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -14044,21 +12178,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
                 /** @description OK */
@@ -14220,7 +12339,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -14286,21 +12405,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -14442,7 +12546,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -14479,21 +12583,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -14511,7 +12600,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -14548,25 +12637,10 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -14626,21 +12700,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -14658,7 +12717,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -14727,21 +12786,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -14763,7 +12807,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -14834,21 +12878,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -14860,7 +12889,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -14924,25 +12953,10 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -15011,21 +13025,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -15047,7 +13046,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -15118,21 +13117,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         trace?: never;
@@ -15144,7 +13128,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -15172,21 +13156,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15199,7 +13168,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -15272,21 +13241,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15311,7 +13265,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: {
@@ -15354,21 +13308,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15395,7 +13334,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -15434,21 +13373,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15462,7 +13386,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         delete: {
             parameters: {
                 query?: never;
@@ -15533,21 +13457,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15577,7 +13486,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -15644,21 +13553,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15681,7 +13575,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -15743,21 +13637,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
                 /** @description OK */
@@ -15786,7 +13665,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -15850,21 +13729,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15889,7 +13753,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 60 次（每人）；同時最多 3 個 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -15928,21 +13792,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -15969,7 +13818,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 60 次（每人）；同時最多 3 個 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -16009,21 +13858,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -16050,7 +13884,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: {
@@ -16091,21 +13925,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -16123,7 +13942,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -16151,21 +13970,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -16185,7 +13989,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -16220,21 +14024,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -16252,7 +14041,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:write`）　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -16288,21 +14077,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -16318,7 +14092,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: {
@@ -16346,21 +14120,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -16523,7 +14282,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -16551,24 +14310,9 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         put: {
             parameters: {
                 query?: never;
@@ -16610,21 +14354,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         post?: never;
@@ -16643,7 +14372,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         post: {
             parameters: {
                 query?: never;
@@ -16694,21 +14423,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
                 /** @description OK */
                 503: {
                     headers: {
@@ -16736,7 +14450,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         delete: {
             parameters: {
                 query?: never;
@@ -16766,26 +14480,11 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         options?: never;
         head?: never;
-        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：一般限額 */
+        /** @description **呼叫方式**：瀏覽器、CLI　**限流**：不限 */
         patch: {
             parameters: {
                 query?: never;
@@ -16829,21 +14528,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -17029,7 +14713,7 @@ export interface paths {
         /**
          * @description Alertmanager webhook (version 4). Requires `Authorization: Bearer ALERTMANAGER_WEBHOOK_TOKEN`; 404 when no token is configured. Firing and resolved warning/critical alerts become 系統告警 notifications for administrators, once per transition.
          *
-         *     **呼叫方式**：Webhook　**限流**：一般限額
+         *     **呼叫方式**：Webhook　**限流**：不限
          */
         post: {
             parameters: {
@@ -17085,21 +14769,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -17118,7 +14787,7 @@ export interface paths {
         /**
          * @description Bridge credentials, newest first (never the token or its hash).
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         get: {
             parameters: {
@@ -17183,28 +14852,13 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
         /**
          * @description Creates the bridge credential when none is current (409 otherwise: rotate it). Needs a recent verification. The token is shown once.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -17269,21 +14923,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -17304,7 +14943,7 @@ export interface paths {
         /**
          * @description Replaces the current credential. The previous one keeps working for `overlapMinutes` (0–1440, default 60; 0 ends it now); one rotated earlier and still in its overlap ends now. Needs a recent verification. The token is shown once.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -17374,21 +15013,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         delete?: never;
@@ -17409,7 +15033,7 @@ export interface paths {
         /**
          * @description Ends a credential at once, including one in its rotation overlap.
          *
-         *     **呼叫方式**：瀏覽器、CLI　**限流**：一般限額
+         *     **呼叫方式**：瀏覽器、CLI　**限流**：不限
          */
         post: {
             parameters: {
@@ -17477,21 +15101,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -17608,7 +15217,7 @@ export interface paths {
         /**
          * @description P1. HsuLab Connect's signed directory (scope `stream:read`). Sends a snapshot when the caller has no generation, an older or newer one, or the same one with another digest; otherwise waits up to 25 s for a change, then 204. One request at a time per credential (409). Snapshots the caller did not need are limited to one a minute (429). gzip when accepted.
          *
-         *     **呼叫方式**：Connect 橋接　**限流**：一般限額
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
         get: {
             parameters: {
@@ -17674,19 +15283,13 @@ export interface paths {
                         "application/json": components["schemas"]["ConnectBridgeError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description Unprompted snapshot within a minute */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
                     };
                 };
                 /** @description Bridge not configured */
@@ -17718,7 +15321,7 @@ export interface paths {
         /**
          * @description P2. Public Ed25519 keys (JWK set) for P1 signatures: the signing key, an upcoming one and recently retired ones. Cacheable for an hour; refetch on an unknown key ID.
          *
-         *     **呼叫方式**：Connect 橋接　**限流**：一般限額
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
         get: {
             parameters: {
@@ -17736,21 +15339,6 @@ export interface paths {
                     };
                     content: {
                         "application/jwk-set+json": components["schemas"]["ConnectJwkSet"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
                 /** @description Bridge not configured */
@@ -17784,7 +15372,7 @@ export interface paths {
         /**
          * @description P3. Notifications from HsuLab Connect (scope `notify:write`): at most one request per 10 s, 200 events per request and 2,000 events per hour (429 with Retry-After; nothing is written). Each event names one Portal user, who must be an active account. Event IDs are idempotent for 24 h. Only `connect.access_request` may carry an action: `deny`, POST, exactly `<Connect>/api/v1/requests/{requestId}/deny`, which the push forwards to Connect.
          *
-         *     **呼叫方式**：Connect 橋接　**限流**：一般限額
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
         post: {
             parameters: {
@@ -17835,19 +15423,13 @@ export interface paths {
                         "application/json": components["schemas"]["ConnectBridgeError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description Limit reached */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
                     };
                 };
                 /** @description Bridge not configured */
@@ -17879,7 +15461,7 @@ export interface paths {
         /**
          * @description P4. Extends TEMPORARY route leases by 120 s (scope `leases:write`): one request per 60 s, at most 1000 route IDs. Other IDs are ignored; an expired lease is not revived.
          *
-         *     **呼叫方式**：Connect 橋接　**限流**：一般限額
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
         post: {
             parameters: {
@@ -17930,19 +15512,13 @@ export interface paths {
                         "application/json": components["schemas"]["ConnectBridgeError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description Limit reached */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
                     };
                 };
                 /** @description Bridge not configured */
@@ -17974,7 +15550,7 @@ export interface paths {
         /**
          * @description P5. One machine event (scope `routes:write`), 60 per minute in total; `machine.services_changed` has its own 1,000 per minute. Direct candidates are validated like route upstreams; a failure answers 422 with the problem code and changes nothing. A valid event is applied through RouteChangeService (source MACHINE): `machine.addresses_changed` sets the direct candidate of each service's routes, `machine.removed` and `service.removed` delete the attached routes, `machine.services_changed` replaces the machine's service set (D12 `publicRoute`, optional `ownerUserId`; an older `policyVersion`, or a machine already removed, answers `{ignored:"stale"}` and is not written). `routes` counts the routes changed or deleted.
          *
-         *     **呼叫方式**：Connect 橋接　**限流**：一般限額
+         *     **呼叫方式**：Connect 橋接　**限流**：不限
          */
         post: {
             parameters: {
@@ -18039,19 +15615,13 @@ export interface paths {
                         "application/json": components["schemas"]["ConnectMachineEventProblem"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                /** @description Limit reached */
                 429: {
                     headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
+                        "application/json": components["schemas"]["ConnectBridgeRateLimited"];
                     };
                 };
                 /** @description Bridge not configured */
@@ -18081,7 +15651,7 @@ export interface paths {
         /**
          * @description P7. Public ES256 keys (JWK set) for HsuLab Connect access tokens. Cacheable for an hour; refetch on an unknown `kid`.
          *
-         *     **呼叫方式**：不需登入　**限流**：一般限額
+         *     **呼叫方式**：不需登入　**限流**：不限
          */
         get: {
             parameters: {
@@ -18102,21 +15672,6 @@ export interface paths {
                             keys: {
                                 [key: string]: string;
                             }[];
-                        };
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
                         };
                     };
                 };
@@ -18149,7 +15704,7 @@ export interface paths {
         /**
          * @description What the sign-in chooser shows for a flow token.
          *
-         *     **呼叫方式**：外部人員　**限流**：一般限額
+         *     **呼叫方式**：外部人員　**限流**：不限
          */
         get: {
             parameters: {
@@ -18178,21 +15733,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -18357,7 +15897,7 @@ export interface paths {
         /**
          * @description The emailed link's page. Reading it changes nothing (mail scanners open links).
          *
-         *     **呼叫方式**：外部人員　**限流**：一般限額
+         *     **呼叫方式**：外部人員　**限流**：不限
          */
         get: {
             parameters: {
@@ -18386,21 +15926,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -18507,7 +16032,7 @@ export interface paths {
         /**
          * @description For a guest already signed in on this browser: into the app, the name step or the request step. With `name`, saves it first (null skips an optional name).
          *
-         *     **呼叫方式**：外部人員　**限流**：一般限額
+         *     **呼叫方式**：外部人員　**限流**：不限
          */
         post: {
             parameters: {
@@ -18551,21 +16076,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ApiError"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };
@@ -18676,7 +16186,7 @@ export interface paths {
         /**
          * @description The external person signed in on this browser, and the apps they may open.
          *
-         *     **呼叫方式**：外部人員　**限流**：一般限額
+         *     **呼叫方式**：外部人員　**限流**：不限
          */
         get: {
             parameters: {
@@ -18705,21 +16215,6 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
-                    };
-                };
             };
         };
         put?: never;
@@ -18742,7 +16237,7 @@ export interface paths {
         /**
          * @description Signs the guest out here and in every app they opened from this sign-in.
          *
-         *     **呼叫方式**：外部人員　**限流**：一般限額
+         *     **呼叫方式**：外部人員　**限流**：不限
          */
         post: {
             parameters: {
@@ -18760,21 +16255,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Ok"];
-                    };
-                };
-                /** @description 被限流：等 `Retry-After` 秒後再試。 */
-                429: {
-                    headers: {
-                        /** @description 幾秒後可以再試。 */
-                        "Retry-After"?: number;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example rate_limited */
-                            error: string;
-                            retryAfter: number;
-                        };
                     };
                 };
             };

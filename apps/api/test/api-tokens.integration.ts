@@ -181,22 +181,34 @@ try {
     "POST /api/v1/notifications/read-all",
   );
 
-  // The write tier: 60 a minute per token, then 429 with Retry-After.
-  let limited: Response | null = null;
-  for (let i = 0; i < LIMITS.tokenWrite.limit + 1; i++) {
+  // Operations that send nothing are not rate-limited here.
+  for (let i = 0; i < 150; i++) {
     const response = await api.request(
       "/api/v1/notifications/read-all",
       script(writer.token, "POST", {}),
     );
-    if (response.status === 429) {
-      limited = response;
-      break;
-    }
+    assert.equal(response.status, 200, `request ${i + 1} is not limited`);
   }
-  assert.ok(limited, "the token write tier limits");
+
+  // Guest invites send mail: 20 an hour per person, then 429 with Retry-After. The guard counts
+  // before the handler, so invites to routes that do not exist still count.
+  const inviter = await create(member.cookie, ["guests:write"]);
+  const invite = () =>
+    api.request(
+      `/api/v1/admin/app-routes/${randomUUID()}/guests`,
+      script(inviter.token, "POST", { email: "guest@example.com" }),
+    );
+  for (let i = 0; i < LIMITS.guestInvite.limit; i++)
+    assert.notEqual((await invite()).status, 429, `invite ${i + 1} is allowed`);
+  const limited = await invite();
+  assert.equal(limited.status, 429);
   const wait = Number(limited.headers.get("retry-after"));
-  assert.ok(wait >= 1 && wait <= 60);
+  assert.ok(wait >= 1 && wait <= 3600);
   assert.deepEqual(await limited.json(), { error: "rate_limited", retryAfter: wait });
+  // Stopped again and again: audited once.
+  for (let i = 1; i < LIMITS.limitedAudit.limit; i++) await invite();
+  const signal = await db.auditEvent.findFirst({ where: { action: "api.rate_limited" } });
+  assert.equal(signal?.targetId, inviter.item.id);
 
   // Rotation keeps the old secret through the overlap; without one it ends at once.
   const rotated = await api.request(

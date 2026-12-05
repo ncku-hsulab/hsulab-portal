@@ -2,9 +2,11 @@ import { rateLimit, type RateLimit } from "./rate-limit.ts";
 
 /**
  * The Portal API's one policy table: which category each operation belongs to, who may call
- * it, which API-token scope (if any) it accepts, and its rate limits. The API middleware
- * enforces it (global tiers, policy limits, API-token scopes) and the OpenAPI document is
- * written from it, so the docs never disagree with what runs. Tune limits here.
+ * it, which API-token scope (if any) it accepts, and its rate limits. Only operations that send
+ * mail, push or inbox notifications to people are rate-limited (plus the few limits features
+ * already had); everything else is not. The API middleware enforces it (API-token scopes, policy
+ * limits) and the OpenAPI document is written from it, so the docs never disagree with what
+ * runs. Tune limits here.
  */
 
 // ── Rate limits ──────────────────────────────────────────────────────────────────────────
@@ -19,8 +21,11 @@ export type Limit = RateLimit & {
    * so the number lives in one place and the docs can show it.
    */
   enforce: "policy" | "handler";
-  /** In this process only (cheap, generous reads); otherwise shared in PostgreSQL. */
-  memory?: boolean;
+  /**
+   * It guards something that sends mail, push or inbox notifications: being stopped by it again
+   * and again is audited and, past a point, administrators are told.
+   */
+  sends?: boolean;
 };
 
 const MINUTE = 60_000;
@@ -32,69 +37,58 @@ const limit = (
   windowMs: number,
   key: LimitKey,
   enforce: Limit["enforce"] = "handler",
-  memory = false,
-): Limit => ({ ...rateLimit(name, max, windowMs), key, enforce, ...(memory ? { memory } : {}) });
+  sends = false,
+): Limit => ({ ...rateLimit(name, max, windowMs), key, enforce, ...(sends ? { sends } : {}) });
+/** A limit on something that sends mail, push or inbox notifications. */
+const sending = (
+  name: string,
+  max: number,
+  windowMs: number,
+  key: LimitKey,
+  enforce: Limit["enforce"] = "handler",
+) => limit(name, max, windowMs, key, enforce, true);
 
 export const LIMITS = {
-  // Global tiers, applied to every /api/v1 request by who is calling (see apiTier).
-  anonymousRead: limit("api-anon-read", 120, MINUTE, "ip", "policy", true),
-  anonymousWrite: limit("api-anon-write", 120, MINUTE, "ip", "policy"),
-  sourceAll: limit("api-source", 1200, MINUTE, "ip", "policy", true),
-  sessionRead: limit("api-session-read", 600, MINUTE, "user", "policy", true),
-  sessionWrite: limit("api-session-write", 120, MINUTE, "user", "policy"),
-  tokenRead: limit("api-token-read", 300, MINUTE, "token", "policy", true),
-  tokenWrite: limit("api-token-write", 60, MINUTE, "token", "policy"),
+  // Sends mail, push or inbox notifications. The announcements feature counts its three itself,
+  // from successful posts in the audit log (a failed post never counts).
+  announcementPerHour: sending("announcement-post", 10, HOUR, "user"),
+  announcementPerDay: sending("announcement-post-day", 30, DAY, "user"),
+  announcementSite: sending("announcement-post-all", 60, DAY, "site"),
+  guestInvite: sending("guest-invite", 20, HOUR, "user", "policy"),
+  guestInviteRoute: sending("guest-invite-route", 50, DAY, "route", "policy"),
+  accessRequest: sending("access-request", 5, HOUR, "ip", "policy"),
+  memberInvite: sending("member-invite", 20, HOUR, "user", "policy"),
+  /** Administrator changes that notify the people affected (roles, owners, accounts, keys). */
+  adminNotice: sending("admin-notice", 120, HOUR, "user", "policy"),
+  emailStart: sending("email-start", 30, 10 * MINUTE, "ip"),
+  emailVerify: sending("email-verify", 60, 10 * MINUTE, "ip"),
+  emailLink: sending("email-link", 30, 10 * MINUTE, "ip"),
+  emailLinkAll: sending("email-link-all", 600, 10 * MINUTE, "site"),
+  guestStart: sending("guest-start", 10, 10 * MINUTE, "ip"),
+  guestCheck: sending("guest-check", 30, 10 * MINUTE, "ip"),
+  notificationTest: sending("notification-test", 1, 30_000, "user"),
+  cliDeviceAddress: sending("cli-device-address", 10, MINUTE, "ip"),
+  cliDeviceSession: sending("cli-device-session", 10, MINUTE, "user"),
 
-  // Things that send mail or notifications to other people. The announcements feature counts
-  // its three itself, from successful posts in the audit log (a failed post never counts).
-  announcementPerHour: limit("announcement-post", 10, HOUR, "user"),
-  announcementPerDay: limit("announcement-post-day", 30, DAY, "user"),
-  announcementSite: limit("announcement-post-all", 60, DAY, "site"),
-  guestInvite: limit("guest-invite", 20, HOUR, "user", "policy"),
-  guestInviteRoute: limit("guest-invite-route", 50, DAY, "route", "policy"),
-  accessRequest: limit("access-request", 5, HOUR, "ip", "policy"),
-  memberInvite: limit("member-invite", 20, HOUR, "user", "policy"),
-  tokenCreate: limit("token-create", 20, HOUR, "user", "policy"),
-  emailStart: limit("email-start", 30, 10 * MINUTE, "ip"),
-  emailVerify: limit("email-verify", 60, 10 * MINUTE, "ip"),
-  emailLink: limit("email-link", 30, 10 * MINUTE, "ip"),
-  emailLinkAll: limit("email-link-all", 600, 10 * MINUTE, "site"),
-  guestStart: limit("guest-start", 10, 10 * MINUTE, "ip"),
-  guestCheck: limit("guest-check", 30, 10 * MINUTE, "ip"),
+  // Limits features already had, kept as they were.
   notificationAct: limit("notification-act", 30, 10 * MINUTE, "ip"),
   notificationActAll: limit("notification-act-all", 600, 10 * MINUTE, "site"),
-  notificationTest: limit("notification-test", 1, 30_000, "user"),
   notificationDelete: limit("notification-delete", 60, MINUTE, "user"),
-
-  // Costly work.
-  mailDownload: limit("mail-download", 60, MINUTE, "user", "policy"),
-  adminSearch: limit("admin-search", 60, MINUTE, "user", "policy"),
   iconUpload: limit("icon-upload", 5, MINUTE, "user"),
   iconUploadAll: limit("icon-upload-all", 20, MINUTE, "site"),
   ssoRequest: limit("sso-request", 10, MINUTE, "user"),
   destination: limit("destination", 60, MINUTE, "ip"),
-  cliDeviceAddress: limit("cli-device-address", 10, MINUTE, "ip"),
-  cliDeviceSession: limit("cli-device-session", 10, MINUTE, "user"),
   clientError: limit("client-error", 5, MINUTE, "user"),
   connectToken: limit("connect-token", 30, MINUTE, "user"),
   nasRequest: limit("nas-request", 12, MINUTE, "user"),
   nasStrength: limit("nas-strength", 20, MINUTE, "user"),
 
-  // Being limited again and again: an audit event, then administrators are told.
+  // Stopped by a sending limit again and again: an audit event, then administrators are told.
   limitedAudit: limit("api-limited-audit", 20, 10 * MINUTE, "user", "policy"),
   limitedAlert: limit("api-limited-alert", 100, HOUR, "user", "policy"),
   limitedAlertToken: limit("api-limited-alert-token", 50, HOUR, "token", "policy"),
 } as const satisfies Record<string, Limit>;
 export type LimitName = keyof typeof LIMITS;
-
-/** Request body caps (bytes) beyond the 16 KB default; the routes still validate field sizes. */
-export const BODY_LIMIT_DEFAULT = 16_384;
-/** Announcements: a 20,000-character body in UTF-8 plus the rest of the JSON. */
-export const BODY_LIMIT_ANNOUNCEMENT = 65_536;
-export const ANNOUNCEMENT_TITLE_MAX = 120;
-export const ANNOUNCEMENT_BODY_MAX = 20_000;
-/** Most items any list answers with in one page. */
-export const PAGE_SIZE_MAX = 100;
 
 // ── API token scopes ─────────────────────────────────────────────────────────────────────
 
@@ -196,8 +190,6 @@ export type Policy = {
   /** The API-token scope it accepts; without one, API tokens are refused. */
   scope?: ApiScopeName;
   limits?: readonly LimitName[];
-  /** At most this many at once per caller, in this process. */
-  concurrency?: number;
   /** Left out of the public docs. */
   internal?: boolean;
 };
@@ -285,7 +277,7 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/admin/apps/{id}/owner-candidates": scoped("應用", "apps:read"),
   "GET /api/v1/admin/app-categories": scoped("應用", "apps:read"),
   "POST /api/v1/admin/apps/{id}/enable": scoped("應用", "apps:write"),
-  "PATCH /api/v1/admin/apps/{id}": scoped("應用", "apps:write"),
+  "PATCH /api/v1/admin/apps/{id}": scoped("應用", "apps:write", { limits: ["adminNotice"] }),
   "PUT /api/v1/admin/apps/{id}/position": scoped("應用", "apps:write"),
   "POST /api/v1/admin/apps/{id}/disable": scoped("應用", "apps:write"),
   "GET /api/v1/admin/apps/{id}/deletion": scoped("應用", "apps:read"),
@@ -316,7 +308,7 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/admin/app-routes/networks/{id}/deletion": p("路由與閘道", S),
   "POST /api/v1/admin/app-routes/networks/{id}/delete": p("路由與閘道", S),
   "POST /api/v1/admin/app-routes/publish": scoped("路由與閘道", "apps:write"),
-  "POST /api/v1/admin/app-routes/probe": scoped("路由與閘道", "apps:write", { concurrency: 1 }),
+  "POST /api/v1/admin/app-routes/probe": scoped("路由與閘道", "apps:write"),
   "GET /api/v1/admin/app-routes/probe/{id}": scoped("路由與閘道", "apps:write"),
   "GET /api/v1/admin/app-routes/{id}/history": scoped("路由與閘道", "apps:read"),
   "POST /api/v1/admin/app-routes/{id}/revert": scoped("路由與閘道", "apps:write"),
@@ -377,24 +369,22 @@ export const POLICIES: Record<string, Policy> = {
 
   // 權杖
   "GET /api/v1/me/api-tokens": p("權杖", S),
-  "POST /api/v1/me/api-tokens": p("權杖", S, { limits: ["tokenCreate"] }),
-  "POST /api/v1/me/api-tokens/{id}/rotate": p("權杖", S, { limits: ["tokenCreate"] }),
+  "POST /api/v1/me/api-tokens": p("權杖", S),
+  "POST /api/v1/me/api-tokens/{id}/rotate": p("權杖", S),
   "POST /api/v1/me/api-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/admin/api-tokens": p("權杖", S),
   "POST /api/v1/admin/api-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/me/access-tokens": p("權杖", S),
-  "POST /api/v1/me/access-tokens": p("權杖", S, { limits: ["tokenCreate"] }),
+  "POST /api/v1/me/access-tokens": p("權杖", S),
   "POST /api/v1/me/access-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/admin/access-tokens": p("權杖", S),
-  "POST /api/v1/admin/access-tokens": p("權杖", S, { limits: ["tokenCreate"] }),
+  "POST /api/v1/admin/access-tokens": p("權杖", S),
   "PATCH /api/v1/admin/access-tokens/{id}": p("權杖", S),
-  "POST /api/v1/admin/access-tokens/{id}/rotate": p("權杖", S, { limits: ["tokenCreate"] }),
+  "POST /api/v1/admin/access-tokens/{id}/rotate": p("權杖", S),
   "POST /api/v1/admin/access-tokens/{id}/revoke": p("權杖", S),
   "GET /api/v1/admin/app-routes/{id}/service-tokens": p("權杖", S),
-  "POST /api/v1/admin/app-routes/{id}/service-tokens": p("權杖", S, { limits: ["tokenCreate"] }),
-  "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": p("權杖", S, {
-    limits: ["tokenCreate"],
-  }),
+  "POST /api/v1/admin/app-routes/{id}/service-tokens": p("權杖", S),
+  "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": p("權杖", S),
   "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": p("權杖", S),
 
   // 應用目錄 API
@@ -440,11 +430,8 @@ export const POLICIES: Record<string, Policy> = {
   "PATCH /api/v1/mail/messages/{id}/state": p("信箱", S),
   "POST /api/v1/mail/messages/{id}/trash": p("信箱", S),
   "POST /api/v1/mail/messages/{id}/restore": p("信箱", S),
-  "GET /api/v1/mail/messages/{id}/raw": p("信箱", S, { limits: ["mailDownload"], concurrency: 3 }),
-  "GET /api/v1/mail/messages/{id}/attachments/{attachmentId}": p("信箱", S, {
-    limits: ["mailDownload"],
-    concurrency: 3,
-  }),
+  "GET /api/v1/mail/messages/{id}/raw": p("信箱", S),
+  "GET /api/v1/mail/messages/{id}/attachments/{attachmentId}": p("信箱", S),
 
   // Connect 橋接
   "POST /api/v1/me/connect-token": p("Connect 橋接", S, { limits: ["connectToken"] }),
@@ -460,17 +447,17 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/admin/users/{id}/email": p("管理", S),
   "POST /api/v1/admin/users/{id}/email": p("管理", S, { limits: ["emailLink"] }),
   "POST /api/v1/admin/users/{id}/invitation": p("管理", S, { limits: ["memberInvite"] }),
-  "GET /api/v1/admin/users": p("管理", S, { limits: ["adminSearch"] }),
-  "POST /api/v1/admin/users": p("管理", S, { limits: ["memberInvite"] }),
+  "GET /api/v1/admin/users": p("管理", S),
+  "POST /api/v1/admin/users": p("管理", S, { limits: ["memberInvite", "adminNotice"] }),
   "GET /api/v1/admin/users/{id}": p("管理", S),
-  "PATCH /api/v1/admin/users/{id}": p("管理", S),
-  "POST /api/v1/admin/automation-accounts": p("管理", S),
+  "PATCH /api/v1/admin/users/{id}": p("管理", S, { limits: ["adminNotice"] }),
+  "POST /api/v1/admin/automation-accounts": p("管理", S, { limits: ["adminNotice"] }),
   "GET /api/v1/admin/automation-accounts/{id}": p("管理", S),
   "PUT /api/v1/admin/automation-accounts/{id}/key": p("管理", S),
-  "POST /api/v1/admin/automation-accounts/{id}/revoke": p("管理", S),
+  "POST /api/v1/admin/automation-accounts/{id}/revoke": p("管理", S, { limits: ["adminNotice"] }),
   "GET /api/v1/admin/users/{id}/security": p("管理", S),
-  "POST /api/v1/admin/users/{id}/mfa/reset": p("管理", S),
-  "GET /api/v1/admin/audit": p("管理", S, { limits: ["adminSearch"] }),
+  "POST /api/v1/admin/users/{id}/mfa/reset": p("管理", S, { limits: ["adminNotice"] }),
+  "GET /api/v1/admin/audit": p("管理", S),
   "GET /api/v1/admin/status": p("管理", S),
   "GET /api/v1/admin/status/cluster": p("管理", S),
   "GET /api/v1/admin/status/backups": p("管理", S),
@@ -481,11 +468,11 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/admin/roles": p("管理", S),
   "POST /api/v1/admin/roles": p("管理", S),
   "GET /api/v1/admin/roles/{id}": p("管理", S),
-  "PATCH /api/v1/admin/roles/{id}": p("管理", S),
+  "PATCH /api/v1/admin/roles/{id}": p("管理", S, { limits: ["adminNotice"] }),
   "POST /api/v1/admin/roles/{id}/members": p("管理", S),
   "DELETE /api/v1/admin/roles/{id}/members/{userId}": p("管理", S),
   "GET /api/v1/admin/roles/{id}/deletion": p("管理", S),
-  "POST /api/v1/admin/roles/{id}/delete": p("管理", S),
+  "POST /api/v1/admin/roles/{id}/delete": p("管理", S, { limits: ["adminNotice"] }),
   "GET /api/v1/admin/nas": p("管理", S),
   "GET /api/v1/admin/mailboxes": p("管理", S),
   "POST /api/v1/admin/mailboxes": p("管理", S),
@@ -504,16 +491,16 @@ export const ANNOUNCEMENT_POLICIES: Record<string, Policy> = {
   "GET /api/v1/announcements": scoped("公告", "announcements:read"),
   "GET /api/v1/announcements/unread-count": scoped("公告", "announcements:read"),
   "GET /api/v1/announcements/{id}": scoped("公告", "announcements:read"),
-  // Marking one's own copy read changes nothing anyone else sees.
+  // Previews, pickers and one's own read state change nothing anyone else sees.
   "POST /api/v1/announcements/{id}/read": scoped("公告", "announcements:read"),
   "POST /api/v1/announcements/read-all": scoped("公告", "announcements:read"),
-  "GET /api/v1/announcements/options": scoped("公告", "announcements:write"),
-  "POST /api/v1/announcements/reach": scoped("公告", "announcements:write"),
+  "GET /api/v1/announcements/options": scoped("公告", "announcements:read"),
+  "POST /api/v1/announcements/reach": scoped("公告", "announcements:read"),
   "POST /api/v1/announcements": scoped("公告", "announcements:write", {
     limits: ["announcementPerHour", "announcementPerDay", "announcementSite"],
   }),
   "PATCH /api/v1/announcements/{id}": scoped("公告", "announcements:write"),
-  "GET /api/v1/announcements/{id}/deletion": scoped("公告", "announcements:write"),
+  "GET /api/v1/announcements/{id}/deletion": scoped("公告", "announcements:read"),
   "DELETE /api/v1/announcements/{id}": scoped("公告", "announcements:write"),
 };
 Object.assign(POLICIES, ANNOUNCEMENT_POLICIES);

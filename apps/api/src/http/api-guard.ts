@@ -3,7 +3,14 @@ import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import { apiRateLimited } from "../features/notifications/catalog.ts";
 import { adminRecipients, notify } from "../features/notifications/notify.ts";
-import { LIMITS, policyFor, type Caller, type Limit, type Matched } from "../lib/api-policy.ts";
+import {
+  LIMITS,
+  policyFor,
+  type Caller,
+  type Limit,
+  type Matched,
+  type Policy,
+} from "../lib/api-policy.ts";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import { memoryLimiter, takeHit, type Hit } from "../lib/rate-limit.ts";
@@ -71,7 +78,7 @@ function callerOf(c: Context, config: Config): Caller_ {
   const bearer = bearerToken(c);
   if (bearer !== null)
     return bearer.startsWith("hsp_")
-      ? { kind: "token", credential: bearer }
+      ? { kind: "token", credential: credentialKey(bearer) }
       : { kind: "session", credential: credentialKey(bearer) };
   const cookie = getCookie(c, sessionCookieName(config.PUBLIC_ORIGIN));
   return cookie ? { kind: "session", credential: credentialKey(cookie) } : { kind: "anonymous" };
@@ -79,15 +86,18 @@ function callerOf(c: Context, config: Config): Caller_ {
 
 const isRead = (method: string) => method === "GET" || method === "HEAD" || method === "OPTIONS";
 
+/** Whether an operation sends mail, push or inbox notifications (it lists a sending limit). */
+const sendsNotices = (policy: Policy | undefined) =>
+  (policy?.limits ?? []).some((name) => LIMITS[name].sends === true);
+
 /**
- * Abuse protection and API-token rules for /api/v1, from the policy table (lib/api-policy.ts):
+ * API-token rules and abuse protection for /api/v1, from the policy table (lib/api-policy.ts):
  *
- * 1. every address: a generous budget per source, in memory;
- * 2. per caller: reads in memory (per replica), writes in PostgreSQL (shared);
- * 3. API tokens: only operations that list a scope, and only with that scope;
- * 4. the operation's own policy limits and concurrency;
- * 5. every 429 carries Retry-After; callers limited again and again are audited, then
- *    administrators are told.
+ * 1. API tokens: only operations that list a scope, and only with that scope;
+ * 2. only operations that send mail, push or inbox notifications are rate-limited (in
+ *    PostgreSQL, shared by every replica); other operations are not counted here;
+ * 3. every 429 carries Retry-After and `retryAfter`; a caller stopped again and again by a
+ *    sending limit is audited, then administrators are told.
  *
  * Service callers (gateway agent, Connect bridge, webhooks, route service tokens, notification
  * links) have their own credentials and limits and are not counted here.
@@ -101,30 +111,17 @@ export function apiGuard({
   config: Config;
   authenticateRequest: (c: Context) => Promise<Authenticated | null>;
 }): MiddlewareHandler {
-  const memory = memoryLimiter();
   const signals = memoryLimiter(10_000);
-  const running = new Map<string, number>();
 
   /**
    * One hit. If the shared store cannot count (the database is down), the request goes on:
    * whatever it does next needs the database too and fails there, with the right answer.
    */
-  const count = async (rule: Limit, subject: string): Promise<Hit> =>
-    rule.memory
-      ? memory(rule, subject)
-      : takeHit(db, rule, subject).catch(() => ({ count: 0, limited: false, retryAfter: 1 }));
-
-  async function limitedFor(c: Context, rules: Limit[], subject: string) {
-    for (const rule of rules) {
-      const hit = await count(rule, subject);
-      if (hit.limited) return hit.retryAfter;
-    }
-    return null;
-  }
+  const count = (rule: Limit, subject: string): Promise<Hit> =>
+    takeHit(db, rule, subject).catch(() => ({ count: 0, limited: false, retryAfter: 1 }));
 
   /** The subject an operation limit counts by, or null to skip it (the handler will refuse). */
   async function subjectOf(
-    c: Context,
     rule: Limit,
     matched: Matched,
     who: { user: () => Promise<string | null>; token: string | null; source: string },
@@ -145,7 +142,7 @@ export function apiGuard({
     }
   }
 
-  /** A caller limited again and again: one audit event per window, then administrators. */
+  /** A caller stopped again and again: one audit event per window, then administrators. */
   async function signalLimited(c: Context, caller: Caller_, source: string, path: string) {
     const subject =
       caller.kind === "anonymous" ? `ip:${source}` : `${caller.kind}:${caller.credential}`;
@@ -194,19 +191,9 @@ export function apiGuard({
     )
       return next();
 
-    const source = sourceOf(c, config) || "unknown";
     const caller = callerOf(c, config);
-    const read = isRead(method);
-    const respond = async (retryAfter: number) => {
-      await signalLimited(c, caller, source, path).catch(() => undefined);
-      return tooManyRequests(c, retryAfter);
-    };
 
-    // 1. Per address, whoever is calling.
-    const perSource = memory(LIMITS.sourceAll, source);
-    if (perSource.limited) return respond(perSource.retryAfter);
-
-    // 2. API tokens: valid, and allowed here.
+    // 1. API tokens: valid, and allowed here.
     let tokenId: string | null = null;
     let tokenUser: string | null = null;
     if (caller.kind === "token") {
@@ -223,29 +210,9 @@ export function apiGuard({
       }
     }
 
-    // 3. Per caller.
-    const tier =
-      caller.kind === "token"
-        ? read
-          ? LIMITS.tokenRead
-          : LIMITS.tokenWrite
-        : caller.kind === "session"
-          ? read
-            ? LIMITS.sessionRead
-            : LIMITS.sessionWrite
-          : read
-            ? LIMITS.anonymousRead
-            : LIMITS.anonymousWrite;
-    const tierSubject =
-      caller.kind === "token"
-        ? (tokenId as string)
-        : caller.kind === "session"
-          ? caller.credential
-          : source;
-    const tierHit = await count(tier, tierSubject);
-    if (tierHit.limited) return respond(tierHit.retryAfter);
-
-    // 4. The operation's own limits and concurrency.
+    // 2. The operation's own limits: only those that send mail or notifications.
+    const sends = sendsNotices(policy);
+    const source = sourceOf(c, config) || "unknown";
     let userId: Promise<string | null> | null = null;
     const who = {
       source,
@@ -260,39 +227,24 @@ export function apiGuard({
     for (const name of policy?.limits ?? []) {
       const rule = LIMITS[name];
       if (rule.enforce !== "policy") continue;
-      const subject = await subjectOf(c, rule, matched as Matched, who);
+      const subject = await subjectOf(rule, matched as Matched, who);
       if (subject === null) continue;
-      const retryAfter = await limitedFor(c, [rule], subject);
-      if (retryAfter !== null) return respond(retryAfter);
-    }
-    let slot: string | null = null;
-    if (policy?.concurrency && matched) {
-      slot = `${matched.key}:${tokenId ?? (caller.kind === "session" ? caller.credential : source)}`;
-      const busy = running.get(slot) ?? 0;
-      if (busy >= policy.concurrency) {
-        slot = null;
-        return respond(1);
-      }
-      running.set(slot, busy + 1);
-    }
-
-    try {
-      await next();
-    } finally {
-      if (slot) {
-        const left = (running.get(slot) ?? 1) - 1;
-        if (left > 0) running.set(slot, left);
-        else running.delete(slot);
+      const hit = await count(rule, subject);
+      if (hit.limited) {
+        if (sends) await signalLimited(c, caller, source, path).catch(() => undefined);
+        return tooManyRequests(c, hit.retryAfter);
       }
     }
 
-    // 5. Every 429 the same, and counted.
+    await next();
+
+    // 3. Every 429 the same; repeated ones on sending operations are counted.
     if (c.res.status === 429) {
       c.res = await uniform429(c.res);
-      await signalLimited(c, caller, source, path).catch(() => undefined);
+      if (sends) await signalLimited(c, caller, source, path).catch(() => undefined);
     }
     // What a script changed with an API token, beside the feature's own audit.
-    if (tokenId && !read && c.res.status < 400 && matched)
+    if (tokenId && !isRead(method) && c.res.status < 400 && matched)
       await db.auditEvent
         .create({
           data: {

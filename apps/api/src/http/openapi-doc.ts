@@ -44,14 +44,9 @@ const INTRO = `HsuLab Portal 的 HTTP API。所有路徑都在 \`/api/v1\` 之�
 
 ## 限流
 
-被限流時回應 \`429\`，標頭 \`Retry-After\`（秒），內容 \`{ "error": "rate_limited", "retryAfter": 秒 }\`。
+只有會寄信、推播或發站內通知的操作有限流（公告、邀請、登入與驗證碼、存取申請，以及會通知當事人的管理操作），其他操作不限次數。各操作的限額寫在它的說明裡，由所有副本共用計算。
 
-- 每個來源 IP：${describeLimit(LIMITS.sourceAll)}
-- 登入後（瀏覽器或 CLI）：讀取${describeLimit(LIMITS.sessionRead)}、寫入${describeLimit(LIMITS.sessionWrite)}
-- API 權杖：讀取${describeLimit(LIMITS.tokenRead)}、寫入${describeLimit(LIMITS.tokenWrite)}
-- 未登入：${describeLimit(LIMITS.anonymousRead)}
-
-讀取的限額由每個 API 副本各自計算（目前 2 個副本，所以實際上限約為兩倍）；寫入與各操作自己的限額由所有副本共用。反覆被限流會留下稽核紀錄並通知管理員。
+被限流時回應 \`429\`，標頭 \`Retry-After\`（秒），內容至少有 \`{ "error": "rate_limited", "retryAfter": 秒 }\`。同一個呼叫者反覆被這些限額擋下，會留下稽核紀錄並通知管理員。
 
 ## API 權杖的 scope
 
@@ -123,8 +118,7 @@ function summaryLine(policy: Policy): string {
     )
     .join("、");
   const limits = (policy.limits ?? []).map((name) => describeLimit(LIMITS[name]));
-  if (policy.concurrency) limits.push(`同時最多 ${policy.concurrency} 個`);
-  return `**呼叫方式**：${callers}　**限流**：${limits.length ? limits.join("；") : "一般限額"}`;
+  return `**呼叫方式**：${callers}　**限流**：${limits.length ? limits.join("；") : "不限"}`;
 }
 
 /**
@@ -162,7 +156,8 @@ export function portalDocument(app: OpenAPIHono, origin: string, publicOnly: boo
         }));
       const line = summaryLine(policy);
       operation.description = operation.description ? `${operation.description}\n\n${line}` : line;
-      operation.responses = { ...operation.responses, 429: RATE_LIMITED };
+      if (policy.limits?.length)
+        operation.responses = { ...operation.responses, 429: RATE_LIMITED };
     }
     if (!METHODS.some((method) => item[method])) delete paths[path];
   }

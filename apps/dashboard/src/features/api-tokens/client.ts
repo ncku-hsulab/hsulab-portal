@@ -94,7 +94,6 @@ export async function revokeApiToken(scope: ApiTokenScope, id: string) {
 export const apiTokenErrors: Record<string, string> = {
   too_many_tokens: "最多同時 20 個 API 權杖。先撤銷用不到的再建立。",
   automation_account: "自動化帳號以金鑰登入，不能建立 API 權杖。",
-  rate_limited: "建立得太頻繁，請稍後再試。",
 };
 
 export const apiTokenEnded = (token: ApiToken, now = Date.now()) =>

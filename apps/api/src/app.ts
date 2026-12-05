@@ -25,7 +25,6 @@ import { registerAccessTokenRoutes } from "./features/access-tokens/routes.ts";
 import { registerApiTokenRoutes } from "./features/api-tokens/routes.ts";
 import { apiGuard } from "./http/api-guard.ts";
 import { portalDocument } from "./http/openapi-doc.ts";
-import { BODY_LIMIT_ANNOUNCEMENT, BODY_LIMIT_DEFAULT } from "./lib/api-policy.ts";
 import { registerAppDirectoryRoutes } from "./features/app-directory/routes.ts";
 import { registerAdminStatusRoutes } from "./features/admin/status-routes.ts";
 import { registerServiceStatusRoutes } from "./features/service-status/routes.ts";
@@ -130,7 +129,7 @@ export function createApp({
   const origin = new URL(config.PUBLIC_ORIGIN).origin;
   app.use("*", secureHeaders());
   const normalLimit = bodyLimit({
-    maxSize: BODY_LIMIT_DEFAULT,
+    maxSize: 16_384,
     onError: (c) => c.json({ error: "body_too_large" }, 413),
   });
   const iconLimit = bodyLimit({
@@ -143,10 +142,6 @@ export function createApp({
   });
   const alertLimit = bodyLimit({
     maxSize: ALERT_BODY_LIMIT,
-    onError: (c) => c.json({ error: "body_too_large" }, 413),
-  });
-  const announcementLimit = bodyLimit({
-    maxSize: BODY_LIMIT_ANNOUNCEMENT,
     onError: (c) => c.json({ error: "body_too_large" }, 413),
   });
   const mailLimit = bodyLimit({
@@ -162,9 +157,7 @@ export function createApp({
           ? bridgeLimit
           : c.req.method === "POST" && c.req.path === ALERTS_PATH
             ? alertLimit
-            : c.req.path.startsWith("/api/v1/announcements")
-              ? announcementLimit
-              : normalLimit)(c, next),
+            : normalLimit)(c, next),
   );
   app.use("/api/v1/*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
