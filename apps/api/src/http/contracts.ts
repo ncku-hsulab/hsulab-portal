@@ -129,8 +129,10 @@ export const renamePasskeySchema = z
 export const sessionSchema = z
   .object({
     id: z.uuid(),
-    authMethod: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY"]),
+    authMethod: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY", "DEVICE"]),
     device: z.string(),
+    /** For a DEVICE sign-in: the device that approved it. */
+    approvedBy: z.string().nullable().optional(),
     ipAddress: z.string().nullable(),
     createdAt: z.iso.datetime(),
     expiresAt: z.iso.datetime(),

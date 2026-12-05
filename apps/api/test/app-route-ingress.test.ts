@@ -242,6 +242,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
               nasTier: null,
               nasAccessUpdatedAt: null,
               showRecentApps: true,
+              deviceApprovalSignIn: true,
               connectChainCreatedAt: null,
               kind: "PERSON" as const,
             },

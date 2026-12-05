@@ -45,6 +45,10 @@ import { registerMfaRoutes } from "./features/auth/mfa-routes.ts";
 import { registerOAuthRoutes } from "./features/auth/oauth-routes.ts";
 import { registerPasskeyLoginRoutes } from "./features/auth/passkey-routes.ts";
 import { registerAuthRoutes } from "./features/auth/routes.ts";
+import { registerSignInApprovalRoutes } from "./features/auth/device-approval/approver-routes.ts";
+import { noLiveBus, type LiveBus } from "./features/auth/device-approval/live.ts";
+import { registerSignInRequestRoutes } from "./features/auth/device-approval/requester-routes.ts";
+import { createPushSender, type PushSender } from "./features/notifications/web-push.ts";
 import { registerDestinationRoutes } from "./features/auth/destination.ts";
 import { registerDirectoryRoutes } from "./features/directory/routes.ts";
 import { registerClientDiagnostics } from "./features/client-diagnostics/routes.ts";
@@ -109,6 +113,10 @@ type Dependencies = {
   realtime?: HubOptions;
   /** Cloudflare Turnstile's siteverify; tests pass a fake. */
   turnstileVerify?: Verify;
+  /** Web Push for sign-in approval requests; tests pass a recorder. */
+  sendPush?: PushSender;
+  /** Live delivery to open pages; until the shared channel lands, nothing (pages poll). */
+  live?: LiveBus;
 };
 
 /** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
@@ -131,6 +139,8 @@ export function createApp({
   bus,
   realtime,
   turnstileVerify,
+  sendPush,
+  live,
 }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
@@ -257,6 +267,9 @@ export function createApp({
 
   registerCliConfigRoutes(context);
   registerAuthRoutes(context);
+  const approvalDeps = { sendPush: sendPush ?? createPushSender(config), live: live ?? noLiveBus };
+  registerSignInRequestRoutes(context, approvalDeps);
+  registerSignInApprovalRoutes(context, approvalDeps);
   registerPasskeyLoginRoutes(context);
   registerMfaRoutes(context);
   const providers = oauthProviders ?? configuredProviders(config);

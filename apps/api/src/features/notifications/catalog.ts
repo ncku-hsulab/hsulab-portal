@@ -105,7 +105,7 @@ export const newSignIn = defineTopic({
   category: "security",
   data: z.object({
     device: label,
-    method: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY"]),
+    method: z.enum(["EMAIL", "PASSKEY", "GITHUB", "DISCORD", "AUTOMATION_KEY", "DEVICE"]),
     ipAddress: z.string().max(64).nullable(),
     at: z.iso.datetime(),
   }),
@@ -118,6 +118,7 @@ export const newSignIn = defineTopic({
       GITHUB: " GitHub ",
       DISCORD: " Discord ",
       AUTOMATION_KEY: "自動化金鑰",
+      DEVICE: "其他裝置核准",
     };
     return {
       title: "新裝置登入",

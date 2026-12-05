@@ -78,6 +78,8 @@ enum AuthMethod {
   DISCORD
   /// An automation test account's CLI sign-in with its registered key (no browser).
   AUTOMATION_KEY
+  /// Approved on another signed-in device: number matching plus that device's Passkey.
+  DEVICE
 }
 
 /// PERSON signs in like anyone; AUTOMATION is a test account that signs in only with its key.
@@ -119,6 +121,8 @@ model User {
   /// When Connect first reported a signing chain for this person (P3 connect.chain_created),
   /// cleared by connect.chain_reset. Null: no chain known, so sign-in may offer to start one.
   connectChainCreatedAt DateTime?
+  /// 用其他裝置核准登入: sign-in may ask this person's recent devices instead of mailing a code.
+  deviceApprovalSignIn  Boolean                  @default(true)
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
   roles                 UserRole[]
@@ -154,6 +158,7 @@ model User {
   announcements         Announcement[]           @relation("AnnouncementAuthor")
   announcementReads     AnnouncementRead[]
   announcementAudience  AnnouncementPerson[]
+  signInRequests        SignInRequest[]
 }
 
 enum OnboardingOutcome {
@@ -267,26 +272,74 @@ model UserRole {
 }
 
 model Session {
-  id                String             @id @default(uuid()) @db.Uuid
-  tokenHash         String             @unique
-  userId            String             @db.Uuid
-  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  authMethod        AuthMethod
-  recoveryOnly      Boolean            @default(false)
+  id                    String             @id @default(uuid()) @db.Uuid
+  tokenHash             String             @unique
+  userId                String             @db.Uuid
+  user                  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authMethod            AuthMethod
+  recoveryOnly          Boolean            @default(false)
   /// Device identification shown in the sign-in list: raw User-Agent (truncated) and client IP.
-  userAgent         String?
-  ipAddress         String?
-  verifiedAt        DateTime           @default(now())
-  expiresAt         DateTime
-  revokedAt         DateTime?
+  userAgent             String?
+  ipAddress             String?
+  verifiedAt            DateTime           @default(now())
+  expiresAt             DateTime
+  revokedAt             DateTime?
+  /// Last time this device had Portal open (the live channel's heartbeat); also "online".
+  liveAt                DateTime?
+  /// 這台接收登入請求: whether sign-in approval requests may go to this device.
+  acceptsSignInRequests Boolean            @default(true)
+  /// For a DEVICE sign-in: the approving device's label, e.g. "iPhone · Safari".
+  approvedBy            String?            @db.VarChar(120)
   /// When an open realtime stream last vouched for this sign-in (lib/realtime/presence.ts).
-  streamSeenAt      DateTime?
-  createdAt         DateTime           @default(now())
-  gatewayCodes      GatewayCode[]
-  gatewaySessions   GatewaySession[]
-  pushSubscriptions PushSubscription[]
+  streamSeenAt          DateTime?
+  createdAt             DateTime           @default(now())
+  gatewayCodes          GatewayCode[]
+  gatewaySessions       GatewaySession[]
+  pushSubscriptions     PushSubscription[]
 
   @@index([userId, expiresAt])
+}
+
+enum SignInRequestState {
+  PENDING
+  APPROVED
+  DENIED
+  /// The approver tapped a number that was not the one on the new device: ended.
+  MISMATCH
+  EXPIRED
+  /// Replaced by a newer request, or the requester switched to the email code.
+  CANCELLED
+}
+
+/// A sign-in waiting for approval on another of the account's devices (用其他裝置核准登入).
+/// Every identity gets one, so the requester cannot tell accounts apart: for an unknown
+/// identity, or an account without eligible devices, `userId` is null or `reach` is "none"
+/// and the request only ever expires. Bound to the requesting browser by `nonceHash`.
+model SignInRequest {
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String?            @db.Uuid
+  user              User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the nonce in the requester's cookie.
+  nonceHash         String             @db.VarChar(64)
+  /// 10–99, shown on the new device; the approver must tap it among `choices`.
+  number            Int
+  choices           Int[]
+  userAgent         String?            @db.VarChar(400)
+  ipAddress         String?            @db.VarChar(64)
+  /// "push", "in_app" or "none" (nobody is asked; the email code was sent instead).
+  reach             String             @db.VarChar(10)
+  /// The push subscriptions that were asked, so only they get the closing push.
+  pushedTo          String[]           @db.Uuid
+  state             SignInRequestState @default(PENDING)
+  expiresAt         DateTime
+  decidedAt         DateTime?
+  approverSessionId String?            @db.Uuid
+  /// The approved request became a session (single use).
+  consumedAt        DateTime?
+  createdAt         DateTime           @default(now())
+
+  @@index([userId, state, expiresAt])
+  @@index([createdAt])
 }
 
 /// What an email code may be used for; each has its own cooldown and daily quota.

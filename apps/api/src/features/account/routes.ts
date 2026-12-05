@@ -54,6 +54,7 @@ export function registerAccountRoutes({
           ipAddress: true,
           createdAt: true,
           expiresAt: true,
+          approvedBy: true,
         },
       });
       return c.json(
@@ -61,6 +62,7 @@ export function registerAccountRoutes({
           id: session.id,
           authMethod: session.authMethod,
           device: deviceLabel(session.userAgent),
+          approvedBy: session.approvedBy,
           ipAddress: session.ipAddress,
           createdAt: session.createdAt.toISOString(),
           expiresAt: session.expiresAt.toISOString(),

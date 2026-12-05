@@ -227,6 +227,7 @@ test("overview exposes the deployment policy without claiming activation", async
           nasTier: null,
           nasAccessUpdatedAt: null,
           showRecentApps: true,
+          deviceApprovalSignIn: true,
           connectChainCreatedAt: null,
           kind: "PERSON" as const,
         },

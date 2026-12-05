@@ -31,14 +31,25 @@ export type PushPayload = {
   actions?: { action: string; title: string; kind?: "open" | "forward" }[];
   token?: string;
   forward?: { action: string; url: string; token: string; done: string }[];
+  /**
+   * 用其他裝置核准登入: the service worker also hands a request to open windows, and a
+   * `sign_in_closed` push replaces the request's notification (same `tag`) and closes it.
+   */
+  kind?: "sign_in_request" | "sign_in_closed";
+  requestId?: string;
 };
 
 export type PushResult = "sent" | "gone" | "retry" | "failed";
-export type PushSender = (target: PushTarget, payload: PushPayload) => Promise<PushResult>;
+/** `ttlSeconds` defaults to 6 hours; a sign-in request is worthless after 2 minutes. */
+export type PushSender = (
+  target: PushTarget,
+  payload: PushPayload,
+  options?: { ttlSeconds?: number },
+) => Promise<PushResult>;
 
 /** "gone": the browser dropped the subscription, so the row is removed. */
 export function createPushSender(config: PushConfig): PushSender {
-  return async (target, payload) => {
+  return async (target, payload, options) => {
     const publicKey = pushPublicKey(config);
     if (!publicKey || !config.WEB_PUSH_PRIVATE_KEY) return "failed";
     try {
@@ -51,7 +62,7 @@ export function createPushSender(config: PushConfig): PushSender {
             publicKey,
             privateKey: config.WEB_PUSH_PRIVATE_KEY,
           },
-          TTL: 6 * 3600,
+          TTL: options?.ttlSeconds ?? 6 * 3600,
           urgency: "high",
           timeout: 10_000,
         },
