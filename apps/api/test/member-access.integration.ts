@@ -94,7 +94,7 @@ try {
     }
 
     // The access state as the agent reads it.
-    const content = await readAccessContent(db, null);
+    const content = await readAccessContent(db, { fingerprint: "none" });
     const index = new AccessIndex({
       ...content,
       issuedAt: new Date().toISOString(),

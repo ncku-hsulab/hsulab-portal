@@ -39,12 +39,12 @@ const byKey =
 /**
  * Reads the content in one REPEATABLE READ transaction: the generation and every row are from
  * the same snapshot, and the triggers bump the generation in the transaction that changed
- * anything here. `identity` (agents that sign `X-HsuLab-Identity`) adds display names and the
- * sealed signing key for the agent token with this fingerprint.
+ * anything here. The sealed signing key is the one for the agent token with this fingerprint
+ * (every agent signs `X-HsuLab-Identity`).
  */
 export function readAccessContent(
   db: Db,
-  identity: { fingerprint: string } | null,
+  identity: { fingerprint: string },
 ): Promise<AccessContent> {
   return db.$transaction((tx) => accessContentIn(tx, identity), {
     isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
@@ -53,7 +53,7 @@ export function readAccessContent(
 
 export async function accessContentIn(
   tx: Client,
-  identity: { fingerprint: string } | null,
+  identity: { fingerprint: string },
 ): Promise<AccessContent> {
   // The first read fixes the snapshot every later read sees.
   const generation = await currentGeneration(tx);
@@ -130,17 +130,14 @@ export async function accessContentIn(
   });
   // The oldest unretired key: a scheduled successor waits until the active key is retired (that
   // update bumps the generation), so the choice never depends on the time of the build.
-  const key = identity
-    ? await tx.gatewayIdentityKey.findFirst({
-        where: { retiredAt: null, sealedFor: identity.fingerprint },
-        orderBy: [{ createdAt: "asc" }, { kid: "asc" }],
-        select: { kid: true, sealed: true },
-      })
-    : null;
+  const key = await tx.gatewayIdentityKey.findFirst({
+    where: { retiredAt: null, sealedFor: identity.fingerprint },
+    orderBy: [{ createdAt: "asc" }, { kid: "asc" }],
+    select: { kid: true, sealed: true },
+  });
   return accessContent(
     generation,
     { sessions, tokens, routes, users, guestSessions },
-    identity !== null,
     key && { kid: key.kid, sealed: key.sealed },
   );
 }
@@ -197,7 +194,6 @@ type Rows = {
 export function accessContent(
   generation: number,
   rows: Rows,
-  withNames: boolean,
   key: { kid: string; sealed: string } | null,
 ): AccessContent {
   const token = (row: Rows["tokens"][number], hash: string, expiresAt: Date | null) => ({
@@ -219,7 +215,7 @@ export function accessContent(
         email: user.email,
         roles: user.roles.map((row) => row.role.key).sort(),
         // Portal has no profile pictures yet, so `picture` is never set.
-        ...(withNames && { name: user.displayName }),
+        name: user.displayName,
       }))
       .sort(byKey((row) => row.id)),
     guests: [
@@ -231,9 +227,7 @@ export function accessContent(
             route: row.grant.routeId,
             sub: row.grant.subject,
             email: row.grant.email,
-            // Names are the guest's own; sent only to agents that sign identities.
-            ...(withNames &&
-              row.grant.person?.displayName && { name: row.grant.person.displayName }),
+            ...(row.grant.person?.displayName && { name: row.grant.person.displayName }),
             expiresAt: row.grant.expiresAt?.getTime() ?? null,
           },
         ]),
@@ -270,7 +264,7 @@ export function accessContent(
         roles: memberRoles(route, route.application.roles.map((row) => row.role.key).sort()),
       }))
       .sort(byKey((row) => row.id)),
-    ...(withNames && key && { identityKey: key }),
+    ...(key && { identityKey: key }),
   });
   return state;
 }
@@ -343,7 +337,7 @@ export class AccessDeltas {
   }
 }
 
-/** The access state stream for agents that sign identities, and one for those that do not. */
+/** The access state stream (every agent signs identities) and its deltas. */
 export function createAccessStreams(db: Db, signingKey: string, agentToken: string) {
   const sign = (body: string) => signConfig(body, signingKey);
   const readGeneration = () => currentGeneration(db);
@@ -356,7 +350,6 @@ export function createAccessStreams(db: Db, signingKey: string, agentToken: stri
   return {
     identity,
     deltas: new AccessDeltas(identity, sign),
-    plain: new SignedStream({ readGeneration, sign, project: () => readAccessContent(db, null) }),
   };
 }
 

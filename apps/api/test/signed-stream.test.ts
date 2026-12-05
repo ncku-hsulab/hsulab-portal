@@ -89,8 +89,8 @@ const shuffled = () => {
 
 test("a generation's snapshot is the same bytes whatever the row order or the time of the build", async () => {
   const key = { kid: "k".repeat(43), sealed: "sealed" };
-  const first = accessContent(7, rows(), true, key);
-  const second = accessContent(7, shuffled(), true, key);
+  const first = accessContent(7, rows(), key);
+  const second = accessContent(7, shuffled(), key);
   assert.equal(contentDigest(first), contentDigest(second));
   assert.deepEqual(
     first.sessions.map((row) => row.hash),
@@ -127,10 +127,10 @@ test("a generation's snapshot is the same bytes whatever the row order or the ti
     { isolationLevel: "RepeatableRead" },
     { isolationLevel: "RepeatableRead" },
   ]);
-  // Without identity support: no names and no key.
-  const plain = accessContent(7, rows(), false, key);
-  assert.equal(plain.identityKey, undefined);
-  assert.equal(plain.users[0]!.name, undefined);
+  // Without a key sealed for this agent: names, but no key.
+  const keyless = accessContent(7, rows(), null);
+  assert.equal(keyless.identityKey, undefined);
+  assert.ok(keyless.users[0]!.name);
 });
 
 test("a signed snapshot verifies, and the agent derives the same digest from its body", async () => {
@@ -138,7 +138,7 @@ test("a signed snapshot verifies, and the agent derives the same digest from its
   let now = Date.parse("2026-11-29T00:00:00Z");
   const stream = new SignedStream({
     readGeneration: async () => generation,
-    project: async () => accessContent(generation, rows(), true, null),
+    project: async () => accessContent(generation, rows(), null),
     sign: (body) => signConfig(body, privateKey),
     now: () => now,
     reuseMs: 10_000,

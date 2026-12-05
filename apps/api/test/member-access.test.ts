@@ -83,7 +83,6 @@ for (const item of memberCases) {
             ]
           : [],
       },
-      false,
       null,
     );
     const index = new AccessIndex({
@@ -126,7 +125,7 @@ for (const item of externalCases) {
   test(`agent, external person: ${item.name}`, () => {
     const routeId = randomUUID();
     const index = new AccessIndex({
-      ...accessContent(1, { sessions: [], tokens: [], routes: [], users: [] }, false, null),
+      ...accessContent(1, { sessions: [], tokens: [], routes: [], users: [] }, null),
       issuedAt: new Date().toISOString(),
     } as AccessState);
     const route = { id: routeId, access: signInRoute(true, item.externalsEnabled) };

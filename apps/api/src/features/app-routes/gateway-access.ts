@@ -31,7 +31,7 @@ export const userSchema = z
     username: z.string(),
     email: z.string(),
     roles: z.array(z.string()),
-    // Sent only to agents that sign identities (`identity=1`); older agents never see them.
+    // The display name, for the signed identity.
     name: z.string().max(200).optional(),
     picture: z
       .url({ protocol: /^https$/ })

@@ -497,7 +497,7 @@ test("keys: created on first use, successor published before use, old key kept f
   forgetIdentityKey();
 });
 
-test("the state endpoint seals the key only for identity-aware agents; the key set is public", async () => {
+test("the state endpoint always seals the identity key; the key set is public", async () => {
   forgetIdentityKey();
   const keys = generateKeyPairSync("ed25519");
   const db = fakeDb();
@@ -519,8 +519,9 @@ test("the state endpoint seals the key only for identity-aware agents; the key s
     assert.equal(response.status, 200);
     return JSON.parse(((await response.json()) as { body: string }).body) as AccessState;
   };
-  const legacy = await state("");
-  assert.equal(legacy.identityKey, undefined, "an older agent's strict schema is not broken");
+  // Every supported agent (v0.1.84 and newer) reads the key; the query parameter is ignored.
+  const plain = await state("");
+  assert.ok(plain.identityKey);
   const aware = await state("&identity=1");
   assert.ok(aware.identityKey);
   assert.ok(identitySigner(aware, agentToken, issuer));

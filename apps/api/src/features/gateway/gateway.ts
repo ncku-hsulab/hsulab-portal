@@ -234,10 +234,9 @@ export function registerGateway(
     if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
     if (!streams) return c.json({ error: "gateway_not_configured" }, 503);
     const after = Number(c.req.query("after") ?? -1);
-    const withIdentity = c.req.query("identity") === "1";
     // Checked (and rotated when due) before the generation is read, so a rotation is served now.
-    if (withIdentity) await activeIdentityKey(db, config.GATEWAY_AGENT_TOKEN!);
-    const stream = withIdentity ? streams.identity : streams.plain;
+    await activeIdentityKey(db, config.GATEWAY_AGENT_TOKEN!);
+    const stream = streams.identity;
     const rawCursor = c.req.query("probe");
     const cursor = rawCursor && /^\d{1,15}$/.test(rawCursor) ? Number(rawCursor) : null;
     let generation = await currentGeneration(db);

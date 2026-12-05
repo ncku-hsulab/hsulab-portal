@@ -67,9 +67,24 @@ test("the state endpoint answers 204 for unchanged and a signed state once the g
     appRoute: { findMany: async () => [] },
     user: { findMany: async () => [] },
   };
+  // The endpoint always seals the agent's identity key; an in-memory store is enough here.
+  const identityKeys: { retiredAt: Date | null; createdAt: Date }[] = [];
+  const gatewayIdentityKey = {
+    findMany: async () => identityKeys.filter((row) => !row.retiredAt),
+    findFirst: async () => identityKeys[0] ?? null,
+    updateMany: async () => ({ count: 0 }),
+    deleteMany: async () => ({ count: 0 }),
+    create: async ({ data }: { data: { createdAt: Date } }) => {
+      const row = { ...data, retiredAt: null };
+      identityKeys.push(row);
+      return row;
+    },
+  };
   const db = {
     ...readers,
-    $transaction: async (run: (tx: unknown) => unknown) => run(readers),
+    gatewayIdentityKey,
+    $transaction: async (run: (tx: unknown) => unknown) =>
+      run({ ...readers, gatewayIdentityKey, $executeRaw: async () => 0 }),
   } as unknown as Db;
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost:5432/unused_test",
