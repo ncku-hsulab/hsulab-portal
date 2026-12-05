@@ -180,7 +180,9 @@ export function registerGuestSignInRoutes(
         "Sends a code and a link to the email, or a neutral notice when it cannot get in. The answer is the same either way.",
       request: { body: json(z.object({ f: flowField, email: z.string().max(320) }).strict()) },
       responses: {
-        200: json(z.object({ ok: z.literal(true), resendAfter: z.number().int() })),
+        200: json(
+          z.object({ ok: z.literal(true), resendAfter: z.number().int() }).openapi("GuestCodeSent"),
+        ),
         400: json(errorSchema),
         429: json(errorSchema),
       },
@@ -348,7 +350,7 @@ export function registerGuestSignInRoutes(
         ),
       },
       responses: {
-        200: json(z.object({ ok: z.literal(true) })),
+        200: json(okSchema),
         400: json(errorSchema),
         401: json(errorSchema),
         409: json(errorSchema),

@@ -1,46 +1,11 @@
 import { jsonBody, request } from "@/api/client";
-import { choice, flag, integer, items, record, text } from "@/api/contract";
+import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
 /** What deleting an app takes with it, as GET /admin/apps/{id}/deletion answers. */
 export type AppDeletion = components["schemas"]["AppDeletion"];
 
-const nullable = <T>(value: unknown, parse: (value: unknown) => T): T | null =>
-  value == null ? null : parse(value);
-
-export function parseAppDeletion(value: unknown): AppDeletion {
-  const data = record(value);
-  const app = record(data.app);
-  return {
-    app: {
-      id: text(app.id),
-      slug: text(app.slug),
-      name: text(app.name),
-      type: choice(app.type, ["BOOKMARK", "OIDC", "SAML", "FORWARD_AUTH"]),
-    },
-    route: nullable(data.route, (item) => {
-      const route = record(item);
-      return { id: text(route.id), hostname: text(route.hostname), served: flag(route.served) };
-    }),
-    linkedSignIn: nullable(data.linkedSignIn, (item) => {
-      const linked = record(item);
-      return { id: text(linked.id), slug: text(linked.slug), name: text(linked.name) };
-    }),
-    signInFor: nullable(data.signInFor, (item) => {
-      const route = record(item);
-      return { id: text(route.id), hostname: text(route.hostname) };
-    }),
-    sso: nullable(data.sso, (item) => ({
-      protocol: choice(record(item).protocol, ["OIDC", "SAML"]),
-    })),
-    links: integer(data.links),
-    accessRoles: integer(data.accessRoles),
-    directoryRoles: integer(data.directoryRoles),
-    preferences: integer(data.preferences),
-    icon: flag(data.icon),
-    warnings: items(data.warnings, text),
-  };
-}
+export const parseAppDeletion = parseAs(schemas.AppDeletion);
 
 /** The impact of deleting an app; nothing changes. */
 export async function getAppDeletion(id: string): Promise<AppDeletion> {
@@ -49,10 +14,10 @@ export async function getAppDeletion(id: string): Promise<AppDeletion> {
 
 /** Deletes the app with everything the preview listed. Never refused. */
 export async function deleteApp(id: string): Promise<{ removalPending: boolean }> {
-  const data = record(
+  const { removalPending } = parseAs(schemas.AppDeleted)(
     await request(`/admin/apps/${encodeURIComponent(id)}/delete`, jsonBody("POST", {})),
   );
-  return { removalPending: flag(data.removalPending) };
+  return { removalPending };
 }
 
 /**

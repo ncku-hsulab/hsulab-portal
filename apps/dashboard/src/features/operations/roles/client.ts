@@ -1,5 +1,5 @@
 import { ApiError, request } from "@/api/client";
-import { record, text, items } from "@/api/contract";
+import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 import { errorMessage } from "@/lib/errors";
 
@@ -8,45 +8,16 @@ export type Role = components["schemas"]["Role"];
 export type RoleDetail = components["schemas"]["RoleDetail"];
 export type RoleDeletion = components["schemas"]["RoleDeletion"];
 
-const count = (value: unknown) => (typeof value === "number" ? value : 0);
-const named = (value: unknown) =>
-  items(value, (item) => {
-    const data = record(item);
-    return { id: text(data.id), name: text(data.name) };
-  });
-
-function parseRole(value: unknown): Role {
-  const data = record(value);
-  return {
-    id: text(data.id),
-    key: text(data.key),
-    name: text(data.name),
-    team: data.team === true,
-    members: count(data.members),
-    apps: count(data.apps),
-  };
-}
+const parseRole = parseAs(schemas.Role);
 
 export async function loadRoles(signal: AbortSignal): Promise<Role[]> {
-  return items(record(await request("/admin/roles", { signal })).roles, parseRole);
+  return parseAs(schemas.Roles)(await request("/admin/roles", { signal })).roles;
 }
 
 export async function loadRole(id: string, signal: AbortSignal): Promise<RoleDetail> {
-  const data = record(await request(`/admin/roles/${encodeURIComponent(id)}`, { signal }));
-  return {
-    ...parseRole(data),
-    people: items(data.people, (item) => {
-      const person = record(item);
-      return {
-        id: text(person.id),
-        name: text(person.name),
-        username: text(person.username),
-        status:
-          person.status === "ACTIVE" || person.status === "DISABLED" ? person.status : "PENDING",
-      };
-    }),
-    ownedApps: named(data.ownedApps),
-  };
+  return parseAs(schemas.RoleDetail)(
+    await request(`/admin/roles/${encodeURIComponent(id)}`, { signal }),
+  );
 }
 
 const json = (body: unknown) => ({
@@ -76,16 +47,9 @@ export async function removeRoleMember(id: string, userId: string): Promise<void
 }
 
 export async function roleDeletion(id: string): Promise<RoleDeletion> {
-  const data = record(await request(`/admin/roles/${encodeURIComponent(id)}/deletion`));
-  return {
-    name: text(data.name),
-    members: count(data.members),
-    ownedApps: named(data.ownedApps),
-    accessApps: named(data.accessApps),
-    directoryApps: named(data.directoryApps),
-    mailboxes: named(data.mailboxes),
-    links: named(data.links),
-  };
+  return parseAs(schemas.RoleDeletion)(
+    await request(`/admin/roles/${encodeURIComponent(id)}/deletion`),
+  );
 }
 
 export async function deleteRole(id: string): Promise<void> {

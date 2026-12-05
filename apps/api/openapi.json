@@ -202,6 +202,30 @@
           "code"
         ]
       },
+      "PasskeyOptions": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "challenge": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "challenge"
+            ]
+          }
+        },
+        "required": [
+          "challengeId",
+          "options"
+        ]
+      },
       "PasskeyAssertion": {
         "type": "object",
         "properties": {
@@ -737,6 +761,25 @@
           "passkey",
           "email",
           "mfa"
+        ]
+      },
+      "ReauthPasskeyOptions": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PasskeyOptions"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sessionExpiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "sessionExpiresAt"
+            ]
+          }
         ]
       },
       "ReauthResult": {
@@ -3047,6 +3090,20 @@
           "broad"
         ]
       },
+      "GuestList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteGuest"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "RouteGuest": {
         "type": "object",
         "properties": {
@@ -3121,6 +3178,41 @@
           "createdAt"
         ]
       },
+      "GuestsAdded": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "existing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "invalid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "existing",
+          "invalid",
+          "members"
+        ]
+      },
       "AddRouteGuests": {
         "type": "object",
         "properties": {
@@ -3177,6 +3269,20 @@
           }
         },
         "additionalProperties": false
+      },
+      "AccessRequestList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteAccessRequest"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
       },
       "RouteAccessRequest": {
         "type": "object",
@@ -5585,6 +5691,18 @@
           "people"
         ]
       },
+      "SyncStarted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
       "CreateApplication": {
         "type": "object",
         "properties": {
@@ -5694,8 +5812,7 @@
             "type": "string",
             "enum": [
               "OIDC"
-            ],
-            "description": "discriminator enum property added by openapi-typescript"
+            ]
           },
           "redirectUris": {
             "type": "array",
@@ -5768,8 +5885,7 @@
             "type": "string",
             "enum": [
               "SAML"
-            ],
-            "description": "discriminator enum property added by openapi-typescript"
+            ]
           },
           "spMetadata": {
             "type": "string",
@@ -6833,6 +6949,43 @@
           "version",
           "passwordSetAt",
           "errorCode"
+        ]
+      },
+      "NasStatus": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "dsmUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "smbPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NasAccount"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "dsmUrl",
+          "smbPath",
+          "account"
         ]
       },
       "NasPasswordStrength": {
@@ -8279,6 +8432,20 @@
           "available"
         ]
       },
+      "MailDeletePending": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "pending"
+        ]
+      },
       "NotificationInbox": {
         "type": "object",
         "properties": {
@@ -9427,6 +9594,24 @@
           "guest"
         ]
       },
+      "GuestCodeSent": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "resendAfter": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "resendAfter"
+        ]
+      },
       "GuestNext": {
         "oneOf": [
           {
@@ -9822,28 +10007,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "challengeId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "options": {
-                      "type": "object",
-                      "properties": {
-                        "challenge": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "challenge"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "challengeId",
-                    "options"
-                  ]
+                  "$ref": "#/components/schemas/PasskeyOptions"
                 }
               }
             }
@@ -11109,28 +11273,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "challengeId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "options": {
-                      "type": "object",
-                      "properties": {
-                        "challenge": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "challenge"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "challengeId",
-                    "options"
-                  ]
+                  "$ref": "#/components/schemas/PasskeyOptions"
                 }
               }
             }
@@ -11637,33 +11780,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "challengeId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "options": {
-                      "type": "object",
-                      "properties": {
-                        "challenge": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "challenge"
-                      ]
-                    },
-                    "sessionExpiresAt": {
-                      "type": "string",
-                      "format": "date-time"
-                    }
-                  },
-                  "required": [
-                    "challengeId",
-                    "options",
-                    "sessionExpiresAt"
-                  ]
+                  "$ref": "#/components/schemas/ReauthPasskeyOptions"
                 }
               }
             }
@@ -13774,18 +13891,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/RouteGuest"
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
+                  "$ref": "#/components/schemas/GuestList"
                 }
               }
             }
@@ -13861,39 +13967,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "added": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "existing": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "invalid": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "members": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "added",
-                    "existing",
-                    "invalid",
-                    "members"
-                  ]
+                  "$ref": "#/components/schemas/GuestsAdded"
                 }
               }
             }
@@ -14354,18 +14428,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/RouteAccessRequest"
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
+                  "$ref": "#/components/schemas/AccessRequestList"
                 }
               }
             }
@@ -16442,16 +16505,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ]
+                  "$ref": "#/components/schemas/SyncStarted"
                 }
               }
             }
@@ -18581,41 +18635,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "configured": {
-                      "type": "boolean"
-                    },
-                    "dsmUrl": {
-                      "type": "string",
-                      "format": "uri"
-                    },
-                    "smbPath": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "account": {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/NasAccount"
-                        },
-                        {
-                          "type": [
-                            "object",
-                            "null"
-                          ]
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "configured",
-                    "dsmUrl",
-                    "smbPath",
-                    "account"
-                  ]
+                  "$ref": "#/components/schemas/NasStatus"
                 }
               }
             }
@@ -21527,18 +21547,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "pending": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    }
-                  },
-                  "required": [
-                    "pending"
-                  ]
+                  "$ref": "#/components/schemas/MailDeletePending"
                 }
               }
             }
@@ -23760,22 +23769,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    },
-                    "resendAfter": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "ok",
-                    "resendAfter"
-                  ]
+                  "$ref": "#/components/schemas/GuestCodeSent"
                 }
               }
             }
@@ -24078,18 +24072,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    }
-                  },
-                  "required": [
-                    "ok"
-                  ]
+                  "$ref": "#/components/schemas/Ok"
                 }
               }
             }

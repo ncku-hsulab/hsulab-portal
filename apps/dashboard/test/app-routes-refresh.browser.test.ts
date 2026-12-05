@@ -61,6 +61,7 @@ test.skipIf(!chrome)(
           hostname: "example.apps.example.test",
           ingress: "INTERNAL",
           upstream: { scheme: "http", host: "192.0.2.10", port: 8080, insecure: false },
+          machine: null,
           enabled: true,
           accessPolicy: {
             mode: "SIGN_IN",
@@ -114,6 +115,9 @@ test.skipIf(!chrome)(
         section: "uncategorized",
         maintenance: null,
         links: [],
+        ssoApplicationId: null,
+        routeApplicationId: null,
+        linkable: false,
         updatedAt: new Date().toISOString(),
       },
     ];

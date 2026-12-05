@@ -1,4 +1,5 @@
 import { jsonBody, request } from "@/api/client";
+import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
 /** 外部人員 of a route: settings, patterns, the guest list and access requests. */
@@ -11,34 +12,31 @@ export type GuestFilter = "all" | "active" | "expiring" | "expired" | "revoked";
 
 const base = (id: string) => `/admin/app-routes/${encodeURIComponent(id)}`;
 
-// The server's contract is generated from the same schemas; these pages trust its shapes.
+const parseExternals = parseAs(schemas.RouteExternals);
+
 export const loadExternals = async (id: string, signal: AbortSignal) =>
-  (await request(`${base(id)}/externals`, { signal })) as RouteExternals;
+  parseExternals(await request(`${base(id)}/externals`, { signal }));
 export const saveExternalSettings = async (id: string, settings: ExternalSettings) =>
-  (await request(`${base(id)}/externals`, jsonBody("PUT", settings))) as RouteExternals;
+  parseExternals(await request(`${base(id)}/externals`, jsonBody("PUT", settings)));
 export const addPattern = async (
   id: string,
   input: { effect: "ALLOW" | "DENY"; pattern: string; note?: string | null },
-) => (await request(`${base(id)}/externals/patterns`, jsonBody("POST", input))) as RouteExternals;
+) => parseExternals(await request(`${base(id)}/externals/patterns`, jsonBody("POST", input)));
 export const removePattern = async (id: string, patternId: string) =>
-  (await request(
-    `${base(id)}/externals/patterns/${encodeURIComponent(patternId)}/delete`,
-    jsonBody("POST", {}),
-  )) as RouteExternals;
+  parseExternals(
+    await request(
+      `${base(id)}/externals/patterns/${encodeURIComponent(patternId)}/delete`,
+      jsonBody("POST", {}),
+    ),
+  );
 
 export const loadGuests = async (id: string, status: GuestFilter, signal: AbortSignal) =>
-  ((await request(`${base(id)}/guests?status=${status}`, { signal })) as { items: RouteGuest[] })
+  parseAs(schemas.GuestList)(await request(`${base(id)}/guests?status=${status}`, { signal }))
     .items;
 export const addGuests = async (
   id: string,
   input: { emails: string[]; expiresAt: string | null; notify: boolean; note?: string | null },
-) =>
-  (await request(`${base(id)}/guests`, jsonBody("POST", input))) as {
-    added: string[];
-    existing: string[];
-    invalid: string[];
-    members: string[];
-  };
+) => parseAs(schemas.GuestsAdded)(await request(`${base(id)}/guests`, jsonBody("POST", input)));
 export const updateGuest = (id: string, grantId: string, input: { expiresAt?: string | null }) =>
   request(`${base(id)}/guests/${encodeURIComponent(grantId)}`, jsonBody("PATCH", input));
 export const guestAction = (
@@ -48,7 +46,7 @@ export const guestAction = (
 ) => request(`${base(id)}/guests/${encodeURIComponent(grantId)}/${action}`, jsonBody("POST", {}));
 
 export const loadRequests = async (id: string, signal: AbortSignal) =>
-  ((await request(`${base(id)}/access-requests`, { signal })) as { items: RouteAccessRequest[] })
+  parseAs(schemas.AccessRequestList)(await request(`${base(id)}/access-requests`, { signal }))
     .items;
 export const decideRequest = (
   id: string,

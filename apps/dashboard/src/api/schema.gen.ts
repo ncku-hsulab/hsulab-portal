@@ -299,13 +299,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            challengeId: string;
-                            options: {
-                                challenge: string;
-                            };
-                        };
+                        "application/json": components["schemas"]["PasskeyOptions"];
                     };
                 };
                 /** @description OK */
@@ -1682,13 +1676,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            challengeId: string;
-                            options: {
-                                challenge: string;
-                            };
-                        };
+                        "application/json": components["schemas"]["PasskeyOptions"];
                     };
                 };
                 /** @description OK */
@@ -2289,15 +2277,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            challengeId: string;
-                            options: {
-                                challenge: string;
-                            };
-                            /** Format: date-time */
-                            sessionExpiresAt: string;
-                        };
+                        "application/json": components["schemas"]["ReauthPasskeyOptions"];
                     };
                 };
                 /** @description OK */
@@ -4496,9 +4476,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            items: components["schemas"]["RouteGuest"][];
-                        };
+                        "application/json": components["schemas"]["GuestList"];
                     };
                 };
                 /** @description OK */
@@ -4563,12 +4541,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            added: string[];
-                            existing: string[];
-                            invalid: string[];
-                            members: string[];
-                        };
+                        "application/json": components["schemas"]["GuestsAdded"];
                     };
                 };
                 /** @description OK */
@@ -5018,9 +4991,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            items: components["schemas"]["RouteAccessRequest"][];
-                        };
+                        "application/json": components["schemas"]["AccessRequestList"];
                     };
                 };
                 /** @description OK */
@@ -7226,10 +7197,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            id: string;
-                        };
+                        "application/json": components["schemas"]["SyncStarted"];
                     };
                 };
                 /** @description OK */
@@ -9366,13 +9334,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            configured: boolean;
-                            /** Format: uri */
-                            dsmUrl: string;
-                            smbPath: string | null;
-                            account: components["schemas"]["NasAccount"] & (Record<string, never> | null);
-                        };
+                        "application/json": components["schemas"]["NasStatus"];
                     };
                 };
                 /** @description OK */
@@ -12224,10 +12186,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @enum {boolean} */
-                            pending: true;
-                        };
+                        "application/json": components["schemas"]["MailDeletePending"];
                     };
                 };
                 /** @description Permanently deleted */
@@ -14484,11 +14443,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @enum {boolean} */
-                            ok: true;
-                            resendAfter: number;
-                        };
+                        "application/json": components["schemas"]["GuestCodeSent"];
                     };
                 };
                 /** @description OK */
@@ -14785,10 +14740,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            /** @enum {boolean} */
-                            ok: true;
-                        };
+                        "application/json": components["schemas"]["Ok"];
                     };
                 };
                 /** @description OK */
@@ -14960,6 +14912,13 @@ export interface components {
             identity: string;
             code: string;
         };
+        PasskeyOptions: {
+            /** Format: uuid */
+            challengeId: string;
+            options: {
+                challenge: string;
+            };
+        };
         PasskeyAssertion: {
             /** Format: uuid */
             challengeId: string;
@@ -15105,6 +15064,10 @@ export interface components {
             passkey: boolean;
             email: string;
             mfa: boolean;
+        };
+        ReauthPasskeyOptions: components["schemas"]["PasskeyOptions"] & {
+            /** Format: date-time */
+            sessionExpiresAt: string;
         };
         ReauthResult: {
             /** Format: uuid */
@@ -15339,7 +15302,7 @@ export interface components {
             ok: true;
             gatewayVersion: number | null;
             removalPending: boolean;
-            receipt: components["schemas"]["RouteChangeReceipt"] & (Record<string, never> | null);
+            receipt: components["schemas"]["RouteChangeReceipt"] | null;
         };
         DeleteAppRoute: {
             /** @default false */
@@ -15628,6 +15591,9 @@ export interface components {
             note: string | null;
             broad: boolean;
         };
+        GuestList: {
+            items: components["schemas"]["RouteGuest"][];
+        };
         RouteGuest: {
             /** Format: uuid */
             id: string;
@@ -15646,6 +15612,12 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        GuestsAdded: {
+            added: string[];
+            existing: string[];
+            invalid: string[];
+            members: string[];
+        };
         AddRouteGuests: {
             emails: string[];
             /** Format: date-time */
@@ -15657,6 +15629,9 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string | null;
             note?: string | null;
+        };
+        AccessRequestList: {
+            items: components["schemas"]["RouteAccessRequest"][];
         };
         RouteAccessRequest: {
             /** Format: uuid */
@@ -16228,6 +16203,10 @@ export interface components {
                 expiresAt: string | null;
             }[];
         };
+        SyncStarted: {
+            /** Format: uuid */
+            id: string;
+        };
         CreateApplication: {
             slug: string;
             name: string;
@@ -16523,6 +16502,13 @@ export interface components {
             /** Format: date-time */
             passwordSetAt: string | null;
             errorCode: string | null;
+        };
+        NasStatus: {
+            configured: boolean;
+            /** Format: uri */
+            dsmUrl: string;
+            smbPath: string | null;
+            account: components["schemas"]["NasAccount"] | null;
         };
         NasPasswordStrength: {
             score: number;
@@ -16863,6 +16849,10 @@ export interface components {
             sizeBytes: number;
             available: boolean;
         };
+        MailDeletePending: {
+            /** @enum {boolean} */
+            pending: true;
+        };
         NotificationInbox: {
             items: components["schemas"]["Notification"][];
             /** Format: uuid */
@@ -17135,6 +17125,11 @@ export interface components {
                 email: string;
                 name: string | null;
             } | null;
+        };
+        GuestCodeSent: {
+            /** @enum {boolean} */
+            ok: true;
+            resendAfter: number;
         };
         GuestNext: {
             /** @enum {string} */

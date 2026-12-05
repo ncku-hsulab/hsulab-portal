@@ -101,7 +101,7 @@ export function registerInventoryRoutes({
       path: "/api/v1/admin/sync/{provider}/refresh",
       request: { params: z.object({ provider: providerSchema }) },
       responses: {
-        202: json(z.object({ id: z.uuid() })),
+        202: json(z.object({ id: z.uuid() }).openapi("SyncStarted")),
         403: json(errorSchema),
         409: json(errorSchema),
         429: json(errorSchema),

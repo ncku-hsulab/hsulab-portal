@@ -2,9 +2,9 @@ import { KeyRound, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { request } from "@/api/client";
+import { parseAs, schemas } from "@/api/contract";
 import { ActionRow, Section, ValueRow } from "@/components/list";
 import { getDeviceChain, pinPortalKeys } from "../api/client";
-import { list, obj, str } from "../api/parse";
 import type { Machine } from "../api/types";
 import type { Viewer } from "../connect-page";
 import { useConnectRefresh } from "../lib/query";
@@ -36,8 +36,8 @@ export function needsPin(machines: Machine[], viewer: Viewer): Machine[] {
 
 /** The current Portal stream keys (P2, public, same origin). Pinned exactly: 1–16 kids. */
 export async function portalStreamKids(): Promise<string[]> {
-  const data = obj(await request("/connect-bridge/stream-keys"));
-  return list(data.keys, (key) => str(obj(key).kid));
+  const { keys } = parseAs(schemas.ConnectJwkSet)(await request("/connect-bridge/stream-keys"));
+  return keys.map((key) => key.kid);
 }
 
 const hexBytes = (kid: string) =>

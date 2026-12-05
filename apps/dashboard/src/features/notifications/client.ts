@@ -1,5 +1,5 @@
 import { jsonBody, request } from "@/api/client";
-import { choice, flag, integer, items, record, text } from "@/api/contract";
+import { parseAs, safeHref, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
 export type InboxItem = components["schemas"]["Notification"];
@@ -21,21 +21,8 @@ export const categoryValues = [
   "system",
 ] as const;
 export const channelValues = ["inbox", "email", "push"] as const;
-const nullableText = (value: unknown) => (value === null ? null : text(value));
 
-function parseItem(value: unknown): InboxItem {
-  const item = record(value);
-  return {
-    id: text(item.id),
-    topic: text(item.topic),
-    category: choice(item.category, categoryValues),
-    title: text(item.title),
-    body: text(item.body),
-    url: text(item.url),
-    createdAt: text(item.createdAt),
-    readAt: nullableText(item.readAt),
-  };
-}
+const safeItem = (item: InboxItem): InboxItem => ({ ...item, url: safeHref(item.url) });
 
 export async function getInbox(
   options: { category?: Category | undefined; before?: string | undefined; unreadOnly?: boolean },
@@ -45,18 +32,16 @@ export async function getInbox(
   if (options.category) query.set("category", options.category);
   if (options.unreadOnly) query.set("unread", "true");
   if (options.before) query.set("before", options.before);
-  const result = record(
+  const result = parseAs(schemas.NotificationInbox)(
     await request(`/notifications${query.size ? `?${query}` : ""}`, { signal }),
   );
-  return {
-    items: items(result.items, parseItem),
-    nextCursor: nullableText(result.nextCursor),
-    unread: integer(result.unread),
-  };
+  return { ...result, items: result.items.map(safeItem) };
 }
 
 export async function getUnreadCount(signal?: AbortSignal): Promise<number> {
-  return integer(record(await request("/notifications/unread-count", { signal })).unread);
+  return parseAs(schemas.NotificationUnread)(
+    await request("/notifications/unread-count", { signal }),
+  ).unread;
 }
 
 export async function markRead(ids: string[]): Promise<void> {
@@ -72,68 +57,30 @@ export async function markAllRead(category?: Category): Promise<void> {
 
 /** Deletes the signed-in person's own notifications; returns how many were removed. */
 export async function deleteNotifications(ids: string[]): Promise<number> {
-  return integer(
-    record(
-      await request("/notifications/delete", { ...jsonBody("POST", { ids }), invalidate: false }),
-    ).deleted,
+  return parseDeleted(
+    await request("/notifications/delete", { ...jsonBody("POST", { ids }), invalidate: false }),
   );
 }
 
 /** How many read notifications 清除已讀 would delete (in a category, or all). */
 export async function getReadCount(category?: Category, signal?: AbortSignal): Promise<number> {
   const query = category ? `?category=${encodeURIComponent(category)}` : "";
-  return integer(record(await request(`/notifications/read-count${query}`, { signal })).read);
+  return parseAs(schemas.NotificationReadCount)(
+    await request(`/notifications/read-count${query}`, { signal }),
+  ).read;
 }
 
 export async function clearRead(category?: Category): Promise<number> {
-  return integer(
-    record(
-      await request("/notifications/clear-read", {
-        ...jsonBody("POST", category ? { category } : {}),
-        invalidate: false,
-      }),
-    ).deleted,
+  return parseDeleted(
+    await request("/notifications/clear-read", {
+      ...jsonBody("POST", category ? { category } : {}),
+      invalidate: false,
+    }),
   );
 }
 
-function parseQuiet(value: unknown): QuietHours | null {
-  if (value === null) return null;
-  const quiet = record(value);
-  return { start: integer(quiet.start), end: integer(quiet.end), timeZone: text(quiet.timeZone) };
-}
-
-function parseSettings(value: unknown): NotificationSettings {
-  const result = record(value);
-  const email = record(result.email);
-  return {
-    categories: items(result.categories, (entry) => {
-      const row = record(entry);
-      const flags = record(row.channels);
-      return {
-        category: choice(row.category, categoryValues),
-        label: text(row.label),
-        hint: text(row.hint),
-        required: items(row.required, (channel) => choice(channel, channelValues)),
-        unavailable: items(row.unavailable ?? [], (channel) => choice(channel, channelValues)),
-        channels: { inbox: flag(flags.inbox), email: flag(flags.email), push: flag(flags.push) },
-      };
-    }),
-    quietHours: parseQuiet(result.quietHours),
-    email: { available: flag(email.available), verified: flag(email.verified) },
-    push: { publicKey: nullableText(record(result.push).publicKey) },
-    devices: items(result.devices, (entry) => {
-      const device = record(entry);
-      return {
-        id: text(device.id),
-        endpoint: text(device.endpoint),
-        label: text(device.label),
-        createdAt: text(device.createdAt),
-        lastSuccessAt: nullableText(device.lastSuccessAt),
-        failing: flag(device.failing),
-      };
-    }),
-  };
-}
+const parseDeleted = (value: unknown) => parseAs(schemas.NotificationsDeleted)(value).deleted;
+const parseSettings = parseAs(schemas.NotificationSettings);
 
 /** The settings read's cache key; the settings page and the device setup share it. */
 export const notificationSettingsKey = ["notifications", "settings"] as const;
@@ -156,7 +103,9 @@ export async function subscribeDevice(input: {
   keys: { p256dh: string; auth: string };
   label: string;
 }): Promise<string> {
-  return text(record(await request("/me/push-subscriptions", jsonBody("POST", input))).id);
+  return parseAs(schemas.PushSubscribed)(
+    await request("/me/push-subscriptions", jsonBody("POST", input)),
+  ).id;
 }
 
 export async function renameDevice(id: string, label: string): Promise<void> {

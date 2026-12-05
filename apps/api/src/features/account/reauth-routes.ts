@@ -25,7 +25,9 @@ import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { consumeSecondFactor } from "../auth/second-factor.ts";
 
 /** A re-bind's session-key document may not outlive this session (`expiresAt` ≤ this). */
-const reauthOptionsSchema = optionsSchema.extend({ sessionExpiresAt: z.iso.datetime() });
+const reauthOptionsSchema = optionsSchema
+  .extend({ sessionExpiresAt: z.iso.datetime() })
+  .openapi("ReauthPasskeyOptions");
 
 const REAUTH_PURPOSE = "REAUTHENTICATE";
 const CHALLENGES_PER_MINUTE = 10;

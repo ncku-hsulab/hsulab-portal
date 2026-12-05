@@ -1,9 +1,10 @@
 import { UserFacingError } from "@/lib/errors";
 import { expireSession, isSessionEnded, queryClient } from "@/lib/query-client";
 import {
-  parseApps,
   parseDirectoryApps,
+  parseAdminApp,
   parseAdminApps,
+  parseApp,
   parseAudit,
   parseIdentities,
   parseMe,
@@ -21,13 +22,10 @@ import {
   parseSessions,
   parseSyncJobs,
   parseSyncOverview,
-  parseUsers,
   parseUserPage,
-  record,
-  choice,
-  items,
-  integer,
-  text,
+  parseAs,
+  parseOk,
+  schemas,
   type AdminUser,
   type AutomationAccount,
   type AutomationKey,
@@ -255,7 +253,8 @@ export async function request(
     void queryClient.invalidateQueries({ type: "active" });
   }
   if (response.status === 204) return undefined;
-  if (!response.headers.get("content-type")?.includes("application/json")) {
+  // `application/json` or a JSON subtype such as `application/jwk-set+json` (the stream keys).
+  if (!/^application\/(?:[\w.-]+\+)?json\b/.test(response.headers.get("content-type") ?? "")) {
     throw new ApiError(response.status, "API 未回傳 JSON。請確認 /api/v1 代理設定。");
   }
   return response.json() as Promise<unknown>;
@@ -278,33 +277,11 @@ function post(path: string, body?: object): Promise<unknown> {
   });
 }
 
-function parseOk(value: unknown): void {
-  if (typeof value !== "object" || value === null || !("ok" in value) || value.ok !== true) {
-    throw new UserFacingError("API 回應格式不符。請確認前後端契約。");
-  }
-}
-
-function parsePasskeyOptions(value: unknown): { challengeId: string; options: unknown } {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("challengeId" in value) ||
-    !("options" in value) ||
-    typeof value.challengeId !== "string" ||
-    typeof value.options !== "object" ||
-    value.options === null ||
-    !("challenge" in value.options) ||
-    typeof value.options.challenge !== "string"
-  ) {
-    throw new UserFacingError("Passkey 選項格式不符。請確認前後端契約。");
-  }
-  return { challengeId: value.challengeId, options: value.options };
-}
+const parsePasskeyOptions = parseAs(schemas.PasskeyOptions);
 
 /** Where the website API lives (from the CLI bootstrap); null when no website is configured. */
 export async function getWebsiteApiBase(signal?: AbortSignal): Promise<string | null> {
-  const base = record(await request("/cli/config", { signal })).websiteApiBase;
-  return base === null || base === undefined ? null : text(base);
+  return parseAs(schemas.CliConfig)(await request("/cli/config", { signal })).websiteApiBase;
 }
 
 export async function getMe(signal?: AbortSignal): Promise<Me> {
@@ -348,11 +325,11 @@ export async function getReauthPasskeyOptions(): Promise<{
   options: unknown;
   notAfter?: Date;
 }> {
-  const value = await post("/me/reauth/passkey/options");
-  const issued = parsePasskeyOptions(value);
-  const end = (value as { sessionExpiresAt?: unknown }).sessionExpiresAt;
-  const notAfter = typeof end === "string" ? new Date(end) : undefined;
-  return notAfter && Number.isFinite(notAfter.getTime()) ? { ...issued, notAfter } : issued;
+  const { sessionExpiresAt, ...issued } = parseAs(schemas.ReauthPasskeyOptions)(
+    await post("/me/reauth/passkey/options"),
+  );
+  const notAfter = new Date(sessionExpiresAt);
+  return Number.isFinite(notAfter.getTime()) ? { ...issued, notAfter } : issued;
 }
 
 /** `sessionKey`: the delegation this re-check also signs (a re-bind, PROTOCOL.md 12.3.2). */
@@ -536,15 +513,7 @@ export async function getApps(signal?: AbortSignal): Promise<DirectoryApp[]> {
   return parseDirectoryApps(await request("/apps", { signal }));
 }
 
-function parseDirectorySettings(value: unknown): { showRecent: boolean } {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    typeof (value as { showRecent?: unknown }).showRecent !== "boolean"
-  )
-    throw new ApiError(502, "伺服器回應格式不正確。");
-  return { showRecent: (value as { showRecent: boolean }).showRecent };
-}
+const parseDirectorySettings = parseAs(schemas.DirectorySettings);
 
 /** Whether 我的應用 shows 最近使用; kept on the account so it follows the person. */
 export async function getDirectorySettings(signal?: AbortSignal) {
@@ -591,7 +560,7 @@ export async function getUsers(
 }
 
 export async function getUser(id: string, signal?: AbortSignal): Promise<AdminUser> {
-  return parseUsers([await request(`/admin/users/${encodeURIComponent(id)}`, { signal })])[0]!;
+  return parseAs(schemas.User)(await request(`/admin/users/${encodeURIComponent(id)}`, { signal }));
 }
 
 export async function getAdminApps(signal?: AbortSignal): Promise<AdminApp[]> {
@@ -600,11 +569,12 @@ export async function getAdminApps(signal?: AbortSignal): Promise<AdminApp[]> {
 
 /** The one category list shared by bookmarks, SSO apps and routes. */
 export async function getAppCategories(signal?: AbortSignal): Promise<string[]> {
-  return items(record(await request("/admin/app-categories", { signal })).categories, text);
+  return parseAs(schemas.ApplicationCategories)(await request("/admin/app-categories", { signal }))
+    .categories;
 }
 
 export async function createApplication(input: CreateApplicationInput): Promise<Application> {
-  return parseApps([await post("/admin/apps", input)])[0];
+  return parseApp(await post("/admin/apps", input));
 }
 
 export async function enableApplication(id: EnableApplicationId): Promise<void> {
@@ -690,30 +660,14 @@ export async function getAppOwnerCandidates(
 ): Promise<AppOwnerCandidates> {
   const term = query.trim();
   const search = term ? `?${new URLSearchParams({ query: term })}` : "";
-  const body = record(
+  return parseAs(schemas.AppOwnerCandidates)(
     await request(`/admin/apps/${encodeURIComponent(id)}/owner-candidates${search}`, { signal }),
   );
-  return {
-    people: items(body.people, (item) => {
-      const person = record(item);
-      return { id: text(person.id), name: text(person.name), username: text(person.username) };
-    }),
-    roles: items(body.roles ?? [], (item) => {
-      const role = record(item);
-      return {
-        id: text(role.id),
-        key: text(role.key),
-        name: text(role.name),
-        members: typeof role.members === "number" ? role.members : 0,
-      };
-    }),
-  };
 }
 
 /** The release the API runs (null in development). */
 export async function getPortalVersion(signal?: AbortSignal): Promise<string | null> {
-  const data = (await request("/version", { signal })) as { version?: unknown };
-  return typeof data.version === "string" ? data.version : null;
+  return parseAs(schemas.PortalVersion)(await request("/version", { signal })).version;
 }
 
 /** Places an app in its 應用目錄 section (first, or after another app); the server renumbers it. */
@@ -729,13 +683,13 @@ export async function updateApplication(
   id: EnableApplicationId,
   input: components["schemas"]["UpdateApplication"],
 ): Promise<AdminApp> {
-  return parseAdminApps([
+  return parseAdminApp(
     await request(`/admin/apps/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
       body: JSON.stringify(input),
     }),
-  ])[0]!;
+  );
 }
 
 export async function getUserSecurity(
@@ -755,43 +709,25 @@ export async function resetUserMfa(id: UpdateUserId, reason: string): Promise<vo
 export async function createUser(
   input: components["schemas"]["CreateUser"],
 ): Promise<AdminUser & { invitation: "accepted" | "failed" | "limited" }> {
-  const response = record(await post("/admin/users", input));
-  return {
-    ...parseUsers([response])[0]!,
-    invitation: choice(response.invitation, ["accepted", "failed", "limited"] as const),
-  };
+  return parseAs(schemas.CreatedUser)(await post("/admin/users", input));
 }
 
-const parseAutomationKey = (value: unknown): AutomationKey => {
-  const data = record(value);
-  const time = (field: unknown) => (field === null ? null : text(field));
-  return {
-    keyId: text(data.keyId),
-    label: text(data.label),
-    createdAt: text(data.createdAt),
-    lastUsedAt: time(data.lastUsedAt),
-    revokedAt: time(data.revokedAt),
-  };
-};
+const parseAutomationKey = parseAs(schemas.AutomationKey);
 
 /** 自動化測試帳號: created with its public key; the admin role needs `confirmAdmin`. */
 export async function createAutomationAccount(
   input: components["schemas"]["CreateAutomationAccount"],
 ): Promise<AdminUser> {
-  return parseUsers([await post("/admin/automation-accounts", input)])[0]!;
+  return parseAs(schemas.User)(await post("/admin/automation-accounts", input));
 }
 
 export async function getAutomationAccount(
   id: string,
   signal?: AbortSignal,
 ): Promise<AutomationAccount> {
-  const data = record(
+  return parseAs(schemas.AutomationAccount)(
     await request(`/admin/automation-accounts/${encodeURIComponent(id)}`, { signal }),
   );
-  return {
-    keys: items(data.keys, parseAutomationKey),
-    activeSessions: integer(data.activeSessions),
-  };
 }
 
 export async function replaceAutomationKey(
@@ -808,9 +744,9 @@ export async function replaceAutomationKey(
 }
 
 export async function revokeAutomationAccount(id: string): Promise<AdminUser> {
-  return parseUsers([
+  return parseAs(schemas.User)(
     await post(`/admin/automation-accounts/${encodeURIComponent(id)}/revoke`, {}),
-  ])[0]!;
+  );
 }
 
 export async function sendUserInvitation(id: UpdateUserId): Promise<void> {
@@ -818,13 +754,13 @@ export async function sendUserInvitation(id: UpdateUserId): Promise<void> {
 }
 
 export async function updateUser(id: UpdateUserId, input: UpdateUserInput): Promise<AdminUser> {
-  return parseUsers([
+  return parseAs(schemas.User)(
     await request(`/admin/users/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
       body: JSON.stringify(input),
     }),
-  ])[0];
+  );
 }
 
 /** Audit filters (see the API): `action` is a key or a dotted prefix, `actor` may be `system`. */
@@ -859,12 +795,5 @@ export async function getSyncOverview(signal?: AbortSignal): Promise<SyncOvervie
 }
 
 export async function refreshInventory(provider: SyncJob["provider"]): Promise<void> {
-  const value = await post(`/admin/sync/${provider}/refresh`);
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("id" in value) ||
-    typeof value.id !== "string"
-  )
-    throw new UserFacingError("同步工作回應格式不符。");
+  parseAs(schemas.SyncStarted)(await post(`/admin/sync/${provider}/refresh`));
 }

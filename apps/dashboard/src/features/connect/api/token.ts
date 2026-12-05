@@ -1,5 +1,5 @@
 import { jsonBody, request } from "@/api/client";
-import { record, text } from "@/api/contract";
+import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
 /**
@@ -23,19 +23,15 @@ const REUSE_UNTIL_MS = 60_000;
 /** The port the client and the live stream use; tests swap it. */
 export type TokenSource = () => Promise<ConnectToken>;
 
-type PortalConnectToken = components["schemas"]["ConnectToken"];
 type PortalConnectTokenRequest = components["schemas"]["ConnectTokenRequest"];
 
 export const exchangePortalSession: TokenSource = async () => {
   // A Portal 401 here really means the Portal session ended, so Portal's own request() applies.
   const body: PortalConnectTokenRequest = { resource: CONNECT_AUDIENCE };
-  const data = record(await request("/me/connect-token", jsonBody("POST", body))) as Partial<
-    Record<keyof PortalConnectToken, unknown>
-  >;
-  return {
-    accessToken: text(data.access_token),
-    expiresAt: Date.parse(text(data.expires_at)),
-  };
+  const data = parseAs(schemas.ConnectToken)(
+    await request("/me/connect-token", jsonBody("POST", body)),
+  );
+  return { accessToken: data.access_token, expiresAt: Date.parse(data.expires_at) };
 };
 
 export function createTokenCache(source: TokenSource, now: () => number = Date.now) {

@@ -121,7 +121,7 @@ export function registerMailRoutes(context: RouteContext) {
       request: { params, body: json(mailVersionSchema) },
       responses: {
         204: { description: "Permanently deleted" },
-        202: json(z.object({ pending: z.literal(true) })),
+        202: json(z.object({ pending: z.literal(true) }).openapi("MailDeletePending")),
         401: json(errorSchema),
         403: json(errorSchema),
         404: json(errorSchema),

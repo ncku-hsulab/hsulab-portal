@@ -118,11 +118,13 @@ export function registerNasRoutes({
       path: "/api/v1/me/nas",
       responses: {
         200: json(
-          z.object({
-            configured: z.boolean(),
-            ...nasLinksSchema,
-            account: nasAccountSchema.nullable(),
-          }),
+          z
+            .object({
+              configured: z.boolean(),
+              ...nasLinksSchema,
+              account: nasAccountSchema.nullable(),
+            })
+            .openapi("NasStatus"),
         ),
         ...errors,
       },

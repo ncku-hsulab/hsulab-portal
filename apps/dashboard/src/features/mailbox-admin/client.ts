@@ -1,5 +1,5 @@
 import { jsonBody, request } from "@/api/client";
-import { choice, flag, integer, items, record, text } from "@/api/contract";
+import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
 export type MailboxAdminOverview = components["schemas"]["MailboxAdminOverview"];
@@ -11,49 +11,10 @@ export type Grant = { canManage: boolean };
 export type MemberGrant = AdminMailbox["members"][number];
 export type RoleGrant = AdminMailbox["roles"][number];
 
-const nullableText = (value: unknown) => (value === null ? null : text(value));
-
-function parseMailbox(value: unknown): AdminMailbox {
-  const data = record(value);
-  return {
-    id: text(data.id),
-    label: text(data.label),
-    address: nullableText(data.address),
-    kind: choice(data.kind, ["personal", "shared", "quarantine"]),
-    enabled: flag(data.enabled),
-    ownerId: nullableText(data.ownerId),
-    members: items(data.members, (item) => {
-      const grant = record(item);
-      return { userId: text(grant.userId), canManage: flag(grant.canManage) };
-    }),
-    roles: items(data.roles, (item) => {
-      const grant = record(item);
-      return { key: text(grant.key), canManage: flag(grant.canManage) };
-    }),
-    messages: integer(data.messages),
-    revision: integer(data.revision),
-  };
-}
+const parseMailbox = parseAs(schemas.AdminMailbox);
 
 export async function loadMailboxAdmin(signal: AbortSignal): Promise<MailboxAdminOverview> {
-  const data = record(await request("/admin/mailboxes", { signal }));
-  return {
-    domain: text(data.domain),
-    mailboxes: items(data.mailboxes, parseMailbox),
-    people: items(data.people, (item) => {
-      const person = record(item);
-      return {
-        id: text(person.id),
-        username: text(person.username),
-        displayName: text(person.displayName),
-        status: choice(person.status, ["PENDING", "ACTIVE", "DISABLED"]),
-      };
-    }),
-    roles: items(data.roles, (item) => {
-      const role = record(item);
-      return { key: text(role.key), label: text(role.label) };
-    }),
-  };
+  return parseAs(schemas.MailboxAdminOverview)(await request("/admin/mailboxes", { signal }));
 }
 
 export async function createMailbox(input: CreateMailboxInput): Promise<AdminMailbox> {

@@ -4,6 +4,7 @@ import type { OpenAPI3 } from "openapi-typescript";
 import { createApp } from "../app.ts";
 import { readConfig } from "../lib/config.ts";
 import { createDb } from "../lib/db.ts";
+import { zodModule } from "./openapi-zod.ts";
 
 const config = readConfig({
   DATABASE_URL: "postgresql://localhost:5432/portal_schema",
@@ -20,10 +21,35 @@ if (!response.ok) throw new Error("OpenAPI generation failed");
 const document: unknown = await response.json();
 if (!document || typeof document !== "object" || !("openapi" in document))
   throw new Error("Invalid OpenAPI document");
-const definitions = astToString(await openapiTS(document as OpenAPI3));
+/**
+ * zod-openapi writes a nullable reference as `allOf: [$ref, { type: ["object", "null"] }]`, which
+ * openapi-typescript reads as never null; for the types, spell it `anyOf: [$ref, null]`.
+ */
+export function nullableRefs(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(nullableRefs);
+  if (!value || typeof value !== "object") return value;
+  const entries = Object.entries(value).map(([key, item]) => [key, nullableRefs(item)] as const);
+  const node = Object.fromEntries(entries) as Record<string, unknown>;
+  const parts = node.allOf;
+  if (Array.isArray(parts) && parts.length === 2) {
+    const bare = parts.findIndex(
+      (part) => JSON.stringify(part) === JSON.stringify({ type: ["object", "null"] }),
+    );
+    if (bare !== -1) {
+      const { allOf: _, ...rest } = node;
+      return { ...rest, anyOf: [parts[1 - bare], { type: "null" }] };
+    }
+  }
+  return node;
+}
+const definitions = astToString(await openapiTS(nullableRefs(document) as OpenAPI3));
 const outputs = [
   [new URL("../../openapi.json", import.meta.url), `${JSON.stringify(document, null, 2)}\n`],
   [new URL("../../../dashboard/src/api/schema.gen.ts", import.meta.url), definitions],
+  [
+    new URL("../../../dashboard/src/api/schemas.zod.gen.ts", import.meta.url),
+    zodModule(document as Parameters<typeof zodModule>[0]),
+  ],
 ] as const;
 if (process.argv.includes("--check")) {
   for (const [path, expected] of outputs) {

@@ -356,7 +356,10 @@ export function registerExternalOwnerRoutes(
           q: z.string().max(100).optional(),
         }),
       },
-      responses: { 200: json(z.object({ items: z.array(guestSchema) })), ...errors },
+      responses: {
+        200: json(z.object({ items: z.array(guestSchema) }).openapi("GuestList")),
+        ...errors,
+      },
     }),
     async (c) => {
       const result = await managed(c, c.req.valid("param").id);
@@ -418,12 +421,14 @@ export function registerExternalOwnerRoutes(
       request: { params: idParam, body: json(addGuestsSchema) },
       responses: {
         200: json(
-          z.object({
-            added: z.array(z.string()),
-            existing: z.array(z.string()),
-            invalid: z.array(z.string()),
-            members: z.array(z.string()),
-          }),
+          z
+            .object({
+              added: z.array(z.string()),
+              existing: z.array(z.string()),
+              invalid: z.array(z.string()),
+              members: z.array(z.string()),
+            })
+            .openapi("GuestsAdded"),
         ),
         ...errors,
       },
@@ -599,7 +604,10 @@ export function registerExternalOwnerRoutes(
       method: "get",
       path: "/api/v1/admin/app-routes/{id}/access-requests",
       request: { params: idParam },
-      responses: { 200: json(z.object({ items: z.array(requestSchema) })), ...errors },
+      responses: {
+        200: json(z.object({ items: z.array(requestSchema) }).openapi("AccessRequestList")),
+        ...errors,
+      },
     }),
     async (c) => {
       const result = await managed(c, c.req.valid("param").id);

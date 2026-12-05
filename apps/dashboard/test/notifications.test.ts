@@ -17,6 +17,7 @@ const settings = {
       label: "安全",
       hint: "新裝置登入",
       required: ["email"],
+      unavailable: [],
       channels: { inbox: true, email: true, push: false },
     },
   ],

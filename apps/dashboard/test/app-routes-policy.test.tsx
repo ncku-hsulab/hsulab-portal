@@ -139,7 +139,25 @@ test("a refused probe carries Portal's hint into the warning", async () => {
           id: String(input),
           status: "done",
           hint,
-          results: [{ tcp: "refused", tls: null }],
+          target: {
+            scheme: "http",
+            host: "portal-gateway-example.hsulab-production.svc.cluster.local",
+            port: 8080,
+            insecure: false,
+            path: "/",
+            websocket: false,
+          },
+          results: [
+            {
+              gatewayId: "gw-1",
+              gatewayName: "gateway",
+              tcp: "refused",
+              http: null,
+              tls: null,
+              websocket: null,
+              latencyMs: null,
+            },
+          ],
         })) as typeof fetch;
   const result = await probeUpstream({
     scheme: "http",

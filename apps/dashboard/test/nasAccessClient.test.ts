@@ -115,6 +115,6 @@ test("overview requires a real automaticSync boolean and performs only GET", asy
   }
   for (const automaticSync of [undefined, "true", 1, null]) {
     globalThis.fetch = async () => Response.json({ ...overview, automaticSync });
-    await expect(getNasOverview()).rejects.toThrow("Invalid NAS response");
+    await expect(getNasOverview()).rejects.toThrow("API 回應格式不符");
   }
 });

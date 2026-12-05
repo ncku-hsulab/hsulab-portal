@@ -1,5 +1,5 @@
 import { jsonBody, request } from "@/api/client";
-import { choice, flag, integer, items, record, text } from "@/api/contract";
+import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
 export type AppRoutesOverview = components["schemas"]["AppRoutesOverview"];
@@ -21,181 +21,18 @@ export type RouteRule = AppRoute["rules"][number];
 export type RuleMode = RouteRule["mode"];
 export const ruleMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
-const nullableText = (value: unknown) => (value === null ? null : text(value));
-
-export function parsePolicy(value: unknown): AccessPolicy {
-  const policy = record(value);
-  return {
-    mode: choice(policy.mode, ["PUBLIC", "SIGN_IN"] as const),
-    members: {
-      enabled: flag(record(policy.members).enabled),
-      rolesOnly: flag(record(policy.members).rolesOnly),
-    },
-    externals: { enabled: flag(record(policy.externals).enabled) },
-  };
-}
-const strings = (value: unknown) => items(value, text);
-
 export type MachineMode = NonNullable<AppRoute["machine"]>["mode"];
-const machineModes = ["AUTO", "DIRECT", "TUNNEL"] as const;
 
-function parseUpstream(value: unknown): AppRoute["upstream"] {
-  if (value == null) return null;
-  const upstream = record(value);
-  return {
-    scheme: choice(upstream.scheme, ["http", "https"]),
-    host: text(upstream.host),
-    port: integer(upstream.port),
-    insecure: flag(upstream.insecure),
-  };
-}
+export const parseSync = parseAs(schemas.GatewaySync);
+const parseNetwork = parseAs(schemas.UpstreamNetwork);
 
-function parseMachine(value: unknown) {
-  if (value == null) return null;
-  const machine = record(value);
-  return {
-    machineId: text(machine.machineId),
-    service: text(machine.service),
-    mode: choice(machine.mode, machineModes),
-  };
-}
-
-function parseRoute(value: unknown): AppRoute {
-  const data = record(value);
-  const machine = parseMachine(data.machine);
-  return {
-    id: text(data.id),
-    revision: integer(data.revision),
-    applicationId: text(data.applicationId),
-    name: text(data.name),
-    hostnameLabel: text(data.hostnameLabel),
-    hostname: text(data.hostname),
-    ingress: choice(data.ingress, ["INTERNAL", "WAN"]),
-    upstream: parseUpstream(data.upstream),
-    machine: machine && {
-      ...machine,
-      directCandidate: nullableText(record(data.machine).directCandidate ?? null),
-    },
-    enabled: flag(data.enabled),
-    accessPolicy: parsePolicy(data.accessPolicy),
-    access: choice(data.access, ["PUBLIC", "SSO", "SSO_ROLES"]),
-    accessRoles: strings(data.accessRoles),
-    sourceAllowlist: strings(data.sourceAllowlist),
-    listed: flag(data.listed),
-    directoryRoles: strings(data.directoryRoles),
-    category: text(data.category),
-    rules: items(data.rules, (value) => {
-      const rule = record(value);
-      return {
-        id: text(rule.id),
-        prefix: text(rule.prefix),
-        methods: items(rule.methods, (method) => choice(method, ruleMethods)),
-        mode: choice(rule.mode, ["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"] as const),
-        audience: choice(rule.audience ?? "ANY", ruleAudiences),
-      };
-    }),
-    tokenHeader: nullableText(data.tokenHeader),
-    lease: data.lease == null ? null : parseLease(data.lease),
-    updatedAt: text(data.updatedAt),
-  };
-}
-
-function parseLease(value: unknown): NonNullable<AppRoute["lease"]> {
-  const lease = record(value);
-  return {
-    kind: choice(lease.kind, ["TEMPORARY", "SERVICE"]),
-    expiresAt: lease.expiresAt == null ? null : text(lease.expiresAt),
-    lastSeenAt: lease.lastSeenAt == null ? null : text(lease.lastSeenAt),
-    device: lease.device == null ? null : text(lease.device),
-  };
-}
-
-function parseNetwork(value: unknown): UpstreamNetwork {
-  const data = record(value);
-  return {
-    id: text(data.id),
-    cidr: text(data.cidr),
-    label: text(data.label),
-    routes: integer(data.routes),
-  };
-}
-
-const nullableInt = (value: unknown) => (value === null ? null : integer(value));
-
-export function parseSync(value: unknown): GatewaySync {
-  const data = record(value);
-  const routeIssues = (list: unknown) =>
-    items(list, (item) => {
-      const issue = record(item);
-      return { routeId: text(issue.routeId), code: text(issue.code) };
-    });
-  return {
-    cursor: text(data.cursor),
-    configVersion: nullableInt(data.configVersion),
-    configAt: nullableText(data.configAt),
-    generation: integer(data.generation),
-    agents: items(data.agents, (item) => {
-      const agent = record(item);
-      return {
-        agentId: text(agent.agentId),
-        online: flag(agent.online),
-        appliedVersion: nullableInt(agent.appliedVersion),
-        accessGeneration: nullableInt(agent.accessGeneration),
-        lastSeenAt: text(agent.lastSeenAt),
-        lastError: nullableText(agent.lastError),
-        routeErrors: routeIssues(agent.routeErrors),
-        agentVersion: nullableText(agent.agentVersion),
-        outdated: flag(agent.outdated),
-      };
-    }),
-    notServed: routeIssues(data.notServed),
-  };
-}
-
-function parseReceipt(value: unknown): ChangeReceipt {
-  const data = record(value);
-  return {
-    revision: integer(data.revision),
-    configVersion: nullableInt(data.configVersion),
-    generation: integer(data.generation),
-  };
-}
-
-const parseSaved = (value: unknown): SavedRoute => ({
-  route: parseRoute(value),
-  receipt: parseReceipt(record(value).receipt),
-});
+const parseSaved = (value: unknown): SavedRoute => {
+  const { receipt, ...route } = parseAs(schemas.AppRouteChanged)(value);
+  return { route, receipt };
+};
 
 export async function loadAppRoutes(signal: AbortSignal): Promise<AppRoutesOverview> {
-  const data = record(await request("/admin/app-routes", { signal }));
-  return {
-    configured: flag(data.configured),
-    wanConfigured: flag(data.wanConfigured),
-    wanAddress: nullableText(data.wanAddress),
-    allowAnyUpstream: flag(data.allowAnyUpstream),
-    suffix: nullableText(data.suffix),
-    internalSuffix: nullableText(data.internalSuffix),
-    roles: items(data.roles, (item) => {
-      const role = record(item);
-      return { key: text(role.key), label: text(role.label) };
-    }),
-    networks: items(data.networks, parseNetwork),
-    routes: items(data.routes, parseRoute),
-    gateways: items(data.gateways, (item) => {
-      const gateway = record(item);
-      return {
-        agentId: text(gateway.agentId),
-        appliedVersion: gateway.appliedVersion === null ? null : integer(gateway.appliedVersion),
-        lastSeenAt: text(gateway.lastSeenAt),
-        lastError: nullableText(gateway.lastError),
-        certificateNotAfter: nullableText(gateway.certificateNotAfter),
-        online: flag(gateway.online),
-        agentVersion: nullableText(gateway.agentVersion),
-        outdated: flag(gateway.outdated),
-      };
-    }),
-    sync: parseSync(data.sync),
-  };
+  return parseAs(schemas.AppRoutesOverview)(await request("/admin/app-routes", { signal }));
 }
 
 /**
@@ -248,64 +85,12 @@ export async function loadRouteHistory(
   signal: AbortSignal,
   cursor?: number,
 ): Promise<{ revisions: RouteRevision[]; nextCursor: number | null }> {
-  const data = record(
+  return parseAs(schemas.AppRouteHistory)(
     await request(
       `/admin/app-routes/${encodeURIComponent(id)}/history${cursor ? `?cursor=${cursor}` : ""}`,
       { signal },
     ),
   );
-  return {
-    revisions: items(data.revisions, (item) => {
-      const row = record(item);
-      const actor = row.actor == null ? null : record(row.actor);
-      return {
-        revision: integer(row.revision),
-        changed: strings(row.changed),
-        source: choice(row.source, [
-          "WEB",
-          "CLI",
-          "LEASE",
-          "REVERT",
-          "SYSTEM",
-          "MIGRATION",
-          "MACHINE",
-        ]),
-        actor: actor && { id: text(actor.id), name: text(actor.name) },
-        createdAt: text(row.createdAt),
-        snapshot: row.snapshot == null ? null : parseSnapshot(row.snapshot),
-      };
-    }),
-    nextCursor: data.nextCursor == null ? null : integer(data.nextCursor),
-  };
-}
-
-function parseSnapshot(value: unknown): RouteSnapshot {
-  const data = record(value);
-  return {
-    v: 2,
-    name: text(data.name),
-    hostnameLabel: text(data.hostnameLabel),
-    ingress: choice(data.ingress, ["INTERNAL", "WAN"]),
-    upstream: parseUpstream(data.upstream),
-    machine: parseMachine(data.machine),
-    enabled: flag(data.enabled),
-    access: parsePolicy(data.access),
-    accessRoles: strings(data.accessRoles),
-    sourceAllowlist: strings(data.sourceAllowlist),
-    listed: flag(data.listed),
-    directoryRoles: strings(data.directoryRoles),
-    category: text(data.category),
-    rules: items(data.rules, (item) => {
-      const rule = record(item);
-      return {
-        prefix: text(rule.prefix),
-        methods: items(rule.methods, (method) => choice(method, ruleMethods)),
-        mode: choice(rule.mode, ["PUBLIC", "SSO", "SSO_OR_TOKEN", "TOKEN"] as const),
-        audience: choice(rule.audience ?? "ANY", ruleAudiences),
-      };
-    }),
-    tokenHeader: nullableText(data.tokenHeader),
-  };
 }
 
 export type ProbeResult = {
@@ -333,20 +118,18 @@ export async function probeUpstream(
   timeoutMs = 8_000,
 ): Promise<ProbeResult> {
   try {
-    const started = record(
+    const { id } = parseAs(schemas.GatewayProbeAccepted)(
       await request("/admin/app-routes/probe", {
         ...jsonBody("POST", { ...upstream, path: "/" }),
         invalidate: false,
       }),
     );
-    const id = text(started.id);
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      const probe = record(await request(`/admin/app-routes/probe/${encodeURIComponent(id)}`));
-      const results = items(probe.results, (item) => {
-        const result = record(item);
-        return { tcp: text(result.tcp), tls: nullableText(result.tls) };
-      });
+      const probe = parseAs(schemas.GatewayProbe)(
+        await request(`/admin/app-routes/probe/${encodeURIComponent(id)}`),
+      );
+      const { results } = probe;
       if (probe.status !== "pending" || Date.now() > deadline) {
         if (!results.length) return { status: "unknown", reason: null, hint: null };
         if (results.some((result) => result.tcp === "ok" && result.tls !== "invalid"))
@@ -354,7 +137,7 @@ export async function probeUpstream(
         const first = results[0]!;
         return {
           status: "failed",
-          hint: nullableText(probe.hint),
+          hint: probe.hint,
           reason:
             first.tcp === "ok" && first.tls === "invalid"
               ? "TLS 憑證不受信任"
@@ -374,13 +157,13 @@ export async function deleteAppRoute(
   id: string,
   deleteSso = false,
 ): Promise<{ removalPending: boolean }> {
-  const data = record(
+  const { removalPending } = parseAs(schemas.RouteDeleted)(
     await request(
       `/admin/app-routes/${encodeURIComponent(id)}/delete`,
       jsonBody("POST", { deleteSso }),
     ),
   );
-  return { removalPending: data.removalPending === true };
+  return { removalPending };
 }
 
 /** Makes an OIDC/SAML app the route's sign-in; the two become one entry. */
@@ -404,22 +187,11 @@ export async function addUpstreamNetwork(cidr: string, label: string): Promise<U
   );
 }
 
-const parseAffected = (value: unknown) =>
-  items(value, (item) => {
-    const route = record(item);
-    return { id: text(route.id), hostname: text(route.hostname) };
-  });
-
 /** What removing a network changes; nothing changes yet. */
 export async function upstreamNetworkDeletion(id: string): Promise<NetworkDeletion> {
-  const data = record(
+  return parseAs(schemas.UpstreamNetworkDeletion)(
     await request(`/admin/app-routes/networks/${encodeURIComponent(id)}/deletion`),
   );
-  return {
-    network: parseNetwork(data.network),
-    unserved: parseAffected(data.unserved),
-    relayed: parseAffected(data.relayed),
-  };
 }
 
 /** Never refused while routes use it: those the preview listed stop being served. */

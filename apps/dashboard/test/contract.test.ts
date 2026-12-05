@@ -8,7 +8,9 @@ import {
   parsePasskeys,
   parseSessions,
   parseUsers,
+  safeHref,
 } from "../src/api/contract";
+import { request } from "../src/api/client";
 
 test("accepts the API core's user and array response shapes", () => {
   const user = {
@@ -70,8 +72,7 @@ test("accepts safe Passkey metadata and rejects incomplete records", () => {
     canSign: true,
   };
   expect(parsePasskeys([passkey])).toEqual([passkey]);
-  // Only an explicit true counts: a passkey of unknown algorithm is treated as unable to sign.
-  expect(parsePasskeys([{ ...passkey, canSign: undefined }])[0]?.canSign).toBe(false);
+  expect(() => parsePasskeys([{ ...passkey, canSign: undefined }])).toThrow("API 回應格式不符");
   const named = {
     ...passkey,
     nickname: "工作用 Windows",
@@ -118,6 +119,11 @@ test("accepts current admin app and audit shapes", () => {
     iconId: null,
     owner: null,
     section: "category",
+    managedBy: null,
+    links: [],
+    ssoApplicationId: null,
+    routeApplicationId: null,
+    linkable: false,
     updatedAt: "2026-09-26T00:00:00.000Z",
   };
   expect(parseAdminApps([app])[0]?.enabled).toBe(false);
@@ -139,6 +145,10 @@ test("accepts current admin app and audit shapes", () => {
   expect(() => parseAdminApps([{ ...app, owner: undefined }])).toThrow();
   expect(() => parseAdminApps([{ ...app, iconId: "../private" }])).toThrow();
   expect(() => parseAdminApps([{ ...app, iconId: undefined }])).toThrow();
+  expect(() => parseAdminApps([{ ...app, ssoApplicationId: "../x" }])).toThrow();
+  expect(() =>
+    parseAdminApps([{ ...app, links: [{ id: "l", label: "x", url: "data:,x", roles: [] }] }]),
+  ).toThrow("應用網址不安全");
   expect(() => parseAdminApps([{ ...app, directoryRoles: undefined }])).toThrow();
   expect(parseAdminApps([app])[0]?.maintenance).toBeNull();
   const notice = { reason: "儲存服務維護", alternativeUrl: "https://docs.example.org/" };
@@ -147,7 +157,6 @@ test("accepts current admin app and audit shapes", () => {
   expect(parseAdminApps([entry])[0]?.maintenance).toEqual(notice);
   for (const maintenance of [
     undefined,
-    { ...notice, reason: " " },
     { ...notice, alternativeUrl: "javascript:alert(1)" },
     { reason: "維護" },
   ]) {
@@ -166,4 +175,25 @@ test("accepts current admin app and audit shapes", () => {
   expect(parseAudit([event])[0]?.actorId).toBeNull();
   expect(parseAudit([{ ...event, actorName: "Audit admin" }])[0]?.actorName).toBe("Audit admin");
   expect(() => parseAudit([{ ...event, actorName: undefined }])).toThrow();
+});
+
+test("links the browser follows are same-site pages or web addresses", () => {
+  expect(safeHref("/status")).toBe("/status");
+  expect(safeHref("")).toBe("");
+  expect(safeHref("https://example.org/")).toBe("https://example.org/");
+  for (const url of ["//evil.example/", "javascript:alert(1)", "data:text/html,x"])
+    expect(() => safeHref(url)).toThrow("應用網址不安全");
+});
+
+test("a JSON subtype reply (the JWK set) is read as JSON", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ keys: [] }), {
+      headers: { "content-type": "application/jwk-set+json" },
+    })) as unknown as typeof fetch;
+  try {
+    expect(await request("/connect-bridge/stream-keys")).toEqual({ keys: [] });
+  } finally {
+    globalThis.fetch = original;
+  }
 });

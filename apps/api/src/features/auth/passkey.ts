@@ -2,10 +2,12 @@ import { z } from "@hono/zod-openapi";
 import { sessionKeyField } from "./session-key.ts";
 
 /** WebAuthn request and response shapes shared by Passkey sign-in and registration. */
-export const optionsSchema = z.object({
-  challengeId: z.uuid(),
-  options: z.object({ challenge: z.string() }),
-});
+export const optionsSchema = z
+  .object({
+    challengeId: z.uuid(),
+    options: z.object({ challenge: z.string() }),
+  })
+  .openapi("PasskeyOptions");
 export const passkeyResponseSchema = z.object({
   challengeId: z.uuid(),
   credential: z
