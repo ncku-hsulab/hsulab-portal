@@ -59,7 +59,11 @@ const call = async (
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  return { status: response.status, json: (await response.json()) as Record<string, any> };
+  return {
+    status: response.status,
+    headers: response.headers,
+    json: (await response.json()) as Record<string, any>,
+  };
 };
 
 const post = (token: string, body: Record<string, unknown>) =>
@@ -389,6 +393,8 @@ try {
   });
   assert.equal(daily.status, 429);
   assert.equal(daily.json.scope, "day");
+  const retryAfter = Number(daily.headers.get("retry-after"));
+  assert.ok(Math.abs(Date.now() + retryAfter * 1000 - Date.parse(daily.json.retryAt)) < 5_000);
   assert.ok(Date.parse(daily.json.retryAt) > Date.now() + 20 * hour);
   // Racing requests never get past the limit together.
   const alicePosted = await db.auditEvent.count({

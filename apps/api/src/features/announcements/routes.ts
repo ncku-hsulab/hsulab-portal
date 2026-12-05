@@ -303,7 +303,9 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
       const problem = contentProblem(input) ?? (await checkAudience(db, input.audience));
       if (problem) return c.json({ error: problem }, 400);
       const result = await postAnnouncement(db, me, input);
-      if (!result.ok)
+      if (!result.ok) {
+        const seconds = Math.max(1, Math.ceil((result.retryAt.getTime() - Date.now()) / 1000));
+        c.header("Retry-After", String(seconds));
         return c.json(
           {
             error: "rate_limited" as const,
@@ -313,6 +315,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
           },
           429,
         );
+      }
       return c.json({ id: result.id, recipients: result.recipients }, 201);
     },
   );
