@@ -6,6 +6,7 @@ summary: 通知一定進收件匣；推播與 Email 依你的設定。公告是�
 audience: [member]
 routes: [/notifications, /account/notifications, /announcements]
 related: [connect-signing]
+tours: [announce.post]
 keywords: [notification, push, 推播, email, 勿擾, 公告, announcement, 收件匣]
 ---
 

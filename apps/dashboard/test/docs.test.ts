@@ -8,6 +8,7 @@ import { parseTopic } from "../src/features/docs/parse/topic";
 import { createDocsIndex } from "../src/features/docs/search";
 import { createDocsSource } from "../src/features/docs/source";
 import { TOUR_IDS, tourHref } from "../src/features/docs/tours";
+import { tourIds } from "../src/features/tours/catalog";
 import { docsProblems } from "../src/features/docs/validate";
 
 const topic = (
@@ -149,16 +150,7 @@ test("categories are in the order they are listed", () => {
   expect(seen).toEqual(categories.map((category) => category.id));
 });
 
-test("「帶我做一次」 uses the agreed tour ids and starts them with ?tour= on their first page", () => {
-  expect([...TOUR_IDS].sort()).toEqual(
-    [
-      "announce.post",
-      "app.add",
-      "app.add-connect",
-      "connect.add-machine",
-      "connect.share",
-      "guest.invite",
-    ].sort(),
-  );
+test("「帶我做一次」 uses the tour catalog and starts a tour with ?tour= on its first page", () => {
+  expect([...TOUR_IDS].sort()).toEqual([...tourIds].sort());
   expect(tourHref("app.add")).toBe("/services/apps?tour=app.add");
 });

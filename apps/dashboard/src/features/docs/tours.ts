@@ -1,20 +1,17 @@
 /**
- * 「帶我做一次」: the step-by-step tours a topic can start. The ids (config.ts) are the tours that
- * exist; a topic naming any other fails the checks. A tour starts from its first page with
- * `?tour=<id>` (the app's tour host reads and removes the parameter), so the docs never import
- * the tour engine.
+ * 「帶我做一次」: the step-by-step tours a topic can start. The tour catalog
+ * (features/tours/catalog.ts) is the one list; a topic naming any other id fails the checks.
+ * Outside the docs, `?tour=<id>` on the tour's first page starts it too.
  */
-import { TOURS } from "./config";
+import { isTourId, tourById, tourIds, type TourId } from "../tours/catalog";
 
-export type TourId = keyof typeof TOURS;
-export const TOUR_IDS = Object.keys(TOURS) as TourId[];
+export { isTourId, type TourId };
+export const TOUR_IDS: readonly TourId[] = tourIds;
 
-export const isTourId = (id: string): id is TourId => Object.hasOwn(TOURS, id);
-
-export const tourTitle = (id: TourId) => TOURS[id].title;
+export const tourTitle = (id: TourId) => tourById(id)?.title ?? id;
 
 /** The tour's first page, asking it to start. */
 export function tourHref(id: TourId): string {
-  const { start } = TOURS[id];
+  const start = tourById(id)?.start ?? "/";
   return `${start}${start.includes("?") ? "&" : "?"}tour=${encodeURIComponent(id)}`;
 }
