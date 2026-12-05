@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { unusedProtection } from "./fake-protection.ts";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "../src/lib/db.ts";
@@ -211,6 +212,7 @@ test("overview exposes the deployment policy without claiming activation", async
       origin: config.PUBLIC_ORIGIN,
       mailer: { async sendCode() {}, async sendNotice() {} },
       clearSessionCookie() {},
+      protection: unusedProtection,
       authenticateRequest: async () => ({
         user: {
           id: crypto.randomUUID(),

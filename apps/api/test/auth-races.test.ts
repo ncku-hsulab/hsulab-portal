@@ -46,6 +46,7 @@ function fakeDb() {
   const emailChallenges: Row[] = [];
   const auditEvents: Row[] = [];
   const mfaChallenges: Row[] = [];
+  const signInBlocks: Row[] = [];
   const sessions: Row[] = [];
   const log: string[] = [];
   let recoveryAttempts = 0;
@@ -189,12 +190,48 @@ function fakeDb() {
         return { count: args.where.id ? 1 : 0 };
       },
     },
+    // Sign-in protection: no trusted networks; blocks kept in memory.
+    trustedNetwork: {
+      async findMany() {
+        return [];
+      },
+    },
+    signInBlock: {
+      async findFirst(args: { where: { kind: string; subject: string } }) {
+        const now = Date.now();
+        return (
+          signInBlocks.find(
+            (row) =>
+              row.kind === args.where.kind &&
+              row.subject === args.where.subject &&
+              !row.clearedAt &&
+              (row.expiresAt as Date).getTime() > now,
+          ) ?? null
+        );
+      },
+      async count(args: { where: { kind: string; subject: string } }) {
+        return signInBlocks.filter(
+          (row) => row.kind === args.where.kind && row.subject === args.where.subject,
+        ).length;
+      },
+      async create(args: { data: Row }) {
+        const row = { id: randomUUID(), firstSeenAt: new Date(), clearedAt: null, ...args.data };
+        signInBlocks.push(row);
+        return row;
+      },
+      async update(args: { where: { id: string } }) {
+        return signInBlocks.find((row) => row.id === args.where.id);
+      },
+    },
   };
 
   const rateLimits = fakeRateLimitBuckets();
   function client(owner: object) {
     return {
       ...models,
+      async $executeRaw() {
+        return 0;
+      },
       async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
         const limited = rateLimits(strings, ...values);
         if (limited) return limited;
@@ -444,7 +481,8 @@ test("anonymous sign-in requests cannot use up or burn re-verification codes", a
 test("public code endpoints are limited per visitor address", async () => {
   const fake = fakeDb();
   const user = seedUser(fake);
-  const app = createApp({ config, db: fake.db, mailer: recordingMailer().mailer });
+  const { sent, mailer } = recordingMailer();
+  const app = createApp({ config, db: fake.db, mailer });
   const post = (path: string, body: object) =>
     app.request(`/api/v1/auth/email/${path}`, {
       method: "POST",
@@ -453,14 +491,16 @@ test("public code endpoints are limited per visitor address", async () => {
     });
   for (let count = 0; count < 30; count++)
     assert.equal((await post("start", { identity: `nobody-${count}` })).status, 200);
+  // Past the limit the address is blocked: the same answer, and no code is sent.
   const limited = await post("start", { identity: user.username });
-  assert.equal(limited.status, 429);
-  // Every 429 says when to retry (the API guard fills in what a feature leaves out).
-  assert.equal(limited.headers.get("retry-after"), "60");
-  assert.deepEqual(await limited.json(), { error: "rate_limited", retryAfter: 60 });
-  for (let count = 0; count < 60; count++)
-    assert.equal((await post("verify", { identity: user.username, code: "00000000" })).status, 401);
-  assert.equal((await post("verify", { identity: user.username, code: "00000000" })).status, 429);
+  assert.equal(limited.status, 200);
+  assert.equal(sent.length, 0, "a blocked address gets no code");
+  // Wrong codes: past ten for one account, that account waits (the address is still blocked).
+  const verify = await post("verify", { identity: user.username, code: "00000000" });
+  assert.equal(verify.status, 429);
+  const wait = Number(verify.headers.get("retry-after"));
+  assert.ok(wait > 14 * 60 && wait <= 15 * 60, "the first block is 15 minutes");
+  assert.deepEqual(await verify.json(), { error: "rate_limited", retryAfter: wait });
 });
 
 test("an email change ends a pending second step and locks the user row first", async () => {

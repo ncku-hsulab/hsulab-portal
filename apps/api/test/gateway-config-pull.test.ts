@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { unusedProtection } from "./fake-protection.ts";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { registerAppRouteRoutes } from "../src/features/app-routes/routes.ts";
@@ -22,6 +23,7 @@ function harness(latest: { version: number; body: string; signature: string } | 
     origin: config.PUBLIC_ORIGIN,
     authenticateRequest: async () => null,
     clearSessionCookie() {},
+    protection: unusedProtection,
     mailer: { async sendCode() {}, async sendNotice() {} },
   });
   return (query = "", bearer = token) =>

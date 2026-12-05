@@ -6,6 +6,7 @@ import {
   Inbox,
   Network,
   RefreshCcw,
+  ShieldCheck,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import { StatusText } from "@/components/status-text";
 import { useResource } from "@/hooks/use-resource";
 import { backupAge, backupScheduleLabel, loadBackups, loadServiceStatus } from "../client";
 import { RolesList, RoleView } from "../roles/roles-view";
+import { SignInProtectionView } from "../sign-in-protection/sign-in-protection-view";
 
 const crumbs = [
   { label: "管理主控台", href: "/admin" },
@@ -44,6 +46,7 @@ const settings: Place[] = [
     icon: UsersRound,
     title: "角色",
   },
+  { href: "/admin/system/sign-in", icon: ShieldCheck, title: "登入防護" },
   { href: "/admin/mailboxes", icon: Inbox, title: "信箱管理" },
   {
     href: "/admin/nas",
@@ -66,10 +69,11 @@ const records: Place[] = [
  * 系統設定: Portal's own parts (database, storage, mail), the backups, and where the lab-wide
  * settings live. Short enough for one page; each setting stays on the page that owns it.
  */
-type SystemView = "overview" | "networks" | "roles" | `role:${string}`;
+type SystemView = "overview" | "networks" | "sign-in" | "roles" | `role:${string}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const parseView = (pathname: string): SystemView => {
   if (pathname.startsWith("/admin/system/networks")) return "networks";
+  if (pathname.startsWith("/admin/system/sign-in")) return "sign-in";
   const role = /^\/admin\/system\/roles\/([^/]+)/.exec(pathname)?.[1];
   if (role && UUID.test(role)) return `role:${role}`;
   if (pathname.startsWith("/admin/system/roles")) return "roles";
@@ -78,11 +82,13 @@ const parseView = (pathname: string): SystemView => {
 const viewPath = (view: SystemView) =>
   view === "networks"
     ? "/admin/system/networks"
-    : view === "roles"
-      ? "/admin/system/roles"
-      : view.startsWith("role:")
-        ? `/admin/system/roles/${view.slice(5)}`
-        : "/admin/system";
+    : view === "sign-in"
+      ? "/admin/system/sign-in"
+      : view === "roles"
+        ? "/admin/system/roles"
+        : view.startsWith("role:")
+          ? `/admin/system/roles/${view.slice(5)}`
+          : "/admin/system";
 const depthOf = (view: SystemView) => (view === "overview" ? 0 : view.startsWith("role:") ? 2 : 1);
 
 export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
@@ -96,9 +102,11 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
       onNavigate={() =>
         item.href === "/admin/system/networks"
           ? go("networks")
-          : item.href === "/admin/system/roles"
-            ? go("roles")
-            : goTo(item.href as RoutePath)
+          : item.href === "/admin/system/sign-in"
+            ? go("sign-in")
+            : item.href === "/admin/system/roles"
+              ? go("roles")
+              : goTo(item.href as RoutePath)
       }
     />
   );
@@ -106,6 +114,8 @@ export function SystemPage({ goTo }: { goTo: (path: RoutePath) => void }) {
     <ViewTransition viewKey={view} depth={depthOf(view)}>
       {view === "networks" ? (
         <Networks back={() => back("overview")} />
+      ) : view === "sign-in" ? (
+        <SignIn back={() => back("overview")} />
       ) : view === "roles" ? (
         <Roles back={() => back("overview")} open={(id) => go(`role:${id}`)} />
       ) : view.startsWith("role:") ? (
@@ -166,6 +176,25 @@ function Networks({ back }: { back: () => void }) {
           onRetry={reload}
         />
       )}
+    </>
+  );
+}
+
+/** 登入防護: blocks, trusted networks and the limits behind sign-in. */
+function SignIn({ back }: { back: () => void }) {
+  return (
+    <>
+      <PageHeader
+        phoneTitle="bar"
+        breadcrumbs={[
+          ...crumbs.slice(0, 1),
+          { ...crumbs[1]!, onNavigate: back },
+          { label: "登入防護", href: "/admin/system/sign-in" },
+        ]}
+        title="登入防護"
+        info="擋下自動化的登入嘗試。封鎖會自動到期，實驗室與校園網路不受影響。"
+      />
+      <SignInProtectionView />
     </>
   );
 }

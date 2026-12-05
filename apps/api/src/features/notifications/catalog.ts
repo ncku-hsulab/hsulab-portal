@@ -235,6 +235,29 @@ export const apiRateLimited = defineTopic({
   }),
 });
 
+/** The same address was blocked from signing in again and again (its third block in 24 h). */
+export const signInBlockedRepeat = defineTopic({
+  key: "security.sign_in_blocked_repeat",
+  category: "security",
+  data: z.object({ address: label, blocks: z.number().int().min(1) }),
+  url: () => "/admin/system/sign-in",
+  render: (data) => ({
+    title: "登入一再被擋",
+    body: `來源 ${data.address} 在 24 小時內第 ${data.blocks} 次因嘗試太多被擋，這次要等 24 小時。若是實驗室的網路，可以加入信任網段。`,
+  }),
+});
+
+/** An address on a trusted network went past a sign-in limit (only counted, never blocked). */
+export const trustedNetworkBusy = defineTopic({
+  key: "security.trusted_network_busy",
+  category: "security",
+  data: z.object({ address: label, network: label }),
+  url: () => "/admin/system/sign-in",
+  render: (data) => ({
+    title: "信任網段的登入量偏高",
+    body: `${data.network} 的 ${data.address} 超過了一般來源的登入限額。因為是信任網段所以沒有擋；若這個網段不該被信任，請到登入防護調整。`,
+  }),
+});
 // 成員與應用
 
 const person = z.object({ username: label, displayName: label });
@@ -929,6 +952,8 @@ const all: readonly Topic<unknown>[] = [
   accessTokenExpiring,
   apiTokenExpiring,
   apiRateLimited,
+  signInBlockedRepeat,
+  trustedNetworkBusy,
   userCreated,
   automationCreated,
   automationSignedIn,

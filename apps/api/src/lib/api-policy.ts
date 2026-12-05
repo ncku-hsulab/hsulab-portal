@@ -56,7 +56,7 @@ export const LIMITS = {
   announcementSite: sending("announcement-post-all", 60, DAY, "site"),
   guestInvite: sending("guest-invite", 20, HOUR, "user", "policy"),
   guestInviteRoute: sending("guest-invite-route", 50, DAY, "route", "policy"),
-  accessRequest: sending("access-request", 5, HOUR, "ip", "policy"),
+  accessRequest: sending("access-request", 5, HOUR, "ip"),
   memberInvite: sending("member-invite", 20, HOUR, "user", "policy"),
   /** Administrator changes that notify the people affected (roles, owners, accounts, keys). */
   adminNotice: sending("admin-notice", 120, HOUR, "user", "policy"),
@@ -69,6 +69,12 @@ export const LIMITS = {
   notificationTest: sending("notification-test", 1, 30_000, "user"),
   cliDeviceAddress: sending("cli-device-address", 10, MINUTE, "ip"),
   cliDeviceSession: sending("cli-device-session", 10, MINUTE, "user"),
+
+  // Sign-in protection (features/sign-in-protection): per-address limits count only addresses
+  // outside the trusted networks; going past one blocks the address for 15 min, then 1 h, then
+  // 24 h. When Turnstile cannot be checked, SIGN_IN_STRICT_DIVISOR divides them.
+  /** Wrong codes for one typed email or username, across codes: past it the account waits. */
+  signInAccountFailures: sending("sign-in-account-failures", 10, HOUR, "email"),
 
   // Limits features already had, kept as they were.
   notificationAct: limit("notification-act", 30, 10 * MINUTE, "ip"),
@@ -88,6 +94,11 @@ export const LIMITS = {
   limitedAlert: limit("api-limited-alert", 100, HOUR, "user", "policy"),
   limitedAlertToken: limit("api-limited-alert-token", 50, HOUR, "token", "policy"),
 } as const satisfies Record<string, Limit>;
+
+/** Per-address sign-in limits are divided by this while Turnstile cannot be checked. */
+export const SIGN_IN_STRICT_DIVISOR = 3;
+/** How long a block lasts: the first in 24 hours, the second, the third and later. */
+export const SIGN_IN_BLOCK_STEPS_MS = [15 * MINUTE, HOUR, DAY] as const;
 export type LimitName = keyof typeof LIMITS;
 
 // ── API token scopes ─────────────────────────────────────────────────────────────────────
@@ -215,6 +226,7 @@ export const POLICIES: Record<string, Policy> = {
 
   // Sign-in: the Portal pages only.
   "POST /api/v1/auth/email/start": internal(["browser"], { limits: ["emailStart"] }),
+  "GET /api/v1/auth/challenge": internal(["anyone"]),
   "POST /api/v1/auth/email/verify": internal(["browser"], { limits: ["emailVerify"] }),
   "POST /api/v1/auth/logout": internal(["browser"]),
   "POST /api/v1/auth/passkey/options": internal(["browser"]),
@@ -458,6 +470,10 @@ export const POLICIES: Record<string, Policy> = {
   "GET /api/v1/admin/users/{id}/security": p("管理", S),
   "POST /api/v1/admin/users/{id}/mfa/reset": p("管理", S, { limits: ["adminNotice"] }),
   "GET /api/v1/admin/audit": p("管理", S),
+  "GET /api/v1/admin/sign-in-protection": p("管理", S),
+  "POST /api/v1/admin/sign-in-protection/blocks/{id}/clear": p("管理", S),
+  "POST /api/v1/admin/sign-in-protection/networks": p("管理", S),
+  "POST /api/v1/admin/sign-in-protection/networks/{id}/delete": p("管理", S),
   "GET /api/v1/admin/status": p("管理", S),
   "GET /api/v1/admin/status/cluster": p("管理", S),
   "GET /api/v1/admin/status/backups": p("管理", S),

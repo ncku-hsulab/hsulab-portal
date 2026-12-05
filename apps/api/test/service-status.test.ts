@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { unusedProtection } from "./fake-protection.ts";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Authenticated } from "../src/http/context.ts";
@@ -747,6 +748,7 @@ function harness({
       origin: settings.PUBLIC_ORIGIN,
       authenticateRequest: async (c) => (c.req.header("cookie") ? who : null),
       clearSessionCookie() {},
+      protection: unusedProtection,
       mailer: { async sendCode() {}, async sendNotice() {} },
     },
     prometheus,

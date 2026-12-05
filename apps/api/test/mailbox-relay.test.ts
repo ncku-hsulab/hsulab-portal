@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { unusedProtection } from "./fake-protection.ts";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -62,6 +63,7 @@ test("mail relay preserves authenticated channel routing and removes decoded tra
           via: "cookie",
         }),
         clearSessionCookie() {},
+        protection: unusedProtection,
         mailer: {
           async sendCode() {
             throw new Error("unused");

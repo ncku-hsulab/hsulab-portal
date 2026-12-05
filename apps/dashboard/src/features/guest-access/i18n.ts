@@ -1,4 +1,12 @@
 import { useState } from "react";
+import { CHALLENGE_FAILED, waitText } from "@/features/auth/challenge";
+
+function waitTextEn(seconds: number): string {
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  if (seconds >= 3600) return unit(Math.ceil(seconds / 3600), "hour");
+  if (seconds >= 60) return unit(Math.ceil(seconds / 60), "minute");
+  return unit(Math.max(1, Math.ceil(seconds)), "second");
+}
 
 /**
  * External people's pages speak Chinese and English (approved 2026-12-03): the choice is a
@@ -62,6 +70,9 @@ const zh = {
   wrongCode: (left: number) => `驗證碼不正確，還可以再試 ${left} 次。`,
   expiredCode: "驗證碼已過期，請重新寄送。",
   tooMany: "嘗試太多次，請稍後再試。",
+  tooManyWait: (seconds: number) => `嘗試太多次，請 ${waitText(seconds)}後再試。`,
+  noCode: "如果幾分鐘內沒收到，可能是嘗試太多次，請稍後再試。",
+  challengeFailed: CHALLENGE_FAILED,
   invalidEmail: "請輸入有效的 email。",
   mailUnavailable: "暫時無法寄信，請稍後再試。",
   network: "無法連線，請稍後再試。",
@@ -126,6 +137,10 @@ const en: Words = {
   wrongCode: (left) => `Wrong code. ${left} ${left === 1 ? "try" : "tries"} left.`,
   expiredCode: "The code has expired. Send a new one.",
   tooMany: "Too many tries. Try again later.",
+  tooManyWait: (seconds) => `Too many tries. Try again in ${waitTextEn(seconds)}.`,
+  noCode:
+    "If nothing arrives in a few minutes, there may have been too many tries. Try again later.",
+  challengeFailed: "Couldn't complete the security check. Reload the page or try another network.",
   invalidEmail: "Enter a valid email.",
   mailUnavailable: "Can't send email right now. Try again later.",
   network: "Can't connect. Try again later.",

@@ -166,6 +166,9 @@ const envSchema = z.object({
   DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
   // Encrypts authenticator (TOTP) seeds: 32 random bytes, base64. Without it TOTP stays off.
   MFA_ENCRYPTION_KEY: z.string().optional(),
+  // Cloudflare Turnstile on sign-in, guest codes and access requests. Both unset: off.
+  TURNSTILE_SITE_KEY: z.string().min(1).optional(),
+  TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
   // Forwarded addresses are accepted only from these exact socket peers.
   TRUSTED_PROXY_IPS: z
     .string()

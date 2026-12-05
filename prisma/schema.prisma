@@ -1657,4 +1657,41 @@ model RealtimeEvent {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+enum SignInBlockKind {
+  /// A visitor address (IPv4, or an IPv6 /64): never one on a trusted network.
+  IP
+  /// A typed email or username, whether or not an account has it.
+  ACCOUNT
+}
+
+/// Sign-in protection: an address or account that kept going past a limit waits a while
+/// (15 minutes, then 1 hour, then 24 hours). Expires by itself; administrators may clear it.
+model SignInBlock {
+  id          String          @id @default(uuid()) @db.Uuid
+  kind        SignInBlockKind
+  subject     String          @db.VarChar(320)
+  /// The limit it went past (a LIMITS name in lib/api-policy.ts).
+  reason      String          @db.VarChar(64)
+  /// 1, 2 or 3: how many blocks this subject had in the last 24 hours, this one included.
+  level       Int
+  /// Requests refused while it lasts.
+  hits        Int             @default(0)
+  firstSeenAt DateTime        @default(now())
+  lastSeenAt  DateTime        @default(now())
+  expiresAt   DateTime
+  clearedAt   DateTime?
+  clearedById String?         @db.Uuid
+
+  @@index([kind, subject, expiresAt])
+  @@index([expiresAt])
+}
+
+/// Networks whose addresses never get per-address sign-in limits or challenges (the lab LAN,
+/// campus, VPN, cluster). Per-account limits still apply to people on them.
+model TrustedNetwork {
+  id          String   @id @default(uuid()) @db.Uuid
+  cidr        String   @unique @db.VarChar(64)
+  label       String   @db.VarChar(80)
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
 }

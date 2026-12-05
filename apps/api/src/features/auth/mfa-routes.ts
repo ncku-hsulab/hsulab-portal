@@ -15,7 +15,7 @@ const MAX_ATTEMPTS = 5;
  * The second step after email or GitHub / Discord: an authenticator code or a single-use
  * recovery code. The pending challenge lives five minutes and allows five attempts.
  */
-export function registerMfaRoutes({ app, db, config }: RouteContext): void {
+export function registerMfaRoutes({ app, db, config, protection }: RouteContext): void {
   const key = mfaKey(config.MFA_ENCRYPTION_KEY);
   const cookie = mfaCookieName(config.PUBLIC_ORIGIN);
 
@@ -98,6 +98,7 @@ export function registerMfaRoutes({ app, db, config }: RouteContext): void {
       if (!sessionToken) return c.json({ error: "invalid_code" }, 401);
       deleteCookie(c, cookie, { path: mfaCookiePath, secure: cookie.startsWith("__Secure-") });
       applySignIn(c, config.PUBLIC_ORIGIN, { kind: "session", token: sessionToken });
+      protection.rememberDevice(c);
       const { user } = challenge;
       return c.json(
         {

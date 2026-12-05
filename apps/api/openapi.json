@@ -7803,6 +7803,198 @@
         },
         "additionalProperties": false
       },
+      "SignInProtection": {
+        "type": "object",
+        "properties": {
+          "turnstile": {
+            "type": "boolean"
+          },
+          "you": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "trusted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "address",
+              "trusted"
+            ]
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInBlock"
+            }
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustedNetwork"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "limit"
+              ]
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "strictDivisor": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turnstile",
+          "you",
+          "blocks",
+          "networks",
+          "rules",
+          "steps",
+          "strictDivisor"
+        ]
+      },
+      "SignInBlock": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ip",
+              "account"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonLabel": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "hits": {
+            "type": "integer"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clearedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "suggestedNetwork": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "subject",
+          "reason",
+          "reasonLabel",
+          "level",
+          "hits",
+          "firstSeenAt",
+          "lastSeenAt",
+          "expiresAt",
+          "clearedAt",
+          "suggestedNetwork"
+        ]
+      },
+      "TrustedNetwork": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cidr": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "cidr",
+          "label",
+          "createdAt"
+        ]
+      },
+      "NewTrustedNetwork": {
+        "type": "object",
+        "properties": {
+          "cidr": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "cidr",
+          "label"
+        ],
+        "additionalProperties": false
+      },
       "AppDirectoryApp": {
         "type": "object",
         "properties": {
@@ -10339,6 +10531,7 @@
     },
     "/api/v1/auth/email/start": {
       "post": {
+        "description": "Sends a sign-in code when the account exists. The answer is the same either way, also when this address or account must wait. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -10361,6 +10554,16 @@
             }
           },
           "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -10422,8 +10625,7 @@
             "windowSeconds": 600,
             "per": "ip"
           }
-        ],
-        "description": "**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）"
+        ]
       }
     },
     "/api/v1/auth/email/verify": {
@@ -24652,6 +24854,353 @@
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
+    "/api/v1/auth/challenge": {
+      "get": {
+        "description": "The Turnstile site key a sign-in page should render, or null when no challenge is needed (off, trusted network, or a browser that signed in before).\n\n**呼叫方式**：不需登入　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "siteKey": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "siteKey"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {}
+        ],
+        "x-hsulab-callers": [
+          "anyone"
+        ]
+      }
+    },
+    "/api/v1/admin/sign-in-protection": {
+      "get": {
+        "description": "Current and recent blocks (7 days), trusted networks and the limits.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProtection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/admin/sign-in-protection/blocks/{id}/clear": {
+      "post": {
+        "description": "解除: the address or account may try again at once. Audited.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/admin/sign-in-protection/networks": {
+      "post": {
+        "description": "Trusts a network: its addresses get no per-address sign-in limits or challenges. Audited.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTrustedNetwork"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedNetwork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/admin/sign-in-protection/networks/{id}/delete": {
+      "post": {
+        "description": "Stops trusting a network. Audited.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
     "/api/v1/apps/me": {
       "get": {
         "description": "The app this service token belongs to, who may sign in to it, and the token.\n\n**呼叫方式**：服務權杖　**限流**：不限",
@@ -29475,7 +30024,7 @@
     },
     "/api/v1/gateway/sign-in/external/start": {
       "post": {
-        "description": "Sends a code and a link to the email, or a neutral notice when it cannot get in. The answer is the same either way.\n\n**呼叫方式**：外部人員　**限流**：每 10 分鐘 10 次（每個來源 IP）",
+        "description": "Sends a code and a link to the email, or a neutral notice when it cannot get in. The answer is the same either way, also when this address must wait. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).\n\n**呼叫方式**：外部人員　**限流**：每 10 分鐘 10 次（每個來源 IP）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -29514,6 +30063,16 @@
             }
           },
           "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -29966,6 +30525,16 @@
             }
           },
           "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "OK",
             "content": {
               "application/json": {

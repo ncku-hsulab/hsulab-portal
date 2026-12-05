@@ -1,6 +1,4 @@
 import { createRoute } from "@hono/zod-openapi";
-import { LIMITS } from "../../lib/api-policy.ts";
-import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
   errorSchema,
@@ -13,7 +11,7 @@ import {
 import { normalizedIdentity, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
+import { tooManyRequests } from "../../http/api-guard.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "./email-code.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -28,26 +26,32 @@ export function registerAuthRoutes({
   config,
   mailer,
   clearSessionCookie,
+  protection,
 }: RouteContext): void {
-  // Per visitor address: bounds one source spraying many accounts with codes or guesses.
-  // Per-account cooldown, quota and attempts are kept with the codes themselves.
-  const startsPerSource = LIMITS.emailStart;
-  const verifiesPerSource = LIMITS.emailVerify;
-  const source = (c: Context) =>
-    sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
+  // Per visitor address (outside trusted networks): bounds one source spraying many accounts
+  // with codes or guesses; going past it blocks the address for a while (sign-in protection).
+  // Per-account cooldown, quota and attempts are kept with the codes themselves, plus a block
+  // after repeated wrong codes for one typed email or username.
 
   app.openapi(
     createRoute({
       method: "post",
       path: "/api/v1/auth/email/start",
       request: { body: json(startEmailSchema) },
-      responses: { 200: json(okSchema), 400: json(errorSchema), 429: json(errorSchema) },
+      description:
+        "Sends a sign-in code when the account exists. The answer is the same either way, also when this address or account must wait. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).",
+      responses: { 200: json(okSchema), 400: json(errorSchema), 403: json(errorSchema) },
     }),
     async (c) => {
       // Decided before any lookup, so it says nothing about whether an account exists.
-      if (await overLimit(db, startsPerSource, source(c)))
-        return c.json({ error: "rate_limited" }, 429);
+      const verdict = await protection.check(c, { rule: "emailStart", action: "sign_in" });
+      if (!verdict.ok && verdict.reason === "challenge")
+        return c.json({ error: "challenge_required" }, 403);
+      // Blocked: the same answer, and no code. The page says a code may not come when there
+      // were too many tries.
+      if (!verdict.ok) return c.json({ ok: true as const }, 200);
       const identity = normalizedIdentity(c.req.valid("json").identity);
+      if (await protection.accountBlocked(identity)) return c.json({ ok: true as const }, 200);
       const user = await db.user.findFirst({
         where: { OR: [{ username: identity }, { email: identity }], status: { not: "DISABLED" } },
       });
@@ -70,19 +74,27 @@ export function registerAuthRoutes({
       },
     }),
     async (c) => {
-      if (await overLimit(db, verifiesPerSource, source(c)))
-        return c.json({ error: "rate_limited" }, 429);
+      const verdict = await protection.check(c, { rule: "emailVerify" });
+      if (!verdict.ok) return tooManyRequests(c, verdict.retryAfter);
       const { identity, code } = c.req.valid("json");
       const normalized = normalizedIdentity(identity);
+      const wait = await protection.accountBlocked(normalized);
+      if (wait) return tooManyRequests(c, wait, "too_many_attempts");
       const user = await db.user.findFirst({
         where: {
           OR: [{ username: normalized }, { email: normalized }],
           status: { not: "DISABLED" },
         },
       });
-      if (!user) return c.json({ error: "invalid_code" }, 401);
+      if (!user) {
+        await protection.accountFailure(c, normalized);
+        return c.json({ error: "invalid_code" }, 401);
+      }
       const challengeId = await checkEmailCode(db, config, user, "SIGN_IN", code);
-      if (!challengeId) return c.json({ error: "invalid_code" }, 401);
+      if (!challengeId) {
+        await protection.accountFailure(c, normalized);
+        return c.json({ error: "invalid_code" }, 401);
+      }
       const meta = clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS);
       let updated;
       try {
@@ -129,6 +141,7 @@ export function registerAuthRoutes({
       }
       if (!updated) return c.json({ error: "invalid_code" }, 401);
       applySignIn(c, config.PUBLIC_ORIGIN, updated.signIn);
+      protection.rememberDevice(c);
       if (updated.signIn.kind === "mfa") return c.json({ mfa: "required" as const }, 202);
       return c.json(
         {

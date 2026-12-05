@@ -1,13 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { LIMITS } from "../../lib/api-policy.ts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
 import { json } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { clientInfo } from "../../lib/device.ts";
-import { overLimit, sourceKey } from "../../lib/rate-limit.ts";
+import { tooManyRequests } from "../../http/api-guard.ts";
+import type { SignInProtection } from "../sign-in-protection/protection.ts";
 import { routeHost } from "../app-routes/suffixes.ts";
 import { guestAccessRequested } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -109,12 +108,8 @@ export function registerGuestSignInRoutes(
   db: Db,
   config: Config,
   guests: GuestService,
+  protection: SignInProtection,
 ): void {
-  const startsPerSource = LIMITS.guestStart;
-  const checksPerSource = LIMITS.guestCheck;
-  const source = (c: Context) =>
-    sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
-
   /** The flow and its route, when both are current and the route takes external people. */
   async function opened(token: string) {
     if (!guests.available) return null;
@@ -134,6 +129,7 @@ export function registerGuestSignInRoutes(
   ): Promise<Next> {
     const session = await guests.signIn(c, email, route, stay);
     if (!session) return { next: "member_email" };
+    protection.rememberDevice(c);
     return guests.proceed(session, route, flow, true);
   }
 
@@ -178,13 +174,14 @@ export function registerGuestSignInRoutes(
       method: "post",
       path: "/api/v1/gateway/sign-in/external/start",
       description:
-        "Sends a code and a link to the email, or a neutral notice when it cannot get in. The answer is the same either way.",
+        "Sends a code and a link to the email, or a neutral notice when it cannot get in. The answer is the same either way, also when this address must wait. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).",
       request: { body: json(z.object({ f: flowField, email: z.string().max(320) }).strict()) },
       responses: {
         200: json(
           z.object({ ok: z.literal(true), resendAfter: z.number().int() }).openapi("GuestCodeSent"),
         ),
         400: json(errorSchema),
+        403: json(errorSchema),
         429: json(errorSchema),
       },
     }),
@@ -194,8 +191,13 @@ export function registerGuestSignInRoutes(
       if (!found) return c.json({ error: "invalid_flow" }, 400);
       const email = normalizeEmail(input.email);
       if (!email) return c.json({ error: "invalid_email" }, 400);
-      if (await overLimit(db, startsPerSource, source(c)))
-        return c.json({ error: "rate_limited" }, 429);
+      const verdict = await protection.check(c, { rule: "guestStart", action: "guest_sign_in" });
+      if (!verdict.ok && verdict.reason === "challenge")
+        return c.json({ error: "challenge_required" }, 403);
+      // Blocked: the same answer and no mail; the page says a code may not come after too
+      // many tries.
+      if (!verdict.ok || (await protection.accountBlocked(email)))
+        return c.json({ ok: true as const, resendAfter: 60 }, 200);
       const now = Date.now();
       const since = (ms: number) => ({ gte: new Date(now - ms) });
       const [global, perRoute, perEmailDay, perEmailMinute] = await Promise.all([
@@ -241,8 +243,8 @@ export function registerGuestSignInRoutes(
       const input = c.req.valid("json");
       const found = await opened(input.f);
       if (!found) return c.json({ error: "invalid_flow" as const }, 400);
-      if (await overLimit(db, checksPerSource, source(c)))
-        return c.json({ error: "rate_limited" as const }, 429);
+      const verdict = await protection.check(c, { rule: "guestCheck" });
+      if (!verdict.ok) return tooManyRequests(c, verdict.retryAfter);
       const browser = guests.browserFlow(c);
       if (!browser) return c.json({ error: "code_expired" as const }, 400);
       const checked = await guests.checkCode(found.route.id, browser, input.code.trim());
@@ -291,12 +293,17 @@ export function registerGuestSignInRoutes(
       path: "/api/v1/gateway/sign-in/external/link",
       description: "Continues with the emailed link; only in the browser that asked for it.",
       request: { body: json(z.object({ token: z.string().max(64), stay: stayField }).strict()) },
-      responses: { 200: json(nextSchema), 400: json(errorSchema), 403: json(errorSchema) },
+      responses: {
+        200: json(nextSchema),
+        400: json(errorSchema),
+        403: json(errorSchema),
+        429: json(errorSchema),
+      },
     }),
     async (c) => {
       const input = c.req.valid("json");
-      if (await overLimit(db, checksPerSource, source(c)))
-        return c.json({ error: "rate_limited" }, 400);
+      const verdict = await protection.check(c, { rule: "guestCheck" });
+      if (!verdict.ok) return tooManyRequests(c, verdict.retryAfter);
       const flow = await guests.linkFlow(input.token);
       if (!flow) return c.json({ error: "link_expired" }, 400);
       // Never across devices: a link someone else forwards cannot sign this browser in.
@@ -357,7 +364,9 @@ export function registerGuestSignInRoutes(
         200: json(okSchema),
         400: json(errorSchema),
         401: json(errorSchema),
+        403: json(errorSchema),
         409: json(errorSchema),
+        429: json(errorSchema),
       },
     }),
     async (c) => {
@@ -367,6 +376,14 @@ export function registerGuestSignInRoutes(
         return c.json({ error: "invalid_flow" }, 400);
       const session = await guests.session(c);
       if (!session) return c.json({ error: "unauthorized" }, 401);
+      // Signed in, so the wait can be said plainly.
+      const verdict = await protection.check(c, {
+        rule: "accessRequest",
+        action: "access_request",
+      });
+      if (!verdict.ok && verdict.reason === "challenge")
+        return c.json({ error: "challenge_required" }, 403);
+      if (!verdict.ok) return tooManyRequests(c, verdict.retryAfter);
       const { route } = found;
       const now = new Date();
       const outcome = await db.$transaction(async (tx) => {

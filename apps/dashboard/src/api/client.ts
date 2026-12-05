@@ -277,14 +277,22 @@ export const jsonBody = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-/** `invalidate: false` for a POST that only reads (challenge options): cached pages stay. */
-function post(path: string, body?: object, invalidate = true): Promise<unknown> {
+/**
+ * `invalidate: false` for a POST that only reads (challenge options): cached pages stay.
+ * `extra` adds request headers (the sign-in human check).
+ */
+function post(
+  path: string,
+  body?: object,
+  invalidate = true,
+  extra: Record<string, string> = {},
+): Promise<unknown> {
   return request(path, {
     invalidate,
     method: "POST",
     headers: body
-      ? { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }
-      : { "X-Requested-With": "XMLHttpRequest" },
+      ? { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", ...extra }
+      : { "X-Requested-With": "XMLHttpRequest", ...extra },
     body: body ? JSON.stringify(body) : undefined,
   });
 }
@@ -444,8 +452,19 @@ export async function revokeAllSessions(): Promise<void> {
   parseOk(await post("/me/sessions/revoke-all"));
 }
 
-export async function startEmailLogin(identity: string): Promise<void> {
-  parseOk(await post("/auth/email/start", { identity }));
+/** Sends a code if the account exists; `headers` carry the Turnstile token when one is needed. */
+export async function startEmailLogin(
+  identity: string,
+  headers: Record<string, string> = {},
+): Promise<void> {
+  parseOk(await post("/auth/email/start", { identity }, true, headers));
+}
+
+/** Seconds to wait from a 429 answer, when it says. */
+export function retryAfterOf(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 429) return null;
+  const body = error.body as { retryAfter?: unknown } | undefined;
+  return typeof body?.retryAfter === "number" ? body.retryAfter : null;
 }
 
 /** The account, or "mfa" when the authenticator or a recovery code is needed next. */

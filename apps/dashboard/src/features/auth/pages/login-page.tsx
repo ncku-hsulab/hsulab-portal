@@ -6,6 +6,7 @@ import {
   ApiError,
   getMe,
   getOAuthProviders,
+  retryAfterOf,
   startEmailLogin,
   startOAuth,
   verifyEmailLogin,
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
+import { CHALLENGE_FAILED, useChallenge, waitText } from "../challenge";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/app/components/brand-mark";
 import { AutoHeight } from "../components/auto-height";
@@ -48,6 +50,14 @@ const slide = {
   center: { opacity: 1, x: 0 },
   exit: (direction: number) => ({ opacity: 0, x: -16 * direction }),
 };
+
+/** A refused sign-in step, in words: the security check, or how long to wait. */
+function failure(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.code === "challenge_required") return CHALLENGE_FAILED;
+  const wait = retryAfterOf(error);
+  if (wait !== null) return `嘗試太多次，請 ${waitText(wait)}後再試。`;
+  return errorMessage(error, fallback);
+}
 
 /**
  * Sign in with a Passkey, GitHub / Discord, or an 8-digit code sent by email; accounts with
@@ -85,6 +95,7 @@ export function LoginPage({
   );
   const [providers, setProviders] = useState<ProviderKey[]>([]);
   const [sent, setSent] = useState(false);
+  const challenge = useChallenge("sign_in");
   // Signed in: the ceremony greets the person, then the app continues.
   const [welcome, setWelcome] = useState<Me | null>(null);
   const onAuthenticated = (me: Me) => setWelcome(me);
@@ -148,7 +159,7 @@ export function LoginPage({
     setMessage(null);
     try {
       if (step === "identity") {
-        await startEmailLogin(identity.trim());
+        await startEmailLogin(identity.trim(), await challenge.headers());
         // A short 「已寄出」 before the code step slides in.
         setSent(true);
         await new Promise((resolve) => window.setTimeout(resolve, reduced ? 0 : 450));
@@ -165,7 +176,7 @@ export function LoginPage({
         text:
           error instanceof ApiError && error.status === 401
             ? "驗證碼無效或已過期，請重新確認。"
-            : errorMessage(error, "登入暫時無法完成，請稍後再試。"),
+            : failure(error, "登入暫時無法完成，請稍後再試。"),
       });
     } finally {
       setBusy(null);
@@ -269,13 +280,10 @@ export function LoginPage({
   async function resend() {
     setBusy("resend");
     try {
-      await startEmailLogin(identity.trim());
+      await startEmailLogin(identity.trim(), await challenge.headers());
       setMessage({ error: false, text: "已重新寄送；伺服器可能有冷卻時間。" });
     } catch (error) {
-      setMessage({
-        error: true,
-        text: errorMessage(error, "目前無法重新寄送。"),
-      });
+      setMessage({ error: true, text: failure(error, "目前無法重新寄送。") });
     } finally {
       setBusy(null);
     }
@@ -371,10 +379,14 @@ export function LoginPage({
                           若 <span className="text-foreground">{identity}</span>{" "}
                           可使用電子郵件登入，驗證碼已寄出。
                         </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          如果幾分鐘內沒收到，可能是嘗試太多次，請稍後再試。
+                        </p>
                       </>
                     )}
 
                     <form onSubmit={submit} className={cn("grid gap-4", step === "code" && "mt-7")}>
+                      {challenge.element}
                       {step === "identity" ? (
                         <div className="grid gap-2">
                           <Label htmlFor="login-identity" className="sr-only">

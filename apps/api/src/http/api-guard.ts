@@ -34,11 +34,15 @@ const SERVICE_CALLERS: readonly Caller[] = [
 /** Retry-After for a 429 a feature answered without one. */
 const DEFAULT_RETRY_AFTER = 60;
 
-/** The one shape of a 429: `{ error: "rate_limited", retryAfter }` and `Retry-After`. */
-export function tooManyRequests(c: Context, retryAfter: number) {
+/** The one shape of a 429: `{ error, retryAfter }` and `Retry-After`. */
+export function tooManyRequests<E extends string = "rate_limited">(
+  c: Context,
+  retryAfter: number,
+  error: E = "rate_limited" as E,
+) {
   const seconds = Math.max(1, Math.ceil(retryAfter));
   c.header("Retry-After", String(seconds));
-  return c.json({ error: "rate_limited", retryAfter: seconds }, 429);
+  return c.json({ error, retryAfter: seconds }, 429);
 }
 
 /**

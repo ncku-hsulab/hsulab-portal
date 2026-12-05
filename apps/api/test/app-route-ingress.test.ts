@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { unusedProtection } from "./fake-protection.ts";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -223,6 +224,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
     origin: config.PUBLIC_ORIGIN,
     mailer: { async sendCode() {}, async sendNotice() {} },
     clearSessionCookie() {},
+    protection: unusedProtection,
     authenticateRequest: async () =>
       role === null
         ? null

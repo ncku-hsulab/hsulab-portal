@@ -1,3 +1,4 @@
+import type { SignInProtection } from "../features/sign-in-protection/protection.ts";
 import type { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
@@ -79,6 +80,8 @@ export type RouteContext = {
    */
   authenticateRequest: (c: Context, allowRecovery?: boolean) => Promise<Authenticated | null>;
   clearSessionCookie: (c: Context) => void;
+  /** Sign-in protection: trusted networks, per-address blocks, Turnstile. */
+  protection: SignInProtection;
 };
 
 /** An OpenAPI JSON body or response with the given schema. */

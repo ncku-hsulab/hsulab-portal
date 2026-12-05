@@ -24,6 +24,9 @@ import { registerOnboardingRoutes } from "./features/onboarding/routes.ts";
 import { registerAccessTokenRoutes } from "./features/access-tokens/routes.ts";
 import { registerApiTokenRoutes } from "./features/api-tokens/routes.ts";
 import { apiGuard } from "./http/api-guard.ts";
+import { signInProtection } from "./features/sign-in-protection/protection.ts";
+import { registerSignInProtectionRoutes } from "./features/sign-in-protection/routes.ts";
+import type { Verify } from "./features/sign-in-protection/turnstile.ts";
 import { portalDocument } from "./http/openapi-doc.ts";
 import { registerAppDirectoryRoutes } from "./features/app-directory/routes.ts";
 import { registerAdminStatusRoutes } from "./features/admin/status-routes.ts";
@@ -99,6 +102,8 @@ type Dependencies = {
   bus?: NotificationBus;
   /** Realtime stream limits and intervals; tests shorten them. */
   realtime?: HubOptions;
+  /** Cloudflare Turnstile's siteverify; tests pass a fake. */
+  turnstileVerify?: Verify;
 };
 
 /** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
@@ -120,6 +125,7 @@ export function createApp({
   machineServices,
   bus,
   realtime,
+  turnstileVerify,
 }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
@@ -209,6 +215,11 @@ export function createApp({
     origin,
     authenticateRequest,
     clearSessionCookie,
+    protection: signInProtection({
+      db,
+      config,
+      ...(turnstileVerify && { verify: turnstileVerify }),
+    }),
   };
 
   app.openapi(
@@ -269,6 +280,7 @@ export function createApp({
   registerOnboardingRoutes(context);
   registerAccessTokenRoutes(context);
   registerApiTokenRoutes(context);
+  registerSignInProtectionRoutes(context);
   registerAppDirectoryRoutes(context, guestDirectory(guests));
   registerIconRoutes(context, iconStorage);
   registerDestinationRoutes(context, iconStorage);
@@ -289,7 +301,7 @@ export function createApp({
   const hub = bus ? new EventHub(db, bus, realtime) : null;
   hub?.start();
   registerRealtimeRoutes(context, hub);
-  registerGuestSignInRoutes(app, db, config, guests);
+  registerGuestSignInRoutes(app, db, config, guests, context.protection);
   app.onError((error) =>
     error instanceof InvalidBearerToken
       ? new Response(JSON.stringify({ error: "invalid_token" }), {

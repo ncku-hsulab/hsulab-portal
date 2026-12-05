@@ -105,6 +105,8 @@ export async function pruneHistory(
     "ApiToken",
     cond`($."revokedAt" < ${history} OR $."expiresAt" < ${history})`,
   );
+  // Sign-in blocks that ended more than the history window ago (the audit log keeps them).
+  await prune("signInBlocks", "SignInBlock", cond`$."expiresAt" < ${history}`);
   await prune(
     "notificationActionTokens",
     "NotificationActionToken",

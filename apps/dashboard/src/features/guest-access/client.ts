@@ -14,7 +14,7 @@ export type Next = components["schemas"]["GuestNext"];
 
 export type Answer<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number; error: string; remaining?: number };
+  | { ok: false; status: number; error: string; remaining?: number; retryAfter?: number };
 
 async function call<T>(
   schema: z.ZodMiniType<T>,
@@ -22,6 +22,8 @@ async function call<T>(
   body?: unknown,
   /** The links the browser will follow: same-site pages or web addresses only. */
   safe: (data: T) => T = (data) => data,
+  /** Request headers to add (the sign-in human check). */
+  extra: Record<string, string> = {},
 ): Promise<Answer<T>> {
   let response: Response;
   try {
@@ -32,6 +34,7 @@ async function call<T>(
       headers: {
         Accept: "application/json",
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...extra,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -52,11 +55,13 @@ async function call<T>(
     return { ok: false, status: response.status, error: "unknown" };
   }
   const record = (data ?? {}) as { error?: unknown; remaining?: unknown };
+  const retryAfter = Number(response.headers.get("Retry-After"));
   return {
     ok: false,
     status: response.status,
     error: typeof record.error === "string" ? record.error : "unknown",
     ...(typeof record.remaining === "number" && { remaining: record.remaining }),
+    ...(response.status === 429 && retryAfter > 0 && { retryAfter }),
   };
 }
 
@@ -75,8 +80,14 @@ export const guestApi = {
         memberLoginUrl: safeHref(info.memberLoginUrl),
       }),
     ),
-  start: (f: string, email: string) =>
-    call(schemas.GuestCodeSent, "/gateway/sign-in/external/start", { f, email }),
+  start: (f: string, email: string, headers: Record<string, string> = {}) =>
+    call(
+      schemas.GuestCodeSent,
+      "/gateway/sign-in/external/start",
+      { f, email },
+      undefined,
+      headers,
+    ),
   verify: (f: string, code: string, stay: number) =>
     call(schemas.GuestNext, "/gateway/sign-in/external/verify", { f, code, stay }, safeNext),
   link: (token: string) =>

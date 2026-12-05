@@ -33,7 +33,7 @@ const providerParam = z.object({ provider: z.enum(providerKeys) });
  * unlinked provider account can neither sign in nor create an account.
  */
 export function registerOAuthRoutes(
-  { app, db, config, origin, authenticateRequest }: RouteContext,
+  { app, db, config, origin, authenticateRequest, protection }: RouteContext,
   providers: Map<ProviderKey, OAuthProvider>,
 ): void {
   const stateCookie = origin.startsWith("https:") ? "__Secure-hsulab_oauth" : "hsulab_oauth";
@@ -287,6 +287,7 @@ export function registerOAuthRoutes(
       });
     });
     applySignIn(c, config.PUBLIC_ORIGIN, signIn);
+    protection.rememberDevice(c);
     // With an authenticator, the dashboard asks for the second step before continuing.
     if (signIn.kind === "mfa")
       return back(c, "/", { mfa: "required", returnTo: record.returnTo ?? undefined });

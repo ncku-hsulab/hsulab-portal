@@ -24,7 +24,13 @@ import { optionsSchema, passkeyAssertionSchema } from "./passkey.ts";
 import { checkSessionKey } from "./session-key.ts";
 
 /** Passkey sign-in (WebAuthn assertion). */
-export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteContext): void {
+export function registerPasskeyLoginRoutes({
+  app,
+  db,
+  config,
+  origin,
+  protection,
+}: RouteContext): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
 
   app.openapi(
@@ -154,6 +160,7 @@ export function registerPasskeyLoginRoutes({ app, db, config, origin }: RouteCon
         sameSite: "Lax",
         maxAge: SESSION_SECONDS,
       });
+      protection.rememberDevice(c);
       const user = credential.user;
       return c.json(
         {
