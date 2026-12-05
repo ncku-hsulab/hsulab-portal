@@ -69,15 +69,15 @@ main() {
 }
 
 # The gateway agent image is pinned in hsulab-infra, not deployed by the Portal receiver. A new agent
-# reads the previous access format too, so bump it right after this release's image is built.
+# reads what the previous Portal sends too, so bump it right after this release's image is built.
 agent_notice() {
   local previous
   previous=$(git describe --tags --abbrev=0 "$1^" 2>/dev/null) || return 0
-  if ! git diff --quiet "$previous" "$1" -- apps/api/gateway-access-format.json; then
+  if ! git diff --quiet "$previous" "$1" -- apps/api/gateway-agent-minimum.json; then
     cat >&2 <<NOTICE
 
-$1 needs a newer gateway access format. The receiver holds it (before backup or migration) until
-every online agent reads that format: set the agent image in hsulab-infra
+$1 needs a newer gateway agent. The receiver holds it (before backup or migration) until every
+online agent runs the release in apps/api/gateway-agent-minimum.json: set the agent image in hsulab-infra
 clusters/lab/infrastructure/public-ingress/apps-gateway/gateway-resources.yaml to the $1 API image
 first (ghcr.io/ncku-hsulab/hsulab-portal:$1 by digest), push, and reconcile Flux. The held release
 then goes through on the next poll; Portal notifies administrators while it waits.
@@ -90,7 +90,7 @@ NOTICE
 Gateway agent code changed since $previous. Once the receiver deploys $1, set the agent image in
 hsulab-infra clusters/lab/infrastructure/public-ingress/apps-gateway/gateway-resources.yaml to the
 deployed Portal API image (kubectl -n hsulab-production get deploy portal), push, and reconcile Flux.
-An agent that cannot read the access format would hold the release instead (deploy/k8s/README.md).
+An agent older than gateway-agent-minimum.json would hold the release instead (deploy/k8s/README.md).
 NOTICE
 }
 

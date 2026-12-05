@@ -357,7 +357,6 @@ export const agentConfigSchema = z
   .openapi("GatewayAgentConfig");
 
 export const agentVersionSchema = z.string().regex(/^[A-Za-z0-9._+-]{1,40}$/);
-export const accessFormatsSchema = z.array(z.number().int().min(1).max(99)).min(1).max(10);
 
 export const agentReportSchema = z
   .object({
@@ -379,8 +378,8 @@ export const agentReportSchema = z
       .optional(),
     /** The Portal release the agent runs (e.g. `v0.1.85`); older agents do not send it. */
     agentVersion: agentVersionSchema.optional(),
-    /** Access-state formats the agent reads; older agents do not send it. */
-    accessFormats: accessFormatsSchema.optional(),
+    /** Sent by agents before this release, until their image is updated; ignored. */
+    accessFormats: z.array(z.number().int()).max(10).optional(),
   })
   .strict()
   .openapi("GatewayAgentReport");

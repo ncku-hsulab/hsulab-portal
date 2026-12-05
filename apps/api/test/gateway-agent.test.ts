@@ -330,8 +330,8 @@ test("the stream query carries the acks and what not to send again", () => {
   const parse = (query: string) => Object.fromEntries(new URLSearchParams(query));
   assert.deepEqual(
     parse(streamQuery({ agentId: "gw-1", applied: null, seen: null, access: null, probe: 0 })),
-    { agent: "gw-1", probe: "0", formats: "1,2" },
-    "a new agent asks for everything and says which access formats it reads",
+    { agent: "gw-1", probe: "0" },
+    "a new agent asks for everything",
   );
   assert.deepEqual(
     parse(
@@ -347,7 +347,6 @@ test("the stream query carries the acks and what not to send again", () => {
     {
       agent: "gw-1",
       probe: "3",
-      formats: "1,2",
       version: "v0.1.85",
       config: "4",
       access: "17",

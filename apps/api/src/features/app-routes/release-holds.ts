@@ -14,7 +14,7 @@ const heldAgents = z
 
 /**
  * The release preflight (deploy/k8s/migration-plan.mjs) records a release it held because an
- * online gateway agent cannot read the access format the release needs. Administrators hear
+ * online gateway agent runs an older release than it needs. Administrators hear
  * about each held release once; the receiver retries it on the next poll by itself.
  */
 export async function noticeReleaseHolds(db: Db, now = new Date()): Promise<number> {

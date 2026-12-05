@@ -890,19 +890,18 @@ model GatewayAgentReport {
   routeErrors         Json      @default("[]")
   /// The Portal release the agent runs; null from agents before v0.1.85.
   agentVersion        String?   @db.VarChar(40)
-  /// Access-state formats the agent reads; empty from agents that do not say.
-  accessFormats       Int[]     @default([])
 }
 
-/// A Portal release the receiver held because an online gateway agent cannot read the access
-/// format it needs. Written by the release preflight; Portal tells administrators once.
+/// A Portal release the receiver held because an online gateway agent runs an older release than
+/// it needs. Written by the release preflight; Portal tells administrators once.
 model GatewayReleaseHold {
-  version        String    @id @db.VarChar(20)
-  requiredFormat Int
-  /// [{agentId, agentVersion, formats}] of the agents that are behind.
-  agents         Json      @default("[]")
-  createdAt      DateTime  @default(now())
-  notifiedAt     DateTime?
+  version              String    @id @db.VarChar(20)
+  /// The agent release the held Portal release needs (`apps/api/gateway-agent-minimum.json`).
+  requiredAgentVersion String    @db.VarChar(40)
+  /// [{agentId, agentVersion}] of the agents that are behind (agentVersion null: unknown).
+  agents               Json      @default("[]")
+  createdAt            DateTime  @default(now())
+  notifiedAt           DateTime?
 
   @@index([notifiedAt])
 }

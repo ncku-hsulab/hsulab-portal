@@ -195,22 +195,17 @@ test("an agent failing two heartbeats in a row alerts administrators once a day"
   assert.equal(h.alerts[0]!.topic, "system.gateway_agent_unhealthy");
 });
 
-test("a heartbeat records the agent's release and formats; one without them keeps them", async () => {
+test("a heartbeat records the agent's release; one without it keeps it", async () => {
   const rows = new Map<string, Row>();
   const h = harness(rows);
+  // Agents of the previous release still send their formats until their image is updated.
   const said = { ...payload, agentVersion: "v0.1.85", accessFormats: [1, 2] };
   assert.equal((await h.report(said)).status, 200);
-  assert.equal((rows.get("current") as Row & { agentVersion?: string }).agentVersion, "v0.1.85");
-  // An agent before v0.1.85 sends neither: what an earlier stream request said is kept.
+  const stored = rows.get("current") as Row & { agentVersion?: string; accessFormats?: unknown };
+  assert.equal(stored.agentVersion, "v0.1.85");
+  assert.equal(stored.accessFormats, undefined, "formats are ignored");
+  // An agent before v0.1.85 sends none: what an earlier stream request said is kept.
   assert.equal((await h.report(payload)).status, 200);
-  assert.deepEqual(
-    (rows.get("current") as Row & { accessFormats?: number[] }).accessFormats,
-    [1, 2],
-  );
-  for (const bad of [
-    { ...payload, accessFormats: [] },
-    { ...payload, accessFormats: [0] },
-    { ...payload, agentVersion: "v 1" },
-  ])
-    assert.equal((await h.report(bad)).status, 400);
+  assert.equal((rows.get("current") as Row & { agentVersion?: string }).agentVersion, "v0.1.85");
+  assert.equal((await h.report({ ...payload, agentVersion: "v 1" })).status, 400);
 });

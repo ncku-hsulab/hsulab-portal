@@ -63,7 +63,7 @@ import { isMemberEmail, previewGuest, revokeRouteGuestSessions } from "../gatewa
 import { registerServiceTokenRoutes } from "./service-token-routes.ts";
 import { gatewaySync } from "./sync.ts";
 import { gatewayAgentUnhealthy } from "../notifications/catalog.ts";
-import { agentReads } from "./agent-formats.ts";
+import { agentCurrent } from "./agent-release.ts";
 import { AGENT_ONLINE_MS, registerProbeRoutes } from "./probe.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
 import { normalizeInput, routeInclude, routeView } from "./store.ts";
@@ -199,7 +199,7 @@ export function registerAppRouteRoutes(
             certificateNotAfter: report.certificateNotAfter?.toISOString() ?? null,
             online: now - report.lastSeenAt.getTime() < AGENT_ONLINE_MS,
             agentVersion: report.agentVersion,
-            outdated: !agentReads(report),
+            outdated: !agentCurrent(report),
           })),
           sync: await gatewaySync(
             db,
@@ -735,7 +735,6 @@ export function registerAppRouteRoutes(
         appliedVersion: report.appliedVersion,
         // Agents before v0.1.85 send neither; what an earlier stream request said is kept.
         ...(report.agentVersion !== undefined && { agentVersion: report.agentVersion }),
-        ...(report.accessFormats !== undefined && { accessFormats: report.accessFormats }),
         lastSeenAt: new Date(),
         lastError: report.error,
         // Older agents do not send it; their routes are never quarantined.

@@ -13,7 +13,7 @@ import {
 import { upstreamAddresses } from "./cluster-dns.ts";
 import { servable } from "./config-compiler.ts";
 import { publicServices } from "./machine-target.ts";
-import { agentReads } from "./agent-formats.ts";
+import { agentCurrent } from "./agent-release.ts";
 import { AGENT_ONLINE_MS } from "./probe.ts";
 
 /**
@@ -166,7 +166,7 @@ export async function gatewaySync(
       lastError: report.lastError,
       routeErrors: routeErrorsOf(report.routeErrors, visible),
       agentVersion: report.agentVersion,
-      outdated: !agentReads(report),
+      outdated: !agentCurrent(report),
     })),
     notServed: served ? await notServed(db, visibleRouteIds, served) : [],
   };

@@ -131,7 +131,7 @@ try {
     assert.ok(command[2].includes("Database readiness deadline exceeded"));
     assert.ok(command[2].includes("Bun.spawn"));
   }
-  // An online gateway agent that cannot read the release's access format: held before any
+  // An online gateway agent older than the release needs: held before any
   // change (no maintenance, backup, migration or image update), exit 75 for the poller.
   for (const output of [
     "PLAN online\nGATEWAY hold format 3: gw-1 (v0.1.85, reads 1,2)",

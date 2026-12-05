@@ -4,7 +4,7 @@
 // receiver starts before any change; it prints one "PLAN online" or "PLAN downtime …"
 // line and exits 0. Both images ship Bun, whose SQL client reads _prisma_migrations.
 // Portal images also print a "GATEWAY ok" or "GATEWAY hold …" line: whether every online
-// gateway agent reads the access-state format the release needs (gatewayGate below).
+// gateway agent runs the release this one needs (gatewayGate below).
 
 /** Statements the running (previous) release may break on. */
 const unsafe = [
@@ -40,38 +40,47 @@ export function plan(pending) {
 
 /** Online: reported within the last two minutes (as on the 應用路由 page). */
 const AGENT_ONLINE_MS = 120_000;
-/** Every Portal since v0.1.84 sends only format 2 (see apps/api/.../agent-formats.ts). */
-const SENT_BEFORE_REPORTING = 2;
+/** Agents before v0.1.85 do not report a release; see apps/api/.../agent-release.ts. */
+const SILENT_READING_RELEASE = "v0.1.84";
 
-/** The access-state formats an agent reads; the same rule as agent-formats.ts. */
-export function agentFormats(report) {
-  if (report.accessFormats?.length) return [...report.accessFormats];
+/** The release an agent runs, reported or inferred; the same rule as agent-release.ts. */
+export function agentRelease(report) {
+  if (report.agentVersion) return report.agentVersion;
   const reading =
     report.accessGeneration !== null &&
     report.accessGeneration !== undefined &&
     !/\baccess_state_/.test(report.lastError ?? "");
-  return reading ? [SENT_BEFORE_REPORTING] : [1];
+  return reading ? SILENT_READING_RELEASE : null;
+}
+
+const parseRelease = (version) => {
+  const match = /^v(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/.exec(version);
+  return match ? match.slice(1).map(Number) : null;
+};
+
+/** Whether the agent runs `minimum` or newer; the same rule as agent-release.ts. */
+export function agentCurrent(report, minimum) {
+  const release = agentRelease(report);
+  const have = release ? parseRelease(release) : null;
+  const need = parseRelease(minimum);
+  if (!have || !need) return false;
+  for (let index = 0; index < 3; index++)
+    if (have[index] !== need[index]) return have[index] > need[index];
+  return true;
 }
 
 /**
- * Whether every online gateway agent reads the access format the release needs. Prints one
+ * Whether every online gateway agent runs the release this Portal release needs. Prints one
  * "GATEWAY ok" or "GATEWAY hold …" line; the receiver changes nothing on a hold.
  */
-export function gatewayGate(required, reports, now = Date.now()) {
+export function gatewayGate(minimum, reports, now = Date.now()) {
   const behind = reports
     .filter((report) => now - new Date(report.lastSeenAt).getTime() < AGENT_ONLINE_MS)
-    .map((report) => ({
-      agentId: report.agentId,
-      agentVersion: report.agentVersion ?? null,
-      formats: agentFormats(report),
-    }))
-    .filter((agent) => !agent.formats.includes(required));
+    .filter((report) => !agentCurrent(report, minimum))
+    .map((report) => ({ agentId: report.agentId, agentVersion: agentRelease(report) }));
   const line = behind.length
-    ? `GATEWAY hold format ${required}: ${behind
-        .map(
-          (agent) =>
-            `${agent.agentId} (${agent.agentVersion ?? "unknown"}, reads ${agent.formats.join(",")})`,
-        )
+    ? `GATEWAY hold agent ${minimum}: ${behind
+        .map((agent) => `${agent.agentId} (${agent.agentVersion ?? "unknown"})`)
         .join("; ")}`
     : "GATEWAY ok";
   return { line, behind };
@@ -79,38 +88,39 @@ export function gatewayGate(required, reports, now = Date.now()) {
 
 async function gatewayCheck(db) {
   const { readFile } = await import("node:fs/promises");
-  let required;
+  let minimum;
   try {
-    required = JSON.parse(
-      await readFile("apps/api/gateway-access-format.json", "utf8"),
-    ).accessFormat;
+    minimum = JSON.parse(
+      await readFile("apps/api/gateway-agent-minimum.json", "utf8"),
+    ).agentVersion;
   } catch {
     return; // An image without the file (the website) has no gateway to wait for.
   }
-  if (!Number.isInteger(required)) return console.log("GATEWAY hold format file unreadable");
+  if (!parseRelease(String(minimum))) return console.log("GATEWAY hold minimum file unreadable");
   const [{ table }] =
     await db`SELECT to_regclass('public."GatewayAgentReport"') IS NOT NULL AS "table"`;
   if (!table) return console.log("GATEWAY ok"); // A fresh database: no agent has reported.
-  let reports;
-  try {
-    reports = await db`SELECT "agentId", "lastSeenAt", "accessGeneration", "lastError",
-      "agentVersion", "accessFormats" FROM "GatewayAgentReport"`;
-  } catch {
-    // Before this release's migration the columns do not exist: no agent has reported yet.
-    reports = await db`SELECT "agentId", "lastSeenAt", "accessGeneration", "lastError"
-      FROM "GatewayAgentReport"`;
-  }
-  const { line, behind } = gatewayGate(required, reports);
+  const reports = await db`SELECT "agentId", "lastSeenAt", "accessGeneration", "lastError",
+    "agentVersion" FROM "GatewayAgentReport"`;
+  const { line, behind } = gatewayGate(minimum, reports);
   console.log(line);
   const version = process.env.HSULAB_RELEASE ?? "";
   if (!behind.length || !/^v\d+\.\d+\.\d+$/.test(version)) return;
+  const agents = JSON.stringify(behind);
   try {
     // Portal tells administrators once (release-holds.ts); a retry adds nothing.
-    await db`INSERT INTO "GatewayReleaseHold" ("version", "requiredFormat", "agents")
-      VALUES (${version}, ${required}, ${JSON.stringify(behind)}::text::jsonb)
+    await db`INSERT INTO "GatewayReleaseHold" ("version", "requiredAgentVersion", "agents")
+      VALUES (${version}, ${minimum}, ${agents}::text::jsonb)
       ON CONFLICT ("version") DO NOTHING`;
   } catch {
-    // Before this release's migration there is no table: the receiver's log is the record.
+    try {
+      // Before 202612060004 the table names the format instead (the running Portal reads it).
+      await db`INSERT INTO "GatewayReleaseHold" ("version", "requiredFormat", "agents")
+        VALUES (${version}, 2, ${agents}::text::jsonb)
+        ON CONFLICT ("version") DO NOTHING`;
+    } catch {
+      // No table at all: the receiver's log is the record.
+    }
   }
 }
 

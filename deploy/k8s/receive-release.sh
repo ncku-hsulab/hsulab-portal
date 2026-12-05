@@ -59,7 +59,7 @@ if "${k[@]}" wait --for=condition=complete "job/$plan_job" --timeout=150s; then
 fi
 printf '%s\n' "$plan" "$gateway" > "$root/state/$plan_job.log"
 echo "Migration plan: $plan"
-# An online gateway agent that cannot read this release's access format would refuse every
+# An online gateway agent older than this release needs would refuse every
 # signed-in request once Portal sends it. Hold before backup or migration: nothing has changed,
 # so poll-release.sh retries the same release once the agent image is updated. Portal tells
 # administrators (system.gateway_release_held) when the preflight could record the hold.

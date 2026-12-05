@@ -236,13 +236,8 @@ test("the ack writer keeps agents apart and always writes the newest ack", async
   assert.deepEqual(written.at(-1), ["a", ack(4)], "after the gap, written at once");
 });
 
-test("the stream query says the agent's release and the access formats it reads", () => {
-  assert.deepEqual(agentSays("v0.1.85", "2,1,2"), {
-    agentVersion: "v0.1.85",
-    accessFormats: [1, 2],
-  });
-  assert.deepEqual(agentSays(undefined, undefined), {}, "agents before v0.1.85 say nothing");
-  for (const formats of ["", "0", "1,,2", "x", "100", "1,2,3,4,5,6,7,8,9,10,11"])
-    assert.equal(agentSays(undefined, formats).accessFormats, undefined, formats);
-  assert.equal(agentSays("v 1", "2").agentVersion, undefined);
+test("the stream query says the agent's release", () => {
+  assert.deepEqual(agentSays("v0.1.85"), { agentVersion: "v0.1.85" });
+  assert.deepEqual(agentSays(undefined), {}, "agents before v0.1.85 say nothing");
+  assert.deepEqual(agentSays("v 1"), {});
 });

@@ -140,14 +140,14 @@ images. Initial PVC mounting requires a reviewed common-ingress rollout window;
 later agent-only image updates must not roll shared Traefik.
 
 **Bump the agent with every Portal release that changes gateway code.** The receiver
-updates Portal only. A new agent still reads the previous access format, but an old
-agent cannot read a newer one: it reports `stale access`, `HsuLabGatewayAgentUnhealthy`
+updates Portal only. A new agent still reads what the previous Portal sends, but an old
+agent may not read what a newer one sends: it reports `stale access`, `HsuLabGatewayAgentUnhealthy`
 fires and every 單一登入 path answers 503 (v0.1.84, 2026-12-04, about 40 minutes).
 `release.sh` prints this step when `app-routes/` or `gateway-guests/` changed: once the
 release is deployed, set `gateway-resources.yaml` in infra to the deployed Portal API
 digest, push, and reconcile Flux. Since v0.1.85 the receiver also holds a release, before
-backup or migration, while an online agent cannot read the access format it needs
-(`apps/api/gateway-access-format.json`); see "Gateway agent preflight" in README.md.
+backup or migration, while an online agent runs a release older than it needs
+(`apps/api/gateway-agent-minimum.json`); see "Gateway agent preflight" in README.md.
 
 ## Publication, credentials and release gates
 

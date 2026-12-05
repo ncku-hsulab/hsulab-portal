@@ -51,13 +51,12 @@ try {
   const now = Date.now();
   await db.gatewayAgentReport.createMany({
     data: [
-      // Reports its formats (this release on).
+      // Reports its release (v0.1.85 on).
       {
         agentId: "gw-new",
         lastSeenAt: new Date(now - 5_000),
         accessGeneration: 9n,
         agentVersion: "v0.1.85",
-        accessFormats: [1, 2],
       },
       // v0.1.84: says nothing, reads the format-2 state it holds.
       { agentId: "gw-84", lastSeenAt: new Date(now - 10_000), accessGeneration: 9n },
@@ -76,11 +75,11 @@ try {
   await db.gatewayAgentReport.create({
     data: { agentId: "gw-83", lastSeenAt: new Date(now - 2_000), lastError: "access_state_stale" },
   });
-  assert.deepEqual(preflight(), ["GATEWAY hold format 2: gw-83 (unknown, reads 1)", "PLAN online"]);
+  assert.deepEqual(preflight(), ["GATEWAY hold agent v0.1.84: gw-83 (unknown)", "PLAN online"]);
   preflight(); // The receiver retries every minute: still one hold, one notice.
   const hold = await db.gatewayReleaseHold.findUniqueOrThrow({ where: { version: "v0.1.99" } });
-  assert.equal(hold.requiredFormat, 2);
-  assert.deepEqual(hold.agents, [{ agentId: "gw-83", agentVersion: null, formats: [1] }]);
+  assert.equal(hold.requiredAgentVersion, "v0.1.84");
+  assert.deepEqual(hold.agents, [{ agentId: "gw-83", agentVersion: null }]);
 
   assert.equal(await noticeReleaseHolds(db), 1);
   assert.equal(await noticeReleaseHolds(db), 0, "administrators hear about a release once");
@@ -91,32 +90,44 @@ try {
     (await db.gatewayReleaseHold.findUniqueOrThrow({ where: { version: "v0.1.99" } })).notifiedAt,
   );
 
-  // Updated: the agent says it reads format 2, and the same release goes through.
+  // Updated: the agent says its release, and the same release goes through.
   await db.gatewayAgentReport.update({
     where: { agentId: "gw-83" },
     data: {
       agentVersion: "v0.1.99",
-      accessFormats: [1, 2],
       accessGeneration: 10n,
       lastError: null,
     },
   });
   assert.deepEqual(preflight(), ["GATEWAY ok", "PLAN online"]);
 
-  // The database before this release's migration: no new columns, no hold table.
+  // The database before this release's migration (202612060004): the hold names a format.
   await db.gatewayAgentReport.update({
     where: { agentId: "gw-83" },
-    data: { accessGeneration: null, lastError: "access_state_stale" },
+    data: { agentVersion: null, accessGeneration: null, lastError: "access_state_stale" },
   });
   await db.$executeRawUnsafe(
-    'ALTER TABLE "GatewayAgentReport" DROP COLUMN "agentVersion", DROP COLUMN "accessFormats"',
+    'ALTER TABLE "GatewayAgentReport" ADD COLUMN "accessFormats" INTEGER[] NOT NULL DEFAULT \'{}\'',
   );
-  await db.$executeRawUnsafe('DROP TABLE "GatewayReleaseHold"');
+  await db.gatewayReleaseHold.deleteMany({});
+  await db.$executeRawUnsafe(
+    'ALTER TABLE "GatewayReleaseHold" DROP COLUMN "requiredAgentVersion", ADD COLUMN "requiredFormat" INTEGER NOT NULL',
+  );
   const before = preflight("v0.1.100");
-  assert.equal(before[0], "GATEWAY hold format 2: gw-83 (unknown, reads 1)");
-  assert.equal(before[1], "PLAN online");
+  assert.deepEqual(before, ["GATEWAY hold agent v0.1.84: gw-83 (unknown)", "PLAN online"]);
+  const [old] = await db.$queryRawUnsafe<{ requiredFormat: number; agents: unknown }[]>(
+    'SELECT "requiredFormat", "agents" FROM "GatewayReleaseHold" WHERE "version" = \'v0.1.100\'',
+  );
+  assert.deepEqual(old, {
+    requiredFormat: 2,
+    agents: [{ agentId: "gw-83", agentVersion: null }],
+  });
+
+  // And before the hold table existed at all: the receiver's log is the record.
+  await db.$executeRawUnsafe('DROP TABLE "GatewayReleaseHold"');
+  assert.equal(preflight("v0.1.101")[0], "GATEWAY hold agent v0.1.84: gw-83 (unknown)");
   console.log(
-    "Release gate verified: online agents behind the access format hold a release, inferred v0.1.84 agents pass, one notice per held release, and a database before the migration still answers.",
+    "Release gate verified: online agents older than the release an image needs hold it, inferred v0.1.84 agents pass, one notice per held release, and the database before the migration still records the hold.",
   );
 } finally {
   await db.$disconnect();

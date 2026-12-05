@@ -43,7 +43,6 @@ import {
 } from "./gateway-routing.ts";
 import { TraefikWriter } from "./traefik-writer.ts";
 import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
-import { READABLE_ACCESS_FORMATS } from "./agent-formats.ts";
 import {
   probeBatchSchema,
   refusedOutcome,
@@ -106,7 +105,7 @@ const settingsSchema = z.object({
     .default("false")
     .transform((value) => value === "true"),
   GATEWAY_CERT_RESOLVER: z.string().default("letsencrypt"),
-  /** The release of this image (set at build); reported so Portal can tell an outdated agent. */
+  /** The release of this image (set at build); reported so Portal can tell an outdated agent (and hold a release that needs a newer one). */
   PORTAL_VERSION: z
     .string()
     .regex(/^[A-Za-z0-9._+-]{1,40}$/)
@@ -534,7 +533,6 @@ export function streamQuery(state: {
   const query = new URLSearchParams({
     agent: state.agentId,
     probe: String(state.probe),
-    formats: READABLE_ACCESS_FORMATS.join(","),
   });
   if (state.version) query.set("version", state.version);
   if (state.applied !== null) query.set("config", String(state.applied));
@@ -1269,7 +1267,6 @@ export async function runAgent(settings: Settings) {
           agentId: settings.GATEWAY_AGENT_ID,
           appliedVersion: routedVersion,
           ...(settings.PORTAL_VERSION && { agentVersion: settings.PORTAL_VERSION }),
-          accessFormats: READABLE_ACCESS_FORMATS,
           error:
             [
               ingressError,

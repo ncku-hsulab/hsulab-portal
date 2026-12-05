@@ -2251,11 +2251,8 @@
           "accessFormats": {
             "type": "array",
             "items": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 99
+              "type": "integer"
             },
-            "minItems": 1,
             "maxItems": 10
           }
         },
