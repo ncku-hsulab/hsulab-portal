@@ -273,7 +273,8 @@ export function SsoPage({
                 caption="填入目的應用"
                 info={
                   <>
-                    只影響這個應用的登入。{" "}
+                    把這些值填進服務的 OIDC 設定；多數服務只要 Discovery URL
+                    就能讀到其他端點。回呼網址必須完全相同。{" "}
                     <DocLink topic="sso-apps" section="settings" variant="info" />
                   </>
                 }
@@ -305,7 +306,15 @@ export function SsoPage({
                   />
                 )}
               </Section>
-              <Section caption="其他參數" info="目的應用須支援 Authorization Code 與 PKCE S256。">
+              <Section
+                caption="其他參數"
+                info={
+                  <>
+                    一律使用 Authorization Code 流程，預設要求 PKCE（S256）。{" "}
+                    <DocLink topic="sso-apps" section="oidc" variant="info" />
+                  </>
+                }
+              >
                 <CopyRow label="JWKS URL" value={view.jwksUrl} />
                 <CopyRow label="Client 驗證方式" value={settings.authMethod} />
                 <CopyRow label="Scopes" value={settings.scopes.join(" ")} />
@@ -321,7 +330,15 @@ export function SsoPage({
             </>
           ) : (
             <>
-              <Section caption="填入目的應用" info="只影響這個應用的登入。">
+              <Section
+                caption="填入目的應用"
+                info={
+                  <>
+                    把 Entity ID 與 SSO 網址填進服務，或讓服務讀取 IdP Metadata URL。{" "}
+                    <DocLink topic="sso-apps" section="saml" variant="info" />
+                  </>
+                }
+              >
                 <CopyRow label="IdP Entity ID" value={view.entityId} />
                 <CopyRow label="SSO URL（HTTP-Redirect）" value={view.ssoUrl} />
                 <CopyRow label="IdP Metadata URL" value={view.metadataUrl} />
@@ -384,7 +401,15 @@ export function SsoPage({
                   }}
                 />
               </Section>
-              <Section caption="憑證">
+              <Section
+                caption="憑證"
+                info={
+                  <>
+                    重新產生立即生效、沒有重疊期；撤銷會停用應用並停止新的登入，帳號與資料不會刪除。{" "}
+                    <DocLink topic="sso-apps" section="rotation" variant="info" />
+                  </>
+                }
+              >
                 {(settings.type === "SAML" || settings.authMethod !== "none") && (
                   <ActionRow
                     icon={RefreshCw}

@@ -153,7 +153,8 @@ export function ExternalsPage({
           caption="誰可以登入"
           info={
             <>
-              外部人員用 Email 驗證碼登入。{" "}
+              名單上的人，或符合「可以登入的信箱」的人，用 Email 收到的驗證碼或登入連結登入。HsuLab
+              成員的信箱不算外部人員。{" "}
               <DocLink topic="access-protection" section="externals" variant="info" />
             </>
           }

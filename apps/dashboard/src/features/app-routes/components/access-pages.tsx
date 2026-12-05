@@ -12,6 +12,7 @@ import {
   ToggleRow,
   ValueRow,
 } from "@/components/list";
+import { DocLink } from "@/features/docs/doc-link";
 import { cn } from "@/lib/utils";
 import {
   ruleMethods,
@@ -99,7 +100,12 @@ export function AccessModePage({ data, route, reload }: PageProps) {
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
       <Section
         caption="存取方式"
-        info="免登入時，應用可以放「登入」連結（/_hsulab/login）；已登入的人進入時會帶著身分。"
+        info={
+          <>
+            入口在請求送到服務前檢查。免登入時任何人都能開啟，已登入的人仍會帶著身分；應用可以放「登入」連結（/_hsulab/login）。{" "}
+            <DocLink topic="access-protection" variant="info" />
+          </>
+        }
         footer={
           policy.mode === "PUBLIC" ? (
             <span className="text-warning">任何人都能開啟，請確認服務本身有保護。</span>
@@ -259,7 +265,11 @@ export function AccessPreviewPage({ route }: PageProps) {
   const good = result && (result.outcome === "allowed" || result.outcome === "allowed_anonymous");
   return (
     <>
-      <Section label="誰與路徑" footer="信箱留空代表未登入的訪客。">
+      <Section
+        caption="誰與路徑"
+        info="依目前的存取設定與路徑規則，算出入口會怎麼判斷；不會真的開啟應用。"
+        footer="信箱留空代表未登入的訪客。"
+      >
         <FieldRow id="preview-who" label="信箱">
           <input
             id="preview-who"

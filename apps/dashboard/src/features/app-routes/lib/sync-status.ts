@@ -53,14 +53,13 @@ export function syncPending(sync: GatewaySync): boolean {
 }
 
 const unservedCodes: Record<string, string> = {
-  wan_disabled: "這個閘道尚未啟用 WAN 入口，路由會在啟用後生效。",
-  service_not_public:
-    "機器政策目前沒有開放這個服務的公開路由，閘道暫停提供；政策重新開放後會自動恢復。",
-  relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法經中繼提供這個自架服務。",
-  invalid_config: "這條路由目前不符合閘道規則（例如目的位址後來被封鎖），閘道沒有提供它。",
+  wan_disabled: "這個閘道還沒開 WAN 入口；開啟後自動生效。",
+  service_not_public: "機器沒有開放這個服務的網址，閘道暫停提供；機器重新開放後自動恢復。",
+  relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法提供經中繼的服務。",
+  invalid_config: "設定不符合閘道規則（例如目的位址已被封鎖），閘道沒有提供。",
   network_not_approved:
-    "目的 IP 已不在任何可轉送網段內（網段被移除了），閘道暫停提供；新增涵蓋它的網段或改目的地後會自動恢復。",
-  service_not_found: "查不到這個叢集內服務，閘道暫停提供；服務建立後會自動恢復。",
+    "目的 IP 不在任何可轉送網段，閘道暫停提供；加入涵蓋它的網段或改目的地後自動恢復。",
+  service_not_found: "找不到這個叢集內服務，閘道暫停提供；服務建立後自動恢復。",
 };
 
 /** Reasons specific enough to be the label itself, not just "not served". */
@@ -97,7 +96,7 @@ export function syncStatus(
     );
   const online = sync.agents.filter((agent) => agent.online);
   if (!online.length)
-    return status("offline", "閘道離線", "沒有連線中的閘道，無法確認變更是否生效。", "warn");
+    return status("offline", "閘道離線", "沒有連線中的閘道，無法確認是否生效。", "warn");
   // It refuses every signed-in request once its copy of the access state runs out.
   const outdated = online.find((agent) => agent.outdated);
   if (outdated)
@@ -133,13 +132,12 @@ export function syncStatus(
     return status(
       "applied",
       "已生效 · 經中繼",
-      `${tunnelled.agentId} 連不到機器的直連位址（或它不在可轉送網段），暫時經中繼。`,
+      `${tunnelled.agentId} 連不到直連位址（或位址不在可轉送網段），暫時經中繼。`,
       "neutral",
     );
-  if (!behind.length)
-    return status("applied", "已生效", "所有連線中的閘道都已載入這項變更。", "good");
+  if (!behind.length) return status("applied", "已生效", "所有連線中的閘道都已載入。", "good");
   if (now - target.since < SYNC_GRACE_MS)
-    return status("syncing", "同步中…", "閘道正在載入這項變更。", "neutral");
+    return status("syncing", "同步中…", "閘道正在載入，通常幾秒內完成。", "neutral");
   const first = behind[0]!;
   return status(
     "lagging",

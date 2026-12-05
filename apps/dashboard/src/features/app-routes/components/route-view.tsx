@@ -25,6 +25,7 @@ import {
   ValueRow,
   type RowTone,
 } from "@/components/list";
+import { DocLink } from "@/features/docs/doc-link";
 import { relativeTime } from "@/features/operations/sync/model";
 import {
   deleteAppRoute,
@@ -305,7 +306,17 @@ export function RouteSync({
   return (
     <>
       <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />
-      <Section label="同步狀態" footer={status.tone === "good" ? undefined : status.hint}>
+      <Section
+        caption="同步狀態"
+        info={
+          <>
+            每台閘道從 Portal
+            取得路由與存取設定，載入後回報版本；連線中的閘道都回報新版本，才算已生效。{" "}
+            <DocLink topic="access-protection" section="sync" variant="info" />
+          </>
+        }
+        footer={status.tone === "good" ? undefined : status.hint}
+      >
         <ValueRow
           icon={Icon}
           label={
