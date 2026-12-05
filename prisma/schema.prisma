@@ -1700,6 +1700,8 @@ model TrustedNetwork {
   label       String   @db.VarChar(80)
   createdById String?  @db.Uuid
   createdAt   DateTime @default(now())
+}
+
 // 公告 (2026-12-06): any member posts to everyone, roles or people; see features/announcements.
 
 enum AnnouncementCategory {
