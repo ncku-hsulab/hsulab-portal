@@ -31,7 +31,7 @@ export type RoutePath =
   | "/admin/tokens"
   | "/admin/sync"
   | "/admin/audit"
-  | "/docs/gateway"
+  | "/docs"
   | "/connect"
   | "/security/devices";
 
@@ -63,7 +63,7 @@ const labels: Record<RoutePath, string> = {
   "/admin/tokens": "權杖",
   "/admin/sync": "同步中心",
   "/admin/audit": "稽核紀錄",
-  "/docs/gateway": "應用整合",
+  "/docs": "說明",
   "/connect": "HsuLab Connect",
   "/security/devices": "核准新電腦",
 };
@@ -76,12 +76,7 @@ export const isRoutePath = (path: string): path is RoutePath =>
 export const canUseServices = (roles: readonly string[]) =>
   roles.includes("admin") || roles.includes("member");
 
-const serviceRoutes = new Set<RoutePath>([
-  "/services/apps",
-  "/connect",
-  "/docs/gateway",
-  "/status",
-]);
+const serviceRoutes = new Set<RoutePath>(["/services/apps", "/connect", "/status"]);
 
 /** 管理主控台: `/admin` and everything below it. */
 export const isConsoleRoute = (route: string) => route === "/admin" || route.startsWith("/admin/");
@@ -116,6 +111,8 @@ const nestedSections: RoutePath[] = [
   "/status",
   "/connect",
   "/security/devices",
+  // 說明: /docs/<topic>.
+  "/docs",
 ];
 
 /** The page a path belongs to: itself, or the section whose sub-page it is. */
@@ -138,6 +135,8 @@ export function redirectFor(pathname: string, roles: readonly string[]): string 
   const admin = roles.includes("admin");
   // The launcher is the home page (2026-12-02): /apps is its old address.
   if (pathname === "/apps" || pathname === "/apps/") return "/";
+  // 應用整合 became the 說明 topic 閘道身分標頭 (2026-12-06).
+  if (pathname === "/docs/gateway") return "/docs/gateway-identity";
   // 簽名裝置 joined Passkey (2026-12-04). Released hsulab (≤ v0.1.11) still opens
   // /security/signing/link/<code> and ?key=: this redirect can go once a newer CLI has been out
   // for a while.

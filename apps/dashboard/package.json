@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --react-plugin --jsx-a11y-plugin src",
-    "format:check": "oxfmt --check index.html package.json tsconfig.json vite.config.ts src test README.md '!src/api/schema.gen.ts' '!src/api/schemas.zod.gen.ts'",
+    "format:check": "oxfmt --check index.html package.json tsconfig.json vite.config.ts docs-check.ts src test README.md '!src/api/schema.gen.ts' '!src/api/schemas.zod.gen.ts'",
     "test": "bun test"
   },
   "dependencies": {

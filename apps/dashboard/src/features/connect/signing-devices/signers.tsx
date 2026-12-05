@@ -43,6 +43,7 @@ import {
   rootCandidate,
   useRetiredPasskeys,
 } from "./chain-bootstrap";
+import { DocLink } from "@/features/docs/doc-link";
 
 /*
  * Signing lives with what signs (user decision, 2026-12-04): a Passkey's 簽署 row on its own page,
@@ -198,7 +199,18 @@ export function PasskeySigningGroup({
           </>
         ) : stopped ? (
           <>
-            <ValueRow icon={PenLine} label="為機器簽署" value="已停止簽署" tone="muted" />
+            <ValueRow
+              icon={PenLine}
+              label="為機器簽署"
+              value="已停止簽署"
+              tone="muted"
+              info={
+                <>
+                  停止簽署是永久的。{" "}
+                  <DocLink topic="connect-signing" section="stop" variant="info" />
+                </>
+              }
+            />
             {onAddPasskey && (
               <ActionRow icon={Plus} label="新增 Passkey 來簽署" onClick={onAddPasskey} />
             )}

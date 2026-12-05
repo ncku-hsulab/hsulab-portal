@@ -10,6 +10,7 @@ import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
 import { capabilities } from "./capabilities";
 import { install, type Platform } from "./session";
+import { DocLink } from "@/features/docs/doc-link";
 
 const REPO = "https://github.com/ncku-hsulab/hsulab-cli";
 const COMMANDS = `${REPO}/blob/main/docs/commands/hsulab.md`;
@@ -135,7 +136,13 @@ export function CliPage() {
     <div className="max-w-3xl">
       <Section
         caption="安裝與登入"
-        info="安裝最新版本，之後用 hsulab update 更新；安裝時會核對校驗碼與簽章。登入會在瀏覽器核准這台電腦，30 天有效；沒有瀏覽器時加上 --device。"
+        info={
+          <>
+            安裝最新版本，之後用 hsulab update
+            更新；安裝時會核對校驗碼與簽章。登入會在瀏覽器核准這台電腦，30 天有效；沒有瀏覽器時加上
+            --device。 <DocLink topic="cli" variant="info" />
+          </>
+        }
       >
         <FieldRow id="cli-platform" label="系統">
           <InsetSelect

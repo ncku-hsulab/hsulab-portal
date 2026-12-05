@@ -94,11 +94,9 @@ const loadCliSection = () =>
   import("@/features/cli/cli-section").then((module) => ({ default: module.CliSection }));
 export const CliSection = lazy(timedImport("CliSection", loadCliSection));
 
-const loadGatewayDocsPage = () =>
-  import("@/features/integration-docs/gateway-docs-page").then((module) => ({
-    default: module.GatewayDocsPage,
-  }));
-export const GatewayDocsPage = lazy(timedImport("GatewayDocsPage", loadGatewayDocsPage));
+const loadDocsSection = () =>
+  import("@/features/docs/docs-section").then((module) => ({ default: module.DocsSection }));
+export const DocsSection = lazy(timedImport("DocsSection", loadDocsSection));
 
 const loadConnectPage = () =>
   import("@/features/connect/connect-page").then((module) => ({ default: module.ConnectPage }));
@@ -138,7 +136,7 @@ const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/admin/sync": loadSyncPage,
   "/status": loadStatusPage,
   "/admin/audit": loadAuditPage,
-  "/docs/gateway": loadGatewayDocsPage,
+  "/docs": loadDocsSection,
   "/connect": loadConnectPage,
   "/security/devices": loadSecuritySection,
 };

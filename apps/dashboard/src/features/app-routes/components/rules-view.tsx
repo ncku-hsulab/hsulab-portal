@@ -22,6 +22,7 @@ import {
 import { recordEdit } from "../lib/route-saves";
 import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
 import { routeErrorMessage } from "./shared";
+import { DocLink } from "@/features/docs/doc-link";
 
 type Method = (typeof ruleMethods)[number];
 type DraftRule = {
@@ -162,7 +163,12 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
     <>
       <Section
         caption="路徑規則"
-        info="讓個別路徑有自己的存取方式，例如 /api 改用路由存取權杖。路徑涵蓋底下所有路徑；最長的優先，同一路徑指定方法的優先。"
+        info={
+          <>
+            讓個別路徑有自己的存取方式，例如 /api 改用路由存取權杖。路徑涵蓋底下所有路徑；最長的優先，同一路徑指定方法的優先。{" "}
+            <DocLink topic="access-protection" section="rules" variant="info" />
+          </>
+        }
       >
         {rules.map((rule) => (
           <NavigationRow

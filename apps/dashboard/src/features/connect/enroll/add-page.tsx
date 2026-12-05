@@ -7,6 +7,7 @@ import { OtpInput } from "@/features/auth/components/otp-input";
 import { cn } from "@/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { Terminal } from "../lib/ui";
+import { DocLink } from "@/features/docs/doc-link";
 
 export const CODE_LENGTH = 8;
 
@@ -18,6 +19,11 @@ export function AddMachinePage({ viewer, nav }: { viewer: Viewer; nav: ConnectNa
         phoneTitle="bar"
         breadcrumbs={nav.crumbs([{ label: "加入機器", href: "" }])}
         title="加入機器"
+        info={
+          <>
+            機器加入後只接受你簽署的設定。 <DocLink topic="connect-machines" variant="info" />
+          </>
+        }
       />
       <AddMachineBody
         isAdmin={viewer.isAdmin}

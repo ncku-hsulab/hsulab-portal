@@ -35,6 +35,7 @@ import {
 import { CreatedView, NewTokenView } from "./new-token";
 import { TokenView, type TokenPage } from "./token-detail";
 import { TokenRow } from "./token-rows";
+import { DocLink } from "@/features/docs/doc-link";
 
 type View =
   | { name: "overview" }
@@ -402,13 +403,23 @@ function TokenList({
       phoneTitle="bar"
       breadcrumbs={listCrumbs.admin}
       title="權杖"
-      info="所有人的 API 權杖與路由存取權杖，以及服務權杖。管理員可以撤銷別人的權杖，但看不到權杖內容。"
+      info={
+        <>
+          所有人的 API 權杖與路由存取權杖，以及服務權杖。管理員可以撤銷別人的權杖，但看不到權杖內容。{" "}
+          <DocLink topic="tokens" variant="info" />
+        </>
+      }
       refreshing={refreshing}
       actions={createButton || undefined}
     />
   ) : (
     <TabIntro
-      info="API 權杖讓腳本呼叫 Portal API；路由存取權杖讓程式通過自架服務路由的登入保護。"
+      info={
+        <>
+          API 權杖讓腳本呼叫 Portal API；路由存取權杖讓程式通過自架服務路由的登入保護。{" "}
+          <DocLink topic="tokens" section="compare" variant="info" />
+        </>
+      }
       actions={createButton || undefined}
     />
   );

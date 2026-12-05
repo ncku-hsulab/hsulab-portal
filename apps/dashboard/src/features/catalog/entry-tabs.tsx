@@ -1,5 +1,4 @@
 import {
-  BookOpen,
   CalendarClock,
   Globe,
   HardDrive,
@@ -20,7 +19,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyRow, NavigationRow, Section, ToggleRow, ValueRow } from "@/components/list";
 import { EmptyState } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
-import { GATEWAY_DOCS_PATH } from "@/features/integration-docs/link";
+import { DocLink } from "@/features/docs/doc-link";
 import { AppLinks } from "@/features/applications/components/app-links";
 import { roleText, typeNote } from "@/features/applications/components/app-shared";
 import { formatDate } from "@/lib/format-date";
@@ -280,8 +279,20 @@ export function EntrySettings({
       </Section>
 
       {kind === "route" && (
-        <Section caption="整合" info="在服務中取得並驗證登入身分。">
-          <NavigationRow icon={BookOpen} title="應用整合" href={GATEWAY_DOCS_PATH} />
+        <Section caption="說明">
+          <DocLink topic="gateway-identity" variant="row">
+            在服務中取得登入身分
+          </DocLink>
+          <DocLink topic="access-protection" variant="row">
+            存取保護與外部人員
+          </DocLink>
+        </Section>
+      )}
+      {kind === "sso" && (
+        <Section caption="說明">
+          <DocLink topic="sso-apps" section="settings" variant="row">
+            把設定填進服務
+          </DocLink>
         </Section>
       )}
 

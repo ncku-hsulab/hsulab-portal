@@ -35,6 +35,7 @@ import {
   settingsComplete,
   SsoSettingsForm,
 } from "./sso-settings-form";
+import { DocLink } from "@/features/docs/doc-link";
 
 function download(value: string, name: string, type: string) {
   saveTextFile(name, value, type).catch(() => toast.error("無法儲存檔案，請改用複製。"));
@@ -268,7 +269,15 @@ export function SsoPage({
             />
           ) : settings.type === "OIDC" ? (
             <>
-              <Section caption="填入目的應用" info="只影響這個應用的登入。">
+              <Section
+                caption="填入目的應用"
+                info={
+                  <>
+                    只影響這個應用的登入。{" "}
+                    <DocLink topic="sso-apps" section="settings" variant="info" />
+                  </>
+                }
+              >
                 <CopyRow label="Issuer" value={view.issuer} />
                 <CopyRow label="Discovery URL" value={view.discoveryUrl} />
                 <CopyRow label="Client ID" value={view.clientId} />

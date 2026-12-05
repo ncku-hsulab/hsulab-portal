@@ -139,7 +139,7 @@ describe("contexts", () => {
     expect(contextOf("/connect", "console")).toBe("workspace");
     expect(contextOf("/status", "console")).toBe("console");
     expect(contextOf("/status", "workspace")).toBe("workspace");
-    expect(contextOf("/docs/gateway", "console")).toBe("console");
+    expect(contextOf("/docs", "console")).toBe("console");
     // The launcher at / is shared: an admin keeps the console's sidebar on it.
     expect(contextOf("/", "console")).toBe("console");
     expect(contextOf("/", "workspace")).toBe("workspace");

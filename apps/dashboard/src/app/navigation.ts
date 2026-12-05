@@ -1,6 +1,7 @@
 import {
   Activity,
   AppWindow,
+  BookOpen,
   Bot,
   Cable,
   ClipboardList,
@@ -50,7 +51,7 @@ export type NavNode = {
   path: RoutePath;
   label: string;
   /**
-   * Pages it holds that the sidebar does not list (應用整合 under 我的應用 / 應用目錄): reached
+   * Pages it holds that the sidebar does not list (none today): reached
    * from inside the product, with the product's breadcrumb and highlight.
    */
   pages?: RoutePath[];
@@ -95,7 +96,6 @@ const workspaceTree: NavGroup[] = [
         label: "我的應用",
         short: "應用",
         icon: AppWindow,
-        pages: ["/docs/gateway"],
       },
       {
         path: "/connect",
@@ -154,6 +154,7 @@ const workspaceTree: NavGroup[] = [
         ],
       },
       { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
+      { path: "/docs", label: "說明", short: "說明", icon: BookOpen },
     ],
   },
 ];
@@ -175,7 +176,6 @@ const consoleTree: NavGroup[] = [
         label: "應用目錄",
         short: "目錄",
         icon: AppWindow,
-        pages: ["/docs/gateway"],
       },
       {
         path: "/admin/connect",
@@ -202,6 +202,7 @@ const consoleTree: NavGroup[] = [
       { path: "/admin/audit", label: "稽核紀錄", short: "稽核", icon: ClipboardList },
       { path: "/admin/system", label: "系統設定", short: "系統", icon: Settings2 },
       { path: "/status", label: "服務狀態", short: "狀態", icon: Activity },
+      { path: "/docs", label: "說明", short: "說明", icon: BookOpen },
     ],
   },
 ];
@@ -258,10 +259,10 @@ export function productOf(context: ConsoleContext, route: RoutePath): NavNode | 
 }
 
 /**
- * Pages everyone uses (the launcher at /, 服務狀態, 應用整合): in both sidebars, and opening one keeps
+ * Pages everyone uses (the launcher at /, 服務狀態, 說明): in both sidebars, and opening one keeps
  * the context one is in rather than switching (2026-12-02).
  */
-const sharedRoutes = new Set<RoutePath>(["/", "/status", "/docs/gateway"]);
+const sharedRoutes = new Set<RoutePath>(["/", "/status", "/docs"]);
 
 /** The context a page belongs to; shared pages stay in the one remembered. */
 export function contextOf(route: RoutePath, remembered: ConsoleContext): ConsoleContext {
@@ -295,7 +296,7 @@ const equivalents: [workspace: string, console: string][] = [
   ["/security/tokens", "/admin/tokens"],
   ["/account/nas", "/admin/nas"],
   ["/status", "/status"],
-  ["/docs/gateway", "/docs/gateway"],
+  ["/docs", "/docs"],
 ];
 
 /** Where switching context leads: the equivalent page when there is one, else the overview. */

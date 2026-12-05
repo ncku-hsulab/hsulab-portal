@@ -5,7 +5,7 @@ import pythonSample from "../../../../../examples/gateway-identity/verify.py?raw
 import type { CodeSample } from "./code-block";
 
 /**
- * Reference data for 應用整合: the headers, claims and code samples. The samples are the very
+ * The code samples of 說明 › 閘道身分標頭 (`::gateway-samples`). The samples are the very
  * files the API test suite runs (examples/gateway-identity), so what is shown is what works.
  */
 
@@ -16,111 +16,6 @@ export const EXAMPLE_HOST = "example.apps.hsulab.net";
 const C = ({ children }: { children: ReactNode }) => (
   <code className="rounded-md bg-muted px-1 py-0.5 font-mono text-[0.92em]">{children}</code>
 );
-export { C as InlineCode };
-
-export type ReferenceRow = { name: string; type?: string; text: ReactNode; when?: ReactNode };
-
-export const headerRows: ReferenceRow[] = [
-  {
-    name: "X-HsuLab-Identity",
-    text: "ES256 簽章的 compact JWS，內容見下方 claims。",
-    when: "登入或權杖通過的請求",
-  },
-  {
-    name: "X-Auth-Request-User",
-    text: (
-      <>
-        帳號 ID（UUID），與 <C>sub</C> 相同。
-      </>
-    ),
-    when: "有帳號時：瀏覽器登入、個人權杖",
-  },
-  { name: "X-Auth-Request-Preferred-Username", text: "使用者名稱。", when: "同上" },
-  { name: "X-Auth-Request-Email", text: "Email。", when: "同上" },
-  {
-    name: "X-Auth-Request-Name",
-    text: (
-      <>
-        顯示名稱。UTF-8 再 percent-encode，用 <C>decodeURIComponent</C>、<C>urllib.parse.unquote</C>{" "}
-        或 <C>url.PathUnescape</C> 解碼。
-      </>
-    ),
-    when: "同上",
-  },
-  {
-    name: "X-Auth-Request-Groups",
-    text: (
-      <>
-        Portal 角色，逗號分隔，例如 <C>member,website:admin</C>。
-      </>
-    ),
-    when: "有角色時",
-  },
-  {
-    name: "X-Auth-Request-Picture",
-    text: "頭像的絕對 https 網址。",
-    when: "帳號有頭像時（Portal 目前尚未提供頭像）",
-  },
-  { name: "X-Auth-Request-Kind", text: "身分類型，目前固定 member。", when: "有帳號身分時" },
-  { name: "X-HsuLab-Token-Id", text: "路由存取權杖 ID。", when: "以路由存取權杖通過的請求" },
-];
-
-export const claimRows: ReferenceRow[] = [
-  {
-    name: "iss",
-    type: "string",
-    text: (
-      <>
-        Portal 網址 <C>{PORTAL_ORIGIN}</C>。
-      </>
-    ),
-  },
-  {
-    name: "aud",
-    type: "string",
-    text: (
-      <>
-        路由網址，例如 <C>{EXAMPLE_HOST}</C>。只對這個應用有效。
-      </>
-    ),
-  },
-  {
-    name: "kind",
-    type: '"member"',
-    text: '身分類型。目前只有 HsuLab 成員；之後會加入外部人員（"external"），請先檢查這個值。',
-  },
-  { name: "sub", type: "string", text: "帳號 ID。服務權杖沒有。" },
-  { name: "preferred_username", type: "string", text: "使用者名稱。" },
-  { name: "email", type: "string", text: "Email。" },
-  { name: "name", type: "string", text: "顯示名稱（一般 UTF-8 字串）。" },
-  { name: "roles", type: "string[]", text: "簽發當下的 Portal 角色。" },
-  { name: "picture", type: "string", text: "頭像網址，只在帳號有頭像時出現。" },
-  { name: "token_id", type: "string", text: "路由存取權杖 ID，只在以權杖存取時出現。" },
-  {
-    name: "token_kind",
-    type: '"personal" | "service"',
-    text: (
-      <>
-        個人權杖（<C>sub</C> 是擁有者）或服務權杖（沒有 <C>sub</C>）。
-      </>
-    ),
-  },
-  { name: "iat", type: "number", text: "簽發時間（Unix 秒）。" },
-  {
-    name: "exp",
-    type: "number",
-    text: (
-      <>
-        到期時間，<C>iat + 60</C>。
-      </>
-    ),
-  },
-  {
-    name: "jti",
-    type: "string",
-    text: "這份簽章的 ID。閘道在有效期內會重用同一份簽章，所以不能當成單一請求的 ID 或防重放依據。",
-  },
-];
 
 export const curlSample = `# 公開金鑰組
 curl -s ${KEYS_URL}

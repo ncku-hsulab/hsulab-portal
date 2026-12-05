@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { docsCheck } from "./docs-check";
 
 /**
  * Local dev runs on localhost (Passkeys refuse IP origins, and cookies are per host), so a
@@ -26,7 +27,7 @@ const localhostOnly: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [localhostOnly, react(), tailwindcss()],
+  plugins: [localhostOnly, docsCheck(), react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     // xfwd: the API records the browser's address for the sign-in list (TRUST_PROXY).

@@ -57,6 +57,7 @@ import {
 import { useGatewaySync } from "../lib/route-saves";
 import { usePolicySave } from "./access-pages";
 import { SaveFeedback } from "./save-feedback";
+import { DocLink } from "@/features/docs/doc-link";
 
 type PageProps = { data: AppRoutesOverview; route: AppRoute; reload: () => void };
 type Sub = "patterns" | "guests" | "requests" | "sign-in";
@@ -150,6 +151,12 @@ export function ExternalsPage({
       {on && (
         <Section
           caption="誰可以登入"
+          info={
+            <>
+              外部人員用 Email 驗證碼登入。{" "}
+              <DocLink topic="access-protection" section="externals" variant="info" />
+            </>
+          }
           footer={empty ? "名單和規則都是空的，目前沒有外部人員能登入。" : undefined}
         >
           <NavigationRow

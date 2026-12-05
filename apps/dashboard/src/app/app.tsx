@@ -19,7 +19,8 @@ const ReauthContinuePage = lazy(() =>
     default: module.ReauthContinuePage,
   })),
 );
-import { useTour } from "@/features/onboarding/launcher";
+import { topicsFor, useTour } from "@/features/onboarding/launcher";
+import type { TourLauncher } from "@/features/docs/tours";
 // The tour's offer card and center load only when they are shown.
 const TourOffer = lazy(() =>
   import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourOffer })),
@@ -98,7 +99,7 @@ import {
   SecuritySection,
   AuthenticatorPage,
   CliSection,
-  GatewayDocsPage,
+  DocsSection,
   UsersPage,
   CatalogPage,
   MailboxAdminPage,
@@ -144,9 +145,12 @@ function Screen({
   goTo,
   navigate,
   trail,
+  tours,
 }: {
   route: RoutePath;
   me: Me;
+  /** 說明's 「帶我做一次」: the guided tour, one topic at a time. */
+  tours: TourLauncher;
   /** Where the page sits in the current context, for pages that draw their own breadcrumbs. */
   trail: { label: string; href: string }[];
   onLogout: () => void;
@@ -228,8 +232,8 @@ function Screen({
       return <StatusPage isAdmin={me.roles.includes("admin")} trail={trail} />;
     case "/admin/audit":
       return <AuditPage />;
-    case "/docs/gateway":
-      return <GatewayDocsPage />;
+    case "/docs":
+      return <DocsSection tours={tours} />;
     case "/connect":
       return <ConnectPage me={me} />;
     case "/admin/connect":
@@ -239,6 +243,7 @@ function Screen({
 
 /** Pages that draw their own header with breadcrumbs (the rest get the shell's trail). */
 const ownHeader = new Set<RoutePath>([
+  "/docs",
   "/admin",
   "/connect",
   "/admin/connect",
@@ -388,6 +393,10 @@ function Dashboard({
   const setup = useDeviceSetup();
   // Not offered while an app's sign-in is waiting to continue.
   const tour = useTour({ me, navigate, autoOffer: returnTo === null && !setupHoldsTour(setup) });
+  const docTours: TourLauncher = {
+    available: (id) => topicsFor(me).some((topic) => topic.id === id),
+    start: (id) => void tour.start([id]),
+  };
   useDeviceSetupLauncher(setup, returnTo !== null || tour.running || tour.centerOpen);
   // Mounted from the first opening on, so closing keeps the dialog's own close.
   const [setupUsed, setSetupUsed] = useState(false);
@@ -449,6 +458,7 @@ function Dashboard({
                   navigate={navigate}
                   onMeChanged={onMeChanged}
                   trail={trail}
+                  tours={docTours}
                 />
               </Suspense>
             </RouteBoundary>
@@ -505,7 +515,7 @@ const wideRoutes = new Set<RoutePath>([
   "/admin/audit",
   "/cli",
   "/cli/devices",
-  "/docs/gateway",
+  "/docs",
 ]);
 
 function CenteredScreen({ children }: { children: ReactNode }) {

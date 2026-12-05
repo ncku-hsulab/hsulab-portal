@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { trailFor } from "../src/app/navigation";
-import { canOpenRoute, routeLabel } from "../src/app/routes";
-import { GatewayDocsPage } from "../src/features/integration-docs/gateway-docs-page";
-import { claimRows, headerRows, samples } from "../src/features/integration-docs/reference";
+import { loadDocs } from "../docs-check";
+import { redirectFor } from "../src/app/routes";
+import { embeds } from "../src/features/docs/diagrams/embeds";
+import { noTours } from "../src/features/docs/tours";
+import { TopicView } from "../src/features/docs/ui/topic-view";
+import { samples } from "../src/features/integration-docs/reference";
 
 const example = (file: string) =>
   readFileSync(
@@ -12,36 +14,23 @@ const example = (file: string) =>
     "utf8",
   ).trim();
 
-test("應用整合 is a page of 我的應用 / 應用目錄 for members and admins, not a sidebar entry", () => {
-  expect(routeLabel("/docs/gateway")).toBe("應用整合");
-  // Under the app list in whichever context one reads it from (2026-12-04).
-  expect(trailFor("/docs/gateway", "workspace").at(-2)?.href).toBe("/services/apps");
-  expect(trailFor("/docs/gateway", "console").at(-2)?.href).toBe("/admin/apps");
-  expect(canOpenRoute("/docs/gateway", ["member"])).toBe(true);
-  expect(canOpenRoute("/docs/gateway", ["admin"])).toBe(true);
-  expect(canOpenRoute("/docs/gateway", [])).toBe(false);
-  expect(canOpenRoute("/docs/gateway", ["guest"])).toBe(false);
+test("應用整合 moved to 說明 › 閘道身分標頭; its old address still works", () => {
+  expect(redirectFor("/docs/gateway", ["member"])).toBe("/docs/gateway-identity");
+  expect(redirectFor("/docs/gateway-identity", ["member"])).toBeNull();
 });
 
-test("the page renders every section, the reference tables and a table of contents", () => {
-  const html = renderToStaticMarkup(<GatewayDocsPage />);
-  for (const title of [
-    "概覽",
-    "運作方式",
-    "收到的標頭",
-    "身分簽章（JWS）驗證",
-    "Claims",
-    "程式碼範例",
-    "金鑰輪替",
-    "安全須知",
-    "範例應用",
-    "疑難排解",
-  ])
-    expect(html).toContain(`>${title}</h2>`);
-  for (const id of ["overview", "headers", "claims", "examples", "troubleshooting"])
+test("閘道身分標頭 renders both layers, its sections and the tested code samples", () => {
+  const docs = loadDocs();
+  const topic = docs.topic("gateway-identity")!;
+  const html = renderToStaticMarkup(
+    <TopicView topic={topic} source={docs} embeds={embeds} tours={noTours} />,
+  );
+  for (const title of ["快速理解", "技術細節", "收到的標頭", "驗證簽章", "Claims", "疑難排解"])
+    expect(html).toContain(title);
+  for (const id of ["headers", "claims", "examples", "troubleshooting"])
     expect(html).toContain(`href="#${id}"`);
-  expect(html).toContain('aria-label="本頁內容"');
-  for (const row of [...headerRows, ...claimRows]) expect(html).toContain(row.name);
+  for (const name of ["X-HsuLab-Identity", "X-Auth-Request-Kind", "email_verified", "token_kind"])
+    expect(html).toContain(name);
   expect(html).toContain("https://portal.hsulab.net/.well-known/hsulab-gateway-keys.json");
   expect(html).toContain('href="https://example.apps.hsulab.net/"');
   // The first tab (Node.js) is shown; its code is the tested example, escaped.

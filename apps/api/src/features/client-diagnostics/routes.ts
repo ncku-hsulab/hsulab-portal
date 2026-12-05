@@ -34,6 +34,7 @@ const reportSchema = z.strictObject({
     "/cli/devices",
     "/admin/audit",
     "/docs/gateway",
+    "/docs",
     "/connect",
     "/security/devices",
     "/",
