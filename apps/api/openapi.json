@@ -9097,6 +9097,7 @@
               "membership",
               "mailbox",
               "connect",
+              "announcements",
               "alerts",
               "system"
             ]
@@ -9182,6 +9183,7 @@
                     "membership",
                     "mailbox",
                     "connect",
+                    "announcements",
                     "alerts",
                     "system"
                   ]
@@ -9372,6 +9374,7 @@
                     "membership",
                     "mailbox",
                     "connect",
+                    "announcements",
                     "alerts",
                     "system"
                   ]
@@ -9395,7 +9398,7 @@
               ],
               "additionalProperties": false
             },
-            "maxItems": 21
+            "maxItems": 24
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
@@ -9490,6 +9493,566 @@
           "action"
         ],
         "additionalProperties": false
+      },
+      "AnnouncementList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementSummary"
+            }
+          },
+          "unread": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "unread"
+        ]
+      },
+      "AnnouncementSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "UPDATE",
+              "FEATURE",
+              "NEW_APP",
+              "MAINTENANCE",
+              "REQUEST",
+              null
+            ]
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "maintenance": {
+            "$ref": "#/components/schemas/MaintenanceWindow"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "author": {
+            "$ref": "#/components/schemas/AnnouncementPerson"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "excerpt",
+          "category",
+          "pinned",
+          "maintenance",
+          "expiresAt",
+          "createdAt",
+          "editedAt",
+          "author",
+          "mine",
+          "read"
+        ]
+      },
+      "MaintenanceWindow": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ]
+      },
+      "AnnouncementPerson": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "displayName"
+        ]
+      },
+      "AnnouncementUnread": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread"
+        ]
+      },
+      "AnnouncementOptions": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "team": {
+                  "type": "boolean"
+                },
+                "members": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "key",
+                "name",
+                "team",
+                "members"
+              ]
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementPerson"
+            }
+          },
+          "poster": {
+            "type": "object",
+            "properties": {
+              "canPost": {
+                "type": "boolean"
+              },
+              "canForceEmail": {
+                "type": "boolean"
+              },
+              "canPin": {
+                "type": "boolean"
+              },
+              "dailyLimit": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "canPost",
+              "canForceEmail",
+              "canPin",
+              "dailyLimit"
+            ]
+          }
+        },
+        "required": [
+          "roles",
+          "people",
+          "poster"
+        ]
+      },
+      "AnnouncementReach": {
+        "type": "object",
+        "properties": {
+          "recipients": {
+            "type": "integer"
+          },
+          "emailOptIn": {
+            "type": "integer"
+          },
+          "emailVerified": {
+            "type": "integer"
+          },
+          "pushOff": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recipients",
+          "emailOptIn",
+          "emailVerified",
+          "pushOff"
+        ]
+      },
+      "AnnouncementAudience": {
+        "type": "object",
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "roleIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 30
+          },
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 300
+          }
+        },
+        "required": [
+          "all",
+          "roleIds",
+          "userIds"
+        ],
+        "additionalProperties": false
+      },
+      "AnnouncementCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipients": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "recipients"
+        ]
+      },
+      "AnnouncementRateLimited": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "rate_limited"
+            ]
+          },
+          "retryAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "retryAt",
+          "limit"
+        ]
+      },
+      "CreateAnnouncement": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "UPDATE",
+              "FEATURE",
+              "NEW_APP",
+              "MAINTENANCE",
+              "REQUEST",
+              null
+            ],
+            "default": null
+          },
+          "pinned": {
+            "type": "boolean",
+            "default": false
+          },
+          "maintenance": {
+            "$ref": "#/components/schemas/MaintenanceWindow"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "default": null
+          },
+          "audience": {
+            "$ref": "#/components/schemas/AnnouncementAudience"
+          },
+          "push": {
+            "type": "boolean",
+            "default": true
+          },
+          "email": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "OPT_IN",
+              "FORCED"
+            ],
+            "default": "OFF"
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "audience"
+        ],
+        "additionalProperties": false
+      },
+      "Announcement": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AnnouncementSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "expired": {
+                "type": "boolean"
+              },
+              "audience": {
+                "type": "object",
+                "properties": {
+                  "all": {
+                    "type": "boolean"
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    }
+                  },
+                  "people": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AnnouncementPerson"
+                    }
+                  }
+                },
+                "required": [
+                  "all",
+                  "roles",
+                  "people"
+                ]
+              },
+              "delivery": {
+                "type": "object",
+                "properties": {
+                  "push": {
+                    "type": "boolean"
+                  },
+                  "email": {
+                    "type": "string",
+                    "enum": [
+                      "OFF",
+                      "OPT_IN",
+                      "FORCED"
+                    ]
+                  },
+                  "recipients": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "push",
+                  "email",
+                  "recipients"
+                ]
+              },
+              "can": {
+                "type": "object",
+                "properties": {
+                  "edit": {
+                    "type": "boolean"
+                  },
+                  "delete": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "edit",
+                  "delete"
+                ]
+              }
+            },
+            "required": [
+              "body",
+              "expired",
+              "audience",
+              "delivery",
+              "can"
+            ]
+          }
+        ]
+      },
+      "UpdateAnnouncement": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "UPDATE",
+              "FEATURE",
+              "NEW_APP",
+              "MAINTENANCE",
+              "REQUEST",
+              null
+            ]
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "maintenance": {
+            "$ref": "#/components/schemas/MaintenanceWindow"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnnouncementDeletion": {
+        "type": "object",
+        "properties": {
+          "recipients": {
+            "type": "integer"
+          },
+          "reads": {
+            "type": "integer"
+          },
+          "notifications": {
+            "type": "integer"
+          },
+          "unread": {
+            "type": "integer"
+          },
+          "pendingDeliveries": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recipients",
+          "reads",
+          "notifications",
+          "unread",
+          "pendingDeliveries"
+        ]
+      },
+      "AnnouncementsMarked": {
+        "type": "object",
+        "properties": {
+          "marked": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marked"
+        ]
       },
       "AlertWebhookResult": {
         "type": "object",
@@ -27830,6 +28393,7 @@
                 "membership",
                 "mailbox",
                 "connect",
+                "announcements",
                 "alerts",
                 "system"
               ]
@@ -28056,6 +28620,7 @@
                       "membership",
                       "mailbox",
                       "connect",
+                      "announcements",
                       "alerts",
                       "system"
                     ]
@@ -28125,6 +28690,7 @@
                 "membership",
                 "mailbox",
                 "connect",
+                "announcements",
                 "alerts",
                 "system"
               ]
@@ -28314,6 +28880,7 @@
                       "membership",
                       "mailbox",
                       "connect",
+                      "announcements",
                       "alerts",
                       "system"
                     ]
@@ -28953,6 +29520,603 @@
             "per": "site"
           }
         ]
+      }
+    },
+    "/api/v1/announcements": {
+      "get": {
+        "description": "Announcements one may read, pinned first and then newest first (at most 200). `status=expired` lists the expired ones.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "current",
+                "expired"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "description": "Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED).",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAnnouncement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementRateLimited"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements/unread-count": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementUnread"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements/options": {
+      "get": {
+        "description": "Roles and people one may address, and what this poster may choose.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements/reach": {
+      "post": {
+        "description": "How many people an audience reaches, and how many of them get email or push.",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "$ref": "#/components/schemas/AnnouncementAudience"
+                  }
+                },
+                "required": [
+                  "audience"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementReach"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Announcement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "description": "The author edits the text, category, maintenance window, expiry and (administrators) the pin. The audience and delivery are fixed once posted; nobody is notified again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAnnouncement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "description": "The author or an administrator deletes it, with its inbox items. Never refused otherwise.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements/{id}/deletion": {
+      "get": {
+        "description": "What deleting takes with it (recipients' inbox items, unsent deliveries).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements/{id}/read": {
+      "post": {
+        "description": "Marks it read (and its inbox item).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements/read-all": {
+      "post": {
+        "description": "Marks every unread announcement read (and their inbox items).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementsMarked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/internal/alerts": {

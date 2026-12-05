@@ -71,10 +71,11 @@ export async function notify<Data>(
   const data = topic.data.parse(input.data);
   const url = topic.url(input.subject, data);
   const saved = await savedPreferences(tx, recipients, topic.category);
+  const override = topic.channels?.(data);
   const now = new Date();
   const planned = recipients.flatMap((recipientId) => {
     const on = (channel: Channel) =>
-      topicChannelEnabled(topic as Topic<unknown>, channel, saved.get(recipientId));
+      topicChannelEnabled(topic as Topic<unknown>, channel, saved.get(recipientId), override);
     const outside = (["email", "push"] as const).filter(on);
     if (!on("inbox") && !outside.length) return [];
     return [{ recipientId, inbox: on("inbox"), outside }];

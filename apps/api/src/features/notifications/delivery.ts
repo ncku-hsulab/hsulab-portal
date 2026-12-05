@@ -152,7 +152,7 @@ async function attempt(
       .filter((preference) => preference.category === row.category)
       .map((preference) => [preference.channel.toLowerCase(), preference.enabled]),
   );
-  if (!topicChannelEnabled(rendered.topic, channel, saved))
+  if (!topicChannelEnabled(rendered.topic, channel, saved, rendered.override))
     return { state: "SKIPPED", code: "turned_off" };
   const adapter = options.channels[delivery.channel];
   // The requesting session's own devices are left out (an approval asked for elsewhere).
@@ -207,11 +207,17 @@ async function attempt(
     },
     {
       title: rendered.title,
-      body: rendered.body,
+      body: delivery.channel === "EMAIL" ? rendered.emailBody : rendered.body,
       path: row.url,
       url: new URL(row.url, options.origin).href,
       tag: rendered.tag,
-      required: channel === "email" && rendered.topic.category === "security",
+      required:
+        channel === "email" &&
+        (rendered.topic.category === "security"
+          ? "security"
+          : rendered.override?.email === "force"
+            ? "forced"
+            : false),
       ...buttons,
     },
   );

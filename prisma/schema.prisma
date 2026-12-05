@@ -151,6 +151,9 @@ model User {
   automationKeys        AutomationKey[]          @relation("AutomationKeyOwner")
   automationChallenges  AutomationChallenge[]
   gatewayProbes         GatewayProbe[]
+  announcements         Announcement[]           @relation("AnnouncementAuthor")
+  announcementReads     AnnouncementRead[]
+  announcementAudience  AnnouncementPerson[]
 }
 
 enum OnboardingOutcome {
@@ -251,6 +254,7 @@ model Role {
   directoryRules ApplicationDirectoryRole[]
   mailboxRules   MailboxRoleAccess[]
   linkRules      ApplicationLinkRole[]
+  announcements  AnnouncementRole[]
 }
 
 model UserRole {
@@ -1657,6 +1661,8 @@ model RealtimeEvent {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
 enum SignInBlockKind {
   /// A visitor address (IPv4, or an IPv6 /64): never one on a trusted network.
   IP
@@ -1694,4 +1700,79 @@ model TrustedNetwork {
   label       String   @db.VarChar(80)
   createdById String?  @db.Uuid
   createdAt   DateTime @default(now())
+// 公告 (2026-12-06): any member posts to everyone, roles or people; see features/announcements.
+
+enum AnnouncementCategory {
+  UPDATE
+  FEATURE
+  NEW_APP
+  MAINTENANCE
+  REQUEST
+}
+
+/// OPT_IN: only recipients who turned on 公告 email; FORCED: every recipient (administrators only).
+enum AnnouncementEmail {
+  OFF
+  OPT_IN
+  FORCED
+}
+
+model Announcement {
+  id               String                @id @default(uuid()) @db.Uuid
+  /// Null once the author's account is removed; the announcement stays.
+  authorId         String?               @db.Uuid
+  author           User?                 @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  title            String                @db.VarChar(120)
+  /// Markdown (a small subset), rendered without HTML by the dashboard.
+  body             String
+  category         AnnouncementCategory?
+  pinned           Boolean               @default(false)
+  maintenanceStart DateTime?
+  maintenanceEnd   DateTime?
+  /// Hidden from the list after this time; the page still opens from a link.
+  expiresAt        DateTime?
+  audienceAll      Boolean               @default(false)
+  push             Boolean               @default(true)
+  email            AnnouncementEmail     @default(OFF)
+  /// How many people were notified when it was posted.
+  recipientCount   Int                   @default(0)
+  createdAt        DateTime              @default(now())
+  editedAt         DateTime?
+  roles            AnnouncementRole[]
+  people           AnnouncementPerson[]
+  reads            AnnouncementRead[]
+
+  @@index([createdAt, id])
+  @@index([authorId, createdAt])
+}
+
+model AnnouncementRole {
+  announcementId String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  roleId         String       @db.Uuid
+  role           Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, roleId])
+  @@index([roleId])
+}
+
+model AnnouncementPerson {
+  announcementId String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
+  @@index([userId])
+}
+
+model AnnouncementRead {
+  announcementId String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @default(now())
+
+  @@id([announcementId, userId])
+  @@index([userId])
 }

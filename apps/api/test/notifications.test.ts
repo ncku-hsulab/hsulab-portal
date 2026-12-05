@@ -70,7 +70,12 @@ test("quiet hours hold push until they end, across midnight and in the recipient
 test("email is opt-in in every category; every channel follows the saved switch or default", () => {
   for (const category of visibleCategories(true)) {
     assert.equal(channelEnabled(category, "email", undefined), false, category);
-    assert.equal(categories[category].required, undefined, category);
+    // 公告 always reaches the list and the bell (2026-12-06); nothing else is required.
+    assert.deepEqual(
+      categories[category].required,
+      category === "announcements" ? ["inbox"] : undefined,
+      category,
+    );
   }
   assert.equal(channelEnabled("security", "email", { email: true }), true);
   assert.equal(channelEnabled("security", "push", { push: false }), false);
@@ -83,6 +88,7 @@ test("email is opt-in in every category; every channel follows the saved switch 
     "membership",
     "mailbox",
     "connect",
+    "announcements",
   ]);
   assert.deepEqual(visibleCategories(true), [
     "account",
@@ -90,6 +96,7 @@ test("email is opt-in in every category; every channel follows the saved switch 
     "membership",
     "mailbox",
     "connect",
+    "announcements",
     "alerts",
     "system",
   ]);
@@ -212,7 +219,8 @@ test("email text links to a page and says when it cannot be switched off", () =>
     url: "https://portal.hsulab.test/security/sessions",
     tag: "x",
   };
-  assert.match(emailText({ ...message, required: true }), /安全通知/);
+  assert.match(emailText({ ...message, required: "security" }), /安全通知/);
+  assert.match(emailText({ ...message, required: "forced" }), /管理員設為一定寄出/);
   assert.match(emailText({ ...message, required: false }), /我的帳號 › 通知/);
   assert.match(
     emailText({ ...message, required: false }),

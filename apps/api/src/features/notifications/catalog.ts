@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { systemAlert } from "../alerts/topic.ts";
+import { announcementPosted } from "../announcements/topic.ts";
 import {
   categories,
   defineTopic,
+  type ChannelOverride,
   type Rendered,
   type RenderContext,
   type Topic,
@@ -980,6 +982,7 @@ const all: readonly Topic<unknown>[] = [
   backgroundJobFailing,
   deliveryFailing,
   systemAlert,
+  announcementPosted,
 ];
 
 export type Catalog = ReadonlyMap<string, Topic<unknown>>;
@@ -1001,14 +1004,25 @@ export function renderStored(
   row: StoredNotification,
   context: RenderContext,
   topics: Catalog = catalog,
-): (Rendered & { topic: Topic<unknown>; tag: string; skipSession?: string | undefined }) | null {
+):
+  | (Rendered & {
+      topic: Topic<unknown>;
+      tag: string;
+      skipSession?: string | undefined;
+      emailBody: string;
+      override: ChannelOverride | undefined;
+    })
+  | null {
   const topic = topics.get(row.topic);
   if (!topic) return null;
   const parsed = topic.data.safeParse(row.data);
   if (!parsed.success) return null;
   const subject = { type: row.subjectType, id: row.subjectId };
+  const rendered = topic.render(parsed.data, context);
   return {
-    ...topic.render(parsed.data, context),
+    ...rendered,
+    emailBody: topic.emailBody?.(parsed.data, context) ?? rendered.body,
+    override: topic.channels?.(parsed.data),
     topic,
     tag: topic.tag?.(subject, parsed.data) ?? `${row.topic}:${row.subjectId}`,
     skipSession: topic.skipSession?.(parsed.data),

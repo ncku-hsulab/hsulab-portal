@@ -23,8 +23,11 @@ export type OutgoingMessage = {
   /** Absolute deep link (email). */
   url: string;
   tag: string;
-  /** Security mail says why it cannot be switched off. */
-  required: boolean;
+  /**
+   * Mail sent whatever the switch says, and why: security mail, or an announcement an
+   * administrator marked 一定寄出. False: the person opted in.
+   */
+  required: false | "security" | "forced";
   actions?: PushPayload["actions"] | undefined;
   token?: string | undefined;
   forward?: PushPayload["forward"] | undefined;
@@ -53,9 +56,11 @@ export function emailText(message: OutgoingMessage): string {
     "",
     `查看：${message.url}`,
     "",
-    message.required
+    message.required === "security"
       ? "這是安全通知，為了保護帳號會一律寄送。"
-      : "可以在單一入口的「我的帳號 › 通知」調整通知方式。",
+      : message.required === "forced"
+        ? "這則公告由管理員設為一定寄出。"
+        : "可以在單一入口的「我的帳號 › 通知」調整通知方式。",
   ].join("\n");
 }
 

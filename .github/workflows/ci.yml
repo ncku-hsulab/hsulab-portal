@@ -212,6 +212,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_notifications_test bun run db:deploy
           node apps/api/test/notifications.integration.ts
+      - name: Check announcements (audience, visibility, email opt-in and 一定寄出, rate limit, deletion)
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_announcements_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_announcements_test bun run db:deploy
+          node apps/api/test/announcements.integration.ts
       - name: Check the HsuLab Connect bridge (credentials, stream, notify, leases, machine events, tokens)
         run: |
           node --input-type=module <<'NODE'

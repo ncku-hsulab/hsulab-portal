@@ -58,6 +58,11 @@ import { registerMailboxAdminRoutes } from "./features/mailbox/admin-routes.ts";
 import { registerMailRoutes } from "./features/mailbox/routes.ts";
 import { maxMailBytes } from "./features/mailbox/storage.ts";
 import { registerNotificationRoutes } from "./features/notifications/routes.ts";
+import {
+  ANNOUNCEMENT_BODY_LIMIT,
+  ANNOUNCEMENT_PATH,
+  registerAnnouncementRoutes,
+} from "./features/announcements/routes.ts";
 import { ALERTS_PATH, registerAlertRoutes } from "./features/alerts/routes.ts";
 import { ALERT_BODY_LIMIT } from "./features/alerts/webhook.ts";
 import { registerCliConfigRoutes } from "./features/cli-access/routes.ts";
@@ -150,6 +155,10 @@ export function createApp({
     maxSize: ALERT_BODY_LIMIT,
     onError: (c) => c.json({ error: "body_too_large" }, 413),
   });
+  const announcementLimit = bodyLimit({
+    maxSize: ANNOUNCEMENT_BODY_LIMIT,
+    onError: (c) => c.json({ error: "body_too_large" }, 413),
+  });
   const mailLimit = bodyLimit({
     maxSize: maxMailBytes,
     onError: (c) => c.json({ error: "mail_too_large" }, 413),
@@ -163,7 +172,9 @@ export function createApp({
           ? bridgeLimit
           : c.req.method === "POST" && c.req.path === ALERTS_PATH
             ? alertLimit
-            : normalLimit)(c, next),
+            : ANNOUNCEMENT_PATH.test(c.req.path)
+              ? announcementLimit
+              : normalLimit)(c, next),
   );
   app.use("/api/v1/*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
@@ -288,6 +299,7 @@ export function createApp({
   registerMailboxAdminRoutes(context);
   registerMailRoutes(context);
   registerNotificationRoutes(context);
+  registerAnnouncementRoutes(context);
   registerAlertRoutes(context);
   registerConnectBridge(context);
   // The public document leaves out internal operations; the full one is exported for types.

@@ -14247,7 +14247,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
+                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
                     before?: string;
                     unread?: "true";
                 };
@@ -14413,7 +14413,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
+                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
                     };
                 };
             };
@@ -14455,7 +14455,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
+                    category?: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
                 };
                 header?: never;
                 path?: never;
@@ -14588,7 +14588,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
+                        category?: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
                     };
                 };
             };
@@ -15050,6 +15050,660 @@ export interface paths {
                             error: string;
                             retryAfter: number;
                         };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Announcements one may read, pinned first and then newest first (at most 200). `status=expired` lists the expired ones. */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "current" | "expired";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementList"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateAnnouncement"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementCreated"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementRateLimited"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementUnread"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Roles and people one may address, and what this poster may choose. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementOptions"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description How many people an audience reaches, and how many of them get email or push. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        audience: components["schemas"]["AnnouncementAudience"];
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementReach"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Announcement"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** @description The author or an administrator deletes it, with its inbox items. Never refused otherwise. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** @description The author edits the text, category, maintenance window, expiry and (administrators) the pin. The audience and delivery are fixed once posted; nobody is notified again. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAnnouncement"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What deleting takes with it (recipients' inbox items, unsent deliveries). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementDeletion"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Marks it read (and its inbox item). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Marks every unread announcement read (and their inbox items). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnnouncementsMarked"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
             };
@@ -18778,7 +19432,7 @@ export interface components {
             id: string;
             topic: string;
             /** @enum {string} */
-            category: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
+            category: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
             title: string;
             body: string;
             url: string;
@@ -18799,7 +19453,7 @@ export interface components {
         NotificationSettings: {
             categories: {
                 /** @enum {string} */
-                category: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
+                category: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
                 label: string;
                 hint: string;
                 required: ("inbox" | "email" | "push")[];
@@ -18839,7 +19493,7 @@ export interface components {
         SaveNotificationSettings: {
             preferences?: {
                 /** @enum {string} */
-                category: "account" | "security" | "membership" | "mailbox" | "connect" | "alerts" | "system";
+                category: "account" | "security" | "membership" | "mailbox" | "connect" | "announcements" | "alerts" | "system";
                 /** @enum {string} */
                 channel: "inbox" | "email" | "push";
                 enabled: boolean;
@@ -18868,6 +19522,152 @@ export interface components {
         NotificationAct: {
             token: string;
             action: string;
+        };
+        AnnouncementList: {
+            items: components["schemas"]["AnnouncementSummary"][];
+            unread: number;
+        };
+        AnnouncementSummary: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            excerpt: string;
+            /** @enum {string|null} */
+            category: "UPDATE" | "FEATURE" | "NEW_APP" | "MAINTENANCE" | "REQUEST" | null;
+            pinned: boolean;
+            maintenance: components["schemas"]["MaintenanceWindow"];
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            editedAt: string | null;
+            author: components["schemas"]["AnnouncementPerson"];
+            mine: boolean;
+            read: boolean;
+        };
+        MaintenanceWindow: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+        } | null;
+        AnnouncementPerson: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            displayName: string;
+        } | null;
+        AnnouncementUnread: {
+            unread: number;
+        };
+        AnnouncementOptions: {
+            roles: {
+                /** Format: uuid */
+                id: string;
+                key: string;
+                name: string;
+                team: boolean;
+                members: number;
+            }[];
+            people: components["schemas"]["AnnouncementPerson"][];
+            poster: {
+                canPost: boolean;
+                canForceEmail: boolean;
+                canPin: boolean;
+                dailyLimit: number;
+            };
+        };
+        AnnouncementReach: {
+            recipients: number;
+            emailOptIn: number;
+            emailVerified: number;
+            pushOff: number;
+        };
+        AnnouncementAudience: {
+            all: boolean;
+            roleIds: string[];
+            userIds: string[];
+        };
+        AnnouncementCreated: {
+            /** Format: uuid */
+            id: string;
+            recipients: number;
+        };
+        AnnouncementRateLimited: {
+            /** @enum {string} */
+            error: "rate_limited";
+            /** Format: date-time */
+            retryAt: string;
+            limit: number;
+        };
+        CreateAnnouncement: {
+            title: string;
+            body: string;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            category: "UPDATE" | "FEATURE" | "NEW_APP" | "MAINTENANCE" | "REQUEST" | null;
+            /** @default false */
+            pinned: boolean;
+            maintenance?: components["schemas"]["MaintenanceWindow"];
+            /**
+             * Format: date-time
+             * @default null
+             */
+            expiresAt: string | null;
+            audience: components["schemas"]["AnnouncementAudience"];
+            /** @default true */
+            push: boolean;
+            /**
+             * @default OFF
+             * @enum {string}
+             */
+            email: "OFF" | "OPT_IN" | "FORCED";
+        };
+        Announcement: components["schemas"]["AnnouncementSummary"] & {
+            body: string;
+            expired: boolean;
+            audience: {
+                all: boolean;
+                roles: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                }[];
+                people: components["schemas"]["AnnouncementPerson"][];
+            };
+            delivery: {
+                push: boolean;
+                /** @enum {string} */
+                email: "OFF" | "OPT_IN" | "FORCED";
+                recipients: number;
+            };
+            can: {
+                edit: boolean;
+                delete: boolean;
+            };
+        };
+        UpdateAnnouncement: {
+            title?: string;
+            body?: string;
+            /** @enum {string|null} */
+            category?: "UPDATE" | "FEATURE" | "NEW_APP" | "MAINTENANCE" | "REQUEST" | null;
+            pinned?: boolean;
+            maintenance?: components["schemas"]["MaintenanceWindow"];
+            /** Format: date-time */
+            expiresAt?: string | null;
+        };
+        AnnouncementDeletion: {
+            recipients: number;
+            reads: number;
+            notifications: number;
+            unread: number;
+            pendingDeliveries: number;
+        };
+        AnnouncementsMarked: {
+            marked: number;
         };
         AlertWebhookResult: {
             received: number;

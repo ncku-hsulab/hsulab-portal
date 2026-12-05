@@ -16,6 +16,7 @@ export const categoryKeys = [
   "membership",
   "mailbox",
   "connect",
+  "announcements",
   "alerts",
   "system",
 ] as const;
@@ -63,6 +64,14 @@ export const categories: Record<Category, CategoryInfo> = {
     label: "HsuLab Connect",
     hint: "機器的存取請求、核准結果、授權快到期或結束",
     defaults: { inbox: true, email: false, push: true },
+  },
+  announcements: {
+    label: "公告",
+    hint: "成員與管理員發佈的更新、新功能、維護時間與請求",
+    // The list and the bell always carry it; email only for those who ask (or an administrator's
+    // 一定寄出, applied per announcement by the topic's `channels`).
+    defaults: { inbox: true, email: false, push: true },
+    required: ["inbox"],
   },
   alerts: {
     label: "系統告警",
@@ -127,6 +136,10 @@ export type TopicDefinition<Data> = {
   // Method signatures, so any topic fits a Topic<unknown> catalog entry.
   url(subject: Subject, data: Data): string;
   render(data: Data, context: RenderContext): Rendered;
+  /** A longer text for email than the inbox and push get (defaults to the rendered body). */
+  emailBody?(data: Data, context: RenderContext): string;
+  /** Per-notification channel choices over the category's switches (see ChannelOverride). */
+  channels?(data: Data): ChannelOverride;
   /** One visible push per tag; newer news replaces older. Defaults to the subject. */
   tag?(subject: Subject, data: Data): string;
   /** Buttons a push may show; each completes the action directly with a one-time token. */
@@ -139,6 +152,13 @@ export type TopicDefinition<Data> = {
   remoteActions?: Record<string, RemoteAction>;
 };
 
+/**
+ * A notification's own channel choice, over the recipient's switches: "off" leaves a channel
+ * out (the poster did not ask for it); "force" sends it whatever the switch says (an
+ * administrator's 一定寄出). Anything else follows the category as usual.
+ */
+export type ChannelOverride = { email?: "off" | "force" | undefined; push?: "off" | undefined };
+
 export type RemoteAction = { title: string; kind: "open" | "forward"; done?: string };
 
 export type Topic<Data = unknown> = TopicDefinition<Data>;
@@ -148,13 +168,20 @@ export function defineTopic<Data>(definition: TopicDefinition<Data>): Topic<Data
   return definition;
 }
 
-/** Whether a channel is on for a topic: its fixed channels, else as for its category. */
+/**
+ * Whether a channel is on for a topic: its fixed channels, else the notification's own choice
+ * (`override`), else as for its category.
+ */
 export function topicChannelEnabled(
   topic: Pick<Topic<unknown>, "category" | "fixedChannels">,
   channel: Channel,
   saved: Partial<Record<Channel, boolean>> | undefined,
+  override?: ChannelOverride,
 ): boolean {
   if (topic.fixedChannels) return topic.fixedChannels.includes(channel);
+  const choice = channel === "inbox" ? undefined : override?.[channel];
+  if (choice === "off") return false;
+  if (choice === "force" && !categories[topic.category].unavailable?.includes(channel)) return true;
   return channelEnabled(topic.category, channel, saved);
 }
 
