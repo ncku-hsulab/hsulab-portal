@@ -89,26 +89,70 @@ export async function getPolicyDraft(machineId: string): Promise<DraftResponse> 
 
 /**
  * Where a signed version stands: the daemon acknowledged it (`appliedPolicyVersion`, from
- * PolicyResult), the machine is offline so it waits, or it was sent and not acknowledged yet.
+ * PolicyResult), the machine is offline so it waits, or it was delivered and the daemon has not
+ * reported applying it yet. Nothing is approved on the machine: the daemon applies it by itself.
  */
-export type Applied = { version: number; applied: "machine" | "queued" | "sent" };
+export type Applied = {
+  version: number;
+  applied: "machine" | "queued" | "sent";
+  /** The machine to keep reading while it is "sent" (`followApplied`). */
+  machineId?: string;
+};
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+  });
 
-/** Reads the machine until the daemon acknowledges `version`, for up to about 6 s. */
+/** One read of where `version` stands on the machine, or null when it cannot be read. */
+async function readApplied(machineId: string, version: number, signal?: AbortSignal) {
+  const machine = await getMachine(machineId, signal).catch(() => null);
+  if (!machine) return null;
+  if ((machine.appliedPolicyVersion ?? 0) >= version)
+    return { version, applied: "machine", machineId } as Applied;
+  if (!machine.online) return { version, applied: "queued", machineId } as Applied;
+  return { version, applied: "sent", machineId } as Applied;
+}
+
+/**
+ * Reads the machine for a moment after the upload, so a quick daemon goes straight to 已生效.
+ * A slower one stays "sent" and the result keeps following it (`followApplied`).
+ */
 export async function appliedState(
   machineId: string,
   version: number,
-  { tries = 6, intervalMs = 1000 } = {},
+  { tries = 3, intervalMs = 800 } = {},
 ): Promise<Applied> {
   for (let attempt = 0; attempt < tries; attempt++) {
-    const machine = await getMachine(machineId).catch(() => null);
-    if (machine && (machine.appliedPolicyVersion ?? 0) >= version)
-      return { version, applied: "machine" };
-    if (machine && !machine.online) return { version, applied: "queued" };
-    await wait(intervalMs);
+    const state = await readApplied(machineId, version);
+    if (state && state.applied !== "sent") return state;
+    if (attempt < tries - 1) await wait(intervalMs);
   }
-  return { version, applied: "sent" };
+  return { version, applied: "sent", machineId };
+}
+
+/**
+ * Keeps reading a "sent" version until the daemon reports it (or the machine goes offline),
+ * for up to `limitMs`. Resolves with the last state; an abort ends it quietly.
+ */
+export async function followApplied(
+  applied: Applied,
+  {
+    signal,
+    intervalMs = 1500,
+    limitMs = 120_000,
+  }: { signal?: AbortSignal; intervalMs?: number; limitMs?: number } = {},
+): Promise<Applied> {
+  if (applied.applied !== "sent" || !applied.machineId) return applied;
+  const until = Date.now() + limitMs;
+  while (!signal?.aborted && Date.now() < until) {
+    await wait(intervalMs, signal);
+    if (signal?.aborted) break;
+    const state = await readApplied(applied.machineId, applied.version, signal);
+    if (state && state.applied !== "sent") return state;
+  }
+  return applied;
 }
 
 export async function uploadPolicy(machineId: string, envelope: Envelope): Promise<Applied> {

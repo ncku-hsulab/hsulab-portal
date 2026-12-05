@@ -637,7 +637,9 @@ const nameOf = (id: string) =>
 
 /** The daemon acknowledges an online machine's new version a moment later (PolicyResult). */
 function acknowledge(m: MockMachine) {
-  if (m.online) setTimeout(() => (m.appliedPolicyVersion = m.policyVersion), 1500);
+  // MOCK_APPLY_MS: a slower daemon, to see 套用中… turn into 已生效 (or stay past 20 s).
+  const delay = Number(process.env.MOCK_APPLY_MS ?? 1500);
+  if (m.online) setTimeout(() => (m.appliedPolicyVersion = m.policyVersion), delay);
 }
 
 const history: Record<string, { version: number; summary: string; source: string; at: string }[]> =

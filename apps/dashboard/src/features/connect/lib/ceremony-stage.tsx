@@ -1,5 +1,5 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
-import { Check, Info, KeyRound, Laptop, Minus, Server, UserRound, X } from "lucide-react";
+import { Check, Clock, Info, KeyRound, Laptop, Minus, Server, UserRound, X } from "lucide-react";
 import { m, useIsPresent, useReducedMotion } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -88,6 +88,40 @@ function enterMotion(reduced: boolean, from?: "right" | "left") {
   };
 }
 
+/**
+ * The result's choreography (2026-12-06): one sequence, no slide. The column fades in, the seal
+ * springs in, then the title, the line and 完成 follow. Nothing moves under reduced motion.
+ */
+function doneMotion(reduced: boolean) {
+  if (reduced) return { section: { initial: false as const }, seal: {}, item: {} };
+  return {
+    section: {
+      initial: "initial",
+      animate: "animate",
+      variants: {
+        initial: { opacity: 0 },
+        animate: { opacity: 1, transition: { duration: 0.18, staggerChildren: 0.09 } },
+      },
+    },
+    seal: {
+      variants: {
+        initial: { opacity: 0, scale: 0.6 },
+        animate: {
+          opacity: 1,
+          scale: 1,
+          transition: { type: "spring" as const, stiffness: 420, damping: 24, mass: 0.8 },
+        },
+      },
+    },
+    item: {
+      variants: {
+        initial: { opacity: 0, y: 6 },
+        animate: { opacity: 1, y: 0, transition: { duration: 0.32, ease } },
+      },
+    },
+  };
+}
+
 export function Ceremony({
   phase,
   stepKey = "content",
@@ -157,8 +191,12 @@ export function Ceremony({
   done?: {
     title: ReactNode;
     line?: ReactNode;
-    /** good: the seal; quiet: a muted mark for an ending that is not a success. */
-    tone?: "good" | "quiet" | "stop";
+    /**
+     * good: the seal; pending: the seal still waiting (a signed change the machine is still
+     * applying), which draws its check when it turns good; quiet: a muted mark for an ending
+     * that is not a success.
+     */
+    tone?: "good" | "pending" | "quiet" | "stop";
     label?: string;
     onDone: () => void;
     quiet?: QuietAction[];
@@ -173,6 +211,7 @@ export function Ceremony({
   useCeremonyEscape(phase === "done" ? done?.onDone : exit, !inOverlay && phase !== "waiting");
   const reduced = Boolean(useReducedMotion());
   const { section: enter, item } = enterMotion(reduced || still, enterFrom);
+  const ending = doneMotion(reduced);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusKey = phase === "done" ? "done" : stepKey;
   useEffect(() => {
@@ -188,37 +227,48 @@ export function Ceremony({
         {finished ? (
           <m.section
             key={`done-${stepKey}`}
-            {...enter}
+            {...ending.section}
             aria-live="polite"
-            className="flex flex-col items-center text-center"
+            className="flex w-full flex-col items-center text-center"
           >
             {eyebrow && (
-              <m.div {...item} className="mb-8 text-[13px] text-muted-foreground">
+              <m.div {...ending.item} className="mb-8 text-[13px] text-muted-foreground">
                 {eyebrow}
               </m.div>
             )}
-            <Seal reduced={reduced} tone={finished.tone ?? "good"} />
-            <m.div {...item} className="mt-8">
+            <m.div {...ending.seal}>
+              <Seal reduced={reduced} tone={finished.tone ?? "good"} />
+            </m.div>
+            <m.div {...ending.item} className="mt-8 w-full">
               {wrap(
                 <h1
                   ref={heading}
                   tabIndex={-1}
-                  className="text-[28px] leading-[1.25] font-semibold tracking-tight text-balance outline-none sm:text-[32px]"
+                  className="text-[28px] leading-[1.25] font-semibold tracking-tight text-balance [overflow-wrap:anywhere] outline-none sm:text-[32px]"
                 >
-                  {finished.title}
+                  {/* A title that changes in place (套用中… → 已生效) fades, the heading stays. */}
+                  <m.span
+                    key={typeof finished.title === "string" ? finished.title : "title"}
+                    initial={reduced ? false : { opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.24 }}
+                    className="inline-block"
+                  >
+                    {finished.title}
+                  </m.span>
                 </h1>,
               )}
             </m.div>
             {finished.line && (
               <m.p
-                {...item}
-                className="mt-3 text-[16px] leading-relaxed text-pretty text-muted-foreground"
+                {...ending.item}
+                className="mt-3 w-full text-[16px] leading-relaxed text-pretty [overflow-wrap:anywhere] text-muted-foreground"
               >
                 {finished.line}
               </m.p>
             )}
             {finished.children && (
-              <m.div {...item} className="mt-10 grid w-full gap-8">
+              <m.div {...ending.item} className="mt-10 grid w-full gap-8">
                 {finished.children}
               </m.div>
             )}
@@ -312,7 +362,7 @@ export function Ceremony({
               key={finished ? `done-${stepKey}` : `idle-${stepKey}`}
               initial={reduced || still ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, ease, delay: reduced ? 0 : 0.22 }}
+              transition={{ duration: 0.3, ease, delay: reduced ? 0 : finished ? 0.32 : 0.22 }}
               className="flex flex-col items-center gap-3"
             >
               {(finished ? finished.notice : notice) && (
@@ -452,11 +502,22 @@ function Technical({ children }: { children: ReactNode }) {
   );
 }
 
-/** The fingerprint of a signed document, labelled for what it is. */
-export function SignedFingerprint({ words }: { words: string[] }) {
+/**
+ * The fingerprint of a signed document, labelled for what it is. `notice`: a new grant, whose
+ * words the owner's other machines show in their system notice; nothing else raises one.
+ */
+export function SignedFingerprint({
+  words,
+  notice = false,
+}: {
+  words: string[];
+  notice?: boolean;
+}) {
   return (
     <>
-      <p>這次簽署的指紋，之後會出現在你機器的系統通知：</p>
+      <p>
+        {notice ? "這次簽署的指紋，你的其他機器會在系統通知顯示同樣的字：" : "這次簽署的指紋："}
+      </p>
       <p className="font-mono text-[13px] tracking-wide text-foreground/70">{words.join(" ")}</p>
     </>
   );
@@ -589,9 +650,19 @@ function PasskeyRing({ reduced, icon }: { reduced: boolean; icon?: ReactNode }) 
   );
 }
 
-/** The ending mark: the seal draws its check once; quiet and stop endings stay still. */
-function Seal({ reduced, tone }: { reduced: boolean; tone: "good" | "quiet" | "stop" }) {
-  if (tone !== "good") {
+/**
+ * The ending mark. good: the seal with its check drawn once (springing in is the parent's job);
+ * pending: the same seal with a slowly turning arc, which draws the check in place when the
+ * machine reports; quiet and stop endings stay still. Transform and stroke only.
+ */
+function Seal({
+  reduced,
+  tone,
+}: {
+  reduced: boolean;
+  tone: "good" | "pending" | "quiet" | "stop";
+}) {
+  if (tone === "quiet" || tone === "stop") {
     const Icon = tone === "stop" ? X : Minus;
     return (
       <span
@@ -602,15 +673,38 @@ function Seal({ reduced, tone }: { reduced: boolean; tone: "good" | "quiet" | "s
       </span>
     );
   }
+  const pending = tone === "pending";
   return (
     <span aria-hidden className="relative grid size-20 place-items-center">
-      <m.span
-        className="absolute inset-0 rounded-full bg-success-soft"
-        initial={reduced ? false : { scale: 0.5, opacity: 0 }}
-        animate={reduced ? undefined : { scale: [0.5, 1.08, 0.98, 1], opacity: 1 }}
-        transition={{ duration: 0.7, ease, times: [0, 0.55, 0.8, 1] }}
+      <span
+        className={cn(
+          "absolute inset-0 rounded-full transition-colors duration-500",
+          pending ? "bg-foreground/[0.06]" : "bg-success-soft",
+        )}
       />
-      {reduced ? (
+      {pending ? (
+        reduced ? (
+          <Clock className="relative size-8 text-muted-foreground" strokeWidth={2} />
+        ) : (
+          <m.svg
+            viewBox="0 0 80 80"
+            className="absolute inset-0 size-20 text-primary/70"
+            fill="none"
+            animate={{ rotate: 360 }}
+            transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
+          >
+            <circle
+              cx="40"
+              cy="40"
+              r="38"
+              stroke="currentColor"
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeDasharray="60 180"
+            />
+          </m.svg>
+        )
+      ) : reduced ? (
         <Check className="relative size-9 text-success" strokeWidth={2.4} />
       ) : (
         <svg viewBox="0 0 24 24" className="relative size-9 text-success" fill="none">
@@ -622,7 +716,7 @@ function Seal({ reduced, tone }: { reduced: boolean; tone: "good" | "quiet" | "s
             strokeLinejoin="round"
             initial={{ pathLength: 0 }}
             animate={{ pathLength: 1 }}
-            transition={{ duration: 0.45, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.4, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
           />
         </svg>
       )}

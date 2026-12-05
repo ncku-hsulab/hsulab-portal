@@ -11,6 +11,7 @@ import {
 } from "../lib/ceremony-stage";
 import type { Envelope } from "./ceremony";
 import type { Review } from "./describe";
+import { useLiveApplied } from "./live-applied";
 import { useSigning, type Prepared, type SignState } from "./use-signing";
 
 /*
@@ -19,13 +20,20 @@ import { useSigning, type Prepared, type SignState } from "./use-signing";
  * result is the seal and 完成 (or the host's own result screen, `showResult={false}`).
  */
 
-/** The result's title: whether the machine already applied the signed version. */
-export function resultTitle(applied: Applied | void, machine: string, fallback = "已簽署") {
+/**
+ * The result's title: where the signed version stands on the machine. Short, so it never wraps
+ * around a long machine name; the line under it names the machine. "sent" is the daemon
+ * applying it by itself (nothing to approve there), followed until it reports (2026-12-06).
+ */
+export function resultTitle(applied: Applied | void, fallback = "已簽署") {
   if (!applied) return fallback;
-  if (applied.applied === "queued") return `已簽署，${machine} 上線後生效`;
-  if (applied.applied === "sent") return `已簽署，等待 ${machine} 確認`;
-  return `已生效 · ${machine}`;
+  if (applied.applied === "queued") return "上線後生效";
+  if (applied.applied === "sent") return "套用中…";
+  return "已生效";
 }
+
+/** Under a "sent" result that is taking long: leaving is fine. */
+export const SLOW_APPLY_LINE = "機器還沒回報，可以先離開，套用後會在機器頁更新。";
 
 /**
  * The rows worth showing under the sentence: the ones that add something. A row whose value
@@ -173,6 +181,7 @@ export function SignStage({
       )
     : "正在準備簽署內容…";
   const plain = review?.sentence.map((phrase) => phrase.text).join("");
+  const live = useLiveApplied(state.phase === "done" ? state.applied : undefined);
   const rows = review ? extraRows(review) : [];
 
   // An error is one line under the action, with its fix when there is one (2026-12-06).
@@ -270,7 +279,7 @@ export function SignStage({
       lead={title ? (lead ?? (review ? plain : undefined)) : (lead ?? review?.note)}
       technical={
         !technical ? undefined : prepared ? (
-          <SignedFingerprint words={prepared.words} />
+          <SignedFingerprint words={prepared.words} notice={prepared.notice} />
         ) : state.phase === "preparing" ? (
           // Holds the row while the document is prepared, so nothing moves when it is ready.
           <p className="text-[13px] text-muted-foreground">正在準備簽署內容…</p>
@@ -307,9 +316,17 @@ export function SignStage({
         signing.stopElsewhere,
       )}
       done={{
-        title: resultTitle(state.phase === "done" ? state.applied : undefined, machine, doneTitle),
-        line: plain,
-        onDone: () => finishRef.current(state.phase === "done" ? state.applied : undefined),
+        title: resultTitle(live.applied, doneTitle),
+        tone: live.applied?.applied === "sent" ? "pending" : "good",
+        line: live.slow ? (
+          <>
+            {plain}
+            <span className="mt-3 block text-[14px] text-balance">{SLOW_APPLY_LINE}</span>
+          </>
+        ) : (
+          plain
+        ),
+        onDone: () => finishRef.current(live.applied),
       }}
     >
       {details}

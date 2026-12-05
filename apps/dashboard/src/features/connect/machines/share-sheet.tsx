@@ -285,6 +285,7 @@ export function ShareSheet({
         announceApplied({
           machine: machine.name,
           applied,
+          grant: true,
           undo: async () => {
             if (signedGrant.current) await revokeGrant(machine.id, signedGrant.current);
             await refresh();

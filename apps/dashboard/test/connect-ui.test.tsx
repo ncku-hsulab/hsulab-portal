@@ -58,6 +58,7 @@ import {
 import { toSlots } from "../src/features/connect/machines/usage";
 import { requestStatus, requestTitle } from "../src/features/connect/requests/inbox";
 import { extraRows, resultTitle, signVerb } from "../src/features/connect/signing/sign-stage";
+import { appliedToastTitle } from "../src/features/connect/signing/review";
 
 describe("signing step", () => {
   const review = {
@@ -93,9 +94,12 @@ describe("signing step", () => {
   });
 
   test("the result says whether the machine applied it", () => {
-    expect(resultTitle({ version: 3, applied: "machine" }, "gpu1")).toBe("已生效 · gpu1");
-    expect(resultTitle({ version: 3, applied: "queued" }, "gpu1")).toBe("已簽署，gpu1 上線後生效");
-    expect(resultTitle(undefined, "你的帳號", "已建立簽名鏈")).toBe("已建立簽名鏈");
+    expect(resultTitle({ version: 3, applied: "machine" })).toBe("已生效");
+    expect(resultTitle({ version: 3, applied: "queued" })).toBe("上線後生效");
+    expect(resultTitle({ version: 3, applied: "sent" })).toBe("套用中…");
+    expect(resultTitle(undefined, "已建立簽名鏈")).toBe("已建立簽名鏈");
+    expect(appliedToastTitle("sent", "gpu1")).toBe("已送到 gpu1，套用中…");
+    expect(appliedToastTitle("machine", "gpu1")).toBe("已生效 · gpu1");
   });
 });
 

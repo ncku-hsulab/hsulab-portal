@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   appliedState,
+  followApplied,
   approveAccountConfirmation,
   approveEnrollment,
   awaitAccountRemoval,
@@ -740,11 +741,24 @@ describe("final contract paths (openapi.yaml)", () => {
     expect(await appliedState(machine.id, 14, { intervalMs: 0 })).toEqual({
       version: 14,
       applied: "machine",
+      machineId: machine.id,
     });
     answers.push(() => json(200, { ...detail, online: false }));
     expect((await appliedState(machine.id, 15, { intervalMs: 0 })).applied).toBe("queued");
     answers.push(() => json(200, detail));
-    expect((await appliedState(machine.id, 15, { tries: 1, intervalMs: 0 })).applied).toBe("sent");
+    const sent = await appliedState(machine.id, 15, { tries: 1, intervalMs: 0 });
+    expect(sent.applied).toBe("sent");
+    // The result keeps following a "sent" version until the daemon reports it.
+    answers.push(
+      () => json(200, detail),
+      () => json(200, { ...detail, appliedPolicyVersion: 15 }),
+    );
+    expect((await followApplied(sent, { intervalMs: 0 })).applied).toBe("machine");
+    // Gone offline meanwhile: 上線後生效.
+    answers.push(() => json(200, { ...detail, online: false }));
+    expect((await followApplied(sent, { intervalMs: 0 })).applied).toBe("queued");
+    // Never reported within the limit: still "sent", so the page says it is fine to leave.
+    expect((await followApplied(sent, { intervalMs: 0, limitMs: 0 })).applied).toBe("sent");
   });
 });
 

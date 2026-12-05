@@ -33,6 +33,7 @@ export function usePolicySigner(machine: MachineDetail) {
         announceApplied({
           machine: machine.name,
           applied,
+          grant: change?.kind === "add-grant",
           undo:
             change?.kind === "add-grant"
               ? () => revokeGrant(machine.id, change.grant.id).then(refresh)

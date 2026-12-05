@@ -47,6 +47,11 @@ export type Prepared = {
   /** The six words shown under the review; by default those of the payload. */
   words?: string[];
   /**
+   * The words also appear in the owner's machines' notices: only a new grant raises one
+   * (PROTOCOL.md 3.5.4); other changes notify nobody's machine.
+   */
+  notice?: boolean;
+  /**
    * Set when this browser's session key may sign this kind of document (PROTOCOL.md 12.3): never
    * for a chain link or an enrollment bundle. `highRisk` limits it to 10 minutes after sign-in.
    */
@@ -105,6 +110,7 @@ export function policyPreparer(
       chain,
       chains: draft.chains,
       words,
+      notice: applied.kind === "add-grant",
       session: await sessionFor([machineId], { highRisk: isHighRisk(base, next) }),
       documentKind: "machine-policy",
       machineId,

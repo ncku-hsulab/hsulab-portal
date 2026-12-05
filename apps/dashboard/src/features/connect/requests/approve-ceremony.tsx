@@ -318,7 +318,7 @@ export function ApproveCeremony({
           onChange={setDuration}
         />
       }
-      technical={prepared && <SignedFingerprint words={prepared.words} />}
+      technical={prepared && <SignedFingerprint words={prepared.words} notice />}
       notice={notice}
       action={{
         label: state.phase === "error" ? "重新準備" : "用 Passkey 核准",
