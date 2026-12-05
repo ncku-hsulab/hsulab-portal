@@ -262,6 +262,7 @@ export function SignStage({
     </>
   ) : undefined;
 
+  // TODO(docs): a 「了解更多」 <DocLink topic="connect" section="為什麼要簽署" /> under the action once /docs lands.
   return (
     <Ceremony
       phase={phase}

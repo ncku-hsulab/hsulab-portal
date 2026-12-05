@@ -59,7 +59,8 @@ export function SshPage({ machine, role }: MachineProps) {
             <ToggleRow
               icon={SquareTerminal}
               label="允許用 SSH 連到這台機器"
-              info="連線經 HsuLab Connect 加密轉送，這台機器不需要公開 IP，也不用開放任何連入的連接埠。開啟需要用 Passkey 簽署；關閉立即生效，正在進行的 SSH 連線會中斷。"
+              // TODO(docs): <DocLink topic="connect" section="為什麼要簽署" /> once /docs lands.
+              info="SSH 經 HsuLab Connect 中繼加密轉送，機器不需公開 IP，也不開放連入的連接埠。開啟要用 Passkey 簽署，關閉立即生效並中斷進行中的連線。"
               detail={
                 !effective.sshEnabled && !role.sign
                   ? "只有擁有者或簽署者可以開啟"
@@ -89,7 +90,7 @@ export function SshPage({ machine, role }: MachineProps) {
               <ToggleRow
                 icon={BadgeCheck}
                 label="用 HsuLab 帳號登入"
-                info="hsulab ssh 會向入口取得 8 小時有效的 SSH 憑證並自動更新，這台機器信任入口簽發的憑證，所以不用密碼或另外設定金鑰。開啟需要簽署，關閉立即生效。"
+                info="hsulab ssh 向入口取得 8 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。開啟要簽署，關閉立即生效。"
                 detail={
                   !effective.portalCert && !role.sign
                     ? "只有擁有者或簽署者可以開啟"

@@ -153,9 +153,10 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
               : machine.lastOnlineAt && `最後上線 ${formatShortDate(machine.lastOnlineAt)}`
           }
           value={machine.online ? transportText(machine.transport) : undefined}
+          // TODO(docs): <DocLink topic="connect" section="直連與經中繼" /> once /docs lands.
           info={
             machine.online && machine.transport
-              ? "機器和 HsuLab Connect 之間優先用 QUIC（UDP 443），較快，換網路也不斷線。所在網路擋 UDP 時改用 TCP 443，功能相同、速度可能稍慢，之後會自動再試 QUIC。所有連線都經 HsuLab Connect 中繼並全程加密。"
+              ? "機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP 443），換網路也不斷線。所在網路擋 UDP 時改用 TCP 443，功能相同、可能稍慢，並會定期再試 QUIC。"
               : undefined
           }
           tone={machine.online ? "good" : "muted"}
