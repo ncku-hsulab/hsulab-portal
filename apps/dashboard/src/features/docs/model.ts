@@ -4,8 +4,10 @@
  * The website's `features/docs/model.ts` is the same file.
  */
 
-/** Who a topic is written for; a label and a search filter, never an access rule. */
-export const AUDIENCES = ["member", "owner", "admin"] as const;
+import { AUDIENCES } from "./config";
+
+export { AUDIENCES };
+/** Who a topic is written for (config.ts); a label and a search filter, never an access rule. */
 export type Audience = (typeof AUDIENCES)[number];
 
 /** A category from `content/categories.ts`: the one closed list a topic must belong to. */

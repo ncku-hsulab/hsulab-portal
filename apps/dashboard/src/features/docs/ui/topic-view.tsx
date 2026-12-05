@@ -8,8 +8,7 @@ import type { DocsSource } from "../source";
 import { isTourId, type TourLauncher } from "../tours";
 import { DocBlocks, type EmbedRegistry } from "./doc-content";
 import { DocLink } from "../doc-link";
-
-const audienceLabel = { member: "成員", owner: "應用負責人", admin: "管理員" } as const;
+import { audienceLabels } from "../config";
 
 /**
  * One topic: 「快速理解」 first (a minute to read), then 「技術細節」 with its sections. A
@@ -47,7 +46,7 @@ export function TopicView({
     <div className="xl:grid xl:grid-cols-[minmax(0,44rem)_12rem] xl:justify-between xl:gap-10">
       <article className="min-w-0 text-[15px] leading-relaxed text-pretty">
         <p className="text-[13px] text-muted-foreground">
-          寫給{topic.audience.map((value) => audienceLabel[value]).join("、")}
+          寫給{topic.audience.map((value) => audienceLabels[value]).join("、")}
           {topic.preview && " · 部分內容尚未推出"}
         </p>
 
