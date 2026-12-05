@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ChangeSource } from "../../lib/change-listener.ts";
 import { canonicalJson } from "../app-routes/gateway-config.ts";
 
 /**
@@ -7,24 +8,35 @@ import { canonicalJson } from "../app-routes/gateway-config.ts";
  * generation counter. Nothing here knows what the content is.
  */
 
-/** How often a waiting process reads a generation counter. */
+/** How often a waiting process reads a generation counter when nothing notifies it. */
 export const POLL_MS = 200;
+/** The safety read while notifications arrive: a missed one still converges this fast. */
+export const FALLBACK_POLL_MS = 5_000;
 
 type Waiter = { resolve: (generation: number) => void; reject: (error: unknown) => void };
 
+/** Notifications that make a watcher read at once; `topic` is the trigger's payload. */
+export type WakeOn = { changes: ChangeSource; topic: string; fallbackMs?: number };
+
 /**
- * One reader of a generation counter for every waiting request in this process. It reads every
- * `pollMs` only while at least one request waits, and stops when none do.
+ * One reader of a generation counter for every waiting request in this process. It reads only
+ * while at least one request waits: at once when a notification arrives, otherwise every
+ * `fallbackMs` while the listener is up and every `pollMs` while it is not.
  */
 export class GenerationWatcher {
   private readonly waiters = new Set<Waiter>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private reading = false;
+  /** A notification arrived that no completed read has seen yet. */
+  private pending = false;
   private readonly read: () => Promise<number>;
   private readonly pollMs: number;
-  constructor(read: () => Promise<number>, pollMs = POLL_MS) {
+  private readonly wakeOn: WakeOn | null;
+  constructor(read: () => Promise<number>, pollMs = POLL_MS, wakeOn?: WakeOn) {
     this.read = read;
     this.pollMs = pollMs;
+    this.wakeOn = wakeOn ?? null;
+    wakeOn?.changes.subscribe(wakeOn.topic, () => this.wake());
   }
   get waiting(): number {
     return this.waiters.size;
@@ -58,16 +70,36 @@ export class GenerationWatcher {
       this.schedule();
     });
   }
+  private interval(): number {
+    return this.wakeOn?.changes.listening
+      ? (this.wakeOn.fallbackMs ?? FALLBACK_POLL_MS)
+      : this.pollMs;
+  }
+  /**
+   * Also marks a notification nobody waited for: the caller read the generation just before
+   * waiting, and a change between that read and the wait must not sit until the safety read.
+   */
+  private wake() {
+    this.pending = true;
+    if (!this.waiters.size || this.reading) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    void this.poll();
+  }
   /** At most one pending read: a timer, or a read in flight that reschedules itself. */
   private schedule() {
     if (this.timer || this.reading || !this.waiters.size) return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.poll();
-    }, this.pollMs);
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        void this.poll();
+      },
+      this.pending ? 0 : this.interval(),
+    );
   }
   private async poll() {
     this.reading = true;
+    this.pending = false;
     let generation: number | null = null;
     let failure: unknown = null;
     try {
@@ -112,6 +144,7 @@ export type SignedStreamOptions<T> = {
   /** A signed body is reused this long; agents measure freshness from its `issuedAt`. */
   reuseMs?: number;
   pollMs?: number;
+  wakeOn?: WakeOn;
   now?: () => number;
 };
 
@@ -120,7 +153,7 @@ export type SignedStreamOptions<T> = {
  * first). Concurrent requests share one build, and one signature for `reuseMs`.
  */
 export class SignedStream<T extends { generation: number }> {
-  private readonly options: Required<Omit<SignedStreamOptions<T>, "pollMs">>;
+  private readonly options: Required<Omit<SignedStreamOptions<T>, "pollMs" | "wakeOn">>;
   private readonly watcher: GenerationWatcher;
   private readonly snapshots = new Map<number, StreamSnapshot<T>>();
   private readonly signatures = new Map<number, { at: number; value: SignedSnapshot }>();
@@ -129,7 +162,7 @@ export class SignedStream<T extends { generation: number }> {
   builds = 0;
   constructor(options: SignedStreamOptions<T>) {
     this.options = { keep: 8, reuseMs: 10_000, now: Date.now, ...options };
-    this.watcher = new GenerationWatcher(options.readGeneration, options.pollMs);
+    this.watcher = new GenerationWatcher(options.readGeneration, options.pollMs, options.wakeOn);
   }
   generation(): Promise<number> {
     return this.options.readGeneration();

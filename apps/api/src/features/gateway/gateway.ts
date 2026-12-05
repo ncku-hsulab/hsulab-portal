@@ -8,6 +8,7 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Config } from "../../lib/config.ts";
+import type { ChangeSource } from "../../lib/change-listener.ts";
 import type { Db } from "../../lib/db.ts";
 import { isActiveSession, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { digestHex } from "../app-routes/gateway-access.ts";
@@ -94,15 +95,25 @@ export function registerGateway(
   config: Config,
   db: Db,
   guests: GuestService | null = null,
+  changes?: ChangeSource,
 ): void {
   const suffixes = routeSuffixes(config);
   // One build per generation in this process, shared by every waiting agent.
   const streams =
     config.GATEWAY_CONFIG_SIGNING_KEY && config.GATEWAY_AGENT_TOKEN
-      ? createAccessStreams(db, config.GATEWAY_CONFIG_SIGNING_KEY, config.GATEWAY_AGENT_TOKEN)
+      ? createAccessStreams(
+          db,
+          config.GATEWAY_CONFIG_SIGNING_KEY,
+          config.GATEWAY_AGENT_TOKEN,
+          changes,
+        )
       : null;
   // Probe sequence numbers are watched the same way, only while a probe-aware agent waits.
-  const probeWatcher = new GenerationWatcher(() => latestProbeSeq(db));
+  const probeWatcher = new GenerationWatcher(
+    () => latestProbeSeq(db),
+    undefined,
+    changes && { changes, topic: "probe" },
+  );
 
   function agentAllowed(c: Context): boolean {
     const token = config.GATEWAY_AGENT_TOKEN;
@@ -275,6 +286,7 @@ export function registerGateway(
       deltas: streams.deltas,
       probeWatcher,
       agentAllowed,
+      ...(changes && { changes }),
     });
 
   /** Exchanges a sign-in code for a gateway session on the agent's behalf. */

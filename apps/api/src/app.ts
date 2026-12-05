@@ -70,6 +70,7 @@ import {
   sessionHelpers,
   type RouteContext,
 } from "./http/context.ts";
+import type { ChangeSource } from "./lib/change-listener.ts";
 import type { Config } from "./lib/config.ts";
 import type { Db } from "./lib/db.ts";
 import type { Mailer } from "./lib/mail.ts";
@@ -85,6 +86,8 @@ type Dependencies = {
   accessTokens?: AccessTokenResolver;
   /** D12: which machine services may be route targets; by default none (see machine-target.ts). */
   machineServices?: MachineServicePolicy;
+  /** Wakes waiting gateway agents on database notifications; without it they only poll. */
+  changes?: ChangeSource;
 };
 
 /** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
@@ -104,6 +107,7 @@ export function createApp({
   iconStorage,
   accessTokens,
   machineServices,
+  changes,
 }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
@@ -265,7 +269,7 @@ export function createApp({
     info: { title: "HsuLab Portal API", version: "1.0.0" },
   });
   registerApiDocsRoutes(app);
-  registerGateway(app, config, db, guests);
+  registerGateway(app, config, db, guests, changes);
   registerGuestSignInRoutes(app, db, config, guests);
   app.onError((error) =>
     error instanceof InvalidBearerToken

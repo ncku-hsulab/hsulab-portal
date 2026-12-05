@@ -1,4 +1,5 @@
 import { Prisma } from "../../generated/prisma/client.ts";
+import type { ChangeSource } from "../../lib/change-listener.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import {
@@ -338,7 +339,12 @@ export class AccessDeltas {
 }
 
 /** The access state stream (every agent signs identities) and its deltas. */
-export function createAccessStreams(db: Db, signingKey: string, agentToken: string) {
+export function createAccessStreams(
+  db: Db,
+  signingKey: string,
+  agentToken: string,
+  changes?: ChangeSource,
+) {
   const sign = (body: string) => signConfig(body, signingKey);
   const readGeneration = () => currentGeneration(db);
   const fingerprint = sealFingerprint(agentToken);
@@ -346,6 +352,7 @@ export function createAccessStreams(db: Db, signingKey: string, agentToken: stri
     readGeneration,
     sign,
     project: () => readAccessContent(db, { fingerprint }),
+    ...(changes && { wakeOn: { changes, topic: "access" } }),
   });
   return {
     identity,

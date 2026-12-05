@@ -49,6 +49,101 @@ test("a waiter ends at its timeout or abort with the latest generation, and sees
   assert.equal(await watcher.wait(7, 5_000), 8, "the reader restarts after a failure");
 });
 
+/** A listener under the test's control: `listening` and notifications are set by hand. */
+function fakeChanges() {
+  const wakes = new Map<string, Set<() => void>>();
+  return {
+    listening: true,
+    subscribe(topic: string, wake: () => void) {
+      const set = wakes.get(topic) ?? new Set();
+      wakes.set(topic, set.add(wake));
+      return () => set.delete(wake);
+    },
+    notify(topic: string) {
+      for (const wake of wakes.get(topic) ?? []) wake();
+    },
+  };
+}
+
+test("a notification wakes waiters at once; the safety read is slow while listening", async () => {
+  let generation = 1,
+    reads = 0;
+  const changes = fakeChanges();
+  const watcher = new GenerationWatcher(
+    async () => {
+      reads++;
+      return generation;
+    },
+    5,
+    { changes, topic: "access", fallbackMs: 10_000 },
+  );
+  const waiting = watcher.wait(1, 5_000);
+  await pause(60);
+  assert.equal(reads, 0, "no polling at the short interval while notifications arrive");
+  generation = 2;
+  changes.notify("config");
+  await pause(20);
+  assert.equal(reads, 0, "another topic does not wake this watcher");
+  const started = Date.now();
+  changes.notify("access");
+  assert.equal(await waiting, 2);
+  assert.ok(Date.now() - started < 50, "woken by the notification, not a timer");
+  assert.equal(reads, 1);
+});
+
+test("a notification just before the wait still wakes it, and one during a read rereads", async () => {
+  let generation = 1,
+    reads = 0;
+  let release: () => void = () => undefined;
+  const changes = fakeChanges();
+  const watcher = new GenerationWatcher(
+    async () => {
+      reads++;
+      const seen = generation;
+      if (reads === 1) await new Promise<void>((resolve) => (release = resolve));
+      return seen;
+    },
+    5,
+    { changes, topic: "access", fallbackMs: 10_000 },
+  );
+  // The caller read 1; the change committed and notified before it started waiting.
+  generation = 2;
+  changes.notify("access");
+  const first = watcher.wait(1, 5_000);
+  await pause(10);
+  assert.equal(reads, 1, "read at once for the notification nobody waited for");
+  // A change commits while that read (which saw 2) is still in flight.
+  generation = 3;
+  changes.notify("access");
+  release();
+  assert.equal(await first, 2);
+  const second = watcher.wait(2, 5_000);
+  assert.equal(await second, 3, "the notification during the read was not lost");
+  assert.ok(reads <= 3);
+});
+
+test("while the listener is down the watcher polls at the short interval", async () => {
+  let generation = 1,
+    reads = 0;
+  const changes = fakeChanges();
+  changes.listening = false;
+  const watcher = new GenerationWatcher(
+    async () => {
+      reads++;
+      return generation;
+    },
+    10,
+    { changes, topic: "access", fallbackMs: 10_000 },
+  );
+  const waiting = watcher.wait(1, 5_000);
+  await pause(55);
+  assert.ok(reads >= 2, `polled without notifications, saw ${reads}`);
+  generation = 2;
+  const started = Date.now();
+  assert.equal(await waiting, 2);
+  assert.ok(Date.now() - started < 100);
+});
+
 test("the state endpoint answers 204 for unchanged and a signed state once the generation moves", async () => {
   const keys = generateKeyPairSync("ed25519");
   const token = "test-only-agent-token".padEnd(40, "x");

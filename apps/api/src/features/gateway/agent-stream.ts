@@ -1,6 +1,7 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { Config } from "../../lib/config.ts";
+import type { ChangeSource } from "../../lib/change-listener.ts";
 import type { Db } from "../../lib/db.ts";
 import { agentVersionSchema } from "../app-routes/contracts.ts";
 import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
@@ -108,6 +109,7 @@ export function registerAgentStream(
     deltas: AccessDeltas;
     probeWatcher: GenerationWatcher;
     agentAllowed: (c: Context) => boolean;
+    changes?: ChangeSource;
   },
 ): void {
   const latestVersion = async () =>
@@ -117,7 +119,11 @@ export function registerAgentStream(
         select: { version: true },
       })
     )?.version ?? 0;
-  const configWatcher = new GenerationWatcher(latestVersion);
+  const configWatcher = new GenerationWatcher(
+    latestVersion,
+    undefined,
+    deps.changes && { changes: deps.changes, topic: "config" },
+  );
   const acks = new AckWriter(async (agentId, ack) => {
     const data = {
       appliedVersion: ack.appliedVersion,
