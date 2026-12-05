@@ -221,6 +221,107 @@
           "code"
         ]
       },
+      "SignInStarted": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 99
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "requestId",
+          "number",
+          "expiresAt"
+        ]
+      },
+      "SignInRequestState": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied",
+              "mismatch",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "SignInApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied",
+              "mismatch",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "hasPasskey": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "ipAddress",
+          "createdAt",
+          "expiresAt",
+          "choices",
+          "state",
+          "hasPasskey"
+        ]
+      },
       "PasskeyOptions": {
         "type": "object",
         "properties": {
@@ -243,6 +344,113 @@
         "required": [
           "challengeId",
           "options"
+        ]
+      },
+      "SignInApprovalNumber": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "number"
+        ]
+      },
+      "SignInApprovalAssertion": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credential": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "rawId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "public-key"
+                ]
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string"
+                  },
+                  "attestationObject": {
+                    "type": "string"
+                  },
+                  "authenticatorData": {
+                    "type": "string"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "clientDataJSON"
+                ],
+                "additionalProperties": {}
+              },
+              "clientExtensionResults": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response",
+              "clientExtensionResults"
+            ],
+            "additionalProperties": {}
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "challengeId",
+          "credential",
+          "number"
+        ]
+      },
+      "DeviceApprovalSetting": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "thisDevice": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "thisDevice"
         ]
       },
       "PasskeyAssertion": {
@@ -407,11 +615,18 @@
               "PASSKEY",
               "GITHUB",
               "DISCORD",
-              "AUTOMATION_KEY"
+              "AUTOMATION_KEY",
+              "DEVICE"
             ]
           },
           "device": {
             "type": "string"
+          },
+          "approvedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ipAddress": {
             "type": [
@@ -11390,6 +11605,822 @@
         "description": "**呼叫方式**：瀏覽器　**限流**：不限"
       }
     },
+    "/api/v1/auth/sign-in/start": {
+      "post": {
+        "description": "Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartEmail"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "signin-approval-start",
+            "limit": 30,
+            "windowSeconds": 600,
+            "per": "ip"
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/sign-in/requests/{id}": {
+      "get": {
+        "description": "The request's state for the browser that started it, waiting up to `wait` seconds (default 25) for a change. `approved` signs this browser in (once).\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 600 次（每個來源 IP）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 25
+            },
+            "required": false,
+            "name": "wait",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInRequestState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "signin-approval-poll",
+            "limit": 600,
+            "windowSeconds": 600,
+            "per": "ip"
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/sign-in/requests/{id}/email": {
+      "post": {
+        "description": "改寄驗證碼: stops asking the devices and mails the code instead. The same answer for every identity.\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "signin-approval-mail",
+            "limit": 30,
+            "windowSeconds": 600,
+            "per": "ip"
+          }
+        ]
+      }
+    },
+    "/api/v1/me/sign-in-requests": {
+      "get": {
+        "description": "Open sign-in requests this device may approve. Pages read it on open, after a realtime reconnect or resync, and poll it while the stream is down.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SignInApprovalRequest"
+                      }
+                    }
+                  },
+                  "required": [
+                    "requests"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInApprovalRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}/options": {
+      "post": {
+        "description": "Passkey options for approving, once the right number was tapped. A wrong number ends the request (`mismatch`).\n\n**呼叫方式**：瀏覽器　**限流**：每分鐘 10 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInApprovalNumber"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "signin-approval-options",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}/approve": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInApprovalAssertion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}/deny": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      }
+    },
+    "/api/v1/me/security/device-approval": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceApprovalSetting"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      },
+      "put": {
+        "description": "用其他裝置核准登入 on or off for the account. Needs a recent sign-in.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceApprovalSetting"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
+      }
+    },
+    "/api/v1/me/sessions/current/sign-in-requests": {
+      "put": {
+        "description": "這台接收登入請求: whether sign-in requests may come to this device.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accepts": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "accepts"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceApprovalSetting"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
+      }
+    },
     "/api/v1/auth/passkey/options": {
       "post": {
         "responses": {
@@ -12983,7 +14014,7 @@
     },
     "/api/v1/me/client-diagnostics": {
       "post": {
-        "description": "A slow or stalled request seen by the dashboard (at most 20 a minute per person), kept in the audit log as dashboard.slow_request.",
+        "description": "A slow or stalled request seen by the dashboard (at most 20 a minute per person), kept in the audit log as dashboard.slow_request.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
         "requestBody": {
           "required": true,
           "content": {
@@ -13025,7 +14056,18 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
       }
     },
     "/api/v1/me/passkeys": {
@@ -29600,7 +30642,7 @@
         "tags": [
           "公告"
         ],
-        "description": "Announcements one may read, pinned first and then newest first (at most 200). `status=expired` lists the expired ones.",
+        "description": "Announcements one may read, pinned first and then newest first (at most 200). `status=expired` lists the expired ones.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -29646,13 +30688,32 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read"
       },
       "post": {
         "tags": [
           "公告"
         ],
-        "description": "Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED).",
+        "description": "Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：每小時 10 次（每人）；每天 30 次（每人）；每天 60 次（全站）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -29705,16 +30766,78 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnnouncementRateLimited"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "announcement-post",
+            "limit": 10,
+            "windowSeconds": 3600,
+            "per": "user"
+          },
+          {
+            "name": "announcement-post-day",
+            "limit": 30,
+            "windowSeconds": 86400,
+            "per": "user"
+          },
+          {
+            "name": "announcement-post-all",
+            "limit": 60,
+            "windowSeconds": 86400,
+            "per": "site"
+          }
+        ]
       }
     },
     "/api/v1/announcements/unread-count": {
@@ -29743,7 +30866,27 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限"
       }
     },
     "/api/v1/announcements/options": {
@@ -29751,7 +30894,7 @@
         "tags": [
           "公告"
         ],
-        "description": "Roles and people one may address, and what this poster may choose.",
+        "description": "Roles and people one may address, and what this poster may choose.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -29783,7 +30926,26 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read"
       }
     },
     "/api/v1/announcements/reach": {
@@ -29791,7 +30953,7 @@
         "tags": [
           "公告"
         ],
-        "description": "How many people an audience reaches, and how many of them get email or push.",
+        "description": "How many people an audience reaches, and how many of them get email or push.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -29852,7 +31014,26 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read"
       }
     },
     "/api/v1/announcements/{id}": {
@@ -29912,13 +31093,33 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限"
       },
       "patch": {
         "tags": [
           "公告"
         ],
-        "description": "The author edits the text, category, maintenance window, expiry and (administrators) the pin. The audience and delivery are fixed once posted; nobody is notified again.",
+        "description": "The author edits the text, category, maintenance window, expiry and (administrators) the pin. The audience and delivery are fixed once posted; nobody is notified again.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -29991,13 +31192,32 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:write"
       },
       "delete": {
         "tags": [
           "公告"
         ],
-        "description": "The author or an administrator deletes it, with its inbox items. Never refused otherwise.",
+        "description": "The author or an administrator deletes it, with its inbox items. Never refused otherwise.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -30060,7 +31280,26 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:write"
       }
     },
     "/api/v1/announcements/{id}/deletion": {
@@ -30068,7 +31307,7 @@
         "tags": [
           "公告"
         ],
-        "description": "What deleting takes with it (recipients' inbox items, unsent deliveries).",
+        "description": "What deleting takes with it (recipients' inbox items, unsent deliveries).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -30131,7 +31370,26 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read"
       }
     },
     "/api/v1/announcements/{id}/read": {
@@ -30139,7 +31397,7 @@
         "tags": [
           "公告"
         ],
-        "description": "Marks it read (and its inbox item).",
+        "description": "Marks it read (and its inbox item).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -30192,7 +31450,26 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read"
       }
     },
     "/api/v1/announcements/read-all": {
@@ -30200,7 +31477,7 @@
         "tags": [
           "公告"
         ],
-        "description": "Marks every unread announcement read (and their inbox items).",
+        "description": "Marks every unread announcement read (and their inbox items).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -30222,7 +31499,26 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "announcements:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "announcements:read"
       }
     },
     "/api/v1/internal/alerts": {
@@ -31963,6 +33259,10 @@
     {
       "name": "通知",
       "description": "站內通知、通知偏好與推播訂閱。"
+    },
+    {
+      "name": "公告",
+      "description": "實驗室公告。"
     },
     {
       "name": "服務狀態",

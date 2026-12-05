@@ -65,6 +65,9 @@ export const LIMITS = {
   emailLink: sending("email-link", 30, 10 * MINUTE, "ip"),
   emailLinkAll: sending("email-link-all", 600, 10 * MINUTE, "site"),
   guestStart: sending("guest-start", 10, 10 * MINUTE, "ip"),
+  /** 用其他裝置核准登入: a start pushes to the account's devices or mails the code. */
+  signInApprovalStart: sending("signin-approval-start", 30, 10 * MINUTE, "ip"),
+  signInApprovalMail: sending("signin-approval-mail", 30, 10 * MINUTE, "ip"),
   guestCheck: sending("guest-check", 30, 10 * MINUTE, "ip"),
   notificationTest: sending("notification-test", 1, 30_000, "user"),
   cliDeviceAddress: sending("cli-device-address", 10, MINUTE, "ip"),
@@ -88,6 +91,10 @@ export const LIMITS = {
   connectToken: limit("connect-token", 30, MINUTE, "user"),
   nasRequest: limit("nas-request", 12, MINUTE, "user"),
   nasStrength: limit("nas-strength", 20, MINUTE, "user"),
+  /** The new device waits on its request (long poll, up to 25 s each). */
+  signInApprovalPoll: limit("signin-approval-poll", 600, 10 * MINUTE, "ip"),
+  /** Passkey challenges for approving a sign-in. */
+  signInApprovalOptions: limit("signin-approval-options", 10, MINUTE, "user"),
 
   // Stopped by a sending limit again and again: an audit event, then administrators are told.
   limitedAudit: limit("api-limited-audit", 20, 10 * MINUTE, "user", "policy"),
@@ -228,6 +235,14 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/auth/email/start": internal(["browser"], { limits: ["emailStart"] }),
   "GET /api/v1/auth/challenge": internal(["anyone"]),
   "POST /api/v1/auth/email/verify": internal(["browser"], { limits: ["emailVerify"] }),
+  // 用其他裝置核准登入: the new device's side.
+  "POST /api/v1/auth/sign-in/start": internal(["browser"], { limits: ["signInApprovalStart"] }),
+  "GET /api/v1/auth/sign-in/requests/{id}": internal(["browser"], {
+    limits: ["signInApprovalPoll"],
+  }),
+  "POST /api/v1/auth/sign-in/requests/{id}/email": internal(["browser"], {
+    limits: ["signInApprovalMail"],
+  }),
   "POST /api/v1/auth/logout": internal(["browser"]),
   "POST /api/v1/auth/passkey/options": internal(["browser"]),
   "POST /api/v1/auth/passkey/verify": internal(["browser"]),
@@ -249,6 +264,18 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/me/email": p("帳號", S, { limits: ["emailLink", "emailLinkAll"] }),
   "POST /api/v1/me/email/verify": p("帳號", S, { limits: ["emailLink"] }),
   "POST /api/v1/me/client-errors": internal(["browser"], { limits: ["clientError"] }),
+  "POST /api/v1/me/client-diagnostics": internal(["browser"]),
+  // 用其他裝置核准登入: the signed-in device's side (a browser session only).
+  "GET /api/v1/me/sign-in-requests": internal(["browser"]),
+  "GET /api/v1/me/sign-in-requests/{id}": internal(["browser"]),
+  "POST /api/v1/me/sign-in-requests/{id}/options": internal(["browser"], {
+    limits: ["signInApprovalOptions"],
+  }),
+  "POST /api/v1/me/sign-in-requests/{id}/approve": internal(["browser"]),
+  "POST /api/v1/me/sign-in-requests/{id}/deny": internal(["browser"]),
+  "GET /api/v1/me/security/device-approval": p("帳號", ["browser"]),
+  "PUT /api/v1/me/security/device-approval": p("帳號", ["browser"]),
+  "PUT /api/v1/me/sessions/current/sign-in-requests": p("帳號", ["browser"]),
   "GET /api/v1/me/passkeys": p("帳號", S),
   "PATCH /api/v1/me/passkeys/{id}": p("帳號", S),
   "POST /api/v1/me/passkeys/{id}/revoke": p("帳號", S),

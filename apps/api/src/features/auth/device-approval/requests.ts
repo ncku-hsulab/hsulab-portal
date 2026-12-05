@@ -3,7 +3,8 @@ import type { Prisma, SignInRequestState } from "../../../generated/prisma/clien
 import type { Db } from "../../../lib/db.ts";
 import { deviceLabel } from "../../../lib/device.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
-import { LIVE_WINDOW_MS, type LiveBus } from "./live.ts";
+import { publish } from "../../../lib/realtime/events.ts";
+import { PRESENCE_MS } from "../../../lib/realtime/presence.ts";
 
 /**
  * 用其他裝置核准登入 (approved 2026-12-06). A sign-in asks the account's recent devices
@@ -50,7 +51,7 @@ type Eligible = {
 /**
  * The devices that may be asked: live, full (not recovery) sessions that accept requests;
  * those with a push subscription and seen within 7 days get a push, and those with Portal open
- * right now (a fresh heartbeat) get it in the app.
+ * right now (an open realtime stream, lib/realtime/presence.ts) get it in the app.
  */
 export async function eligibleDevices(
   tx: Prisma.TransactionClient,
@@ -68,22 +69,23 @@ export async function eligibleDevices(
     select: {
       id: true,
       createdAt: true,
-      liveAt: true,
+      streamSeenAt: true,
       pushSubscriptions: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
     },
   });
   const recent = new Date(now.getTime() - RECENT_MS);
-  const live = new Date(now.getTime() - LIVE_WINDOW_MS);
+  const live = new Date(now.getTime() - PRESENCE_MS);
   return {
     push: sessions
       .filter(
         (session) =>
           session.pushSubscriptions.length > 0 &&
-          (session.createdAt > recent || (session.liveAt !== null && session.liveAt > recent)),
+          (session.createdAt > recent ||
+            (session.streamSeenAt !== null && session.streamSeenAt > recent)),
       )
       .map((session) => ({ sessionId: session.id, subscriptions: session.pushSubscriptions })),
     inApp: sessions
-      .filter((session) => session.liveAt !== null && session.liveAt > live)
+      .filter((session) => session.streamSeenAt !== null && session.streamSeenAt > live)
       .map((s) => s.id),
   };
 }
@@ -127,7 +129,6 @@ type PushJob = {
  */
 export async function startRequest(
   tx: Prisma.TransactionClient,
-  live: LiveBus,
   input: {
     user: { id: string; status: string; deviceApprovalSignIn: boolean } | null;
     meta: ClientMeta;
@@ -171,7 +172,7 @@ export async function startRequest(
     }
   }
   // One open request per account: a newer one replaces the older (its prompts close).
-  const replaced = user ? await closeOpen(tx, live, user.id, "CANCELLED", now) : [];
+  const replaced = user ? await closeOpen(tx, user.id, "CANCELLED", now) : [];
   await tx.signInRequest.create({
     data: {
       id,
@@ -187,7 +188,11 @@ export async function startRequest(
     },
   });
   if (user && reach !== "none") {
-    await live.publish(tx, user.id, { kind: "signin-approval", data: { type: "request", id } });
+    await publish(tx, {
+      kind: "signin-approval",
+      audience: { userIds: [user.id] },
+      data: { type: "request", id },
+    });
     await tx.auditEvent.create({
       data: {
         actorId: null,
@@ -237,7 +242,6 @@ async function closingPushes(
 /** Ends every open request of an account (a newer request replaces them). */
 async function closeOpen(
   tx: Prisma.TransactionClient,
-  live: LiveBus,
   userId: string,
   state: SignInRequestState,
   now: Date,
@@ -254,8 +258,9 @@ async function closeOpen(
       data: { state: ended, decidedAt: now },
     });
     if (request.reach === "none") continue;
-    await live.publish(tx, userId, {
+    await publish(tx, {
       kind: "signin-approval",
+      audience: { userIds: [userId] },
       data: { type: "closed", id: request.id },
     });
     pushes.push(...(await closingPushes(tx, request)));
@@ -269,7 +274,6 @@ async function closeOpen(
  */
 export async function closeRequest(
   tx: Prisma.TransactionClient,
-  live: LiveBus,
   id: string,
   state: Exclude<SignInRequestState, "PENDING">,
   extra: { approverSessionId?: string } = {},
@@ -285,7 +289,11 @@ export async function closeRequest(
     select: { id: true, userId: true, reach: true, pushedTo: true },
   });
   if (!request.userId || request.reach === "none") return [];
-  await live.publish(tx, request.userId, { kind: "signin-approval", data: { type: "closed", id } });
+  await publish(tx, {
+    kind: "signin-approval",
+    audience: { userIds: [request.userId] },
+    data: { type: "closed", id },
+  });
   const action = {
     APPROVED: "approve",
     DENIED: "deny",
@@ -309,13 +317,13 @@ export async function closeRequest(
 }
 
 /** An open request past its time becomes EXPIRED the first time anyone reads it. */
-export async function expireIfDue(db: Db, live: LiveBus, id: string): Promise<PushJob[]> {
+export async function expireIfDue(db: Db, id: string): Promise<PushJob[]> {
   const request = await db.signInRequest.findUnique({
     where: { id },
     select: { state: true, expiresAt: true },
   });
   if (!request || request.state !== "PENDING" || request.expiresAt > new Date()) return [];
-  return (await db.$transaction((tx) => closeRequest(tx, live, id, "EXPIRED"))) ?? [];
+  return (await db.$transaction((tx) => closeRequest(tx, id, "EXPIRED"))) ?? [];
 }
 
 /**

@@ -13,10 +13,10 @@ import {
   type RouteContext,
 } from "../../../http/context.ts";
 import { deviceLabel } from "../../../lib/device.ts";
-import { createRateLimiter } from "../../../lib/rate-limit.ts";
+import { LIMITS } from "../../../lib/api-policy.ts";
+import { overLimit } from "../../../lib/rate-limit.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
 import { optionsSchema, passkeyResponseSchema } from "../passkey.ts";
-import { touchLive, type LiveBus } from "./live.ts";
 import { closeRequest, dispatch, expireIfDue } from "./requests.ts";
 
 const PURPOSE = "APPROVE_SIGN_IN";
@@ -58,10 +58,10 @@ const idParam = z.object({ id: z.uuid() });
  */
 export function registerSignInApprovalRoutes(
   { app, db, config, origin, authenticateRequest }: RouteContext,
-  deps: { sendPush: PushSender; live: LiveBus },
+  deps: { sendPush: PushSender },
 ): void {
   const rpID = new URL(config.PUBLIC_ORIGIN).hostname;
-  const optionsPerUser = createRateLimiter(10, 60_000);
+  const optionsPerUser = LIMITS.signInApprovalOptions;
 
   /** A browser session that may approve (not a CLI token, not recovery-only, accepting). */
   async function approver(c: Context): Promise<Authenticated | null> {
@@ -77,7 +77,7 @@ export function registerSignInApprovalRoutes(
     return session?.acceptsSignInRequests === true;
   }
   async function view(auth: Authenticated, id: string) {
-    await expireIfDue(db, deps.live, id).then((pushes) => dispatch(db, deps.sendPush, pushes));
+    await expireIfDue(db, id).then((pushes) => dispatch(db, deps.sendPush, pushes));
     const request = await db.signInRequest.findFirst({
       where: { id, userId: auth.user.id, reach: { not: "none" } },
     });
@@ -100,7 +100,7 @@ export function registerSignInApprovalRoutes(
   /** Ends the request as MISMATCH and closes every prompt. */
   async function mismatch(auth: Authenticated, id: string) {
     const pushes = await db.$transaction((tx) =>
-      closeRequest(tx, deps.live, id, "MISMATCH", { approverSessionId: auth.sessionId }),
+      closeRequest(tx, id, "MISMATCH", { approverSessionId: auth.sessionId }),
     );
     await dispatch(db, deps.sendPush, pushes ?? []);
   }
@@ -110,7 +110,7 @@ export function registerSignInApprovalRoutes(
       method: "get",
       path: "/api/v1/me/sign-in-requests",
       description:
-        "Open sign-in requests this device may approve. Pages with Portal open poll it until the shared live channel lands; each call also renews this device's presence.",
+        "Open sign-in requests this device may approve. Pages read it on open, after a realtime reconnect or resync, and poll it while the stream is down.",
       responses: {
         200: json(z.object({ requests: z.array(requestViewSchema) })),
         401: json(errorSchema),
@@ -119,7 +119,6 @@ export function registerSignInApprovalRoutes(
     async (c) => {
       const auth = await approver(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
-      await touchLive(db, auth.sessionId);
       if (!(await accepts(auth.sessionId)) || !auth.user.deviceApprovalSignIn)
         return c.json({ requests: [] }, 200);
       const open = await db.signInRequest.findMany({
@@ -185,7 +184,8 @@ export function registerSignInApprovalRoutes(
         await mismatch(auth, id);
         return c.json({ error: "mismatch" }, 409);
       }
-      if (optionsPerUser(auth.user.id)) return c.json({ error: "rate_limited" }, 429);
+      if (await overLimit(db, optionsPerUser, auth.user.id))
+        return c.json({ error: "rate_limited" }, 429);
       const credentials = await db.passkeyCredential.findMany({
         where: { userId: auth.user.id },
         select: { credentialId: true, transports: true },
@@ -281,7 +281,7 @@ export function registerSignInApprovalRoutes(
           data: { counter: verification.authenticationInfo.newCounter, lastUsedAt: now },
         });
         if (consumed.count !== 1 || used.count !== 1) return null;
-        return closeRequest(tx, deps.live, id, "APPROVED", { approverSessionId: auth.sessionId });
+        return closeRequest(tx, id, "APPROVED", { approverSessionId: auth.sessionId });
       });
       if (!pushes) return c.json({ error: "closed" }, 409);
       await dispatch(db, deps.sendPush, pushes);
@@ -302,7 +302,7 @@ export function registerSignInApprovalRoutes(
       const { id } = c.req.valid("param");
       if (!(await view(auth, id))) return c.json({ error: "not_found" }, 404);
       const pushes = await db.$transaction((tx) =>
-        closeRequest(tx, deps.live, id, "DENIED", { approverSessionId: auth.sessionId }),
+        closeRequest(tx, id, "DENIED", { approverSessionId: auth.sessionId }),
       );
       await dispatch(db, deps.sendPush, pushes ?? []);
       return c.json({ ok: true as const }, 200);

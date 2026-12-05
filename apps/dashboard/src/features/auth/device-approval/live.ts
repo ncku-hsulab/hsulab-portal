@@ -1,12 +1,11 @@
+import { eventStream } from "@/lib/realtime/event-stream";
 import { openApprovalRequests } from "./api";
 
 /**
- * Live events for pages that have Portal open, behind one small interface. The shared
- * `/api/v1/events` stream (branch shared-rate-limit) will back `subscribe`:
- * `eventStream.subscribe("signin-approval", (data) => handler(data))`, with this poll running
- * only while `eventStream.connected` is false, and a `resync` event re-reading the open
- * requests. Until it lands, the poll runs every 3 s while the page is visible (it also renews
- * this device's presence) and the service worker's messages wake it at once on a push.
+ * Live sign-in requests for a page that has Portal open. The shared `/api/v1/events` stream
+ * carries them; while it is down this polls the open requests every 3 s (visible pages only),
+ * and after a reconnect or a `resync` it reads them once, since an event may have been missed.
+ * The service worker's messages wake it at once when a push arrives.
  */
 
 export type LiveEvent = { type: "request" | "closed"; id: string };
@@ -23,8 +22,16 @@ export function subscribe(kind: "signin-approval", handler: Handler): () => void
   let stopped = false;
   let controller: AbortController | null = null;
 
-  async function poll() {
-    window.clearTimeout(timer);
+  const seen = (event: LiveEvent) => {
+    if (event.type === "request") {
+      if (known.has(event.id)) return;
+      known.add(event.id);
+    } else known.delete(event.id);
+    handler(event);
+  };
+
+  /** Reads the open requests once and reports what changed. */
+  async function reread() {
     if (stopped || document.visibilityState !== "visible") return;
     controller?.abort();
     controller = new AbortController();
@@ -36,29 +43,44 @@ export function subscribe(kind: "signin-approval", handler: Handler): () => void
     } catch {
       // Offline or signed out: the next round tries again.
     }
-    if (!stopped) timer = window.setTimeout(() => void poll(), POLL_MS);
   }
 
-  const onVisibility = () => void poll();
+  /** The fallback: polls only while the stream is down. */
+  async function poll() {
+    window.clearTimeout(timer);
+    if (stopped || eventStream.connected) return;
+    await reread();
+    if (!stopped && !eventStream.connected) timer = window.setTimeout(() => void poll(), POLL_MS);
+  }
+
+  const offEvents = eventStream.subscribe("signin-approval", (data) => seen(data));
+  const offResync = eventStream.subscribe("resync", () => void reread());
+  const offStatus = eventStream.onStatus((connected, reconnected) => {
+    if (!connected) void poll();
+    else {
+      window.clearTimeout(timer);
+      if (reconnected) void reread();
+    }
+  });
+  const onVisibility = () => void (eventStream.connected ? undefined : poll());
   const onMessage = (event: MessageEvent<unknown>) => {
     const data = event.data;
     if (typeof data !== "object" || data === null || !("type" in data) || !("id" in data)) return;
     if (typeof data.id !== "string") return;
-    if (data.type === REQUEST_MESSAGE) {
-      known.add(data.id);
-      handler({ type: "request", id: data.id });
-    } else if (data.type === CLOSED_MESSAGE) {
-      known.delete(data.id);
-      handler({ type: "closed", id: data.id });
-    }
+    if (data.type === REQUEST_MESSAGE) seen({ type: "request", id: data.id });
+    else if (data.type === CLOSED_MESSAGE) seen({ type: "closed", id: data.id });
   };
   document.addEventListener("visibilitychange", onVisibility);
   navigator.serviceWorker?.addEventListener("message", onMessage);
-  void poll();
+  // A request may already be waiting when the page opens.
+  void (eventStream.connected ? reread() : poll());
   return () => {
     stopped = true;
     window.clearTimeout(timer);
     controller?.abort();
+    offEvents();
+    offResync();
+    offStatus();
     document.removeEventListener("visibilitychange", onVisibility);
     navigator.serviceWorker?.removeEventListener("message", onMessage);
   };

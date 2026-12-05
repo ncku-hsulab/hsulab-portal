@@ -4,15 +4,15 @@ import { getCookie, setCookie } from "hono/cookie";
 import { errorSchema, okSchema, startEmailSchema, userSchema } from "../../../http/contracts.ts";
 import { json, type RouteContext } from "../../../http/context.ts";
 import { clientInfo, deviceLabel } from "../../../lib/device.ts";
-import { createRateLimiter, sourceKey } from "../../../lib/rate-limit.ts";
+import { LIMITS } from "../../../lib/api-policy.ts";
+import { overLimit, sourceKey } from "../../../lib/rate-limit.ts";
+import { challengeRequired } from "../../sign-in-protection/protection.ts";
 import { equalHex, normalizedIdentity, sessionDigest } from "../../../lib/security.ts";
 import { newSignIn } from "../../notifications/catalog.ts";
 import { notify } from "../../notifications/notify.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
 import { issueEmailCode } from "../email-code.ts";
 import { applySignIn, createSession } from "../sign-in.ts";
-import type { HumanCheck } from "./human-check.ts";
-import type { LiveBus } from "./live.ts";
 import {
   REQUEST_MS,
   closeRequest,
@@ -26,12 +26,6 @@ import {
 const START_FLOOR_MS = 450;
 const MAX_WAIT_SECONDS = 25;
 
-const startSchema = startEmailSchema
-  .extend({
-    /** The Turnstile token from the email form, when the human check is on. */
-    humanToken: z.string().max(4096).optional(),
-  })
-  .openapi("SignInStart");
 const startedSchema = z
   .object({ requestId: z.uuid(), number: z.int().min(10).max(99), expiresAt: z.iso.datetime() })
   .openapi("SignInStarted");
@@ -55,12 +49,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * code, so an account without eligible devices or an unknown one looks exactly the same.
  */
 export function registerSignInRequestRoutes(
-  { app, db, config, mailer }: RouteContext,
-  deps: { sendPush: PushSender; live: LiveBus; humanCheck: HumanCheck },
+  { app, db, config, mailer, protection }: RouteContext,
+  deps: { sendPush: PushSender },
 ): void {
-  const startsPerSource = createRateLimiter(30, 10 * 60_000);
-  const pollsPerSource = createRateLimiter(600, 10 * 60_000);
-  const mailsPerSource = createRateLimiter(30, 10 * 60_000);
+  const startsPerSource = LIMITS.signInApprovalStart;
+  const pollsPerSource = LIMITS.signInApprovalPoll;
+  const mailsPerSource = LIMITS.signInApprovalMail;
   const source = (c: Context) =>
     sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
   const secure = config.PUBLIC_ORIGIN.startsWith("https:");
@@ -86,8 +80,8 @@ export function registerSignInRequestRoutes(
       method: "post",
       path: "/api/v1/auth/sign-in/start",
       description:
-        "Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens.",
-      request: { body: json(startSchema) },
+        "Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).",
+      request: { body: json(startEmailSchema) },
       responses: {
         200: json(startedSchema),
         400: json(errorSchema),
@@ -97,18 +91,27 @@ export function registerSignInRequestRoutes(
     }),
     async (c) => {
       const began = Date.now();
-      if (startsPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
-      const body = c.req.valid("json");
-      // The one human check of the flow, before any lookup: same answer for every identity.
-      if (!(await deps.humanCheck(c, "sign-in", body.humanToken)))
-        return c.json({ error: "human_check_required" }, 403);
-      const identity = normalizedIdentity(body.identity);
+      if (await overLimit(db, startsPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 429);
+      // The one human check of the flow (Turnstile, `X-HsuLab-Challenge`), before any lookup,
+      // so it says nothing about the account. Passing it covers 改寄驗證碼 too (10 min).
+      const verdict = await protection.requireHumanCheck(c, "sign_in");
+      if (!verdict.ok && verdict.reason === "challenge") return challengeRequired(c);
+      const identity = normalizedIdentity(c.req.valid("json").identity);
       const meta = clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS);
-      const user = await db.user.findFirst({
-        where: { OR: [{ username: identity }, { email: identity }], status: { not: "DISABLED" } },
-        select: { id: true, status: true, deviceApprovalSignIn: true },
-      });
-      const started = await db.$transaction((tx) => startRequest(tx, deps.live, { user, meta }));
+      // Blocked (this address, or the account after too many tries): the same answer as any
+      // start, a decoy that only expires; no device is asked and no code is sent.
+      const blocked = !verdict.ok || (await protection.accountBlocked(identity)) !== null;
+      const user = blocked
+        ? null
+        : await db.user.findFirst({
+            where: {
+              OR: [{ username: identity }, { email: identity }],
+              status: { not: "DISABLED" },
+            },
+            select: { id: true, status: true, deviceApprovalSignIn: true },
+          });
+      const started = await db.$transaction((tx) => startRequest(tx, { user, meta }));
       const { pushes, mailTo } = started.after;
       later(dispatch(db, deps.sendPush, pushes));
       if (mailTo) later(issueEmailCode(db, config, mailer, mailTo, "SIGN_IN"));
@@ -145,7 +148,8 @@ export function registerSignInRequestRoutes(
       },
     }),
     async (c) => {
-      if (pollsPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
+      if (await overLimit(db, pollsPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 429);
       const { id } = c.req.valid("param");
       const deadline = Date.now() + (c.req.valid("query").wait ?? MAX_WAIT_SECONDS) * 1000;
       let request = await ownRequest(c, id);
@@ -159,7 +163,7 @@ export function registerSignInRequestRoutes(
         request = (await db.signInRequest.findUnique({ where: { id } })) ?? request;
       }
       if (request.state === "PENDING" && request.expiresAt <= new Date()) {
-        later(expireIfDue(db, deps.live, id).then((pushes) => dispatch(db, deps.sendPush, pushes)));
+        later(expireIfDue(db, id).then((pushes) => dispatch(db, deps.sendPush, pushes)));
         return c.json({ state: "expired" as const }, 200);
       }
       if (request.state !== "APPROVED")
@@ -219,6 +223,7 @@ export function registerSignInRequestRoutes(
       });
       if (!signedIn) return c.json({ error: "not_found" }, 404);
       applySignIn(c, config.PUBLIC_ORIGIN, { kind: "session", token: signedIn.token });
+      protection.rememberDevice(c);
       const user = signedIn.user;
       return c.json(
         {
@@ -249,14 +254,15 @@ export function registerSignInRequestRoutes(
     }),
     async (c) => {
       const began = Date.now();
-      if (mailsPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
+      if (await overLimit(db, mailsPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 429);
       const { id } = c.req.valid("param");
       const request = await ownRequest(c, id);
       if (request?.userId) {
         const userId = request.userId;
         const pushes =
           request.state === "PENDING"
-            ? await db.$transaction((tx) => closeRequest(tx, deps.live, id, "CANCELLED"))
+            ? await db.$transaction((tx) => closeRequest(tx, id, "CANCELLED"))
             : null;
         later(dispatch(db, deps.sendPush, pushes ?? []));
         later(issueEmailCode(db, config, mailer, userId, "SIGN_IN"));

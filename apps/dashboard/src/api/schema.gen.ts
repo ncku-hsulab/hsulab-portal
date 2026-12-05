@@ -312,6 +312,690 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/sign-in/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["StartEmail"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignInStarted"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sign-in/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The request's state for the browser that started it, waiting up to `wait` seconds (default 25) for a change. `approved` signs this browser in (once).
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：每 10 分鐘 600 次（每個來源 IP）
+         */
+        get: {
+            parameters: {
+                query?: {
+                    wait?: number | null;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignInRequestState"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sign-in/requests/{id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description 改寄驗證碼: stops asking the devices and mails the code instead. The same answer for every identity.
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sign-in-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Open sign-in requests this device may approve. Pages read it on open, after a realtime reconnect or resync, and poll it while the stream is down.
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：不限
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            requests: components["schemas"]["SignInApprovalRequest"][];
+                        };
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sign-in-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignInApprovalRequest"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sign-in-requests/{id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Passkey options for approving, once the right number was tapped. A wrong number ends the request (`mismatch`).
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：每分鐘 10 次（每人）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SignInApprovalNumber"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyOptions"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
+                429: {
+                    headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sign-in-requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SignInApprovalAssertion"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sign-in-requests/{id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/security/device-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description **呼叫方式**：瀏覽器　**限流**：不限 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceApprovalSetting"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        /**
+         * @description 用其他裝置核准登入 on or off for the account. Needs a recent sign-in.
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：不限
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceApprovalSetting"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/current/sign-in-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description 這台接收登入請求: whether sign-in requests may come to this device.
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：不限
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OK */
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        accepts: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceApprovalSetting"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/passkey/options": {
         parameters: {
             query?: never;
@@ -1600,7 +2284,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A slow or stalled request seen by the dashboard (at most 20 a minute per person), kept in the audit log as dashboard.slow_request. */
+        /**
+         * @description A slow or stalled request seen by the dashboard (at most 20 a minute per person), kept in the audit log as dashboard.slow_request.
+         *
+         *     **呼叫方式**：瀏覽器　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
@@ -15067,7 +15755,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Announcements one may read, pinned first and then newest first (at most 200). `status=expired` lists the expired ones. */
+        /**
+         * @description Announcements one may read, pinned first and then newest first (at most 200). `status=expired` lists the expired ones.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限
+         */
         get: {
             parameters: {
                 query?: {
@@ -15109,7 +15801,11 @@ export interface paths {
             };
         };
         put?: never;
-        /** @description Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED). */
+        /**
+         * @description Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED).
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：每小時 10 次（每人）；每天 30 次（每人）；每天 60 次（全站）
+         */
         post: {
             parameters: {
                 query?: never;
@@ -15160,13 +15856,19 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description OK */
+                /** @description 被限流：等 `Retry-After` 秒後再試。 */
                 429: {
                     headers: {
+                        /** @description 幾秒後可以再試。 */
+                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AnnouncementRateLimited"];
+                        "application/json": {
+                            /** @example rate_limited */
+                            error: string;
+                            retryAfter: number;
+                        };
                     };
                 };
             };
@@ -15184,6 +15886,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -15228,7 +15931,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Roles and people one may address, and what this poster may choose. */
+        /**
+         * @description Roles and people one may address, and what this poster may choose.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限
+         */
         get: {
             parameters: {
                 query?: never;
@@ -15284,7 +15991,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description How many people an audience reaches, and how many of them get email or push. */
+        /**
+         * @description How many people an audience reaches, and how many of them get email or push.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
@@ -15352,6 +16063,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限 */
         get: {
             parameters: {
                 query?: never;
@@ -15403,7 +16115,11 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** @description The author or an administrator deletes it, with its inbox items. Never refused otherwise. */
+        /**
+         * @description The author or an administrator deletes it, with its inbox items. Never refused otherwise.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：不限
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -15464,7 +16180,11 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** @description The author edits the text, category, maintenance window, expiry and (administrators) the pin. The audience and delivery are fixed once posted; nobody is notified again. */
+        /**
+         * @description The author edits the text, category, maintenance window, expiry and (administrators) the pin. The audience and delivery are fixed once posted; nobody is notified again.
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:write`）　**限流**：不限
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -15537,7 +16257,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description What deleting takes with it (recipients' inbox items, unsent deliveries). */
+        /**
+         * @description What deleting takes with it (recipients' inbox items, unsent deliveries).
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限
+         */
         get: {
             parameters: {
                 query?: never;
@@ -15613,7 +16337,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Marks it read (and its inbox item). */
+        /**
+         * @description Marks it read (and its inbox item).
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
@@ -15678,7 +16406,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Marks every unread announcement read (and their inbox items). */
+        /**
+         * @description Marks every unread announcement read (and their inbox items).
+         *
+         *     **呼叫方式**：瀏覽器、CLI、API 權杖（`announcements:read`）　**限流**：不限
+         */
         post: {
             parameters: {
                 query?: never;
@@ -17349,12 +18081,70 @@ export interface components {
             identity: string;
             code: string;
         };
+        SignInStarted: {
+            /** Format: uuid */
+            requestId: string;
+            number: number;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        SignInRequestState: {
+            /** @enum {string} */
+            state: "pending" | "approved" | "denied" | "mismatch" | "expired" | "cancelled";
+            user?: components["schemas"]["User"];
+        };
+        SignInApprovalRequest: {
+            /** Format: uuid */
+            id: string;
+            device: string;
+            ipAddress: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            choices: number[];
+            /** @enum {string} */
+            state: "pending" | "approved" | "denied" | "mismatch" | "expired" | "cancelled";
+            hasPasskey: boolean;
+        };
         PasskeyOptions: {
             /** Format: uuid */
             challengeId: string;
             options: {
                 challenge: string;
             };
+        };
+        SignInApprovalNumber: {
+            number: number;
+        };
+        SignInApprovalAssertion: {
+            /** Format: uuid */
+            challengeId: string;
+            credential: {
+                id: string;
+                rawId: string;
+                /** @enum {string} */
+                type: "public-key";
+                response: {
+                    clientDataJSON: string;
+                    attestationObject?: string;
+                    authenticatorData?: string;
+                    signature?: string;
+                    transports?: string[];
+                } & {
+                    [key: string]: unknown;
+                };
+                clientExtensionResults: {
+                    [key: string]: unknown;
+                };
+            } & {
+                [key: string]: unknown;
+            };
+            number: number;
+        };
+        DeviceApprovalSetting: {
+            enabled: boolean;
+            thisDevice: boolean;
         };
         PasskeyAssertion: {
             /** Format: uuid */
@@ -17405,8 +18195,9 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            authMethod: "EMAIL" | "PASSKEY" | "GITHUB" | "DISCORD" | "AUTOMATION_KEY";
+            authMethod: "EMAIL" | "PASSKEY" | "GITHUB" | "DISCORD" | "AUTOMATION_KEY" | "DEVICE";
             device: string;
+            approvedBy?: string | null;
             ipAddress: string | null;
             /** Format: date-time */
             createdAt: string;

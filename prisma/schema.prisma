@@ -284,8 +284,6 @@ model Session {
   verifiedAt            DateTime           @default(now())
   expiresAt             DateTime
   revokedAt             DateTime?
-  /// Last time this device had Portal open (the live channel's heartbeat); also "online".
-  liveAt                DateTime?
   /// 這台接收登入請求: whether sign-in approval requests may go to this device.
   acceptsSignInRequests Boolean            @default(true)
   /// For a DEVICE sign-in: the approving device's label, e.g. "iPhone · Safari".

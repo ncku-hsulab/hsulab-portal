@@ -1,5 +1,6 @@
 import { jsonBody, request } from "@/api/client";
-import { choice, integer, items, record, text } from "@/api/contract";
+import * as z from "zod/mini";
+import { parseAs, schemas } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
 
 export type ApiToken = components["schemas"]["ApiToken"];
@@ -7,63 +8,9 @@ export type ApiTokenList = components["schemas"]["ApiTokenList"];
 export type ApiScope = ApiToken["scopes"][number];
 export type CreatedApiToken = { token: string; item: ApiToken };
 
-const SCOPES = [
-  "profile:read",
-  "apps:read",
-  "apps:write",
-  "guests:write",
-  "notifications:read",
-  "notifications:write",
-  "announcements:read",
-  "announcements:write",
-  "status:read",
-] as const satisfies readonly ApiScope[];
-
-const maybe = (value: unknown) => (value === null || value === undefined ? null : text(value));
-
-export function parseApiToken(value: unknown): ApiToken {
-  const data = record(value);
-  const owner = record(data.owner);
-  return {
-    id: text(data.id),
-    name: text(data.name),
-    prefix: text(data.prefix),
-    scopes: items(data.scopes, (scope) => choice(scope, SCOPES)),
-    owner: {
-      id: text(owner.id),
-      displayName: text(owner.displayName),
-      username: text(owner.username),
-    },
-    expiresAt: text(data.expiresAt),
-    lastUsedAt: maybe(data.lastUsedAt),
-    lastUsedFrom: maybe(data.lastUsedFrom),
-    rotatedAt: maybe(data.rotatedAt),
-    previousValidUntil: maybe(data.previousValidUntil),
-    revokedAt: maybe(data.revokedAt),
-    createdAt: text(data.createdAt),
-  };
-}
-function parseList(value: unknown): ApiTokenList {
-  const data = record(value);
-  return {
-    items: items(data.items, parseApiToken),
-    scopes: items(data.scopes, (entry) => {
-      const scope = record(entry);
-      return {
-        scope: choice(scope.scope, SCOPES),
-        label: text(scope.label),
-        detail: text(scope.detail),
-      };
-    }),
-    maxDays: integer(data.maxDays),
-    defaultDays: integer(data.defaultDays),
-    maxActive: integer(data.maxActive),
-  };
-}
-function parseCreated(value: unknown): CreatedApiToken {
-  const data = record(value);
-  return { token: text(data.token), item: parseApiToken(data.item) };
-}
+export const parseApiToken = parseAs(schemas.ApiToken);
+const parseList = parseAs(schemas.ApiTokenList);
+const parseCreated = parseAs(z.object({ token: z.string(), item: schemas.ApiToken }));
 
 /** The person's own API tokens, or everyone's for administrators (who may only revoke). */
 export type ApiTokenScope = "me" | "admin";

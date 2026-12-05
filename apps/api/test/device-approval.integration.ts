@@ -76,6 +76,9 @@ function assertion(key: { id: string; privateKey: KeyObject }, challenge: string
   };
 }
 
+// Rate-limit buckets live in the database now: start each run with this flow's budgets fresh.
+await db.rateLimitBucket.deleteMany({ where: { key: { startsWith: "signin-approval-" } } });
+
 const suffix = randomUUID().slice(0, 8);
 const newUser = (name: string) =>
   db.user.create({
@@ -98,7 +101,7 @@ async function device(userId: string, options: { push?: boolean; live?: boolean 
       authMethod: "PASSKEY",
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1",
       expiresAt: new Date(Date.now() + 86_400_000),
-      liveAt: options.live ? new Date() : null,
+      streamSeenAt: options.live ? new Date() : null,
     },
   });
   const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
@@ -443,6 +446,20 @@ try {
   for (let index = 0; index < 31; index++)
     last = (await flood.request("/auth/sign-in/start", { body: { identity: `x${index}` } })).status;
   assert.equal(last, 429);
+
+  // ── Realtime: requests and closes went out on the shared stream, to the account only ──
+  const events = await db.realtimeEvent.findMany({
+    where: { kind: "signin-approval", userIds: { has: alice.id } },
+    select: { userIds: true, data: true },
+  });
+  const types = new Set(events.map((event) => (event.data as { type: string }).type));
+  assert.ok(types.has("request") && types.has("closed"), "request and closed events published");
+  assert.ok(events.every((event) => event.userIds.length === 1));
+  assert.equal(
+    await db.realtimeEvent.count({ where: { kind: "signin-approval", userIds: { has: bob.id } } }),
+    0,
+    "an account asked by email only gets no live event",
+  );
 
   console.log("device approval: all checks passed");
 } finally {
