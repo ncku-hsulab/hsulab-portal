@@ -106,6 +106,7 @@ test.skipIf(!chrome)(
         managedBy: "app-route",
         enabled: true,
         listed: false,
+        requiresNasAccount: false,
         oidcClientId: null,
         roles: [],
         directoryRoles: [],

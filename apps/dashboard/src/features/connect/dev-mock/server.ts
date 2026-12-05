@@ -1317,6 +1317,7 @@ createServer(async (req, res) => {
         managedBy: null,
         enabled: true,
         listed: true,
+        requiresNasAccount: false,
         oidcClientId: null,
         roles: [],
         directoryRoles: ["member"],

@@ -58,7 +58,7 @@ export function registerNasRoutes({
         take: 500,
       });
       const nasApp = await db.application.findFirst({
-        where: { oidcClientId: config.NAS_OIDC_CLIENT_ID },
+        where: { slug: "nas" },
         select: {
           id: true,
           enabled: true,

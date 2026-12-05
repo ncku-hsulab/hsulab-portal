@@ -58,6 +58,7 @@ export function AppSectionView({
   onIconUpload,
   onIconRemove,
   signInOnly = false,
+  admin = false,
 }: {
   app: AdminApp;
   section: AppSection;
@@ -69,6 +70,8 @@ export function AppSectionView({
   onIconRemove: () => Promise<boolean>;
   /** A route's sign-in app: only who may sign in (the route decides who sees the entry). */
   signInOnly?: boolean;
+  /** 管理主控台: admin-only settings such as 需要 NAS 帳號. */
+  admin?: boolean;
 }) {
   const [name, setName] = useState(app.name);
   const [description, setDescription] = useState(app.description);
@@ -79,6 +82,7 @@ export function AppSectionView({
   const [roles, setRoles] = useState<string[]>(app.roles);
   const [directoryRoles, setDirectoryRoles] = useState<string[]>(app.directoryRoles);
   const [listed, setListed] = useState(app.listed);
+  const [requiresNas, setRequiresNas] = useState(app.requiresNasAccount);
   const [sortOrder, setSortOrder] = useState(String(app.sortOrder));
   const [maintenanceOn, setMaintenanceOn] = useState(app.maintenance !== null);
   const [reason, setReason] = useState(app.maintenance?.reason ?? "");
@@ -87,6 +91,7 @@ export function AppSectionView({
   // A route's address and sign-in rules belong to the route; the NAS app's to its settings.
   const ownUrl = app.managedBy !== "app-route";
   const ownSignIn = app.type !== "BOOKMARK" && app.managedBy === null;
+  const nasOption = admin && ownSignIn && app.type === "OIDC";
   let changes: AppChanges = {};
   let invalid = false;
   if (section === "basics") {
@@ -104,6 +109,9 @@ export function AppSectionView({
         : {}),
       ...(ownSignIn && !otherRoles && !sameRoles(roles, app.roles)
         ? { roles: roles.filter(isAssignedRole) }
+        : {}),
+      ...(nasOption && requiresNas !== app.requiresNasAccount
+        ? { requiresNasAccount: requiresNas }
         : {}),
     };
     invalid = (!signInOnly && directoryRoles.length === 0) || (ownSignIn && roles.length === 0);
@@ -209,6 +217,11 @@ export function AppSectionView({
               footer={otherRoles ? otherRolesNote : undefined}
             >
               <RoleRows name="app-roles" value={roles} onChange={setRoles} />
+            </Section>
+          )}
+          {nasOption && (
+            <Section footer="登入時也要有已啟用的 NAS 帳號，以 NAS 使用者名稱登入。">
+              <ToggleRow label="需要 NAS 帳號" checked={requiresNas} onChange={setRequiresNas} />
             </Section>
           )}
           {!ownSignIn && app.type !== "BOOKMARK" && (

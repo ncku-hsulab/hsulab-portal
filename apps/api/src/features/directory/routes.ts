@@ -65,7 +65,7 @@ export function registerDirectoryRoutes({
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const apps = await db.application.findMany({
-        where: await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles),
+        where: await directoryWhere(db, auth.user, auth.roles),
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
         include: {
           preferences: { where: { userId: auth.user.id } },
@@ -143,7 +143,7 @@ export function registerDirectoryRoutes({
       const visible = await db.application.findFirst({
         where: {
           id: applicationId,
-          ...(await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
+          ...(await directoryWhere(db, auth.user, auth.roles)),
         },
         select: { id: true },
       });
@@ -177,7 +177,7 @@ export function registerDirectoryRoutes({
       const visible = await db.application.findFirst({
         where: {
           id: applicationId,
-          ...(await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
+          ...(await directoryWhere(db, auth.user, auth.roles)),
         },
         select: { id: true },
       });

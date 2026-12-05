@@ -111,6 +111,7 @@ test("accepts current admin app and audit shapes", () => {
     url: "https://example.org/docs",
     enabled: false,
     listed: false,
+    requiresNasAccount: false,
     oidcClientId: null,
     roles: ["member"],
     sortOrder: 0,

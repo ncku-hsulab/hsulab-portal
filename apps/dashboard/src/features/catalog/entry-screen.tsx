@@ -245,6 +245,7 @@ export function EntryScreen({
       content: (
         <AppSectionView
           key={`${app.id}:${view.section}`}
+          admin={console}
           app={app}
           section={section}
           categories={categories}
@@ -282,6 +283,7 @@ export function EntryScreen({
       content: linkedSso ? (
         <AppSectionView
           key={`${linkedSso.id}:sign-in`}
+          admin={console}
           app={linkedSso}
           section="access"
           signInOnly
@@ -526,6 +528,7 @@ export function EntryScreen({
         content = (
           <AppSectionView
             key={`${app.id}:access`}
+            admin={console}
             app={app}
             section="access"
             categories={categories}

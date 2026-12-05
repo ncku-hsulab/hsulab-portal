@@ -54,6 +54,7 @@ function app(overrides: Partial<AdminApp>): AdminApp {
     managedBy: null,
     enabled: true,
     listed: true,
+    requiresNasAccount: false,
     oidcClientId: null,
     roles: ["member"],
     directoryRoles: ["member"],

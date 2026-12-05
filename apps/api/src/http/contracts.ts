@@ -278,6 +278,11 @@ export const adminAppSchema = appSchema
       .describe("Owned by the NAS settings or an app route; edit it there."),
     enabled: z.boolean(),
     listed: z.boolean(),
+    requiresNasAccount: z
+      .boolean()
+      .describe(
+        "Sign-in also needs an active NAS account; the NAS username is preferred_username.",
+      ),
     oidcClientId: z.string().nullable(),
     roles: z.array(z.string()).describe("SSO access roles."),
     directoryRoles: z
@@ -333,6 +338,10 @@ export const updateAppSchema = z
     roles: assignedRolesSchema.optional(),
     directoryRoles: assignedRolesSchema.optional(),
     listed: z.boolean().optional(),
+    requiresNasAccount: z
+      .boolean()
+      .optional()
+      .describe("Administrators only, OIDC apps other than the NAS app."),
     sortOrder: z.number().int().min(0).max(9999).optional(),
     maintenance: maintenanceSchema
       .nullable()

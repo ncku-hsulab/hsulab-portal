@@ -16350,6 +16350,8 @@ export interface components {
             managedBy: "nas" | "app-route" | null;
             enabled: boolean;
             listed: boolean;
+            /** @description Sign-in also needs an active NAS account; the NAS username is preferred_username. */
+            requiresNasAccount: boolean;
             oidcClientId: string | null;
             /** @description SSO access roles. */
             roles: string[];
@@ -16416,6 +16418,8 @@ export interface components {
             roles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
             directoryRoles?: ("member" | "admin" | "website:member" | "website:editor" | "website:admin")[];
             listed?: boolean;
+            /** @description Administrators only, OIDC apps other than the NAS app. */
+            requiresNasAccount?: boolean;
             sortOrder?: number;
             /** @description Maintenance notice only; null clears it. Does not change SSO access or enabled status. */
             maintenance?: {

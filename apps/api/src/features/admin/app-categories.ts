@@ -24,10 +24,7 @@ export async function sharedCategories(
     where: hasAdminRole(auth)
       ? {}
       : {
-          OR: [
-            await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles),
-            manageableAppsWhere(auth),
-          ],
+          OR: [await directoryWhere(db, auth.user, auth.roles), manageableAppsWhere(auth)],
         },
     distinct: ["category"],
     select: { category: true },

@@ -454,6 +454,8 @@ model Application {
   url                       String
   oidcClientId              String?                    @unique
   enabled                   Boolean                    @default(false)
+  /// Sign-in also needs an active NAS account, and the NAS username is the preferred_username.
+  requiresNasAccount        Boolean                    @default(false)
   listed                    Boolean                    @default(true)
   sortOrder                 Int                        @default(0)
   /// Null means no maintenance notice; this is independent of enabled/SSO access.

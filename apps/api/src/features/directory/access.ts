@@ -18,13 +18,13 @@ export const visibleTo = (roles: string[]) => ({
 });
 
 /**
- * What one person's app list shows. The NAS app (set up in the NAS settings) appears for
- * exactly the people with an active NAS account, whatever their roles. An OIDC/SAML app linked
- * to a route never appears on its own: the route's entry stands for both.
+ * What one person's app list shows. An app that needs a NAS account (the NAS app, set up in
+ * the NAS settings) appears for exactly the people with an active NAS account, whatever their
+ * roles. An OIDC/SAML app linked to a route never appears on its own: the route's entry stands
+ * for both.
  */
 export async function directoryWhere(
   db: Db,
-  nasClientId: string,
   user: { id: string },
   roles: string[],
 ): Promise<Prisma.ApplicationWhereInput> {
@@ -39,14 +39,12 @@ export async function directoryWhere(
       ],
     },
   });
-  const notNas: Prisma.ApplicationWhereInput = {
-    OR: [{ oidcClientId: null }, { oidcClientId: { not: nasClientId } }],
-  };
+  const notNas: Prisma.ApplicationWhereInput = { requiresNasAccount: false };
   const visible: Prisma.ApplicationWhereInput = hasNas
     ? {
         OR: [
           { ...visibleTo(roles), ...notNas },
-          { enabled: true, listed: true, oidcClientId: nasClientId },
+          { enabled: true, listed: true, requiresNasAccount: true },
         ],
       }
     : { ...visibleTo(roles), ...notNas };

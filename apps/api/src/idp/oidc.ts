@@ -347,12 +347,11 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           (!ownedByMember || admitting.has(role)),
       );
       if (appRoles.length === 0) return undefined;
-      const nasAccount =
-        clientId === config.NAS_OIDC_CLIENT_ID
-          ? await db.nasAccount.findUnique({ where: { userId: user.id } })
-          : null;
+      const nasAccount = app.requiresNasAccount
+        ? await db.nasAccount.findUnique({ where: { userId: user.id } })
+        : null;
       if (
-        clientId === config.NAS_OIDC_CLIENT_ID &&
+        app.requiresNasAccount &&
         (!nasAccount ||
           nasAccount.status !== "ACTIVE" ||
           nasAccount.nasUid === null ||
@@ -677,13 +676,12 @@ export function createOidcServer(
         const session = await centralSession(req);
         if (!isActiveSession(session)) return toLogin(res, path);
         const userRoles = new Set(session.user.roles.map((row) => row.role.key));
-        const nasAccount =
-          clientId === config.NAS_OIDC_CLIENT_ID
-            ? await db.nasAccount.findUnique({ where: { userId: session.userId } })
-            : null;
+        const nasAccount = app.requiresNasAccount
+          ? await db.nasAccount.findUnique({ where: { userId: session.userId } })
+          : null;
         if (
           !app.roles.some((rule) => userRoles.has(rule.role.key)) ||
-          (clientId === config.NAS_OIDC_CLIENT_ID &&
+          (app.requiresNasAccount &&
             (!nasAccount ||
               nasAccount.status !== "ACTIVE" ||
               nasAccount.nasUid === null ||

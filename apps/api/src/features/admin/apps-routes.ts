@@ -106,15 +106,11 @@ async function sectionPeers(
     .map(({ id: peer, sortOrder }) => ({ id: peer, sortOrder }));
 }
 
-/** Apps owned elsewhere: the NAS settings (by its OIDC client) or an app route. */
-const managedBy = (record: Pick<AppRecord, "oidcClientId" | "appRoute">, nasClientId: string) =>
-  record.oidcClientId === nasClientId
-    ? ("nas" as const)
-    : record.appRoute
-      ? ("app-route" as const)
-      : null;
+/** Apps owned elsewhere: the NAS settings (slug "nas") or an app route. */
+const managedBy = (record: Pick<AppRecord, "slug" | "appRoute">) =>
+  record.slug === "nas" ? ("nas" as const) : record.appRoute ? ("app-route" as const) : null;
 const adminView = (record: AppRecord, config: Config) => ({
-  managedBy: managedBy(record, config.NAS_OIDC_CLIENT_ID),
+  managedBy: managedBy(record),
   id: record.id,
   slug: record.slug,
   name: record.name,
@@ -124,6 +120,7 @@ const adminView = (record: AppRecord, config: Config) => ({
   url: record.url,
   enabled: record.enabled,
   listed: record.listed,
+  requiresNasAccount: record.requiresNasAccount,
   oidcClientId: record.oidcClientId,
   roles: record.roles.map((row) => row.role.key),
   directoryRoles: record.directoryRoles.map((row) => row.role.key),
@@ -206,6 +203,8 @@ export function registerAdminAppRoutes({
                 type: input.type,
                 url: input.url,
                 oidcClientId,
+                // The NAS app signs in with NAS accounts; others opt in later (admins only).
+                requiresNasAccount: input.slug === "nas",
                 ownerId: auth.user.id,
                 roles: { create: input.roles.map((key) => ({ role: { connect: { key } } })) },
                 directoryRoles: {
@@ -494,6 +493,16 @@ export function registerAdminAppRoutes({
         }
         const error = ownerChangeError(auth, owner, next);
         if (error) return c.json({ error }, error === "owner_required" ? 403 : 400);
+      }
+      if (fields.requiresNasAccount !== undefined) {
+        if (!hasAdminRole(auth)) return c.json({ error: "forbidden" }, 403);
+        const target = await db.application.findUnique({
+          where: { id },
+          select: { type: true, slug: true },
+        });
+        // Only OIDC sign-in checks it; the NAS app always needs a NAS account.
+        if (target?.type !== "OIDC" || target.slug === "nas")
+          return c.json({ error: "nas_requirement_not_applicable" }, 409);
       }
       if (fields.url !== undefined && !isAllowedAppUrl(fields.url))
         return c.json({ error: "invalid_application_url" }, 400);

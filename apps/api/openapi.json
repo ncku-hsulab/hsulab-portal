@@ -6086,6 +6086,10 @@
               "listed": {
                 "type": "boolean"
               },
+              "requiresNasAccount": {
+                "type": "boolean",
+                "description": "Sign-in also needs an active NAS account; the NAS username is preferred_username."
+              },
               "oidcClientId": {
                 "type": [
                   "string",
@@ -6166,6 +6170,7 @@
               "managedBy",
               "enabled",
               "listed",
+              "requiresNasAccount",
               "oidcClientId",
               "roles",
               "directoryRoles",
@@ -6337,6 +6342,10 @@
           },
           "listed": {
             "type": "boolean"
+          },
+          "requiresNasAccount": {
+            "type": "boolean",
+            "description": "Administrators only, OIDC apps other than the NAS app."
           },
           "sortOrder": {
             "type": "integer",

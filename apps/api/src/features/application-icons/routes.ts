@@ -51,7 +51,7 @@ export function registerIconRoutes(
         : ((await db.application.findFirst({
             where: {
               id,
-              ...(await directoryWhere(db, config.NAS_OIDC_CLIENT_ID, auth.user, auth.roles)),
+              ...(await directoryWhere(db, auth.user, auth.roles)),
             },
             select: { id: true, iconId: true },
           })) ??
