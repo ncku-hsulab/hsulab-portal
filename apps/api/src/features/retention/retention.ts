@@ -1,3 +1,4 @@
+import { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { backgroundJobFailing } from "../notifications/catalog.ts";
@@ -18,100 +19,120 @@ const KEPT_GATEWAY_VERSION_DAYS = 7;
 export const ROUTE_REVISION_DAYS = 180;
 
 /**
+ * Deletes go in batches so a large backlog never becomes one long statement holding locks:
+ * at most `BATCH_ROWS` rows per statement and `MAX_BATCHES` statements per table per run,
+ * with a short pause between them. What is left over goes in the next (hourly) runs.
+ */
+const BATCH_ROWS = 5_000;
+const MAX_BATCHES = 20;
+const BATCH_PAUSE_MS = 50;
+
+export type RetentionLimits = { batchRows?: number; maxBatches?: number; pauseMs?: number };
+
+/**
  * Deletes data that only records the past, so the database grows with content (users, apps,
  * mail, routes) and not with time. Every bound is checked inside its DELETE, so concurrent
  * runs (several replicas) are harmless.
  */
-export async function pruneHistory(db: Db, now = new Date()): Promise<Record<string, number>> {
+export async function pruneHistory(
+  db: Db,
+  now = new Date(),
+  limits: RetentionLimits = {},
+): Promise<Record<string, number>> {
+  const { batchRows = BATCH_ROWS, maxBatches = MAX_BATCHES, pauseMs = BATCH_PAUSE_MS } = limits;
   const history = new Date(now.getTime() - HISTORY_RETENTION_DAYS * DAY_MS);
   const expired = new Date(now.getTime() - EXPIRED_GRACE_MS);
   const counts: Record<string, number> = {};
-  const record = async (name: string, run: Promise<{ count: number }>) => {
-    counts[name] = (await run).count;
+  /**
+   * The condition is applied twice: to pick a batch and again on the DELETE itself, so a row
+   * changed between the two (another replica, a concurrent update) is never removed.
+   */
+  const prune = async (name: string, table: string, where: RowCondition) => {
+    const from = Prisma.raw(`"${table}"`);
+    let total = 0;
+    for (let batch = 0; batch < maxBatches; batch++) {
+      if (batch > 0 && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
+      const removed = await db.$executeRaw`
+        DELETE FROM ${from} AS doomed
+        WHERE doomed.ctid = ANY(ARRAY(SELECT picked.ctid FROM ${from} AS picked
+          WHERE ${where.withAlias("picked")} LIMIT ${batchRows}))
+          AND ${where.withAlias("doomed")}`;
+      total += removed;
+      if (removed < batchRows) break;
+    }
+    counts[name] = total;
   };
-  await record("auditEvents", db.auditEvent.deleteMany({ where: { createdAt: { lt: history } } }));
-  await record(
+  await prune("auditEvents", "AuditEvent", cond`$."createdAt" < ${history}`);
+  await prune(
     "inventoryRuns",
-    db.inventoryRun.deleteMany({
-      where: { status: { in: ["succeeded", "failed"] }, updatedAt: { lt: history } },
-    }),
+    "InventoryRun",
+    cond`$."status" IN ('succeeded', 'failed') AND $."updatedAt" < ${history}`,
   );
   // Ended sessions: expired, or revoked, for longer than the history window.
-  await record(
+  await prune(
     "sessions",
-    db.session.deleteMany({
-      where: { OR: [{ expiresAt: { lt: history } }, { revokedAt: { lt: history } }] },
-    }),
+    "Session",
+    cond`($."expiresAt" < ${history} OR $."revokedAt" < ${history})`,
   );
-  await record(
-    "oidcArtifacts",
-    db.oidcArtifact.deleteMany({ where: { expiresAt: { lt: expired } } }),
-  );
-  await record(
-    "passkeyChallenges",
-    db.passkeyChallenge.deleteMany({ where: { expiresAt: { lt: expired } } }),
-  );
-  await record(
-    "emailChallenges",
-    db.emailChallenge.deleteMany({ where: { expiresAt: { lt: expired } } }),
-  );
-  await record(
-    "emailChanges",
-    db.emailChange.deleteMany({ where: { expiresAt: { lt: expired } } }),
-  );
-  await record(
-    "mfaChallenges",
-    db.mfaChallenge.deleteMany({ where: { expiresAt: { lt: expired } } }),
-  );
-  await record("oauthStates", db.oAuthState.deleteMany({ where: { expiresAt: { lt: expired } } }));
-  await record(
-    "rateLimitBuckets",
-    db.rateLimitBucket.deleteMany({ where: { windowEnd: { lt: expired } } }),
-  );
-  await record(
-    "gatewayCodes",
-    db.gatewayCode.deleteMany({ where: { expiresAt: { lt: expired } } }),
-  );
-  await record(
-    "gatewaySessions",
-    db.gatewaySession.deleteMany({ where: { expiresAt: { lt: expired } } }),
-  );
+  await prune("oidcArtifacts", "OidcArtifact", cond`$."expiresAt" < ${expired}`);
+  await prune("passkeyChallenges", "PasskeyChallenge", cond`$."expiresAt" < ${expired}`);
+  await prune("emailChallenges", "EmailChallenge", cond`$."expiresAt" < ${expired}`);
+  await prune("emailChanges", "EmailChange", cond`$."expiresAt" < ${expired}`);
+  await prune("mfaChallenges", "MfaChallenge", cond`$."expiresAt" < ${expired}`);
+  await prune("oauthStates", "OAuthState", cond`$."expiresAt" < ${expired}`);
+  await prune("rateLimitBuckets", "RateLimitBucket", cond`$."windowEnd" < ${expired}`);
+  await prune("gatewayCodes", "GatewayCode", cond`$."expiresAt" < ${expired}`);
+  await prune("gatewaySessions", "GatewaySession", cond`$."expiresAt" < ${expired}`);
   // The inbox keeps 30 days; deliveries and action tokens go with their notification.
-  await record(
-    "notifications",
-    db.notification.deleteMany({ where: { createdAt: { lt: history } } }),
-  );
+  await prune("notifications", "Notification", cond`$."createdAt" < ${history}`);
   // Resolved alerts only: a firing one must stay known so repeats keep quiet.
-  await record(
+  await prune(
     "systemAlerts",
-    db.systemAlert.deleteMany({ where: { status: "RESOLVED", updatedAt: { lt: history } } }),
+    "SystemAlert",
+    cond`$."status" = 'RESOLVED' AND $."updatedAt" < ${history}`,
   );
-  await record(
+  await prune(
     "notificationActionTokens",
-    db.notificationActionToken.deleteMany({ where: { expiresAt: { lt: expired } } }),
+    "NotificationActionToken",
+    cond`$."expiresAt" < ${expired}`,
   );
   const keepFrom = await db.gatewayConfigVersion.findFirst({
     orderBy: { version: "desc" },
     skip: KEPT_GATEWAY_VERSIONS - 1,
     select: { version: true },
   });
-  await record(
-    "gatewayConfigVersions",
-    keepFrom
-      ? db.gatewayConfigVersion.deleteMany({
-          where: {
-            version: { lt: keepFrom.version },
-            createdAt: { lt: new Date(now.getTime() - KEPT_GATEWAY_VERSION_DAYS * DAY_MS) },
-          },
-        })
-      : Promise.resolve({ count: 0 }),
-  );
+  if (keepFrom) {
+    const versionsBefore = new Date(now.getTime() - KEPT_GATEWAY_VERSION_DAYS * DAY_MS);
+    await prune(
+      "gatewayConfigVersions",
+      "GatewayConfigVersion",
+      cond`$."version" < ${keepFrom.version} AND $."createdAt" < ${versionsBefore}`,
+    );
+  } else counts.gatewayConfigVersions = 0;
   const revisionsBefore = new Date(now.getTime() - ROUTE_REVISION_DAYS * DAY_MS);
-  counts.routeRevisions = await db.$executeRaw`
-    DELETE FROM "AppRouteRevision" AS old USING "AppRoute" AS route
-    WHERE old."routeId" = route."id" AND old."createdAt" < ${revisionsBefore}
-      AND old."revision" < route."revision"`;
+  await prune(
+    "routeRevisions",
+    "AppRouteRevision",
+    cond`$."createdAt" < ${revisionsBefore} AND EXISTS (SELECT 1 FROM "AppRoute" AS route
+      WHERE route."id" = $."routeId" AND $."revision" < route."revision")`,
+  );
   return counts;
+}
+
+/**
+ * A row condition written with `$` for the row's alias, so the same condition can select a
+ * batch and guard the DELETE. Values stay bound parameters; `$` only ever names an alias.
+ */
+type RowCondition = { withAlias(alias: string): Prisma.Sql };
+type SqlValue = Parameters<typeof Prisma.sql>[1];
+
+function cond(strings: TemplateStringsArray, ...values: SqlValue[]): RowCondition {
+  return {
+    withAlias(alias: string) {
+      const parts = strings.map((part) => part.replaceAll("$.", `${alias}.`));
+      return Prisma.sql(parts, ...values);
+    },
+  };
 }
 
 /** Consecutive failed passes after which administrators are told (once a day). */

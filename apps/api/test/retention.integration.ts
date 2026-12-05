@@ -162,6 +162,24 @@ try {
     [],
     "pruning twice is a no-op",
   );
+
+  // A backlog drains in bounded batches over several runs; recent rows are never touched.
+  await db.auditEvent.createMany({
+    data: Array.from({ length: 25 }, (_, index) => ({
+      action: `backlog-${index}`,
+      targetType: "test",
+      outcome: "success",
+      createdAt: daysAgo(40 + index),
+    })),
+  });
+  const small = { batchRows: 10, maxBatches: 2, pauseMs: 0 };
+  assert.equal((await pruneHistory(db, now, small)).auditEvents, 20, "one run stops at its cap");
+  assert.equal(await db.auditEvent.count(), 6);
+  assert.equal((await pruneHistory(db, now, small)).auditEvents, 5, "the next run finishes");
+  assert.deepEqual(
+    (await db.auditEvent.findMany()).map((row) => row.action),
+    ["recent"],
+  );
   process.stdout.write(
     "Retention keeps active data, 30 days of history, the newest gateway configurations and 180 days of route history.\n",
   );
