@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createDb } from "../src/lib/db.ts";
-import { accessContentIn } from "../src/features/gateway/access-state.ts";
+import { accessContentIn, accessParts } from "../src/features/gateway/access-state.ts";
 
 type Field = { name: string; type: string; list: boolean; id: boolean; relation?: Relation };
 type Relation = { name: string | null; fields: string[] };
@@ -129,6 +129,29 @@ const recorder = new Proxy(
 await accessContentIn(recorder as never, { fingerprint: "recorder" });
 reads.delete("GatewayAuthState");
 rowSets.delete("GatewayAuthState");
+
+/** What one part's reader touches, recorded the same way. */
+async function recordPart(run: () => Promise<unknown>) {
+  const saved = [new Map(reads), new Set(rowSets)] as const;
+  reads.clear();
+  rowSets.clear();
+  await run();
+  const part = { reads: new Map(reads), rowSets: new Set(rowSets) };
+  reads.clear();
+  rowSets.clear();
+  for (const [table, columns] of saved[0]) reads.set(table, columns);
+  for (const table of saved[1]) rowSets.add(table);
+  return part;
+}
+const tx = recorder as never;
+const parts = {
+  sessions: await recordPart(() => accessParts.sessions(tx)),
+  guests: await recordPart(() => accessParts.guests(tx)),
+  tokens: await recordPart(() => accessParts.tokens(tx)),
+  routes: await recordPart(() => accessParts.routes(tx)),
+  users: await recordPart(() => accessParts.users(tx, ["x"])),
+  key: await recordPart(() => accessParts.key(tx, "recorder")),
+};
 // The recorder must have seen the reader, or the checks below pass on nothing.
 assert.ok(reads.get("GatewaySession")?.has("tokenHash"));
 assert.ok(reads.get("User")?.has("email"));
@@ -142,8 +165,10 @@ databaseUrl.pathname = "/portal_gateway_triggers_test";
 const db = createDb(databaseUrl.href);
 
 try {
-  const triggers = await db.$queryRaw<{ table: string; type: number; columns: string[] }[]>`
-    SELECT c.relname AS "table", t.tgtype::int AS "type",
+  const triggers = await db.$queryRaw<
+    { table: string; type: number; columns: string[]; definition: string }[]
+  >`
+    SELECT c.relname AS "table", t.tgtype::int AS "type", pg_get_triggerdef(t.oid) AS "definition",
       ARRAY(SELECT a.attname::text FROM unnest(t.tgattr::int2[]) AS k(num)
         JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = k.num) AS "columns"
     FROM pg_trigger t
@@ -151,24 +176,50 @@ try {
     JOIN pg_proc p ON p.oid = t.tgfoid
     WHERE NOT t.tgisinternal AND p.proname = 'gateway_auth_bump'`;
   // pg_trigger.tgtype: INSERT 4, DELETE 8, UPDATE 16.
-  const on = (table: string, bit: number) =>
-    triggers.filter((row) => row.table === table && (row.type & bit) !== 0);
-  const missing: string[] = [];
-  for (const [table, columns] of reads) {
-    if (on(table, 8).length === 0) missing.push(`DELETE on ${table}`);
-    for (const column of columns)
-      if (!on(table, 16).some((row) => row.columns.length === 0 || row.columns.includes(column)))
-        missing.push(`UPDATE OF ${table}.${column}`);
+  const uncovered = (
+    covering: typeof triggers,
+    touched: { reads: Map<string, Set<string>>; rowSets: Set<string> },
+  ) => {
+    const on = (table: string, bit: number) =>
+      covering.filter((row) => row.table === table && (row.type & bit) !== 0);
+    const missing: string[] = [];
+    for (const [table, columns] of touched.reads) {
+      if (on(table, 8).length === 0) missing.push(`DELETE on ${table}`);
+      for (const column of columns)
+        if (!on(table, 16).some((row) => row.columns.length === 0 || row.columns.includes(column)))
+          missing.push(`UPDATE OF ${table}.${column}`);
+    }
+    for (const table of touched.rowSets)
+      if (on(table, 4).length === 0) missing.push(`INSERT on ${table}`);
+    return missing;
+  };
+  assert.deepEqual(
+    uncovered(triggers, { reads, rowSets }),
+    [],
+    "add these to a gateway_auth_bump trigger",
+  );
+
+  // Each part is cached until its mark moves: the triggers on what it reads must name it.
+  const named = (row: (typeof triggers)[number]) => {
+    const args = /gateway_auth_bump\(([^)]*)\)/.exec(row.definition)?.[1] ?? "";
+    return args.split(",").flatMap((arg) => (arg.trim() ? [arg.trim().replace(/^'|'$/g, "")] : []));
+  };
+  for (const [part, touched] of Object.entries(parts)) {
+    assert.ok(touched.reads.size > 0, `the recorder saw the ${part} reader`);
+    const covering = triggers.filter((row) => !named(row).length || named(row).includes(part));
+    assert.deepEqual(uncovered(covering, touched), [], `these must rotate the ${part} mark`);
   }
-  for (const table of rowSets) if (on(table, 4).length === 0) missing.push(`INSERT on ${table}`);
-  assert.deepEqual(missing, [], "add these to a gateway_auth_bump trigger");
 
   // And the triggers do what the catalog says.
-  const generation = async () =>
-    (await db.gatewayAuthState.findUniqueOrThrow({ where: { id: 1 } })).generation;
-  const before = await generation();
+  const before = await db.gatewayAuthState.findUniqueOrThrow({ where: { id: 1 } });
   await db.$executeRaw`UPDATE "Role" SET "key" = "key" WHERE false`;
-  assert.ok((await generation()) > before, "a statement on Role bumps the generation");
+  const after = await db.gatewayAuthState.findUniqueOrThrow({ where: { id: 1 } });
+  assert.ok(after.generation > before.generation, "a statement on Role bumps the generation");
+  assert.notEqual(after.routesMark, before.routesMark, "and rotates the parts it feeds");
+  assert.notEqual(after.usersMark, before.usersMark);
+  assert.equal(after.sessionsMark, before.sessionsMark, "but not the others");
+  assert.equal(after.tokensMark, before.tokensMark);
+  assert.equal(after.keyMark, before.keyMark);
 
   console.log(
     `gateway triggers cover ${[...reads.values()].reduce((sum, set) => sum + set.size, 0)} columns on ${reads.size} tables`,

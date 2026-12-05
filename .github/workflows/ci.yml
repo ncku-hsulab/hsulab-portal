@@ -93,6 +93,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_notify_test bun run db:deploy
           node apps/api/test/gateway-notify.integration.ts
+      - name: Check that cached access-state parts build the same bytes as a full read
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_gateway_access_cache_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_access_cache_test bun run db:deploy
+          node apps/api/test/gateway-access-cache.integration.ts
       - run: bun deploy/k8s/check-receive.mjs
       - run: node deploy/k8s/check-delivery.mjs
       - run: node deploy/k8s/check-tunnel-route.mjs

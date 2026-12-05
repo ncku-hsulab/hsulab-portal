@@ -37,17 +37,129 @@ const byKey =
   (a: T, b: T) =>
     key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0;
 
+/** What each part of the access state reads. The triggers that feed a part rotate its mark. */
+export const accessParts = {
+  sessions: (tx: Client) =>
+    tx.gatewaySession.findMany({
+      where: {
+        session: { revokedAt: null, recoveryOnly: false },
+        user: { status: "ACTIVE", mfaRecoveryRequired: false },
+      },
+      select: {
+        tokenHash: true,
+        userId: true,
+        routeId: true,
+        expiresAt: true,
+        session: { select: { expiresAt: true } },
+      },
+    }),
+  // External people: sessions whose grant and guest Portal sign-in still stand. Times are not
+  // filtered here (the agent checks them); housekeeping deletes what ran out.
+  guests: (tx: Client) =>
+    tx.externalSession.findMany({
+      where: { grant: { status: "ACTIVE" }, portalSession: { revokedAt: null } },
+      select: {
+        tokenHash: true,
+        routeId: true,
+        expiresAt: true,
+        portalSession: { select: { expiresAt: true } },
+        grant: {
+          select: {
+            id: true,
+            routeId: true,
+            subject: true,
+            email: true,
+            expiresAt: true,
+            person: { select: { displayName: true } },
+          },
+        },
+      },
+    }),
+  // Only tokens the gateway accepts; directory-only tokens never reach an agent.
+  tokens: (tx: Client) =>
+    tx.accessToken.findMany({
+      where: { revokedAt: null, scopes: { has: "GATEWAY" } },
+      select: {
+        id: true,
+        tokenHash: true,
+        ownerId: true,
+        rateLimit: true,
+        expiresAt: true,
+        previousHash: true,
+        previousValidUntil: true,
+        routes: { select: { routeId: true } },
+      },
+    }),
+  routes: (tx: Client) =>
+    tx.appRoute.findMany({
+      select: {
+        id: true,
+        memberRolesOnly: true,
+        application: { select: { roles: { select: { role: { select: { key: true } } } } } },
+      },
+    }),
+  users: (tx: Client, ids: string[]) =>
+    tx.user.findMany({
+      where: { id: { in: ids }, status: "ACTIVE", mfaRecoveryRequired: false },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        displayName: true,
+        roles: { select: { role: { select: { key: true } } } },
+      },
+    }),
+  // The oldest unretired key: a scheduled successor waits until the active key is retired (that
+  // update bumps the generation), so the choice never depends on the time of the build.
+  key: (tx: Client, fingerprint: string) =>
+    tx.gatewayIdentityKey.findFirst({
+      where: { retiredAt: null, sealedFor: fingerprint },
+      orderBy: [{ createdAt: "asc" }, { kid: "asc" }],
+      select: { kid: true, sealed: true },
+    }),
+};
+
+/** One part's rows as read at `mark`; reused while the mark is unchanged. */
+class Slot<T> {
+  private kept: { mark: string; rows: T } | null = null;
+  /** Queries run for this part, for tests and metrics. */
+  reads = 0;
+  async get(mark: string, read: () => Promise<T>): Promise<T> {
+    if (this.kept?.mark === mark) return this.kept.rows;
+    this.reads++;
+    const rows = await read();
+    this.kept = { mark, rows };
+    return rows;
+  }
+}
+
 /**
- * Reads the content in one REPEATABLE READ transaction: the generation and every row are from
- * the same snapshot, and the triggers bump the generation in the transaction that changed
- * anything here. The sealed signing key is the one for the agent token with this fingerprint
- * (every agent signs `X-HsuLab-Identity`).
+ * The parts of the last build. Users are kept per id while their mark is unchanged, so a
+ * sign-in reads only accounts not seen yet. One cache per stream: its builds run one at a time.
+ */
+export class AccessPartsCache {
+  readonly sessions = new Slot<Rows["sessions"]>();
+  readonly guests = new Slot<GuestSessionRow[]>();
+  readonly tokens = new Slot<Rows["tokens"]>();
+  readonly routes = new Slot<Rows["routes"]>();
+  readonly key = new Slot<{ kid: string; sealed: string } | null>();
+  /** Null for an id the query did not return (not an active account). */
+  users: { mark: string; rows: Map<string, Rows["users"][number] | null> } | null = null;
+  userReads = 0;
+}
+
+/**
+ * Reads the content in one REPEATABLE READ transaction: the generation, the part marks and every
+ * row are from the same snapshot, and the triggers bump the generation (and rotate the marks of
+ * the parts they feed) in the transaction that changed anything here. The sealed signing key is
+ * the one for the agent token with this fingerprint (every agent signs `X-HsuLab-Identity`).
  */
 export function readAccessContent(
   db: Db,
   identity: { fingerprint: string },
+  cache?: AccessPartsCache,
 ): Promise<AccessContent> {
-  return db.$transaction((tx) => accessContentIn(tx, identity), {
+  return db.$transaction((tx) => accessContentIn(tx, identity, cache), {
     isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
   });
 }
@@ -55,87 +167,58 @@ export function readAccessContent(
 export async function accessContentIn(
   tx: Client,
   identity: { fingerprint: string },
+  cache?: AccessPartsCache,
 ): Promise<AccessContent> {
-  // The first read fixes the snapshot every later read sees.
-  const generation = await currentGeneration(tx);
-  const sessions = await tx.gatewaySession.findMany({
-    where: {
-      session: { revokedAt: null, recoveryOnly: false },
-      user: { status: "ACTIVE", mfaRecoveryRequired: false },
-    },
-    select: {
-      tokenHash: true,
-      userId: true,
-      routeId: true,
-      expiresAt: true,
-      session: { select: { expiresAt: true } },
-    },
-  });
-  // External people: sessions whose grant and guest Portal sign-in still stand. Times are not
-  // filtered here (the agent checks them); housekeeping deletes what ran out.
-  const guestSessions = await tx.externalSession.findMany({
-    where: { grant: { status: "ACTIVE" }, portalSession: { revokedAt: null } },
-    select: {
-      tokenHash: true,
-      routeId: true,
-      expiresAt: true,
-      portalSession: { select: { expiresAt: true } },
-      grant: {
-        select: {
-          id: true,
-          routeId: true,
-          subject: true,
-          email: true,
-          expiresAt: true,
-          person: { select: { displayName: true } },
-        },
-      },
-    },
-  });
-  // Only tokens the gateway accepts; directory-only tokens never reach an agent.
-  const tokens = await tx.accessToken.findMany({
-    where: { revokedAt: null, scopes: { has: "GATEWAY" } },
-    select: {
-      id: true,
-      tokenHash: true,
-      ownerId: true,
-      rateLimit: true,
-      expiresAt: true,
-      previousHash: true,
-      previousValidUntil: true,
-      routes: { select: { routeId: true } },
-    },
-  });
-  const routes = await tx.appRoute.findMany({
-    select: {
-      id: true,
-      memberRolesOnly: true,
-      application: { select: { roles: { select: { role: { select: { key: true } } } } } },
-    },
-  });
-  const userIds = [
-    ...new Set([
-      ...sessions.map((row) => row.userId),
-      ...tokens.flatMap((row) => (row.ownerId ? [row.ownerId] : [])),
-    ]),
-  ];
-  const users = await tx.user.findMany({
-    where: { id: { in: userIds }, status: "ACTIVE", mfaRecoveryRequired: false },
-    select: {
-      id: true,
-      username: true,
-      email: true,
-      displayName: true,
-      roles: { select: { role: { select: { key: true } } } },
-    },
-  });
-  // The oldest unretired key: a scheduled successor waits until the active key is retired (that
-  // update bumps the generation), so the choice never depends on the time of the build.
-  const key = await tx.gatewayIdentityKey.findFirst({
-    where: { retiredAt: null, sealedFor: identity.fingerprint },
-    orderBy: [{ createdAt: "asc" }, { kid: "asc" }],
-    select: { kid: true, sealed: true },
-  });
+  // The first read fixes the snapshot every later read sees, the marks included.
+  const state = await tx.gatewayAuthState.findUnique({ where: { id: 1 } });
+  const generation = Number(state?.generation ?? 0);
+  // Every mark or none: without them (a reader that predates the columns) nothing is reused.
+  const marked =
+    state &&
+    [
+      state.sessionsMark,
+      state.guestsMark,
+      state.tokensMark,
+      state.usersMark,
+      state.routesMark,
+      state.keyMark,
+    ].every((mark) => typeof mark === "string" && mark.length > 0);
+  const marks = marked && cache ? { ...state, cache } : null;
+  const sessions = await (marks
+    ? marks.cache.sessions.get(marks.sessionsMark, () => accessParts.sessions(tx))
+    : accessParts.sessions(tx));
+  const guestSessions = await (marks
+    ? marks.cache.guests.get(marks.guestsMark, () => accessParts.guests(tx))
+    : accessParts.guests(tx));
+  const tokens = await (marks
+    ? marks.cache.tokens.get(marks.tokensMark, () => accessParts.tokens(tx))
+    : accessParts.tokens(tx));
+  const routes = await (marks
+    ? marks.cache.routes.get(marks.routesMark, () => accessParts.routes(tx))
+    : accessParts.routes(tx));
+  const ids = new Set([
+    ...sessions.map((row) => row.userId),
+    ...tokens.flatMap((row) => (row.ownerId ? [row.ownerId] : [])),
+  ]);
+  let users: Rows["users"];
+  if (marks) {
+    const { cache } = marks;
+    if (cache.users?.mark !== marks.usersMark)
+      cache.users = { mark: marks.usersMark, rows: new Map() };
+    const known = cache.users.rows;
+    const missing = [...ids].filter((id) => !known.has(id));
+    if (missing.length) {
+      cache.userReads++;
+      // Only after the read succeeded: a null entry means "not an active account".
+      const found = await accessParts.users(tx, missing);
+      for (const id of missing) known.set(id, null);
+      for (const row of found) known.set(row.id, row);
+    }
+    for (const id of known.keys()) if (!ids.has(id)) known.delete(id);
+    users = [...ids].flatMap((id) => known.get(id) ?? []);
+  } else users = await accessParts.users(tx, [...ids]);
+  const readKey = () => accessParts.key(tx, identity.fingerprint);
+  const key = await (marks ? marks.cache.key.get(marks.keyMark, readKey) : readKey());
   return accessContent(
     generation,
     { sessions, tokens, routes, users, guestSessions },
@@ -348,10 +431,11 @@ export function createAccessStreams(
   const sign = (body: string) => signConfig(body, signingKey);
   const readGeneration = () => currentGeneration(db);
   const fingerprint = sealFingerprint(agentToken);
+  const parts = new AccessPartsCache();
   const identity = new SignedStream({
     readGeneration,
     sign,
-    project: () => readAccessContent(db, { fingerprint }),
+    project: () => readAccessContent(db, { fingerprint }, parts),
     ...(changes && { wakeOn: { changes, topic: "access" } }),
   });
   return {

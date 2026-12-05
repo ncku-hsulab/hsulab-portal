@@ -1084,8 +1084,16 @@ model GatewayProbeResult {
 /// Reading a new column in `features/gateway/access-state.ts` needs a trigger for it too;
 /// `test/gateway-triggers.integration.ts` fails until there is one.
 model GatewayAuthState {
-  id         Int    @id @default(1)
-  generation BigInt @default(0)
+  id           Int    @id @default(1)
+  generation   BigInt @default(0)
+  /// Rotated with the generation by the triggers whose rows each part of the access state reads,
+  /// so an unchanged mark means that part's rows are unchanged (cached between builds).
+  sessionsMark String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  guestsMark   String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokensMark   String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usersMark    String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  routesMark   String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  keyMark      String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 }
 
 /// Keys the gateway agents sign `X-HsuLab-Identity` with. Only the public JWK and the private
