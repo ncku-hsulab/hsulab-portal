@@ -63,7 +63,8 @@ export function deletionWarnings(
     warnings.push(
       `此應用由部署設定建立，重新部署後會再出現；要永久移除，請一併從部署設定刪除 ${configured}。`,
     );
-  if (app.slug === "nas")
+  // The NAS client is reserved for the NAS app (slug "nas"); either one means the NAS.
+  if (app.slug === "nas" || app.oidcClientId === config.NAS_OIDC_CLIENT_ID)
     warnings.push("NAS 將無法再用 HsuLab 登入，NAS 帳號同步與共用資料夾授權也會停止。");
   if (app.slug === "portal")
     warnings.push("這是 Portal 自己的入口項目；刪除後應用目錄不再顯示 Portal。");
