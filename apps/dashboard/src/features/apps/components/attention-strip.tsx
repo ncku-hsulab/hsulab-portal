@@ -1,18 +1,24 @@
-import { ChevronRight, X } from "lucide-react";
-import { useState } from "react";
+import { Inbox, KeyRound, PenLine, Ticket, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
-import { statusDot, type StatusTone } from "@/components/status-text";
+import { Callout, CalloutStack } from "@/components/callout";
 import { getTokens } from "@/features/access-tokens/client";
 import { getDeviceChain, listMachines, listRequests } from "@/features/connect/api/client";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { useConnect } from "@/features/connect/lib/query";
-import { workspaceAttention, type Attention } from "@/features/overview/model";
+import { useDeviceSetupCallout } from "@/features/device-setup/setup-card";
+import { useTourRunning } from "@/features/onboarding/launcher";
+import { signingAction, workspaceAttention, type Attention } from "@/features/overview/model";
 import { useResource } from "@/hooks/use-resource";
-import { AppLink } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
 
 const DISMISSED_KEY = "hsulab:attention-dismissed";
-const toneOf: Record<Attention["tone"], StatusTone> = { bad: "bad", warn: "warn", info: "pending" };
+const iconOf: Record<string, LucideIcon> = {
+  "connect-requests": Inbox,
+  passkey: KeyRound,
+  "signing-passkey-new": KeyRound,
+  "signing-device": PenLine,
+  tokens: Ticket,
+};
 
 /** An item is dismissed as it reads now: a new count or name brings it back. */
 const stamp = (item: Attention) => `${item.id}|${item.title}`;
@@ -35,9 +41,11 @@ function writeDismissed(stamps: string[]) {
 }
 
 /**
- * What waits on the person, above the launcher (2026-12-02): an access request to approve, a
- * missing signing device or Passkey, an expiring token. Nothing to do, nothing shown. One line
- * each, opening the page where it is fixed; each can be dismissed.
+ * What waits on the person, above the launcher (2026-12-02, cards since 2026-12-06): this
+ * device's setup, an access request to approve, a missing signing Passkey, an expiring token.
+ * Nothing to do, nothing shown. Each is a card opening the page where it is fixed, dismissible;
+ * at most two show, the rest behind 「還有 N 項」. Never while a tour runs: its overlay would dim
+ * the cards, and cards arriving would move the field it points at.
  */
 export function AttentionStrip({ services }: { services: boolean }) {
   const connectUp = useConnectAvailability() === "up" && services;
@@ -56,10 +64,10 @@ export function AttentionStrip({ services }: { services: boolean }) {
       : null;
   // Only someone who has to sign (owns a machine or decides requests) needs a signing device.
   const needsChain = mine.length > 0 || (pendingRequests ?? 0) > 0;
+  const [passkeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal), {
     enabled: connectUp && needsChain,
   });
-  const [passkeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [tokens] = useResource((signal) => getTokens("me", signal), ["access-tokens", "me"]);
   const signingMissing =
     !needsChain || !connectUp
@@ -69,48 +77,46 @@ export function AttentionStrip({ services }: { services: boolean }) {
         : chain.status === "error" && chain.code === "no_signer_chain"
           ? true
           : null;
+  const signing =
+    signingMissing !== true
+      ? null
+      : signingAction(
+          passkeys.status === "ready" ? passkeys.value : [],
+          chain.status === "ready" ? chain.value.keys : [],
+        );
   const [dismissed, setDismissed] = useState(readDismissed);
   const items = workspaceAttention({
     pendingRequests,
-    signingMissing,
+    signing,
     passkeys: passkeys.status === "ready" ? passkeys.value.length : null,
     tokens: tokens.status === "ready" ? tokens.value.items : null,
   }).filter((item) => !dismissed.includes(stamp(item)));
-  if (!items.length) return null;
+  const deviceSetup = useDeviceSetupCallout();
+  const touring = useTourRunning();
+  if (touring) return null;
 
   function dismiss(item: Attention) {
     const next = [...dismissed, stamp(item)];
     setDismissed(next);
     writeDismissed(next);
   }
-  return (
-    <ul
-      aria-label="待處理"
-      className="-mx-4 mb-4 overflow-hidden bg-card motion-safe:animate-in motion-safe:fade-in-0 sm:mx-0 sm:rounded-2xl"
-    >
-      {items.map((item) => (
-        <li key={item.id} className="flex items-center [&+&]:border-t [&+&]:border-border/80">
-          <AppLink
-            href={item.href}
-            className="group flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none"
-          >
-            <span
-              aria-hidden
-              className={cn("size-2 shrink-0 rounded-full", statusDot[toneOf[item.tone]])}
-            />
-            <span className="min-w-0 flex-1 truncate text-[15px]">{item.title}</span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
-          </AppLink>
-          <button
-            type="button"
-            onClick={() => dismiss(item)}
-            aria-label={`略過：${item.title}`}
-            className="grid size-11 shrink-0 place-items-center text-muted-foreground hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
+  const cards: ReactNode[] = [
+    deviceSetup,
+    ...items.map((item) => {
+      const Icon = iconOf[item.id] ?? KeyRound;
+      return (
+        <Callout
+          key={item.id}
+          icon={<Icon />}
+          tone={item.tone}
+          title={item.title}
+          detail={item.detail ?? ""}
+          href={item.href}
+          dismissLabel={`略過：${item.title}`}
+          onDismiss={() => dismiss(item)}
+        />
+      );
+    }),
+  ];
+  return <CalloutStack label="待處理">{cards}</CalloutStack>;
 }

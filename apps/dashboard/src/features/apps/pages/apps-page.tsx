@@ -25,7 +25,6 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { AppRow } from "../components/app-row";
 import { AttentionStrip } from "../components/attention-strip";
-import { DeviceSetupCard } from "@/features/device-setup/setup-card";
 
 const all = "全部";
 /** Search and category in the URL (`/?q=git&category=研究工具`), so back keeps them. */
@@ -146,7 +145,6 @@ export function AppsPage({ services }: { services: boolean }) {
           </DropdownMenu>
         }
       />
-      <DeviceSetupCard />
       <AttentionStrip services={services} />
       <ListToolbar
         tour="apps-search"

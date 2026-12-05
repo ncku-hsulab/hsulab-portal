@@ -39,12 +39,17 @@ export function expiringTokens(tokens: readonly AccessToken[], now = Date.now())
   });
 }
 
+/**
+ * What waits on the person on the 應用 home (2026-12-06): each with the one line that says why.
+ * `signing`: someone who has to sign (owns machines or decides requests) has no signing Passkey;
+ * "open" when a Passkey of theirs can start signing, "add" when every one has stopped signing for
+ * good (停止簽署 is permanent), so only a new Passkey helps. No Passkey at all is one item, not two.
+ */
 export function workspaceAttention(
   input: {
     /** Pending Connect access requests the person may decide. */
     pendingRequests: number | null;
-    /** The person owns machines (or has requests to decide) but has no signing device. */
-    signingMissing: boolean | null;
+    signing: "open" | "add" | null;
     passkeys: number | null;
     tokens: readonly AccessToken[] | null;
   },
@@ -56,24 +61,36 @@ export function workspaceAttention(
       id: "connect-requests",
       tone: "warn",
       title: `${input.pendingRequests} 個存取請求待核准`,
+      detail: "有人想連到你的機器",
       href: "/connect/requests",
       action: "查看",
-    });
-  if (input.signingMissing)
-    items.push({
-      id: "signing-device",
-      tone: "warn",
-      title: "開啟 Passkey 簽署",
-      href: "/security/passkeys",
-      action: "開啟",
     });
   if (input.passkeys === 0)
     items.push({
       id: "passkey",
-      tone: "info",
+      tone: input.signing ? "warn" : "info",
       title: "新增 Passkey",
+      detail: input.signing ? "用來簽署機器的設定，也能登入" : "用來簽署與登入，比密碼安全",
       href: "/security/passkeys",
       action: "新增",
+    });
+  else if (input.signing === "add")
+    items.push({
+      id: "signing-passkey-new",
+      tone: "warn",
+      title: "新增 Passkey 來簽署",
+      detail: "原本的 Passkey 已停止簽署",
+      href: "/security/passkeys",
+      action: "新增",
+    });
+  else if (input.signing === "open")
+    items.push({
+      id: "signing-device",
+      tone: "warn",
+      title: "開啟 Passkey 簽署",
+      detail: "機器的設定與分享需要你簽署",
+      href: "/security/passkeys",
+      action: "開啟",
     });
   const expiring = input.tokens ? expiringTokens(input.tokens, now) : [];
   if (expiring.length)
@@ -84,10 +101,30 @@ export function workspaceAttention(
         expiring.length === 1
           ? `權杖「${expiring[0]!.name}」快到期`
           : `${expiring.length} 個權杖快到期`,
+      detail: "到期後，用它的腳本會停止運作",
       href: "/security/tokens",
       action: "查看",
     });
   return items;
+}
+
+/**
+ * Whether a person with no signing Passkey can turn signing on ("open") or must add a Passkey
+ * ("add"): a Passkey that once signed and was revoked never signs again, whether this chain shows
+ * it revoked or Connect lists it in `retiredKeyIds`.
+ */
+export function signingAction(
+  passkeys: readonly { credentialId: string; canSign?: boolean }[],
+  keys: readonly { kind: string; credentialId: string | null; revokedAt: string | null }[],
+): "open" | "add" {
+  const stopped = new Set(
+    keys
+      .filter((key) => key.kind === "PASSKEY" && key.revokedAt && key.credentialId)
+      .map((key) => key.credentialId!),
+  );
+  return passkeys.some((passkey) => passkey.canSign !== false && !stopped.has(passkey.credentialId))
+    ? "open"
+    : "add";
 }
 
 /** Routes the gateways do not serve, and gateways that are offline or report an error. */
