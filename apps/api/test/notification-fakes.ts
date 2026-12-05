@@ -8,16 +8,19 @@ export type FakeNotification = {
 };
 
 /**
- * The Prisma models `notify()` writes to, for tests with hand-made database fakes: no saved
+ * The Prisma models `notify()` writes to (and its realtime event), for tests with hand-made database fakes: no saved
  * preferences, and every new notification recorded (duplicate dedupe keys skipped, as the
  * unique index does).
  */
 export function notificationFakes() {
   const notifications: FakeNotification[] = [];
   const deliveries: { notificationId: string; channel: string }[] = [];
+  /** Realtime events notify() publishes (lib/realtime/events.ts). */
+  const events: { kind: string; userIds: string[] }[] = [];
   return {
     notifications,
     deliveries,
+    events,
     models: {
       notificationPreference: {
         async findMany() {
@@ -33,6 +36,12 @@ export function notificationFakes() {
             created.push({ id: randomUUID(), recipientId: row.recipientId });
           }
           return created;
+        },
+      },
+      realtimeEvent: {
+        async createMany({ data }: { data: { kind: string; userIds: string[] }[] }) {
+          events.push(...data);
+          return { count: data.length };
         },
       },
       notificationDelivery: {

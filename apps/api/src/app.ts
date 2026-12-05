@@ -70,7 +70,10 @@ import {
   sessionHelpers,
   type RouteContext,
 } from "./http/context.ts";
-import type { ChangeSource } from "./lib/change-listener.ts";
+import { GATEWAY_CHANNEL } from "./lib/change-listener.ts";
+import type { NotificationBus } from "./lib/realtime/bus.ts";
+import { EventHub, type HubOptions } from "./lib/realtime/hub.ts";
+import { registerRealtimeRoutes } from "./features/realtime/routes.ts";
 import type { Config } from "./lib/config.ts";
 import type { Db } from "./lib/db.ts";
 import type { Mailer } from "./lib/mail.ts";
@@ -86,8 +89,13 @@ type Dependencies = {
   accessTokens?: AccessTokenResolver;
   /** D12: which machine services may be route targets; by default none (see machine-target.ts). */
   machineServices?: MachineServicePolicy;
-  /** Wakes waiting gateway agents on database notifications; without it they only poll. */
-  changes?: ChangeSource;
+  /**
+   * The process's LISTEN connection (lib/realtime/bus.ts): wakes waiting gateway agents and
+   * feeds the realtime events. Without it agents only poll and /api/v1/events answers 503.
+   */
+  bus?: NotificationBus;
+  /** Realtime stream limits and intervals; tests shorten them. */
+  realtime?: HubOptions;
 };
 
 /** Sign-in, sign-out and re-verification issue or renew cookies: browser sessions only. */
@@ -107,7 +115,8 @@ export function createApp({
   iconStorage,
   accessTokens,
   machineServices,
-  changes,
+  bus,
+  realtime,
 }: Dependencies): OpenAPIHono {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
@@ -269,7 +278,10 @@ export function createApp({
     info: { title: "HsuLab Portal API", version: "1.0.0" },
   });
   registerApiDocsRoutes(app);
-  registerGateway(app, config, db, guests, changes);
+  registerGateway(app, config, db, guests, bus?.changes(GATEWAY_CHANNEL));
+  const hub = bus ? new EventHub(db, bus, realtime) : null;
+  hub?.start();
+  registerRealtimeRoutes(context, hub);
   registerGuestSignInRoutes(app, db, config, guests);
   app.onError((error) =>
     error instanceof InvalidBearerToken

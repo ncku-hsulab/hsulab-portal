@@ -274,6 +274,8 @@ model Session {
   verifiedAt        DateTime           @default(now())
   expiresAt         DateTime
   revokedAt         DateTime?
+  /// When an open realtime stream last vouched for this sign-in (lib/realtime/presence.ts).
+  streamSeenAt      DateTime?
   createdAt         DateTime           @default(now())
   gatewayCodes      GatewayCode[]
   gatewaySessions   GatewaySession[]
@@ -1595,4 +1597,19 @@ model RateLimitBucket {
   windowEnd DateTime
 
   @@index([windowEnd])
+}
+
+/// Realtime events for open pages (docs/REALTIME.md): what changed and who may hear it, never the
+/// details. Inserting notifies `hsulab_events`; the id orders events across replicas and lets a
+/// reconnecting page resume. Kept for a short replay window, then pruned.
+model RealtimeEvent {
+  id        BigInt   @id @default(autoincrement())
+  kind      String   @db.VarChar(40)
+  userIds   String[] @db.Uuid
+  roles     String[]
+  everyone  Boolean  @default(false)
+  data      Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

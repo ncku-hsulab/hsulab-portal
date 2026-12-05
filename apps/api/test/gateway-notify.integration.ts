@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
 import { createDb } from "../src/lib/db.ts";
-import { ChangeListener } from "../src/lib/change-listener.ts";
+import { GATEWAY_CHANNEL } from "../src/lib/change-listener.ts";
+import { PgBus } from "../src/lib/realtime/bus.ts";
 import { currentGeneration } from "../src/features/gateway/access-state.ts";
 import { GenerationWatcher } from "../src/features/gateway/signed-stream.ts";
 
@@ -13,11 +14,12 @@ if (databaseUrl.host !== "127.0.0.1:55432")
 databaseUrl.pathname = "/portal_gateway_notify_test";
 const db = createDb(databaseUrl.href);
 const logs: string[] = [];
-const changes = new ChangeListener(databaseUrl.href, undefined, {
+const bus = new PgBus(databaseUrl.href, [GATEWAY_CHANNEL], {
   minBackoffMs: 50,
   maxBackoffMs: 200,
   log: (line) => logs.push(line),
 });
+const changes = bus.changes(GATEWAY_CHANNEL);
 
 async function until(check: () => boolean | Promise<boolean>, what: string) {
   const deadline = Date.now() + 5_000;
@@ -39,7 +41,7 @@ try {
     ["gateway_notify_access", "gateway_notify_config", "gateway_notify_probe"],
   );
 
-  changes.start();
+  bus.start();
   await until(() => changes.listening, "the listener");
   // Only a notification can wake these in time: their polls are a minute apart.
   const access = new GenerationWatcher(() => currentGeneration(db), 60_000, {
@@ -63,8 +65,9 @@ try {
   assert.ok(accessMs < 500, `woken in ${accessMs} ms`);
 
   // Portal runs two API replicas, each with its own listener: one bump wakes both.
-  const other = new ChangeListener(databaseUrl.href, undefined, { log: () => undefined });
-  other.start();
+  const otherBus = new PgBus(databaseUrl.href, [GATEWAY_CHANNEL], { log: () => undefined });
+  const other = otherBus.changes(GATEWAY_CHANNEL);
+  otherBus.start();
   try {
     await until(() => other.listening, "the second replica's listener");
     const replicaB = new GenerationWatcher(() => currentGeneration(db), 60_000, {
@@ -82,7 +85,7 @@ try {
     assert.ok(a > before && b > before, "both replicas woke");
     assert.ok(Date.now() - started < 500, "both woke at once");
   } finally {
-    await other.stop();
+    await otherBus.stop();
   }
 
   const version = await latestConfig();
@@ -95,7 +98,7 @@ try {
   assert.ok(configMs < 500, `config woken in ${configMs} ms`);
 
   // Listener down: a watcher with a short poll still sees the change.
-  await changes.stop();
+  await bus.stop();
   assert.equal(changes.listening, false);
   const polling = new GenerationWatcher(() => currentGeneration(db), 50, {
     changes,
@@ -110,7 +113,7 @@ try {
   assert.ok(Date.now() - started < 1_000);
 
   // A killed connection comes back by itself, and notifications work again.
-  changes.start();
+  bus.start();
   await until(() => changes.listening, "the listener to start again");
   await db.$queryRaw`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
     WHERE application_name = 'portal-change-listener'`;
@@ -128,6 +131,6 @@ try {
 
   console.log(`notify wakes a waiter in ${accessMs} ms (config ${configMs} ms)`);
 } finally {
-  await changes.stop();
+  await bus.stop();
   await db.$disconnect();
 }

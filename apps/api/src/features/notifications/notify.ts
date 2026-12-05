@@ -1,4 +1,5 @@
 import type { NotificationChannel, Prisma } from "../../generated/prisma/client.ts";
+import { publish } from "../../lib/realtime/events.ts";
 import {
   topicChannelEnabled,
   type Category,
@@ -26,7 +27,7 @@ export type NotifyInput<Data> = {
 
 export type NotifyClient = Pick<
   Prisma.TransactionClient,
-  "notification" | "notificationDelivery" | "notificationPreference"
+  "notification" | "notificationDelivery" | "notificationPreference" | "realtimeEvent"
 >;
 
 const toChannel: Record<NotificationChannel, Channel> = {
@@ -106,6 +107,15 @@ export async function notify<Data>(
     })),
   );
   if (deliveries.length) await tx.notificationDelivery.createMany({ data: deliveries });
+  // Open pages of the people whose inbox got one refresh their badge (after commit).
+  const inboxed = new Set(planned.filter((plan) => plan.inbox).map((plan) => plan.recipientId));
+  const told = [...new Set(created.map((row) => row.recipientId))].filter((id) => inboxed.has(id));
+  if (told.length)
+    await publish(tx, {
+      kind: "notifications",
+      audience: { userIds: told },
+      data: { type: "new" },
+    });
   return created.length;
 }
 

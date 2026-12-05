@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
+import { publish } from "../../lib/realtime/events.ts";
 import { adminOnlyTopic, catalog, renderStored } from "./catalog.ts";
 import { visibleCategories, type Category } from "./topics.ts";
 
@@ -92,18 +93,32 @@ export async function listInbox(
 }
 
 /** Marks the given rows (only the viewer's own) as read. */
+/** The viewer's other tabs and devices refresh the badge and inbox (after commit). */
+async function changed(db: Db, viewer: Viewer, count: number) {
+  if (count)
+    await publish(db, {
+      kind: "notifications",
+      audience: { userIds: [viewer.userId] },
+      data: { type: "read" },
+    });
+  return count;
+}
+
+/** Marks the given rows (only the viewer's own) as read. */
 export async function markRead(db: Db, viewer: Viewer, ids: readonly string[]) {
-  await db.notification.updateMany({
+  const { count } = await db.notification.updateMany({
     where: { id: { in: [...ids] }, recipientId: viewer.userId, readAt: null },
     data: { readAt: new Date() },
   });
+  await changed(db, viewer, count);
 }
 
 export async function markAllRead(db: Db, viewer: Viewer, category?: Category | undefined) {
-  await db.notification.updateMany({
+  const { count } = await db.notification.updateMany({
     where: { ...scope(viewer, category), readAt: null },
     data: { readAt: new Date() },
   });
+  await changed(db, viewer, count);
 }
 
 /**
@@ -114,7 +129,7 @@ export async function deleteNotifications(db: Db, viewer: Viewer, ids: readonly 
   const { count } = await db.notification.deleteMany({
     where: { id: { in: [...ids] }, recipientId: viewer.userId },
   });
-  return count;
+  return changed(db, viewer, count);
 }
 
 /** Deletes every read notification the viewer can see in the inbox (optionally one category). */
@@ -122,7 +137,7 @@ export async function deleteRead(db: Db, viewer: Viewer, category?: Category | u
   const { count } = await db.notification.deleteMany({
     where: { ...scope(viewer, category), readAt: { not: null } },
   });
-  return count;
+  return changed(db, viewer, count);
 }
 
 /** How many read notifications "清除已讀" would delete, so the confirmation can say so. */

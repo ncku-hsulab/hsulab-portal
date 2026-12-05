@@ -1,7 +1,9 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { readConfig } from "./lib/config.ts";
-import { ChangeListener } from "./lib/change-listener.ts";
+import { GATEWAY_CHANNEL } from "./lib/change-listener.ts";
+import { PgBus } from "./lib/realtime/bus.ts";
+import { EVENTS_CHANNEL } from "./lib/realtime/events.ts";
 import { createDb } from "./lib/db.ts";
 import { createMailer } from "./lib/mail.ts";
 import { centralSessionBindings, createOidcProvider, createOidcServer } from "./idp/oidc.ts";
@@ -23,14 +25,15 @@ const db = createDb(config.DATABASE_URL);
 const mailer = createMailer(config);
 // One provider serves the OIDC port and resolves CLI access tokens for the API in-process.
 const oidcProvider = config.OIDC_ISSUER ? createOidcProvider(config, db) : null;
-// One LISTEN connection per process (each replica its own), so every replica's agents wake.
-const changes = new ChangeListener(config.DATABASE_URL);
-changes.start();
+// One LISTEN connection per process (each replica its own), so every replica's gateway agents
+// and realtime streams wake; see docs/REALTIME.md.
+const bus = new PgBus(config.DATABASE_URL, [GATEWAY_CHANNEL, EVENTS_CHANNEL]);
+bus.start();
 const app = createApp({
   db,
   config,
   mailer,
-  changes,
+  bus,
   ...(oidcProvider && {
     accessTokens: createAccessTokenResolver(
       oidcProvider,
@@ -66,7 +69,7 @@ async function shutdown() {
   // Within the 30s grace period; an interrupted NAS pass is resumed after its lease expires.
   const grace = new Promise((resolve) => setTimeout(resolve, 20_000).unref());
   await Promise.race([Promise.allSettled(jobs.map((job) => job?.stop())), grace]);
-  await changes.stop();
+  await bus.stop();
   await db.$disconnect();
   process.exit(0);
 }

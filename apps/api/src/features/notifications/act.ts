@@ -1,4 +1,5 @@
 import type { Db } from "../../lib/db.ts";
+import { publish } from "../../lib/realtime/events.ts";
 import { spendActionToken } from "./action-tokens.ts";
 import { adminOnlyTopic, catalog, type Catalog } from "./catalog.ts";
 
@@ -52,9 +53,15 @@ export async function performAction(
   } catch {
     return { ok: false, error: "failed", url };
   }
-  await db.notification.updateMany({
+  const { count } = await db.notification.updateMany({
     where: { id: spent.notificationId, readAt: null },
     data: { readAt: now },
   });
+  if (count)
+    await publish(db, {
+      kind: "notifications",
+      audience: { userIds: [spent.recipientId] },
+      data: { type: "read" },
+    });
   return { ok: true, title: declared.done, url };
 }
