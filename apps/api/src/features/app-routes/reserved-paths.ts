@@ -9,6 +9,7 @@ import {
   type CheckResult,
 } from "./gateway-access.ts";
 import { sessionSid } from "./gateway-identity.ts";
+import { escapeHtml, htmlPage } from "../../lib/html-page.ts";
 
 /**
  * `/_hsulab/*` on every routed app, answered by the agent from memory: a sign-in link an app can
@@ -69,7 +70,11 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 });
 
 const logoutPage = (action: string) =>
-  `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登出</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><form method="post" action="${action}" style="text-align:center"><h1 style="font-size:1.4rem">登出這個應用？</h1><p style="color:#5b6157">Sign out of this app?</p><button type="submit" style="font:inherit;padding:.6rem 1.4rem;border-radius:999px;border:0;background:#191c18;color:#fff">登出 Sign out</button></form></body></html>`;
+  htmlPage(
+    "登出",
+    `<form method="post" action="${escapeHtml(action)}"><h1>登出這個應用？</h1><p>Sign out of this app?</p><button type="submit">登出 Sign out</button></form>`,
+    "notice",
+  );
 
 export type ReservedContext = {
   policy: PolicyTable | null;

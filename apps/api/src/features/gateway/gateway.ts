@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { escapeHtml, messagePage } from "../../lib/html-page.ts";
 import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
@@ -23,10 +24,12 @@ export const WAIT_MS = 25_000;
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
-/** A small page for browsers, in place of a JSON error. */
-function page(title: string, text: string) {
-  return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">${title}</h1><p style="color:#5b6157">${text}</p></main></body></html>`;
-}
+/**
+ * A small page for browsers, in place of a JSON error. Both arguments are plain text: an app's
+ * name is chosen by its owner and must never become markup.
+ */
+const page = (title: string, text: string) =>
+  messagePage({ title: escapeHtml(title), message: escapeHtml(text), layout: "notice" });
 
 const redeemSchema = z
   .object({

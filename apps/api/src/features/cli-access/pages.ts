@@ -6,8 +6,8 @@
  * Without the script the pages still work: links stay plain links.
  */
 import { randomBytes } from "node:crypto";
-import { brandMark } from "../../idp/brand-mark.ts";
-import { escapeHtml } from "../../idp/pages.ts";
+import { brandMark } from "../../lib/brand-mark.ts";
+import { escapeHtml } from "../../lib/html-page.ts";
 
 /** A fresh value for the page's `script-src 'nonce-…'`. */
 export function pageNonce(): string {

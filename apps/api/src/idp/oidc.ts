@@ -19,7 +19,8 @@ import {
   sessionDigest,
 } from "../lib/security.ts";
 import { serveMemberDirectory } from "./member-directory.ts";
-import { escapeHtml, loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
+import { escapeHtml } from "../lib/html-page.ts";
+import { loggedOutPage, logoutPage, returnApp, statusPage } from "./pages.ts";
 import { oidcClientVersions } from "../features/application-sso/settings.ts";
 import {
   CLI_CLIENT_ID,

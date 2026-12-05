@@ -8,6 +8,7 @@ import {
 } from "./access-policy.ts";
 import { externalsAdmitted, memberAdmitted, type PathAudience } from "./member-access.ts";
 import { canonicalJson, IDENTITY_HEADERS, type GatewayRoute } from "./gateway-config.ts";
+import { messagePage } from "../../lib/html-page.ts";
 import {
   IDENTITY_HEADER,
   plainGuestHeaders,
@@ -320,7 +321,12 @@ const json = (status: number, error: string, headers: Record<string, string> = {
 });
 
 /** Served for a route that is switched off, in place of the app. */
-export const MAINTENANCE_PAGE = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服務暫停中</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">這個服務目前暫停中</h1><p style="color:#5b6157">管理員暫時停用了這個入口，請稍後再試或聯絡實驗室管理員。</p></main></body></html>`;
+export const MAINTENANCE_PAGE = messagePage({
+  layout: "notice",
+  title: "服務暫停中",
+  heading: "這個服務目前暫停中",
+  message: "管理員暫時停用了這個入口，請稍後再試或聯絡管理員。",
+});
 
 /**
  * The access decision for one request. On success the returned headers replace the request's

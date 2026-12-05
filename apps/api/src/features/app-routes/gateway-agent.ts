@@ -69,6 +69,7 @@ import {
   type GatewayConfig,
   type GatewayRoute,
 } from "./gateway-config.ts";
+import { messagePage } from "../../lib/html-page.ts";
 
 /**
  * Apps-gateway agent serving Traefik. It follows Portal's state stream (signed configuration
@@ -473,7 +474,11 @@ export function identitySigner(
   return key ? new IdentitySigner(key, state.identityKey.kid, issuer) : null;
 }
 
-const callbackPage = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登入連結已失效</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f5f0;color:#191c18"><main style="max-width:28rem;padding:2rem;text-align:center"><h1 style="font-size:1.4rem">登入連結已失效</h1><p style="color:#5b6157">請回到原本的網址重新開啟。</p></main></body></html>`;
+const callbackPage = messagePage({
+  layout: "notice",
+  title: "登入連結已失效",
+  message: "請回到原本的網址重新開啟。",
+});
 
 const signedConfigSchema = z.object({
   version: z.number().int(),

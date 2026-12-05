@@ -206,6 +206,19 @@ try {
   }
   assert.equal((await directAccess(0)).status, 303);
   assert.equal((await directAccess(1)).status, 403);
+  // An owner-chosen app name is text on the gateway's page, never markup.
+  const original = await db.application.findUniqueOrThrow({ where: { id: applications[3]! } });
+  await db.application.update({
+    where: { id: applications[3]! },
+    data: { name: `<img src=x onerror="alert(1)">&'` },
+  });
+  const refused = await (await directAccess(1)).text();
+  assert.ok(!refused.includes("<img"), "the app name is escaped");
+  assert.ok(
+    refused.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&amp;&#39;"),
+    "the app name is shown as text",
+  );
+  await db.application.update({ where: { id: applications[3]! }, data: { name: original.name } });
   const notice = { reason: "儲存服務維護", alternativeUrl: "https://docs.example/" };
   assert.equal((await adminRequest(null, { maintenance: notice })).status, 401);
   assert.equal((await adminRequest(0, { maintenance: notice })).status, 404);
