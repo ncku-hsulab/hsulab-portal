@@ -2,9 +2,11 @@ import { openApprovalRequests } from "./api";
 
 /**
  * Live events for pages that have Portal open, behind one small interface. The shared
- * `/api/v1/events` channel will back `subscribe`; until it lands this stand-in polls the open
- * requests every 3 s while the page is visible (which also renews this device's presence), and
- * the service worker's messages wake it at once when a push arrives.
+ * `/api/v1/events` stream (branch shared-rate-limit) will back `subscribe`:
+ * `eventStream.subscribe("signin-approval", (data) => handler(data))`, with this poll running
+ * only while `eventStream.connected` is false, and a `resync` event re-reading the open
+ * requests. Until it lands, the poll runs every 3 s while the page is visible (it also renews
+ * this device's presence) and the service worker's messages wake it at once on a push.
  */
 
 export type LiveEvent = { type: "request" | "closed"; id: string };

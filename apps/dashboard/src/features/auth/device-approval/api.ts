@@ -26,8 +26,14 @@ const state = (value: unknown): RequestState => {
 
 const writeHeaders = { "X-Requested-With": "XMLHttpRequest" };
 
-export async function startSignIn(identity: string): Promise<Started> {
-  const data = record(await request("/auth/sign-in/start", jsonBody("POST", { identity })));
+/** `humanToken`: the Turnstile token from the email form, once the human check is wired in. */
+export async function startSignIn(identity: string, humanToken?: string): Promise<Started> {
+  const data = record(
+    await request(
+      "/auth/sign-in/start",
+      jsonBody("POST", humanToken ? { identity, humanToken } : { identity }),
+    ),
+  );
   return {
     requestId: text(data.requestId),
     number: integer(data.number),

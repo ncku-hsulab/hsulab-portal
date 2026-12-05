@@ -11,6 +11,7 @@ import { notify } from "../../notifications/notify.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
 import { issueEmailCode } from "../email-code.ts";
 import { applySignIn, createSession } from "../sign-in.ts";
+import type { HumanCheck } from "./human-check.ts";
 import type { LiveBus } from "./live.ts";
 import {
   REQUEST_MS,
@@ -25,6 +26,12 @@ import {
 const START_FLOOR_MS = 450;
 const MAX_WAIT_SECONDS = 25;
 
+const startSchema = startEmailSchema
+  .extend({
+    /** The Turnstile token from the email form, when the human check is on. */
+    humanToken: z.string().max(4096).optional(),
+  })
+  .openapi("SignInStart");
 const startedSchema = z
   .object({ requestId: z.uuid(), number: z.int().min(10).max(99), expiresAt: z.iso.datetime() })
   .openapi("SignInStarted");
@@ -49,7 +56,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export function registerSignInRequestRoutes(
   { app, db, config, mailer }: RouteContext,
-  deps: { sendPush: PushSender; live: LiveBus },
+  deps: { sendPush: PushSender; live: LiveBus; humanCheck: HumanCheck },
 ): void {
   const startsPerSource = createRateLimiter(30, 10 * 60_000);
   const pollsPerSource = createRateLimiter(600, 10 * 60_000);
@@ -80,13 +87,22 @@ export function registerSignInRequestRoutes(
       path: "/api/v1/auth/sign-in/start",
       description:
         "Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens.",
-      request: { body: json(startEmailSchema) },
-      responses: { 200: json(startedSchema), 400: json(errorSchema), 429: json(errorSchema) },
+      request: { body: json(startSchema) },
+      responses: {
+        200: json(startedSchema),
+        400: json(errorSchema),
+        403: json(errorSchema),
+        429: json(errorSchema),
+      },
     }),
     async (c) => {
       const began = Date.now();
       if (startsPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
-      const identity = normalizedIdentity(c.req.valid("json").identity);
+      const body = c.req.valid("json");
+      // The one human check of the flow, before any lookup: same answer for every identity.
+      if (!(await deps.humanCheck(c, "sign-in", body.humanToken)))
+        return c.json({ error: "human_check_required" }, 403);
+      const identity = normalizedIdentity(body.identity);
       const meta = clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS);
       const user = await db.user.findFirst({
         where: { OR: [{ username: identity }, { email: identity }], status: { not: "DISABLED" } },
