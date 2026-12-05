@@ -44,13 +44,19 @@ export function AccountsPage({ machine, role }: MachineProps) {
           {shared && (
             <Section
               caption="共用伺服器"
-              info={`連線的人沒有帳號時，經他本人確認後建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
+              info={`連線的人沒有帳號時，經本人確認後由 hsulabd 建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
             >
               {role.manage ? (
                 <ToggleRow
                   icon={UsersRound}
                   label="共用伺服器模式"
-                  detail={!sharedOn && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined}
+                  detail={
+                    !sharedOn && !role.sign
+                      ? "只有擁有者或簽署者可以開啟"
+                      : sharedOn
+                        ? "沒有帳號的人連線時，可以建立自己的帳號"
+                        : "只能用機器上已有的帳號"
+                  }
                   checked={sharedOn}
                   busy={reducer.busy("disable_shared_server")}
                   disabled={!sharedOn && !role.sign}
@@ -81,7 +87,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
               rows={2}
             />
           ) : (
-            <Section caption="hsulabd 建立的帳號">
+            <Section caption="由 HsuLab 建立的帳號">
               {accounts.value.length === 0 ? (
                 <ValueRow label="還沒有" disabled />
               ) : (
@@ -125,7 +131,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
             `家目錄 /home/${removing.username}${removing.homeBytes !== null ? `（${bytesText(removing.homeBytes)}）` : ""}`,
             ...(removing.groups.length ? [`群組 ${removing.groups.join("、")} 的成員資格`] : []),
           ]}
-          kept={["他的入口帳號與其他機器"]}
+          kept={["對方的入口帳號，與其他機器上的帳號"]}
           hold={false}
           confirmLabel="繼續並簽署"
           onDelete={async () => {

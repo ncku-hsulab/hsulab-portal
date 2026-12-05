@@ -658,7 +658,12 @@ function Settings({
       </Section>
       {lab && (
         <>
-          <Section inset caption="簽署者" info="終端機在加入後會顯示同樣的 6 個字。">
+          {/* TODO(docs): <DocLink topic="connect" section="為什麼要簽署" /> once /docs lands. */}
+          <Section
+            inset
+            caption="簽署者"
+            info="這台機器只接受簽署者的 Passkey 簽署的變更。加入後終端機會顯示同樣的 6 個字，用來確認。"
+          >
             {preview.signers.map((signer) => (
               <ProfileRow
                 key={signer.userId}
@@ -677,26 +682,26 @@ function Settings({
       <Section inset caption="一開始的設定">
         <ToggleRow
           label="SSH"
-          info="透過 HsuLab Connect 連到這台機器的 SSH。"
+          info="經 HsuLab Connect 中繼加密轉送，機器不需公開 IP。"
           checked={defaults.ssh}
           onChange={(value) => set({ ssh: value })}
         />
         <ToggleRow
           label="用 HsuLab 帳號登入"
-          info="用入口帳號登入 SSH。之後可以再開啟。"
+          info="有權限的人用 hsulab ssh 免密碼登入，憑證 8 小時自動更新。"
           checked={defaults.ssh && defaults.portalCert}
           disabled={!defaults.ssh}
           onChange={(value) => set({ portalCert: value })}
         />
         <ToggleRow
           label="允許管理員連線"
-          info="管理員看得到這台機器的資訊，但預設不能開轉發或 SSH。"
+          info="管理員一律看得到狀態；開啟後也能轉發連接埠或 SSH 連入。"
           checked={defaults.admins}
           onChange={(value) => set({ admins: value })}
         />
         <ToggleRow
           label="自動更新"
-          info="沒有連線 10 分鐘後安裝新版 hsulabd，最晚 24 小時。"
+          info="閒置 10 分鐘後安裝新版 hsulabd，最晚 24 小時內。"
           checked={defaults.autoUpdate}
           onChange={(value) => set({ autoUpdate: value })}
         />

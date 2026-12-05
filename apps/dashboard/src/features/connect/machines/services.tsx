@@ -44,8 +44,8 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
         caption="服務"
         info={
           role.grantee
-            ? "開著「掛載到我的電腦」時，用服務的名稱就能連到。"
-            : `公開後，你分享的人可以用 名稱.${machine.name}.hsulab.internal 連到它。`
+            ? `開著「掛載到我的電腦」時，用 名稱.${machine.name}.hsulab.internal 就能連到，連線經 HsuLab Connect 加密轉送。`
+            : `公開只對有存取權的人，不會開到網際網路；他們用 名稱.${machine.name}.hsulab.internal 連到這台機器上的連接埠。`
         }
         action={
           role.sign ? (
@@ -132,7 +132,7 @@ export function ServicePage({
           caption="自架服務"
           info={
             role.manage && service.protocol === "HTTP"
-              ? "開啟需要簽署；關閉立即生效，已接上的自架服務會停止。"
+              ? "自架服務把一個 HTTPS 網址經入口接到這個服務，網址能否免登入由自架服務決定。開啟需要簽署，關閉立即生效，已接上的網址會停止。"
               : undefined
           }
         >
@@ -140,7 +140,13 @@ export function ServicePage({
             <ToggleRow
               icon={Route}
               label="允許自架服務指向它"
-              detail={!service.publicRoute && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined}
+              detail={
+                !service.publicRoute && !role.sign
+                  ? "只有擁有者或簽署者可以開啟"
+                  : service.publicRoute
+                    ? "可以用網址連到這個服務"
+                    : "沒有網址能接到這個服務"
+              }
               checked={service.publicRoute}
               busy={reducer.busy("unpublish_route", service.name)}
               disabled={!service.publicRoute && !role.sign}
@@ -221,6 +227,7 @@ function MountSwitch({
     <ToggleRow
       icon={Laptop}
       label="掛載到我的電腦"
+      detail={(service.mounted ?? true) ? "你的電腦可以用名稱直接連" : "不會出現在你的電腦上"}
       checked={service.mounted ?? true}
       busy={busy}
       onChange={(value) => {

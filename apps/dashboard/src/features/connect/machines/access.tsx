@@ -136,14 +136,18 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
       {admins && (
         <Section
           caption="管理員"
-          info="管理員看得到這台機器的資訊；能不能開轉發或 SSH 由這裡決定。開啟需要簽署，關閉立即生效。"
+          info="管理員一律看得到這台機器的狀態；這裡決定他們能否轉發連接埠或 SSH 連入。開啟需要簽署，關閉立即生效。"
         >
           {role.manage ? (
             <ToggleRow
               icon={ShieldCheck}
               label="允許管理員連線"
               detail={
-                !effective.adminsTunnel && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined
+                !effective.adminsTunnel && !role.sign
+                  ? "只有擁有者或簽署者可以開啟"
+                  : effective.adminsTunnel
+                    ? "實驗室管理員可以連線協助"
+                    : "管理員只看得到狀態"
               }
               checked={effective.adminsTunnel}
               busy={reducer.busy("disable_admins")}
@@ -169,7 +173,11 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
       )}
 
       {machine.policy && (
-        <Section caption="簽署者" info="只有簽署者能擴大這台機器的存取。">
+        // TODO(docs): <DocLink topic="connect" section="為什麼要簽署" /> once /docs lands.
+        <Section
+          caption="簽署者"
+          info="這台機器只接受簽署者用 Passkey 簽署的變更，入口和 HsuLab Connect 都無法自行擴大存取。縮小存取不需簽署，立即生效。"
+        >
           {machine.kind === "PERSONAL" ? (
             <ProfileRow
               avatar={

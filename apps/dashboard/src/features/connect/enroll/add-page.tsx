@@ -66,9 +66,10 @@ export function AddMachineBody({
         <Segmented label="加入方式" value={how} options={ways} onChange={setHow} />
       </div>
       {how === "ssh" && (
+        // TODO(docs): <DocLink topic="connect" section="加入機器" /> once /docs lands.
         <Section
           caption="從電腦加入（建議）"
-          info="透過 SSH 在伺服器上安裝並簽署，不經過入口，也不用比對代碼。"
+          info="經 SSH 在伺服器上安裝 hsulabd，由你電腦上的 hsulab 直接簽署加入，不經過入口，也不必比對代碼。"
           footer="在你的電腦上執行。"
         >
           <Terminal
