@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
  * split view's pane), while the bar's contents stay on the page's column (docs/UI-PATTERNS.md §2). Put it first inside a
  * `relative` bar; it measures the bar against the scroll area and reaches out to both edges, so
  * scrolled content never shows un-blurred beside a column-wide bar.
+ *
+ * Inside a column marked `data-bleed-start` (a section's split-view detail beside its sub-page
+ * list) it starts at that column's left edge instead, so it never covers the list.
  */
 export function Bleed({ className }: { className?: string }) {
   const self = useRef<HTMLSpanElement>(null);
@@ -27,14 +30,18 @@ export function Bleed({ className }: { className?: string }) {
     root ??= document.getElementById(SCROLL_ROOT_ID);
     if (!root) return;
     const area = root;
+    // A column inside the area that the backdrop must not reach past on the left.
+    const startAt = bar.closest<HTMLElement>("[data-bleed-start]");
+    const start = startAt && area.contains(startAt) && startAt !== area ? startAt : null;
     const measure = () => {
       const box = bar.getBoundingClientRect();
-      const left = Math.round(area.getBoundingClientRect().left - box.left);
+      const areaBox = area.getBoundingClientRect();
+      const from = start ? start.getBoundingClientRect().left : areaBox.left;
+      const left = Math.round(from - box.left);
       // clientWidth leaves out the scrollbar gutter.
+      const width = Math.max(0, Math.round(areaBox.left + area.clientWidth - from));
       setEdges((current) =>
-        current?.left === left && current.width === area.clientWidth
-          ? current
-          : { left, width: area.clientWidth },
+        current?.left === left && current.width === width ? current : { left, width },
       );
     };
     measure();
@@ -57,6 +64,7 @@ export function Bleed({ className }: { className?: string }) {
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     observer?.observe(area);
     observer?.observe(bar);
+    if (start) observer?.observe(start);
     return () => {
       observer?.disconnect();
       scroller?.removeEventListener("scroll", onScroll);

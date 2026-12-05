@@ -298,7 +298,10 @@ function WideSection<T extends string>({
               })}
             </ul>
           </nav>
-          <div className="min-w-0">{content}</div>
+          {/* A sticky bar in a sub-page bleeds from here, never over the sub-page list. */}
+          <div className="min-w-0" data-bleed-start="">
+            {content}
+          </div>
         </div>
       )}
     </>
