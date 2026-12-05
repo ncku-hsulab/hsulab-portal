@@ -44,7 +44,7 @@ import type { GettingStarted } from "./use-getting-started";
 export function GettingStartedScreen({ setup }: { setup: GettingStarted }) {
   const [busy, setBusy] = useState(false);
   return (
-    <CeremonyOverlay open={setup.open} busy={busy} onCancel={closeGettingStarted}>
+    <CeremonyOverlay open={setup.open} busy={busy} onCancel={closeGettingStarted} fade={false}>
       {setup.open && <Overview setup={setup} busy={busy} setBusy={setBusy} />}
     </CeremonyOverlay>
   );

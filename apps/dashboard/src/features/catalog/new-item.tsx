@@ -3,6 +3,7 @@ import { Check, Minus, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFocusLayout } from "@/app/focus-layout";
+import { FocusScreen } from "@/components/focus-screen";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { connections, kindName, picker } from "@/features/app-kinds/copy";
@@ -43,7 +44,7 @@ export function NewItemChooser({
   const next = () => !blocked && pick(kind, kind === "route" ? via : undefined);
 
   const screen = (
-    <div
+    <FocusScreen
       data-focus-layout
       data-tour="app-new-type"
       className="fixed inset-0 z-40 flex flex-col overflow-y-auto overscroll-contain bg-background"
@@ -104,7 +105,7 @@ export function NewItemChooser({
           </Button>
         </footer>
       </div>
-    </div>
+    </FocusScreen>
   );
   // On the body, so the page's entering transform never moves this fixed layer (inline when
   // rendered without a document).

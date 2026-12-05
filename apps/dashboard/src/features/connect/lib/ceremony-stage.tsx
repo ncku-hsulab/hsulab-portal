@@ -1,9 +1,10 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { Check, Clock, Info, KeyRound, Laptop, Minus, Server, UserRound, X } from "lucide-react";
-import { m, useIsPresent, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useFocusLayout } from "@/app/focus-layout";
+import { FocusScreen } from "@/components/focus-screen";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { Button } from "@/components/ui/button";
 import { LoginBackdrop } from "@/features/auth/components/login-backdrop";
@@ -411,7 +412,7 @@ export function Ceremony({
       </div>
     </div>
   );
-  return inOverlay || route ? body : <CeremonyLayer reduced={reduced}>{body}</CeremonyLayer>;
+  return inOverlay || route ? body : <CeremonyLayer>{body}</CeremonyLayer>;
 }
 
 /** Inside a `CeremonyRoute`: where its persistent header (a step bar) is drawn. */
@@ -424,11 +425,10 @@ const RouteContext = createContext<{ header: HTMLElement | null } | null>(null);
  * holds the backdrop and a header slot (`CeremonyHeader`) that stays put while steps slide.
  */
 export function CeremonyRoute({ children }: { children: ReactNode }) {
-  const reduced = Boolean(useReducedMotion());
   useFocusLayout();
   const [header, setHeader] = useState<HTMLElement | null>(null);
   return (
-    <CeremonyLayer reduced={reduced}>
+    <CeremonyLayer>
       <div className="relative flex min-h-full flex-col">
         <LoginBackdrop still />
         <div
@@ -453,21 +453,18 @@ export function CeremonyHeader({ children }: { children: ReactNode }) {
  * A route ceremony covers the whole window in its own layer instead of reshaping the shell
  * underneath, so nothing reflows when it opens or closes (the shell used to drop its sidebar
  * while the previous page was still on screen, which made the page jump). The layer sits in
- * <body>, out of the page transition's transform, fades in on open, and fades out while the
- * page that holds it leaves, revealing the shell that never moved.
+ * <body>, out of the page transition's transform, and enters and leaves as every focus screen
+ * does (a fade: the stage brings its own rise), revealing the shell that never moved.
  */
-function CeremonyLayer({ reduced, children }: { reduced: boolean; children: ReactNode }) {
-  const present = useIsPresent();
+function CeremonyLayer({ children }: { children: ReactNode }) {
   return createPortal(
-    <m.div
+    <FocusScreen
+      fade
       role="presentation"
-      initial={reduced ? false : { opacity: 0 }}
-      animate={{ opacity: present ? 1 : 0 }}
-      transition={{ duration: reduced ? 0 : present ? 0.22 : 0.14, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-0 z-40 overflow-x-hidden overflow-y-auto overscroll-contain bg-background"
     >
       {children}
-    </m.div>,
+    </FocusScreen>,
     document.body,
   );
 }

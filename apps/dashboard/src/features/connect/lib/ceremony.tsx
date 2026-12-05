@@ -1,4 +1,5 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { FocusScreen } from "@/components/focus-screen";
 import { fromTourNote } from "@/features/tours/note-guard";
 import { createContext, useEffect, useRef, type ReactNode } from "react";
 
@@ -29,16 +30,22 @@ export function useCeremonyEscape(onEscape: (() => void) | undefined, enabled: b
   }, [enabled]);
 }
 
-/** A ceremony over the current page. `onCancel` is the step's exit (and Esc). */
+/**
+ * A ceremony over the current page. `onCancel` is the step's exit (and Esc). It enters and
+ * leaves like every focus screen; `fade` (the default) leaves the rise to the ceremony stage's
+ * own choreography, while a screen without one (開始使用) passes false for the gentle scale.
+ */
 export function CeremonyOverlay({
   open,
   busy,
   onCancel,
+  fade = true,
   children,
 }: {
   open: boolean;
   busy: boolean;
   onCancel: () => void;
+  fade?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -50,9 +57,14 @@ export function CeremonyOverlay({
           onEscapeKeyDown={(event) => busy && event.preventDefault()}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onInteractOutside={(event) => fromTourNote(event.target) && event.preventDefault()}
-          className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto overscroll-contain bg-background outline-none"
+          asChild
         >
-          <OverlayContext.Provider value>{children}</OverlayContext.Provider>
+          <FocusScreen
+            fade={fade}
+            className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto overscroll-contain bg-background outline-none"
+          >
+            <OverlayContext.Provider value>{children}</OverlayContext.Provider>
+          </FocusScreen>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
