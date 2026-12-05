@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Callout, CalloutStack } from "../src/components/callout";
-import { signingAction, workspaceAttention } from "../src/features/overview/model";
+import { workspaceAttention } from "../src/features/overview/model";
 
 const none = { pendingRequests: 0, signing: null, passkeys: 1, tokens: [] } as const;
 const ids = (input: Parameters<typeof workspaceAttention>[0]) =>
@@ -41,22 +41,6 @@ test("every item says why in one line", () => {
   );
   expect(items.map((item) => item.id)).toEqual(["connect-requests", "signing-device", "tokens"]);
   for (const item of items) expect(item.detail?.length).toBeGreaterThan(0);
-});
-
-test("signingAction: only a Passkey that never stopped signing can start again", () => {
-  const revoked = { kind: "PASSKEY", credentialId: "a", revokedAt: "2026-12-05T00:00:00Z" };
-  expect(signingAction([{ credentialId: "a", canSign: true }], [revoked])).toBe("add");
-  expect(
-    signingAction(
-      [
-        { credentialId: "a", canSign: true },
-        { credentialId: "b", canSign: true },
-      ],
-      [revoked],
-    ),
-  ).toBe("open");
-  expect(signingAction([{ credentialId: "b", canSign: false }], [])).toBe("add");
-  expect(signingAction([{ credentialId: "b", canSign: true }], [])).toBe("open");
 });
 
 test("the stack shows two cards and 還有 N 項; the ✕ is apart from the card's link", () => {

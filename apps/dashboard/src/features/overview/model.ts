@@ -108,25 +108,6 @@ export function workspaceAttention(
   return items;
 }
 
-/**
- * Whether a person with no signing Passkey can turn signing on ("open") or must add a Passkey
- * ("add"): a Passkey that once signed and was revoked never signs again, whether this chain shows
- * it revoked or Connect lists it in `retiredKeyIds`.
- */
-export function signingAction(
-  passkeys: readonly { credentialId: string; canSign?: boolean }[],
-  keys: readonly { kind: string; credentialId: string | null; revokedAt: string | null }[],
-): "open" | "add" {
-  const stopped = new Set(
-    keys
-      .filter((key) => key.kind === "PASSKEY" && key.revokedAt && key.credentialId)
-      .map((key) => key.credentialId!),
-  );
-  return passkeys.some((passkey) => passkey.canSign !== false && !stopped.has(passkey.credentialId))
-    ? "open"
-    : "add";
-}
-
 /** Routes the gateways do not serve, and gateways that are offline or report an error. */
 export function syncProblems(sync: GatewaySync): { routes: number; gateways: number } {
   const routes = new Set([

@@ -6,9 +6,13 @@ import { getTokens } from "@/features/access-tokens/client";
 import { getDeviceChain, listMachines, listRequests } from "@/features/connect/api/client";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { useConnect } from "@/features/connect/lib/query";
+import {
+  rootCandidate,
+  useRetiredPasskeys,
+} from "@/features/connect/signing-devices/chain-bootstrap";
 import { useDeviceSetupCallout } from "@/features/device-setup/setup-card";
 import { useTourRunning } from "@/features/onboarding/launcher";
-import { signingAction, workspaceAttention, type Attention } from "@/features/overview/model";
+import { workspaceAttention, type Attention } from "@/features/overview/model";
 import { useResource } from "@/hooks/use-resource";
 
 const DISMISSED_KEY = "hsulab:attention-dismissed";
@@ -77,13 +81,17 @@ export function AttentionStrip({ services }: { services: boolean }) {
         : chain.status === "error" && chain.code === "no_signer_chain"
           ? true
           : null;
+  // A Passkey that stopped signing never starts again (停止簽署 is permanent, v0.1.98).
+  const retired = useRetiredPasskeys(
+    passkeys.status === "ready" ? passkeys.value : null,
+    chain.status === "ready" ? chain.value : null,
+  );
   const signing =
     signingMissing !== true
       ? null
-      : signingAction(
-          passkeys.status === "ready" ? passkeys.value : [],
-          chain.status === "ready" ? chain.value.keys : [],
-        );
+      : passkeys.status === "ready" && rootCandidate(passkeys.value, retired)
+        ? "open"
+        : "add";
   const [dismissed, setDismissed] = useState(readDismissed);
   const items = workspaceAttention({
     pendingRequests,
