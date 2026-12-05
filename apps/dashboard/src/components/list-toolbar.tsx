@@ -52,6 +52,7 @@ export function ListToolbar<S extends string = string>({
   scopes,
   chips = [],
   tour,
+  placement = "page",
   className,
 }: {
   search?: { value: string; onChange: (value: string) => void; placeholder: string };
@@ -66,6 +67,11 @@ export function ListToolbar<S extends string = string>({
   chips?: ToolbarChip[];
   /** A `data-tour` anchor on the bar. */
   tour?: string;
+  /**
+   * `bar`: inside a split view pane's bar (`Pane`), which already stays put: not sticky, no
+   * backdrop of its own, the pane's padding.
+   */
+  placement?: "page" | "bar";
   className?: string;
 }) {
   const slot = useRef<HTMLDivElement>(null);
@@ -87,14 +93,18 @@ export function ListToolbar<S extends string = string>({
     <div
       data-tour={tour}
       className={cn(
-        "sticky top-[var(--sticky-top)] isolate z-20 -mx-4 grid gap-2 px-4 sm:mx-0 sm:px-0",
-        toolbarPad,
-        toolbarGap,
+        placement === "bar"
+          ? "grid min-w-0 flex-1 gap-2 py-1.5"
+          : [
+              "sticky top-[var(--sticky-top)] isolate z-20 -mx-4 grid gap-2 px-4 sm:mx-0 sm:px-0",
+              toolbarPad,
+              toolbarGap,
+            ],
         className,
       )}
     >
       {/* The bar's backdrop spans the content area; its controls stay on the column. */}
-      <Bleed />
+      {placement === "page" && <Bleed />}
       {scopes && (
         <Segmented
           label={scopes.label}

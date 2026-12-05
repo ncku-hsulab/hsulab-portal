@@ -23,6 +23,7 @@ export function MailToolbar({
   onUnreadOnly,
   folders: folderPlace,
   showMailboxFilter,
+  placement,
   className,
 }: {
   mailboxes: Mailbox[];
@@ -38,6 +39,8 @@ export function MailToolbar({
   /** Where the folder choice goes: the segmented scopes, a filter group, or nowhere (a column). */
   folders: "scopes" | "filter" | "none";
   showMailboxFilter: boolean;
+  /** `bar`: in a desktop pane's bar. */
+  placement?: "page" | "bar";
   className?: string;
 }) {
   const withCount = (label: string, id: string) => {
@@ -81,6 +84,7 @@ export function MailToolbar({
   return (
     <ListToolbar
       tour="mailbox-toolbar"
+      placement={placement}
       className={className}
       search={{ value: query, onChange: onQuery, placeholder: "寄件者、收件地址或主旨" }}
       scopes={

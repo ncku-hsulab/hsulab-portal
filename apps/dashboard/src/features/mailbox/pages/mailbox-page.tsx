@@ -1,10 +1,11 @@
 import { contentScrollTop, scrollContentTo } from "@/lib/scroll-root";
-import { Inbox, MailSearch } from "lucide-react";
+import { Inbox, Mail, MailSearch } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AutoLoadRow } from "@/components/auto-load-row";
 import { DataState, EmptyState, Notice, PageHeader } from "@/components/page-layout";
+import { Pane, PaneEmpty, SplitPanes, paneBar } from "@/components/split-panes";
 import { type } from "@/components/tokens";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -330,7 +331,8 @@ export function MailboxPage({
       // pane has no room for it beside the search; the mailbox column lists them on wide ones.
       folders={!desktop ? "scopes" : roomy ? "none" : "filter"}
       showMailboxFilter={!roomy}
-      className={desktop ? "mx-0 mb-0 px-4" : "mx-0 px-4 sm:px-6"}
+      placement={desktop ? "bar" : "page"}
+      className={desktop ? undefined : "mx-0 px-4 sm:px-6"}
     />
   );
 
@@ -442,6 +444,8 @@ export function MailboxPage({
   const heading = (
     <PageHeader
       phoneTitle="bar"
+      // Desktop: a small title in the first pane's bar, no breadcrumbs or large title above.
+      layout={desktop ? "pane" : "page"}
       breadcrumbs={[
         { label: "我的工作區", href: "/" },
         { label: "收件匣", href: "/mailbox" },
@@ -462,7 +466,7 @@ export function MailboxPage({
             : "沒有未讀的信"
           : "Portal 信箱裡你可以讀的信。"
       }
-      className="mb-0 lg:mb-0"
+      className={desktop ? undefined : "mb-0 lg:mb-0"}
     />
   );
 
@@ -472,7 +476,7 @@ export function MailboxPage({
     return (
       // Bleeds past the shell's page padding; the shell's content area is the scroll container.
       <div className="relative -mx-4 -mt-5 overflow-x-clip sm:-mx-6">
-        <div className="px-4 pt-4 pb-3 sm:px-6">{heading}</div>
+        <div className="px-4 pt-3 sm:px-6">{heading}</div>
         {banner}
         <AnimatePresence mode="popLayout" initial={false} custom={forward}>
           <m.div
@@ -513,61 +517,61 @@ export function MailboxPage({
     );
   }
 
-  return (
-    // Fills the window beside the Portal's 256px sidebar so only the panes scroll, side by side.
-    <div className="fixed inset-y-0 right-0 left-64 z-10 flex flex-col bg-background">
-      <div className="shrink-0 px-6 pt-5 pb-4">{heading}</div>
-      {banner}
-      <div
-        className={cn(
-          "grid min-h-0 flex-1",
-          roomy
-            ? "grid-cols-[232px_minmax(300px,380px)_minmax(0,1fr)]"
-            : "grid-cols-[minmax(300px,360px)_minmax(0,1fr)]",
-        )}
-      >
-        {roomy && (
-          <div data-tour="mailbox-folders" className="flex min-h-0 flex-col border-r border-border">
-            <MailboxSidebar
-              mailboxes={mailboxes}
-              mailboxId={mailboxId}
-              folder={folder}
-              unread={unread}
-              onMailbox={(id) => changeView({ mailboxId: id })}
-              onFolder={(value) => changeView({ folder: value })}
-            />
-          </div>
-        )}
-        <section
-          ref={listRef}
-          tabIndex={-1}
-          aria-label="信件"
-          data-tour="mailbox-list"
-          // The list column's own bars (search, filters) stay within it.
-          data-bleed-area=""
-          className="flex min-h-0 flex-col border-r border-border outline-none"
+  const readerPane = (
+    <AnimatePresence mode="wait" initial={false}>
+      {reader ?? (
+        <m.div
+          key="placeholder"
+          initial={reduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12 } }}
+          className="flex h-full flex-col"
         >
-          <div className="shrink-0 border-b border-border pt-1">{toolbar}</div>
-          <div ref={setListPane} className="min-h-0 flex-1 overflow-y-auto">
-            {listBody}
+          {/* The reader's bar stays, empty, so the panes' top rows line up. */}
+          <div className={paneBar} aria-hidden />
+          <div className="min-h-0 flex-1">
+            <PaneEmpty icon={<Mail />} title="沒有選擇信件" caption="↑↓ 或 j／k 切換信件" />
           </div>
-        </section>
-        <div className="min-h-0 overflow-y-auto bg-card">
-          <AnimatePresence mode="wait" initial={false}>
-            {reader ?? (
-              <m.div
-                key="placeholder"
-                initial={reduced ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12 } }}
-                className="grid h-full place-items-center p-8 text-center text-sm text-muted-foreground"
-              >
-                選擇一封信閱讀。可用 ↑↓ 或 j／k 在列表間移動。
-              </m.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-    </div>
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+
+  // Desktop: panes from the window's top edge, beside the Portal sidebar; only they scroll.
+  // Wide: 信箱 | 信件 | 閱讀. Narrower: 信件 (the title above its search) | 閱讀.
+  return (
+    <SplitPanes
+      banner={banner}
+      columns={
+        roomy
+          ? "grid-cols-[232px_minmax(300px,380px)_minmax(0,1fr)]"
+          : "grid-cols-[minmax(300px,360px)_minmax(0,1fr)]"
+      }
+    >
+      {roomy && (
+        <Pane tone="sidebar" aria-label="信箱與資料夾" data-tour="mailbox-folders" bar={heading}>
+          <MailboxSidebar
+            mailboxes={mailboxes}
+            mailboxId={mailboxId}
+            folder={folder}
+            unread={unread}
+            onMailbox={(id) => changeView({ mailboxId: id })}
+            onFolder={(value) => changeView({ folder: value })}
+          />
+        </Pane>
+      )}
+      <Pane
+        ref={listRef}
+        tabIndex={-1}
+        aria-label="信件"
+        data-tour="mailbox-list"
+        bar={roomy ? toolbar : heading}
+        subBar={roomy ? undefined : toolbar}
+        bodyRef={setListPane}
+      >
+        {listBody}
+      </Pane>
+      <Pane aria-label="閱讀">{readerPane}</Pane>
+    </SplitPanes>
   );
 }

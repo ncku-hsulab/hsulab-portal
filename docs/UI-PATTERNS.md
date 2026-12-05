@@ -132,6 +132,23 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
   - `"list+content"`: the list, then the root page, as with a machine's overview.
 - Desktop tab switches do not slide. Only depth changes slide.
 
+### 4a. Panes: a tool that reads one item beside its list (2026-12-06)
+
+收件匣 is the only page of this kind today (macOS Mail, iPadOS split view). It is not a `SectionLayout` split view: those are settings pages with one scroll and a page title.
+
+- From 1024 px, `SplitPanes` (`components/split-panes.tsx`) fills the window beside the Portal sidebar from the top edge. Only the panes scroll. There is no large title, no breadcrumbs and nothing above the panes but an optional banner.
+- Each pane is a `Pane`, with one scheme for every split view:
+  - a sidebar of places (mailboxes, folders) on the page's grey;
+  - lists and readers on the card surface;
+  - hairlines between them.
+- Every pane starts with a bar of the same height (`paneBar`, 52 px), so the rows line up:
+  - the first pane's bar holds the title as `PageHeader layout="pane"`: a small title, its ⓘ, an optional muted subtitle and the refresh spinner;
+  - a list's bar holds its `ListToolbar placement="bar"` (not sticky, no backdrop of its own). Active filter chips add a line under it;
+  - a reader draws its actions in the same bar, and an empty bar while nothing is open.
+  - With two panes (1024–1279 px) the list's bar is the title and its search is a second fixed row (`subBar`).
+- Nothing chosen: `PaneEmpty`, an icon and one line with the keyboard hint as a small caption.
+- Below 1024 px the page is one list that drills into the reader (§4). The shell's top bar holds the title.
+
 ## 5. Sticky and scrolling
 
 - The shell has one scroll container (`#app-scroll`). The top bar, the sidebar and the phone tab bar sit outside it, so the content can never move them.

@@ -30,6 +30,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
+import { paneBar } from "@/components/split-panes";
 import { formatBytes, trashExpiresAt, type MailMessage } from "@/features/mailbox/model";
 import { MailHtmlFrame } from "./mail-html-frame";
 
@@ -165,7 +166,13 @@ export function MessageReader({
       aria-busy={busy}
       className="flex min-h-full flex-col bg-card"
     >
-      <div className="sticky top-0 z-20 flex items-center gap-1 border-b border-border bg-card/95 px-2 py-1.5 backdrop-blur sm:px-4">
+      <div
+        className={cn(
+          "sticky top-0 z-20 bg-card/95 backdrop-blur",
+          // Desktop panes: the same bar as the sidebar's title and the list's search.
+          onBack ? "flex items-center gap-1 border-b border-border px-2 py-1.5 sm:px-4" : paneBar,
+        )}
+      >
         {onBack && (
           <Button variant="ghost" className="mr-auto rounded-full" onClick={onBack}>
             <ArrowLeft />

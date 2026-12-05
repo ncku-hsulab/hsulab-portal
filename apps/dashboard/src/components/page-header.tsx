@@ -51,6 +51,9 @@ const BAR_QUERY = "(max-width: 1023.98px)";
  * - `refreshing`: a background read is running: a small spinner in a space kept for it.
  * - `navTitle`: the bar's text when `title` is not plain text.
  * - `size="medium"`: a smaller title, for a page beside a list (a mail folder).
+ * - `layout="pane"`: desktop split views (`SplitPanes`): no large title or breadcrumbs above
+ *   the panes; a small title with its ⓘ (and `subtitle` after it, muted) in the first pane's
+ *   bar, actions at the bar's end. Phones keep the usual header.
  *
  * Render it as a direct child of the page, so the compact bar can stick over the whole page.
  */
@@ -66,6 +69,7 @@ export function PageHeader({
   refreshing,
   phoneTitle = "bar",
   size = "large",
+  layout = "page",
   className,
 }: {
   title: ReactNode;
@@ -79,6 +83,7 @@ export function PageHeader({
   refreshing?: boolean;
   phoneTitle?: "bar" | "large";
   size?: "large" | "medium";
+  layout?: "page" | "pane";
   className?: string;
 }) {
   const plain = navTitle ?? (typeof title === "string" ? title : undefined);
@@ -163,6 +168,29 @@ export function PageHeader({
   const navSlot = pinned && bar.navActions?.isConnected ? bar.navActions : null;
   const hasSummary = Boolean(status || subtitle || copyId);
   const titleFont = size === "medium" ? type.title : type.largeTitle;
+
+  if (layout === "pane")
+    return (
+      <header className={cn("flex min-w-0 flex-1 items-center gap-2", className)}>
+        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="flex shrink-0 items-center text-[17px] leading-tight font-semibold">
+            <h1 ref={heading}>{title}</h1>
+            {shownInfo && <InfoTip label={shownInfo.label}>{shownInfo.content}</InfoTip>}
+          </span>
+          {subtitle && (
+            <span className="min-w-0 truncate text-[13px] text-muted-foreground">{subtitle}</span>
+          )}
+        </div>
+        {spinner}
+        {(actions || status) && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {status}
+            {actionArea}
+          </div>
+        )}
+        <div ref={noticeSlot} hidden />
+      </header>
+    );
 
   return (
     <>
