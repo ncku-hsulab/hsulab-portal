@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createApp } from "../src/app.ts";
+import { recordTokenUsage } from "../src/features/access-tokens/usage.ts";
+import { flushDirectoryUsage } from "../src/features/app-directory/routes.ts";
+import { flushOpened, recordOpened } from "../src/features/directory/opened.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
@@ -156,9 +159,48 @@ try {
     concurrent.map((response) => response.status),
     [200, 200],
   );
+  // Opens are collected and written together; the person's own list shows them at once.
+  const listed = (await (await request(0)).json()) as { id: string; lastOpenedAt: string }[];
+  assert.ok(listed.find((entry) => entry.id === applications[0])?.lastOpenedAt);
+  await flushDirectoryUsage(db);
   const saved = await preference(0);
   assert.equal(saved.favorite, true);
   assert.ok(saved.lastOpenedAt);
+  // A late flush with an older time never moves "last opened" backwards.
+  recordOpened(users[0]!, applications[0]!, saved.lastOpenedAt.getTime() - 60_000);
+  recordOpened(users[0]!, randomUUID(), Date.now());
+  await flushOpened(db);
+  assert.deepEqual((await preference(0)).lastOpenedAt, saved.lastOpenedAt);
+
+  // Token use from many requests is written in one statement, newest time kept.
+  const usedToken = await db.accessToken.create({
+    data: {
+      tokenHash: `usage-${prefix}`,
+      prefix: "kw_usage",
+      name: "usage",
+      kind: "SERVICE",
+      lastUsedAt: new Date(Date.now() + 60_000),
+      useCount: 5,
+    },
+  });
+  const used = Date.now();
+  assert.equal(
+    await recordTokenUsage(db, [
+      { tokenId: usedToken.id, count: 2, lastUsedAt: used },
+      { tokenId: usedToken.id, count: 3, lastUsedAt: used - 1000 },
+      { tokenId: randomUUID(), count: 1, lastUsedAt: used },
+    ]),
+    1,
+  );
+  const usage = await db.accessToken.findUniqueOrThrow({ where: { id: usedToken.id } });
+  assert.equal(usage.useCount, 10n);
+  assert.equal(usage.lastUsedAt?.getTime(), usedToken.lastUsedAt!.getTime(), "never backwards");
+  await recordTokenUsage(db, [{ tokenId: usedToken.id, count: 1, lastUsedAt: used + 120_000 }]);
+  assert.equal(
+    (await db.accessToken.findUniqueOrThrow({ where: { id: usedToken.id } })).lastUsedAt?.getTime(),
+    used + 120_000,
+  );
+  await db.accessToken.delete({ where: { id: usedToken.id } });
   assert.equal(
     await db.applicationPreference.count({
       where: { userId: users[0]!, applicationId: applications[0]! },

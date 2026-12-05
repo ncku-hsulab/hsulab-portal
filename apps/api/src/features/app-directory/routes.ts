@@ -6,6 +6,7 @@ import { json, type RouteContext } from "../../http/context.ts";
 import type { Db } from "../../lib/db.ts";
 import { every, type ScheduledJob } from "../../lib/schedule.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
+import { flushOpened } from "../directory/opened.ts";
 import { authenticateAppToken, DirectoryMeter } from "./auth.ts";
 import {
   appUserSchema,
@@ -245,7 +246,27 @@ export function registerAppDirectoryRoutes(
   );
 }
 
-/** Writes directory usage once a minute (token use counts and an aggregated audit event). */
+/** Writes what is collected in memory now (tests, shutdown). */
+export async function flushDirectoryUsage(db: Db): Promise<void> {
+  await Promise.all([flushOpened(db), meter.flush(db)]);
+}
+
+/**
+ * Writes directory usage: "last opened" times every few seconds, token use counts (with one
+ * aggregated audit event per token) once a minute, and both once more on shutdown.
+ */
 export function startDirectoryUsage(db: Db): ScheduledJob {
-  return every("App directory usage", 60_000, () => meter.flush(db));
+  const jobs = [
+    every("Directory opened", 5_000, () => flushOpened(db)),
+    every("App directory usage", 60_000, () => meter.flush(db)),
+  ];
+  return {
+    wake() {
+      for (const job of jobs) job.wake();
+    },
+    async stop() {
+      await Promise.all(jobs.map((job) => job.stop()));
+      await flushDirectoryUsage(db);
+    },
+  };
 }

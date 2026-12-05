@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { Db } from "../../lib/db.ts";
 import { digestHex, TOKEN_PREFIX } from "../app-routes/gateway-access.ts";
 import { DEFAULT_DIRECTORY_RATE } from "../access-tokens/tokens.ts";
+import { recordTokenUsage } from "../access-tokens/usage.ts";
 
 /**
  * Who calls the app directory API: a SERVICE token with the DIRECTORY scope, bound to exactly
@@ -83,27 +84,42 @@ export class DirectoryMeter {
     entry.lastUsedAt = now;
     this.usage.set(tokenId, entry);
   }
-  /** Writes and clears the counted usage: token use counts and one audit event per token. */
+  /**
+   * Writes and clears the counted usage: one statement for the tokens' use counts and last-use
+   * times, one for the audit events (one per token). A failed write keeps the counts.
+   */
   async flush(db: Db) {
     const entries = [...this.usage];
+    if (!entries.length) return;
     this.usage.clear();
-    for (const [tokenId, entry] of entries) {
-      await db.accessToken.updateMany({
-        where: { id: tokenId },
-        data: {
-          useCount: { increment: entry.requests },
-          lastUsedAt: new Date(entry.lastUsedAt),
-        },
-      });
-      await db.auditEvent.create({
-        data: {
-          action: "app_directory.usage",
-          targetType: "access_token",
-          targetId: tokenId,
-          outcome: "success",
-          detail: { requests: entry.requests, lookups: entry.lookups },
-        },
-      });
+    try {
+      await recordTokenUsage(
+        db,
+        entries.map(([tokenId, entry]) => ({
+          tokenId,
+          count: entry.requests,
+          lastUsedAt: entry.lastUsedAt,
+        })),
+      );
+    } catch (error) {
+      for (const [tokenId, entry] of entries) {
+        const current = this.usage.get(tokenId);
+        this.usage.set(tokenId, {
+          requests: entry.requests + (current?.requests ?? 0),
+          lookups: entry.lookups + (current?.lookups ?? 0),
+          lastUsedAt: Math.max(entry.lastUsedAt, current?.lastUsedAt ?? 0),
+        });
+      }
+      throw error;
     }
+    await db.auditEvent.createMany({
+      data: entries.map(([tokenId, entry]) => ({
+        action: "app_directory.usage",
+        targetType: "access_token",
+        targetId: tokenId,
+        outcome: "success",
+        detail: { requests: entry.requests, lookups: entry.lookups },
+      })),
+    });
   }
 }

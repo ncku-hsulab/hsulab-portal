@@ -8,6 +8,7 @@ import {
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { directoryRoleKeys, directoryWhere } from "./access.ts";
+import { flushOpened, recordOpened } from "./opened.ts";
 import { appSection, listOwner, ownerRoleView, ownerWithRoles } from "./sections.ts";
 import { linkVisible } from "../application-links/links.ts";
 import { linkInclude, linkView } from "../application-links/routes.ts";
@@ -59,6 +60,7 @@ export function registerDirectoryRoutes({ app, db, authenticateRequest }: RouteC
     async (c) => {
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
+      await flushOpened(db, auth.user.id);
       const apps = await db.application.findMany({
         where: await directoryWhere(db, auth.user, auth.roles),
         orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
@@ -177,12 +179,7 @@ export function registerDirectoryRoutes({ app, db, authenticateRequest }: RouteC
         select: { id: true },
       });
       if (!visible) return c.json({ error: "not_found" }, 404);
-      const lastOpenedAt = new Date();
-      await db.applicationPreference.upsert({
-        where: { userId_applicationId: { userId: auth.user.id, applicationId } },
-        create: { userId: auth.user.id, applicationId, lastOpenedAt },
-        update: { lastOpenedAt },
-      });
+      recordOpened(auth.user.id, applicationId);
       return c.json({ ok: true as const }, 200);
     },
   );

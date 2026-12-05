@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { recordTokenUsage } from "../access-tokens/usage.ts";
 import { escapeHtml, messagePage } from "../../lib/html-page.ts";
 import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
@@ -474,11 +475,10 @@ export function registerGateway(
     if (!agentAllowed(c)) return c.json({ error: "unauthorized" }, 401);
     const parsed = usageSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    for (const item of parsed.data.items)
-      await db.accessToken.updateMany({
-        where: { id: item.tokenId },
-        data: { useCount: { increment: item.count }, lastUsedAt: new Date(item.lastUsedAt) },
-      });
+    await recordTokenUsage(
+      db,
+      parsed.data.items.map((item) => ({ ...item, lastUsedAt: Date.parse(item.lastUsedAt) })),
+    );
     return c.json({ ok: true }, 200);
   });
 }
