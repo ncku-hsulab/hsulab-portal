@@ -9,12 +9,12 @@ export type InstallEvent = Event & {
 };
 
 /**
- * The device setup's shared state: whether the screen is open (the shell and the home card both
- * open it), the browser's deferred install sheet, and what this device remembers.
+ * This device's install state, for 開始使用: the browser's deferred install sheet, and whether
+ * the portal was installed here (any account; it is the device that has the app).
  */
-type Snapshot = { open: boolean; prompt: InstallEvent | null; memory: SetupMemory };
+type Snapshot = { prompt: InstallEvent | null; memory: SetupMemory };
 
-let snapshot: Snapshot = { open: false, prompt: null, memory: emptyMemory };
+let snapshot: Snapshot = { prompt: null, memory: emptyMemory };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<Snapshot>) {
@@ -64,25 +64,6 @@ export async function promptInstall(): Promise<boolean> {
   set({ prompt: null });
   if (outcome === "accepted") rememberDevice({ installed: true });
   return outcome === "accepted";
-}
-
-/** Where focus was when the screen opened; it goes back there (or to the page) on close. */
-let opener: Element | null = null;
-
-export function openDeviceSetup() {
-  opener = document.activeElement;
-  set({ open: true });
-}
-
-export function closeDeviceSetup() {
-  set({ open: false });
-  const target =
-    opener instanceof HTMLElement && opener.isConnected && opener !== document.body
-      ? opener
-      : document.getElementById("main-content");
-  opener = null;
-  // After the dialog's own focus handling, which has no trigger to return to.
-  window.setTimeout(() => target?.focus({ preventScroll: true }), 50);
 }
 
 export function useSetupStore(): Snapshot {

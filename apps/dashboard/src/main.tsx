@@ -1,3 +1,4 @@
+import { MotionGlobalConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/app/app";
@@ -10,6 +11,14 @@ import { reportRouteFailure } from "@/lib/route-diagnostics";
 import { watchSlowAssets } from "@/lib/slow-requests";
 import { captureInstallPrompt } from "@/features/device-setup/store";
 import "@/styles/globals.css";
+
+// DEV ONLY: `?skipMotion=1` (kept for the tab) finishes every animation at once, for checking
+// flows in a background browser tab, where animation frames do not run.
+if (import.meta.env.DEV) {
+  const skip = new URLSearchParams(window.location.search).get("skipMotion");
+  if (skip !== null) sessionStorage.setItem("skipMotion", skip);
+  if (sessionStorage.getItem("skipMotion") === "1") MotionGlobalConfig.skipAnimations = true;
+}
 
 installChunkRecovery();
 watchSlowAssets();

@@ -1,7 +1,6 @@
 /*
- * 設定這台裝置 (user decision, 2026-12-03): after the first sign-in on a device, a full-screen
- * step adds the portal to the home screen, then turns on push. This file is the pure part: what
- * the device is, which steps are left, and what this device remembers. No DOM access here.
+ * This device, for 開始使用's 這台裝置 group (2026-12-06; first 設定這台裝置, 2026-12-03): what
+ * the device and browser are, how the portal is installed here, and where push stands. Pure.
  */
 
 export type Platform = "ios" | "android" | "desktop";
@@ -123,28 +122,6 @@ export function pushStep(state: {
   return state.support === "granted" && state.subscribedHere ? "done" : "ask";
 }
 
-export type SetupStepId = "install" | "push";
-
-export type SetupPlan = {
-  /** The steps the screen walks through, in order; done ones are left out. */
-  steps: SetupStepId[];
-  /** Nothing left to do on this device (or nothing this browser can do). */
-  complete: boolean;
-  /** Not every fact is known yet: nothing opens until it is. */
-  pending: boolean;
-};
-
-export function setupPlan(install: InstallStep, push: PushStep): SetupPlan {
-  const steps: SetupStepId[] = [];
-  if (install !== "installed" && install !== "unavailable") steps.push("install");
-  // An in-app browser first moves to a real one; its push step comes there.
-  if (install !== "open-in-browser" && push !== "done" && push !== "unavailable") {
-    if (push !== "unknown") steps.push("push");
-  }
-  const pending = push === "unknown" && install !== "open-in-browser";
-  return { steps, complete: !pending && steps.length === 0, pending };
-}
-
 /** Whether the push step can be done on this screen right now (not only after installing). */
 export const pushReachable = (push: PushStep) => push === "ask" || push === "denied";
 
@@ -167,31 +144,18 @@ export function deniedHelp(device: Device, standalone: boolean): string[] {
 
 /** What this device remembers (localStorage; each home-screen app on iOS has its own). */
 export type SetupMemory = {
-  /** The full screen has opened once on this device. */
-  shown: boolean;
   /** The portal was installed here (seen as the app, or `appinstalled`). */
   installed: boolean;
-  /** The home card stays away until then (epoch ms). */
-  cardHiddenUntil: number | null;
 };
 
 export const setupMemoryKey = "hsulab.portal.device-setup";
-export const emptyMemory: SetupMemory = { shown: false, installed: false, cardHiddenUntil: null };
-export const cardSnoozeMs = 7 * 24 * 60 * 60 * 1000;
+export const emptyMemory: SetupMemory = { installed: false };
 
 export function parseMemory(raw: string | null): SetupMemory {
   try {
     const value: unknown = JSON.parse(raw ?? "null");
     if (!value || typeof value !== "object") return emptyMemory;
-    const record = value as Record<string, unknown>;
-    return {
-      shown: record.shown === true,
-      installed: record.installed === true,
-      cardHiddenUntil:
-        typeof record.cardHiddenUntil === "number" && Number.isFinite(record.cardHiddenUntil)
-          ? record.cardHiddenUntil
-          : null,
-    };
+    return { installed: (value as Record<string, unknown>).installed === true };
   } catch {
     return emptyMemory;
   }
@@ -213,13 +177,3 @@ export function writeMemory(storage: Pick<Storage, "setItem"> | undefined, memor
     // The screen may show once more on the next visit; nothing else depends on it.
   }
 }
-
-/** The full screen opens by itself once per device, when something is left and nothing else is on screen. */
-export const shouldAutoOpen = (plan: SetupPlan, memory: SetupMemory, busyElsewhere: boolean) =>
-  !memory.shown && !plan.pending && !plan.complete && !busyElsewhere;
-
-/** The home card: until setup is complete, unless dismissed in the last 7 days. */
-export const cardVisible = (plan: SetupPlan, memory: SetupMemory, now: number) =>
-  !plan.pending &&
-  !plan.complete &&
-  (memory.cardHiddenUntil === null || now >= memory.cardHiddenUntil);

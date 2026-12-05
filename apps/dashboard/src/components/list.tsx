@@ -66,6 +66,7 @@ export function Section({
   inset = false,
   children,
   className,
+  tour,
 }: Caption & {
   /** A text action at the caption's right (「新增」): `GroupAction`. */
   action?: ReactNode;
@@ -77,10 +78,12 @@ export function Section({
   inset?: boolean;
   children: ReactNode;
   className?: string;
+  /** A `data-tour` anchor on the group. */
+  tour?: string;
 }) {
   const captionText = typeof caption === "string" ? caption : label;
   return (
-    <section aria-label={captionText} className={cn(sectionGap, className)}>
+    <section aria-label={captionText} data-tour={tour} className={cn(sectionGap, className)}>
       {(caption || action) && (
         <div
           className={cn(
@@ -669,17 +672,21 @@ export function GroupAction({
   onClick,
   icon: Icon,
   disabled,
+  tour,
 }: {
   children: ReactNode;
   onClick: () => void;
   icon?: LucideIcon;
   disabled?: boolean;
+  /** A `data-tour` anchor. */
+  tour?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      data-tour={tour}
       className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-[15px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:text-muted-foreground"
     >
       {Icon && <Icon className="size-4" aria-hidden />}

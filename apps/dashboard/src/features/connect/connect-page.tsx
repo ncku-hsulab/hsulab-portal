@@ -214,7 +214,7 @@ function ConnectSection({
       refreshing={refreshing}
       info={adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"}
       actions={
-        <NavButton strong={false} onClick={() => nav.go({ name: "add" })}>
+        <NavButton strong={false} tour="connect-add" onClick={() => nav.go({ name: "add" })}>
           加入
         </NavButton>
       }

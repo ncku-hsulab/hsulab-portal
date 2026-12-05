@@ -1033,6 +1033,20 @@ const portalPasskeys = [
 ];
 // After portalPasskeys: the retired chain marks them.
 if (process.env.MOCK_CHAIN === "retired") chainState.keys = retiredChain();
+// MOCK_FRESH=1: a member's first sign-in (開始使用): no Passkey, no authenticator, nothing linked,
+// no signer chain yet.
+const fresh = process.env.MOCK_FRESH === "1";
+if (fresh) {
+  portalPasskeys.splice(0);
+  chainState.keys = [];
+}
+let totpOn = !fresh;
+const linkedIdentities: {
+  provider: "github" | "discord";
+  username: string;
+  createdAt: string;
+  lastUsedAt: null;
+}[] = [];
 // MOCK_PASSKEYS=unsigned: Passkeys Connect cannot verify (RS256, ML-DSA), for 「不支援簽署」.
 if (process.env.MOCK_PASSKEYS === "unsigned")
   for (const item of portalPasskeys) item.canSign = false;
@@ -1237,11 +1251,25 @@ createServer(async (req, res) => {
   if (path === "/me/mfa")
     return send(res, 200, {
       available: true,
-      totpEnabled: true,
-      confirmedAt: iso(-HOUR),
-      recoveryCodesRemaining: 8,
+      totpEnabled: totpOn,
+      confirmedAt: totpOn ? iso(-HOUR) : null,
+      recoveryCodesRemaining: totpOn ? 8 : 0,
     });
-  if (path === "/me/identities") return send(res, 200, []);
+  if (path === "/me/mfa/totp/setup" && req.method === "POST")
+    return send(res, 200, {
+      secret: "JBSWY3DPEHPK3PXP",
+      uri: "otpauth://totp/HsuLab:lin?secret=JBSWY3DPEHPK3PXP&issuer=HsuLab",
+    });
+  if (path === "/me/mfa/totp/confirm" && req.method === "POST") {
+    totpOn = true;
+    return send(res, 200, { codes: Array.from({ length: 8 }, (_, i) => `ABCD-EF${i}${i}`) });
+  }
+  if (path === "/me/identities") return send(res, 200, linkedIdentities);
+  if (path === "/auth/oauth/providers")
+    return send(res, 200, [
+      { provider: "github", configured: true },
+      { provider: "discord", configured: true },
+    ]);
   if (path === "/me/sessions")
     return send(res, 200, [
       {

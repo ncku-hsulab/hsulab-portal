@@ -3,22 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Callout, CalloutStack } from "../src/components/callout";
 import { workspaceAttention } from "../src/features/overview/model";
 
-const none = { pendingRequests: 0, signing: null, passkeys: 1, tokens: [] } as const;
+const none = { pendingRequests: 0, tokens: [] } as const;
 const ids = (input: Parameters<typeof workspaceAttention>[0]) =>
   workspaceAttention(input).map((item) => `${item.id}:${item.title}`);
 
-test("no Passkey is one item, which mentions signing only when signing is needed", () => {
-  const plain = workspaceAttention({ ...none, passkeys: 0 });
-  expect(plain.map((item) => item.title)).toEqual(["新增 Passkey"]);
-  expect(plain[0]!.detail).toBe("用來簽署與登入，比密碼安全");
-  const signer = workspaceAttention({ ...none, passkeys: 0, signing: "add" });
-  expect(signer.map((item) => item.title)).toEqual(["新增 Passkey"]);
-  expect(signer[0]!.detail).toBe("用來簽署機器的設定，也能登入");
-});
-
-test("a Passkey that stopped signing asks for a new one; one that can sign is turned on", () => {
-  expect(ids({ ...none, signing: "add" })).toEqual(["signing-passkey-new:新增 Passkey 來簽署"]);
-  expect(ids({ ...none, signing: "open" })).toEqual(["signing-device:開啟 Passkey 簽署"]);
+test("setup is not an attention item: nothing waits, nothing shows", () => {
   expect(ids(none)).toEqual([]);
 });
 
@@ -26,8 +15,6 @@ test("every item says why in one line", () => {
   const items = workspaceAttention(
     {
       pendingRequests: 2,
-      signing: "open",
-      passkeys: 1,
       tokens: [
         {
           id: "t",
@@ -39,7 +26,7 @@ test("every item says why in one line", () => {
     },
     Date.now(),
   );
-  expect(items.map((item) => item.id)).toEqual(["connect-requests", "signing-device", "tokens"]);
+  expect(items.map((item) => item.id)).toEqual(["connect-requests", "tokens"]);
   for (const item of items) expect(item.detail?.length).toBeGreaterThan(0);
 });
 

@@ -35,9 +35,12 @@ export function SigningSheet({
   submit,
   onDone,
   needsChain = true,
+  tour,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** A `data-tour` anchor on the form's sheet. */
+  tour?: string;
   /** The sheet's title, and the ceremony's eyebrow. */
   title: string;
   description?: ReactNode;
@@ -92,6 +95,7 @@ export function SigningSheet({
     <>
       {form && (
         <EditSheet
+          tour={tour}
           open={open && step === "form"}
           onOpenChange={(next) => !next && close()}
           title={title}

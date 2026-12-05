@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { TourLink } from "@/features/tours";
 import { useState } from "react";
 import { ListToolbar } from "@/components/list-toolbar";
 import { NavigationRow, Section, RowButton, ValueRow } from "@/components/list";
@@ -169,10 +170,13 @@ export function MachinesPage({
           </>
         }
         action={
-          <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>
-            <Plus aria-hidden />
-            加入機器
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button className="rounded-full" onClick={() => nav.go({ name: "add" })}>
+              <Plus aria-hidden />
+              加入機器
+            </Button>
+            <TourLink id="connect.add-machine" />
+          </div>
         }
       />
     ) : !shown.length ? (
@@ -231,6 +235,7 @@ function MachineRow({
       tone={state.tone === "good" ? "good" : "muted"}
       href={nav.href(view)}
       onNavigate={() => nav.go(view)}
+      tour="connect-machine"
     />
   );
 }

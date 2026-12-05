@@ -95,6 +95,7 @@ export function NewItemChooser({
         <footer className="flex shrink-0 items-center gap-3">
           {blocked && <p className="min-w-0 flex-1 text-[13px] text-warning">{blocked}</p>}
           <Button
+            data-tour="app-new-next"
             className={cn("h-11 px-6", phone ? "w-full" : "ml-auto")}
             disabled={Boolean(blocked)}
             onClick={next}
@@ -329,6 +330,8 @@ function Stage({
     <section
       ref={box}
       aria-label={`${kindName[kind]}：訪客如何連到服務`}
+      // Tours wait for this: 自架服務 through Connect is chosen.
+      data-tour={kind === "route" && via === "machine" ? "app-new-via-machine" : undefined}
       className="relative flex min-h-[18rem] flex-1 touch-pan-y flex-col overflow-hidden rounded-3xl bg-card sm:min-h-[20rem]"
       onPointerDown={(event) => {
         if (event.pointerType === "touch") swipe.current = { x: event.clientX, y: event.clientY };
@@ -474,7 +477,7 @@ function Stage({
         </div>
 
         {kind === "route" && !blocked && (
-          <div className="absolute top-3 right-3 z-20 max-sm:hidden">
+          <div className="absolute top-3 right-3 z-20 max-sm:hidden" data-tour="app-new-via">
             <Segmented
               label="連線方式"
               value={via}
@@ -490,7 +493,7 @@ function Stage({
 
       {kind === "route" && !blocked && (
         // Phones: the 連線 choice sits under the picture (its corner is the diagram's there).
-        <div className="relative z-20 flex justify-center pb-2 sm:hidden">
+        <div className="relative z-20 flex justify-center pb-2 sm:hidden" data-tour="app-new-via">
           <Segmented
             label="連線方式"
             value={via}

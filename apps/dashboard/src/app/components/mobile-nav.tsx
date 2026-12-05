@@ -6,7 +6,6 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { keepOpenForTour, usePanelModal } from "@/features/onboarding/launcher";
 import { AppLink } from "@/lib/navigate";
 import { holds, tabBarPaths, type ConsoleContext, type NavGroup } from "../navigation";
 import type { RoutePath } from "../routes";
@@ -119,16 +118,11 @@ export function MoreSheet({
   onSwitch: (to: ConsoleContext) => void;
   onSearch: () => void;
 }) {
-  // While the tour points inside the sheet, its note must stay usable: no focus trap.
-  const modal = usePanelModal(open);
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} modal={modal}>
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
         data-tour="sheet"
-        onInteractOutside={keepOpenForTour}
-        // Opened by the tour: focus stays on its note rather than the sheet's close button.
-        onOpenAutoFocus={(event) => !modal && event.preventDefault()}
         showCloseButton={false}
         className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-[28px] border-0 px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
       >

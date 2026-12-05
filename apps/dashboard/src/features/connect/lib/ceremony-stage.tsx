@@ -385,6 +385,7 @@ export function Ceremony({
                 (actionNode ??
                 (action && (
                   <Button
+                    data-tour="ceremony-action"
                     className={primaryClass}
                     variant={action.tone === "destructive" ? "destructive" : "default"}
                     disabled={action.disabled}

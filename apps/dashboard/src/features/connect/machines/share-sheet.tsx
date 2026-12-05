@@ -240,6 +240,7 @@ export function ShareSheet({
 
   return (
     <SigningSheet
+      tour="share-sheet"
       open={open}
       onOpenChange={onOpenChange}
       title={`分享 ${machine.name}`}

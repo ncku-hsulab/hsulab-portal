@@ -171,6 +171,7 @@ export function ExternalsPage({
             title="訪客名單"
             value={counts ? `${counts.guests} 位` : undefined}
             {...link("guests")}
+            tour="externals-guests"
           />
           <NavigationRow
             icon={Inbox}
@@ -410,7 +411,12 @@ export function GuestsPage({
         ]}
       />
       <Section label="訪客" footer={guests.data?.length === 0 ? "沒有符合的訪客。" : undefined}>
-        <ActionRow icon={UserRoundPlus} label="新增或邀請" onClick={() => setAdding(true)} />
+        <ActionRow
+          icon={UserRoundPlus}
+          label="新增或邀請"
+          tour="externals-add"
+          onClick={() => setAdding(true)}
+        />
         {guests.data ? (
           guests.data.map((guest) => (
             <ProfileRow
@@ -486,6 +492,7 @@ function AddGuestsSheet({
   return (
     <EditSheet
       open
+      tour="externals-sheet"
       onOpenChange={(open) => !open && onClose()}
       title="新增或邀請"
       submitLabel={notify ? "邀請" : "新增"}

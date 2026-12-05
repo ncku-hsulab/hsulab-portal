@@ -1,4 +1,5 @@
 import { AppWindow, Plus } from "lucide-react";
+import { TourLink } from "@/features/tours";
 import type { AdminApp } from "@/api/contract";
 import { ListToolbar } from "@/components/list-toolbar";
 import { NavigationRow, RowIcon, Section } from "@/components/list";
@@ -49,6 +50,7 @@ export function entryRow(
     ],
     status,
     muted: !app.enabled,
+    ...(kind === "route" && { tour: "app-route-row" }),
   };
 }
 
@@ -125,10 +127,13 @@ export function DirectoryList({
           title={viewer.isAdmin ? "還沒有項目" : "你還沒有建立項目"}
           info="新的應用先是未啟用的草稿。"
           action={
-            <Button className="rounded-full" onClick={create}>
-              <Plus />
-              新增第一個項目
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button className="rounded-full" onClick={create}>
+                <Plus />
+                新增第一個項目
+              </Button>
+              {!viewer.isAdmin && <TourLink id="app.add" />}
+            </div>
           }
         />
       </div>
@@ -252,6 +257,7 @@ function EntryRow({ row, onOpen }: { row: CatalogRow; onOpen: (id: string) => vo
       href={row.href}
       onNavigate={() => onOpen(row.id)}
       muted={row.muted}
+      tour={row.tour}
       leading={<RowIcon icon={row.icon} />}
       title={row.title}
       badges={row.status?.map((state) => (

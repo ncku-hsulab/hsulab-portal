@@ -51,7 +51,8 @@ function AccountMenu({
   onSwitch,
   onSignOut,
   signingOut,
-  onOpenTour,
+  onOpenSetup,
+  setupLabel,
   compact,
 }: {
   me: Me;
@@ -60,7 +61,8 @@ function AccountMenu({
   onSwitch: (to: ConsoleContext) => void;
   onSignOut: () => void;
   signingOut: boolean;
-  onOpenTour: () => void;
+  onOpenSetup: () => void;
+  setupLabel: string;
   compact?: boolean;
 }) {
   const isAdmin = me.roles.includes("admin");
@@ -69,7 +71,6 @@ function AccountMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`帳號選單：${me.displayName}`}
-        data-tour="tour-entry"
         className={cn(
           "flex items-center gap-2.5 rounded-xl text-left transition-colors hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent",
           compact ? "size-10 justify-center rounded-full" : "w-full p-2",
@@ -106,9 +107,9 @@ function AccountMenu({
           <SquareTerminal />
           hsulab-cli
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onOpenTour}>
+        <DropdownMenuItem onSelect={onOpenSetup}>
           <Compass />
-          使用導覽
+          {setupLabel}
         </DropdownMenuItem>
         {isAdmin && (
           <>
@@ -162,7 +163,8 @@ export function AppShell({
   onOpenPalette,
   onSignOut,
   signingOut,
-  onOpenTour,
+  onOpenSetup,
+  setupLabel,
   children,
 }: {
   me: Me;
@@ -177,8 +179,9 @@ export function AppShell({
   onOpenPalette: () => void;
   onSignOut: () => void;
   signingOut: boolean;
-  /** Opens the guided tour's topic list. */
-  onOpenTour: () => void;
+  /** Opens 開始使用; the label carries what is left (開始使用 · 2). */
+  onOpenSetup: () => void;
+  setupLabel: string;
   children: ReactNode;
 }) {
   const isAdmin = me.roles.includes("admin");
@@ -210,7 +213,8 @@ export function AppShell({
       onSwitch={onSwitchContext}
       onSignOut={onSignOut}
       signingOut={signingOut}
-      onOpenTour={onOpenTour}
+      onOpenSetup={onOpenSetup}
+      setupLabel={setupLabel}
       compact={compact}
     />
   );

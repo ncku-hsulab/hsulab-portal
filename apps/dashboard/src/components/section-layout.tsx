@@ -120,7 +120,7 @@ export function SectionLayout<T extends string>({
           <>
             {header}
             {phoneRoot !== "content" && list.length > 0 && (
-              <Section label={label}>
+              <Section label={label} tour="section-pages">
                 {list.map((page) => (
                   <Row
                     key={page.value}
@@ -131,7 +131,7 @@ export function SectionLayout<T extends string>({
                     trailing={page.summary ? undefined : page.badge}
                     href={page.href}
                     onNavigate={open(page)}
-                    tour={page.tour}
+                    tour={page.tour ?? `tab-${page.value}`}
                   />
                 ))}
               </Section>
@@ -213,7 +213,7 @@ function WideSection<T extends string>({
       onNavigate={select(page)}
       onPointerEnter={() => onPrefetch?.(page.value)}
       onFocus={() => onPrefetch?.(page.value)}
-      data-tour={page.tour}
+      data-tour={page.tour ?? `tab-${page.value}`}
       className={className}
     >
       {leading}
@@ -241,7 +241,11 @@ function WideSection<T extends string>({
       </div>
       {fits ? (
         <>
-          <nav aria-label={label} className="sticky top-[var(--sticky-top)] isolate z-20 mb-5">
+          <nav
+            aria-label={label}
+            data-tour="section-pages"
+            className="sticky top-[var(--sticky-top)] isolate z-20 mb-5"
+          >
             {/* Backdrop and hairline across the content area; the tabs stay on the column. */}
             <Bleed className="border-b border-border" />
             <ul className="flex gap-1">
@@ -281,6 +285,7 @@ function WideSection<T extends string>({
         <div className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-8">
           <nav
             aria-label={label}
+            data-tour="section-pages"
             className="sticky top-[calc(var(--sticky-top)+1rem)] max-h-[calc(100dvh-var(--sticky-top)-6rem)] overflow-y-auto overscroll-contain"
           >
             <ul className="grid gap-0.5">

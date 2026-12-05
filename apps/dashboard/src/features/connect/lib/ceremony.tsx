@@ -1,4 +1,5 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { fromTourNote } from "@/features/tours/note-guard";
 import { createContext, useEffect, useRef, type ReactNode } from "react";
 
 /*
@@ -48,6 +49,7 @@ export function CeremonyOverlay({
           // Esc while signing does nothing; otherwise it closes through onOpenChange (the exit).
           onEscapeKeyDown={(event) => busy && event.preventDefault()}
           onOpenAutoFocus={(event) => event.preventDefault()}
+          onInteractOutside={(event) => fromTourNote(event.target) && event.preventDefault()}
           className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto overscroll-contain bg-background outline-none"
         >
           <OverlayContext.Provider value>{children}</OverlayContext.Provider>

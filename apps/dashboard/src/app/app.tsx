@@ -1,7 +1,6 @@
 import { scrollContentTo } from "@/lib/scroll-root";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
 import type { Me } from "@/api/contract";
@@ -19,18 +18,18 @@ const ReauthContinuePage = lazy(() =>
     default: module.ReauthContinuePage,
   })),
 );
-import { useTour } from "@/features/onboarding/launcher";
-// The tour's offer card and center load only when they are shown.
-const TourOffer = lazy(() =>
-  import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourOffer })),
+import { useGettingStarted } from "@/features/getting-started/use-getting-started";
+import { useGettingStartedLauncher } from "@/features/getting-started/launcher";
+import { menuLabel } from "@/features/getting-started/model";
+import { openGettingStarted, selectGettingStartedAccount } from "@/features/getting-started/store";
+import { setTourContext, startTour, useTourActive } from "@/features/tours";
+import { tourFromSearch } from "@/features/tours/model";
+// The tour's spotlight loads with the first tour.
+const TourHost = lazy(() =>
+  import("@/features/tours/tour-host").then((module) => ({ default: module.TourHost })),
 );
-const TourCenter = lazy(() =>
-  import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourCenter })),
-);
-import { useDeviceSetup } from "@/features/device-setup/use-device-setup";
 import { SignInApprovalHost } from "@/features/auth/device-approval/approval-host";
-import { setupHoldsTour, useDeviceSetupLauncher } from "@/features/device-setup/launcher";
-// 設定這台裝置 loads when it first opens.
+// 開始使用 loads when it first opens.
 // External people's pages load only for them.
 const GuestSignInScreen = lazy(() =>
   import("@/features/guest-access/guest-sign-in-screen").then((module) => ({
@@ -45,9 +44,9 @@ const GuestLinkScreen = lazy(() =>
 const GuestHome = lazy(() =>
   import("@/features/guest-access/guest-home").then((module) => ({ default: module.GuestHome })),
 );
-const DeviceSetupScreen = lazy(() =>
-  import("@/features/device-setup/device-setup-screen").then((module) => ({
-    default: module.DeviceSetupScreen,
+const GettingStartedScreen = lazy(() =>
+  import("@/features/getting-started/getting-started-screen").then((module) => ({
+    default: module.GettingStartedScreen,
   })),
 );
 import { useNotificationWorker } from "@/features/notifications/notification-bell";
@@ -385,17 +384,32 @@ function Dashboard({
     setRemembered(to);
     navigate(switchTarget(window.location.pathname, to));
   }
-  // 設定這台裝置 comes first on a new device; the tour's offer waits for it to close.
-  const setup = useDeviceSetup();
-  // Not offered while an app's sign-in is waiting to continue.
-  const tour = useTour({ me, navigate, autoOffer: returnTo === null && !setupHoldsTour(setup) });
-  useDeviceSetupLauncher(setup, returnTo !== null || tour.running || tour.centerOpen);
+  // 開始使用 opens by itself once per account on this device, never over anything else (an app's
+  // sign-in continuing, a tour); afterwards only from its home card and the account menu.
+  selectGettingStartedAccount(me.id);
+  const setup = useGettingStarted();
+  const touring = useTourActive();
+  useGettingStartedLauncher(setup, returnTo !== null || touring);
   // Mounted from the first opening on, so closing keeps the dialog's own close.
   const [setupUsed, setSetupUsed] = useState(false);
   if (setup.open && !setupUsed) setSetupUsed(true);
-  // Mounted from the first opening on, so closing keeps the dialog's exit animation.
-  const [centerUsed, setCenterUsed] = useState(false);
-  if (tour.centerOpen && !centerUsed) setCenterUsed(true);
+  // Tours: who may run which, and how they open pages; `?tour=<id>` starts one (documentation).
+  useEffect(() => {
+    setTourContext({ roles: me.roles, navigate });
+    return () => setTourContext(null);
+    // `navigate` reads the current location each call.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [me.roles]);
+  useEffect(() => {
+    const id = tourFromSearch(window.location.search);
+    if (!id) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tour");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    startTour(id);
+  }, [pathname]);
+  const [tourUsed, setTourUsed] = useState(false);
+  if (touring && !tourUsed) setTourUsed(true);
   useNotificationWorker(navigate);
   useEventStream();
 
@@ -427,7 +441,8 @@ function Dashboard({
           onOpenPalette={() => setPaletteOpen(true)}
           onSignOut={() => void signOut()}
           signingOut={signingOut}
-          onOpenTour={tour.openCenter}
+          onOpenSetup={openGettingStarted}
+          setupLabel={menuLabel(setup.progress)}
         >
           {returnTo && <SsoContinue href={returnTo} />}
           <ViewTransition
@@ -462,35 +477,15 @@ function Dashboard({
           context={context}
           navigate={navigate}
         />
-        <AnimatePresence>
-          {tour.offer && (
-            <Suspense key="tour-offer" fallback={null}>
-              <TourOffer
-                me={me}
-                onStart={() => tour.start()}
-                onPick={tour.openCenter}
-                onDismiss={tour.dismissOffer}
-              />
-            </Suspense>
-          )}
-        </AnimatePresence>
         {!me.recoveryRequired && <SignInApprovalHost />}
         {setupUsed && (
           <Suspense fallback={null}>
-            <DeviceSetupScreen setup={setup} />
+            <GettingStartedScreen setup={setup} />
           </Suspense>
         )}
-        {centerUsed && (
+        {tourUsed && (
           <Suspense fallback={null}>
-            <TourCenter
-              me={me}
-              open={tour.centerOpen}
-              memory={tour.memory}
-              onClose={tour.closeCenter}
-              onStart={tour.start}
-              onResume={tour.resume}
-              goTo={goTo}
-            />
+            <TourHost />
           </Suspense>
         )}
       </ReauthProvider>

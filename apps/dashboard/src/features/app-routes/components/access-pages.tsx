@@ -381,6 +381,7 @@ export function AccessRows({
         <NavigationRow
           icon={LogIn}
           title="外部人員"
+          tour="access-externals"
           value={policy.externals.enabled ? "開啟" : "關閉"}
           {...link("externals")}
         />

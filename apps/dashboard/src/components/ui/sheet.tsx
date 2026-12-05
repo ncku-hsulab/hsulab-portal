@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { fromTourNote } from "@/features/tours/note-guard";
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 
@@ -65,6 +66,11 @@ function SheetContent({
           className,
         )}
         {...props}
+        onInteractOutside={(event) => {
+          // Using a tour's note is not a click outside the panel.
+          if (fromTourNote(event.target)) event.preventDefault();
+          props.onInteractOutside?.(event);
+        }}
       >
         {children}
         {showCloseButton && (

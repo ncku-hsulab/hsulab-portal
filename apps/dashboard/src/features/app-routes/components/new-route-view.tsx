@@ -281,6 +281,7 @@ export function NewRouteView({
         {current.key === "confirm" && <Summary draft={draft} data={data} />}
       </m.div>
       <SaveBar
+        tour="app-form-submit"
         label={step < steps.length - 1 ? "下一步" : checking ? "測試連線中…" : "建立"}
         busy={busy || checking}
         disabled={

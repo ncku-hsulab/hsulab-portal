@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getNotificationSettings, notificationSettingsKey } from "@/features/notifications/client";
 import { currentSubscription, pushState } from "@/features/notifications/push";
 import { isStandalone } from "@/lib/display-mode";
-import { detectDevice, installStep, pushStep, setupPlan, type PushSupport } from "./model";
+import { detectDevice, installStep, pushStep, type PushSupport } from "./model";
 import { useSetupStore } from "./store";
 
 /**
@@ -48,7 +48,7 @@ function useEndpointHere(revision: unknown): string | null | undefined {
   return endpoint;
 }
 
-/** Everything the device setup screen and the home card need to know about this device. */
+/** What 開始使用 needs to know about this device. */
 export function useDeviceSetup() {
   const store = useSetupStore();
   const device = useMemo(() => detectDevice(navigator.userAgent, navigator.maxTouchPoints), []);
@@ -84,9 +84,7 @@ export function useDeviceSetup() {
     install,
     push,
     publicKey: publicKey ?? null,
-    plan: setupPlan(install, push),
-    memory: store.memory,
-    open: store.open,
+    canPrompt: store.prompt !== null,
     recheckSupport,
     reloadDevices: () => void settings.refetch(),
   };

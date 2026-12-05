@@ -21,4 +21,6 @@ export type CatalogRow = {
   status?: { label: string; tone?: Tone; title?: string }[];
   /** Switched off: dimmed. */
   muted?: boolean;
+  /** A `data-tour` anchor (自架服務 rows, for 邀請外部人員). */
+  tour?: string;
 };

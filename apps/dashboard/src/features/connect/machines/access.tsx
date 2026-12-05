@@ -90,7 +90,7 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
         caption="分享對象"
         action={
           role.sign ? (
-            <GroupAction icon={Share2} onClick={() => setSharing(true)}>
+            <GroupAction icon={Share2} tour="machine-share" onClick={() => setSharing(true)}>
               分享
             </GroupAction>
           ) : undefined

@@ -99,9 +99,12 @@ export function SaveBar({
   disabled,
   error,
   secondary,
+  tour,
 }: {
   label: string;
   busy: boolean;
+  /** A `data-tour` anchor on the visible submit (tours point at it). */
+  tour?: string;
   disabled?: boolean;
   error?: string;
   secondary?: { label: string; onClick: () => void };
@@ -134,6 +137,7 @@ export function SaveBar({
           <Button
             ref={submitter}
             type="submit"
+            data-tour={tour}
             className="ml-auto h-11 min-w-32 rounded-full"
             disabled={busy || disabled}
           >
@@ -164,6 +168,7 @@ export function SaveBar({
           <NavButton
             busy={busy}
             disabled={disabled}
+            tour={tour}
             onClick={() => submitter.current?.form?.requestSubmit(submitter.current)}
           >
             {label}

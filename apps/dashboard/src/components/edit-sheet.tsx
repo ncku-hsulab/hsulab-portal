@@ -44,6 +44,7 @@ export function EditSheet({
   error,
   onSubmit,
   footer,
+  tour,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -58,6 +59,8 @@ export function EditSheet({
   error?: string;
   onSubmit?: () => void;
   footer?: ReactNode;
+  /** A `data-tour` anchor on the sheet (a tour waits for it to open and close). */
+  tour?: string;
 }) {
   const side = useSheetSide();
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -68,6 +71,7 @@ export function EditSheet({
     <Sheet open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <SheetContent
         side={side}
+        data-tour={tour}
         onInteractOutside={(event) => event.preventDefault()}
         className={cn(
           "gap-0 border-0 p-0",

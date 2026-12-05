@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   browserToOpen,
-  cardSnoozeMs,
-  cardVisible,
   deniedHelp,
   detectDevice,
   emptyMemory,
@@ -12,8 +10,6 @@ import {
   pushStep,
   readMemory,
   setupMemoryKey,
-  setupPlan,
-  shouldAutoOpen,
   writeMemory,
   type Device,
 } from "../src/features/device-setup/model";
@@ -136,43 +132,6 @@ test("step 2 is skipped once granted and subscribed, and never asks again once d
   expect(pushReachable("install-first")).toBe(false);
 });
 
-test("the plan leaves out finished steps and waits for unknown facts", () => {
-  expect(setupPlan("ios", "install-first")).toEqual({
-    steps: ["install", "push"],
-    complete: false,
-    pending: false,
-  });
-  expect(setupPlan("installed", "ask").steps).toEqual(["push"]);
-  expect(setupPlan("prompt", "done").steps).toEqual(["install"]);
-  expect(setupPlan("installed", "done")).toEqual({ steps: [], complete: true, pending: false });
-  // A browser that cannot install, with push on: done.
-  expect(setupPlan("unavailable", "done").complete).toBe(true);
-  expect(setupPlan("unavailable", "unavailable").complete).toBe(true);
-  expect(setupPlan("installed", "unknown")).toEqual({ steps: [], complete: false, pending: true });
-  // An in-app browser shows only the way out, whatever push says.
-  expect(setupPlan("open-in-browser", "unknown")).toEqual({
-    steps: ["install"],
-    complete: false,
-    pending: false,
-  });
-});
-
-test("the full screen opens once per device; the card returns 7 days after ✕", () => {
-  const plan = setupPlan("ios", "install-first");
-  expect(shouldAutoOpen(plan, emptyMemory, false)).toBe(true);
-  expect(shouldAutoOpen(plan, emptyMemory, true)).toBe(false);
-  expect(shouldAutoOpen(plan, { ...emptyMemory, shown: true }, false)).toBe(false);
-  expect(shouldAutoOpen(setupPlan("installed", "done"), emptyMemory, false)).toBe(false);
-  expect(shouldAutoOpen(setupPlan("installed", "unknown"), emptyMemory, false)).toBe(false);
-
-  const now = 1_000_000;
-  expect(cardVisible(plan, emptyMemory, now)).toBe(true);
-  const snoozed = { ...emptyMemory, shown: true, cardHiddenUntil: now + cardSnoozeMs };
-  expect(cardVisible(plan, snoozed, now)).toBe(false);
-  expect(cardVisible(plan, snoozed, now + cardSnoozeMs)).toBe(true);
-  expect(cardVisible(setupPlan("installed", "done"), emptyMemory, now)).toBe(false);
-});
-
 test("memory survives a round trip, and odd or blocked storage reads as empty", () => {
   const values = new Map<string, string>();
   const storage = {
@@ -180,12 +139,12 @@ test("memory survives a round trip, and odd or blocked storage reads as empty", 
     setItem: (key: string, value: string) => void values.set(key, value),
   };
   expect(readMemory(storage)).toEqual(emptyMemory);
-  const memory = { shown: true, installed: true, cardHiddenUntil: 42 };
+  const memory = { installed: true };
   writeMemory(storage, memory);
   expect(values.has(setupMemoryKey)).toBe(true);
   expect(readMemory(storage)).toEqual(memory);
   expect(parseMemory("not json")).toEqual(emptyMemory);
-  expect(parseMemory('{"shown":"yes","cardHiddenUntil":"soon"}')).toEqual(emptyMemory);
+  expect(parseMemory('{"installed":"yes"}')).toEqual(emptyMemory);
   const blocked = {
     getItem: () => {
       throw new Error("blocked");

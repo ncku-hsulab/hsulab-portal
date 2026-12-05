@@ -350,6 +350,7 @@ export function NewAppView({
         )}
       </m.div>
       <SaveBar
+        tour="app-form-submit"
         label={current.key === "confirm" ? (forRoute ? "建立並附加" : "建立草稿") : "下一步"}
         busy={busy}
         disabled={blocked}

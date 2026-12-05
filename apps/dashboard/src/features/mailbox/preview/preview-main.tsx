@@ -37,7 +37,8 @@ createRoot(document.getElementById("root")!).render(
               window.location.assign("/");
             }}
             signingOut={false}
-            onOpenTour={() => {}}
+            onOpenSetup={() => {}}
+            setupLabel="開始使用"
           >
             <MailboxPreviewPage />
           </AppShell>
