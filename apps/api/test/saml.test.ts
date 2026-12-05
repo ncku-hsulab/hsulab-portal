@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { samlSso, ssoStorageKey } from "./saml-app.ts";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -55,16 +56,25 @@ test("SAML IdP exposes metadata only for a pinned, signed-request SP", async () 
       PUBLIC_ORIGIN: "http://127.0.0.1:3000",
       OTP_SECRET: "01234567890123456789012345678901",
       SAML_ISSUER: "http://127.0.0.1:3003",
-      SAML_PRIVATE_KEY_PEM: key,
-      SAML_SIGNING_CERT_PEM: cert,
-      SAML_SP_JSON: JSON.stringify([
-        { slug: "test-sp", metadata: sp.getMetadata(), encrypted: false },
-      ]),
+      OIDC_STORAGE_KEY: ssoStorageKey,
     });
     const db = {
       application: {
         async findUnique() {
-          return null;
+          return {
+            id: "00000000-0000-4000-8000-000000000002",
+            slug: "test-sp",
+            enabled: true,
+            type: "SAML",
+            roles: [],
+            sso: samlSso({
+              applicationId: "00000000-0000-4000-8000-000000000002",
+              metadata: sp.getMetadata(),
+              key: key,
+              cert: cert,
+              entityId: "http://127.0.0.1:3003/metadata",
+            }),
+          };
         },
       },
     } as unknown as Db;
@@ -146,11 +156,7 @@ test("signed SP request can be parsed, issued once, and then rejected as replay"
       PUBLIC_ORIGIN: "http://127.0.0.1:3000",
       OTP_SECRET: "01234567890123456789012345678901",
       SAML_ISSUER: "http://127.0.0.1:3003",
-      SAML_PRIVATE_KEY_PEM: idpKey,
-      SAML_SIGNING_CERT_PEM: idpCert,
-      SAML_SP_JSON: JSON.stringify([
-        { slug: "test-sp", metadata: sp.getMetadata(), encrypted: false },
-      ]),
+      OIDC_STORAGE_KEY: ssoStorageKey,
     });
     const records = new Map<
       string,
@@ -181,6 +187,13 @@ test("signed SP request can be parsed, issued once, and then rejected as replay"
             slug: "test-sp",
             enabled: true,
             type: "SAML",
+            sso: samlSso({
+              applicationId: "00000000-0000-4000-8000-000000000002",
+              metadata: sp.getMetadata(),
+              key: idpKey,
+              cert: idpCert,
+              entityId: "http://127.0.0.1:3003/metadata",
+            }),
             roles: [{ role: { key: "member" } }],
           };
         },

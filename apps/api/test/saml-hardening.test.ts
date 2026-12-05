@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { samlSso, ssoStorageKey } from "./saml-app.ts";
 import childProcess, { execFileSync, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -274,11 +275,7 @@ test("SSO endpoint refuses DTD and non-UTF-8 requests before xmllint, and still 
       PUBLIC_ORIGIN: "http://127.0.0.1:3000",
       OTP_SECRET: "01234567890123456789012345678901",
       SAML_ISSUER: "http://127.0.0.1:3003",
-      SAML_PRIVATE_KEY_PEM: idpKeys.key,
-      SAML_SIGNING_CERT_PEM: idpKeys.cert,
-      SAML_SP_JSON: JSON.stringify([
-        { slug: "test-sp", metadata: sp.getMetadata(), encrypted: false },
-      ]),
+      OIDC_STORAGE_KEY: ssoStorageKey,
     });
     const sessionToken = "hardening-session";
     const records = new Map<string, object>();
@@ -292,6 +289,13 @@ test("SSO endpoint refuses DTD and non-UTF-8 requests before xmllint, and still 
             slug: "test-sp",
             enabled: true,
             type: "SAML",
+            sso: samlSso({
+              applicationId: "00000000-0000-4000-8000-000000000002",
+              metadata: sp.getMetadata(),
+              key: idpKeys.key,
+              cert: idpKeys.cert,
+              entityId: "http://127.0.0.1:3003/metadata",
+            }),
             roles: [{ role: { key: "member" } }],
           };
         },
@@ -395,13 +399,9 @@ test("SSO endpoint limits each visitor address and answers 503 while validators 
         PUBLIC_ORIGIN: "http://127.0.0.1:3000",
         OTP_SECRET: "01234567890123456789012345678901",
         SAML_ISSUER: "http://127.0.0.1:3003",
-        SAML_PRIVATE_KEY_PEM: idpKeys.key,
-        SAML_SIGNING_CERT_PEM: idpKeys.cert,
+        OIDC_STORAGE_KEY: ssoStorageKey,
         TRUST_PROXY: "true",
         TRUSTED_PROXY_IPS: trusted,
-        SAML_SP_JSON: JSON.stringify([
-          { slug: "test-sp", metadata: sp.getMetadata(), encrypted: false },
-        ]),
       });
     const db = {
       $queryRaw: fakeRateLimitBuckets(),
@@ -413,6 +413,13 @@ test("SSO endpoint limits each visitor address and answers 503 while validators 
             slug: "test-sp",
             enabled: true,
             type: "SAML",
+            sso: samlSso({
+              applicationId: "00000000-0000-4000-8000-000000000002",
+              metadata: sp.getMetadata(),
+              key: idpKeys.key,
+              cert: idpKeys.cert,
+              entityId: "http://127.0.0.1:3003/metadata",
+            }),
             roles: [],
           };
         },

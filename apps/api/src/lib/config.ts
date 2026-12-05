@@ -96,9 +96,6 @@ const envSchema = z.object({
   NAS_API_SERVERNAME: z.string().min(1).default("synology"),
   SAML_ISSUER: z.string().url().optional(),
   SAML_PORT: z.coerce.number().int().min(1).max(65535).default(3003),
-  SAML_PRIVATE_KEY_PEM: z.string().optional(),
-  SAML_SIGNING_CERT_PEM: z.string().optional(),
-  SAML_SP_JSON: z.string().optional(),
   // Apps gateway: routes `<label>.<suffix>`; publishing is enabled when the suffix, the
   // Ed25519 signing key (base64 PKCS#8 DER) and the agent token are all set.
   APP_ROUTE_SUFFIX: z

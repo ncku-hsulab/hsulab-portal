@@ -46,7 +46,7 @@ Apply the additive `20261007150000_application_sso` migration and regenerate Pri
 
 OIDC still requires the configured issuer, cookie keys and signing JWKS. The SAML listener uses `SAML_ISSUER`, falling back to `OIDC_ISSUER` when started by the server. The existing API runtime includes OpenSSL and the XML schema validator. Production ingress already routes `/metadata/` and `/sso/` to the SAML listener; no NAS or tunnel reconfiguration is part of this feature.
 
-Existing `OIDC_CLIENTS_JSON` and `SAML_SP_JSON` entries remain the fallback until that application is saved through the UI. First save preserves the existing secret or SAML signing material and Entity ID unless rotation is requested. Other clients are not migrated automatically. Keep imported SP metadata under the dashboard's 12,000-character limit. Saving a managed application's settings supersedes its deployment configuration; revocation cannot fall back to the old deployment credential.
+SAML service providers exist only as application settings; there is no deployment-wide SP list or signing key. Keep imported SP metadata under the dashboard's 12,000-character limit. Existing `OIDC_CLIENTS_JSON` entries remain the fallback until that application is saved through the UI. First save preserves the existing secret unless rotation is requested. Other clients are not migrated automatically. Saving a managed application's settings supersedes its deployment configuration; revocation cannot fall back to the old deployment credential.
 
 This implementation is local and has not been released. DSM interoperability and NAS account provisioning remain separate acceptance work.
 

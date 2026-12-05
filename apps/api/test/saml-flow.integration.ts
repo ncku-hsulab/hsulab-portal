@@ -8,6 +8,7 @@ import * as saml from "samlify";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
 import { createSamlServer } from "../src/idp/saml.ts";
+import { samlSso, ssoStorageKey } from "./saml-app.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -82,9 +83,7 @@ try {
     PUBLIC_ORIGIN: "http://127.0.0.1:5174",
     OTP_SECRET: "saml-flow-test-secret-at-least-32-characters",
     SAML_ISSUER: issuer,
-    SAML_PRIVATE_KEY_PEM: idpKeys.key,
-    SAML_SIGNING_CERT_PEM: idpKeys.cert,
-    SAML_SP_JSON: JSON.stringify([{ slug, metadata: sp.getMetadata(), encrypted: false }]),
+    OIDC_STORAGE_KEY: ssoStorageKey,
   });
   await db.role.create({ data: { id: roleId, key: slug, label: "SAML flow test" } });
   await db.user.create({
@@ -108,6 +107,17 @@ try {
       url: "https://sp.example.invalid/",
       enabled: true,
       roles: { create: { roleId } },
+      sso: {
+        create: (({ applicationId: _, ...row }) => row)(
+          samlSso({
+            applicationId: appId,
+            metadata: sp.getMetadata(),
+            key: idpKeys.key,
+            cert: idpKeys.cert,
+            entityId: `${issuer}/metadata`,
+          }),
+        ),
+      },
     },
   });
   const token = sessionToken();
@@ -170,6 +180,7 @@ try {
   if (server?.listening) await new Promise<void>((resolve) => server!.close(() => resolve()));
   await db.samlRequest.deleteMany({ where: { requestId: { in: requestIds } } });
   await db.auditEvent.deleteMany({ where: { actorId: userId } });
+  await db.applicationSso.deleteMany({ where: { applicationId: appId } });
   await db.application.deleteMany({ where: { id: appId } });
   await db.user.deleteMany({ where: { id: userId } });
   await db.role.deleteMany({ where: { id: roleId } });

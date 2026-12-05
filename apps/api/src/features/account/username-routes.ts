@@ -21,15 +21,6 @@ export function registerUsernameRoutes({
   config,
   authenticateRequest,
 }: RouteContext): void {
-  let staticUsernameNameId: boolean | null = null;
-  try {
-    staticUsernameNameId = z
-      .array(z.object({ nameId: samlSettingsSchema.shape.nameId }))
-      .parse(JSON.parse(config.SAML_SP_JSON ?? "[]"))
-      .some((sp) => sp.nameId === "username");
-  } catch {
-    // An unreadable deployment configuration cannot prove that renaming is safe.
-  }
   for (const admin of [false, true]) {
     app.openapi(
       createRoute({
@@ -67,17 +58,14 @@ export function registerUsernameRoutes({
             if (!user) return "not_found" as const;
             if (user.username !== expectedUsername) return "username_conflict" as const;
             if (username === user.username) return "changed" as const;
-            if (staticUsernameNameId === null)
-              return "username_saml_configuration_invalid" as const;
             // Disabled or revoked SPs can still hold existing username-based identities.
             if (
-              staticUsernameNameId ||
-              (await tx.applicationSso.count({
+              await tx.applicationSso.count({
                 where: {
                   application: { type: "SAML" },
                   settings: { path: ["nameId"], equals: "username" },
                 },
-              }))
+              })
             )
               return "username_saml_identity_in_use" as const;
             const changed = await tx.user.updateMany({
@@ -100,11 +88,7 @@ export function registerUsernameRoutes({
           if (result === "changed") requestNasSync();
           if (result === "not_found") return c.json({ error: result }, 404);
           if (result === "username_conflict") return c.json({ error: result }, 409);
-          if (
-            result === "username_saml_identity_in_use" ||
-            result === "username_saml_configuration_invalid"
-          )
-            return c.json({ error: result }, 409);
+          if (result === "username_saml_identity_in_use") return c.json({ error: result }, 409);
           return c.json({ ok: true as const }, 200);
         } catch (error) {
           if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")

@@ -31,11 +31,7 @@ function view(config: Config, app: Record) {
   const settings = app.sso
     ? ssoSettingsSchema.parse(app.sso.settings)
     : legacySettings(config, app);
-  const certificatePem =
-    app.sso?.signingCertPem ??
-    (settings?.type === "SAML"
-      ? (config.SAML_SIGNING_CERT_PEM?.replaceAll("\\n", "\n") ?? null)
-      : null);
+  const certificatePem = app.sso?.signingCertPem ?? null;
   const certificate = certificatePem ? new X509Certificate(certificatePem) : null;
   const issuer =
     app.type === "OIDC" ? (config.OIDC_ISSUER ?? config.PUBLIC_ORIGIN) : samlIssuer(config);

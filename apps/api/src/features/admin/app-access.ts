@@ -2,7 +2,7 @@ import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { hasAdminRole } from "../../lib/security.ts";
-import { deploymentClient, deploymentSp } from "../application-sso/settings.ts";
+import { deploymentClient } from "../application-sso/settings.ts";
 
 /**
  * Who may manage which apps in 實驗室服務 (應用目錄 and 應用路由).
@@ -39,7 +39,7 @@ export function isReservedApp(
   config: Config,
   app: Pick<AppIdentity, "slug" | "oidcClientId">,
 ): boolean {
-  if (app.slug === "nas" || app.slug === "portal" || deploymentSp(config, app.slug)) return true;
+  if (app.slug === "nas" || app.slug === "portal") return true;
   if (!app.oidcClientId) return false;
   return (
     app.oidcClientId === config.NAS_OIDC_CLIENT_ID ||

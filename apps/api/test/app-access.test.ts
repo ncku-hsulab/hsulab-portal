@@ -18,7 +18,6 @@ const config = readConfig({
   PUBLIC_ORIGIN: "http://localhost:5174",
   OTP_SECRET: "x".repeat(32),
   OIDC_CLIENTS_JSON: JSON.stringify([{ client_id: "deployed-client", redirect_uris: [] }]),
-  SAML_SP_JSON: JSON.stringify([{ slug: "deployed-sp", metadata: "x" }]),
 });
 const me = randomUUID();
 const member = { user: { id: me }, roles: ["member"] };
@@ -45,7 +44,6 @@ test("members manage only their own, non-first-party apps; admins manage everyth
   );
   for (const reserved of [
     app(me, "nas"),
-    app(me, "deployed-sp"),
     app(me, "x-oidc", config.NAS_OIDC_CLIENT_ID),
     app(me, "x-oidc", config.WEBSITE_DIRECTORY_CLIENT_ID),
     app(me, "x-oidc", "deployed-client"),

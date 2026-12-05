@@ -35,17 +35,6 @@ export function deploymentClient(
   const clients = JSON.parse(config.OIDC_CLIENTS_JSON ?? "[]") as ClientMetadata[];
   return clients.find((item) => item.client_id === clientId);
 }
-export function deploymentSp(
-  config: Config,
-  slug: string,
-): { metadata: string; encrypted?: boolean } | undefined {
-  const entries = JSON.parse(config.SAML_SP_JSON ?? "[]") as {
-    slug: string;
-    metadata: string;
-    encrypted?: boolean;
-  }[];
-  return entries.find((entry) => entry.slug === slug);
-}
 export function legacySettings(config: Config, app: Application): SsoSettings | null {
   if (app.type === "OIDC") {
     const client = deploymentClient(config, app.oidcClientId);
@@ -69,15 +58,7 @@ export function legacySettings(config: Config, app: Application): SsoSettings | 
       ],
     };
   }
-  const entry = app.type === "SAML" ? deploymentSp(config, app.slug) : undefined;
-  return entry
-    ? {
-        type: "SAML",
-        spMetadata: entry.metadata,
-        encrypted: Boolean(entry.encrypted),
-        nameId: "subject",
-      }
-    : null;
+  return null;
 }
 
 /** Imported XML stays local: no metadata URLs, entity expansion or network discovery. */
@@ -236,11 +217,6 @@ export async function prepareSettings(
   } else {
     if (!config.SAML_ISSUER && !config.OIDC_ISSUER) throw new SsoError("saml_not_configured");
     serviceProvider(settings);
-    if (!current && deploymentSp(config, app.slug)) {
-      secret = config.SAML_PRIVATE_KEY_PEM?.replaceAll("\\n", "\n") ?? null;
-      certificate = config.SAML_SIGNING_CERT_PEM?.replaceAll("\\n", "\n") ?? null;
-      entityId = `${samlIssuer(config)}/metadata`;
-    }
     if (rotate || !secret || !certificate) {
       const pair = await signingPair(app.slug);
       secret = pair.key;

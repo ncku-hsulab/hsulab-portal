@@ -5,7 +5,7 @@ import { commitRemoval } from "../app-routes/route-changes.ts";
 import { latestPublished } from "../app-routes/store.ts";
 import { deleteApplicationRecord } from "../app-routes/sso-link.ts";
 import { routeHost, routeSuffixes } from "../app-routes/suffixes.ts";
-import { deploymentClient, deploymentSp } from "../application-sso/settings.ts";
+import { deploymentClient } from "../application-sso/settings.ts";
 import type { Config } from "../../lib/config.ts";
 import { canUseLabServices, requireAppAccess } from "./app-access.ts";
 
@@ -56,9 +56,7 @@ export function deletionWarnings(
   const warnings: string[] = [];
   const configured = deploymentClient(config, app.oidcClientId)
     ? `OIDC_CLIENTS_JSON 的 ${app.oidcClientId}`
-    : deploymentSp(config, app.slug)
-      ? `SAML_SP_JSON 的 ${app.slug}`
-      : null;
+    : null;
   if (configured)
     warnings.push(
       `此應用由部署設定建立，重新部署後會再出現；要永久移除，請一併從部署設定刪除 ${configured}。`,

@@ -413,15 +413,7 @@ export function registerAdminAppRoutes({
         )
           return c.json({ error: "oidc_client_not_configured" }, 400);
       } else if (record.type === "SAML") {
-        const providers: unknown = config.SAML_SP_JSON ? JSON.parse(config.SAML_SP_JSON) : null;
-        const parsed = z.array(z.object({ slug: z.string() })).safeParse(providers);
-        if (
-          !record.sso &&
-          (!config.SAML_ISSUER ||
-            !parsed.success ||
-            !parsed.data.some((provider) => provider.slug === record.slug))
-        )
-          return c.json({ error: "saml_sp_not_configured" }, 400);
+        if (!record.sso) return c.json({ error: "saml_sp_not_configured" }, 400);
       } else if (record.type === "FORWARD_AUTH") {
         if (!config.APP_ROUTE_SUFFIX || !config.GATEWAY_AGENT_TOKEN)
           return c.json({ error: "gateway_not_configured" }, 400);

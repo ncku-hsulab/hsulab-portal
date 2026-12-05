@@ -4,7 +4,6 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { inflateRawSync } from "node:zlib";
 import * as saml from "samlify";
-import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import { visitorAddress } from "../lib/device.ts";
@@ -24,16 +23,6 @@ import {
   serviceProvider,
 } from "../features/application-sso/settings.ts";
 import { ssoSettingsSchema } from "../features/application-sso/contracts.ts";
-
-const spSchema = z
-  .array(
-    z.object({
-      slug: z.string().regex(/^[a-z][a-z0-9-]{2,63}$/),
-      metadata: z.string().min(100).max(100_000),
-      encrypted: z.boolean().default(false),
-    }),
-  )
-  .min(1);
 
 function required(value: string | undefined, name: string): string {
   if (!value) throw new Error(`${name} is required when SAML is enabled`);
@@ -72,8 +61,6 @@ function single(value: string | string[] | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-type SpEntry = z.infer<typeof spSchema>[number];
-
 function signedQuery(rawSearch: string): { query: Record<string, string>; octetString: string } {
   const parts = rawSearch.replace(/^\?/, "").split("&");
   const fields = new Map<string, string>();
@@ -111,51 +98,12 @@ export function createSamlServer(config: Config, db: Db) {
     throw new Error("SAML issuer must be an origin without a path");
   if (issuer.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(issuer.hostname))
     throw new Error("SAML issuer requires HTTPS");
-  const privateKey = (config.SAML_PRIVATE_KEY_PEM ?? "").replaceAll("\\n", "\n");
-  const signingCert = (config.SAML_SIGNING_CERT_PEM ?? "").replaceAll("\\n", "\n");
-  const entries = config.SAML_SP_JSON ? spSchema.parse(JSON.parse(config.SAML_SP_JSON)) : [];
-  if (entries.length && (!privateKey || !signingCert))
-    throw new Error("Configured SAML SPs require signing credentials");
-  if (new Set(entries.map((entry) => entry.slug)).size !== entries.length)
-    throw new Error("Duplicate SAML SP slug");
   saml.setSchemaValidator({ validate: validateSamlXml });
-  const providers = new Map<
-    string,
-    {
-      entry: SpEntry;
-      idp: ReturnType<typeof saml.IdentityProvider>;
-      sp: ReturnType<typeof saml.ServiceProvider>;
-    }
-  >();
-  for (const entry of entries) {
-    const sso = `${issuer.origin}/sso/${entry.slug}`;
-    const idp = saml.IdentityProvider({
-      entityID: `${issuer.origin}/metadata`,
-      privateKey,
-      signingCert,
-      wantAuthnRequestsSigned: true,
-      isAssertionEncrypted: entry.encrypted,
-      nameIDFormat: ["urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"],
-      singleSignOnService: [
-        { Binding: "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect", Location: sso },
-      ],
-      requestSignatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
-    });
-    const sp = saml.ServiceProvider({
-      metadata: entry.metadata,
-      wantAssertionsSigned: true,
-      wantMessageSigned: true,
-    });
-    if (!sp.entityMeta.isAuthnRequestSigned())
-      throw new Error(`SAML SP ${entry.slug} must sign AuthnRequests`);
-    if (typeof sp.entityMeta.getAssertionConsumerService("post") !== "string")
-      throw new Error(`SAML SP ${entry.slug} needs exactly one POST ACS`);
-    providers.set(entry.slug, { entry, idp, sp });
-  }
+  /** A SAML app's own settings and keys, stored with the application. */
   async function loadProvider(slug: string) {
     const app = await db.application.findUnique({ where: { slug }, include: { sso: true } });
-    if (!app?.sso) return providers.get(slug);
-    if (app.type !== "SAML" || app.sso.revokedAt || !app.sso.signingCertPem) return undefined;
+    if (!app?.sso || app.type !== "SAML" || app.sso.revokedAt || !app.sso.signingCertPem)
+      return undefined;
     const settings = ssoSettingsSchema.parse(app.sso.settings);
     if (settings.type !== "SAML") return undefined;
     const key = privateMaterial(config, app.sso);
@@ -339,9 +287,9 @@ export function createSamlServer(config: Config, db: Db) {
         "post",
         {
           email:
-            "nameId" in item && item.nameId === "username"
+            item.nameId === "username"
               ? session.user.username
-              : "nameId" in item && item.nameId === "email"
+              : item.nameId === "email"
                 ? session.user.email
                 : session.userId,
         },
@@ -357,8 +305,9 @@ export function createSamlServer(config: Config, db: Db) {
         });
         if (
           !current?.enabled ||
-          current.sso?.revokedAt ||
-          (current.sso && (!("version" in item) || current.sso.version !== item.version))
+          !current.sso ||
+          current.sso.revokedAt ||
+          current.sso.version !== item.version
         )
           return false;
         const claimed = await tx.samlRequest.updateMany({

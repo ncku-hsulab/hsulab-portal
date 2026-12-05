@@ -9,12 +9,11 @@ import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
 
-function fixture(samlSpJson?: string) {
+function fixture() {
   const config = readConfig({
     DATABASE_URL: "postgresql://localhost/unused",
     PUBLIC_ORIGIN: "http://localhost:5174",
     OTP_SECRET: "x".repeat(32),
-    ...(samlSpJson !== undefined ? { SAML_SP_JSON: samlSpJson } : {}),
   });
   const user = {
     id: randomUUID(),
@@ -309,29 +308,9 @@ test("configured username SAML NameIDs block self and admin rename without ident
   }
 });
 
-test("static username NameIDs and unreadable static SAML configuration fail closed for both rename routes", async () => {
-  for (const [config, error] of [
-    [JSON.stringify([{ slug: "legacy-sp", nameId: "username" }]), "username_saml_identity_in_use"],
-    ["invalid json", "username_saml_configuration_invalid"],
-    [JSON.stringify({ nameId: "subject" }), "username_saml_configuration_invalid"],
-    [JSON.stringify([{ nameId: "unknown" }]), "username_saml_configuration_invalid"],
-  ] as const) {
-    for (const admin of [false, true]) {
-      const f = fixture(config);
-      f.setAdmin();
-      const response = await f.request(admin ? f.other.id : undefined);
-      assert.equal(response.status, 409);
-      assert.deepEqual(await response.json(), { error });
-      assert.equal(f.user.username, "member");
-      assert.equal(f.other.username, "other");
-      assert.deepEqual(f.audits, []);
-    }
-  }
-});
-
-test("default immutable SAML NameIDs allow normal renames and a blocked configuration permits a no-op", async () => {
-  for (const nameId of [undefined, "subject", "email"] as const) {
-    const f = fixture(JSON.stringify([{ slug: "legacy-sp", nameId }]));
+test("without username NameIDs renames work, and a blocked configuration permits a no-op", async () => {
+  {
+    const f = fixture();
     assert.equal((await f.request()).status, 200);
     assert.equal(f.user.username, "renamed");
   }
