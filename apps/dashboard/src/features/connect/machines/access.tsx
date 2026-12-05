@@ -21,6 +21,7 @@ import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
 import { ShareSheet } from "./share-sheet";
+import { DocLink } from "@/features/docs/doc-link";
 
 /** 存取與分享 (proposal §2.4): who can do what here, until when, and who can sign. */
 export function AccessPage({ machine, role, nav }: MachineProps) {
@@ -173,10 +174,15 @@ export function AccessPage({ machine, role, nav }: MachineProps) {
       )}
 
       {machine.policy && (
-        // TODO(docs): <DocLink topic="connect" section="為什麼要簽署" /> once /docs lands.
         <Section
           caption="簽署者"
-          info="這台機器只接受簽署者用 Passkey 簽署的變更，入口和 HsuLab Connect 都無法自行擴大存取。縮小存取不需簽署，立即生效。"
+          info={
+            <>
+              這台機器只接受簽署者用 Passkey 簽署的變更，入口和 HsuLab Connect
+              都無法自行擴大存取。縮小存取不需簽署，立即生效。{" "}
+              <DocLink topic="connect-signing" section="mechanism" variant="info" />
+            </>
+          }
         >
           {machine.kind === "PERSONAL" ? (
             <ProfileRow

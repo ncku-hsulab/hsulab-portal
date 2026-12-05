@@ -33,6 +33,7 @@ import { hasUpdate, isDnsLabel } from "../lib/format";
 import { useConnectRefresh } from "../lib/query";
 import { RemoveMachine } from "../deletion/remove-machine";
 import { MachineHeader, type MachineProps } from "./machine-screen";
+import { DocLink } from "@/features/docs/doc-link";
 
 const commandWords: Record<CommandKind, string> = {
   restart: "重新啟動",
@@ -153,11 +154,14 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
               : machine.lastOnlineAt && `最後上線 ${formatShortDate(machine.lastOnlineAt)}`
           }
           value={machine.online ? transportText(machine.transport) : undefined}
-          // TODO(docs): <DocLink topic="connect" section="直連與經中繼" /> once /docs lands.
           info={
-            machine.online && machine.transport
-              ? "機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP 443），換網路也不斷線。所在網路擋 UDP 時改用 TCP 443，功能相同、可能稍慢，並會定期再試 QUIC。"
-              : undefined
+            machine.online && machine.transport ? (
+              <>
+                機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP 443），換網路也不斷線。所在網路擋
+                UDP 時改用 TCP 443，功能相同、可能稍慢，並會定期再試 QUIC。{" "}
+                <DocLink topic="connect-paths" section="transports" variant="info" />
+              </>
+            ) : undefined
           }
           tone={machine.online ? "good" : "muted"}
         />

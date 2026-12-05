@@ -7,7 +7,6 @@ audience: [member]
 routes: [/security, /security/sessions]
 related: [notifications]
 keywords: [sign-in, login, approve, 核准, 登入, 數字, passkey, 驗證碼, email code]
-preview: true
 ---
 
 ## 快速理解

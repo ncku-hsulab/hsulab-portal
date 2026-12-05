@@ -6,8 +6,7 @@ summary: API 權杖呼叫 Portal；路由存取權杖讓工具通過入口使用
 audience: [member, owner]
 routes: [/security/tokens, /admin/tokens]
 related: [access-protection, gateway-identity, cli]
-keywords: [token, API, hsp_, hsl_, Bearer, 存取權杖, 服務權杖, 個人權杖, scope]
-preview: true
+keywords: [token, API, hsp_, hsl_, Bearer, 權杖, 存取權杖, 路由存取權杖, 服務權杖, 個人權杖, scope]
 ---
 
 ## 快速理解
@@ -23,13 +22,13 @@ preview: true
 
 **什麼時候用**：要寫腳本管理 Portal 上的東西，用 API 權杖；要讓程式呼叫某個需要登入的自架服務，用路由存取權杖。
 
-> API 權杖已核准設計、正在開發，尚未推出。目前在 **帳號安全 › 存取權杖** 建立的是路由存取權杖。
+兩種都在 **帳號安全 › 權杖** 建立；完整的權杖只在建立時顯示一次。
 
 ## 技術細節
 
 ### 路由存取權杖 {#route-tokens}
 
-- **個人權杖**：在 **帳號安全 › 存取權杖** 建立，代表你本人。只能選有「登入或權杖」或「只限權杖」[路徑規則](doc:access-protection#rules)、而且你能開啟的自架服務。期限 30 天、90 天（預設）、1 年或永不過期。
+- **個人權杖**：在 **帳號安全 › 權杖** 建立，代表你本人。只能選有「登入或權杖」或「只限權杖」[路徑規則](doc:access-protection#rules)、而且你能開啟的自架服務。期限 30 天、90 天（預設）、1 年或永不過期。
 - **服務權杖**：代表一個程式，不屬於任何人。由自架服務的負責人在應用的 **存取 › 服務權杖** 建立（期限 90 天、1 年或永不過期），或由管理員在管理主控台建立。
 - 權杖到期前 7 天會通知你。輪替時，舊權杖可以再用一段時間（預設 1 小時，最多 24 小時），讓你有時間更新程式。
 - 建立權杖需要最近驗證過身分；完整的權杖只在建立時顯示一次。
@@ -42,15 +41,26 @@ curl https://名稱.apps.hsulab.net/api/… -H "Authorization: Bearer hsl_…"
 
 入口驗證後會**拿掉權杖**，改附上身分給服務：`X-HsuLab-Token-Id`，以及簽章裡的 `token_id` 與 `token_kind`。服務權杖沒有 `sub`。見 [閘道身分標頭](doc:gateway-identity#claims)。
 
-### API 權杖（尚未推出） {#api-tokens}
+### API 權杖 {#api-tokens}
 
-以下是已核准的設計，推出時可能微調：
-
-- 以建立者的身分呼叫 Portal API（`/api/v1/…`），只能使用建立時勾選的範圍，例如 `apps:read`、`apps:write`、`notifications:write`、`status:read`。
-- 一定有期限：1 到 365 天，預設 90 天。每人最多 20 把有效的權杖。
-- **永遠不帶管理員權限**，也不算「最近驗證過身分」：需要再驗證的操作，用權杖做不到。
+- 以建立者的身分呼叫 Portal API（`/api/v1/…`），只能使用建立時勾選的範圍。
+- 期限 1 到 365 天，預設 90 天。每人最多 20 把有效的權杖。
+- **永遠不帶管理員權限**，也不算「最近驗證過身分」：需要再驗證的操作，用權杖做不到。範圍之外，仍要你本人有權限，例如發公告。
+- 輪替時，舊權杖可以再用 0 到 24 小時（預設 1 小時）。
+- 建立需要最近驗證過身分；自動化帳號不能建立。
 - 呼叫範圍外的 API 會得到 403 `insufficient_scope`；不開放給權杖的 API 得到 403 `api_token_not_allowed`。
-- 自動化帳號不能建立 API 權杖。
+
+| 範圍                  | 可以做什麼                                                     |
+| --------------------- | -------------------------------------------------------------- |
+| `profile:read`        | 讀取我的帳號資料與登入裝置清單                                 |
+| `apps:read`           | 讀取我能開啟與我負責的應用、路由                               |
+| `apps:write`          | 修改我負責的應用與路由、連結、圖示；不含 SSO 密鑰與服務權杖    |
+| `guests:write`        | 管理外部人員的名單、邀請、申請與規則；邀請會寄信給對方         |
+| `notifications:read`  | 讀取通知清單與未讀數                                           |
+| `notifications:write` | 標為已讀、刪除、清除已讀                                       |
+| `announcements:read`  | 讀取公告                                                       |
+| `announcements:write` | 發佈、修改、刪除公告                                           |
+| `status:read`         | 讀取監控項目與事件                                              |
 
 ### 怎麼選 {#compare}
 

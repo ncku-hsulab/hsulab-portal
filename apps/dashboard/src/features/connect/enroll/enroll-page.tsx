@@ -36,6 +36,7 @@ import {
 import { keyWords, signerChainWords } from "../signing/fingerprint";
 import { isObject, type JsonObject } from "../signing/jcs";
 import { CODE_LENGTH } from "./add-page";
+import { DocLink } from "@/features/docs/doc-link";
 
 type Defaults = { ssh: boolean; portalCert: boolean; admins: boolean; autoUpdate: boolean };
 
@@ -658,11 +659,16 @@ function Settings({
       </Section>
       {lab && (
         <>
-          {/* TODO(docs): <DocLink topic="connect" section="為什麼要簽署" /> once /docs lands. */}
           <Section
             inset
             caption="簽署者"
-            info="這台機器只接受簽署者的 Passkey 簽署的變更。加入後終端機會顯示同樣的 6 個字，用來確認。"
+            info={
+              <>
+                這台機器只接受簽署者的 Passkey 簽署的變更。加入後終端機會顯示同樣的 6
+                個字，用來確認。{" "}
+                <DocLink topic="connect-signing" section="signers" variant="info" />
+              </>
+            }
           >
             {preview.signers.map((signer) => (
               <ProfileRow

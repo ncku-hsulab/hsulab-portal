@@ -13,6 +13,7 @@ import type { Envelope } from "./ceremony";
 import type { Review } from "./describe";
 import { useLiveApplied } from "./live-applied";
 import { useSigning, type Prepared, type SignState } from "./use-signing";
+import { DocLink } from "@/features/docs/doc-link";
 
 /*
  * The signing step of any ceremony: the document as one plain sentence, what else it does, the
@@ -262,7 +263,6 @@ export function SignStage({
     </>
   ) : undefined;
 
-  // TODO(docs): a 「了解更多」 <DocLink topic="connect" section="為什麼要簽署" /> under the action once /docs lands.
   return (
     <Ceremony
       phase={phase}
@@ -279,12 +279,19 @@ export function SignStage({
       title={title ?? sentence}
       lead={title ? (lead ?? (review ? plain : undefined)) : (lead ?? review?.note)}
       technical={
-        !technical ? undefined : prepared ? (
-          <SignedFingerprint words={prepared.words} notice={prepared.notice} />
-        ) : state.phase === "preparing" ? (
-          // Holds the row while the document is prepared, so nothing moves when it is ready.
-          <p className="text-[13px] text-muted-foreground">正在準備簽署內容…</p>
-        ) : undefined
+        !technical ? undefined : (
+          <>
+            {prepared ? (
+              <SignedFingerprint words={prepared.words} notice={prepared.notice} />
+            ) : state.phase === "preparing" ? (
+              // Holds the row while the document is prepared, so nothing moves when it is ready.
+              <p className="text-[13px] text-muted-foreground">正在準備簽署內容…</p>
+            ) : undefined}
+            <p>
+              <DocLink topic="connect-signing" section="mechanism" newTab />
+            </p>
+          </>
+        )
       }
       notice={notice}
       problem={problem}

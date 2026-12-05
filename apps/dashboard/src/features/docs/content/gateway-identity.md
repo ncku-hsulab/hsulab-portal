@@ -46,7 +46,7 @@ https://portal.hsulab.net/.well-known/hsulab-gateway-keys.json
 | `X-Auth-Request-Name`               | 顯示名稱，UTF-8 再 percent-encode                     | 有身分時             |
 | `X-Auth-Request-Groups`             | Portal 角色，逗號分隔（例如 `member,website:admin`）  | 有角色時             |
 | `X-Auth-Request-Kind`               | `member` 或 `external`                                | 有身分時             |
-| `X-HsuLab-Token-Id`                 | 存取權杖 ID                                           | 以權杖通過的請求     |
+| `X-HsuLab-Token-Id`                 | 路由存取權杖 ID                                        | 以權杖通過的請求     |
 
 HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳送；簽章裡的 `name` 是一般 UTF-8 字串。入口不轉送 `Authorization` 裡的 `hsl_` 權杖與入口的 cookie；應用自己的 cookie 與其他 `Authorization` 照常保留。
 
@@ -73,7 +73,7 @@ HTTP 標頭只能可靠傳送 ASCII，所以顯示名稱以 percent-encoding 傳
 | `email`              | string                  | Email                                                                     |
 | `name`               | string                  | 顯示名稱。外部人員的名字是自己填的，未經驗證                              |
 | `roles`              | string[]                | 簽發當下的 Portal 角色；外部人員沒有                                      |
-| `token_id`           | string                  | 存取權杖 ID，只在以權杖存取時出現                                         |
+| `token_id`           | string                  | 路由存取權杖 ID，只在以權杖存取時出現                                       |
 | `token_kind`         | `personal` \| `service` | 個人權杖（`sub` 為擁有者）或服務權杖（沒有 `sub`）                        |
 | `iat`、`exp`         | number                  | 簽發與到期時間（Unix 秒），`exp = iat + 60`                               |
 | `jti`                | string                  | 這份簽章的 ID。簽章會在有效期內重用，不能當單一請求的 ID 或防重放依據     |

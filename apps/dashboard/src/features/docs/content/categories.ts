@@ -21,7 +21,7 @@ export const categories: CategoryList = [
     id: "account",
     title: "帳號與登入",
     summary: "登入方式與帳號安全。",
-    topics: ["account-signin"],
+    topics: ["account-signin", "sign-in-protection"],
   },
   {
     id: "tools",

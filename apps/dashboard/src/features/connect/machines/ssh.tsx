@@ -6,6 +6,7 @@ import { Terminal } from "../lib/ui";
 import { MachineHeader, personName, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, granteeAccount, useReductions } from "./reductions";
+import { DocLink } from "@/features/docs/doc-link";
 
 /** SSH (proposal §2.5): how to connect, and (owner) how logins work. */
 export function SshPage({ machine, role }: MachineProps) {
@@ -59,8 +60,13 @@ export function SshPage({ machine, role }: MachineProps) {
             <ToggleRow
               icon={SquareTerminal}
               label="允許用 SSH 連到這台機器"
-              // TODO(docs): <DocLink topic="connect" section="為什麼要簽署" /> once /docs lands.
-              info="SSH 經 HsuLab Connect 中繼加密轉送，機器不需公開 IP，也不開放連入的連接埠。開啟要用 Passkey 簽署，關閉立即生效並中斷進行中的連線。"
+              info={
+                <>
+                  SSH 經 HsuLab Connect 中繼加密轉送，機器不需公開
+                  IP，也不開放連入的連接埠。開啟要用 Passkey 簽署，關閉立即生效並中斷進行中的連線。{" "}
+                  <DocLink topic="connect-signing" section="mechanism" variant="info" />
+                </>
+              }
               detail={
                 !effective.sshEnabled && !role.sign
                   ? "只有擁有者或簽署者可以開啟"

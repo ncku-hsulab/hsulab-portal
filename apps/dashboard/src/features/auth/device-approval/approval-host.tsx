@@ -9,6 +9,7 @@ import { Ceremony } from "@/features/connect/lib/ceremony-stage";
 import { cn } from "@/lib/utils";
 import { approvalOptions, approvalRequest, approve, deny, type ApprovalRequest } from "./api";
 import { subscribe } from "./live";
+import { DocLink } from "@/features/docs/doc-link";
 
 /** The query a sign-in request's push opens: `/apps?sign-in-request=<id>`. */
 export const REQUEST_PARAM = "sign-in-request";
@@ -275,10 +276,10 @@ function ApprovalCeremony({
                 : "確認後，新裝置會直接登入。"
           }
           problem={problem}
-          // TODO(docs): <DocLink topic="account-signin" section="device-approval" variant="info" /> once branch docs merges.
           technical={
             <p>
-              新裝置只有在你點對數字並通過 Passkey 後才會登入；請求 2 分鐘後失效，只能使用一次。
+              新裝置只有在你點對數字並通過 Passkey 後才會登入；請求 2 分鐘後失效，只能使用一次。{" "}
+              <DocLink topic="account-signin" section="device-approval" newTab />
             </p>
           }
           {...(hasPasskey && step === "pick"
