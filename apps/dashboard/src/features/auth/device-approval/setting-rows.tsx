@@ -50,8 +50,8 @@ export function DeviceApprovalRow() {
       }
       info={
         <>
-          請求只送到 7 天內用過、開著推播或正開著 Portal 的裝置；2 分鐘後失效，只能使用一次。新裝置要等你點對數字並通過
-          Passkey 才會登入。{" "}
+          請求只送到 7 天內用過、開著推播或正開著 Portal 的裝置；2
+          分鐘後失效，只能使用一次。新裝置要等你點對數字並通過 Passkey 才會登入。{" "}
           <DocLink topic="account-signin" section="settings" variant="info" />
         </>
       }

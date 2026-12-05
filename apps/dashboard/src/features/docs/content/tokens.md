@@ -50,17 +50,17 @@ curl https://名稱.apps.hsulab.net/api/… -H "Authorization: Bearer hsl_…"
 - 建立需要最近驗證過身分；自動化帳號不能建立。
 - 呼叫範圍外的 API 會得到 403 `insufficient_scope`；不開放給權杖的 API 得到 403 `api_token_not_allowed`。
 
-| 範圍                  | 可以做什麼                                                     |
-| --------------------- | -------------------------------------------------------------- |
-| `profile:read`        | 讀取我的帳號資料與登入裝置清單                                 |
-| `apps:read`           | 讀取我能開啟與我負責的應用、路由                               |
-| `apps:write`          | 修改我負責的應用與路由、連結、圖示；不含 SSO 密鑰與服務權杖    |
-| `guests:write`        | 管理外部人員的名單、邀請、申請與規則；邀請會寄信給對方         |
-| `notifications:read`  | 讀取通知清單與未讀數                                           |
-| `notifications:write` | 標為已讀、刪除、清除已讀                                       |
-| `announcements:read`  | 讀取公告                                                       |
-| `announcements:write` | 發佈、修改、刪除公告                                           |
-| `status:read`         | 讀取監控項目與事件                                              |
+| 範圍                  | 可以做什麼                                                  |
+| --------------------- | ----------------------------------------------------------- |
+| `profile:read`        | 讀取我的帳號資料與登入裝置清單                              |
+| `apps:read`           | 讀取我能開啟與我負責的應用、路由                            |
+| `apps:write`          | 修改我負責的應用與路由、連結、圖示；不含 SSO 密鑰與服務權杖 |
+| `guests:write`        | 管理外部人員的名單、邀請、申請與規則；邀請會寄信給對方      |
+| `notifications:read`  | 讀取通知清單與未讀數                                        |
+| `notifications:write` | 標為已讀、刪除、清除已讀                                    |
+| `announcements:read`  | 讀取公告                                                    |
+| `announcements:write` | 發佈、修改、刪除公告                                        |
+| `status:read`         | 讀取監控項目與事件                                          |
 
 ### 怎麼選 {#compare}
 

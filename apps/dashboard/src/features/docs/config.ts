@@ -12,4 +12,3 @@ export const audienceLabels: Record<(typeof AUDIENCES)[number], string> = {
   owner: "應用負責人",
   admin: "管理員",
 };
-

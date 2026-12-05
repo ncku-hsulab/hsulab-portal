@@ -405,7 +405,8 @@ function TokenList({
       title="權杖"
       info={
         <>
-          所有人的 API 權杖與路由存取權杖，以及服務權杖。管理員可以撤銷別人的權杖，但看不到權杖內容。{" "}
+          所有人的 API
+          權杖與路由存取權杖，以及服務權杖。管理員可以撤銷別人的權杖，但看不到權杖內容。{" "}
           <DocLink topic="tokens" variant="info" />
         </>
       }

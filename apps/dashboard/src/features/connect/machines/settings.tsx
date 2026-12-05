@@ -157,8 +157,9 @@ export function SettingsPage({ machine, role, nav }: MachineProps) {
           info={
             machine.online && machine.transport ? (
               <>
-                機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP 443），換網路也不斷線。所在網路擋
-                UDP 時改用 TCP 443，功能相同、可能稍慢，並會定期再試 QUIC。{" "}
+                機器經 HsuLab Connect 中繼並全程加密，優先用 QUIC（UDP
+                443），換網路也不斷線。所在網路擋 UDP 時改用 TCP
+                443，功能相同、可能稍慢，並會定期再試 QUIC。{" "}
                 <DocLink topic="connect-paths" section="transports" variant="info" />
               </>
             ) : undefined
