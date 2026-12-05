@@ -137,7 +137,11 @@ try {
   assert.equal(
     (
       await post(alice.token, {
-        audience: { all: false, roleIds: [], userIds: [admin.id, admin.id.replace(/.$/, "0")] },
+        audience: {
+          all: false,
+          roleIds: [],
+          userIds: [admin.id, admin.id.replace(/.$/, (end) => (end === "0" ? "1" : "0"))],
+        },
       })
     ).json.error,
     "unknown_person",
