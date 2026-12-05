@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadDocs } from "../docs-check";
 import { redirectFor } from "../src/app/routes";
 import { embeds } from "../src/features/docs/diagrams/embeds";
-import { noTours } from "../src/features/docs/tours";
 import { TopicView } from "../src/features/docs/ui/topic-view";
 import { samples } from "../src/features/integration-docs/reference";
 
@@ -22,9 +21,7 @@ test("應用整合 moved to 說明 › 閘道身分標頭; its old address still
 test("閘道身分標頭 renders both layers, its sections and the tested code samples", () => {
   const docs = loadDocs();
   const topic = docs.topic("gateway-identity")!;
-  const html = renderToStaticMarkup(
-    <TopicView topic={topic} source={docs} embeds={embeds} tours={noTours} />,
-  );
+  const html = renderToStaticMarkup(<TopicView topic={topic} source={docs} embeds={embeds} />);
   for (const title of ["快速理解", "技術細節", "收到的標頭", "驗證簽章", "Claims", "疑難排解"])
     expect(html).toContain(title);
   for (const id of ["headers", "claims", "examples", "troubleshooting"])

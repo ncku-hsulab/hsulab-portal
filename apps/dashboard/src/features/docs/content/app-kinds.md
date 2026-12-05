@@ -5,7 +5,7 @@ category: apps
 summary: 書籤、單一登入應用、自架服務：差在誰檢查登入。
 audience: [member, owner]
 routes: [/services/apps, /admin/apps]
-tours: [services]
+tours: [app.add, app.add-connect]
 related: [sso-apps, access-protection, connect-machines]
 keywords: [bookmark, sso, route, 書籤, 自架, 應用目錄]
 ---

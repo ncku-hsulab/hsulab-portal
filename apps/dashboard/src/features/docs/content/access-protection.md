@@ -5,7 +5,7 @@ category: apps
 summary: 自架服務前面的入口決定誰能進來：免登入、需要登入，或讓外部人員用 Email 登入。
 audience: [owner]
 routes: [/services/apps]
-tours: [routes]
+tours: [guest.invite]
 related: [app-kinds, gateway-identity, tokens]
 keywords: [access, guest, external, 外部, 訪客, 規則, 路徑, WAN, 免登入, 單一登入]
 ---

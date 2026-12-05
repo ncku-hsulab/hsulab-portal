@@ -1,16 +1,29 @@
+import type {
+  BlockContent,
+  Code,
+  DefinitionContent,
+  List,
+  PhrasingContent,
+  Root,
+  RootContent,
+  Table,
+} from "mdast";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
 import { DETAILS, QUICK, type Block, type DocSection, type Inline } from "../model";
 import { DocFormatError } from "./front-matter";
 
 /**
- * The Markdown a topic is written in, as blocks. Deliberately a small subset, so a topic reads
- * the same in the repository, in the app and in search:
+ * A topic's Markdown, parsed by remark (mdast, with GFM tables) and mapped to the docs' own
+ * blocks. Only a subset is allowed, so a topic reads the same in the repository, in the app and
+ * in search; anything else fails the checks with its line number:
  *
  * - `## 快速理解` then `## 技術細節`: the two layers, both required, in this order.
  * - `### 標題 {#id}`: a section of a layer; the id is its stable deep link.
- * - paragraphs, `-` and `1.` lists (indented lines continue an item), `| tables |`,
- *   `> notes` (`> [!WARN] …` for a warning), fenced code (```sh title="macOS"``` — fences that
- *   follow each other with titles show as tabs), and `::name` on its own line for an embedded
- *   diagram or reference block.
+ * - paragraphs, `-` and `1.` lists (one level), tables, `> notes` (`> [!WARN] …` for a warning),
+ *   fenced code (```sh title="macOS"```; titled fences that follow each other show as tabs), and
+ *   `::name` alone in a paragraph for an embedded diagram or reference block.
  * - inline: `code`, **strong**, [text](href). `doc:topic#section` links to another topic.
  */
 
@@ -19,108 +32,35 @@ export type ParsedBody = { quick: Block[]; details: Block[]; sections: DocSectio
 const LAYERS = { 快速理解: QUICK, 技術細節: DETAILS } as const;
 type LayerTitle = keyof typeof LAYERS;
 
+const parser = unified().use(remarkParse).use(remarkGfm);
+
+type Node = RootContent | BlockContent | DefinitionContent | PhrasingContent;
+
+function fail(node: Node | undefined, message: string): never {
+  const line = node?.position?.start.line;
+  throw new DocFormatError(line ? `第 ${line} 行：${message}` : message);
+}
+
 export function parseBody(body: string): ParsedBody {
-  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  const root = parser.parse(body.replace(/\r\n?/g, "\n")) as Root;
   const layers: Record<string, Block[]> = {};
   const sections: DocSection[] = [];
   const order: string[] = [];
   let blocks: Block[] | null = null;
-  let index = 0;
 
-  const fail = (message: string): never => {
-    throw new DocFormatError(`第 ${index + 1} 行：${message}`);
-  };
-  const need = () => blocks ?? fail("內容要放在「## 快速理解」或「## 技術細節」底下");
-
-  while (index < lines.length) {
-    const line = lines[index] ?? "";
-    if (!line.trim()) {
-      index++;
-      continue;
-    }
-    const h2 = /^##\s+(.+)$/.exec(line);
-    if (h2) {
-      const title = (h2[1] ?? "").trim();
-      if (!(title in LAYERS)) fail(`只能有「## 快速理解」與「## 技術細節」，看到「${title}」`);
+  for (const node of root.children) {
+    if (node.type === "heading" && node.depth === 2) {
+      const title = plain(node.children).trim();
+      if (!(title in LAYERS))
+        fail(node, `只能有「## 快速理解」與「## 技術細節」，看到「${title}」`);
       const id = LAYERS[title as LayerTitle];
-      if (layers[id]) fail(`「${title}」出現兩次`);
+      if (layers[id]) fail(node, `「${title}」出現兩次`);
       layers[id] = blocks = [];
       order.push(id);
-      index++;
       continue;
     }
-    const h3 = /^###\s+(.+?)\s*\{#([a-z0-9-]+)\}\s*$/.exec(line);
-    if (h3) {
-      const [, text = "", id = ""] = h3;
-      if (sections.some((section) => section.id === id) || id === QUICK || id === DETAILS)
-        fail(`段落 id「${id}」重複`);
-      sections.push({ id, title: text });
-      need().push({ kind: "heading", id, text });
-      index++;
-      continue;
-    }
-    if (/^#{1,6}\s/.test(line)) fail("標題請用「### 標題 {#id}」，並加上 id");
-    const embed = /^::([a-z0-9/-]+)\s*$/.exec(line);
-    if (embed) {
-      need().push({ kind: "embed", name: embed[1] ?? "" });
-      index++;
-      continue;
-    }
-    const fence = /^```([\w-]*)(?:\s+title="([^"]*)")?\s*$/.exec(line);
-    if (fence) {
-      const end = lines.findIndex((next, at) => at > index && next.trimEnd() === "```");
-      if (end < 0) fail("程式碼區塊沒有結束的 ```");
-      need().push({
-        kind: "code",
-        language: fence[1] || "text",
-        title: fence[2] ?? "",
-        text: lines.slice(index + 1, end).join("\n"),
-      });
-      index = end + 1;
-      continue;
-    }
-    if (line.startsWith("|")) {
-      const rows: string[] = [];
-      while (lines[index]?.startsWith("|")) rows.push(lines[index++] ?? "");
-      need().push(parseTable(rows, fail));
-      continue;
-    }
-    if (line.startsWith(">")) {
-      const quoted: string[] = [];
-      while (lines[index]?.startsWith(">"))
-        quoted.push((lines[index++] ?? "").replace(/^>\s?/, ""));
-      const joined = joinLines(quoted);
-      const warn = /^\[!WARN\]\s*/.exec(joined);
-      need().push({
-        kind: "callout",
-        tone: warn ? "warn" : "note",
-        content: parseInline(warn ? joined.slice(warn[0].length) : joined),
-      });
-      continue;
-    }
-    const bullet = /^(-|\d+\.)\s+/.exec(line);
-    if (bullet) {
-      const ordered = bullet[1] !== "-";
-      const items: string[][] = [];
-      while (index < lines.length) {
-        const next = lines[index] ?? "";
-        const item = /^(-|\d+\.)\s+(.*)$/.exec(next);
-        if (item && (item[1] !== "-") === ordered) items.push([item[2] ?? ""]);
-        else if (/^\s{2,}\S/.test(next) && items.length) items.at(-1)?.push(next.trim());
-        else break;
-        index++;
-      }
-      need().push({
-        kind: "list",
-        ordered,
-        items: items.map((item) => parseInline(joinLines(item))),
-      });
-      continue;
-    }
-    const paragraph: string[] = [];
-    while (index < lines.length && isParagraphLine(lines[index] ?? ""))
-      paragraph.push(lines[index++] ?? "");
-    need().push({ kind: "paragraph", content: parseInline(joinLines(paragraph)) });
+    if (!blocks) fail(node, "內容要放在「## 快速理解」或「## 技術細節」底下");
+    blocks.push(toBlock(node, sections));
   }
 
   if (order[0] !== QUICK || order[1] !== DETAILS)
@@ -131,83 +71,119 @@ export function parseBody(body: string): ParsedBody {
   return { quick, details, sections, text: [...quick, ...details].map(blockText).join("\n") };
 }
 
-function isParagraphLine(line: string) {
-  return line.trim() !== "" && !/^(#{1,6}\s|```|\||>|-\s|\d+\.\s|::[a-z])/.test(line);
-}
-
-/** Joins wrapped lines: no space between two CJK characters, one space otherwise. */
-function joinLines(lines: string[]): string {
-  return lines
-    .map((line) => line.trim())
-    .reduce((text, line) => {
-      if (!text) return line;
-      const cjk = /[　-鿿＀-￯]/;
-      return text + (cjk.test(text.at(-1) ?? "") || cjk.test(line[0] ?? "") ? "" : " ") + line;
-    }, "");
-}
-
-function parseTable(rows: string[], fail: (message: string) => never): Block {
-  const cells = (row: string) =>
-    row
-      .trim()
-      .replace(/^\||\|$/g, "")
-      .split(/(?<!\\)\|/)
-      .map((cell) => parseInline(cell.trim().replace(/\\\|/g, "|")));
-  const [head, divider, ...body] = rows;
-  if (!head || !divider || !/^\|[\s:|-]+\|$/.test(divider.trim())) fail("表格的第二行要是 |---|");
-  const columns = cells(head ?? "");
-  const parsed = body.map(cells);
-  if (parsed.some((row) => row.length !== columns.length)) fail("表格每一列的欄數要一樣");
-  return { kind: "table", head: columns, rows: parsed };
-}
-
-/** `code`, **strong** and [text](href); a backslash keeps the next character as text. */
-export function parseInline(source: string): Inline[] {
-  const out: Inline[] = [];
-  let text = "";
-  const flush = () => {
-    if (text) out.push({ kind: "text", text });
-    text = "";
-  };
-  for (let at = 0; at < source.length;) {
-    const char = source[at] ?? "";
-    if (char === "\\" && at + 1 < source.length) {
-      text += source[at + 1];
-      at += 2;
-      continue;
+function toBlock(node: RootContent, sections: DocSection[]): Block {
+  switch (node.type) {
+    case "heading": {
+      const heading = /^(.+?)\s*\{#([a-z0-9-]+)\}$/.exec(plain(node.children).trim());
+      if (node.depth !== 3 || !heading) fail(node, "標題請用「### 標題 {#id}」，並加上 id");
+      const [, text = "", id = ""] = heading;
+      if (sections.some((section) => section.id === id) || id === QUICK || id === DETAILS)
+        fail(node, `段落 id「${id}」重複`);
+      sections.push({ id, title: text });
+      return { kind: "heading", id, text };
     }
-    if (char === "`") {
-      const end = source.indexOf("`", at + 1);
-      if (end > at) {
-        flush();
-        out.push({ kind: "code", text: source.slice(at + 1, end) });
-        at = end + 1;
-        continue;
+    case "paragraph": {
+      const embed = /^::([a-z0-9/-]+)$/.exec(plain(node.children).trim());
+      if (embed && node.children.length === 1) return { kind: "embed", name: embed[1] ?? "" };
+      return { kind: "paragraph", content: inline(node.children) };
+    }
+    case "list":
+      return list(node);
+    case "table":
+      return table(node);
+    case "blockquote": {
+      const content = node.children.flatMap((child) =>
+        child.type === "paragraph" ? inline(child.children) : fail(child, "註記裡只能有文字"),
+      );
+      const first = content[0];
+      const warn = first?.kind === "text" && /^\[!WARN\]\s*/.exec(first.text);
+      if (warn && first?.kind === "text") {
+        const rest = first.text.slice(warn[0].length);
+        return {
+          kind: "callout",
+          tone: "warn",
+          content: rest ? [{ kind: "text", text: rest }, ...content.slice(1)] : content.slice(1),
+        };
       }
+      return { kind: "callout", tone: "note", content };
     }
-    if (source.startsWith("**", at)) {
-      const end = source.indexOf("**", at + 2);
-      if (end > at + 2) {
-        flush();
-        out.push({ kind: "strong", children: parseInline(source.slice(at + 2, end)) });
-        at = end + 2;
-        continue;
-      }
-    }
-    if (char === "[") {
-      const link = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(source.slice(at));
-      if (link) {
-        flush();
-        out.push({ kind: "link", href: link[2] ?? "", children: parseInline(link[1] ?? "") });
-        at += link[0].length;
-        continue;
-      }
-    }
-    text += char;
-    at++;
+    case "code":
+      return code(node);
+    default:
+      return fail(node, `不支援的 Markdown（${node.type}）`);
   }
-  flush();
+}
+
+function list(node: List): Block {
+  return {
+    kind: "list",
+    ordered: Boolean(node.ordered),
+    items: node.children.map((item) =>
+      item.children.flatMap((child, index) => {
+        if (child.type !== "paragraph") return fail(child, "清單只能有一層文字");
+        const content = inline(child.children);
+        return index === 0 ? content : [{ kind: "text" as const, text: " " }, ...content];
+      }),
+    ),
+  };
+}
+
+function table(node: Table): Block {
+  const [head, ...rows] = node.children.map((row) =>
+    row.children.map((cell) => inline(cell.children)),
+  );
+  if (!head) fail(node, "表格沒有標題列");
+  return { kind: "table", head, rows };
+}
+
+function code(node: Code): Block {
+  const title = /(?:^|\s)title="([^"]*)"/.exec(node.meta ?? "");
+  return { kind: "code", language: node.lang || "text", title: title?.[1] ?? "", text: node.value };
+}
+
+/** Wrapped lines join with no space between two CJK characters, one space otherwise. */
+function unwrap(text: string): string {
+  const cjk = /[　-鿿＀-￯]/;
+  return text.replace(/[ \t]*\n[ \t]*/g, (_, at: number, all: string) =>
+    cjk.test(all[at - 1] ?? "") || cjk.test(all[at + _.length] ?? "") ? "" : " ",
+  );
+}
+
+function inline(nodes: PhrasingContent[]): Inline[] {
+  const out: Inline[] = [];
+  for (const node of nodes) {
+    switch (node.type) {
+      case "text": {
+        const text = unwrap(node.value);
+        const last = out.at(-1);
+        if (last?.kind === "text") last.text += text;
+        else out.push({ kind: "text", text });
+        break;
+      }
+      case "strong":
+        out.push({ kind: "strong", children: inline(node.children) });
+        break;
+      case "inlineCode":
+        out.push({ kind: "code", text: node.value });
+        break;
+      case "link":
+        out.push({ kind: "link", href: node.url, children: inline(node.children) });
+        break;
+      case "break":
+        out.push({ kind: "text", text: " " });
+        break;
+      default:
+        fail(node, `不支援的行內格式（${node.type}）`);
+    }
+  }
   return out;
+}
+
+/** The text of phrasing nodes, for headings and `::name`. */
+function plain(nodes: PhrasingContent[]): string {
+  return nodes
+    .map((node) => ("value" in node ? node.value : "children" in node ? plain(node.children) : ""))
+    .join("");
 }
 
 export function inlineText(content: Inline[]): string {

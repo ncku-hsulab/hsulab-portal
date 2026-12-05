@@ -5,7 +5,6 @@ category: connect
 summary: 機器只接受你核准過的裝置簽署的變更；入口無法代替你，也就無法冒用你。
 audience: [member]
 routes: [/connect, /security/passkeys, /security/devices]
-tours: [security]
 related: [connect-machines, cli]
 keywords: [簽署, signing, Passkey, 簽章鏈, signer, 停止簽署, 零信任, zero trust, 授權這台電腦]
 ---
@@ -21,6 +20,21 @@ keywords: [簽署, signing, Passkey, 簽章鏈, signer, 停止簽署, 零信任,
 ::connect-signing
 
 ## 技術細節
+
+### 機器怎麼判斷 {#mechanism}
+
+- 機器只套用擁有者或簽署者簽署過的設定。Portal 和 HsuLab Connect 都不能自行擴大存取。
+- 只會縮小存取的變更不需要簽署，立即生效。例如關閉 SSH、關閉 HsuLab 帳號登入、移除帳號對應。
+
+簽署後，畫面依序顯示：
+
+| 狀態       | 意思                     |
+| ---------- | ------------------------ |
+| 套用中…    | 已送出，等機器回報       |
+| 已生效     | 機器已確認               |
+| 上線後生效 | 機器離線，重新連上後套用 |
+
+20 秒內機器沒有回報時，可以先離開；套用後，機器頁會更新。
 
 ### 誰能簽署 {#signers}
 

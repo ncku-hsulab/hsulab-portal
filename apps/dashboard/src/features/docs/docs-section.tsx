@@ -13,7 +13,6 @@ import { embeds } from "./diagrams/embeds";
 import { docPath, readDocPath } from "./links";
 import type { DocTopic } from "./model";
 import type { DocHit } from "./search";
-import type { TourLauncher } from "./tours";
 import { TopicView } from "./ui/topic-view";
 
 /** Split view from here up (iPadOS Settings); drill-in below. */
@@ -23,7 +22,7 @@ const SPLIT_QUERY = "(min-width: 768px)";
  * 說明 (`/docs`, `/docs/<topic>#<section>`): the topic list beside the topic on tablets and
  * desktops, a drill-in list on phones. It reads topics only through `docs` and `docsIndex`.
  */
-export function DocsSection({ tours }: { tours: TourLauncher }) {
+export function DocsSection() {
   const pathname = usePathname();
   const target = readDocPath(pathname, typeof window === "undefined" ? "" : window.location.hash);
   const topic = target ? docs.topic(target.topic) : undefined;
@@ -37,13 +36,7 @@ export function DocsSection({ tours }: { tours: TourLauncher }) {
     target && !topic ? (
       <EmptyState title="找不到這篇說明" info="可能已改名或移除。" />
     ) : topic ? (
-      <TopicView
-        topic={topic}
-        section={target?.section}
-        source={docs}
-        embeds={embeds}
-        tours={tours}
-      />
+      <TopicView topic={topic} section={target?.section} source={docs} embeds={embeds} />
     ) : null;
 
   if (!split)

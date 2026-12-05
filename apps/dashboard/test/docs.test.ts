@@ -7,6 +7,7 @@ import { parseBody } from "../src/features/docs/parse/markdown";
 import { parseTopic } from "../src/features/docs/parse/topic";
 import { createDocsIndex } from "../src/features/docs/search";
 import { createDocsSource } from "../src/features/docs/source";
+import { TOUR_IDS, tourHref } from "../src/features/docs/tours";
 import { docsProblems } from "../src/features/docs/validate";
 
 const topic = (
@@ -44,7 +45,7 @@ test("unknown categories, broken links, missing tours and embeds are problems", 
   );
   const problems = docsProblems(source, {
     embeds: EMBED_NAMES,
-    tours: ["apps"],
+    tours: ["app.add"],
     uses: [{ file: "page.tsx", topic: "sample", section: "missing" }],
   });
   expect(problems.join("\n")).toContain("不認得的分類「apps」");
@@ -146,4 +147,18 @@ test("categories are in the order they are listed", () => {
   const docs = loadDocs();
   const seen = [...new Set(docs.topics().map((topic) => topic.category))];
   expect(seen).toEqual(categories.map((category) => category.id));
+});
+
+test("「帶我做一次」 uses the agreed tour ids and starts them with ?tour= on their first page", () => {
+  expect([...TOUR_IDS].sort()).toEqual(
+    [
+      "announce.post",
+      "app.add",
+      "app.add-connect",
+      "connect.add-machine",
+      "connect.share",
+      "guest.invite",
+    ].sort(),
+  );
+  expect(tourHref("app.add")).toBe("/services/apps?tour=app.add");
 });

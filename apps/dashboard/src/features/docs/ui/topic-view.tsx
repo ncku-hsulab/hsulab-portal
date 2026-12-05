@@ -1,11 +1,12 @@
 import { Play } from "lucide-react";
 import { useEffect } from "react";
 import { Section } from "@/components/list";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { AppLink } from "@/lib/navigate";
 import { TableOfContents } from "@/features/integration-docs/toc";
 import { DETAILS, QUICK, type DocTopic } from "../model";
 import type { DocsSource } from "../source";
-import { isTourId, type TourLauncher } from "../tours";
+import { isTourId, tourHref, tourTitle, type TourId } from "../tours";
 import { DocBlocks, type EmbedRegistry } from "./doc-content";
 import { DocLink } from "../doc-link";
 import { audienceLabels } from "../config";
@@ -19,13 +20,11 @@ export function TopicView({
   section,
   source,
   embeds,
-  tours,
 }: {
   topic: DocTopic;
   section?: string;
   source: DocsSource;
   embeds: EmbedRegistry;
-  tours: TourLauncher;
 }) {
   useEffect(() => {
     if (!section) return;
@@ -34,7 +33,7 @@ export function TopicView({
     element?.focus({ preventScroll: true });
   }, [topic.id, section]);
 
-  const available = topic.tours.filter(isTourId).filter((id) => tours.available(id));
+  const tours = topic.tours.filter(isTourId);
   const related = topic.related
     .map((id) => source.topic(id))
     .filter((entry): entry is DocTopic => Boolean(entry));
@@ -61,21 +60,21 @@ export function TopicView({
           <div className="mt-2 space-y-3">
             <DocBlocks blocks={topic.quick} embeds={embeds} />
           </div>
-          {available.length === 1 && available[0] && (
-            <Button className="mt-5" onClick={() => tours.start(available[0]!)}>
-              <Play className="size-4" aria-hidden />
-              帶我做一次
-            </Button>
-          )}
-          {available.length > 1 && (
-            <div className="mt-5 grid gap-2">
-              <p className="text-[13px] text-muted-foreground">帶我做一次</p>
+          {tours.length > 0 && (
+            <div className="mt-5 grid justify-items-start gap-2">
+              {tours.length > 1 && <p className="text-[13px] text-muted-foreground">帶我做一次</p>}
               <div className="flex flex-wrap gap-2">
-                {available.map((id) => (
-                  <Button key={id} variant="secondary" onClick={() => tours.start(id)}>
+                {tours.map((id: TourId) => (
+                  <AppLink
+                    href={tourHref(id)}
+                    key={id}
+                    className={buttonVariants({
+                      variant: tours.length > 1 ? "secondary" : "default",
+                    })}
+                  >
                     <Play className="size-4" aria-hidden />
-                    {tours.label(id)}
-                  </Button>
+                    {tours.length > 1 ? tourTitle(id) : "帶我做一次"}
+                  </AppLink>
                 ))}
               </div>
             </div>

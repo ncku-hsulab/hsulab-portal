@@ -18,6 +18,8 @@ keywords: [relay, 中繼, direct, QUIC, TCP, UDP, WebSocket, tunnel, 路徑, 自
 
 預設的 **自動** 會先試直連，不行就改走中繼，你不用自己判斷。
 
+機器本身和 HsuLab Connect 之間一律經中繼、全程加密，優先用 QUIC，網路擋 UDP 時改用 TCP 443。
+
 ::connect-paths
 
 ## 技術細節
@@ -44,7 +46,9 @@ keywords: [relay, 中繼, direct, QUIC, TCP, UDP, WebSocket, tunnel, 路徑, 自
 2. 300 毫秒後同時開始 **TLS over TCP 443**（多條串流以 yamux 分開），先連上的勝出，整個過程限 3 秒。
 3. 兩者都不通時，才用 **WebSocket**（`wss://relay.hsulab.net/v1/ws`）。
 
-勝出的方式依網路記住；退回 TCP 後，每 5 分鐘再試一次 QUIC，成功後只把新的串流移回 QUIC。機器頁面會顯示目前用的方式（「線上 · QUIC」）。
+勝出的方式依網路記住；退回 TCP 後，每 5 分鐘再試一次 QUIC，成功後只把新的串流移回 QUIC。機器的 **設定 › 連線** 顯示目前用的方式：QUIC、TCP（備用）或 WebSocket（備用）。畫面只顯示用哪一種，不顯示為什麼退回。
+
+機器之間、或機器和你的電腦之間沒有點對點的直接連線：Connect 的流量都經中繼。上面的「直連」指的是入口直接連到自架服務的位址，不經過 Connect。
 
 ### 為什麼先用 QUIC {#why-quic}
 

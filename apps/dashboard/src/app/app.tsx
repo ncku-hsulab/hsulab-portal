@@ -19,8 +19,7 @@ const ReauthContinuePage = lazy(() =>
     default: module.ReauthContinuePage,
   })),
 );
-import { topicsFor, useTour } from "@/features/onboarding/launcher";
-import type { TourLauncher } from "@/features/docs/tours";
+import { useTour } from "@/features/onboarding/launcher";
 // The tour's offer card and center load only when they are shown.
 const TourOffer = lazy(() =>
   import("@/features/onboarding/tour-center").then((module) => ({ default: module.TourOffer })),
@@ -145,12 +144,9 @@ function Screen({
   goTo,
   navigate,
   trail,
-  tours,
 }: {
   route: RoutePath;
   me: Me;
-  /** 說明's 「帶我做一次」: the guided tour, one topic at a time. */
-  tours: TourLauncher;
   /** Where the page sits in the current context, for pages that draw their own breadcrumbs. */
   trail: { label: string; href: string }[];
   onLogout: () => void;
@@ -233,7 +229,7 @@ function Screen({
     case "/admin/audit":
       return <AuditPage />;
     case "/docs":
-      return <DocsSection tours={tours} />;
+      return <DocsSection />;
     case "/connect":
       return <ConnectPage me={me} />;
     case "/admin/connect":
@@ -393,11 +389,6 @@ function Dashboard({
   const setup = useDeviceSetup();
   // Not offered while an app's sign-in is waiting to continue.
   const tour = useTour({ me, navigate, autoOffer: returnTo === null && !setupHoldsTour(setup) });
-  const docTours: TourLauncher = {
-    available: (id) => topicsFor(me).some((topic) => topic.id === id),
-    label: (id) => topicsFor(me).find((topic) => topic.id === id)?.label ?? id,
-    start: (id) => void tour.start([id]),
-  };
   useDeviceSetupLauncher(setup, returnTo !== null || tour.running || tour.centerOpen);
   // Mounted from the first opening on, so closing keeps the dialog's own close.
   const [setupUsed, setSetupUsed] = useState(false);
@@ -459,7 +450,6 @@ function Dashboard({
                   navigate={navigate}
                   onMeChanged={onMeChanged}
                   trail={trail}
-                  tours={docTours}
                 />
               </Suspense>
             </RouteBoundary>

@@ -5,6 +5,7 @@ category: connect
 summary: 把伺服器或電腦加入 HsuLab Connect，之後就能開放服務、分享與用 SSH 連入。
 audience: [member]
 routes: [/connect, /connect/add]
+tours: [connect.add-machine, connect.share]
 related: [connect-paths, connect-signing, cli]
 keywords: [hsulabd, machine add, enroll, 代碼, 指紋, SSH, 分享, 存取請求]
 ---
