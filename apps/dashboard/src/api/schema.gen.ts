@@ -1475,6 +1475,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/client-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A slow or stalled request seen by the dashboard (at most 20 a minute per person), kept in the audit log as dashboard.slow_request. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClientSlowRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description OK */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description OK */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/passkeys": {
         parameters: {
             query?: never;
@@ -15008,6 +15066,33 @@ export interface components {
         };
         EmailChangeLink: {
             token: string;
+        };
+        ClientSlowRequest: {
+            /** @enum {string} */
+            kind: "api" | "connect" | "stream" | "chunk" | "asset";
+            /** @enum {string} */
+            method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
+            path: string;
+            status: number | null;
+            pending: boolean;
+            durationMs: number;
+            timing: {
+                queued: number;
+                dns: number;
+                connect: number;
+                tls: number;
+                ttfb: number;
+                download: number;
+                protocol: string;
+                transferSize: number;
+            } | null;
+            serviceWorker: boolean;
+            /** @enum {string} */
+            visibility: "visible" | "hidden";
+            online: boolean;
+            inflight: number;
+            page: string;
+            build: string | null;
         };
         Passkey: {
             /** Format: uuid */

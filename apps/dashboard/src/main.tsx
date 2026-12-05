@@ -7,10 +7,12 @@ import { queryClient } from "@/lib/query-client";
 import { lockZoomWhenInstalled } from "@/lib/app-zoom-lock";
 import { installChunkRecovery, watchForNewRelease } from "@/lib/chunk-recovery";
 import { reportRouteFailure } from "@/lib/route-diagnostics";
+import { watchSlowAssets } from "@/lib/slow-requests";
 import { captureInstallPrompt } from "@/features/device-setup/store";
 import "@/styles/globals.css";
 
 installChunkRecovery();
+watchSlowAssets();
 watchForNewRelease();
 lockZoomWhenInstalled();
 captureInstallPrompt();

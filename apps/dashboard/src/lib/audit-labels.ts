@@ -119,6 +119,7 @@ const actions: Record<string, string> = {
   "connect_bridge.auth_failed": "Connect 連線驗證失敗",
   // 其他
   "dashboard.route_error": "主控台頁面錯誤",
+  "dashboard.slow_request": "主控台請求緩慢",
 };
 
 /** Areas, by the key's first part (and a few two-part areas), for unknown keys and filters. */

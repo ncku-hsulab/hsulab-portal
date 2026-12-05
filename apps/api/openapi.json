@@ -541,6 +541,157 @@
         ],
         "additionalProperties": false
       },
+      "ClientSlowRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "api",
+              "connect",
+              "stream",
+              "chunk",
+              "asset"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)(?:\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)){0,11}$|^\\/$"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 100,
+            "maximum": 599
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600000
+          },
+          "timing": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "queued": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "dns": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "connect": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "tls": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "ttfb": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "download": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "protocol": {
+                "type": "string",
+                "maxLength": 16
+              },
+              "transferSize": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              }
+            },
+            "required": [
+              "queued",
+              "dns",
+              "connect",
+              "tls",
+              "ttfb",
+              "download",
+              "protocol",
+              "transferSize"
+            ],
+            "additionalProperties": false
+          },
+          "serviceWorker": {
+            "type": "boolean"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "visible",
+              "hidden"
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "inflight": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "page": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)(?:\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)){0,11}$|^\\/$"
+          },
+          "build": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\/assets\\/index-[A-Za-z0-9_-]+\\.js$"
+          }
+        },
+        "required": [
+          "kind",
+          "method",
+          "path",
+          "status",
+          "pending",
+          "durationMs",
+          "timing",
+          "serviceWorker",
+          "visibility",
+          "online",
+          "inflight",
+          "page",
+          "build"
+        ],
+        "additionalProperties": false
+      },
       "Passkey": {
         "type": "object",
         "properties": {
@@ -11074,6 +11225,53 @@
                   "online"
                 ],
                 "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/client-diagnostics": {
+      "post": {
+        "description": "A slow or stalled request seen by the dashboard (at most 20 a minute per person), kept in the audit log as dashboard.slow_request.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientSlowRequest"
               }
             }
           }

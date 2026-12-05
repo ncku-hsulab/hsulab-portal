@@ -307,7 +307,7 @@ export function mockRouteApps(context: MockContext) {
     iconId: null,
     owner: routeOwners.has(route.applicationId)
       ? routeOwners.get(route.applicationId)!
-      : { id: context.me.id, name: context.me.displayName },
+      : { kind: "person" as const, id: context.me.id, name: context.me.displayName },
     maintenance: null,
     links: [],
     ssoApplicationId: null,

@@ -259,12 +259,19 @@ export function useSigning(
     if (state.phase !== "ready" || !state.prepared.documentKind) return;
     const { prepared } = state;
     setState({ phase: "waiting", prepared });
+    // Left (or reloaded) before the request was created: no poll starts behind the page.
+    const mine = round.current;
     createSigningRequest({
       payload: prepared.input.payload,
       documentKind: prepared.documentKind!,
       ...(prepared.machineId ? { machineId: prepared.machineId } : {}),
     })
       .then((created) => {
+        // …and the request is closed so nobody signs it for a page that is gone.
+        if (mine !== round.current) {
+          void denySigningRequest(created.id).catch(() => undefined);
+          return;
+        }
         setState({
           phase: "elsewhere",
           prepared,

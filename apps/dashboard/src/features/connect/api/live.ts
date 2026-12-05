@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { trackRequest } from "@/lib/slow-requests";
 import { parseSample } from "./parse";
 import { CONNECT_ORIGIN, getConnectToken, invalidateConnectToken } from "./token";
 import type { MetricsSample } from "./types";
@@ -44,6 +45,15 @@ export function createSseParser() {
   };
 }
 
+/** `promise`, or a rejection as soon as `signal` aborts (the stall timer gives up on it). */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(new Error("aborted"));
+    signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    promise.then(resolve, reject);
+  });
+}
+
 export type LiveState = "connecting" | "live" | "stalled" | "offline";
 
 const RENEW_MS = 270_000;
@@ -75,21 +85,25 @@ export function openLiveStream(
       const renew = window.setTimeout(() => controller.abort(), RENEW_MS);
       let renewing = false;
       controller.signal.addEventListener("abort", () => (renewing = true), { once: true });
+      // Armed before the token and the request: a connection that never answers is a stall
+      // too, so it is retried instead of staying at 「正在連線…」 (2026-12-06).
+      armStall();
+      const url = `${CONNECT_ORIGIN}/api/v1/machines/${encodeURIComponent(machineId)}/live`;
+      let opened: ((status: number | null) => void) | undefined;
       try {
-        const token = await getConnectToken();
-        const response = await fetch(
-          `${CONNECT_ORIGIN}/api/v1/machines/${encodeURIComponent(machineId)}/live`,
-          {
-            credentials: "omit",
-            cache: "no-store",
-            signal: controller.signal,
-            headers: {
-              Accept: "text/event-stream",
-              Authorization: `Bearer ${token.accessToken}`,
-              ...(lastId ? { "Last-Event-ID": lastId } : {}),
-            },
+        const token = await untilAborted(getConnectToken(), controller.signal);
+        opened = trackRequest("stream", url);
+        const response = await fetch(url, {
+          credentials: "omit",
+          cache: "no-store",
+          signal: controller.signal,
+          headers: {
+            Accept: "text/event-stream",
+            Authorization: `Bearer ${token.accessToken}`,
+            ...(lastId ? { "Last-Event-ID": lastId } : {}),
           },
-        );
+        });
+        opened(response.status);
         if (response.status === 401) invalidateConnectToken();
         if (!response.ok || !response.body) throw new Error(`live ${response.status}`);
         armStall();
@@ -112,6 +126,7 @@ export function openLiveStream(
           }
         }
       } catch {
+        opened?.(null);
         if (closed) break;
         if (!renewing) {
           handlers.onState(failures === 0 ? "connecting" : "offline");

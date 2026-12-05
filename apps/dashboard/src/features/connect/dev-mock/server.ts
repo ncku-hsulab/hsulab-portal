@@ -1057,8 +1057,9 @@ const mockApps = (
   maintenance: null,
   iconId: null,
   links: [],
-  owner: owner ? { id: owner.id, name: owner.name } : null,
+  owner: owner ? { kind: "person" as const, id: owner.id, name: owner.name } : null,
   section: category !== "未分類" ? "category" : owner === people.wang ? "member" : "uncategorized",
+  sortOrder: index,
 }));
 /** Push devices the mock account has (the device setup adds this browser). */
 const pushDevices: {
@@ -1320,7 +1321,10 @@ createServer(async (req, res) => {
         roles: [],
         directoryRoles: ["member"],
         sortOrder: index,
-        owner: index === 0 ? { id: me.id, name: me.displayName } : null,
+        owner: index === 0 ? { kind: "person" as const, id: me.id, name: me.displayName } : null,
+        ssoApplicationId: null,
+        routeApplicationId: null,
+        linkable: false,
         updatedAt: iso(-HOUR),
       })),
     );
@@ -1380,7 +1384,11 @@ createServer(async (req, res) => {
           kind: "PERSONAL",
           owner: { id: me.id, displayName: me.displayName, username: me.username },
           routes: [],
+          scopes: ["GATEWAY"],
           rateLimit: null,
+          directoryRateLimit: null,
+          rotatedAt: null,
+          previousValidUntil: null,
           expiresAt: iso(3 * 24 * HOUR),
           revokedAt: null,
           lastUsedAt: iso(-HOUR),

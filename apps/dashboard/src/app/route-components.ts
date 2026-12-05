@@ -1,107 +1,108 @@
 import { lazy } from "react";
+import { timedImport } from "@/lib/slow-requests";
 import type { RoutePath } from "./routes";
 
 const loadAppsPage = () =>
   import("@/features/apps/pages/apps-page").then((module) => ({ default: module.AppsPage }));
-export const AppsPage = lazy(loadAppsPage);
+export const AppsPage = lazy(timedImport("AppsPage", loadAppsPage));
 
 const loadMailboxLivePage = () =>
   import("@/features/mailbox/pages/mailbox-live-page").then((module) => ({
     default: module.MailboxLivePage,
   }));
-export const MailboxLivePage = lazy(loadMailboxLivePage);
+export const MailboxLivePage = lazy(timedImport("MailboxLivePage", loadMailboxLivePage));
 
 // 個人資料 › 個人資料 · 通知設定 · NAS 帳號: one section, so its tabs never reload.
 const loadAccountSection = () =>
   import("@/features/account/account-section").then((module) => ({
     default: module.AccountSection,
   }));
-export const AccountSection = lazy(loadAccountSection);
+export const AccountSection = lazy(timedImport("AccountSection", loadAccountSection));
 const loadNasAdminPage = () =>
   import("@/features/nas/admin-page").then((module) => ({ default: module.NasAdminPage }));
-export const NasAdminPage = lazy(loadNasAdminPage);
+export const NasAdminPage = lazy(timedImport("NasAdminPage", loadNasAdminPage));
 const loadAdminTokensPage = () =>
   import("@/features/access-tokens/tokens-page").then((module) => ({
     default: module.AdminTokensPage,
   }));
-export const AdminTokensPage = lazy(loadAdminTokensPage);
+export const AdminTokensPage = lazy(timedImport("AdminTokensPage", loadAdminTokensPage));
 
 const loadInboxPage = () =>
   import("@/features/notifications/inbox-page").then((module) => ({ default: module.InboxPage }));
-export const InboxPage = lazy(loadInboxPage);
+export const InboxPage = lazy(timedImport("InboxPage", loadInboxPage));
 
 // 帳號安全 and its sub-nav (Passkey … 簽名裝置): one section, so its tabs never reload.
 const loadSecuritySection = () =>
   import("@/features/account/security-section").then((module) => ({
     default: module.SecuritySection,
   }));
-export const SecuritySection = lazy(loadSecuritySection);
+export const SecuritySection = lazy(timedImport("SecuritySection", loadSecuritySection));
 
 // Also the recovery screen (an administrator reset the authenticator).
 const loadAuthenticatorPage = () =>
   import("@/features/account/pages/authenticator-page").then((module) => ({
     default: module.AuthenticatorPage,
   }));
-export const AuthenticatorPage = lazy(loadAuthenticatorPage);
+export const AuthenticatorPage = lazy(timedImport("AuthenticatorPage", loadAuthenticatorPage));
 
 const loadUsersPage = () =>
   import("@/features/users/pages/users-page").then((module) => ({ default: module.UsersPage }));
-export const UsersPage = lazy(loadUsersPage);
+export const UsersPage = lazy(timedImport("UsersPage", loadUsersPage));
 
 // 應用目錄 and 應用路由 are two lists over the same entry pages.
 const loadCatalogPage = () =>
   import("@/features/catalog/catalog-page").then((module) => ({
     default: module.CatalogPage,
   }));
-export const CatalogPage = lazy(loadCatalogPage);
+export const CatalogPage = lazy(timedImport("CatalogPage", loadCatalogPage));
 
 const loadMailboxAdminPage = () =>
   import("@/features/mailbox-admin/pages/mailbox-admin-page").then((module) => ({
     default: module.MailboxAdminPage,
   }));
-export const MailboxAdminPage = lazy(loadMailboxAdminPage);
+export const MailboxAdminPage = lazy(timedImport("MailboxAdminPage", loadMailboxAdminPage));
 
 const loadSystemPage = () =>
   import("@/features/operations/pages/system-page").then((module) => ({
     default: module.SystemPage,
   }));
-export const SystemPage = lazy(loadSystemPage);
+export const SystemPage = lazy(timedImport("SystemPage", loadSystemPage));
 
 const loadSyncPage = () =>
   import("@/features/operations/pages/sync-page").then((module) => ({ default: module.SyncPage }));
-export const SyncPage = lazy(loadSyncPage);
+export const SyncPage = lazy(timedImport("SyncPage", loadSyncPage));
 
 const loadStatusPage = () =>
   import("@/features/operations/pages/status-page").then((module) => ({
     default: module.StatusPage,
   }));
-export const StatusPage = lazy(loadStatusPage);
+export const StatusPage = lazy(timedImport("StatusPage", loadStatusPage));
 
 const loadAuditPage = () =>
   import("@/features/operations/pages/audit-page").then((module) => ({
     default: module.AuditPage,
   }));
-export const AuditPage = lazy(loadAuditPage);
+export const AuditPage = lazy(timedImport("AuditPage", loadAuditPage));
 
 const loadCliSection = () =>
   import("@/features/cli/cli-section").then((module) => ({ default: module.CliSection }));
-export const CliSection = lazy(loadCliSection);
+export const CliSection = lazy(timedImport("CliSection", loadCliSection));
 
 const loadGatewayDocsPage = () =>
   import("@/features/integration-docs/gateway-docs-page").then((module) => ({
     default: module.GatewayDocsPage,
   }));
-export const GatewayDocsPage = lazy(loadGatewayDocsPage);
+export const GatewayDocsPage = lazy(timedImport("GatewayDocsPage", loadGatewayDocsPage));
 
 const loadConnectPage = () =>
   import("@/features/connect/connect-page").then((module) => ({ default: module.ConnectPage }));
-export const ConnectPage = lazy(loadConnectPage);
+export const ConnectPage = lazy(timedImport("ConnectPage", loadConnectPage));
 
 const loadConsoleOverview = () =>
   import("@/features/overview/console-overview").then((module) => ({
     default: module.ConsoleOverview,
   }));
-export const ConsoleOverview = lazy(loadConsoleOverview);
+export const ConsoleOverview = lazy(timedImport("ConsoleOverview", loadConsoleOverview));
 
 const loaders: Record<RoutePath, () => Promise<unknown>> = {
   "/": loadAppsPage,

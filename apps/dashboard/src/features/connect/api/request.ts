@@ -1,4 +1,5 @@
 import { UserFacingError } from "@/lib/errors";
+import { trackRequest } from "@/lib/slow-requests";
 import { CONNECT_ORIGIN, getConnectToken, invalidateConnectToken } from "./token";
 
 /**
@@ -110,7 +111,9 @@ export type ConnectInit = {
 };
 
 async function send(path: string, init: ConnectInit, token: string): Promise<Response> {
-  return fetch(`${CONNECT_ORIGIN}/api/v1${path}`, {
+  const url = `${CONNECT_ORIGIN}/api/v1${path}`;
+  const done = trackRequest("connect", url, init.method ?? "GET");
+  return fetch(url, {
     method: init.method ?? "GET",
     // Bearer in the header only; Connect never reads cookies (design §4.3).
     credentials: "omit",
@@ -122,7 +125,16 @@ async function send(path: string, init: ConnectInit, token: string): Promise<Res
       ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-  });
+  }).then(
+    (response) => {
+      done(response.status);
+      return response;
+    },
+    (failure: unknown) => {
+      done(null);
+      throw failure;
+    },
+  );
 }
 
 export async function connectRequest(path: string, init: ConnectInit = {}): Promise<unknown> {

@@ -1,5 +1,6 @@
 import { UserFacingError } from "@/lib/errors";
 import { expireSession, isSessionEnded, queryClient } from "@/lib/query-client";
+import { trackRequest } from "@/lib/slow-requests";
 import {
   parseDirectoryApps,
   parseAdminApp,
@@ -91,6 +92,7 @@ export async function request(
   { invalidate = true, ...options }: RequestInit & { invalidate?: boolean } = {},
 ): Promise<unknown> {
   let response: Response;
+  const done = trackRequest("api", `/api/v1${path}`, options.method ?? "GET");
   try {
     response = await fetch(`/api/v1${path}`, {
       credentials: "same-origin",
@@ -99,11 +101,15 @@ export async function request(
       headers: { Accept: "application/json", ...options.headers },
     });
   } catch {
+    done(null);
     throw new ApiError(0, "無法連線至入口服務。請稍後重試。");
   }
+  // Timed to the end of the body: a stall while downloading counts as well.
+  const finish = () => done(response.status);
 
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => undefined);
+    finish();
     const code =
       typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
         ? body.error
@@ -252,12 +258,16 @@ export async function request(
     queryClient.removeQueries({ type: "inactive" });
     void queryClient.invalidateQueries({ type: "active" });
   }
-  if (response.status === 204) return undefined;
+  if (response.status === 204) {
+    finish();
+    return undefined;
+  }
   // `application/json` or a JSON subtype such as `application/jwk-set+json` (the stream keys).
   if (!/^application\/(?:[\w.-]+\+)?json\b/.test(response.headers.get("content-type") ?? "")) {
+    finish();
     throw new ApiError(response.status, "API 未回傳 JSON。請確認 /api/v1 代理設定。");
   }
-  return response.json() as Promise<unknown>;
+  return (response.json() as Promise<unknown>).finally(finish);
 }
 
 /** A same-origin JSON write (the header marks it as the dashboard's own request). */
@@ -267,8 +277,10 @@ export const jsonBody = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-function post(path: string, body?: object): Promise<unknown> {
+/** `invalidate: false` for a POST that only reads (challenge options): cached pages stay. */
+function post(path: string, body?: object, invalidate = true): Promise<unknown> {
   return request(path, {
+    invalidate,
     method: "POST",
     headers: body
       ? { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" }
@@ -326,7 +338,7 @@ export async function getReauthPasskeyOptions(): Promise<{
   notAfter?: Date;
 }> {
   const { sessionExpiresAt, ...issued } = parseAs(schemas.ReauthPasskeyOptions)(
-    await post("/me/reauth/passkey/options"),
+    await post("/me/reauth/passkey/options", undefined, false),
   );
   const notAfter = new Date(sessionExpiresAt);
   return Number.isFinite(notAfter.getTime()) ? { ...issued, notAfter } : issued;
@@ -477,7 +489,7 @@ export async function logout(): Promise<void> {
 }
 
 export async function getPasskeyLoginOptions(): Promise<{ challengeId: string; options: unknown }> {
-  return parsePasskeyOptions(await post("/auth/passkey/options"));
+  return parsePasskeyOptions(await post("/auth/passkey/options", undefined, false));
 }
 
 /** `sessionKey`: the delegation the sign-in Passkey also signs for this browser (12.3.2). */
@@ -499,7 +511,7 @@ export async function getPasskeyRegistrationOptions(): Promise<{
   challengeId: string;
   options: unknown;
 }> {
-  return parsePasskeyOptions(await post("/me/passkeys/options"));
+  return parsePasskeyOptions(await post("/me/passkeys/options", undefined, false));
 }
 
 export async function verifyPasskeyRegistration(

@@ -19,6 +19,7 @@ export const CONNECT_AUDIENCE: string =
 export type ConnectToken = { accessToken: string; expiresAt: number };
 
 const REUSE_UNTIL_MS = 60_000;
+const EXCHANGE_TIMEOUT_MS = 10_000;
 
 /** The port the client and the live stream use; tests swap it. */
 export type TokenSource = () => Promise<ConnectToken>;
@@ -28,8 +29,16 @@ type PortalConnectTokenRequest = components["schemas"]["ConnectTokenRequest"];
 export const exchangePortalSession: TokenSource = async () => {
   // A Portal 401 here really means the Portal session ended, so Portal's own request() applies.
   const body: PortalConnectTokenRequest = { resource: CONNECT_AUDIENCE };
+  // Every Connect call and the live stream share this one exchange (the cache's `inflight`), so
+  // it must end: a stalled connection is given up after 10 s and the next call asks again.
   const data = parseAs(schemas.ConnectToken)(
-    await request("/me/connect-token", jsonBody("POST", body)),
+    await request("/me/connect-token", {
+      ...jsonBody("POST", body),
+      // A token is not a change: cached pages stay as they are (this ran every few minutes
+      // and dropped every page's cache, so going back showed skeletons again).
+      invalidate: false,
+      signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
+    }),
   );
   return { accessToken: data.access_token, expiresAt: Date.parse(data.expires_at) };
 };
