@@ -215,7 +215,7 @@ export function ShareSheet({
           </Section>
         ) : (
           <Footnote className="-mt-4 mb-6 px-4">
-            對方用自己的金鑰或密碼登入。要用入口憑證登入，先到 SSH 開啟。
+            對方用自己的金鑰或密碼登入。要用 HsuLab 帳號登入，先到 SSH 開啟。
           </Footnote>
         ))}
 

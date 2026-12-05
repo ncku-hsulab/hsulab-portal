@@ -185,7 +185,7 @@ export function MachinesPage({
     <>
       {!machines.value.relayHealthy && (
         <Notice tone="warning" className="mb-4">
-          連線服務異常，機器狀態可能不是最新。
+          暫時收不到機器回報，狀態可能不是最新的。
         </Notice>
       )}
       <PortalKeyPinBanner machines={needsPin(items, viewer)} className="mb-4" />

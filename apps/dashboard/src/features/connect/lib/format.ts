@@ -9,8 +9,6 @@ export const permissionLabel: Record<Permission, string> = {
   SSH: "SSH",
 };
 
-const transportLabel = { quic: "QUIC", tcp: "TCP", ws: "WebSocket" } as const;
-
 /** 「3 小時前」, 「2 天前」, 「剛剛」. */
 export function ago(value: string, now: number = Date.now()): string {
   const seconds = Math.max(0, (now - Date.parse(value)) / 1000);
@@ -40,7 +38,8 @@ export function presence(
 ): { label: string; tone: StatusTone } {
   if (machine.online)
     return {
-      label: machine.transport ? `線上 · ${transportLabel[machine.transport]}` : "線上",
+      // The transport is a detail for 設定 › 連線 (with its ⓘ), not the status chip (2026-12-06).
+      label: "線上",
       tone: "good",
     };
   return {

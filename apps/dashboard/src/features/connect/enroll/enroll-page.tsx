@@ -51,7 +51,7 @@ export function describeGenesis(document: JsonObject, name: string, signers: Sig
       { label: "類型", value: lab ? "實驗室機器" : "個人機器" },
       { label: "簽署者", value: names, tone: lab ? "warn" : undefined },
       { label: "SSH", value: ssh.enabled === true ? "開啟" : "關閉" },
-      { label: "入口憑證登入", value: ssh.portalCert === true ? "開啟" : "關閉" },
+      { label: "用 HsuLab 帳號登入", value: ssh.portalCert === true ? "開啟" : "關閉" },
       {
         label: "允許管理員連線",
         value: admins.tunnel === true ? "允許" : "不允許",
@@ -682,7 +682,7 @@ function Settings({
           onChange={(value) => set({ ssh: value })}
         />
         <ToggleRow
-          label="入口憑證登入"
+          label="用 HsuLab 帳號登入"
           info="用入口帳號登入 SSH。之後可以再開啟。"
           checked={defaults.ssh && defaults.portalCert}
           disabled={!defaults.ssh}

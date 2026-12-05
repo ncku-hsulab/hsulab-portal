@@ -79,7 +79,7 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
       summary: machine.policy
         ? effective.sshEnabled
           ? effective.portalCert
-            ? "已開啟 · 入口憑證登入"
+            ? "已開啟 · HsuLab 帳號登入"
             : "已開啟"
           : "已關閉"
         : "連線方式",
@@ -147,7 +147,7 @@ export function OverviewPage({ machine, role, viewer, nav }: MachineProps) {
       )}
       {!machine.relayHealthy && (
         <Notice tone="warning" className="mb-5">
-          連線服務異常，機器狀態可能不是最新。
+          暫時收不到機器回報，狀態可能不是最新的。
         </Notice>
       )}
       <UsagePanel machine={machine} />

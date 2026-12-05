@@ -53,15 +53,19 @@ export function SshPage({ machine, role }: MachineProps) {
 
       {role.manage && ssh && (
         <>
-          <Section
-            caption="SSH 服務"
-            info="開啟需要簽署；關閉立即生效，透過 Connect 的 SSH 連線會中斷。"
-          >
+          {/* One row a beginner reads from its title and line; the how and why sit behind ⓘ
+              (2026-12-06). */}
+          <Section caption="SSH">
             <ToggleRow
               icon={SquareTerminal}
-              label="透過 Connect 使用 SSH"
+              label="允許用 SSH 連到這台機器"
+              info="連線經 HsuLab Connect 加密轉送，這台機器不需要公開 IP，也不用開放任何連入的連接埠。開啟需要用 Passkey 簽署；關閉立即生效，正在進行的 SSH 連線會中斷。"
               detail={
-                !effective.sshEnabled && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined
+                !effective.sshEnabled && !role.sign
+                  ? "只有擁有者或簽署者可以開啟"
+                  : effective.sshEnabled
+                    ? "經由 HsuLab Connect，不需公開 IP"
+                    : "沒有人能透過 Connect 連 SSH"
               }
               checked={effective.sshEnabled}
               busy={reducer.busy("disable_ssh")}
@@ -73,27 +77,36 @@ export function SshPage({ machine, role }: MachineProps) {
               }
             />
           </Section>
-          <Section
-            caption="登入方式"
-            info="入口憑證用入口帳號登入，8 小時有效並自動更新。開啟需要簽署，關閉立即生效。"
-            footer="你自己的金鑰與密碼一律可用。"
-          >
+          <Section caption="登入方式" footer="你自己的金鑰和密碼照常可用。">
             {machine.portalCertSupported === false || remoteWindows ? (
-              <ValueRow icon={BadgeCheck} label="入口憑證" value="Windows 不支援" tone="muted" />
+              <ValueRow
+                icon={BadgeCheck}
+                label="用 HsuLab 帳號登入"
+                value="Windows 不支援"
+                tone="muted"
+              />
             ) : (
               <ToggleRow
                 icon={BadgeCheck}
-                label="入口憑證登入"
+                label="用 HsuLab 帳號登入"
+                info="hsulab ssh 會向入口取得 8 小時有效的 SSH 憑證並自動更新，這台機器信任入口簽發的憑證，所以不用密碼或另外設定金鑰。開啟需要簽署，關閉立即生效。"
                 detail={
-                  !effective.portalCert && !role.sign ? "只有擁有者或簽署者可以開啟" : undefined
+                  !effective.portalCert && !role.sign
+                    ? "只有擁有者或簽署者可以開啟"
+                    : effective.portalCert
+                      ? "有權限的人用 hsulab ssh 免密碼登入"
+                      : "只能用各自的金鑰或密碼登入"
                 }
                 checked={effective.portalCert}
                 busy={reducer.busy("disable_portal_cert")}
                 disabled={!effective.portalCert && !role.sign}
                 onChange={(value) =>
                   value
-                    ? signer.sign("開啟入口憑證登入", { kind: "set-portal-cert", enabled: true })
-                    : void reducer.reduce("disable_portal_cert", "入口憑證登入已關閉")
+                    ? signer.sign("開啟 HsuLab 帳號登入", {
+                        kind: "set-portal-cert",
+                        enabled: true,
+                      })
+                    : void reducer.reduce("disable_portal_cert", "HsuLab 帳號登入已關閉")
                 }
               />
             )}

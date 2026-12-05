@@ -67,7 +67,7 @@ export function reductionLabel(reduction: Pick<Reduction, "kind" | "target">): s
     case "disable_ssh":
       return "關閉 SSH";
     case "disable_portal_cert":
-      return "關閉入口憑證登入";
+      return "關閉 HsuLab 帳號登入";
     case "remove_service":
       return `移除服務 ${reduction.target}`;
     case "unpublish_route":
