@@ -291,6 +291,9 @@ export async function getDeviceChain(signal?: AbortSignal): Promise<DeviceChain>
           };
         })
       : [],
+    retiredKeyIds: Array.isArray(data.retiredKeyIds)
+      ? data.retiredKeyIds.filter((item): item is string => typeof item === "string")
+      : [],
   };
 }
 

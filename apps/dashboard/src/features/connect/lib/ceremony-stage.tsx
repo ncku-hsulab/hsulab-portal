@@ -99,6 +99,7 @@ export function Ceremony({
   children,
   technical,
   notice,
+  problem,
   action,
   actionNode,
   quiet = [],
@@ -132,8 +133,10 @@ export function Ceremony({
   children?: ReactNode;
   /** Behind 「技術細節」: for people who compare fingerprints. */
   technical?: ReactNode;
-  /** A warning or error right above the action. */
+  /** A warning right above the action. */
   notice?: ReactNode;
+  /** What went wrong, one line right under the action (which is then the fix, 2026-12-06). */
+  problem?: ReactNode;
   action?: StageAction;
   /** A primary control that is not a button (press and hold). */
   actionNode?: ReactNode;
@@ -181,7 +184,7 @@ export function Ceremony({
   const body = (
     <div className={cn("relative flex flex-col", route ? "flex-1" : "min-h-dvh")}>
       {!route && <LoginBackdrop />}
-      <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[var(--ceremony-top,calc(2.5rem+env(safe-area-inset-top)))] sm:justify-center sm:py-16">
+      <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[var(--ceremony-top,calc(2.5rem+env(safe-area-inset-top)))] sm:justify-center-safe sm:py-16">
         {finished ? (
           <m.section
             key={`done-${stepKey}`}
@@ -332,6 +335,14 @@ export function Ceremony({
                     {action.label}
                   </Button>
                 )))
+              )}
+              {!finished && problem && (
+                <p
+                  role="alert"
+                  className="max-w-sm text-center text-[14px] text-pretty text-destructive"
+                >
+                  {problem}
+                </p>
               )}
               <QuietRow items={finished ? (finished.quiet ?? []) : quiet} />
             </m.div>

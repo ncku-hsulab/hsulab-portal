@@ -1,3 +1,4 @@
+import { ConnectError } from "../src/features/connect/api/request";
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type {
@@ -15,6 +16,9 @@ import {
 import { describeGenesis, previewState } from "../src/features/connect/enroll/enroll-page";
 import {
   addPasskeyTitle,
+  retiredRefusal,
+  RETIRED_PASSKEY,
+  unusable,
   hasSigningChain,
   passkeyCanSign,
   rootCandidate,
@@ -657,5 +661,30 @@ describe("first run: no signing chain is a step, not an error", () => {
     expect(addPasskeyTitle(0)).toBe("先新增 Passkey");
     expect(addPasskeyTitle(1)).toBe("這把 Passkey 不支援簽署");
     expect(addPasskeyTitle(2)).toBe("你的 Passkey 都不支援簽署");
+  });
+
+  test("a Passkey that stopped signing never roots a chain again (2026-12-06)", () => {
+    const passkey = (id: string, lastUsedAt: string, canSign = true) =>
+      ({
+        id,
+        credentialId: `c-${id}`,
+        createdAt: "2026-09-01T00:00:00Z",
+        lastUsedAt,
+        canSign,
+      }) as never;
+    const stopped = passkey("stopped", "2026-12-05T00:00:00Z");
+    const fresh = passkey("fresh", "2026-12-01T00:00:00Z");
+    const rsa = passkey("rsa", "2026-12-06T00:00:00Z", false);
+    const retired = new Set(["c-stopped"]);
+    expect(rootCandidate([stopped, fresh], retired)?.id).toBe("fresh");
+    expect(rootCandidate([stopped], retired)).toBeUndefined();
+    expect(unusable([stopped, rsa], retired)).toEqual({ unsupported: 1, retired: 1 });
+    expect(addPasskeyTitle(0, 1)).toBe("這把 Passkey 已停止簽署");
+    expect(addPasskeyTitle(1, 2)).toBe("你的 Passkey 都已停止簽署");
+  });
+
+  test("Connect's 409 for a stopped Passkey reads as what to do next", () => {
+    expect(RETIRED_PASSKEY).toContain("新增一把 Passkey");
+    expect(retiredRefusal(new ConnectError(RETIRED_PASSKEY, 409, "root_key_revoked"))).toBe(true);
   });
 });

@@ -33,6 +33,10 @@ export class ConnectError extends UserFacingError {
 export const isConnectError = (error: unknown): error is ConnectError =>
   error instanceof ConnectError;
 
+/** 停止簽署 is permanent (relays and daemons refuse the key by ID): the way on is another Passkey. */
+export const RETIRED_PASSKEY =
+  "這把 Passkey 已停止簽署過，不能再當新的起點。請改用另一把，或新增一把 Passkey。";
+
 const messages: Record<string, string> = {
   not_a_signer: "只有擁有者或簽署者可以變更。",
   admin_required: "只有管理員可以這麼做。",
@@ -75,6 +79,8 @@ const messages: Record<string, string> = {
   device_chain_seq_mismatch: "能簽署的裝置剛有變動，請重新載入後再簽署。",
   device_prev_hash_mismatch: "能簽署的裝置剛有變動，請重新載入後再簽署。",
   device_key_duplicate: "這個裝置已經能簽署。",
+  root_key_revoked: RETIRED_PASSKEY,
+  device_key_revoked: RETIRED_PASSKEY,
   request_used: "這個代碼已經使用過了。",
   passkey_not_registered: "這把 Passkey 不在你的入口帳號裡。",
   chain_exists: "簽署剛有變動，請重新整理。",

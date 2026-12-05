@@ -37,12 +37,14 @@ import { useNestedPages } from "@/lib/nested-pages";
 import { revokeDeviceKey } from "@/features/connect/api/client";
 import {
   LAST_SIGNER_WARNING,
+  PASSKEY_STOP_WARNING,
   leavesNoSigner,
   PasskeySigningGroup,
   ResetSigningGroup,
   signerFor,
   useSigningChain,
 } from "@/features/connect/signing-devices/signers";
+import { useRetiredPasskeys } from "@/features/connect/signing-devices/chain-bootstrap";
 import { securityCrumbs } from "../crumbs";
 
 /** Whether HsuLab Connect can verify this Passkey's signatures (ES256 or EdDSA; Portal's `canSign`). */
@@ -94,6 +96,10 @@ export function PasskeysPage() {
   const { chain } = useSigningChain();
   const signer = (item: Passkey) =>
     chain.status === "ready" ? signerFor(chain.value, item.credentialId) : undefined;
+  const retired = useRetiredPasskeys(
+    passkeys.status === "ready" ? passkeys.value : null,
+    chain.status === "ready" ? chain.value : null,
+  );
   const revokingSigner = revoking ? signer(revoking) : undefined;
 
   async function add() {
@@ -221,6 +227,7 @@ export function PasskeysPage() {
           passkey={passkey}
           autoOpen={signNext === passkey.id}
           onAutoOpened={() => setSignNext(null)}
+          onAddPasskey={() => void add()}
         />
         <Section label="名稱">
           <NavigationRow
@@ -284,7 +291,13 @@ export function PasskeysPage() {
               icon={PasskeyIcon}
               title={passkeyTitle(item)}
               subtitle={[
-                passkeyCanSign(item) ? (signer(item) ? "可簽署" : null) : "只能登入",
+                !passkeyCanSign(item)
+                  ? "只能登入"
+                  : signer(item)
+                    ? "可簽署"
+                    : retired.has(item.credentialId)
+                      ? "已停止簽署"
+                      : null,
                 item.lastUsedAt ? `上次使用 ${formatShortDate(item.lastUsedAt)}` : "還沒用過",
               ]
                 .filter(Boolean)
@@ -314,9 +327,11 @@ export function PasskeysPage() {
         description={
           !revokingSigner
             ? "之後不能再用它登入；已登入的裝置不受影響。"
-            : chain.status === "ready" && leavesNoSigner(chain.value, [revokingSigner.id])
-              ? `之後不能再用它登入或簽署；已登入的裝置不受影響。${LAST_SIGNER_WARNING}`
-              : "之後不能再用它登入或簽署；已登入的裝置不受影響。"
+            : `之後不能再用它登入或簽署；已登入的裝置不受影響。${PASSKEY_STOP_WARNING}${
+                chain.status === "ready" && leavesNoSigner(chain.value, [revokingSigner.id])
+                  ? LAST_SIGNER_WARNING
+                  : ""
+              }`
         }
         confirmLabel="撤銷 Passkey"
       />

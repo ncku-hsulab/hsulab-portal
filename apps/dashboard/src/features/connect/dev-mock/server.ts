@@ -12,7 +12,8 @@
  * with no signer chain (簽名裝置 › 建立簽名鏈, and the passkey-root device link); MOCK_CHAIN=cli
  * starts with a chain of computers only (a Passkey joins through `hsulab device approve`);
  * MOCK_CHAIN=ended keeps the chain with every signer revoked (creating it again resets);
- * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|default` switches while running and puts
+ * MOCK_CHAIN=retired also marks every Portal Passkey as stopped (a reset with one answers 409);
+ * `curl -X POST localhost:3012/__mock/chain?mode=empty|cli|ended|retired|default` switches while running and puts
  * the pending link K7QM-3XPD back to waiting. MOCK_CONNECT_DOWN=1 (or
  * `curl -X POST 'localhost:3012/__mock/connect?state=down|up'`) makes Connect answer 503, for the
  * hidden nav entry and the section's unavailable state. MOCK_TAMPER_WORDS=1 serves wrong
@@ -237,6 +238,13 @@ const endedChain = () =>
   defaultChain
     .filter((key) => key.kind !== "MACHINE")
     .map((key) => ({ ...key, revokedAt: new Date(Date.now() - HOUR).toISOString() }));
+/** Key IDs that stopped signing for good (Connect's retiredKeyIds; a reset with one is refused). */
+const retiredKeys = new Set<string>();
+/** Every signer revoked and every Portal Passkey stopped signing before (2026-12-06): add one. */
+const retiredChain = () => {
+  for (const item of portalPasskeys) retiredKeys.add(keyIdOf(item.publicKey));
+  return endedChain();
+};
 if (process.env.MOCK_CHAIN === "empty") chainState.keys = [];
 if (process.env.MOCK_CHAIN === "ended") chainState.keys = endedChain();
 if (process.env.MOCK_CHAIN === "cli") chainState.keys = cliChain();
@@ -1020,6 +1028,8 @@ const portalPasskeys = [
     canSign: true,
   },
 ];
+// After portalPasskeys: the retired chain marks them.
+if (process.env.MOCK_CHAIN === "retired") chainState.keys = retiredChain();
 // MOCK_PASSKEYS=unsigned: Passkeys Connect cannot verify (RS256, ML-DSA), for 「不支援簽署」.
 if (process.env.MOCK_PASSKEYS === "unsigned")
   for (const item of portalPasskeys) item.canSign = false;
@@ -1167,6 +1177,35 @@ createServer(async (req, res) => {
       appRouteSuffix: null,
       appRouteInternalSuffix: null,
     });
+  // 新增 Passkey (DEV ONLY): any credential becomes a new signing-capable Passkey.
+  if (path === "/me/passkeys/options" && req.method === "POST")
+    return send(res, 200, {
+      challengeId: randomUUID(),
+      options: {
+        challenge: b64(sha(randomUUID())),
+        rp: { name: "HsuLab", id: "localhost" },
+        user: { id: b64(sha(me.id)), name: me.username, displayName: me.displayName },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        timeout: 60_000,
+      },
+    });
+  if (path === "/me/passkeys/verify" && req.method === "POST") {
+    const n = portalPasskeys.length + 1;
+    const created = {
+      id: randomUUID(),
+      nickname: null,
+      provider: { name: "Google 密碼管理工具", kind: "platform" },
+      deviceType: "multiDevice",
+      backedUp: true,
+      createdAt: iso(),
+      lastUsedAt: null,
+      credentialId: b64(sha(`credential-new-${n}`)),
+      publicKey: b64(sha(`passkey-new-${n}`)),
+      canSign: true,
+    };
+    portalPasskeys.push(created as unknown as (typeof portalPasskeys)[number]);
+    return send(res, 200, created);
+  }
   if (path === "/me/passkeys") {
     // MOCK_SLOW_PASSKEYS=<ms>: a slow read, to watch the loading frames.
     const delay = Number(process.env.MOCK_SLOW_PASSKEYS ?? 0);
@@ -1495,14 +1534,17 @@ createServer(async (req, res) => {
   const path = url.pathname.replace(/^\/api\/v1/, "");
   if (path === "/__mock/chain" && req.method === "POST") {
     const mode = url.searchParams.get("mode");
+    retiredKeys.clear();
     chainState.keys =
-      mode === "empty"
-        ? []
-        : mode === "cli"
-          ? cliChain()
-          : mode === "ended"
-            ? endedChain()
-            : [...defaultChain];
+      mode === "retired"
+        ? retiredChain()
+        : mode === "empty"
+          ? []
+          : mode === "cli"
+            ? cliChain()
+            : mode === "ended"
+              ? endedChain()
+              : [...defaultChain];
     for (const [code, link] of seedLinks()) pendingLinks.set(code, link);
     enrollment.approved = false;
     const created = machines.findIndex((item) => item.id === enrollment.id);
@@ -1900,6 +1942,7 @@ createServer(async (req, res) => {
       chainRootKeyId: myRoot(),
       items: chainState.keys.map(keyJson),
       sessionKeys: sessionKeys.map((key) => ({ ...key, current: key.id === currentSessionKey })),
+      retiredKeyIds: [...retiredKeys].sort(),
     });
   if (path === "/session-keys" && post) {
     const input = await body(req);
@@ -2148,7 +2191,12 @@ createServer(async (req, res) => {
         credentialId: string;
         publicKey: string;
       };
-      for (const key of chainState.keys) key.revokedAt = iso();
+      if (retiredKeys.has(keyIdOf(doc.publicKey))) return problem(res, 409, "root_key_revoked");
+      for (const key of chainState.keys) {
+        if (!key.revokedAt && key.publicKey !== doc.publicKey)
+          retiredKeys.add(keyIdOf(key.publicKey));
+        key.revokedAt = iso();
+      }
       chainState.generation++;
       chainState.keys = [];
       const key = appendEntry({
@@ -2209,7 +2257,10 @@ createServer(async (req, res) => {
       key,
       ...(input.alsoRemoveApproved ? chainState.keys.filter((k) => k.signedById === key.id) : []),
     ];
-    for (const item of revoked) item.revokedAt = iso();
+    for (const item of revoked) {
+      item.revokedAt = iso();
+      retiredKeys.add(keyIdOf(item.publicKey));
+    }
     return send(res, 200, {
       revokedDeviceKeyIds: revoked.map((item) => item.id),
       revokedGrants: input.alsoRevokeGrants ? 1 : 0,

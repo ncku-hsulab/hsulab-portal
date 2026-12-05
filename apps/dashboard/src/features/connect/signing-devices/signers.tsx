@@ -1,4 +1,4 @@
-import { Globe, Laptop, PenLine, RotateCcw, Trash2 } from "lucide-react";
+import { Globe, Laptop, PenLine, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Passkey } from "@/api/contract";
@@ -35,7 +35,14 @@ import type { Review } from "../signing/describe";
 import { chainRootDocument, LINK_TYPE, openSignable, signingInput } from "../signing/document";
 import { SignStage } from "../signing/sign-stage";
 import { SigningSheet } from "../signing/signing-sheet";
-import { chainEnded, linkablePasskey, passkeyCanSign, RestartSigningStep } from "./chain-bootstrap";
+import {
+  chainEnded,
+  linkablePasskey,
+  passkeyCanSign,
+  RestartSigningStep,
+  rootCandidate,
+  useRetiredPasskeys,
+} from "./chain-bootstrap";
 
 /*
  * Signing lives with what signs (user decision, 2026-12-04): a Passkey's 簽署 row on its own page,
@@ -126,25 +133,34 @@ export const leavesNoSigner = (chain: Pick<DeviceChain, "keys">, removing: strin
 export const LAST_SIGNER_WARNING =
   "這是最後一個能簽署的裝置。移除後，機器的設定與分享會停止簽署，直到重新開啟簽署。";
 
+/** 停止簽署 is permanent (2026-12-06): said before a Passkey stops signing or is revoked. */
+export const PASSKEY_STOP_WARNING =
+  "停止後，這把 Passkey 永遠不能再簽署。之後要簽署，需要新增另一把 Passkey。";
+
 /** 帳號安全 › Passkey › 詳細: whether this Passkey signs, and turning it on or off. */
 export function PasskeySigningGroup({
   passkey,
   autoOpen = false,
   onAutoOpened,
+  onAddPasskey,
 }: {
   passkey: Passkey;
   /** Just added: turning signing on starts by itself (the second of two prompts). */
   autoOpen?: boolean;
   onAutoOpened?: () => void;
+  /** 新增 Passkey 來簽署, for a Passkey that stopped signing for good. */
+  onAddPasskey?: () => void;
 }) {
   const { up, chain } = useSigningChain();
+  const retired = useRetiredPasskeys([passkey], chain.status === "ready" ? chain.value : null);
+  const stopped = retired.has(passkey.credentialId);
   const [opening, setOpening] = useState(false);
   const [stopping, setStopping] = useState<DeviceKey | null>(null);
   const refresh = useConnectRefresh();
   const canSign = passkeyCanSign(passkey);
   const ready = up && chain.status === "ready";
   const key = ready ? signerFor(chain.value, passkey.credentialId) : undefined;
-  if (autoOpen && ready && canSign && !key && !opening) {
+  if (autoOpen && ready && canSign && !key && !stopped && !opening) {
     setOpening(true);
     onAutoOpened?.();
   }
@@ -159,7 +175,9 @@ export function PasskeySigningGroup({
             ? "這把只能登入，不能為機器簽署。"
             : key
               ? `${formatShortDate(key.createdAt)} 開啟`
-              : undefined
+              : stopped
+                ? "停止簽署是永久的。要簽署，請新增另一把 Passkey。"
+                : undefined
         }
       >
         {!canSign ? (
@@ -177,6 +195,13 @@ export function PasskeySigningGroup({
               destructive
               onClick={() => setStopping(key)}
             />
+          </>
+        ) : stopped ? (
+          <>
+            <ValueRow icon={PenLine} label="為機器簽署" value="已停止簽署" tone="muted" />
+            {onAddPasskey && (
+              <ActionRow icon={Plus} label="新增 Passkey 來簽署" onClick={onAddPasskey} />
+            )}
           </>
         ) : (
           <ActionRow icon={PenLine} label="開啟簽署" onClick={() => setOpening(true)} />
@@ -423,14 +448,16 @@ export function SignerGroups() {
 /** 帳號安全 › Passkey, last group: 重設簽署, for when every Passkey and computer is lost. */
 export function ResetSigningGroup({ passkeys }: { passkeys: Passkey[] }) {
   const { up, chain } = useSigningChain();
+  const retired = useRetiredPasskeys(passkeys, chain.status === "ready" ? chain.value : null);
   const [resetting, setResetting] = useState(false);
   const refresh = useConnectRefresh();
   if (!up || chain.status !== "ready" || chain.value.keys.length === 0) return null;
   const signers = activeSigners(chain.value);
   const machines = chain.value.keys.filter((key) => !key.revokedAt && key.kind === "MACHINE");
-  const root = passkeys
-    .filter(passkeyCanSign)
-    .sort((a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt))[0];
+  // A Passkey that signs now is carried into the new start; one that stopped signing never is.
+  const root =
+    passkeys.find((item) => passkeyCanSign(item) && signerFor(chain.value, item.credentialId)) ??
+    rootCandidate(passkeys, retired);
   return (
     <>
       <Section label="重設簽署" footer="所有 Passkey 和電腦都遺失時使用。">
@@ -675,6 +702,7 @@ export function RemoveSignerSheet({
       }}
     >
       <div className="grid gap-6">
+        {deviceKey.kind === "PASSKEY" && <Notice tone="warning">{PASSKEY_STOP_WARNING}</Notice>}
         {last && <Notice tone="warning">{LAST_SIGNER_WARNING}</Notice>}
         <div className="grid gap-2">
           <p className="text-[13px] text-muted-foreground">原因</p>

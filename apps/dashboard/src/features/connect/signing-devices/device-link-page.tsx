@@ -13,15 +13,16 @@ import {
 import type { DeviceChain, DeviceLinkRequest } from "../api/types";
 import { inTime } from "../lib/format";
 import { useConnect, useConnectRefresh } from "../lib/query";
-import { Ceremony, CeremonyRoute, FlowHero, type StagePhase } from "../lib/ceremony-stage";
+import { Ceremony, CeremonyRoute, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
 import {
   AddPasskeyStep,
   chainEnded,
-  linkablePasskey,
   RestartSigningStep,
   rootCandidate,
   signingPasskeys,
+  unusable,
+  useRetiredPasskeys,
 } from "./chain-bootstrap";
 import { Terminal, Words } from "../lib/ui";
 import { chainPasskeys, portalChainPasskeys } from "../signing/ceremony";
@@ -90,23 +91,15 @@ function DeviceLinkFlow({ code, onBack }: { code: string; onBack: () => void }) 
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
-  const label = request.status === "ready" ? request.value.label : "這台電腦";
   const passkeyRequest = request.status === "ready" && request.value.kind === "PASSKEY";
   // A computer's request follows its CLI sign-in: name the second step so it reads as one
   // (登入帳號 ✓ → 授權這台電腦), not as signing in twice.
-  const eyebrow = `${
-    passkeyRequest
-      ? "加入 Passkey"
-      : `${authorizeComputer.steps.length}/${authorizeComputer.steps.length} ${authorizeComputer.title}`
-  }${normalized ? ` · 代碼 ${normalized}` : ""}`;
-  const hero = (phase: StagePhase = "idle") => (
-    <FlowHero
-      from={{ kind: passkeyRequest ? "passkey" : "computer", label }}
-      to={{ kind: "chain", label: "你的帳號" }}
-      link="加入"
-      phase={phase}
-    />
-  );
+  // The step only (登入帳號 ✓ → 授權這台電腦): the code and its expiry sit under the words.
+  const eyebrow = passkeyRequest
+    ? "加入 Passkey"
+    : `${authorizeComputer.steps.length}/${authorizeComputer.steps.length} ${authorizeComputer.title}`;
+  // No two-icon diagram: the six words are what this screen is about (2026-12-06).
+  const hero = (_phase: StagePhase = "idle") => null;
   const ending = (
     title: string,
     line: string,
@@ -242,7 +235,8 @@ function Pending({
   // revoked): nothing can approve the link, and Connect roots only an empty chain from a link. A
   // Passkey turns signing back on first (a reset), then this page approves with it.
   const ended = !emptyChain && chainEnded(chain);
-  const root = emptyChain || ended ? rootCandidate(passkeys ?? []) : undefined;
+  const retired = useRetiredPasskeys(passkeys, chain);
+  const root = emptyChain || ended ? rootCandidate(passkeys ?? [], retired) : undefined;
 
   if (different)
     return (
@@ -280,9 +274,8 @@ function Pending({
       <AddPasskeyStep
         stepKey="passkey"
         eyebrow={eyebrow}
-        hero={hero()}
         purpose={`核准「${request.label}」`}
-        unsupported={passkeys.length}
+        {...unusable(passkeys, retired)}
         onAdded={onPasskeyAdded}
         onCancel={onBack}
       />
@@ -291,6 +284,7 @@ function Pending({
   if (ended && root && request.kind !== "PASSKEY")
     return (
       <RestartSigningStep
+        key={root.credentialId}
         stepKey="restart"
         eyebrow={eyebrow}
         passkey={root}
@@ -300,12 +294,17 @@ function Pending({
       />
     );
 
-  const wordsBlock = words ? (
-    <div className="justify-self-center">
-      <Words words={words} label="這台電腦的金鑰指紋" />
+  const wordsBlock = (
+    <div className="grid justify-items-center gap-3">
+      {words ? (
+        <Words words={words} label="這台電腦的金鑰指紋" />
+      ) : (
+        <DataState status="loading" rows={1} onRetry={() => undefined} />
+      )}
+      <p className="text-[13px] text-muted-foreground tabular-nums">
+        代碼 {request.code} · {inTime(request.expiresAt, now)}失效
+      </p>
     </div>
-  ) : (
-    <DataState status="loading" rows={1} onRetry={() => undefined} />
   );
   const title =
     request.kind === "PASSKEY" ? `加入 Passkey「${request.label}」` : `授權「${request.label}」`;
@@ -318,15 +317,14 @@ function Pending({
       <Ceremony
         phase="idle"
         stepKey="compare"
-        eyebrow={`${eyebrow} · ${inTime(request.expiresAt, now)}失效`}
-        hero={hero()}
+        eyebrow={eyebrow}
         title={title}
         lead={
           !draft
             ? "HsuLab Connect 沒有提供這個請求的簽署內容。重新整理後再試一次。"
             : passkeyRequest
-              ? "在已加入的電腦上執行下面的指令，終端機會顯示同樣的字。"
-              : "能簽署的只有電腦。在其中一台執行下面的指令。"
+              ? "在已加入的電腦執行這個指令，字一樣才核准。"
+              : "在一台已能簽署的電腦執行這個指令。"
         }
         action={{ label: "完成", onClick: onBack }}
         quiet={[{ label: "不一樣，取消", onClick: () => setDifferent(true) }]}
@@ -349,15 +347,16 @@ function Pending({
       // A new draft (the chain changed under it, e.g. turned back on above) is a new signature.
       key={draft.challenge}
       stepKey="compare"
-      eyebrow={`${eyebrow} · ${inTime(request.expiresAt, now)}失效`}
+      eyebrow={eyebrow}
       machine={request.label}
       hero={hero}
       title={title}
       lead={
-        emptyChain && root
-          ? `一樣才核准。這台電腦和 Passkey「${linkablePasskey(root).label}」會一起開啟簽署。`
-          : `${authorizeComputer.lead}終端機上的字一樣才簽署。`
+        emptyChain
+          ? "終端機上的 6 個字一樣才簽署，這把 Passkey 也會一起開啟簽署。"
+          : "終端機上的 6 個字一樣才簽署。"
       }
+      technical={false}
       actionLabel="簽署"
       showResult={false}
       backLabel="不一樣，取消"
@@ -469,14 +468,7 @@ function ByKeyFlow({
   }, [chain, keyId]);
 
   const eyebrow = "核准新電腦";
-  const hero = (
-    <FlowHero
-      from={{ kind: "computer", label: "這台電腦" }}
-      to={{ kind: "chain", label: "你的帳號" }}
-      link="加入"
-      phase="idle"
-    />
-  );
+  const hero = undefined;
   if (inChain)
     return (
       <Ceremony

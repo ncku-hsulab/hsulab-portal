@@ -1,10 +1,9 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import { Notice } from "@/components/page-layout";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import {
   getBoundReauthOptions,
@@ -23,7 +22,8 @@ import {
   resetChain,
   type PasskeyToLink,
 } from "../api/client";
-import { ConnectError } from "../api/request";
+import { ConnectError, RETIRED_PASSKEY } from "../api/request";
+import { keyIdOf } from "../signing/bytes";
 import type { DeviceChain } from "../api/types";
 import type { Envelope } from "../signing/ceremony";
 import { useConnect } from "../lib/query";
@@ -92,12 +92,87 @@ export const passkeyCanSign = (passkey: Pick<Passkey, "canSign"> & { canSign?: b
 export const signingPasskeys = <T extends { canSign?: boolean }>(passkeys: T[]) =>
   passkeys.filter((passkey) => passkey.canSign !== false);
 
-/** The Passkey that roots a new chain: the most recently used one that can sign. Pure, for tests. */
-export function rootCandidate(passkeys: Passkey[]): Passkey | undefined {
-  return signingPasskeys(passkeys).sort((a, b) =>
-    (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt),
-  )[0];
+/**
+ * The Passkey that roots a new chain: the most recently used one that can sign and never stopped
+ * signing (`retired`, by credential ID: Connect refuses those with 409 root_key_revoked, since relays
+ * and daemons refuse them by key ID). Pure, for tests.
+ */
+export function rootCandidate(
+  passkeys: Passkey[],
+  retired: ReadonlySet<string> = new Set(),
+): Passkey | undefined {
+  return signingPasskeys(passkeys)
+    .filter((passkey) => !retired.has(passkey.credentialId))
+    .sort((a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt))[0];
 }
+
+/*
+ * 停止簽署 is permanent (user decision 2026-12-06): a Passkey that once stopped signing never signs
+ * again. Connect lists those keys (`retiredKeyIds`); an older Connect does not, so a 409
+ * root_key_revoked also marks the Passkey here for the rest of this tab.
+ */
+const refusedHere = new Set<string>();
+const listeners = new Set<() => void>();
+let refusedVersion = 0;
+
+/** After Connect answered root_key_revoked for this Passkey. */
+export function markRetired(credentialId: string) {
+  refusedHere.add(credentialId);
+  refusedVersion += 1;
+  for (const listener of listeners) listener();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** Whether a failure is Connect's refusal of a Passkey that stopped signing before. */
+export const retiredRefusal = (failure: unknown) =>
+  failure instanceof ConnectError &&
+  (failure.code === "root_key_revoked" || failure.code === "device_key_revoked");
+
+/**
+ * The credential IDs of the person's Passkeys that stopped signing for good: listed by Connect,
+ * revoked in the current chain, or refused in this tab. Empty until the key IDs are computed.
+ */
+export function useRetiredPasskeys(
+  passkeys: Passkey[] | null,
+  chain: Pick<DeviceChain, "keys" | "retiredKeyIds"> | null,
+): ReadonlySet<string> {
+  const version = useSyncExternalStore(subscribe, () => refusedVersion);
+  const [listed, setListed] = useState<string[]>([]);
+  const retiredIds = chain?.retiredKeyIds.join(",") ?? "";
+  const ids = passkeys?.map((passkey) => passkey.credentialId).join(",") ?? "";
+  useEffect(() => {
+    let live = true;
+    const wanted = new Set(retiredIds ? retiredIds.split(",") : []);
+    if (!passkeys?.length || !wanted.size) {
+      setListed([]);
+      return;
+    }
+    void Promise.all(
+      passkeys.map(async (passkey) =>
+        wanted.has(await keyIdOf(passkey.publicKey)) ? passkey.credentialId : null,
+      ),
+    ).then(
+      (found) => live && setListed(found.filter((value): value is string => value !== null)),
+      () => undefined,
+    );
+    return () => void (live = false);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by the IDs, not the arrays
+  }, [ids, retiredIds]);
+  return useMemo(() => {
+    const revokedHere =
+      chain?.keys
+        .filter((key) => key.kind === "PASSKEY" && key.revokedAt && key.credentialId)
+        .map((key) => key.credentialId!) ?? [];
+    return new Set([...listed, ...revokedHere, ...refusedHere]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- version tracks refusedHere
+  }, [listed, chain, version]);
+}
+
+export { RETIRED_PASSKEY };
 
 export function ChainBootstrap({
   eyebrow,
@@ -120,6 +195,10 @@ export function ChainBootstrap({
 }) {
   const [passkeys, reloadPasskeys] = useResource(getPasskeys, ["account", "passkeys"]);
   const [chain] = useConnect(["device-keys"], (signal) => getDeviceChain(signal));
+  const retired = useRetiredPasskeys(
+    passkeys.status === "ready" ? passkeys.value : null,
+    chain.status === "ready" ? chain.value : null,
+  );
   const client = useQueryClient();
   const reread = () => client.invalidateQueries({ queryKey: ["connect", "device-keys"] });
   // Whether the same-layout placeholder was on screen: the loaded step then appears in place.
@@ -167,7 +246,7 @@ export function ChainBootstrap({
     );
   }
 
-  const root = rootCandidate(passkeys.value);
+  const root = rootCandidate(passkeys.value, retired);
   if (!root)
     return (
       <AddPasskeyStep
@@ -176,7 +255,7 @@ export function ChainBootstrap({
         eyebrow={eyebrow}
         hero={hero()}
         purpose={purpose}
-        unsupported={passkeys.value.length}
+        {...unusable(passkeys.value, retired)}
         cancelLabel={cancelLabel}
         onAdded={reloadPasskeys}
         onCancel={onCancel}
@@ -191,6 +270,7 @@ export function ChainBootstrap({
   if (ended)
     return (
       <RestartSigningStep
+        key={root.credentialId}
         stepKey={stepKey}
         enterFrom={enterFrom}
         eyebrow={eyebrow}
@@ -307,20 +387,11 @@ export function RestartSigningStep({
       enterFrom={enterFrom}
       eyebrow={eyebrow}
       machine="你的帳號"
-      hero={(phase) => (
-        <FlowHero
-          from={{ kind: "passkey", label }}
-          to={{ kind: "chain", label: "你的帳號" }}
-          link="開啟"
-          phase={phase}
-        />
-      )}
+      // No diagram: the Passkey is named in the line, and that is all it would show.
+      hero={() => null}
       title={first ? "開啟簽署" : "重新開啟簽署"}
-      lead={
-        first
-          ? `用「${label}」開啟後，就能${purpose}。`
-          : `你的簽署裝置都已移除。用「${label}」重新開啟後，就能${purpose}。`
-      }
+      lead={`用「${label}」${first ? "開啟" : "重新開啟"}，就能${purpose}。`}
+      technical={false}
       actionLabel="用 Passkey 開啟"
       showResult={false}
       backLabel={cancelLabel}
@@ -346,7 +417,13 @@ export function RestartSigningStep({
         };
       }}
       submit={async (envelope) => {
-        await rootChain(envelope);
+        try {
+          await rootChain(envelope);
+        } catch (failure) {
+          // It stopped signing before: the host offers 新增 Passkey and goes on with the new one.
+          if (retiredRefusal(failure)) markRetired(passkey.credentialId);
+          throw failure;
+        }
       }}
       onFinish={() => {
         // The sign-in already delegated this browser to the same Passkey: no new prompt.
@@ -411,7 +488,7 @@ function BindStep({
       hero={hero(phase, label)}
       title="開啟簽署"
       lead={lead}
-      notice={error && <Notice tone="error">{error}</Notice>}
+      problem={error || undefined}
       action={{
         label: actionLabel,
         icon: <PasskeyIcon aria-hidden />,
@@ -455,6 +532,7 @@ export function AddPasskeyStep({
   hero,
   purpose,
   unsupported = 0,
+  retired = 0,
   cancelLabel = "取消",
   onAdded,
   onCancel,
@@ -462,10 +540,12 @@ export function AddPasskeyStep({
   stepKey?: string;
   enterFrom?: "right" | "left";
   eyebrow?: ReactNode;
-  hero: ReactNode;
+  hero?: ReactNode;
   purpose: string;
   /** How many Passkeys the account has that cannot sign for Connect (none usable, all of them). */
   unsupported?: number;
+  /** How many of them stopped signing for good (停止簽署). */
+  retired?: number;
   cancelLabel?: string;
   onAdded: () => void;
   onCancel: () => void;
@@ -482,10 +562,10 @@ export function AddPasskeyStep({
       hero={hero}
       title={
         // Breaks at the space or the comma, never inside 「支援」.
-        <span className="[word-break:keep-all]">{addPasskeyTitle(unsupported)}</span>
+        <span className="[word-break:keep-all]">{addPasskeyTitle(unsupported, retired)}</span>
       }
-      lead={`新增後就能${purpose}。`}
-      notice={error && <Notice tone="error">{error}</Notice>}
+      lead={retired ? `停止簽署是永久的。新增一把，就能${purpose}。` : `新增後就能${purpose}。`}
+      problem={error || undefined}
       action={{
         label: adding ? "請在裝置上確認…" : "新增 Passkey",
         disabled: adding,
@@ -506,8 +586,18 @@ export function AddPasskeyStep({
   );
 }
 
+/** Why no Passkey can root a chain: how many cannot sign, how many stopped signing. Pure, for tests. */
+export function unusable(passkeys: Passkey[], retired: ReadonlySet<string>) {
+  const able = signingPasskeys(passkeys);
+  return {
+    unsupported: passkeys.length - able.length,
+    retired: able.filter((passkey) => retired.has(passkey.credentialId)).length,
+  };
+}
+
 /** The add-a-Passkey step's title, by how many unusable Passkeys there are. Pure, for tests. */
-export function addPasskeyTitle(unsupported: number) {
+export function addPasskeyTitle(unsupported: number, retired = 0) {
+  if (retired > 0) return retired === 1 ? "這把 Passkey 已停止簽署" : "你的 Passkey 都已停止簽署";
   if (unsupported === 0) return "先新增 Passkey";
   return unsupported === 1 ? "這把 Passkey 不支援簽署" : "你的 Passkey 都不支援簽署";
 }

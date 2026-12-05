@@ -94,6 +94,7 @@ export function SignStage({
   stepKey = "sign",
   enterFrom,
   still,
+  technical = true,
   children,
 }: {
   eyebrow?: ReactNode;
@@ -122,6 +123,12 @@ export function SignStage({
   enterFrom?: "right" | "left";
   /** Replaces a same-layout placeholder already on screen: no enter motion. */
   still?: boolean;
+  /**
+   * 技術細節 (the signature's fingerprint) and the review's rows and risks. Off on a compare screen
+   * (2026-12-06): its title, one line and the words are the whole decision; another device that
+   * approves still gets the full review.
+   */
+  technical?: boolean;
   /** Extra details of the host (above the document's own). */
   children?: ReactNode;
 }) {
@@ -168,9 +175,10 @@ export function SignStage({
   const plain = review?.sentence.map((phrase) => phrase.text).join("");
   const rows = review ? extraRows(review) : [];
 
-  const notice =
+  // An error is one line under the action, with its fix when there is one (2026-12-06).
+  const problem =
     state.phase === "error" ? (
-      <Notice tone="error">
+      <>
         {state.message}
         {state.notInChain && (
           <>
@@ -180,8 +188,10 @@ export function SignStage({
             </a>
           </>
         )}
-      </Notice>
-    ) : state.phase === "ready" && state.note === "conflict" ? (
+      </>
+    ) : undefined;
+  const notice =
+    state.phase === "ready" && state.note === "conflict" ? (
       <Notice tone="warning">{machine} 的設定剛被更新，已換成最新內容，請再確認一次。</Notice>
     ) : state.phase === "ready" && state.note === "cancelled" ? (
       <p className="text-center text-[14px] text-muted-foreground">已取消，沒有任何變更。</p>
@@ -199,7 +209,9 @@ export function SignStage({
   const hasDetails =
     Boolean(children) ||
     (state.phase === "preparing" && !title) ||
-    Boolean(review && (review.risks.length > 0 || rows.length > 0 || review.also.length > 0));
+    Boolean(
+      technical && review && (review.risks.length > 0 || rows.length > 0 || review.also.length > 0),
+    );
   const details = hasDetails ? (
     <>
       {children}
@@ -207,7 +219,7 @@ export function SignStage({
       {state.phase === "preparing" && !title && (
         <DataState status="loading" rows={2} onRetry={signing.retry} />
       )}
-      {review && review.risks.length > 0 && (
+      {technical && review && review.risks.length > 0 && (
         <ul aria-label="需要注意" className="grid gap-2 text-left">
           {review.risks.map((risk) => (
             <li key={risk} className="flex gap-2.5 text-[14.5px] leading-relaxed text-warning">
@@ -217,7 +229,7 @@ export function SignStage({
           ))}
         </ul>
       )}
-      {rows.length > 0 && (
+      {technical && rows.length > 0 && (
         <dl className="mx-auto grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-left text-[14px]">
           {rows.map((row) => (
             <div key={row.label} className="contents">
@@ -227,7 +239,7 @@ export function SignStage({
           ))}
         </dl>
       )}
-      {review && review.also.length > 0 && (
+      {technical && review && review.also.length > 0 && (
         <section
           aria-label="同一次簽署也會"
           className="grid gap-1 text-[13.5px] text-muted-foreground"
@@ -257,7 +269,7 @@ export function SignStage({
       title={title ?? sentence}
       lead={title ? (lead ?? (review ? plain : undefined)) : (lead ?? review?.note)}
       technical={
-        prepared ? (
+        !technical ? undefined : prepared ? (
           <SignedFingerprint words={prepared.words} />
         ) : state.phase === "preparing" ? (
           // Holds the row while the document is prepared, so nothing moves when it is ready.
@@ -265,6 +277,7 @@ export function SignStage({
         ) : undefined
       }
       notice={notice}
+      problem={problem}
       action={{
         label:
           state.phase === "error"

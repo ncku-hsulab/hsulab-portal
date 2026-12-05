@@ -258,6 +258,11 @@ export type DeviceChain = {
   chainRootKeyId: string;
   keys: DeviceKey[];
   sessionKeys: SessionKey[];
+  /**
+   * Keys revoked in any generation (Connect v0.1.10+). Relays and daemons refuse them by key ID, so they
+   * never sign again: a Passkey listed here is 已停止簽署 for good. Empty on an older Connect.
+   */
+  retiredKeyIds: string[];
 };
 
 /** `DeviceKeyGrant`: a still-active grant bound to a key or introduced by it. */
