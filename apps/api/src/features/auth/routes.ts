@@ -44,7 +44,7 @@ export function registerAuthRoutes({
     }),
     async (c) => {
       // Decided before any lookup, so it says nothing about whether an account exists.
-      const verdict = await protection.check(c, { rule: "emailStart", action: "sign_in" });
+      const verdict = await protection.requireHumanCheck(c, "sign_in");
       if (!verdict.ok && verdict.reason === "challenge")
         return c.json({ error: "challenge_required" }, 403);
       // Blocked: the same answer, and no code. The page says a code may not come when there

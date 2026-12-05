@@ -209,6 +209,18 @@ try {
     assert.equal((await attempt(ip)).reason, "challenge", "no token: challenge");
     assert.deepEqual(await attempt(ip, "token"), { ok: true, strict: false });
     assert.deepEqual(asked, ["guest_sign_in"], "checked for this action");
+    // A passed check covers what follows (a resend) for 10 minutes, for this action only.
+    const passed = await app.request("/try", {
+      method: "POST",
+      headers: { "x-test-ip": ip, "x-hsulab-challenge": "token" },
+    });
+    const cookie = passed.headers.get("set-cookie")?.split(";")[0] ?? "";
+    assert.match(cookie, /^hsulab_human_dev=/, "a passed check is remembered");
+    const again = (await (
+      await app.request("/try", { method: "POST", headers: { "x-test-ip": ip, cookie } })
+    ).json()) as { ok: boolean };
+    assert.equal(again.ok, true, "no new token needed right after a pass");
+    assert.equal(asked.length, 2, "and Cloudflare is not asked again");
     answer = "invalid";
     assert.equal((await attempt(ip, "token")).reason, "challenge");
     assert.equal((await attempt(campus())).ok, true, "trusted networks skip the challenge");

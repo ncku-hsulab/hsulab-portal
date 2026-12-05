@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
-import { CHALLENGE_FAILED, useChallenge, waitText } from "../challenge";
+import { CHALLENGE_FAILED, HumanCheckDialog, useHumanCheck, waitText } from "../human-check";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/app/components/brand-mark";
 import { AutoHeight } from "../components/auto-height";
@@ -95,7 +95,7 @@ export function LoginPage({
   );
   const [providers, setProviders] = useState<ProviderKey[]>([]);
   const [sent, setSent] = useState(false);
-  const challenge = useChallenge("sign_in");
+  const human = useHumanCheck("sign_in");
   // Signed in: the ceremony greets the person, then the app continues.
   const [welcome, setWelcome] = useState<Me | null>(null);
   const onAuthenticated = (me: Me) => setWelcome(me);
@@ -159,7 +159,9 @@ export function LoginPage({
     setMessage(null);
     try {
       if (step === "identity") {
-        await startEmailLogin(identity.trim(), await challenge.headers());
+        const headers = await human.headers();
+        if (!headers) return; // 取消 in the check: stay here with the email kept.
+        await startEmailLogin(identity.trim(), headers);
         // A short 「已寄出」 before the code step slides in.
         setSent(true);
         await new Promise((resolve) => window.setTimeout(resolve, reduced ? 0 : 450));
@@ -171,6 +173,7 @@ export function LoginPage({
         else onAuthenticated(result);
       }
     } catch (error) {
+      if (error instanceof ApiError && error.code === "challenge_required") human.forget();
       setMessage({
         error: true,
         text:
@@ -280,9 +283,12 @@ export function LoginPage({
   async function resend() {
     setBusy("resend");
     try {
-      await startEmailLogin(identity.trim(), await challenge.headers());
+      const headers = await human.headers();
+      if (!headers) return;
+      await startEmailLogin(identity.trim(), headers);
       setMessage({ error: false, text: "已重新寄送；伺服器可能有冷卻時間。" });
     } catch (error) {
+      if (error instanceof ApiError && error.code === "challenge_required") human.forget();
       setMessage({ error: true, text: failure(error, "目前無法重新寄送。") });
     } finally {
       setBusy(null);
@@ -296,6 +302,7 @@ export function LoginPage({
   return (
     <div className="relative isolate flex min-h-dvh flex-col">
       <LoginBackdrop />
+      <HumanCheckDialog {...human.dialog} />
       <SignInCeremony
         phase={welcome ? "welcome" : verifying ? "verifying" : null}
         name={welcome?.displayName}
@@ -386,7 +393,6 @@ export function LoginPage({
                     )}
 
                     <form onSubmit={submit} className={cn("grid gap-4", step === "code" && "mt-7")}>
-                      {challenge.element}
                       {step === "identity" ? (
                         <div className="grid gap-2">
                           <Label htmlFor="login-identity" className="sr-only">
@@ -405,7 +411,10 @@ export function LoginPage({
                               maxLength={254}
                               value={identity}
                               onChange={(event) => setIdentity(event.target.value)}
-                              onFocus={() => setIdentityFocused(true)}
+                              onFocus={() => {
+                                setIdentityFocused(true);
+                                human.prepare();
+                              }}
                               onBlur={leaveIdentity}
                               autoComplete="username webauthn"
                               className="h-12 rounded-2xl bg-card pr-32 pl-11 transition-[border-color,box-shadow]"

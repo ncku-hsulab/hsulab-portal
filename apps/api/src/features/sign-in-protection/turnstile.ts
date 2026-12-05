@@ -1,7 +1,11 @@
 /** Cloudflare Turnstile, checked on the server: https://developers.cloudflare.com/turnstile/ */
 
-/** What each challenge is for; the widget is rendered with the same action and siteverify checks it. */
-export const TURNSTILE_ACTIONS = ["sign_in", "guest_sign_in", "access_request"] as const;
+/**
+ * What each challenge is for; the widget is rendered with the same action and siteverify checks
+ * it. Only the step where someone types an email and asks for a sign-in (member: before 從裝置核准
+ * or the emailed code; guest: 寄送登入碼). One check covers what follows from that step.
+ */
+export const TURNSTILE_ACTIONS = ["sign_in", "guest_sign_in"] as const;
 export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[number];
 
 /** ok; invalid (missing, expired, reused or for another action); unavailable (Cloudflare down). */

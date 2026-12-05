@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CHALLENGE_FAILED, waitText } from "@/features/auth/challenge";
+import { CHALLENGE_FAILED, waitText } from "@/features/auth/human-check";
 
 function waitTextEn(seconds: number): string {
   const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

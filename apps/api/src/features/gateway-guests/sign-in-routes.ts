@@ -376,13 +376,8 @@ export function registerGuestSignInRoutes(
         return c.json({ error: "invalid_flow" }, 400);
       const session = await guests.session(c);
       if (!session) return c.json({ error: "unauthorized" }, 401);
-      // Signed in, so the wait can be said plainly.
-      const verdict = await protection.check(c, {
-        rule: "accessRequest",
-        action: "access_request",
-      });
-      if (!verdict.ok && verdict.reason === "challenge")
-        return c.json({ error: "challenge_required" }, 403);
+      // Signed in, so the wait can be said plainly; no human check (that was the code step).
+      const verdict = await protection.check(c, { rule: "accessRequest" });
       if (!verdict.ok) return tooManyRequests(c, verdict.retryAfter);
       const { route } = found;
       const now = new Date();

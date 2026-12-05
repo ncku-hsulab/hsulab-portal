@@ -14,7 +14,7 @@ import { sourceKey, takeHit, type Hit } from "../../lib/rate-limit.ts";
 import { cidrContains, parseCidr, type Cidr } from "../app-routes/gateway-config.ts";
 import { signInBlockedRepeat, trustedNetworkBusy } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
-import { isKnownDevice, rememberDevice } from "./known-device.ts";
+import { isKnownDevice, passedRecently, rememberDevice, rememberPassed } from "./known-device.ts";
 import { siteverify, type TurnstileAction, type Verify } from "./turnstile.ts";
 
 /**
@@ -44,6 +44,10 @@ export type Refusal = {
 export type Verdict = { ok: true; strict: boolean } | Refusal;
 
 export type SignInProtection = ReturnType<typeof signInProtection>;
+
+/** The answer when the human check is missing or did not pass; the page asks again. */
+export const challengeRequired = (c: Context) =>
+  c.json({ error: "challenge_required" as const }, 403);
 
 const strictRule = (rule: Limit): Limit => ({
   ...rule,
@@ -193,11 +197,17 @@ export function signInProtection({
       return { ok: false, reason: "blocked", retryAfter: secondsUntil(blocked.expiresAt) };
 
     let strict = false;
-    if (turnstile && input.action && !isKnownDevice(c, config)) {
+    if (
+      turnstile &&
+      input.action &&
+      !isKnownDevice(c, config) &&
+      !passedRecently(c, config, input.action)
+    ) {
       const token = c.req.header(CHALLENGE_HEADER);
       if (!token) return { ok: false, reason: "challenge", retryAfter: 1 };
       const result = await verify({ secret: turnstile.secret, token, ip, action: input.action });
       if (result === "invalid") return { ok: false, reason: "challenge", retryAfter: 1 };
+      if (result === "ok") rememberPassed(c, config, input.action);
       if (result === "unavailable") {
         strict = true;
         log({ event: "turnstile.unavailable", action: input.action, path: c.req.path });
@@ -211,6 +221,18 @@ export function signInProtection({
     }
     return { ok: true, strict };
   }
+
+  /**
+   * The one human check of a sign-in start (the email step, before 從裝置核准 or the code): the
+   * address's block, Turnstile (token in `X-HsuLab-Challenge`), then the per-address limit.
+   * Call it before looking the account up. `challenge` → answer `challengeRequired(c)`;
+   * `blocked` → answer as if it went through (send nothing), so nothing is revealed.
+   */
+  const requireHumanCheck = (
+    c: Context,
+    action: TurnstileAction = "sign_in",
+    rule: LimitName = "emailStart",
+  ) => check(c, { rule, action });
 
   /** A typed email or username, as accounts are keyed (whether or not one exists). */
   const accountKey = (identity: string) => identity.trim().toLowerCase().slice(0, 320);
@@ -237,6 +259,7 @@ export function signInProtection({
   return {
     enabled: turnstile !== null,
     check,
+    requireHumanCheck,
     accountBlocked,
     accountFailure,
     rememberDevice: (c: Context) => rememberDevice(c, config),

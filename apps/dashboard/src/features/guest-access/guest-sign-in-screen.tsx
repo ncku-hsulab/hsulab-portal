@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { PasskeyIcon } from "@/components/passkey-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useChallenge } from "@/features/auth/challenge";
+import { HumanCheckDialog, useHumanCheck } from "@/features/auth/human-check";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import type { Answer } from "./client";
 import { guestApi, type Next, type SignInInfo } from "./client";
@@ -99,13 +99,14 @@ export function GuestSignInScreen() {
     return () => clearInterval(timer);
   }, [resendAt]);
 
-  const language = lang === "zh" ? "zh-tw" : "en";
-  const signInCheck = useChallenge("guest_sign_in", language);
-  const requestCheck = useChallenge("access_request", language);
+  const human = useHumanCheck("guest_sign_in", lang);
 
   /** A refused step in words; a limit says how long to wait when the server says. */
   const refusal = (answer: Extract<Answer<unknown>, { ok: false }>) => {
-    if (answer.error === "challenge_required") return t.challengeFailed;
+    if (answer.error === "challenge_required") {
+      human.forget();
+      return t.challengeFailed;
+    }
     if (answer.status === 429 && answer.retryAfter) return t.tooManyWait(answer.retryAfter);
     return failure(answer.error, answer.remaining);
   };
@@ -133,7 +134,9 @@ export function GuestSignInScreen() {
   }
   const send = () =>
     run(async () => {
-      const answer = await guestApi.start(f, email.trim(), await signInCheck.headers());
+      const headers = await human.headers();
+      if (!headers) return; // 取消 in the check: the email stays.
+      const answer = await guestApi.start(f, email.trim(), headers);
       if (!answer.ok) return setError(refusal(answer));
       setCode("");
       setResendAt(Date.now() + answer.data.resendAfter * 1000);
@@ -155,11 +158,7 @@ export function GuestSignInScreen() {
     });
   const sendRequest = () =>
     run(async () => {
-      const answer = await guestApi.request(
-        f,
-        message.trim() || null,
-        await requestCheck.headers(),
-      );
+      const answer = await guestApi.request(f, message.trim() || null);
       if (!answer.ok)
         return setError(answer.error === "request_cooldown" ? t.requestCooldown : refusal(answer));
       setStep("sent");
@@ -232,7 +231,6 @@ export function GuestSignInScreen() {
     case "email":
       body = (
         <form onSubmit={submit(send)}>
-          {signInCheck.element}
           <StepHeading
             title={info?.audiences.members ? t.emailTitle : t.signInTo(app)}
             line={info?.audiences.members ? t.emailHint : (info?.welcomeText ?? t.emailHint)}
@@ -248,6 +246,7 @@ export function GuestSignInScreen() {
               maxLength={254}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
+              onFocus={human.prepare}
               placeholder={t.emailPlaceholder}
               aria-label={t.emailTitle}
               autoComplete="email"
@@ -285,8 +284,6 @@ export function GuestSignInScreen() {
       const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
       body = (
         <form onSubmit={submit(verify)}>
-          {/* Resend asks again from here. */}
-          {signInCheck.element}
           <StepHeading title={t.checkTitle} line={t.checkHint(email.trim(), app)} />
           <div className="mt-8">
             <OtpInput
@@ -358,7 +355,6 @@ export function GuestSignInScreen() {
     case "request":
       body = (
         <form onSubmit={submit(sendRequest)}>
-          {requestCheck.element}
           <StepHeading title={t.requestTitle(app)} line={t.requestHint} />
           <label className="mt-8 block">
             <span className="mb-2 block text-xs font-medium text-muted-foreground">
@@ -417,6 +413,7 @@ export function GuestSignInScreen() {
   }
   return (
     <GuestShell step={step} lang={lang} t={t} onLang={toggle}>
+      <HumanCheckDialog {...human.dialog} />
       {body}
     </GuestShell>
   );

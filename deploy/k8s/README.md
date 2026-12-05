@@ -44,6 +44,15 @@ Do not delete PVs/PVCs, prune persistent volumes or restart legacy writers durin
 
 The rendered website/Portal sidecars apply the browser policy to HTML as well as APIs: frame denial, enforced `base-uri`/`object-src`/`frame-ancestors`, no-referrer, one-day host-only HSTS and restricted camera/microphone/geolocation. The complete script/resource CSP is report-only while SSR nonces and resource compatibility are validated; it does not yet enforce script restrictions.
 
+Sign-in bot protection loads Cloudflare Turnstile from `challenges.cloudflare.com`, so the report-only CSP allows it in `script-src` and `frame-src`. The keys are optional entries in the `portal-runtime` Secret, which the API reads through `envFrom` at startup:
+
+| Key                    | Notes                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `TURNSTILE_SITE_KEY`   | Public widget key (widget "HsuLab sign-in", managed mode, `hsulab.net` and subdomains) |
+| `TURNSTILE_SECRET_KEY` | siteverify secret; never in Git, logs or local files                                   |
+
+With either key unset the check is off. siteverify uses the API's existing public :443 egress. Local development and tests use Cloudflare's published test keys, never the real secret.
+
 All three Traefik proxies discard URL fields and request/response headers before access logs are written. Only timestamp, router/service names, method, response status, duration and retry count are retained, alongside Traefik's fixed logger metadata. Calendar tokens, cookies and Authorization values must never be retained.
 
 Run `mise exec -- node deploy/k8s/check-ingress.mjs` to check rendered policies without contacting the cluster. Updating source does not update production: review the specific ConfigMaps and proxy arguments, apply only the intended changes and restart the affected proxies. Do not apply the complete initial manifest to a running environment. Assess retained historical logs privately and rotate affected subscriptions after the logging correction is deployed.
