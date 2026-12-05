@@ -275,7 +275,7 @@ function ApprovalCeremony({
                 : "確認後，新裝置會直接登入。"
           }
           problem={problem}
-          // TODO(docs): <DocLink topic="account" section="用其他裝置核准登入" /> once /docs lands.
+          // TODO(docs): <DocLink topic="account-signin" section="device-approval" variant="info" /> once branch docs merges.
           technical={
             <p>
               新裝置只有在你點對數字並通過 Passkey 後才會登入；請求 2 分鐘後失效，只能使用一次。

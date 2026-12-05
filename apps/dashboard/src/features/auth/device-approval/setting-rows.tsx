@@ -33,6 +33,8 @@ function useSetting() {
   return { setting: setting.status === "ready" ? setting.value : null, busy, change };
 }
 
+// TODO(docs): both rows link <DocLink topic="account-signin" section="settings" /> once branch docs merges.
+
 /** 帳號安全 › 登入方式: 用其他裝置核准登入 for the account (needs a recent sign-in). */
 export function DeviceApprovalRow() {
   const { setting, busy, change } = useSetting();
