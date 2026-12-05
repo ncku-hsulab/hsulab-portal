@@ -22,6 +22,9 @@ import {
   samlIssuer,
   SsoError,
 } from "./settings.ts";
+import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+
+const ssoRequests = rateLimit("sso-request", 10, 60_000);
 
 type Record = Application & { sso: ApplicationSso | null };
 function view(config: Config, app: Record) {
@@ -129,17 +132,9 @@ export function registerSsoRoutes({ app, db, config, authenticateRequest }: Rout
           return c.json({ error: "not_found" }, 404);
         if (!isRecentlyVerified(auth)) return c.json({ error: "recent_login_required" }, 403);
         const input = c.req.valid("json");
-        // Audited, actor-wide budget remains effective across API replicas.
+        // Actor-wide budget across API replicas; each request within it is audited.
         const allowed = await db.$transaction(async (tx) => {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`sso-budget:${auth.user.id}`}, 0))::text`;
-          const used = await tx.auditEvent.count({
-            where: {
-              actorId: auth.user.id,
-              action: "application.sso.request",
-              createdAt: { gt: new Date(Date.now() - 60000) },
-            },
-          });
-          if (used >= 10) return false;
+          if (await overLimit(tx, ssoRequests, auth.user.id)) return false;
           await tx.auditEvent.create({
             data: {
               actorId: auth.user.id,

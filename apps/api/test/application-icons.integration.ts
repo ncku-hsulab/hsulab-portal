@@ -99,9 +99,8 @@ function request(
 const current = async () =>
   (await db.application.findUniqueOrThrow({ where: { id: appId } })).iconId;
 const resetBudget = () =>
-  db.auditEvent.deleteMany({
-    where: { actorId: { in: users }, action: "application.icon.attempt" },
-  });
+  db.rateLimitBucket.deleteMany({ where: { key: { startsWith: "icon-upload" } } });
+const windowEnd = () => new Date(Date.now() + 60_000);
 
 try {
   // Readiness retry only for a newly started CI service.
@@ -296,20 +295,11 @@ try {
     409,
   );
 
-  for (const [seed, actor] of [
-    [19, users[2]!],
-    [4, users[0]!],
-  ] as const) {
+  // Already used: 19 of everyone's 20, then 4 of one person's 5.
+  for (const key of ["icon-upload-all:all", `icon-upload:${users[0]}`]) {
     await resetBudget();
-    await db.auditEvent.createMany({
-      data: Array.from({ length: seed }, () => ({
-        actorId: actor,
-        action: "application.icon.attempt",
-        targetType: "application",
-        targetId: appId,
-        outcome: "attempt",
-      })),
-    });
+    const seed = key.endsWith(":all") ? 19 : 4;
+    await db.rateLimitBucket.create({ data: { key, count: seed, windowEnd: windowEnd() } });
     const version = (await current())!;
     const race = await Promise.all([
       request(0, "POST", version, png),
@@ -320,12 +310,7 @@ try {
       [200, 429],
       "Atomic per-actor and global budgets",
     );
-    assert.equal(
-      await db.auditEvent.count({
-        where: { actorId: { in: users }, action: "application.icon.attempt" },
-      }),
-      seed + 1,
-    );
+    assert.equal((await db.rateLimitBucket.findUniqueOrThrow({ where: { key } })).count, seed + 2);
   }
   assert.ok(active);
   await db.applicationIconObject.updateMany({

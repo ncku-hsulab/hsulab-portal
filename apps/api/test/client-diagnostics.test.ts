@@ -5,14 +5,16 @@ import { createApp } from "../src/app.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { sessionCookieName } from "../src/lib/security.ts";
+import { fakeRateLimitBuckets } from "./fake-rate-limit.ts";
 
 test("client diagnostics require a session and origin, reject raw data and cap writes", async () => {
   const actorId = randomUUID();
   let signedIn = false;
   const stored: Array<Record<string, unknown>> = [];
+  const rateLimits = fakeRateLimitBuckets();
   const models = {
-    async $queryRaw() {
-      return [];
+    async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
+      return rateLimits(strings, ...values) ?? [];
     },
     session: {
       async findUnique() {
@@ -29,9 +31,6 @@ test("client diagnostics require a session and origin, reject raw data and cap w
       },
     },
     auditEvent: {
-      async count() {
-        return stored.length;
-      },
       async create({ data }: { data: Record<string, unknown> }) {
         stored.push(data);
       },

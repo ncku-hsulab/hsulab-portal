@@ -4,7 +4,7 @@ import type Provider from "oidc-provider";
 import type { Configuration, KoaContextWithOIDC } from "oidc-provider";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
-import { createRateLimiter, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
 import {
   cookieFromHeader,
   isActiveSession,
@@ -240,8 +240,8 @@ export function cliDeviceFlow(
  * limits code entry per address and per browser session.
  */
 export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, issuer: string) {
-  const perAddress = createRateLimiter(10, 60_000);
-  const perSession = createRateLimiter(10, 60_000);
+  const perAddress = rateLimit("cli-device-address", 10, 60_000);
+  const perSession = rateLimit("cli-device-session", 10, 60_000);
   provider.on("device_authorization.success", (ctx, body: Record<string, unknown>) => {
     body.interval = CLI_POLL_INTERVAL_SECONDS;
     const code = ctx.oidc.entities.DeviceCode;
@@ -289,7 +289,10 @@ export function useCliDeviceFlow(provider: Provider, config: Config, db: Db, iss
         ctx.redirect(loginRedirect(config, issuer, undefined, "login", returnTo(ctx, issuer)));
         return;
       }
-      if (perAddress(sourceKey(ctx.ip || null)) || perSession(session.id)) {
+      if (
+        (await overLimit(db, perAddress, sourceKey(ctx.ip || null))) ||
+        (await overLimit(db, perSession, session.id))
+      ) {
         ctx.set("Retry-After", "60");
         return render(ctx, result(ctx, config, issuer, "limited"), 429);
       }

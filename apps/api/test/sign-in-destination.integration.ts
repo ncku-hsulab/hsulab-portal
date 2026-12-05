@@ -193,7 +193,9 @@ try {
   assert.equal(icon.status, 404, "an app without an icon has none to serve");
 
   // Rate-limited per visitor address like the other sign-in endpoints (app.request has no
-  // socket, so every request here comes from the same "direct" visitor).
+  // socket, so every request here comes from the same "direct" visitor). The count is shared
+  // by every replica, so another app instance continues it; start from a clean window.
+  await db.rateLimitBucket.deleteMany({});
   const fresh = createApp({
     db,
     config,

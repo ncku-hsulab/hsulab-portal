@@ -1,6 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { json, type RouteContext } from "../../http/context.ts";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
+import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+
+/** Error reports kept per person per minute; one broken page should not flood the log. */
+const reports = rateLimit("client-error", 5, 60_000);
 
 const reportSchema = z.strictObject({
   route: z.enum([
@@ -121,16 +125,7 @@ export function registerClientDiagnostics({ app, db, authenticateRequest }: Rout
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       const detail = c.req.valid("json");
       const stored = await db.$transaction(async (tx) => {
-        const budget = `hsulab.client-errors.${auth.user.id}`;
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${budget}, 0))::text`;
-        const count = await tx.auditEvent.count({
-          where: {
-            actorId: auth.user.id,
-            action: "dashboard.route_error",
-            createdAt: { gte: new Date(Date.now() - 60_000) },
-          },
-        });
-        if (count >= 5) return false;
+        if (await overLimit(tx, reports, auth.user.id)) return false;
         await tx.auditEvent.create({
           data: {
             actorId: auth.user.id,

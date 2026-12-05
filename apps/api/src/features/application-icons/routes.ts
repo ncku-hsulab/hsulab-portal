@@ -6,6 +6,10 @@ import { hasAdminRole } from "../../lib/security.ts";
 import { directoryWhere } from "../directory/access.ts";
 import { canUseLabServices, manageableAppsWhere, requireAppAccess } from "../admin/app-access.ts";
 import { createIconStorage, IconError, processIcon } from "./storage.ts";
+import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
+
+const iconUploads = rateLimit("icon-upload", 5, 60_000);
+const allIconUploads = rateLimit("icon-upload-all", 20, 60_000);
 
 const params = z.object({ id: z.uuid() });
 const versionHeaders = z.object({ "if-match": z.union([z.uuid(), z.literal("none")]) });
@@ -126,23 +130,10 @@ export function registerIconRoutes(
       }
       uploading = true;
       try {
-        const allowed = await db.$transaction(async (tx) => {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('hsulab.application-icons.budget', 0))::text`;
-          const [usage] = await tx.$queryRaw<{ total: bigint; personal: bigint }[]>`
-          SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "actorId" = ${auth.user.id}::uuid) AS personal
-          FROM "AuditEvent" WHERE "action" = 'application.icon.attempt' AND "createdAt" > NOW() - INTERVAL '1 minute'`;
-          if (!usage || usage.total >= 20n || usage.personal >= 5n) return false;
-          await tx.auditEvent.create({
-            data: {
-              actorId: auth.user.id,
-              action: "application.icon.attempt",
-              targetType: "application",
-              targetId: id,
-              outcome: "attempt",
-            },
-          });
-          return true;
-        });
+        // Image processing is costly: a budget per person, then one for everyone.
+        const allowed =
+          !(await overLimit(db, iconUploads, auth.user.id)) &&
+          !(await overLimit(db, allIconUploads, "all"));
         if (!allowed) {
           c.header("Retry-After", "60");
           return c.json({ error: "rate_limited" }, 429);

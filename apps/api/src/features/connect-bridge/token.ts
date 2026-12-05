@@ -2,7 +2,7 @@ import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import { SignJWT } from "jose";
 import { errorSchema } from "../../http/contracts.ts";
 import { json, type Authenticated, type RouteContext } from "../../http/context.ts";
-import { createRateLimiter } from "../../lib/rate-limit.ts";
+import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
 import { connectAdmin } from "./admin.ts";
 import type { BridgeDeps } from "./context.ts";
 import type { ConnectKeys } from "./keys.ts";
@@ -91,7 +91,7 @@ export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDe
   // The fixed allowlist: Connect only.
   const resources = new Set([config.CONNECT_AUDIENCE]);
   // Like other token issuance: a person rarely needs more than one a minute.
-  const perSession = createRateLimiter(30, 60_000);
+  const perSession = rateLimit("connect-token", 30, 60_000);
 
   app.openapi(
     createRoute({
@@ -121,7 +121,8 @@ export function registerConnectTokenRoutes(context: RouteContext, deps: BridgeDe
       const { resource } = c.req.valid("json");
       if (!resources.has(resource)) return c.json({ error: "invalid_target" }, 400);
       if (!deps.keys) return c.json({ error: "connect_bridge_not_configured" }, 503);
-      if (perSession(auth.sessionId)) return c.json({ error: "rate_limited" }, 429);
+      if (await overLimit(context.db, perSession, auth.sessionId))
+        return c.json({ error: "rate_limited" }, 429);
       const claims = connectClaims(auth, issuer, resource);
       const token = await signConnectToken(deps.keys, claims);
       return c.json(

@@ -21,6 +21,7 @@ import {
 } from "../src/idp/saml-validator.ts";
 import { prepareSettings } from "../src/features/application-sso/settings.ts";
 import type { Application } from "../src/generated/prisma/client.ts";
+import { fakeRateLimitBuckets } from "./fake-rate-limit.ts";
 
 const realSpawn = childProcess.spawn;
 type SpawnCall = { command: string; options: { env?: NodeJS.ProcessEnv } };
@@ -282,6 +283,7 @@ test("SSO endpoint refuses DTD and non-UTF-8 requests before xmllint, and still 
     const sessionToken = "hardening-session";
     const records = new Map<string, object>();
     const db = {
+      $queryRaw: fakeRateLimitBuckets(),
       application: {
         async findUnique() {
           return {
@@ -402,6 +404,7 @@ test("SSO endpoint limits each visitor address and answers 503 while validators 
         ]),
       });
     const db = {
+      $queryRaw: fakeRateLimitBuckets(),
       application: {
         async findUnique() {
           return {

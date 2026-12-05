@@ -61,7 +61,6 @@ const actions: Record<string, string> = {
   "application.disable": "停用應用",
   "application.icon.update": "更新應用圖示",
   "application.icon.remove": "移除應用圖示",
-  "application.icon.attempt": "嘗試上傳應用圖示",
   "application.link.create": "新增應用連結",
   "application.link.update": "變更應用連結",
   "application.link.delete": "刪除應用連結",
@@ -101,11 +100,9 @@ const actions: Record<string, string> = {
   "bootstrap.admin": "初始化第一位管理員",
   // NAS
   "nas.sync": "同步 NAS 帳號",
-  "nas.request": "要求 NAS 帳號",
   "nas.password": "設定 NAS 密碼",
   "nas.password.reveal": "查看 NAS 密碼",
   "nas.password.vault": "保存 NAS 密碼",
-  "nas.strength": "檢查 NAS 密碼強度",
   // 同步
   "inventory.refresh": "要求更新同步資料",
   "github.member.add": "邀請加入 GitHub 組織",

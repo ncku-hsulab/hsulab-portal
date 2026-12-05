@@ -1556,3 +1556,14 @@ model AutomationChallenge {
   @@index([expiresAt])
   @@index([userId, createdAt])
 }
+
+/// One fixed-window counter per rate limit and subject (see lib/rate-limit.ts). Shared by every
+/// API replica; rows past their window are reset on the next hit and removed by retention.
+model RateLimitBucket {
+  /// `<limit name>:<subject>`, e.g. `email-start:203.0.113.0` or `nas-request:<user id>`.
+  key       String   @id @db.VarChar(200)
+  count     Int
+  windowEnd DateTime
+
+  @@index([windowEnd])
+}

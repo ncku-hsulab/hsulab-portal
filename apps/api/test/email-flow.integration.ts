@@ -109,6 +109,8 @@ try {
   ]) {
     await db.emailChallenge.deleteMany({ where: { userId: user.id } });
     await db.auditEvent.deleteMany({ where: { targetId: user.id } });
+    // Each case starts with a fresh per-source budget (it is shared, not per app instance).
+    await db.rateLimitBucket.deleteMany({});
     let attempts = 0;
     let attemptedCode = "";
     const failureApp = createApp({

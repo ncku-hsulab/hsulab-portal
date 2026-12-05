@@ -610,7 +610,7 @@ Same as today: agent 302 → authorize → `/login` → authorize → code → `
 | Route leases | Existing | Now commit through `RouteChangeService` |
 | Agent memory | Tombstones until session expiry; `local` pruned by `issuedAt`; limiters and signer cache bounded | In-process |
 
-**Rate limits.** Per-IP limits use `createRateLimiter` and `sourceKey` (IPv6 /64). The others count DB rows.
+**Rate limits.** Per-IP limits use the shared `rateLimit`/`overLimit` (`RateLimitBucket`, one count for every replica) keyed by `sourceKey` (IPv6 /64). The others count DB rows.
 - `start`: 10 per 10 min per IP; per email 1 per 60 s and 5 per day; 200 per hour per route; 1000 per hour globally (then 「暫時無法寄信」).
 - `verify` and `link`: 30 per 10 min per IP; 5 attempts per flow.
 - Requests: 1 PENDING per person per route, 50 PENDING per route.
@@ -949,7 +949,7 @@ model WebhookCursor { id Int @id @default(1)  generation BigInt @default(0) }   
 
 **Rate limits:**
 - Each token gets a directory budget separate from its gateway `rateLimit`: default 600 requests per minute, owner-configurable from 60 to 6000. A batch call counts as one request, with at most 100 subjects.
-- The `createRateLimiter` sliding window is per replica, so the effective limit is up to N× with N replicas. This is documented. A DB-backed counter can be added if abuse shows up.
+- The directory meter counts in each replica's memory, so the effective limit is up to N× with N replicas. This is documented. It stays on the request path on purpose; the shared `RateLimitBucket` limiter can take it over if abuse shows up.
 - Over the limit: `429` with `Retry-After`.
 
 **Usage tracking:**

@@ -10,6 +10,7 @@ import {
 } from "../src/features/auth/email-code.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
+import { fakeRateLimitBuckets } from "./fake-rate-limit.ts";
 import type { Mailer } from "../src/lib/mail.ts";
 import { codeDigest, sessionCookieName, sessionDigest } from "../src/lib/security.ts";
 
@@ -190,10 +191,13 @@ function fakeDb() {
     },
   };
 
+  const rateLimits = fakeRateLimitBuckets();
   function client(owner: object) {
     return {
       ...models,
       async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
+        const limited = rateLimits(strings, ...values);
+        if (limited) return limited;
         const sql = strings.join("?");
         if (/FROM "User"/.test(sql) && /FOR (UPDATE|SHARE)/.test(sql)) {
           const id = values[0] as string;

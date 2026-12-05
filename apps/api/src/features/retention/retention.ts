@@ -65,6 +65,10 @@ export async function pruneHistory(db: Db, now = new Date()): Promise<Record<str
   );
   await record("oauthStates", db.oAuthState.deleteMany({ where: { expiresAt: { lt: expired } } }));
   await record(
+    "rateLimitBuckets",
+    db.rateLimitBucket.deleteMany({ where: { windowEnd: { lt: expired } } }),
+  );
+  await record(
     "gatewayCodes",
     db.gatewayCode.deleteMany({ where: { expiresAt: { lt: expired } } }),
   );

@@ -23,6 +23,7 @@ import { optionsSchema, passkeyAssertionSchema } from "../auth/passkey.ts";
 import { checkSessionKey, sessionKeyNonceChallenge } from "../auth/session-key.ts";
 import { passkeyCanSign } from "../connect-bridge/device-link.ts";
 import { consumeSecondFactor } from "../auth/second-factor.ts";
+import { hitsSoFar, overLimit, rateLimit } from "../../lib/rate-limit.ts";
 
 /** A re-bind's session-key document may not outlive this session (`expiresAt` ≤ this). */
 const reauthOptionsSchema = optionsSchema
@@ -34,6 +35,7 @@ const CHALLENGES_PER_MINUTE = 10;
 /** Failed authenticator / recovery codes allowed per account in the window below. */
 const MFA_FAILURES_ALLOWED = 5;
 const MFA_FAILURE_WINDOW_MS = 15 * 60_000;
+const mfaFailures = rateLimit("reauth-mfa-failure", MFA_FAILURES_ALLOWED, MFA_FAILURE_WINDOW_MS);
 
 /** Thrown inside a transaction to roll back factor use when the session itself has ended. */
 class SessionEnded extends Error {}
@@ -377,15 +379,8 @@ export function registerReauthRoutes({
           // sign-in MFA and MFA reset: user, then factor/session), so parallel requests
           // cannot all read "under the limit" before any failure is recorded.
           await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${auth.user.id}::uuid FOR UPDATE`;
-          const failures = await tx.auditEvent.count({
-            where: {
-              actorId: auth.user.id,
-              action: "auth.reauth",
-              outcome: "failure",
-              createdAt: { gt: new Date(Date.now() - MFA_FAILURE_WINDOW_MS) },
-            },
-          });
-          if (failures >= MFA_FAILURES_ALLOWED) return { kind: "limited" as const };
+          if ((await hitsSoFar(tx, mfaFailures, auth.user.id)) >= MFA_FAILURES_ALLOWED)
+            return { kind: "limited" as const };
           const now = new Date();
           const factor = await consumeSecondFactor(tx, {
             userId: auth.user.id,
@@ -396,7 +391,8 @@ export function registerReauthRoutes({
             now,
           });
           if (!factor) {
-            // Committed with this transaction (a wrong code writes nothing else).
+            // Counted and audited with this transaction (a wrong code writes nothing else).
+            await overLimit(tx, mfaFailures, auth.user.id);
             await tx.auditEvent.create({
               data: {
                 actorId: auth.user.id,

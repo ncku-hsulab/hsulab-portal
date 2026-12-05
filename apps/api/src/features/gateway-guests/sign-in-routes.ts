@@ -6,7 +6,7 @@ import { json } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { createRateLimiter, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
 import { routeHost } from "../app-routes/suffixes.ts";
 import { guestAccessRequested } from "../notifications/catalog.ts";
 import { adminRecipients, notify } from "../notifications/notify.ts";
@@ -109,8 +109,8 @@ export function registerGuestSignInRoutes(
   config: Config,
   guests: GuestService,
 ): void {
-  const startsPerSource = createRateLimiter(10, 10 * 60_000);
-  const checksPerSource = createRateLimiter(30, 10 * 60_000);
+  const startsPerSource = rateLimit("guest-start", 10, 10 * 60_000);
+  const checksPerSource = rateLimit("guest-check", 30, 10 * 60_000);
   const source = (c: Context) =>
     sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
 
@@ -193,7 +193,8 @@ export function registerGuestSignInRoutes(
       if (!found) return c.json({ error: "invalid_flow" }, 400);
       const email = normalizeEmail(input.email);
       if (!email) return c.json({ error: "invalid_email" }, 400);
-      if (startsPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
+      if (await overLimit(db, startsPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 429);
       const now = Date.now();
       const since = (ms: number) => ({ gte: new Date(now - ms) });
       const [global, perRoute, perEmailDay, perEmailMinute] = await Promise.all([
@@ -239,7 +240,8 @@ export function registerGuestSignInRoutes(
       const input = c.req.valid("json");
       const found = await opened(input.f);
       if (!found) return c.json({ error: "invalid_flow" as const }, 400);
-      if (checksPerSource(source(c))) return c.json({ error: "rate_limited" as const }, 429);
+      if (await overLimit(db, checksPerSource, source(c)))
+        return c.json({ error: "rate_limited" as const }, 429);
       const browser = guests.browserFlow(c);
       if (!browser) return c.json({ error: "code_expired" as const }, 400);
       const checked = await guests.checkCode(found.route.id, browser, input.code.trim());
@@ -292,7 +294,8 @@ export function registerGuestSignInRoutes(
     }),
     async (c) => {
       const input = c.req.valid("json");
-      if (checksPerSource(source(c))) return c.json({ error: "rate_limited" }, 400);
+      if (await overLimit(db, checksPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 400);
       const flow = await guests.linkFlow(input.token);
       if (!flow) return c.json({ error: "link_expired" }, 400);
       // Never across devices: a link someone else forwards cannot sign this browser in.

@@ -13,6 +13,7 @@ import {
 } from "./contracts.ts";
 import { nasConfigured, NasError, passwordStrength, withDsm } from "./dsm.ts";
 import { clearNasVault, NAS_VAULT_PURPOSE, Stale, vaultAssertionVerifier } from "./vault.ts";
+import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
 
 const raw = (value: string) => Buffer.from(value, "base64url");
 
@@ -37,26 +38,10 @@ export function registerNasRoutes({
     dsmUrl: config.NAS_DSM_URL,
     smbPath: config.NAS_API_ORIGIN ? `\\\\${new URL(config.NAS_API_ORIGIN).hostname}\\home` : null,
   };
-  /** Per-person request budget across API replicas; strength checks have their own. */
-  async function budget(actorId: string, action = "nas.request", limit = 12) {
-    return db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`nas-budget:${actorId}`}, 0))::text`;
-      if (
-        (await tx.auditEvent.count({
-          where: {
-            actorId,
-            action,
-            createdAt: { gt: new Date(Date.now() - 60000) },
-          },
-        })) >= limit
-      )
-        return false;
-      await tx.auditEvent.create({
-        data: { actorId, action, targetType: "nas", outcome: "requested" },
-      });
-      return true;
-    });
-  }
+  /** Per-person request budgets across API replicas; strength checks have their own. */
+  const requests = rateLimit("nas-request", 12, 60_000);
+  const strengthChecks = rateLimit("nas-strength", 20, 60_000);
+  const budget = async (actorId: string, rule = requests) => !(await overLimit(db, rule, actorId));
   app.openapi(
     createRoute({
       method: "get",
@@ -161,7 +146,7 @@ export function registerNasRoutes({
         }))
       )
         return c.json({ error: "not_found" }, 404);
-      if (!(await budget(auth.user.id, "nas.strength", 20)))
+      if (!(await budget(auth.user.id, strengthChecks)))
         return c.json({ error: "rate_limited" }, 429);
       try {
         const { password } = c.req.valid("json");

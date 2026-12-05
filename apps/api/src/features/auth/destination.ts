@@ -6,7 +6,7 @@ import { json, type RouteContext } from "../../http/context.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { createRateLimiter, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
 import { oidcAdapter } from "../../idp/oidc-adapter.ts";
 import { createIconStorage, type IconStorage } from "../application-icons/storage.ts";
 import { routeReturnTarget } from "../gateway/gateway.ts";
@@ -119,9 +119,13 @@ export function registerDestinationRoutes(
   storage: IconStorage | null = createIconStorage(config),
 ): void {
   // Per visitor address; the name and icon reads of one page view share it.
-  const perSource = createRateLimiter(60, 60_000);
+  const perSource = rateLimit("destination", 60, 60_000);
   const limited = (c: Context) =>
-    perSource(sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress));
+    overLimit(
+      db,
+      perSource,
+      sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress),
+    );
 
   app.openapi(
     createRoute({
@@ -132,7 +136,7 @@ export function registerDestinationRoutes(
     }),
     async (c) => {
       c.header("Cache-Control", "no-store");
-      if (limited(c)) return c.json({ error: "rate_limited" }, 429);
+      if (await limited(c)) return c.json({ error: "rate_limited" }, 429);
       const found = await resolveDestination(db, config, c.req.valid("query").returnTo);
       return c.json({ name: found?.name ?? null, icon: Boolean(found?.iconId && storage) }, 200);
     },
@@ -155,7 +159,7 @@ export function registerDestinationRoutes(
     }),
     async (c) => {
       c.header("Cache-Control", "no-store");
-      if (limited(c)) return c.json({ error: "rate_limited" }, 429);
+      if (await limited(c)) return c.json({ error: "rate_limited" }, 429);
       const found = await resolveDestination(db, config, c.req.valid("query").returnTo);
       if (!found?.iconId) return c.json({ error: "not_found" }, 404);
       if (!storage) return c.json({ error: "icon_storage_unavailable" }, 503);

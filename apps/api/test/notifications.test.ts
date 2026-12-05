@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRateLimiter } from "../src/lib/rate-limit.ts";
 import {
   catalog,
   mailboxNewMessage,
@@ -230,12 +229,4 @@ test("push endpoints are limited to browser push services over HTTPS", () => {
   assert.equal(isPushEndpoint("https://user:pw@fcm.googleapis.com/x"), false);
   assert.equal(isPushEndpoint("https://fcm.googleapis.com:8443/x"), false);
   assert.equal(isPushEndpoint("https://127.0.0.1/x"), false);
-});
-
-test("the action rate limiter allows a fixed number per window", () => {
-  const limited = createRateLimiter(2, 1000);
-  assert.deepEqual(
-    [limited("a", 0), limited("a", 1), limited("a", 2), limited("b", 2), limited("a", 1001)],
-    [false, false, true, false, false],
-  );
 });

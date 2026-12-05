@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { Config } from "../lib/config.ts";
 import type { Db } from "../lib/db.ts";
 import { visitorAddress } from "../lib/device.ts";
-import { createRateLimiter, sourceKey } from "../lib/rate-limit.ts";
+import { overLimit, rateLimit, sourceKey } from "../lib/rate-limit.ts";
 import { isActiveSession, sessionCookieName, sessionDigest } from "../lib/security.ts";
 import {
   acceptableSamlXml,
@@ -105,7 +105,7 @@ export function createSamlServer(config: Config, db: Db) {
     headers: Record<string, string> = {},
   ): void =>
     page(res, status, statusPage("無法完成登入", message, config.PUBLIC_ORIGIN), "'self'", headers);
-  const ssoPerSource = createRateLimiter(SSO_REQUESTS_PER_MINUTE, 60_000);
+  const ssoPerSource = rateLimit("saml-sso", SSO_REQUESTS_PER_MINUTE, 60_000);
   const issuer = new URL(required(config.SAML_ISSUER, "SAML_ISSUER"));
   if (issuer.pathname !== "/" || issuer.search || issuer.hash)
     throw new Error("SAML issuer must be an origin without a path");
@@ -242,7 +242,7 @@ export function createSamlServer(config: Config, db: Db) {
         config.TRUST_PROXY,
         config.TRUSTED_PROXY_IPS,
       );
-      if (ssoPerSource(sourceKey(source)))
+      if (await overLimit(db, ssoPerSource, sourceKey(source)))
         return fail(res, 429, "登入要求太頻繁，請稍候一分鐘再試。", { "retry-after": "60" });
       const slug = match[1] ?? "";
       const item = await loadProvider(slug);

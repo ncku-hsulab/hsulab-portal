@@ -112,6 +112,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_release_gate_test bun run db:deploy
           node apps/api/test/release-gate.integration.ts
+      - name: Check the shared rate limiter across two replicas
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_rate_limit_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_rate_limit_test bun run db:deploy
+          node apps/api/test/rate-limit.integration.ts
       - name: Check the notification outbox, delivery, action tokens and inbox API
         run: |
           node --input-type=module <<'NODE'

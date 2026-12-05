@@ -12,7 +12,7 @@ import {
 import { normalizedIdentity, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { clientInfo } from "../../lib/device.ts";
-import { createRateLimiter, sourceKey } from "../../lib/rate-limit.ts";
+import { overLimit, rateLimit, sourceKey } from "../../lib/rate-limit.ts";
 import { applySignIn, prepareSignIn } from "./sign-in.ts";
 import { checkEmailCode, consumeEmailCode, issueEmailCode } from "./email-code.ts";
 import type { RouteContext } from "../../http/context.ts";
@@ -28,10 +28,10 @@ export function registerAuthRoutes({
   mailer,
   clearSessionCookie,
 }: RouteContext): void {
-  // Per visitor address, in this replica's memory: bounds one source spraying many accounts
-  // with codes or guesses. Per-account cooldown, quota and attempts stay in the database.
-  const startsPerSource = createRateLimiter(30, 10 * 60_000);
-  const verifiesPerSource = createRateLimiter(60, 10 * 60_000);
+  // Per visitor address: bounds one source spraying many accounts with codes or guesses.
+  // Per-account cooldown, quota and attempts are kept with the codes themselves.
+  const startsPerSource = rateLimit("email-start", 30, 10 * 60_000);
+  const verifiesPerSource = rateLimit("email-verify", 60, 10 * 60_000);
   const source = (c: Context) =>
     sourceKey(clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress);
 
@@ -44,7 +44,8 @@ export function registerAuthRoutes({
     }),
     async (c) => {
       // Decided before any lookup, so it says nothing about whether an account exists.
-      if (startsPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
+      if (await overLimit(db, startsPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 429);
       const identity = normalizedIdentity(c.req.valid("json").identity);
       const user = await db.user.findFirst({
         where: { OR: [{ username: identity }, { email: identity }], status: { not: "DISABLED" } },
@@ -68,7 +69,8 @@ export function registerAuthRoutes({
       },
     }),
     async (c) => {
-      if (verifiesPerSource(source(c))) return c.json({ error: "rate_limited" }, 429);
+      if (await overLimit(db, verifiesPerSource, source(c)))
+        return c.json({ error: "rate_limited" }, 429);
       const { identity, code } = c.req.valid("json");
       const normalized = normalizedIdentity(identity);
       const user = await db.user.findFirst({

@@ -4,7 +4,7 @@ import { errorSchema } from "../../http/contracts.ts";
 import { json, type RouteContext, isRecentlyVerified } from "../../http/context.ts";
 import { clientInfo } from "../../lib/device.ts";
 import { hasAdminRole, normalizedIdentity } from "../../lib/security.ts";
-import { createRateLimiter } from "../../lib/rate-limit.ts";
+import { overLimit, rateLimit } from "../../lib/rate-limit.ts";
 import {
   applyEmailChange,
   changeForLink,
@@ -66,13 +66,15 @@ export function registerEmailRoutes({
 }: RouteContext): void {
   const signedIn = (c: Context) => authenticateRequest(c);
   // The link token is the credential; this bounds guessing per address and overall.
-  const linkPerClient = createRateLimiter(30, 10 * 60_000);
-  const linkOverall = createRateLimiter(600, 10 * 60_000);
-  const linkLimited = (c: Context) =>
-    linkOverall("all") ||
-    linkPerClient(
+  const linkPerClient = rateLimit("email-link", 30, 10 * 60_000);
+  const linkOverall = rateLimit("email-link-all", 600, 10 * 60_000);
+  const linkLimited = async (c: Context) =>
+    (await overLimit(db, linkOverall, "all")) ||
+    (await overLimit(
+      db,
+      linkPerClient,
       clientInfo(c, config.TRUST_PROXY, config.TRUSTED_PROXY_IPS).ipAddress ?? "direct",
-    );
+    ));
 
   function startReply(c: Context, result: StartResult) {
     switch (result.kind) {
@@ -236,7 +238,7 @@ export function registerEmailRoutes({
       },
     }),
     async (c) => {
-      if (linkLimited(c)) return c.json({ error: "rate_limited" }, 429);
+      if (await linkLimited(c)) return c.json({ error: "rate_limited" }, 429);
       const change = await changeForLink(db, c.req.valid("json").token);
       if (!change) return c.json({ error: "gone" }, 410);
       return c.json(
@@ -265,7 +267,7 @@ export function registerEmailRoutes({
       },
     }),
     async (c) => {
-      if (linkLimited(c)) return c.json({ error: "rate_limited" }, 429);
+      if (await linkLimited(c)) return c.json({ error: "rate_limited" }, 429);
       const change = await changeForLink(db, c.req.valid("json").token);
       if (!change) return c.json({ error: "gone" }, 410);
       const result = await applyEmailChange(db, mailer, change, null, null);

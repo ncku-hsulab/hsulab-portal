@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { createDb } from "../src/lib/db.ts";
+import { hitsSoFar, overLimit, rateLimit } from "../src/lib/rate-limit.ts";
+import { pruneHistory } from "../src/features/retention/retention.ts";
+
+// The shared limiter: a fixed window per subject in PostgreSQL, exact under concurrency.
+const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+if (databaseUrl.host !== "127.0.0.1:55432")
+  throw new Error("This integration check runs only against the local container");
+databaseUrl.pathname = "/portal_rate_limit_test";
+const db = createDb(databaseUrl.href);
+// Two clients stand in for two API replicas.
+const other = createDb(databaseUrl.href);
+
+try {
+  const rule = rateLimit("test", 2, 60_000);
+  assert.deepEqual(
+    [
+      await overLimit(db, rule, "a"),
+      await overLimit(other, rule, "a"),
+      await overLimit(db, rule, "a"),
+      await overLimit(db, rule, "b"),
+    ],
+    [false, false, true, false],
+    "replicas share one count per subject",
+  );
+  assert.equal(await hitsSoFar(db, rule, "a"), 3);
+  assert.equal(await hitsSoFar(db, rule, "unknown"), 0);
+
+  // A window that has passed starts over.
+  await db.rateLimitBucket.update({
+    where: { key: "test:a" },
+    data: { windowEnd: new Date(Date.now() - 1000) },
+  });
+  assert.equal(await hitsSoFar(db, rule, "a"), 0);
+  assert.equal(await overLimit(db, rule, "a"), false);
+  assert.equal(await hitsSoFar(db, rule, "a"), 1);
+
+  // Concurrent hits are all counted: exactly `limit` pass.
+  const burst = rateLimit("burst", 10, 60_000);
+  const results = await Promise.all(
+    Array.from({ length: 40 }, (_, index) => overLimit(index % 2 ? db : other, burst, "x")),
+  );
+  assert.equal(results.filter((limited) => !limited).length, 10);
+
+  // A hit inside a transaction rolls back with it.
+  const inTx = rateLimit("tx", 1, 60_000);
+  await assert.rejects(
+    db.$transaction(async (tx) => {
+      await overLimit(tx, inTx, "y");
+      throw new Error("rollback");
+    }),
+  );
+  assert.equal(await hitsSoFar(db, inTx, "y"), 0);
+
+  // Two replicas behind one budget: each app instance has its own limiter value, the same count.
+  const replicaRule = rateLimit("replicas", 5, 60_000);
+  const sameRule = rateLimit("replicas", 5, 60_000);
+  const replicas = await Promise.all(
+    Array.from({ length: 12 }, (_, index) =>
+      index % 2
+        ? overLimit(db, replicaRule, "203.0.113.0")
+        : overLimit(other, sameRule, "203.0.113.0"),
+    ),
+  );
+  assert.equal(replicas.filter((limited) => !limited).length, 5, "two replicas pass five in all");
+
+  // Retention removes only finished windows.
+  await db.rateLimitBucket.create({
+    data: { key: "old:x", count: 3, windowEnd: new Date(Date.now() - 2 * 86_400_000) },
+  });
+  const pruned = await pruneHistory(db, new Date());
+  assert.ok((pruned.rateLimitBuckets ?? 0) >= 1);
+  assert.equal(await db.rateLimitBucket.count({ where: { key: "old:x" } }), 0);
+  assert.equal(await hitsSoFar(db, replicaRule, "203.0.113.0"), 12, "a current window stays");
+
+  // A long subject still fits the key.
+  assert.equal(await overLimit(db, rule, "z".repeat(500)), false);
+  console.log(
+    "Shared rate limit verified: replicas share one count, concurrent hits are exact, windows restart, transactions roll back, retention prunes finished windows.",
+  );
+} finally {
+  await Promise.all([db.$disconnect(), other.$disconnect()]);
+}
