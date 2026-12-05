@@ -352,7 +352,8 @@ try {
   );
 
   // ── Rate limit: deleting does not give posts back ──
-  for (let index = 1; index < postLimits.member; index++) {
+  // carol has posted 1; the hour bucket (10) trips first.
+  for (let index = 1; index < postLimits.hour.limit; index++) {
     const made = await post(carol.token, {
       audience: { all: false, roleIds: [], userIds: [alice.id] },
     });
@@ -362,22 +363,61 @@ try {
     audience: { all: false, roleIds: [], userIds: [alice.id] },
   });
   assert.equal(limited.status, 429);
-  assert.equal(limited.json.limit, postLimits.member);
-  assert.ok(Date.parse(limited.json.retryAt) > Date.now() + 23 * hour);
+  assert.equal(limited.json.scope, "hour");
+  assert.equal(limited.json.limit, postLimits.hour.limit);
+  assert.ok(Date.parse(limited.json.retryAt) > Date.now() + 0.9 * hour);
+  // Older posts fill carol's day: 30 in the last 24 h trips the day bucket.
+  const carolPosts = await db.auditEvent.findMany({
+    where: { actorId: carol.id, action: "announcement.create" },
+    select: { id: true },
+  });
+  await db.auditEvent.updateMany({
+    where: { id: { in: carolPosts.map((row) => row.id) } },
+    data: { createdAt: new Date(Date.now() - 2 * hour) },
+  });
+  await db.auditEvent.createMany({
+    data: Array.from({ length: postLimits.day.limit - carolPosts.length }, () => ({
+      actorId: carol.id,
+      action: "announcement.create",
+      outcome: "success",
+      targetType: "announcement",
+      createdAt: new Date(Date.now() - 3 * hour),
+    })),
+  });
+  const daily = await post(carol.token, {
+    audience: { all: false, roleIds: [], userIds: [alice.id] },
+  });
+  assert.equal(daily.status, 429);
+  assert.equal(daily.json.scope, "day");
+  assert.ok(Date.parse(daily.json.retryAt) > Date.now() + 20 * hour);
   // Racing requests never get past the limit together.
+  const alicePosted = await db.auditEvent.count({
+    where: { actorId: alice.id, action: "announcement.create" },
+  });
+  const room = postLimits.hour.limit - alicePosted;
   const racing = await Promise.all(
-    Array.from({ length: 4 }, () =>
+    Array.from({ length: room + 2 }, () =>
       post(alice.token, { audience: { all: false, roleIds: [], userIds: [bob.id] } }),
     ),
   );
-  assert.equal(racing.filter((result) => result.status === 201).length, 4);
-  const more = await Promise.all(
-    Array.from({ length: 3 }, () =>
-      post(alice.token, { audience: { all: false, roleIds: [], userIds: [bob.id] } }),
-    ),
-  );
-  assert.equal(more.filter((result) => result.status === 201).length, 1);
-  assert.equal(more.filter((result) => result.status === 429).length, 2);
+  assert.equal(racing.filter((result) => result.status === 201).length, room);
+  assert.equal(racing.filter((result) => result.status === 429).length, 2);
+
+  // The whole site shares 60 a day.
+  const siteCount = await db.auditEvent.count({
+    where: { action: "announcement.create", createdAt: { gt: new Date(Date.now() - 24 * hour) } },
+  });
+  await db.auditEvent.createMany({
+    data: Array.from({ length: Math.max(0, postLimits.site.limit - siteCount) }, () => ({
+      actorId: null,
+      action: "announcement.create",
+      outcome: "success",
+      targetType: "announcement",
+    })),
+  });
+  const site = await post(admin.token, { audience: { all: true, roleIds: [], userIds: [] } });
+  assert.equal(site.status, 429);
+  assert.equal(site.json.scope, "site");
 
   // Unauthenticated: nothing.
   assert.equal((await call("/announcements")).status, 401);

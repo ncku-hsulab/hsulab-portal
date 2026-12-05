@@ -19600,9 +19600,11 @@ export interface components {
         AnnouncementRateLimited: {
             /** @enum {string} */
             error: "rate_limited";
+            /** @enum {string} */
+            scope: "hour" | "day" | "site";
+            limit: number;
             /** Format: date-time */
             retryAt: string;
-            limit: number;
         };
         CreateAnnouncement: {
             title: string;

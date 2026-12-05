@@ -16,8 +16,16 @@ export type Viewer = { userId: string; roleKeys: readonly string[]; isAdmin: boo
 /** Posting needs a lab role; the audience decides who reads. */
 export const canPost = (viewer: Viewer) => viewer.isAdmin || viewer.roleKeys.includes("member");
 
-/** Posts per poster in a rolling day, counted from the audit log so deleting does not reset it. */
-export const postLimits = { member: 5, admin: 30, windowMs: 24 * 3_600_000 } as const;
+/**
+ * Posting limits, the same numbers as the shared API policy table: per poster 10 an hour and 30 a
+ * day, 60 a day across the site. Counted from the audit log so deleting does not give posts back.
+ */
+export const postLimits = {
+  hour: { limit: 10, windowMs: 3_600_000 },
+  day: { limit: 30, windowMs: 24 * 3_600_000 },
+  site: { limit: 60, windowMs: 24 * 3_600_000 },
+} as const;
+export type PostLimitScope = keyof typeof postLimits;
 
 /** People and roles one announcement may name. */
 export const audienceLimits = { roles: 30, people: 300 } as const;
@@ -142,7 +150,7 @@ export type NewAnnouncement = AnnouncementInput & {
 
 export type PostResult =
   | { ok: true; id: string; recipients: number }
-  | { ok: false; error: "rate_limited"; retryAt: Date };
+  | { ok: false; error: "rate_limited"; scope: PostLimitScope; limit: number; retryAt: Date };
 
 /**
  * Posts one announcement and notifies its audience in the same transaction. A per-poster lock
@@ -155,25 +163,33 @@ export async function postAnnouncement(
   now = new Date(),
 ): Promise<PostResult> {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`announcement:${viewer.userId}`}))`;
-    const since = new Date(now.getTime() - postLimits.windowMs);
+    // One site-wide lock: the site bucket is shared, so posts are counted one at a time.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('announcement:post'))`;
+    const since = new Date(now.getTime() - postLimits.day.windowMs);
     const recent = await tx.auditEvent.findMany({
-      where: {
-        actorId: viewer.userId,
-        action: "announcement.create",
-        outcome: "success",
-        createdAt: { gt: since },
-      },
+      where: { action: "announcement.create", outcome: "success", createdAt: { gt: since } },
       orderBy: { createdAt: "asc" },
-      select: { createdAt: true },
+      select: { createdAt: true, actorId: true },
     });
-    const limit = viewer.isAdmin ? postLimits.admin : postLimits.member;
-    if (recent.length >= limit) {
-      const oldest = recent[recent.length - limit]!.createdAt;
+    const mine = recent.filter((row) => row.actorId === viewer.userId);
+    const buckets: [PostLimitScope, { createdAt: Date }[]][] = [
+      [
+        "hour",
+        mine.filter((row) => row.createdAt.getTime() > now.getTime() - postLimits.hour.windowMs),
+      ],
+      ["day", mine],
+      ["site", recent],
+    ];
+    for (const [scope, rows] of buckets) {
+      const { limit, windowMs } = postLimits[scope];
+      if (rows.length < limit) continue;
+      const oldest = rows[rows.length - limit]!.createdAt;
       return {
         ok: false as const,
         error: "rate_limited" as const,
-        retryAt: new Date(oldest.getTime() + postLimits.windowMs),
+        scope,
+        limit,
+        retryAt: new Date(oldest.getTime() + windowMs),
       };
     }
     const created = await tx.announcement.create({

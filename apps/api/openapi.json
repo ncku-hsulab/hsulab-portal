@@ -9801,18 +9801,27 @@
               "rate_limited"
             ]
           },
-          "retryAt": {
+          "scope": {
             "type": "string",
-            "format": "date-time"
+            "enum": [
+              "hour",
+              "day",
+              "site"
+            ]
           },
           "limit": {
             "type": "integer"
+          },
+          "retryAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
           "error",
-          "retryAt",
-          "limit"
+          "scope",
+          "limit",
+          "retryAt"
         ]
       },
       "CreateAnnouncement": {
@@ -9826,7 +9835,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 10000
+            "maxLength": 20000
           },
           "category": {
             "type": [
@@ -10030,7 +10039,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 10000
+            "maxLength": 20000
           },
           "category": {
             "type": [
@@ -29588,6 +29597,9 @@
     },
     "/api/v1/announcements": {
       "get": {
+        "tags": [
+          "公告"
+        ],
         "description": "Announcements one may read, pinned first and then newest first (at most 200). `status=expired` lists the expired ones.",
         "parameters": [
           {
@@ -29637,6 +29649,9 @@
         }
       },
       "post": {
+        "tags": [
+          "公告"
+        ],
         "description": "Posts an announcement and notifies its audience. Members post 5 a day and administrators 30; only administrators pin or send email to everyone (FORCED).",
         "requestBody": {
           "description": "OK",
@@ -29704,6 +29719,9 @@
     },
     "/api/v1/announcements/unread-count": {
       "get": {
+        "tags": [
+          "公告"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -29730,6 +29748,9 @@
     },
     "/api/v1/announcements/options": {
       "get": {
+        "tags": [
+          "公告"
+        ],
         "description": "Roles and people one may address, and what this poster may choose.",
         "responses": {
           "200": {
@@ -29767,6 +29788,9 @@
     },
     "/api/v1/announcements/reach": {
       "post": {
+        "tags": [
+          "公告"
+        ],
         "description": "How many people an audience reaches, and how many of them get email or push.",
         "requestBody": {
           "description": "OK",
@@ -29833,6 +29857,9 @@
     },
     "/api/v1/announcements/{id}": {
       "get": {
+        "tags": [
+          "公告"
+        ],
         "parameters": [
           {
             "schema": {
@@ -29888,6 +29915,9 @@
         }
       },
       "patch": {
+        "tags": [
+          "公告"
+        ],
         "description": "The author edits the text, category, maintenance window, expiry and (administrators) the pin. The audience and delivery are fixed once posted; nobody is notified again.",
         "parameters": [
           {
@@ -29964,6 +29994,9 @@
         }
       },
       "delete": {
+        "tags": [
+          "公告"
+        ],
         "description": "The author or an administrator deletes it, with its inbox items. Never refused otherwise.",
         "parameters": [
           {
@@ -30032,6 +30065,9 @@
     },
     "/api/v1/announcements/{id}/deletion": {
       "get": {
+        "tags": [
+          "公告"
+        ],
         "description": "What deleting takes with it (recipients' inbox items, unsent deliveries).",
         "parameters": [
           {
@@ -30100,6 +30136,9 @@
     },
     "/api/v1/announcements/{id}/read": {
       "post": {
+        "tags": [
+          "公告"
+        ],
         "description": "Marks it read (and its inbox item).",
         "parameters": [
           {
@@ -30158,6 +30197,9 @@
     },
     "/api/v1/announcements/read-all": {
       "post": {
+        "tags": [
+          "公告"
+        ],
         "description": "Marks every unread announcement read (and their inbox items).",
         "responses": {
           "200": {

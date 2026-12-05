@@ -73,7 +73,7 @@ const audienceSchema = z
   .openapi("AnnouncementAudience");
 
 const title = z.string().trim().min(1).max(120);
-const body = z.string().trim().min(1).max(10_000);
+const body = z.string().trim().min(1).max(20_000);
 const maintenance = window
   .refine((value) => Date.parse(value.end) > Date.parse(value.start), {
     message: "end must be after start",
@@ -115,7 +115,13 @@ const createdSchema = z
   .object({ id: z.uuid(), recipients: z.number().int() })
   .openapi("AnnouncementCreated");
 const rateLimitedSchema = z
-  .object({ error: z.literal("rate_limited"), retryAt: z.iso.datetime(), limit: z.number().int() })
+  .object({
+    error: z.literal("rate_limited"),
+    /** Which limit: this poster's hour or day, or the whole site's day. */
+    scope: z.enum(["hour", "day", "site"]),
+    limit: z.number().int(),
+    retryAt: z.iso.datetime(),
+  })
   .openapi("AnnouncementRateLimited");
 const reachSchema = z
   .object({
@@ -191,6 +197,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "get",
       path: "/api/v1/announcements",
       description:
@@ -207,6 +214,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "get",
       path: "/api/v1/announcements/unread-count",
       responses: {
@@ -223,6 +231,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "get",
       path: "/api/v1/announcements/options",
       description: "Roles and people one may address, and what this poster may choose.",
@@ -240,7 +249,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
             canPost: true,
             canForceEmail: me.isAdmin,
             canPin: me.isAdmin,
-            dailyLimit: me.isAdmin ? postLimits.admin : postLimits.member,
+            dailyLimit: postLimits.day.limit,
           },
         },
         200,
@@ -250,6 +259,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "post",
       path: "/api/v1/announcements/reach",
       description: "How many people an audience reaches, and how many of them get email or push.",
@@ -269,6 +279,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "post",
       path: "/api/v1/announcements",
       description:
@@ -296,8 +307,9 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
         return c.json(
           {
             error: "rate_limited" as const,
+            scope: result.scope,
+            limit: result.limit,
             retryAt: result.retryAt.toISOString(),
-            limit: me.isAdmin ? postLimits.admin : postLimits.member,
           },
           429,
         );
@@ -307,6 +319,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "get",
       path: "/api/v1/announcements/{id}",
       request: { params: idParam },
@@ -323,6 +336,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "patch",
       path: "/api/v1/announcements/{id}",
       description:
@@ -346,6 +360,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "get",
       path: "/api/v1/announcements/{id}/deletion",
       description: "What deleting takes with it (recipients' inbox items, unsent deliveries).",
@@ -369,6 +384,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "delete",
       path: "/api/v1/announcements/{id}",
       description:
@@ -388,6 +404,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "post",
       path: "/api/v1/announcements/{id}/read",
       description: "Marks it read (and its inbox item).",
@@ -405,6 +422,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
 
   app.openapi(
     createRoute({
+      tags: ["公告"],
       method: "post",
       path: "/api/v1/announcements/read-all",
       description: "Marks every unread announcement read (and their inbox items).",
