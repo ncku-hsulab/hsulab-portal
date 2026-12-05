@@ -202,7 +202,3 @@ export class PolicyTable {
     return this.hosts.get(host);
   }
 }
-
-/** Whether a member's sign-in may satisfy this requirement on this route. */
-export const membersAdmitted = (route: GatewayRoute, path: PathRequirement) =>
-  route.access.members && (path.audience === "ANY" || path.audience === "MEMBERS");

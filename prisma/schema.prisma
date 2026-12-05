@@ -791,6 +791,8 @@ model AppRoute {
   membersEnabled         Boolean                 @default(true)
   memberRolesOnly        Boolean                 @default(true)
   /// External people (email sign-in) may sign in, as the route's external policy admits them.
+  /// CHECK `AppRoute_sign_in_audience` (migration 202612060003): a SIGN_IN route keeps members,
+  /// external people or both.
   externalsEnabled       Boolean                 @default(false)
   /// Client CIDRs allowed to connect; empty means anywhere.
   sourceAllowlist        String[]
@@ -1062,6 +1064,24 @@ model GatewayProbeResult {
 }
 
 /// Bumped by database triggers whenever anything the gateway's access state depends on changes.
+/// The triggers (function `gateway_auth_bump`, in the migrations) watch:
+///   User           UPDATE OF status, username, email, displayName, mfaRecoveryRequired; DELETE
+///   UserRole       every write
+///   Role           UPDATE OF key; DELETE
+///   Session        UPDATE OF revokedAt, expiresAt, recoveryOnly; DELETE
+///   Application    UPDATE OF anyAccount
+///   ApplicationRole every write
+///   AppRoute       INSERT; DELETE; UPDATE OF accessMode, membersEnabled, memberRolesOnly,
+///                  externalsEnabled, applicationId
+///   GatewaySession every write
+///   AccessToken    INSERT; DELETE; UPDATE OF revokedAt, expiresAt, rateLimit, ownerId, tokenHash,
+///                  scopes, previousHash, previousValidUntil
+///   AccessTokenRoute, GatewayIdentityKey, ExternalSession  every write
+///   ExternalPerson UPDATE OF email, displayName; DELETE
+///   ExternalGrant  UPDATE OF status, expiresAt, subject, email, routeId, personId; DELETE
+///   ExternalPortalSession UPDATE OF revokedAt, expiresAt; DELETE
+/// Reading a new column in `features/gateway/access-state.ts` needs a trigger for it too;
+/// `test/gateway-triggers.integration.ts` fails until there is one.
 model GatewayAuthState {
   id         Int    @id @default(1)
   generation BigInt @default(0)

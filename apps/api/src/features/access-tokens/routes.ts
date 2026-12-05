@@ -1,4 +1,5 @@
 import { routeHost, routeSuffixes, type Ingress } from "../app-routes/suffixes.ts";
+import { memberAdmitted, memberRule } from "../app-routes/member-access.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { errorSchema, okSchema } from "../../http/contracts.ts";
@@ -83,9 +84,13 @@ export function registerAccessTokenRoutes({
       .filter(
         (route) =>
           roles === null ||
-          (route.membersEnabled &&
-            (!route.memberRolesOnly ||
-              route.application.roles.some((rule) => roles.includes(rule.role.key)))),
+          memberAdmitted(
+            memberRule(
+              route,
+              route.application.roles.map((rule) => rule.role.key),
+            ),
+            { active: true, roles },
+          ),
       )
       .map((route) => ({
         id: route.id,

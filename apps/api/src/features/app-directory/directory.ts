@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../../lib/db.ts";
+import { accountActive, memberAdmitted, memberRule } from "../app-routes/member-access.ts";
 
 /**
  * Who one app may know about: the people who can open it right now, plus people it has seen
@@ -98,8 +99,10 @@ export function memberCanOpen(
   route: Pick<DirectoryRoute, "membersEnabled" | "memberRolesOnly" | "roles">,
   user: Pick<MemberRow, "status" | "mfaRecoveryRequired"> & { roles: string[] },
 ): boolean {
-  if (!route.membersEnabled || user.status !== "ACTIVE" || user.mfaRecoveryRequired) return false;
-  return !route.memberRolesOnly || user.roles.some((role) => route.roles.includes(role));
+  return memberAdmitted(memberRule(route, route.roles), {
+    active: accountActive(user),
+    roles: user.roles,
+  });
 }
 
 /** The members a route lets in, as a database filter (the same rule as memberCanOpen). */

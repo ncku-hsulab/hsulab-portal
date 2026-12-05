@@ -5,6 +5,7 @@ import { errorSchema } from "../../http/contracts.ts";
 import type { Authenticated, RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { previewAccess, type PreviewSubject } from "./access-preview.ts";
+import { accountActive, memberRoles } from "./member-access.ts";
 import { signedPolicy } from "./config-compiler.ts";
 import type { RouteRecord } from "./store.ts";
 
@@ -98,9 +99,10 @@ export function registerAccessRoutes(
       const input = c.req.valid("json");
       const route = await helpers.manageableRoute(db, result.auth, id);
       if (!route) return c.json({ error: "not_found" }, 404);
-      const memberRoles = route.memberRolesOnly
-        ? route.application.roles.map((row) => row.role.key)
-        : null;
+      const roles = memberRoles(
+        route,
+        route.application.roles.map((row) => row.role.key),
+      );
       let subject: PreviewSubject = { kind: "anonymous" };
       let name: string | null = null;
       if ("userId" in input.who || "email" in input.who) {
@@ -115,7 +117,7 @@ export function registerAccessRoutes(
           name = user.displayName;
           subject = {
             kind: "member",
-            active: user.status === "ACTIVE" && !user.mfaRecoveryRequired,
+            active: accountActive(user),
             roles: user.roles.map((row) => row.role.key),
           };
         } else if ("email" in input.who) {
@@ -125,7 +127,7 @@ export function registerAccessRoutes(
       }
       const preview = previewAccess(
         { enabled: route.enabled, ...signedPolicy(route) },
-        memberRoles,
+        roles,
         subject,
         input.path.startsWith("/") ? input.path : `/${input.path}`,
         input.method,

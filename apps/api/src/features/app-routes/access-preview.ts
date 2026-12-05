@@ -1,5 +1,6 @@
 import { compileRules, matchPath, requirementFor } from "./access-policy.ts";
 import type { GatewayRoute } from "./gateway-config.ts";
+import { externalDecision, memberAdmitted, memberDecision } from "./member-access.ts";
 
 /**
  * 存取預覽: what the gateway would decide for one person, path and method, with the reasons in
@@ -66,25 +67,13 @@ export function previewAccess(
   // Whether this person's sign-in counts here.
   let admitted = false;
   if (subject.kind === "member") {
-    if (!route.access.members) reasons.push("members_off");
-    else if (need.audience === "EXTERNALS" || need.audience === "NONE")
-      reasons.push("audience_externals_only");
-    else if (!subject.active) reasons.push("account_inactive");
-    else if (memberRoles !== null && !subject.roles.some((role) => memberRoles.includes(role)))
-      reasons.push("role_missing");
-    else {
-      reasons.push(memberRoles === null ? "any_member" : "role_ok");
-      admitted = true;
-    }
+    const rule = { enabled: route.access.members, roles: memberRoles };
+    reasons.push(memberDecision(rule, subject, need.audience));
+    admitted = memberAdmitted(rule, subject, need.audience);
   } else if (subject.kind === "guest") {
-    if (!route.access.externals) reasons.push("externals_off");
-    else if (need.audience === "MEMBERS" || need.audience === "NONE")
-      reasons.push("audience_members_only");
-    else if (!subject.admitted) reasons.push(subject.reason);
-    else {
-      reasons.push(subject.reason);
-      admitted = true;
-    }
+    const open = externalDecision(route.access.externals, need.audience);
+    reasons.push(open === "externals_open" ? subject.reason : open);
+    admitted = open === "externals_open" && subject.admitted;
   }
 
   if (need.requirement === "PUBLIC") {

@@ -9,6 +9,7 @@ import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { isActiveSession, sessionCookieName, sessionDigest } from "../../lib/security.ts";
 import { digestHex } from "../app-routes/gateway-access.ts";
+import { accountActive, memberAdmitted, memberRule } from "../app-routes/member-access.ts";
 import { dispatchableProbes, latestProbeSeq } from "../app-routes/probe.ts";
 import { GATEWAY_KEYS_PATH } from "../app-routes/gateway-identity.ts";
 import { activeIdentityKey, publishedIdentityKeys } from "./identity-keys.ts";
@@ -168,11 +169,14 @@ export function registerGateway(
         303,
       );
     }
-    const roles = new Set(session.user.roles.map((row) => row.role.key));
-    if (
-      !route.membersEnabled ||
-      (route.memberRolesOnly && !route.application.roles.some((rule) => roles.has(rule.role.key)))
-    ) {
+    const admitted = memberAdmitted(
+      memberRule(
+        route,
+        route.application.roles.map((rule) => rule.role.key),
+      ),
+      { active: accountActive(session.user), roles: session.user.roles.map((row) => row.role.key) },
+    );
+    if (!admitted) {
       if (silent) return notSignedIn();
       return c.html(
         page(
@@ -383,15 +387,18 @@ export function registerGateway(
     const roles = user?.roles.map((row) => row.role.key) ?? [];
     if (
       !user ||
-      user.status !== "ACTIVE" ||
-      user.mfaRecoveryRequired ||
+      !memberAdmitted(
+        memberRule(
+          route,
+          record.app.roles.map((rule) => rule.role.key),
+        ),
+        { active: accountActive(user), roles },
+      ) ||
       !record.session ||
       record.session.userId !== user.id ||
       record.session.revokedAt ||
       record.session.recoveryOnly ||
-      record.session.expiresAt <= now ||
-      !route.membersEnabled ||
-      (route.memberRolesOnly && !record.app.roles.some((rule) => roles.includes(rule.role.key)))
+      record.session.expiresAt <= now
     )
       return c.json({ error: "invalid_code" }, 400);
     const created = await db.$transaction(async (tx) => {

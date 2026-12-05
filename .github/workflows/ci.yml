@@ -123,6 +123,28 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_rate_limit_test bun run db:deploy
           node apps/api/test/rate-limit.integration.ts
+      - name: Check gateway triggers cover every column the access state reads
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_gateway_triggers_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_gateway_triggers_test bun run db:deploy
+          node apps/api/test/gateway-triggers.integration.ts
+      - name: Check the member rule in the database and the sign-in audience constraint
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_member_access_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_member_access_test bun run db:deploy
+          node apps/api/test/member-access.integration.ts
       - name: Check the notification outbox, delivery, action tokens and inbox API
         run: |
           node --input-type=module <<'NODE'

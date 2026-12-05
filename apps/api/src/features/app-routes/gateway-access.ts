@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   matchPath,
-  membersAdmitted,
   requirementFor,
   type PathRequirement,
   type PolicyTable,
 } from "./access-policy.ts";
+import { externalsAdmitted, memberAdmitted, type PathAudience } from "./member-access.ts";
 import { canonicalJson, IDENTITY_HEADERS, type GatewayRoute } from "./gateway-config.ts";
 import {
   IDENTITY_HEADER,
@@ -230,10 +230,23 @@ export class AccessIndex {
     if (row.kind === "member") this.users.set(principal.id, principal as AccessUser);
     else this.guests.set(principal.id, principal as AccessGuest);
   }
-  allowed(routeId: string, user: AccessUser | undefined): boolean {
-    if (!user || !this.routes.has(routeId)) return false;
-    const roles = this.routes.get(routeId);
-    return roles === null || user.roles.some((role) => roles!.includes(role));
+  /**
+   * Whether this user's sign-in counts on the route for this audience. The state carries only
+   * active accounts, and each route's member roles (null for any account); whether members may
+   * sign in at all is in the signed configuration.
+   */
+  admits(
+    route: Pick<GatewayRoute, "id" | "access">,
+    user: AccessUser | undefined,
+    audience: PathAudience = "ANY",
+  ): boolean {
+    const roles = this.routes.get(route.id);
+    if (!user || roles === undefined) return false;
+    return memberAdmitted(
+      { enabled: route.access.members, roles },
+      { active: true, roles: user.roles },
+      audience,
+    );
   }
   /** Who the session cookie value belongs to on this route, if it is current. */
   principal(cookieValue: string | undefined, routeId: string, now: number) {
@@ -258,12 +271,9 @@ export function admits(
   need: PathRequirement,
   principal: SessionPrincipal,
 ): boolean {
-  if (principal.kind === "member")
-    return membersAdmitted(route, need) && index.allowed(route.id, principal.user);
+  if (principal.kind === "member") return index.admits(route, principal.user, need.audience);
   return (
-    route.access.externals &&
-    (need.audience === "ANY" || need.audience === "EXTERNALS") &&
-    principal.guest.route === route.id
+    externalsAdmitted(route.access.externals, need.audience) && principal.guest.route === route.id
   );
 }
 
@@ -420,7 +430,7 @@ export function checkAccess(
       (record.expiresAt === null || record.expiresAt > options.now) &&
       record.routes.includes(route.id) &&
       // A personal token acts as its owner: only while the owner may still open the app.
-      (record.owner === null || (route.access.members && index.allowed(route.id, owner)));
+      (record.owner === null || index.admits(route, owner));
     if (!valid)
       return json(401, "invalid_token", { "www-authenticate": 'Bearer error="invalid_token"' });
     const wait = limiter.take(record.id, record.rateLimit, options.now);

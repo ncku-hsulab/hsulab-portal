@@ -8,6 +8,7 @@ import {
   type AccessContent,
 } from "../app-routes/access-delta.ts";
 import { accessStateSchema } from "../app-routes/gateway-access.ts";
+import { memberRoles } from "../app-routes/member-access.ts";
 import { sealFingerprint } from "../app-routes/gateway-identity.ts";
 import { canonicalJson, signConfig } from "../app-routes/gateway-config.ts";
 import { contentDigest, SignedStream } from "./signed-stream.ts";
@@ -266,9 +267,7 @@ export function accessContent(
     routes: rows.routes
       .map((route) => ({
         id: route.id,
-        roles: route.memberRolesOnly
-          ? route.application.roles.map((row) => row.role.key).sort()
-          : null,
+        roles: memberRoles(route, route.application.roles.map((row) => row.role.key).sort()),
       }))
       .sort(byKey((row) => row.id)),
     ...(withNames && key && { identityKey: key }),

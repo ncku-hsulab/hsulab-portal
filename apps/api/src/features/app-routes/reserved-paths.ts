@@ -1,4 +1,5 @@
-import { membersAdmitted, type PolicyTable } from "./access-policy.ts";
+import type { PolicyTable } from "./access-policy.ts";
+import { externalsAdmitted } from "./member-access.ts";
 import {
   cookieNames,
   digestHex,
@@ -124,9 +125,7 @@ export function reservedPath(context: ReservedContext): CheckResult | null {
     const signedOut = { signedIn: false, login: "/_hsulab/login" };
     if (!principal || !index) return json(200, signedOut);
     if (principal.kind === "member") {
-      const any = { requirement: "SIGN_IN", audience: "ANY", ruleId: null } as const;
-      if (!membersAdmitted(route, any) || !index.allowed(route.id, principal.user))
-        return json(200, signedOut);
+      if (!index.admits(route, principal.user)) return json(200, signedOut);
       return json(200, {
         signedIn: true,
         kind: "member",
@@ -139,7 +138,7 @@ export function reservedPath(context: ReservedContext): CheckResult | null {
         expiresAt: new Date(principal.session.expiresAt).toISOString(),
       });
     }
-    if (!route.access.externals) return json(200, signedOut);
+    if (!externalsAdmitted(route.access.externals)) return json(200, signedOut);
     return json(200, {
       signedIn: true,
       kind: "external",
