@@ -18,6 +18,12 @@ export const categories: CategoryList = [
     topics: ["connect-machines", "connect-paths", "connect-signing"],
   },
   {
+    id: "account",
+    title: "帳號與登入",
+    summary: "登入方式與帳號安全。",
+    topics: ["account-signin"],
+  },
+  {
     id: "tools",
     title: "通知與工具",
     summary: "通知、公告與 hsulab 指令列工具。",
