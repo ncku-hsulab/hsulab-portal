@@ -222,7 +222,7 @@ export function Ceremony({
 
   const body = (
     <div className={cn("relative flex flex-col", route ? "flex-1" : "min-h-dvh")}>
-      {!route && <LoginBackdrop />}
+      {!route && <LoginBackdrop still />}
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col px-6 pt-[var(--ceremony-top,calc(2.5rem+env(safe-area-inset-top)))] sm:justify-center-safe sm:py-16">
         {finished ? (
           <m.section
@@ -280,13 +280,12 @@ export function Ceremony({
             aria-busy={phase === "waiting" || undefined}
             className="flex flex-col items-center text-center"
           >
-            {/* While signing, everything but the visual dims (on inner elements: motion owns the
-                items' opacity); the visual keeps its travelling dot clearly in view. */}
+            {/* While signing, the column dims (on inner elements: motion owns the items' opacity);
+                the Passkey glyph below is the one focal object (2026-12-06). */}
             <div
               className={cn(
                 "flex w-full flex-col items-center [&>*>*]:transition-opacity [&>*>*]:duration-300",
-                phase === "waiting" &&
-                  "pointer-events-none select-none [&>*:not([data-hero])>*]:opacity-40",
+                phase === "waiting" && "pointer-events-none select-none [&>*>*]:opacity-40",
               )}
             >
               {eyebrow && (
@@ -339,12 +338,12 @@ export function Ceremony({
           {phase === "waiting" ? (
             <m.output
               key="waiting"
-              initial={reduced ? false : { opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.22 }}
+              initial={reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.18 }}
               className="flex flex-col items-center gap-3 text-center"
             >
-              <PasskeyRing reduced={reduced} icon={waiting.icon} />
+              <PasskeyGlyph reduced={reduced} icon={waiting.icon} />
               <p className="text-[17px] font-semibold">{waiting.title}</p>
               <p className="text-[14px] text-muted-foreground">{waiting.hint}</p>
               {waiting.cancel && (
@@ -361,8 +360,18 @@ export function Ceremony({
             <m.div
               key={finished ? `done-${stepKey}` : `idle-${stepKey}`}
               initial={reduced || still ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, ease, delay: reduced ? 0 : finished ? 0.32 : 0.22 }}
+              // A failed signature comes back here with its error: one short shake, then still.
+              animate={
+                !finished && problem && !reduced
+                  ? { opacity: 1, y: 0, x: [0, -8, 7, -4, 3, 0] }
+                  : { opacity: 1, y: 0, x: 0 }
+              }
+              transition={{
+                duration: 0.3,
+                ease,
+                delay: reduced ? 0 : finished ? 0.32 : problem ? 0 : 0.22,
+                x: { duration: 0.36, ease: "easeOut" },
+              }}
               className="flex flex-col items-center gap-3"
             >
               {(finished ? finished.notice : notice) && (
@@ -420,7 +429,7 @@ export function CeremonyRoute({ children }: { children: ReactNode }) {
   return (
     <CeremonyLayer reduced={reduced}>
       <div className="relative flex min-h-full flex-col">
-        <LoginBackdrop />
+        <LoginBackdrop still />
         <div
           ref={setHeader}
           className="peer flex justify-center px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] empty:hidden"
@@ -536,9 +545,9 @@ const heroIcon = {
 } as const;
 
 /**
- * Who → what: two nodes and a quiet link carrying a short label (SSH, 分享, 加入). While a
- * signature is pending a dot travels the link; once done the link turns green; a removal
- * draws the link broken. Static under reduced motion.
+ * Who → what: two nodes and a quiet link carrying a short label (SSH, 分享, 加入). It stays still
+ * while a signature is pending (the Passkey glyph is the one thing that moves, 2026-12-06); once
+ * done the link turns green; a removal draws the link broken.
  */
 export function FlowHero({
   from,
@@ -553,7 +562,6 @@ export function FlowHero({
   phase: StagePhase;
   severed?: boolean;
 }) {
-  const reduced = Boolean(useReducedMotion());
   return (
     <div aria-hidden className="flex w-full max-w-[22rem] items-start justify-center">
       <HeroFigure node={from} />
@@ -568,20 +576,6 @@ export function FlowHero({
                 : "bg-foreground/15",
           )}
         />
-        {phase === "waiting" && !reduced && (
-          <>
-            <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-primary/25" />
-            {[0, 0.6, 1.2].map((delay) => (
-              <m.span
-                key={delay}
-                className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_4px] shadow-primary/15"
-                initial={{ left: "0%", opacity: 0 }}
-                animate={{ left: ["0%", "100%"], opacity: [0, 1, 1, 0] }}
-                transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut", delay }}
-              />
-            ))}
-          </>
-        )}
         <span
           className={cn(
             "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background px-2.5 py-0.5 text-[12px] font-medium tracking-wide whitespace-nowrap ring-1",
@@ -623,30 +617,27 @@ function HeroFigure({ node }: { node: HeroNode }) {
 }
 
 /**
- * The waiting prompt: a fingerprint inside two rings that breathe outwards, clearly visible on
- * the light background; still under reduced motion.
+ * The waiting prompt (2026-12-06): one glyph on the plain surface, no rings or glow. It settles
+ * in with a spring, then breathes slowly (±3 %, 1.6 s) while the system Passkey prompt is up.
+ * Transform and opacity only; still under reduced motion.
  */
-function PasskeyRing({ reduced, icon }: { reduced: boolean; icon?: ReactNode }) {
+function PasskeyGlyph({ reduced, icon }: { reduced: boolean; icon?: ReactNode }) {
   return (
-    <span aria-hidden className="relative mb-1 grid size-20 place-items-center">
-      {!reduced &&
-        [0, 0.8].map((delay) => (
-          <m.span
-            key={delay}
-            className="absolute inset-0 rounded-full border-2 border-primary/50 bg-primary/10"
-            initial={{ scale: 0.85, opacity: 0 }}
-            animate={{ scale: [0.85, 1.55], opacity: [0.9, 0] }}
-            transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut", delay }}
-          />
-        ))}
+    <m.span
+      aria-hidden
+      className="mb-1 grid size-16 place-items-center rounded-[22px] bg-primary text-primary-foreground"
+      initial={reduced ? false : { scale: 0.86, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 520, damping: 32 }}
+    >
       <m.span
-        className="relative grid size-16 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_24px_-8px] shadow-primary/60"
-        animate={reduced ? undefined : { scale: [1, 1.05, 1] }}
-        transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+        className="grid place-items-center"
+        animate={reduced ? undefined : { scale: [1, 1.03, 1], opacity: [1, 0.88, 1] }}
+        transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut", delay: 0.3 }}
       >
         {icon ?? <PasskeyIcon className="size-8" strokeWidth={1.7} />}
       </m.span>
-    </span>
+    </m.span>
   );
 }
 
@@ -707,7 +698,14 @@ function Seal({
       ) : reduced ? (
         <Check className="relative size-9 text-success" strokeWidth={2.4} />
       ) : (
-        <svg viewBox="0 0 24 24" className="relative size-9 text-success" fill="none">
+        <m.svg
+          viewBox="0 0 24 24"
+          className="relative size-9 text-success"
+          fill="none"
+          initial={{ scale: 1 }}
+          animate={{ scale: [1, 1.12, 1] }}
+          transition={{ duration: 0.24, delay: 0.5, ease: "easeOut" }}
+        >
           <m.path
             d="M5 12.5l4.5 4.5L19 7.5"
             stroke="currentColor"
@@ -718,7 +716,7 @@ function Seal({
             animate={{ pathLength: 1 }}
             transition={{ duration: 0.4, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
           />
-        </svg>
+        </m.svg>
       )}
     </span>
   );
