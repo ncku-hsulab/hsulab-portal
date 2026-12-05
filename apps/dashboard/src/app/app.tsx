@@ -395,6 +395,7 @@ function Dashboard({
   const tour = useTour({ me, navigate, autoOffer: returnTo === null && !setupHoldsTour(setup) });
   const docTours: TourLauncher = {
     available: (id) => topicsFor(me).some((topic) => topic.id === id),
+    label: (id) => topicsFor(me).find((topic) => topic.id === id)?.label ?? id,
     start: (id) => void tour.start([id]),
   };
   useDeviceSetupLauncher(setup, returnTo !== null || tour.running || tour.centerOpen);

@@ -61,14 +61,23 @@ export function TopicView({
           <div className="mt-2 space-y-3">
             <DocBlocks blocks={topic.quick} embeds={embeds} />
           </div>
-          {available.length > 0 && (
-            <div className="mt-5 flex flex-wrap gap-2">
-              {available.map((id) => (
-                <Button key={id} onClick={() => tours.start(id)}>
-                  <Play className="size-4" aria-hidden />
-                  帶我做一次
-                </Button>
-              ))}
+          {available.length === 1 && available[0] && (
+            <Button className="mt-5" onClick={() => tours.start(available[0]!)}>
+              <Play className="size-4" aria-hidden />
+              帶我做一次
+            </Button>
+          )}
+          {available.length > 1 && (
+            <div className="mt-5 grid gap-2">
+              <p className="text-[13px] text-muted-foreground">帶我做一次</p>
+              <div className="flex flex-wrap gap-2">
+                {available.map((id) => (
+                  <Button key={id} variant="secondary" onClick={() => tours.start(id)}>
+                    <Play className="size-4" aria-hidden />
+                    {tours.label(id)}
+                  </Button>
+                ))}
+              </div>
             </div>
           )}
         </section>

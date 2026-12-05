@@ -13,8 +13,14 @@ export const isTourId = (id: string): id is TourId => (TOUR_IDS as readonly stri
 export interface TourLauncher {
   /** Whether this person can take the tour here (role, device); false hides the button. */
   available(id: TourId): boolean;
+  /** The tour's own name, for a topic that offers more than one. */
+  label(id: TourId): string;
   start(id: TourId): void;
 }
 
 /** Until a launcher is provided: no buttons. */
-export const noTours: TourLauncher = { available: () => false, start: () => undefined };
+export const noTours: TourLauncher = {
+  available: () => false,
+  label: (id) => id,
+  start: () => undefined,
+};
