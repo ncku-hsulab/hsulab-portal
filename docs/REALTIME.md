@@ -104,7 +104,9 @@ eventStream.connected: boolean                      // + useEventStreamConnected
 ```
 
 `lib/realtime/query-bridge.ts` maps kinds to React Query keys (`notifications` →
-`["notifications", …]`, …) and invalidates them; on `resync` it invalidates all of them. The
+`["notifications", …]`, …) and invalidates them; on `resync`, and on every reconnect (a late-committing event may have
+been missed), it invalidates all of them. `useEventStream()` is mounted once in the signed-in
+shell; features use `useRealtimeEvent(kind, handler)`. The
 bell drops its 60 s poll while the stream is connected and polls every 60 s only while it is
 down.
 

@@ -55,6 +55,7 @@ import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { hasNewRelease } from "@/lib/chunk-recovery";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
+import { useEventStream } from "@/lib/realtime/use-realtime-event";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
 import { SsoContinue } from "./components/sso-continue";
@@ -390,6 +391,7 @@ function Dashboard({
   const [centerUsed, setCenterUsed] = useState(false);
   if (tour.centerOpen && !centerUsed) setCenterUsed(true);
   useNotificationWorker(navigate);
+  useEventStream();
 
   async function signOut() {
     setSigningOut(true);

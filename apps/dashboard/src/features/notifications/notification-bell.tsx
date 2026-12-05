@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { useEffect, useRef, type MouseEvent } from "react";
+import { useEventStreamConnected } from "@/lib/realtime/use-realtime-event";
 import { cn } from "@/lib/utils";
 import { getUnreadCount } from "./client";
 import { NAVIGATE_MESSAGE, followLink, registerNotificationsWorker } from "./push";
@@ -8,12 +9,16 @@ import { NAVIGATE_MESSAGE, followLink, registerNotificationsWorker } from "./pus
 export const unreadKey = ["notifications", "unread"] as const;
 export const inboxKey = ["notifications", "inbox"] as const;
 
-/** The unread count: re-read every minute while the page is visible, and after a push. */
+/**
+ * The unread count: refreshed by realtime events (and after a push); re-read every minute
+ * only while the event stream is down.
+ */
 export function useUnreadCount(): number {
+  const live = useEventStreamConnected();
   const query = useQuery({
     queryKey: unreadKey,
     queryFn: ({ signal }) => getUnreadCount(signal),
-    refetchInterval: 60_000,
+    refetchInterval: live ? false : 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     staleTime: 15_000,
