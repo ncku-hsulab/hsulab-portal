@@ -119,7 +119,22 @@ try {
       },
     });
 
+  // Realtime events: kept only for the resume window.
+  await db.realtimeEvent.createMany({
+    data: [20, 16, 14, 1].map((minutes) => ({
+      kind: "attention",
+      roles: ["admin"],
+      data: { minutes },
+      createdAt: new Date(now.getTime() - minutes * 60_000),
+    })),
+  });
+
   const counts = await pruneHistory(db, now);
+  assert.equal(counts.realtimeEvents, 2, "realtime events older than 15 minutes go");
+  assert.deepEqual(
+    (await db.realtimeEvent.findMany({ orderBy: { id: "asc" } })).map((row) => row.data),
+    [{ minutes: 14 }, { minutes: 1 }],
+  );
   assert.equal(counts.sessions, 2, "only sessions ended more than 30 days ago go");
   assert.deepEqual(
     (await db.session.findMany({ select: { id: true }, orderBy: { createdAt: "asc" } })).map(

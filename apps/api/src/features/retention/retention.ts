@@ -17,8 +17,8 @@ const KEPT_GATEWAY_VERSIONS = 200;
 const KEPT_GATEWAY_VERSION_DAYS = 7;
 /** Route history (變更紀錄): 180 days; the current revision of a route always stays. */
 export const ROUTE_REVISION_DAYS = 180;
-/** Realtime events: an hour, well past the 10-minute resume window. */
-const REALTIME_EVENT_MS = 60 * 60 * 1000;
+/** Realtime events: 15 minutes, past the 10-minute resume window (docs/REALTIME.md). */
+export const REALTIME_EVENT_MS = 15 * 60 * 1000;
 
 /**
  * Deletes go in batches so a large backlog never becomes one long statement holding locks:
@@ -87,7 +87,7 @@ export async function pruneHistory(
   await prune("gatewaySessions", "GatewaySession", cond`$."expiresAt" < ${expired}`);
   // The inbox keeps 30 days; deliveries and action tokens go with their notification.
   await prune("notifications", "Notification", cond`$."createdAt" < ${history}`);
-  // Realtime events only serve a short resume window (docs/REALTIME.md); an hour is plenty.
+  // Realtime events only serve the resume window; older ones are useless (docs/REALTIME.md).
   await prune(
     "realtimeEvents",
     "RealtimeEvent",

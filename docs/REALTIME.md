@@ -1,7 +1,7 @@
 # Realtime events (Portal)
 
 Open pages learn about changes as they happen: a new notification, a sign-in approval request,
-a count that moved. The events say only *what* changed (a kind and an id); the page fetches
+a count that moved. The events say only _what_ changed (a kind and an id); the page fetches
 the details through the normal authorized API, so the channel never carries data a person could
 not already read.
 
@@ -23,13 +23,13 @@ not already read.
 
 ### Modules (API)
 
-| Module | Responsibility | Depends on |
-| --- | --- | --- |
-| `lib/realtime/bus.ts` — `PgBus` | The process's one LISTEN connection: `subscribe(channel, topic, handler)`, `listening`, reconnect with backoff and heartbeat. Replaces `lib/change-listener.ts` (the gateway wake-up is one subscriber). | `pg` |
-| `lib/realtime/events.ts` | The typed event catalog (`RealtimeEvent` union, audiences) and `publish(tx, event)`. | Prisma client type only |
-| `lib/realtime/hub.ts` — `EventHub` | On a notification (or a reconnect), reads rows after the last id it saw; hands each to the connections whose viewer may see it. Holds per-user connection counts. | `PgBus`, `Db` |
-| `lib/realtime/presence.ts` | `isLive(db, sessionId)`: whether a session holds a stream (any replica). | `Db` |
-| `features/realtime/routes.ts` | `GET /api/v1/events`: auth, cap, replay, heartbeat, cleanup. | hub, auth |
+| Module                             | Responsibility                                                                                                                                                                                           | Depends on              |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `lib/realtime/bus.ts` — `PgBus`    | The process's one LISTEN connection: `subscribe(channel, topic, handler)`, `listening`, reconnect with backoff and heartbeat. Replaces `lib/change-listener.ts` (the gateway wake-up is one subscriber). | `pg`                    |
+| `lib/realtime/events.ts`           | The typed event catalog (`RealtimeEvent` union, audiences) and `publish(tx, event)`.                                                                                                                     | Prisma client type only |
+| `lib/realtime/hub.ts` — `EventHub` | On a notification (or a reconnect), reads rows after the last id it saw; hands each to the connections whose viewer may see it. Holds per-user connection counts.                                        | `PgBus`, `Db`           |
+| `lib/realtime/presence.ts`         | `isLive(db, sessionId)`: whether a session holds a stream (any replica).                                                                                                                                 | `Db`                    |
+| `features/realtime/routes.ts`      | `GET /api/v1/events`: auth, cap, replay, heartbeat, cleanup.                                                                                                                                             | hub, auth               |
 
 Each module depends on an interface, not on the next one's internals (`EventSource` for the hub,
 `ChangeSource` for the gateway watchers), so tests run them with fakes and the listener can be
@@ -77,18 +77,18 @@ one query, however many tabs are open.
   event. Closed connections are removed on `abort`.
 - **Presence:** each replica writes `Session.streamSeenAt = now()` for all its open streams in
   one UPDATE every 60 s (and on connect). `isLive(db, sessionId)` is `streamSeenAt > now() - 3
-  min`.
+min`.
 
 ### Failure modes
 
-| Failure | Effect | Recovery |
-| --- | --- | --- |
-| A replica's LISTEN connection drops | That replica misses NOTIFYs | On reconnect the hub reads rows after its last id (nothing lost); the gateway watchers poll every 200 ms meanwhile |
-| A replica restarts or is drained | Its streams end | The browser reconnects (backoff, jitter), maybe to the other replica, and resumes with `Last-Event-ID` |
-| The client was away longer than the window | Gap too big | `resync`: the client invalidates everything |
-| Database down | No events, no API | The client backs off; the slow poll (and the API) recover with it |
-| A rolled-back transaction | No event | NOTIFY and the row are rolled back together |
-| Many tabs | Bounded at 10 per person per replica | Oldest replaced |
+| Failure                                    | Effect                               | Recovery                                                                                                           |
+| ------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| A replica's LISTEN connection drops        | That replica misses NOTIFYs          | On reconnect the hub reads rows after its last id (nothing lost); the gateway watchers poll every 200 ms meanwhile |
+| A replica restarts or is drained           | Its streams end                      | The browser reconnects (backoff, jitter), maybe to the other replica, and resumes with `Last-Event-ID`             |
+| The client was away longer than the window | Gap too big                          | `resync`: the client invalidates everything                                                                        |
+| Database down                              | No events, no API                    | The client backs off; the slow poll (and the API) recover with it                                                  |
+| A rolled-back transaction                  | No event                             | NOTIFY and the row are rolled back together                                                                        |
+| Many tabs                                  | Bounded at 10 per person per replica | Oldest replaced                                                                                                    |
 
 Nothing assumes affinity: the event id is global and the table is shared, so a reconnect to any
 replica resumes correctly.
@@ -109,6 +109,12 @@ been missed), it invalidates all of them. `useEventStream()` is mounted once in 
 shell; features use `useRealtimeEvent(kind, handler)`. The
 bell drops its 60 s poll while the stream is connected and polls every 60 s only while it is
 down.
+
+## Retention
+
+`RealtimeEvent` rows exist only for `Last-Event-ID` resume (10 minutes). The hourly retention
+job deletes rows older than 15 minutes in batches (`pruneHistory`, indexed on `createdAt`), so
+the table holds at most a little over an hour of events and never grows with time.
 
 ## Why PostgreSQL LISTEN/NOTIFY, not Redis
 
