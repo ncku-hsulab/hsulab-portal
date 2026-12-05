@@ -669,12 +669,9 @@ export function App() {
       <CenteredScreen>
         <ReauthProvider userId={session.me.id}>
           <div className="w-full max-w-xl py-8">
-            <p
-              role="status"
-              className="mb-5 rounded-2xl border border-border bg-card p-4 text-sm leading-6"
-            >
+            <output className="mb-5 block rounded-2xl border border-border bg-card p-4 text-sm leading-6">
               管理員重設了你的驗證器。重新設定並保存復原碼後，再登入一次。
-            </p>
+            </output>
             <Suspense fallback={<RoutePending route="/security/authenticator" />}>
               <AuthenticatorPage
                 recovery

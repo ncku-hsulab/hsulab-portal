@@ -99,7 +99,7 @@ try {
   assert.equal(mine.list.at(-1), "未分類");
   assert.deepEqual(
     mine.list.slice(0, -1),
-    [...mine.list.slice(0, -1)].sort((a, b) => a.localeCompare(b, "zh-Hant")),
+    mine.list.slice(0, -1).sort((a, b) => a.localeCompare(b, "zh-Hant")),
   );
   assert.ok(mine.list.includes(visible));
   assert.ok(mine.list.includes(ownDraft));

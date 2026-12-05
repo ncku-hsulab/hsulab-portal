@@ -21,6 +21,7 @@ import { loadMonitoring } from "@/features/operations/status/client";
 import { loadMailboxAdmin } from "@/features/mailbox-admin/client";
 import { getMyNas, getNasOverview } from "@/features/nas/client";
 import type { RoutePath } from "./routes";
+import { loadAppRoutes } from "@/features/app-routes/client";
 
 function prepare<T>(key: QueryKey, load: (signal: AbortSignal) => Promise<T>) {
   // Repeated pointer/focus events must not retry an already failed preparation.
@@ -104,10 +105,7 @@ export async function prepareRouteData(route: RoutePath, canManage: boolean): Pr
     case "/services/apps":
       reads.push(
         prepare(["admin", "apps"], getAdminApps),
-        // The routes client stays in the catalog chunk until a list is opened.
-        prepare(["admin", "app-routes"], (signal) =>
-          import("@/features/app-routes/client").then((module) => module.loadAppRoutes(signal)),
-        ),
+        prepare(["admin", "app-routes"], loadAppRoutes),
         prepare(["admin", "app-categories"], getAppCategories),
       );
       break;

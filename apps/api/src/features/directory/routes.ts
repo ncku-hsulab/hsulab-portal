@@ -18,12 +18,7 @@ const directorySettingsSchema = z
   .openapi("DirectorySettings");
 
 /** Entries visible to the signed-in person; SSO checks its own access rules. */
-export function registerDirectoryRoutes({
-  app,
-  db,
-  config,
-  authenticateRequest,
-}: RouteContext): void {
+export function registerDirectoryRoutes({ app, db, authenticateRequest }: RouteContext): void {
   app.openapi(
     createRoute({
       method: "get",
