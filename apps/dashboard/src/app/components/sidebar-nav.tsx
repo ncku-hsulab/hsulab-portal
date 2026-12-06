@@ -1,6 +1,6 @@
 import { m, useReducedMotion } from "motion/react";
-import { AppLink } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { activeChild, holds, type NavGroup, type NavNode } from "../navigation";
 import type { RoutePath } from "../routes";
 

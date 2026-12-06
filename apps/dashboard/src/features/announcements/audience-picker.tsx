@@ -1,9 +1,9 @@
 import { Search, UserPlus, X } from "lucide-react";
 import { useState } from "react";
-import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { ActionRow, Section, insetControl } from "@/components/list";
-import { cn } from "@/lib/utils";
+import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { ActionRow, Section, insetControl } from "@ncku-hsulab/ui/list";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { AnnouncementOptions, Audience } from "./client";
 
 /** How many search results show at once; typing narrows it. */

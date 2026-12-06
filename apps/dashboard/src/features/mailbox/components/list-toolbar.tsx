@@ -1,4 +1,4 @@
-import { ListToolbar, type ToolbarFilter } from "@/components/list-toolbar";
+import { ListToolbar, type ToolbarFilter } from "@ncku-hsulab/ui/list-toolbar";
 import { folders } from "@/features/mailbox/components/mailbox-filters";
 import { ALL_MAILBOXES, folderLabel, type Folder, type Mailbox } from "@/features/mailbox/model";
 

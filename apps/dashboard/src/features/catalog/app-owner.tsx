@@ -11,10 +11,10 @@ import {
   type AppOwnerCandidate,
   type AppOwnerRoleCandidate,
 } from "@/api/client";
-import { ChoiceRows } from "@/components/choice-rows";
-import { Segmented } from "@/components/segmented";
-import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, insetControl, NavigationRow, Section, ValueRow } from "@/components/list";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { FieldRow, insetControl, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
 
 const NONE = "none";

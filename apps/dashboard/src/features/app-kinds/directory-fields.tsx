@@ -3,8 +3,8 @@ import type { DirectoryApp } from "@/api/contract";
 
 /** What 位置 needs of each app in 應用目錄 (what the person sees there). */
 type Listed = Pick<DirectoryApp, "id" | "name" | "category" | "section" | "sortOrder">;
-import { ChoiceRows } from "@/components/choice-rows";
-import { Section, ToggleRow } from "@/components/list";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { Section, ToggleRow } from "@ncku-hsulab/ui/list";
 import { CategoryRows } from "@/features/applications/components/app-shared";
 import { DEFAULT_CATEGORY, MEMBER_APPS, sortCategories } from "@/lib/application-category";
 

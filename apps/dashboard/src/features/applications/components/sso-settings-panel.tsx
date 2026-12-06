@@ -11,15 +11,15 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ActionRow, Row, Section, ValueRow } from "@/components/list";
-import { DataState, EmptyState, Notice } from "@/components/page-layout";
-import { SaveBar } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { ActionRow, Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { Button } from "@ncku-hsulab/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { saveTextFile } from "@/lib/save-file";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import {
   changeCredential,
   getSso,

@@ -1,7 +1,7 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { PenLine, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { DataState, Notice } from "@/components/page-layout";
+import { DataState, Notice } from "@ncku-hsulab/ui/page-layout";
 import type { Applied } from "../api/client";
 import {
   Ceremony,

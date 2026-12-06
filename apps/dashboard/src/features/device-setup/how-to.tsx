@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { browserToOpen, type Device, type InstallStep } from "./model";
 
 /** An icon as it looks in the browser's own toolbar, inside a step's sentence. */

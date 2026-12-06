@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ActionRow, CopyRow, RowButton, ValueRow } from "@/components/list";
+import { ActionRow, CopyRow, RowButton, ValueRow } from "@ncku-hsulab/ui/list";
 import { createChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { getRevealOptions } from "./client";
 import { revealPassword, VaultError, vaultMessages } from "./vault";

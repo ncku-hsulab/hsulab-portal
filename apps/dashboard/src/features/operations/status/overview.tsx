@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { NavigationRow, Section } from "@/components/list";
+import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { groupBySection } from "@/lib/application-category";
 import { HistoryStrip, Sparkline, StateDot } from "./charts";
 import type { ServiceSummary } from "./client";

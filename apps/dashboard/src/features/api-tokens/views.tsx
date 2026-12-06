@@ -13,9 +13,9 @@ import {
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Crumb } from "@/components/breadcrumbs";
-import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { DeletionReview } from "@/components/deletion-review";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import {
   ActionRow,
   CopyRow,
@@ -24,16 +24,16 @@ import {
   Section,
   ValueRow,
   insetControl,
-} from "@/components/list";
-import { NavButton, Notice, PageHeader } from "@/components/page-layout";
-import { Chip, type ResourceChip } from "@/components/resource-list";
-import { StatusText } from "@/components/status-text";
-import { Input } from "@/components/ui/input";
+} from "@ncku-hsulab/ui/list";
+import { NavButton, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Chip, type ResourceChip } from "@ncku-hsulab/ui/resource-list";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
+import { Input } from "@ncku-hsulab/ui/input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { RotationSection } from "@/features/access-tokens/rotation";
 import { previousEnds } from "@/features/access-tokens/rotation-model";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import {
   apiTokenEnded,
   apiTokenErrors,

@@ -2,15 +2,15 @@ import { ArrowRight, Laptop } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { getSessions, revokeSession } from "@/api/client";
 import type { AccountSession } from "@/api/contract";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FieldRow, RowButton, Section, ValueRow } from "@/components/list";
-import { DataState, EmptyState, Notice } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { FieldRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { formatShortDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 const CODE_LENGTH = 8;
 

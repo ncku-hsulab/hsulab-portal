@@ -3,9 +3,9 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LOCATION_CHANGED, PATH_CHANGED } from "@/app/routes";
-import { Button } from "@/components/ui/button";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { cn } from "@/lib/utils";
+import { Button } from "@ncku-hsulab/ui/button";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { anchorsOf, onlyOptionalAfter, stepLabel, type TourDef, type TourStep } from "./model";
 import { clearTour, endTour, tourEvent, useRunningTour } from "./store";
 

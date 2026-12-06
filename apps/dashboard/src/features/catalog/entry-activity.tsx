@@ -2,10 +2,10 @@ import { ClipboardList, History } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getAudit } from "@/api/client";
 import type { AuditEvent } from "@/api/contract";
-import { ActionRow, Section, ValueRow } from "@/components/list";
-import { DataState, EmptyState } from "@/components/page-layout";
+import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { errorMessage } from "@/lib/errors";
-import { formatDate } from "@/lib/format-date";
+import { formatDate } from "@ncku-hsulab/ui/lib/format";
 
 /** What happened to an app, in words (never the raw event key). */
 const actionLabels: Record<string, string> = {

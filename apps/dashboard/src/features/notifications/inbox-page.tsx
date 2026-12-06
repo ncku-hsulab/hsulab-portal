@@ -1,28 +1,23 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { BellOff, CheckCheck, Ellipsis, Pencil, Settings, Trash2 } from "lucide-react";
+import { NavMoreMenu } from "@ncku-hsulab/ui/nav-actions";
+import { BellOff, CheckCheck, Pencil, Settings, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
-import { AutoLoadRow } from "@/components/auto-load-row";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ListToolbar } from "@/components/list-toolbar";
-import { NavigationRow, Section } from "@/components/list";
-import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
-import { SwipeRow } from "@/components/swipe-row";
-import { ViewTransition } from "@/components/view-transition";
-import { useNestedPages } from "@/lib/nested-pages";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { SwipeRow } from "@ncku-hsulab/ui/swipe-row";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
+import { Button } from "@ncku-hsulab/ui/button";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@ncku-hsulab/ui/dropdown-menu";
 import { useCursorList, type CursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
 import { errorMessage } from "@/lib/errors";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import {
   clearRead,
   deleteNotifications,
@@ -283,39 +278,31 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
             <NavButton onClick={stopEditing}>完成</NavButton>
           ) : (
             // One ⋯ menu: the inbox's actions, then its settings.
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label="通知選項"
-                className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
-              >
-                <Ellipsis className="size-5" aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {visible.length > 0 && (
-                  <DropdownMenuItem onSelect={() => setEditing(true)}>
-                    <Pencil aria-hidden />
-                    編輯
-                  </DropdownMenuItem>
-                )}
-                {unread > 0 && (
-                  <DropdownMenuItem disabled={marking} onSelect={() => void readAll()}>
-                    <CheckCheck aria-hidden />
-                    全部標為已讀
-                  </DropdownMenuItem>
-                )}
-                {hasRead && (
-                  <DropdownMenuItem variant="destructive" onSelect={() => void askClear()}>
-                    <Trash2 aria-hidden />
-                    清除已讀
-                  </DropdownMenuItem>
-                )}
-                {(unread > 0 || hasRead) && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
-                  <Settings aria-hidden />
-                  通知設定
+            <NavMoreMenu label="通知選項">
+              {visible.length > 0 && (
+                <DropdownMenuItem onSelect={() => setEditing(true)}>
+                  <Pencil aria-hidden />
+                  編輯
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              )}
+              {unread > 0 && (
+                <DropdownMenuItem disabled={marking} onSelect={() => void readAll()}>
+                  <CheckCheck aria-hidden />
+                  全部標為已讀
+                </DropdownMenuItem>
+              )}
+              {hasRead && (
+                <DropdownMenuItem variant="destructive" onSelect={() => void askClear()}>
+                  <Trash2 aria-hidden />
+                  清除已讀
+                </DropdownMenuItem>
+              )}
+              {(unread > 0 || hasRead) && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
+                <Settings aria-hidden />
+                通知設定
+              </DropdownMenuItem>
+            </NavMoreMenu>
           )
         }
       />

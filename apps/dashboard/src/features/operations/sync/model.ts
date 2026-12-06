@@ -1,6 +1,6 @@
 import type { SyncJob, SyncOverview } from "@/api/contract";
-import { formatShortDate } from "@/lib/format-date";
-import type { StatusTone } from "@/components/status-text";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import type { StatusTone } from "@ncku-hsulab/ui/status-text";
 import type { GithubPeople, GithubPerson } from "../client";
 
 export type SyncTone = StatusTone;

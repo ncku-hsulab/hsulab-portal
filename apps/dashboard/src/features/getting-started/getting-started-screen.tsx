@@ -17,7 +17,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { startOAuth, startTotpSetup } from "@/api/client";
 import type { ProviderKey, TotpSetup } from "@/api/contract";
 import { providerLabel } from "@/components/provider-icons";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import { TotpSetupFlow } from "@/features/account/components/totp-setup";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
@@ -31,7 +31,7 @@ import { notificationSettingsKey, testDevice } from "@/features/notifications/cl
 import { enablePushHere, PushPermissionError } from "@/features/notifications/push";
 import { tours, tourAvailable, TourLink } from "@/features/tours";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { groupTitles, nextItem, type GroupId, type Item, type ItemId } from "./model";
 import { closeGettingStarted } from "./store";
 import type { GettingStarted } from "./use-getting-started";

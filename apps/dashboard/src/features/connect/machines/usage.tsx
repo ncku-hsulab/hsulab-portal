@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Section, sectionSurface } from "@/components/list";
-import { Segmented } from "@/components/segmented";
-import { cn } from "@/lib/utils";
-import { StatusText, type StatusTone } from "@/components/status-text";
-import { Button } from "@/components/ui/button";
+import { Section, sectionSurface } from "@ncku-hsulab/ui/list";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
+import { StatusText, type StatusTone } from "@ncku-hsulab/ui/status-text";
+import { Button } from "@ncku-hsulab/ui/button";
 import { UsageBar } from "@/features/operations/status/charts";
 import {
   bytesText,

@@ -1,8 +1,8 @@
 import { Globe, Network, Plus, ShieldCheck, Timer, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DeletionReview } from "@/components/deletion-review";
-import { EditSheet } from "@/components/edit-sheet";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   ActionRow,
   FieldRow,
@@ -11,12 +11,12 @@ import {
   RowButton,
   Section,
   ValueRow,
-} from "@/components/list";
-import { DataState } from "@/components/page-layout";
-import { StatusText } from "@/components/status-text";
+} from "@ncku-hsulab/ui/list";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   clearSignInBlock,
   loadSignInProtection,

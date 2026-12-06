@@ -1,7 +1,7 @@
 import { ArrowUpRight, Loader2, LogOut } from "lucide-react";
 import { useState } from "react";
-import { NavigationRow, Section, ValueRow } from "@/components/list";
-import { Button } from "@/components/ui/button";
+import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { Button } from "@ncku-hsulab/ui/button";
 import { guestApi, type GuestMe } from "./client";
 import { GuestShell, StepHeading, TextAction } from "./guest-shell";
 import { dateIn, useLang, words } from "./i18n";

@@ -1,16 +1,16 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
-import { scrollContentTo } from "@/lib/scroll-root";
+import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import { routeSuffixes, suffixOf } from "../client";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
-import { useFlowDialog } from "@/components/flow-dialog";
+import { useFlowDialog } from "@ncku-hsulab/ui/flow-dialog";
 import { ApiError } from "@/api/client";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Section, ValueRow } from "@/components/list";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { createAppRoute, probeUpstream, type AppRoute, type AppRoutesOverview } from "../client";
 import { setAppPosition } from "@/api/client";
 import type { DirectoryApp } from "@/api/contract";
-import { CheckRows } from "@/components/choice-rows";
+import { CheckRows } from "@ncku-hsulab/ui/choice-rows";
 import {
   DirectoryFields,
   afterFor,
@@ -32,8 +32,8 @@ import {
   type Draft,
   type MachineScope,
 } from "./route-fields";
-import { StepHeading, StepList } from "@/components/step-list";
-import { SaveBar } from "@/components/settings-page";
+import { StepHeading, StepList } from "@ncku-hsulab/ui/step-list";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
 import { ingressLabel, accessText, routeErrorMessage, upstreamText } from "./shared";
 
 /** The step whose fields a server refusal is about. */

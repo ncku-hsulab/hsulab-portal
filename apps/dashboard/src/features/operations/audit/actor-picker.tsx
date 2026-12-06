@@ -2,14 +2,14 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { getUsers } from "@/api/client";
-import { InitialAvatar } from "@/components/initial-avatar";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@ncku-hsulab/ui/dialog";
 
 /** Pick one account to filter by: search by name, username or email. */
 export function ActorPicker({

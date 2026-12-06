@@ -2,9 +2,9 @@ import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { getSessions } from "@/api/client";
 import type { RoutePath } from "@/app/routes";
-import { PageHeader } from "@/components/page-layout";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Download, Laptop } from "lucide-react";
-import { SectionLayout } from "@/components/section-layout";
+import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
 import { CliDevicesPage } from "./cli-devices-page";
 import { CliPage } from "./cli-page";
 

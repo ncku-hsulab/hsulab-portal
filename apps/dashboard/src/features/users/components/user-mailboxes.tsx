@@ -1,7 +1,7 @@
 import { Inbox, MailX, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import type { AdminUser } from "@/api/contract";
-import { NavigationRow, Section } from "@/components/list";
-import { DataState, EmptyState } from "@/components/page-layout";
+import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { loadMailboxAdmin, type AdminMailbox } from "@/features/mailbox-admin/client";
 import { roleText } from "@/lib/roles";

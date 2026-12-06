@@ -1,13 +1,13 @@
 import { GitBranch } from "lucide-react";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { Footnote, ProfileRow, sectionSurface } from "@/components/list";
-import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState } from "@/components/page-layout";
-import { VirtualList } from "@/components/virtual-list";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { Footnote, ProfileRow, sectionSurface } from "@ncku-hsulab/ui/list";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { VirtualList } from "@ncku-hsulab/ui/virtual-list";
 import { useResource } from "@/hooks/use-resource";
 import { loadGithubPeople, type GithubPeople, type GithubPerson } from "../client";
 import { describePerson, filterPeople, inGroup, peopleGroups, type SyncQuery } from "./model";
-import { StatusText } from "@/components/status-text";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
 
 /** Everyone Portal knows in the GitHub organization, the ones needing attention first. */
 export function GithubPeopleSection({

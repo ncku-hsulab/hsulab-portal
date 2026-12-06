@@ -1,24 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, Ellipsis, Megaphone, Plus, Settings } from "lucide-react";
+import { NavAddButton, NavMoreMenu } from "@ncku-hsulab/ui/nav-actions";
+import { CheckCheck, Megaphone, Settings } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
-import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
-import { Pane, PaneEmpty, SplitPanes, paneBar } from "@/components/split-panes";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { ViewTransition } from "@/components/view-transition";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Pane, PaneEmpty, SplitPanes, paneBar } from "@ncku-hsulab/ui/split-panes";
+import { Button } from "@ncku-hsulab/ui/button";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@ncku-hsulab/ui/dropdown-menu";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useListQuery } from "@/hooks/use-list-query";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { useResource } from "@/hooks/use-resource";
-import { useNestedPages } from "@/lib/nested-pages";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { AnnouncementDetail } from "./announcement-detail";
 import { AnnouncementList } from "./announcement-list";
 import {
@@ -265,31 +260,18 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     refreshing: list.status === "ready" && list.refreshing,
     actions: (
       <>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label="公告選項"
-            className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
-          >
-            <Ellipsis className="size-5" aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem disabled={unread === 0} onSelect={() => void readAll()}>
-              <CheckCheck aria-hidden />
-              全部標為已讀
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
-              <Settings aria-hidden />
-              通知設定
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {canPost && (
-          <NavButton onClick={() => go({ name: "new" })}>
-            <Plus className="size-4" aria-hidden />
-            新增
-          </NavButton>
-        )}
+        <NavMoreMenu label="公告選項">
+          <DropdownMenuItem disabled={unread === 0} onSelect={() => void readAll()}>
+            <CheckCheck aria-hidden />
+            全部標為已讀
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => navigate("/account/notifications")}>
+            <Settings aria-hidden />
+            通知設定
+          </DropdownMenuItem>
+        </NavMoreMenu>
+        {canPost && <NavAddButton label="新增公告" onClick={() => go({ name: "new" })} />}
       </>
     ),
   };

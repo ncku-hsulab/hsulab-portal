@@ -1,9 +1,9 @@
 import { Laptop, Monitor, Server, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/app/components/brand-mark";
-import { useInGroup } from "@/components/list";
+import { useInGroup } from "@ncku-hsulab/ui/list";
 import { CopyButton } from "@/features/nas/copy-button";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /** Small pieces every Connect page shares: machine icons, terminal lines, empty states. */
 

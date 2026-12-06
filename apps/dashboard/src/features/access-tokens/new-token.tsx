@@ -1,12 +1,19 @@
 import { AppWindow } from "lucide-react";
-import { NumberInput } from "@/components/number-input";
+import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useId, useState, type FormEvent } from "react";
-import type { Crumb } from "@/components/breadcrumbs";
-import { CopyRow, FieldRow, Section, ToggleRow, ValueRow, insetControl } from "@/components/list";
-import { NavButton, Notice, PageHeader } from "@/components/page-layout";
-import { Input } from "@/components/ui/input";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import {
+  CopyRow,
+  FieldRow,
+  Section,
+  ToggleRow,
+  ValueRow,
+  insetControl,
+} from "@ncku-hsulab/ui/list";
+import { NavButton, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Input } from "@ncku-hsulab/ui/input";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { CheckRows, ChoiceRows } from "@/components/choice-rows";
+import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
 import { createToken, type AccessTokenList, type CreatedToken, type TokenScope } from "./client";
 import { previousEnds } from "./rotation-model";
 import { tokenFailure } from "./token-rows";

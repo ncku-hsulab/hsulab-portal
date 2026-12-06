@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /**
  * A stable hue (0–359) for an app name, so an app without an uploaded icon keeps the same

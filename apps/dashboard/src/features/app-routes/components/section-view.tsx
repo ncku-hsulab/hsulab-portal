@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EditSheet } from "@/components/edit-sheet";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   probeUpstream,
   routeSuffixes,

@@ -10,12 +10,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect } from "react";
-import type { Crumb } from "@/components/breadcrumbs";
-import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
-import { TabCount } from "@/components/resource-tabs";
-import { SectionLayout } from "@/components/section-layout";
-import { StatusText } from "@/components/status-text";
-import { TabIntro } from "@/components/tab-intro";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { DataState, EmptyState, NavButton, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
+import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
+import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { getMachine, getMachineByName } from "../api/client";
 import type { Grantee, MachineDetail } from "../api/types";
 import type { ConnectNav, Viewer } from "../connect-page";

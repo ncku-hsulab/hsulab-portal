@@ -1,9 +1,9 @@
 import { MinusCircle, Search } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { Segmented } from "@/components/segmented";
-import { ProfileRow, RowButton, Section, ValueRow } from "@/components/list";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
+import { ProfileRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import type { MailboxAdminOverview, MemberGrant, RoleGrant } from "../client";
 
 type Level = "none" | "read" | "manage";

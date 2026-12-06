@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { EditSheet } from "@/components/edit-sheet";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import type { Applied } from "../api/client";
 import { CeremonyOverlay } from "../lib/ceremony";
 import { FlowHero, type HeroNode } from "../lib/ceremony-stage";

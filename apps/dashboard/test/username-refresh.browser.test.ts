@@ -32,7 +32,7 @@ import { useState } from "react";
 import { UsernameEditor } from ${JSON.stringify(join(dashboard, "src/features/account/components/username-editor.tsx"))};
 import { AccountPage } from ${JSON.stringify(join(dashboard, "src/features/account/pages/account-page.tsx"))};
 import { ReauthProvider } from ${JSON.stringify(join(dashboard, "src/features/account/reauth/reauth-context.tsx"))};
-import { TooltipProvider } from ${JSON.stringify(join(dashboard, "src/components/ui/tooltip.tsx"))};
+import { TooltipProvider } from ${JSON.stringify(Bun.resolveSync("@ncku-hsulab/ui/tooltip", dashboard))};
 function Fixture() {
   const [label, setLabel] = useState("member");
   const account = new URLSearchParams(location.search).has("account");

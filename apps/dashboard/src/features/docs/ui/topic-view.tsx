@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Section } from "@/components/list";
+import { Section } from "@ncku-hsulab/ui/list";
 import { TableOfContents } from "@/features/integration-docs/toc";
 import { DETAILS, QUICK, type DocTopic } from "../model";
 import type { DocsSource } from "../source";

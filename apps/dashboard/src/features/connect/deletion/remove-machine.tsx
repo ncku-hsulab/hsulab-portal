@@ -1,9 +1,9 @@
 import { useReducedMotion } from "motion/react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { HoldButton } from "@/components/hold-button";
-import { ChoiceRows } from "@/components/choice-rows";
-import { Section, ToggleRow } from "@/components/list";
+import { HoldButton } from "@ncku-hsulab/ui/hold-button";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { Section, ToggleRow } from "@ncku-hsulab/ui/list";
 import { bytesText } from "@/features/operations/status/model";
 import { errorMessage, UserFacingError } from "@/lib/errors";
 import { deleteMachine, getDeletionPreview } from "../api/client";
@@ -15,7 +15,7 @@ import type { Role } from "../machines/machine-screen";
 import { CeremonyOverlay } from "../lib/ceremony";
 import { Ceremony, FlowHero, type StagePhase } from "../lib/ceremony-stage";
 import { SignStage } from "../signing/sign-stage";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   removalFailure,
   removalPreparer,

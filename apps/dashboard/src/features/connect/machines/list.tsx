@@ -1,10 +1,10 @@
 import { Plus } from "lucide-react";
 import { TourLink } from "@/features/tours";
 import { useState } from "react";
-import { ListToolbar } from "@/components/list-toolbar";
-import { NavigationRow, Section, RowButton, ValueRow } from "@/components/list";
-import { DataState, EmptyState, Notice } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { NavigationRow, Section, RowButton, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
 import { listMachines } from "../api/client";
 import type { Machine } from "../api/types";

@@ -2,9 +2,9 @@ import { Bookmark, KeyRound, ShieldCheck, Waypoints, type LucideIcon } from "luc
 import { useState, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
 import type { components } from "@/api/schema.gen";
-import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { CopyRow as ListCopyRow, FieldRow, Section, insetControl } from "@/components/list";
-import { Input } from "@/components/ui/input";
+import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { CopyRow as ListCopyRow, FieldRow, Section, insetControl } from "@ncku-hsulab/ui/list";
+import { Input } from "@ncku-hsulab/ui/input";
 import { roleChoices } from "@/lib/roles";
 
 export const typeMeta: Record<

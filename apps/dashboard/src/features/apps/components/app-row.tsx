@@ -8,8 +8,8 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+} from "@ncku-hsulab/ui/dropdown-menu";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /** What an app is, in the three kinds members know (書籤 · 單一登入 · 自架服務), not protocols. */
 export const kindNames: Record<DirectoryApp["type"], string> = {

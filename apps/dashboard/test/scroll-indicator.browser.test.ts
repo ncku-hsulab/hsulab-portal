@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { edgeInsets, thumbGeometry } from "../src/components/scroll-indicator";
-import { chrome, runFixture, source } from "./browser-fixture";
+import { edgeInsets, thumbGeometry } from "@ncku-hsulab/ui/scroll-indicator";
+import { chrome, pkg, runFixture, source } from "./browser-fixture";
 
 test("the indicator runs between the bars pinned at the edges", () => {
   const view = { top: 56, bottom: 747 };
@@ -54,7 +54,7 @@ test.skipIf(!chrome)(
       `
 import { createRoot } from "react-dom/client";
 import { useRef } from "react";
-import { ScrollIndicator } from ${source("components/scroll-indicator.tsx")};
+import { ScrollIndicator } from ${pkg("scroll-indicator")};
 
 function Host() {
   const scroller = useRef(null);

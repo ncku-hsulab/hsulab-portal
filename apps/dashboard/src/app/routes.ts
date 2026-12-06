@@ -185,10 +185,12 @@ export function withQuery(target: string, query: string): string {
   return text ? `${path}?${text}` : path;
 }
 
-/** Fired after the app changes the URL itself, so nested sections can follow it. */
-export const LOCATION_CHANGED = "hsulab:location";
-/** Fired after a section moves between its own sub-pages, so the shell's nav can follow. */
-export const PATH_CHANGED = "hsulab:path";
+/**
+ * `LOCATION_CHANGED`: fired after the app changes the URL itself, so nested sections can follow
+ * it. `PATH_CHANGED`: fired after a section moves between its own sub-pages, so the shell's nav
+ * can follow. Shared with the library's `useNestedPages`.
+ */
+export { LOCATION_CHANGED, PATH_CHANGED } from "@ncku-hsulab/ui/navigation/events";
 
 /**
  * Pages that share one header and sub-nav (帳號安全, 個人資料, hsulab-cli): moving between their

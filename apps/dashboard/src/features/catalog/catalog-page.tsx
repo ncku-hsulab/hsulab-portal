@@ -1,4 +1,5 @@
 import { AppWindow, Network } from "lucide-react";
+import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -14,11 +15,11 @@ import {
   uploadApplicationIcon,
   type CreateApplicationInput,
 } from "@/api/client";
-import type { Crumb } from "@/components/breadcrumbs";
-import { FlowDialog } from "@/components/flow-dialog";
-import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
-import { ViewTransition } from "@/components/view-transition";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { FlowDialog } from "@ncku-hsulab/ui/flow-dialog";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import type { RoutePath } from "@/app/routes";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { linkRouteSso, loadAppRoutes, type AppRoutesOverview } from "@/features/app-routes/client";
@@ -33,7 +34,7 @@ import {
 } from "@/features/applications/components/new-app-view";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { useNavigate } from "@/lib/navigate";
+import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { queryClient } from "@/lib/query-client";
 import { DirectoryList } from "./directory-list";
 import { EntryScreen, type EntryNav, type RouteState } from "./entry-screen";
@@ -290,11 +291,7 @@ export function CatalogPage({
         title={title}
         info={descriptions[base]}
         refreshing={refreshing}
-        actions={
-          <NavButton strong={false} tour="apps-new" onClick={openNew}>
-            新增
-          </NavButton>
-        }
+        actions={<NavAddButton label="新增應用" tour="apps-new" onClick={openNew} />}
       />
       {children}
     </>

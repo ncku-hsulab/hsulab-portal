@@ -1,8 +1,8 @@
 import { BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavigationRow } from "@/components/list";
-import { AppLink } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
+import { NavigationRow } from "@ncku-hsulab/ui/list";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { docPath } from "./links";
 import type { DocTarget } from "./model";
 

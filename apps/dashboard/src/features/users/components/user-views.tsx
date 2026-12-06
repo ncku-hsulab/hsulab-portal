@@ -22,18 +22,18 @@ import {
   type UpdateUserInput,
 } from "@/api/client";
 import { isAssignedRole, type AdminUser } from "@/api/contract";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ActionRow, NavigationRow, Section, ValueRow } from "@/components/list";
-import { DataState, NavButton, Notice } from "@/components/page-layout";
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { ActionRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, NavButton, Notice } from "@ncku-hsulab/ui/page-layout";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { providerLabel } from "@/components/provider-icons";
-import { SaveBar } from "@/components/settings-page";
-import type { Tone } from "@/components/status-badge";
-import { Textarea } from "@/components/ui/textarea";
-import { CheckRows, ChoiceRows } from "@/components/choice-rows";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import type { Tone } from "@ncku-hsulab/ui/status-badge";
+import { Textarea } from "@ncku-hsulab/ui/textarea";
+import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { DRILL_IN_QUERY } from "@/components/section-layout";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { DRILL_IN_QUERY } from "@ncku-hsulab/ui/section-layout";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { roleChoices, roleText } from "@/lib/roles";

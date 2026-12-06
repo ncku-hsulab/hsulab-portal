@@ -2,10 +2,10 @@ import { KeyRound, Link2Off, Plus, Power, ShieldCheck, UsersRound } from "lucide
 import { useState } from "react";
 import type { AdminApp } from "@/api/contract";
 import { disableApplication, enableApplication } from "@/api/client";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EditSheet } from "@/components/edit-sheet";
-import { ChoiceRows } from "@/components/choice-rows";
-import { ActionRow, NavigationRow, Section, ToggleRow, ValueRow } from "@/components/list";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { ActionRow, NavigationRow, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { toast } from "sonner";
 import { linkRouteSso, unlinkRouteSso } from "@/features/app-routes/client";
 import { routeErrorMessage } from "@/features/app-routes/components/shared";

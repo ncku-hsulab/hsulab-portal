@@ -1,6 +1,6 @@
 import { HardDrive, Monitor, Network } from "lucide-react";
-import { EmptyState } from "@/components/page-layout";
-import { Row, Section, ValueRow } from "@/components/list";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { Row, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { bytesText } from "@/features/operations/status/model";
 import {
   clockText,

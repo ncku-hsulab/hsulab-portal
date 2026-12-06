@@ -1,22 +1,22 @@
 import { ChevronsUpDown, LayoutList, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { Segmented } from "@/components/segmented";
-import { Section, Row } from "@/components/list";
-import type { Crumb } from "@/components/breadcrumbs";
-import { DataState, PageHeader } from "@/components/page-layout";
-import { Breakable } from "@/components/resource-list";
-import { TabCount } from "@/components/resource-tabs";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
+import { Section, Row } from "@ncku-hsulab/ui/list";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { DataState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Breakable } from "@ncku-hsulab/ui/resource-list";
+import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { SectionLayout, withIcons } from "@/components/section-layout";
+} from "@ncku-hsulab/ui/dropdown-menu";
+import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import { useResource } from "@/hooks/use-resource";
-import { formatShortDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { HistoryStrip, LineChart, StateDot, useScrub } from "./charts";
 import { loadServiceDetail, ranges, type Range, type ServiceDetail } from "./client";
 import { IncidentList, IncidentSummary } from "./incidents-view";

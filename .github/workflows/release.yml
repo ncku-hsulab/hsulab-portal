@@ -99,6 +99,8 @@ jobs:
           target: api
           platforms: linux/amd64
           push: true
+          # Only for `bun install` (@ncku-hsulab/ui); a BuildKit secret never lands in a layer.
+          secrets: node_auth_token=${{ secrets.GITHUB_TOKEN }}
           tags: ghcr.io/ncku-hsulab/hsulab-portal:${{ github.event.release.tag_name || inputs.version }}
           build-args: PORTAL_VERSION=${{ github.event.release.tag_name || inputs.version }}
           labels: |
@@ -114,6 +116,8 @@ jobs:
           target: dashboard
           platforms: linux/amd64
           push: true
+          # Only for `bun install` (@ncku-hsulab/ui); a BuildKit secret never lands in a layer.
+          secrets: node_auth_token=${{ secrets.GITHUB_TOKEN }}
           tags: ghcr.io/ncku-hsulab/hsulab-portal-dashboard:${{ github.event.release.tag_name || inputs.version }}
           build-args: PORTAL_VERSION=${{ github.event.release.tag_name || inputs.version }}
           labels: |
@@ -148,6 +152,9 @@ jobs:
     runs-on: ${{ inputs.runner == 'ubuntu-22.04' && 'ubuntu-22.04' || inputs.runner == 'ubuntu-24.04' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 10
     environment: cloudflare-mail
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -167,6 +174,8 @@ jobs:
           key: ${{ runner.os }}-bun-1.4.4-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-1.4.4-
       - run: bun install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Deploy the mail Worker; existing Worker secrets are retained
         run: bun run mail:deploy && bun run inbox:deploy
         env:

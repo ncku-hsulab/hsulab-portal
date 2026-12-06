@@ -1,8 +1,8 @@
 import { Globe, Lock, ShieldCheck, type LucideIcon } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { errorMessage } from "@/lib/errors";
-export type { Role } from "@/components/settings-page";
-import type { Role } from "@/components/settings-page";
+export type { Role } from "@ncku-hsulab/ui/settings-page";
+import type { Role } from "@ncku-hsulab/ui/settings-page";
 import { routeErrors, type AccessPolicy, type AppRoute, type RouteAccess } from "../client";
 
 export const accessMeta: Record<RouteAccess, { label: string; hint: string; icon: LucideIcon }> = {

@@ -7,12 +7,12 @@ import {
   SquareTerminal,
   UserRound,
 } from "lucide-react";
-import { useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
-import type { Crumb } from "@/components/breadcrumbs";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { pageInfo, useNavBarState } from "@/components/nav-bar-state";
-import { ScrollIndicator } from "@/components/scroll-indicator";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { pageInfo, useNavBarState } from "@ncku-hsulab/ui/nav-bar-state";
+import { AppShell as SharedAppShell, topBarClass } from "@ncku-hsulab/ui/app-shell";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,14 +20,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@ncku-hsulab/ui/dropdown-menu";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { NotificationBell } from "@/features/notifications/notification-bell";
-import { AppLink, type Navigate } from "@/lib/navigate";
-import { parentOf } from "@/lib/navigation/parent";
-import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
-import { cn } from "@/lib/utils";
-import { useFocusLayoutState } from "../focus-layout";
+import { AppLink, type Navigate } from "@ncku-hsulab/ui/navigation/link";
+import { parentOf } from "@ncku-hsulab/ui/navigation/parent";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
+import { useFocusLayoutState } from "@ncku-hsulab/ui/focus-layout";
 import {
   contextHome,
   contextLabel,
@@ -44,7 +43,7 @@ import { ContextSwitcher } from "./context-switcher";
 import { tabBarUpdate, tabNodes } from "../tab-bar";
 import { useTabBar } from "../use-tab-bar";
 import { MobileTabBar, MoreSheet } from "./mobile-nav";
-import { PhoneNavBar } from "./phone-nav-bar";
+import { PhoneNavBar } from "@ncku-hsulab/ui/phone-nav-bar";
 import { SidebarNav } from "./sidebar-nav";
 import { useAnnouncementUnread } from "@/features/announcements/use-unread";
 import { VersionRow } from "./version-row";
@@ -196,12 +195,10 @@ export function AppShell({
   const back: Crumb | undefined =
     bar.back ?? parentOf(trail) ?? fallbackParent(groups, route, pathname);
   const [moreOpen, setMoreOpen] = useState(false);
-  const scrollArea = useRef<HTMLDivElement>(null);
   const [editingTabs, setEditingTabs] = useState(false);
   const tabBar = useTabBar(me.tabBar);
   const nodes = groups.flatMap((group) => group.items);
   const tabs = tabNodes(context, tabBar.bar[context], nodes);
-  const defaultTabs = tabNodes(context, undefined, nodes);
   const inConsole = context === "console";
   const warmLink = (event: SyntheticEvent) => {
     if (!(event.target instanceof Element)) return;
@@ -226,81 +223,67 @@ export function AppShell({
     />
   );
   return withFocus(
-    <div
+    <SharedAppShell
       onPointerOver={warmLink}
       onFocusCapture={warmLink}
       onPointerDown={warmLink}
-      data-focus-layout={focus || undefined}
+      focus={focus}
       data-context={context}
-      className={cn(
-        "relative flex h-dvh flex-col overflow-hidden",
-        "lg:grid lg:grid-cols-[256px_minmax(0,1fr)]",
-      )}
-    >
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-marker focus:px-4 focus:py-2 focus:text-sm focus:font-medium"
-      >
-        跳到主要內容
-      </a>
-      {/* The console's mode cue: a thin bar along the top edge (with the label in the nav). */}
-      {inConsole && !focus && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 z-40 h-[3px] bg-marker"
-        />
-      )}
-
-      <aside
-        aria-label="入口導覽"
-        inert={focus}
-        aria-hidden={focus || undefined}
-        className="hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
-      >
-        <div className="flex h-16 items-center justify-between gap-2 pr-2.5 pl-4">
-          <AppLink href={home} onNavigate={() => navigate(home)} className="rounded-md">
-            <BrandLockup />
-          </AppLink>
-          <NotificationBell
-            onOpen={() => navigate("/notifications")}
-            current={route === "/notifications"}
+      sidebarLabel="入口導覽"
+      overlay={
+        // The console's mode cue: a thin bar along the top edge (with the label in the nav).
+        inConsole &&
+        !focus && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 z-40 h-[3px] bg-marker"
           />
-        </div>
-        <div className="grid gap-1 px-3 pb-2">
-          {isAdmin ? <ContextSwitcher context={context} onSwitch={onSwitchContext} /> : null}
-          <button
-            type="button"
-            onClick={onOpenPalette}
-            data-tour="palette-open"
-            className="flex h-10 items-center gap-2.5 rounded-xl px-3 text-[13.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-          >
-            <Search className="size-4 shrink-0" aria-hidden />
-            <span className="flex-1 text-left">搜尋</span>
-            <kbd className="rounded-md bg-background/70 px-1.5 font-sans text-[11px]">
-              {shortcutLabel}
-            </kbd>
-          </button>
-        </div>
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
-          <SidebarNav
-            groups={groups}
-            route={route}
-            pathname={pathname}
-            onNavigate={navigate}
-            badges={badges}
-          />
-        </nav>
-        <div className="border-t border-sidebar-border p-3">{accountMenu()}</div>
-      </aside>
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-dvh">
-        {/* iOS 26 blurs plain content at the top edge of an installed app; a sticky bar there is
-            treated as the app's own toolbar instead (as on the website workspace). The inset
-            padding covers layouts that run under the status bar. */}
+        )
+      }
+      sidebar={
+        <>
+          <div className="flex h-16 items-center justify-between gap-2 pr-2.5 pl-4">
+            <AppLink href={home} onNavigate={() => navigate(home)} className="rounded-md">
+              <BrandLockup />
+            </AppLink>
+            <NotificationBell
+              onOpen={() => navigate("/notifications")}
+              current={route === "/notifications"}
+            />
+          </div>
+          <div className="grid gap-1 px-3 pb-2">
+            {isAdmin ? <ContextSwitcher context={context} onSwitch={onSwitchContext} /> : null}
+            <button
+              type="button"
+              onClick={onOpenPalette}
+              data-tour="palette-open"
+              className="flex h-10 items-center gap-2.5 rounded-xl px-3 text-[13.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <Search className="size-4 shrink-0" aria-hidden />
+              <span className="flex-1 text-left">搜尋</span>
+              <kbd className="rounded-md bg-background/70 px-1.5 font-sans text-[11px]">
+                {shortcutLabel}
+              </kbd>
+            </button>
+          </div>
+          <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="主要導覽">
+            <SidebarNav
+              groups={groups}
+              route={route}
+              pathname={pathname}
+              onNavigate={navigate}
+              badges={badges}
+            />
+          </nav>
+          <div className="border-t border-sidebar-border p-3">{accountMenu()}</div>
+        </>
+      }
+      topBar={
+        // iOS 26 blurs plain content at the top edge of an installed app; a sticky bar there is
+        // treated as the app's own toolbar instead. The inset padding covers layouts that run
+        // under the status bar.
         <PhoneNavBar
-          inert={focus}
-          aria-hidden={focus || undefined}
-          className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
+          className={topBarClass}
           back={back}
           shortLabel={back ? shortLabel(groups, back.href) : undefined}
           onBack={() => back && navigate(back.href, { back: true })}
@@ -337,57 +320,40 @@ export function AppShell({
             </>
           }
         />
-        {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. Its
-            indicator runs between the bars pinned in it, never under them. */}
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            ref={scrollArea}
-            id={SCROLL_ROOT_ID}
-            // --sticky-top: where sticky tab rows and filter bars pin (under the wide-screen
-            // compact title bar; phones and tablets have the shell's own bar outside this area).
-            className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [--sticky-top:0px] lg:[--sticky-top:3rem]"
-          >
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
-            >
-              {children}
-            </main>
-          </div>
-          <ScrollIndicator target={scrollArea} />
-        </div>
-      </div>
-
-      <MobileTabBar
-        hidden={focus}
-        tabs={tabs}
-        others={nodes.filter((node) => !tabs.includes(node))}
-        route={route}
-        onNavigate={navigate}
-        onMore={() => setMoreOpen(true)}
-        onEdit={() => {
-          setEditingTabs(true);
-          setMoreOpen(true);
-        }}
-        badges={badges}
-      />
-      <MoreSheet
-        open={moreOpen}
-        onOpenChange={setMoreOpen}
-        editing={editingTabs}
-        onEditingChange={setEditingTabs}
-        context={context}
-        isAdmin={isAdmin}
-        groups={groups}
-        tabs={tabs}
-        defaultTabs={defaultTabs}
-        onSaveTabs={(paths) => void tabBar.save(tabBarUpdate(context, paths))}
-        onNavigate={navigate}
-        onSwitch={onSwitchContext}
-        onSearch={onOpenPalette}
-        badges={badges}
-      />
-    </div>,
+      }
+      tabBar={
+        <>
+          <MobileTabBar
+            tabs={tabs}
+            others={nodes.filter((node) => !tabs.includes(node))}
+            route={route}
+            onNavigate={navigate}
+            onMore={() => setMoreOpen(true)}
+            onEdit={() => {
+              setEditingTabs(true);
+              setMoreOpen(true);
+            }}
+            badges={badges}
+          />
+          <MoreSheet
+            open={moreOpen}
+            onOpenChange={setMoreOpen}
+            editing={editingTabs}
+            onEditingChange={setEditingTabs}
+            context={context}
+            isAdmin={isAdmin}
+            groups={groups}
+            tabs={tabs}
+            onSaveTabs={(paths) => void tabBar.save(tabBarUpdate(context, paths))}
+            onNavigate={navigate}
+            onSwitch={onSwitchContext}
+            onSearch={onOpenPalette}
+            badges={badges}
+          />
+        </>
+      }
+    >
+      {children}
+    </SharedAppShell>,
   );
 }

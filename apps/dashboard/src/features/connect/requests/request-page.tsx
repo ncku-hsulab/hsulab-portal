@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { DataState } from "@/components/page-layout";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
 import { errorMessage } from "@/lib/errors";
 import { cancelRequest, getRequest } from "../api/client";
 import type { AccessRequest, RequesterDevice } from "../api/types";

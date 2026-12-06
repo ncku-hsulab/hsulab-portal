@@ -16,10 +16,10 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { ChoiceRows } from "@/components/choice-rows";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EditSheet } from "@/components/edit-sheet";
-import { InitialAvatar } from "@/components/initial-avatar";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import {
   ActionRow,
   FieldRow,
@@ -30,12 +30,12 @@ import {
   Section,
   ToggleRow,
   ValueRow,
-} from "@/components/list";
-import { ListToolbar } from "@/components/list-toolbar";
-import { DataState } from "@/components/page-layout";
-import { formatShortDate } from "@/lib/format-date";
+} from "@ncku-hsulab/ui/list";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { AppRoute, AppRoutesOverview } from "../client";
 import {
   addGuests,

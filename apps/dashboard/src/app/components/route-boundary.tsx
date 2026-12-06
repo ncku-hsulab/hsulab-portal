@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeader } from "@/components/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { routeLabel, type RoutePath } from "../routes";
 import { isChunkLoadError, recoverChunkLoad } from "@/lib/chunk-recovery";
 import { reportRouteFailure } from "@/lib/route-diagnostics";

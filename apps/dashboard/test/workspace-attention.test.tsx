@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Callout, CalloutStack } from "../src/components/callout";
+import { Callout, CalloutStack } from "@ncku-hsulab/ui/callout";
 import { workspaceAttention } from "../src/features/overview/model";
 
 const none = { pendingRequests: 0, tokens: [] } as const;

@@ -1,4 +1,4 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { ArrowRight, Loader2, Mail } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
@@ -12,12 +12,12 @@ import {
 } from "@/api/client";
 import type { Me, ProviderKey } from "@/api/contract";
 import { providerLabel } from "@/components/provider-icons";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Input } from "@ncku-hsulab/ui/input";
+import { Label } from "@ncku-hsulab/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { CHALLENGE_FAILED, HumanCheckDialog, useHumanCheck, waitText } from "../human-check";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { BrandMark } from "@/app/components/brand-mark";
 import { AutoHeight } from "../components/auto-height";
 import { CodeActions } from "../components/code-actions";

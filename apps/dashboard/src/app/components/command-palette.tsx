@@ -14,7 +14,7 @@ import {
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { getApps } from "@/api/client";
 import type { Me } from "@/api/contract";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@ncku-hsulab/ui/dialog";
 import { loadAppRoutes } from "@/features/app-routes/client";
 import { listMachines } from "@/features/connect/api/client";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
@@ -22,7 +22,7 @@ import { useConnect } from "@/features/connect/lib/query";
 import { userList } from "@/features/users/lib/user-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useResource } from "@/hooks/use-resource";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { contextLabel, navTree, pagesOf, type ConsoleContext } from "../navigation";
 import { groupOrder, searchPalette, type PaletteGroup, type PaletteItem } from "../palette";
 import { canUseServices } from "../routes";

@@ -1,10 +1,10 @@
 import { Laptop, Plus, Server, Settings2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ChoiceRows } from "@/components/choice-rows";
-import { ActionRow, NavigationRow, Section, ValueRow } from "@/components/list";
-import { EmptyState, Notice } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { ActionRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Skeleton } from "@ncku-hsulab/ui/skeleton";
 import { getMachine, listMachines } from "@/features/connect/api/client";
 import type { Machine, MachineDetail } from "@/features/connect/api/types";
 import type { ConnectNav, Viewer } from "@/features/connect/connect-page";
@@ -14,7 +14,7 @@ import { CeremonyOverlay } from "@/features/connect/lib/ceremony";
 import { usePolicySigner } from "@/features/connect/machines/policy-signer";
 import { PublishSheet } from "@/features/connect/machines/services";
 import { useConnect } from "@/features/connect/lib/query";
-import { AppLink } from "@/lib/navigate";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 
 /**
  * Whose machines a route may be attached to: the server lets a machine's owner or an admin

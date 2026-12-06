@@ -1,4 +1,4 @@
-import type { Crumb } from "@/components/breadcrumbs";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 
 /** Breadcrumbs of the person's own pages: 我的工作區 › section › …levels. */
 const workspace: Crumb = { label: "我的工作區", href: "/" };

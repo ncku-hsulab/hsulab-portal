@@ -1,8 +1,8 @@
 import { History, Share2, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InitialAvatar } from "@/components/initial-avatar";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import {
   GroupAction,
   NavigationRow,
@@ -11,7 +11,7 @@ import {
   Section,
   ToggleRow,
   ValueRow,
-} from "@/components/list";
+} from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
 import { listRequests, revokeGrant } from "../api/client";
 import type { Grant } from "../api/types";

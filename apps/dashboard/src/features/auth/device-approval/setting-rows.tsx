@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BellRing, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Section, ToggleRow } from "@/components/list";
+import { Section, ToggleRow } from "@ncku-hsulab/ui/list";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";

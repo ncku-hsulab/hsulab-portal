@@ -21,7 +21,7 @@
 
 ### 登入後介面要像 App，不是網頁（2026-12-02 使用者回饋）
 
-Portal 與網站管理區的頁面範本、文案規則與共用元件以 `portal/docs/UI-PATTERNS.md` 為準；新頁面一律從範本組成，不自行拼版面。
+登入後介面的根本規範是 `hsulab-ui` repo 的 [DESIGN.md](https://github.com/ncku-hsulab/hsulab-ui/blob/main/DESIGN.md)（設計語言：原則、tokens、字體、動效、文案），共用元件來自 `@ncku-hsulab/ui`（GitHub Packages，各 app 釘版本）；不要在 app 內複製或另做同類元件，要改先改套件再升版。Portal 與網站管理區的頁面範本以 `portal/docs/UI-PATTERNS.md` 為準；新頁面一律從範本組成，不自行拼版面。三者衝突時以 DESIGN.md 為準。
 
 - 文案學 Apple：一行說清楚。標題是 2–6 字的名詞，按鈕是動詞，每組最多一行註腳，較長的說明放在 ⓘ 後面或刪除。不要行銷腔或「AI 感」句子，也不要重述標題。生物辨識一律寫 Passkey，不寫 Touch ID、Face ID 或指紋。
 - 結構學 iOS／iPadOS：

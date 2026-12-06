@@ -13,9 +13,9 @@ import {
 } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode, type Ref } from "react";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { Notice } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,11 +26,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
-import { paneBar } from "@/components/split-panes";
+} from "@ncku-hsulab/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ncku-hsulab/ui/tooltip";
+import { formatDate } from "@ncku-hsulab/ui/lib/format";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
+import { paneBar } from "@ncku-hsulab/ui/split-panes";
 import { formatBytes, trashExpiresAt, type MailMessage } from "@/features/mailbox/model";
 import { MailHtmlFrame } from "./mail-html-frame";
 

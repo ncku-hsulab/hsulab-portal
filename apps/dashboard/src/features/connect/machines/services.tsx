@@ -1,8 +1,8 @@
 import { Boxes, Laptop, Plus, Route, Trash2 } from "lucide-react";
-import { NumberInput } from "@/components/number-input";
+import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DeletionReview } from "@/components/deletion-review";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import {
   ActionRow,
   CopyRow,
@@ -13,11 +13,11 @@ import {
   insetControl,
   ToggleRow,
   ValueRow,
-} from "@/components/list";
-import { EmptyState } from "@/components/page-layout";
-import { Segmented } from "@/components/segmented";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+} from "@ncku-hsulab/ui/list";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Input } from "@ncku-hsulab/ui/input";
 import { errorMessage } from "@/lib/errors";
 import { setServiceMount, uploadPolicy } from "../api/client";
 import type { ServiceView } from "../api/types";

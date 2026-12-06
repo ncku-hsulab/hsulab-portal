@@ -3,7 +3,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import type { CSSProperties } from "react";
 import type { ProviderKey } from "@/api/contract";
 import { ProviderIcon, providerLabel } from "@/components/provider-icons";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /**
  * The identity field's own submit button, inside the field's pill: 「下一步」 with an arrow

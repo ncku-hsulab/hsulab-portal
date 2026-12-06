@@ -1,13 +1,14 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { Inbox, Server, Share2, type LucideIcon } from "lucide-react";
 import type { Me } from "@/api/contract";
-import type { Crumb } from "@/components/breadcrumbs";
-import { NavButton, PageHeader } from "@/components/page-layout";
-import { TabCount } from "@/components/resource-tabs";
-import { SectionLayout } from "@/components/section-layout";
-import { ViewTransition } from "@/components/view-transition";
-import { useNavigate } from "@/lib/navigate";
-import { useNestedPages } from "@/lib/nested-pages";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
+import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { listRequests } from "./api/client";
 import { ConnectGate } from "./connect-gate";
 import { AddMachinePage } from "./enroll/add-page";
@@ -220,9 +221,7 @@ function ConnectSection({
       refreshing={refreshing}
       info={adminScope ? "實驗室所有成員的機器。" : "你的電腦與伺服器，誰可以用、現在的狀態。"}
       actions={
-        <NavButton strong={false} tour="connect-add" onClick={() => nav.go({ name: "add" })}>
-          加入
-        </NavButton>
+        <NavAddButton label="加入機器" tour="connect-add" onClick={() => nav.go({ name: "add" })} />
       }
     />
   );

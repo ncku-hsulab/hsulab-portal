@@ -1,11 +1,11 @@
 import { AppWindow, Plus } from "lucide-react";
 import { TourLink } from "@/features/tours";
 import type { AdminApp } from "@/api/contract";
-import { ListToolbar } from "@/components/list-toolbar";
-import { NavigationRow, RowIcon, Section } from "@/components/list";
-import { EmptyState } from "@/components/page-layout";
-import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { NavigationRow, RowIcon, Section } from "@ncku-hsulab/ui/list";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
+import { Button } from "@ncku-hsulab/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
 import { groupBySection } from "@/lib/application-category";
 import type { CatalogRow } from "./catalog-rows";

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
-import { ViewTransition } from "@/components/view-transition";
-import { useNavigate } from "@/lib/navigate";
-import { useNestedPages } from "@/lib/nested-pages";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { DeviceLinkByKey, DeviceLinkPage } from "./device-link-page";
 
 type LinkView =

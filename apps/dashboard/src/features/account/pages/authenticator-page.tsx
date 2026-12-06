@@ -3,13 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { disableTotp, getMfaStatus, regenerateRecoveryCodes, startTotpSetup } from "@/api/client";
 import type { TotpSetup } from "@/api/contract";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
-import { ActionRow, Section, ValueRow } from "@/components/list";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { DataState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { RecoveryCodesStep, StepSlide, TotpSetupFlow } from "../components/totp-setup";
 
 type Step =

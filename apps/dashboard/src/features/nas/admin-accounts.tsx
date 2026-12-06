@@ -1,10 +1,10 @@
 import { HardDrive } from "lucide-react";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { ListToolbar } from "@/components/list-toolbar";
-import { ProfileRow, Section } from "@/components/list";
-import { EmptyState } from "@/components/page-layout";
-import { StatusText } from "@/components/status-text";
-import { Button } from "@/components/ui/button";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { ProfileRow, Section } from "@ncku-hsulab/ui/list";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
+import { Button } from "@ncku-hsulab/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
 import {
   filterNasItems,

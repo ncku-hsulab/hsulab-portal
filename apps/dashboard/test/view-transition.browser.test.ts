@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chrome, runFixture, source } from "./browser-fixture";
+import { chrome, pkg, runFixture, source } from "./browser-fixture";
 
 /*
  * Regression (2026-12-02, reported from an iPhone): tapping quickly between pages sometimes left
@@ -16,7 +16,7 @@ test.skipIf(!chrome)(
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { LazyMotion, domMax } from "motion/react";
-import { ViewTransition } from ${source("components/view-transition.tsx")};
+import { ViewTransition } from ${pkg("view-transition")};
 const control = {};
 // As in the app: a page-level transition, and a section's own transition inside one page.
 function Host() {

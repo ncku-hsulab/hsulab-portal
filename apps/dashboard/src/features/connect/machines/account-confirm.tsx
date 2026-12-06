@@ -1,8 +1,8 @@
 import { Check, Folder, Loader2, Server, UserPlus, UserRound, UsersRound } from "lucide-react";
-import { Section, ValueRow } from "@/components/list";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { useEffect, useState } from "react";
-import { DataState, Notice } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
+import { DataState, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
 import { errorMessage } from "@/lib/errors";
 import { approveAccountConfirmation, getAccountConfirmation } from "../api/client";
 import type { AccountConfirmation } from "../api/types";

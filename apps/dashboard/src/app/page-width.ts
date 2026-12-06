@@ -1,4 +1,4 @@
-import type { PageWidth } from "@/components/tokens";
+import type { PageWidth } from "@ncku-hsulab/ui/tokens";
 import type { RoutePath } from "./routes";
 
 /**

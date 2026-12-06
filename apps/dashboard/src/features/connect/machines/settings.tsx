@@ -11,8 +11,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EditSheet } from "@/components/edit-sheet";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   ActionRow,
   FieldRow,
@@ -22,10 +22,10 @@ import {
   ToggleRow,
   ValueRow,
   insetControl,
-} from "@/components/list";
-import { Input } from "@/components/ui/input";
+} from "@ncku-hsulab/ui/list";
+import { Input } from "@ncku-hsulab/ui/input";
 import { errorMessage } from "@/lib/errors";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { cancelCommand, renameMachine, sendCommand, setAutoUpdate } from "../api/client";
 import { isConnectError } from "../api/request";
 import type { CommandKind } from "../api/types";

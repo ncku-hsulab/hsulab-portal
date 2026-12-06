@@ -1,4 +1,4 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import {
   CalendarPlus,
   Clock,
@@ -13,8 +13,8 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { getPasskeys, renamePasskey, revokePasskey } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import type { Crumb } from "@/components/breadcrumbs";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import {
   ActionRow,
   FieldRow,
@@ -22,18 +22,18 @@ import {
   NavigationRow,
   Section,
   ValueRow,
-} from "@/components/list";
-import { DataState, EmptyState, Notice, PageHeader } from "@/components/page-layout";
-import { SaveBar } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ViewTransition } from "@/components/view-transition";
+} from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Input } from "@ncku-hsulab/ui/input";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { formatDate, formatShortDate } from "@/lib/format-date";
-import { useNestedPages } from "@/lib/nested-pages";
+import { formatDate, formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { revokeDeviceKey } from "@/features/connect/api/client";
 import {
   LAST_SIGNER_WARNING,

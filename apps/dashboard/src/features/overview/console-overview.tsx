@@ -1,5 +1,5 @@
 import { getAdminApps } from "@/api/client";
-import { PageHeader } from "@/components/page-layout";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { loadAppRoutes } from "@/features/app-routes/client";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { listMachines } from "@/features/connect/api/client";
@@ -14,7 +14,7 @@ import { countUsers } from "@/features/users/lib/user-list";
 import { auditActionLabel, auditTargetLabel } from "@/lib/audit-labels";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useResource } from "@/hooks/use-resource";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { consoleAttention } from "./model";
 import { AttentionList, OverviewNote, OverviewRow, OverviewSection, SectionState } from "./parts";
 import { overallSummary } from "@/features/operations/status/model";

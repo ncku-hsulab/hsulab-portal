@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /** Approved H015-01 mark, exported from the website's geometric source. */
 export function BrandMark({

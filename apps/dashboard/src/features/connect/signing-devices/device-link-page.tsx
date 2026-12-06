@@ -2,7 +2,7 @@ import { authorizeComputer } from "@/features/app-kinds/copy";
 import { useEffect, useState, type ReactNode } from "react";
 import { getPasskeys } from "@/api/client";
 import type { Passkey } from "@/api/contract";
-import { DataState } from "@/components/page-layout";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import {
   getDeviceChain,

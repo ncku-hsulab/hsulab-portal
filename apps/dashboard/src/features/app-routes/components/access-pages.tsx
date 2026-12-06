@@ -1,8 +1,8 @@
 import { CircleCheck, CircleSlash, Globe, Lock, LogIn, Search, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CheckRows, ChoiceRows, InsetSelect } from "@ncku-hsulab/ui/choice-rows";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
 import {
   ActionRow,
   FieldRow,
@@ -11,9 +11,9 @@ import {
   Section,
   ToggleRow,
   ValueRow,
-} from "@/components/list";
+} from "@ncku-hsulab/ui/list";
 import { DocLink } from "@/features/docs/doc-link";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   ruleMethods,
   updateAppRoute,

@@ -1,13 +1,14 @@
 import { Activity, AtSign, LayoutList, Mail, Settings2 } from "lucide-react";
+import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { Inbox, MailX, Plus, ShieldAlert, UserRound, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import type { Crumb } from "@/components/breadcrumbs";
-import { ListToolbar } from "@/components/list-toolbar";
-import { EmptyState, NavButton, Notice, PageHeader } from "@/components/page-layout";
-import { Breakable, Chip } from "@/components/resource-list";
-import { SectionLayout, withIcons } from "@/components/section-layout";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { EmptyState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Breakable, Chip } from "@ncku-hsulab/ui/resource-list";
+import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import {
   FieldRow,
   NavigationRow,
@@ -15,11 +16,11 @@ import {
   ToggleRow,
   ValueRow,
   insetControl,
-} from "@/components/list";
-import { SaveBar } from "@/components/settings-page";
-import { StatusText } from "@/components/status-text";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+} from "@ncku-hsulab/ui/list";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Input } from "@ncku-hsulab/ui/input";
 import { AuditActivity } from "@/features/operations/audit/activity";
 import { useListQuery } from "@/hooks/use-list-query";
 import { errorMessage } from "@/lib/errors";
@@ -90,11 +91,7 @@ export function MailboxList({
         title="信箱管理"
         info={`@${data.domain} 的收件地址與誰能讀。寄到沒有設定地址的信，一律收進隔離匣。`}
         refreshing={refreshing}
-        actions={
-          <NavButton strong={false} onClick={() => nav.go({ name: "new" })}>
-            新增
-          </NavButton>
-        }
+        actions={<NavAddButton label="新增信箱" onClick={() => nav.go({ name: "new" })} />}
       />
       {!hasQuarantine && (
         <Notice tone="warning" className="mb-5">

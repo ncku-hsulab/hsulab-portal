@@ -1,5 +1,7 @@
 # Portal UI patterns (canonical, 2026-12-02)
 
+> Read [hsulab-ui's DESIGN.md](https://github.com/ncku-hsulab/hsulab-ui/blob/main/DESIGN.md) first: the design language (principles, tokens, type, motion, copy) that these templates apply. The components named here come from `@ncku-hsulab/ui` (repo `ncku-hsulab/hsulab-ui`, pinned in `apps/dashboard/package.json`; 2026-12-06); `@ncku-hsulab/ui/list` means `import … from "@ncku-hsulab/ui/list"`. Change a component there, publish a version, then bump the pin; never copy one back into Portal. When this file and DESIGN.md disagree, DESIGN.md wins.
+
 The Portal looks and behaves like an app, not a web page. This file is the standard every page in 我的工作區 and 管理主控台 follows. It replaces ad-hoc layouts: pages compose the primitives below instead of hand-rolling headers, paragraphs and lists. Structure (contexts, sidebar, routes) is in [CONSOLE-IA.md](CONSOLE-IA.md); the shared rules are in `../AGENTS.md`, `devtools/UI_STACK.md` and `devtools/CODING_STYLE.md`.
 
 Standing rules still apply: no extra borders or frames; groups are inset cards at every width (only editors and calendars run full-bleed on phones); zh-Hant only; deletion is never blocked; fix prerequisites inline; every motion has a still form under `prefers-reduced-motion`.
@@ -38,16 +40,16 @@ that adds the computer continues in the same tab (`/security/signing/link?key=�
 
 ## 2. Nav bar and large title
 
-One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, and the list family (`Section` and its rows). Their spacing and type come from one file, `apps/dashboard/src/components/tokens.ts`, so a change there moves every page. Feature code composes these components; it does not draw its own header, toolbar, group surface, row, hairline or ⓘ.
+One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, and the list family (`Section` and its rows). Their spacing and type come from one file, `@ncku-hsulab/ui/tokens`, so a change there moves every page. Feature code composes these components; it does not draw its own header, toolbar, group surface, row, hairline or ⓘ.
 
-### PageHeader (`components/page-header.tsx`, also exported from `page-layout`)
+### PageHeader (`@ncku-hsulab/ui/page-header`, also exported from `page-layout`)
 
 | Prop | Use |
 | --- | --- |
 | `title` | 2–6 characters. `navTitle` when the title is not plain text. |
 | `phoneTitle` | Phones and tablets (< 1024 px). `"bar"` (default): the title sits in the top bar from the first frame and the content starts right under it: lists and tools (應用, 收件匣, 我的應用, 應用路由, 通知, 成員, 信箱管理, 權杖, a route's or a machine's sub-pages). `"large"`: an iOS large title that moves into the bar once it scrolls away: landing pages (HsuLab Connect, 帳號安全, 個人資料). |
 | `info` | The ⓘ after the title. Never a paragraph under it. With `"bar"`, the ⓘ follows the title in the top bar. |
-| `actions` | On the title's first line, centred on it: an 編輯 or 新增 `NavButton`, a ⋯ menu. On desktops the title line is at most `max-w-3xl` wide, so actions stay near the title. With a pinned title on phones they go to the end of the page's `ListToolbar`, onto the summary card when there is one, or else into the top bar beside the bell (a form's 儲存/下一步 too). |
+| `actions` | Page actions as icons at the nav bar's trailing edge (2026-12-06): `NavAddButton` (＋, accent tint, no fill, named for what it adds: 「新增成員」) and `NavMoreMenu` (⋯). Below 1024 px they move into the top bar beside the bell, for every `phoneTitle`. On desktops they end the title's first line (at most `max-w-3xl` wide) and ride in the compact bar once the title collapses. |
 | `status` | A pill beside the title. |
 | `subtitle` | One short line under the title (kind · host · owner). |
 | `copyId` | `{ value, label }`: an ID to copy, in mono. |
@@ -61,25 +63,28 @@ One component system, SwiftUI style (2026-12-04): `PageHeader`, `ListToolbar`, a
 - Once the large title scrolls away, the compact title appears: on phones and tablets in the shell's top bar; on desktops in a sticky 48 px bar the header draws over the page. A title inside a fixed pane (the desktop mailbox) never scrolls away and never collapses.
 - The back link lives in the nav bar on phones: `‹ parent`, for pages two or more levels deep. A product's own page has no back link.
 - Render `PageHeader` as a direct child of the page, so its sticky bar spans the whole page.
-- Page actions:
-  - a ⋯ menu (`DropdownMenu`) for settings of the view, such as 顯示最近使用;
-  - an 編輯 or 新增 text button (`NavButton`);
+- Page actions (`@ncku-hsulab/ui/nav-actions`, 2026-12-06):
+  - ＋ `NavAddButton` for the page's one 新增; ⋯ `NavMoreMenu` for settings of the view (顯示最近使用) and rarer actions;
   - a form's 儲存 or 完成: `NavButton` (`type="submit"`, `form=` the form's id), bold, tinted, or `SaveBar`;
-  - no unlabeled switches or icons.
+  - no floating action button, no filled or text buttons beside the title, no unlabeled switches.
 - A sub-page's actions (分享, 新增) go in its first section's caption (`action`, `GroupAction`), in `TabIntro`'s `actions`, or as an `ActionRow`; never a filled button floating above the content.
 - Refresh is automatic: lists re-read on focus and on an interval. There is no refresh button.
 
-### ListToolbar (`components/list-toolbar.tsx`)
+### ListToolbar (`@ncku-hsulab/ui/list-toolbar`, 2026-12-06)
 
-One sticky row above a list: a search field (it takes the room) and 「篩選」, with the number of filters on.
+The sticky block above a list, top to bottom:
 
-- `filters`: groups (`label`, `options`, `value`, `onChange`); the first option means "no filter". `sort`: the order. Both open from 「篩選」: a bottom sheet on phones, a popover from `sm` up, as `ChoiceRows` in `Section`s, with 重設 and 完成.
-- While any filter is on, its chips follow on one sideways line; each × clears it. `chips` adds filters set elsewhere (a link), counted with the rest.
-- `scopes`: 2–4 primary scopes (收件匣 / 已加星號 / 封存 / 垃圾桶) as a segmented control in the bar: its own full-width line on phones, before the search from `sm` up. More choices than that are a filter.
-- No refresh button, no chip rows under the search, no second row of menus.
+- **Search** on its own full-width row under the title. The filter icon sits inside the field at its trailing end, with a small count badge while filters are on. A list without search shows the filter icon alone at the end of the row.
+- **Scopes** (`scopes`): 2–4 primary scopes (目前 / 已下架, 收件匣 / 封存) as a `Segmented` on their own row, stretched on phones, natural width from `sm` up. More choices than that are a filter.
+- **Tokens**: only while a filter is on, one sideways line of removable tokens (× clears one). `chips` adds filters set elsewhere (a link), counted with the rest.
+- `filters`: groups (`label`, `options`, `value`, `onChange`); the first option means "no filter". `sort`: the order. Both open from the filter icon: a bottom sheet on phones, a popover from `sm` up, as `ChoiceRows` in `Section`s, with 重設 and 完成.
+- Page actions never go in the toolbar (they are in the nav bar). No refresh button, no second row of menus.
 
+### Segmented (`@ncku-hsulab/ui/segmented`, 2026-12-06)
 
-**Sticky bars bleed (2026-12-04).** The desktop compact title bar, a list's toolbar and a section's tab row keep their contents on the page's column, but their backdrop (translucent, blurred) and hairline span the whole area they pin in: the content area from the sidebar edge to the window edge, or a split view's own pane (`data-bleed-area`). They draw it with `Bleed` (`components/bleed.tsx`); pages never style a sticky bar's background themselves. The compact bar's refresh spinner sits after the title, outside its box, so the centred title never moves.
+One pill slides under the chosen segment on a Motion spring; a second tap mid-way turns it from where it is, and under reduced motion it jumps. `size`: `md` 36 px, `sm` 28 px (beside a section caption); the tap area is at least 44 px tall. Arrow keys, Home and End move the choice; the focused segment shows a ring. `kind="tabs"` links each segment to its panel (`segmentedPanelId`). `stretch` shares the line equally. Labels never shift width when chosen.
+
+**Sticky bars bleed (2026-12-04).** The desktop compact title bar, a list's toolbar and a section's tab row keep their contents on the page's column, but their backdrop (translucent, blurred) and hairline span the whole area they pin in: the content area from the sidebar edge to the window edge, or a split view's own pane (`data-bleed-area`). They draw it with `Bleed` (`@ncku-hsulab/ui/bleed`); pages never style a sticky bar's background themselves. The compact bar's refresh spinner sits after the title, outside its box, so the centred title never moves.
 
 ### 2a. Phone tab bar (2026-12-06)
 
@@ -94,7 +99,7 @@ Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-
 
 ## 3. Lists, sections and rows
 
-`components/list.tsx`:
+`@ncku-hsulab/ui/list`:
 
 ```tsx
 <Section caption="登入方式" info="…" footer="撤銷不會登出已登入的裝置。" action={<GroupAction …>新增</GroupAction>}>
@@ -114,13 +119,13 @@ Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-
   - `ValueRow`: label · value to read. A long text value goes under the label on phones (`stack`); `mono` for addresses.
   - `CopyRow`: label · value; the value copies with one ✓ 已複製, the same everywhere.
   - `ToggleRow`: label · switch, for a setting that applies at once. `detail` only when the state needs one.
-  - `ChoiceRows` (`components/choice-rows.tsx`) / `ChoiceRow`: one choice of a few, check mark on the chosen one. `CheckRows`: several.
+  - `ChoiceRows` (`@ncku-hsulab/ui/choice-rows`) / `ChoiceRow`: one choice of a few, check mark on the chosen one. `CheckRows`: several.
   - `ActionRow`: a tinted action, or red with `destructive`.
   - `FieldRow`: a form field as a row (`insetControl` on the control; `stacked` for long text).
   - `RowButton`: a text button at a row's end (「登出」). `Row` is the shared base; prefer the named variants.
 - `inset` is deprecated: every `Section` is inset now (2026-12-07). Remove it from callers.
-- `DrillList` (`components/drill-list.tsx`): rows that each open a nested page.
-- `SwipeRow` (`components/swipe-row.tsx`, 2026-12-06): a row that can be deleted, the iOS Mail way; wrap a `NavigationRow as="div"`. Built on Motion's drag (`drag="x"`, `dragDirectionLock`, started only by a touch through `useDragControls`), the row's `x` a motion value, so a drag only changes a transform.
+- `DrillList` (`@ncku-hsulab/ui/drill-list`): rows that each open a nested page.
+- `SwipeRow` (`@ncku-hsulab/ui/swipe-row`, 2026-12-06): a row that can be deleted, the iOS Mail way; wrap a `NavigationRow as="div"`. Built on Motion's drag (`drag="x"`, `dragDirectionLock`, started only by a touch through `useDragControls`), the row's `x` a motion value, so a drag only changes a transform.
   - Touch: the row follows the finger 1:1 and stays opaque (its tints are mixed into `--card`, never translucent). The actions ride on its trailing edge, so 刪除 grows with the drag. Past closed a rubber band. On release `settle()` decides by distance and speed: past 60 % of the row (or flung hard past the buttons) 刪除 runs, with a tick (`navigator.vibrate` where there is one) and a pulse at the point it arms; else it springs open (88 px a button) or closed. The axis locks on the first move and the row is `touch-action: pan-y`, so vertical scrolling is never taken.
   - One row open at a time; a tap anywhere else or 編輯 closes it; a tap on an open row only closes it.
   - Deleting slides the row out, closes its height, then calls `onDelete` (the list hides it and offers 復原; deletion is never blocked). A list that keeps the row gets it back.
@@ -143,15 +148,15 @@ Every route takes one width from `src/app/page-width.ts` (`routeWidth`), applied
 
 ### Floating surfaces (2026-12-06)
 
-Dialog, AlertDialog, Popover, DropdownMenu, Select and Sheet share `components/ui/surface.ts`: no border, soft radius, layered shadow, the same tinted backdrop, the same item padding, and motion that drops to a fade under reduced motion. Dialog titles are 17 px, descriptions 15 px, buttons pill-shaped at the end of the footer (stacked full-width on phones). Every overlay returns focus to what opened it, also when it was opened from a menu item (`useReturnFocus`, `rememberMenuTrigger`). `EditSheet` is a bottom sheet on phones and a centred sheet (`side="center"`) from 640 px. Pages do not restyle overlays.
+Dialog, AlertDialog, Popover, DropdownMenu, Select and Sheet share `@ncku-hsulab/ui/surface`: no border, soft radius, layered shadow, the same tinted backdrop, the same item padding, and motion that drops to a fade under reduced motion. Dialog titles are 17 px, descriptions 15 px, buttons pill-shaped at the end of the footer (stacked full-width on phones). Every overlay returns focus to what opened it, also when it was opened from a menu item (`useReturnFocus`, `rememberMenuTrigger`). `EditSheet` is a bottom sheet on phones and a centred sheet (`side="center"`) from 640 px. Pages do not restyle overlays.
 
 **Keyboard avoidance** is a prop of `DialogContent` and `SheetContent`: `avoidKeyboard` (default `true`). On: when a phone's software keyboard opens, the surface moves up and shrinks to the space above it (`lib/keyboard-viewport`), for short sheets whose few fields must stay in view with their buttons (`EditSheet`, confirms, pickers). Off (`avoidKeyboard={false}`): the surface stays where it is and keeps its size; its scroll area pads by the keyboard's height (`--keyboard-inset`) so the focused field scrolls above the keyboard inside it. Use off for full-height task sheets, where moving the whole sheet would jump; today that is only `FlowDialog`.
 
-**FlowDialog** (`components/flow-dialog.tsx`, 新增應用) is a task of a few steps in one Dialog: centred, one fixed size for every step, from 640 px; a full-height bottom sheet below. Header: title with its ⓘ, optional actions, ✕. The body scrolls; the footer is filled by the current step through `FlowFooter`, or by a form's `SaveBar`, which moves its buttons there by itself. A step change scrolls to the top and moves focus to the dialog; only the new step fades in. Steps report unsaved input with `useFlowDialog().setDirty`; then ✕, Esc, a tap outside and the step's own way out (`leave`) ask 「放棄已填的內容？」 first. Sections inside are inset (`InsetSections`); a step list keeps to one line. A URL per step only where the page already had one. A full-screen ceremony started inside it (Connect enrolment) is a `CeremonyOverlay`, a layer of the same stack, and returns focus into the step when it closes.
+**FlowDialog** (`@ncku-hsulab/ui/flow-dialog`, 新增應用) is a task of a few steps in one Dialog: centred, one fixed size for every step, from 640 px; a full-height bottom sheet below. Header: title with its ⓘ, optional actions, ✕. The body scrolls; the footer is filled by the current step through `FlowFooter`, or by a form's `SaveBar`, which moves its buttons there by itself. A step change scrolls to the top and moves focus to the dialog; only the new step fades in. Steps report unsaved input with `useFlowDialog().setDirty`; then ✕, Esc, a tap outside and the step's own way out (`leave`) ask 「放棄已填的內容？」 first. Sections inside are inset (`InsetSections`); a step list keeps to one line. A URL per step only where the page already had one. A full-screen ceremony started inside it (Connect enrolment) is a `CeremonyOverlay`, a layer of the same stack, and returns focus into the step when it closes.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 
-Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`). Use it for every section with sub-pages: 帳號安全, 個人資料, hsulab-cli, Connect, a machine, an app, a route, a user, a mailbox, and the like.
+Primitive: `SectionLayout` (`@ncku-hsulab/ui/section-layout`). Use it for every section with sub-pages: 帳號安全, 個人資料, hsulab-cli, Connect, a machine, an app, a route, a user, a mailbox, and the like.
 
 | Width | Layout |
 | --- | --- |
@@ -173,7 +178,7 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
 
 收件匣 and 公告 are pages of this kind (macOS Mail, iPadOS split view); 公告 since 2026-12-06: its list, then the open post, each post keeping its URL (moving between posts replaces the entry). The shell fades these routes in (`viewportFixed`) because a transform would pin the fixed panes inside the page column. It is not a `SectionLayout` split view: those are settings pages with one scroll and a page title.
 
-- From 1024 px, `SplitPanes` (`components/split-panes.tsx`) fills the window beside the Portal sidebar from the top edge. Only the panes scroll. There is no large title, no breadcrumbs and nothing above the panes but an optional banner.
+- From 1024 px, `SplitPanes` (`@ncku-hsulab/ui/split-panes`) fills the window beside the Portal sidebar from the top edge. Only the panes scroll. There is no large title, no breadcrumbs and nothing above the panes but an optional banner.
 - Each pane is a `Pane`, with one scheme for every split view:
   - a sidebar of places (mailboxes, folders) on the page's grey;
   - lists and readers on the card surface;
@@ -196,14 +201,14 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
   - long-list section captions, when useful.
 - A sticky element must be a direct child of the page container, or it stops at its parent's end.
 - Scroll containers use `overscroll-behavior: contain`.
-- **Scroll indicator (2026-12-06).** `#app-scroll` and every `Pane` body hide the native scrollbar and draw `ScrollIndicator` (`components/scroll-indicator.tsx`) instead, like iOS's scroll indicator insets: it runs only between the bars pinned at the top and bottom edges, never under them, while content still passes under a translucent bar. A pinned bar is anything marked `data-scroll-inset`; every `Bleed` backdrop is, so a new sticky bar with `Bleed` needs nothing more. A sticky bar without `Bleed` (a save bar, a pane's reader bar) adds the attribute. A bar set aside with `inert` (the desktop compact title before it shows) does not count.
+- **Scroll indicator (2026-12-06).** `#app-scroll` and every `Pane` body hide the native scrollbar and draw `ScrollIndicator` (`@ncku-hsulab/ui/scroll-indicator`) instead, like iOS's scroll indicator insets: it runs only between the bars pinned at the top and bottom edges, never under them, while content still passes under a translucent bar. A pinned bar is anything marked `data-scroll-inset`; every `Bleed` backdrop is, so a new sticky bar with `Bleed` needs nothing more. A sticky bar without `Bleed` (a save bar, a pane's reader bar) adds the attribute. A bar set aside with `inert` (the desktop compact title before it shows) does not count.
   - Classic scrollbars (Windows, Linux, macOS "always show"): always shown, the thumb drags, a click beside it pages. Overlay scrollbars (macOS, iOS, Android): shown while scrolling or hovered, then fades. Touch never grabs it. No layout gutter either way.
   - Tests: `test/scroll-indicator.browser.test.ts`.
 - Sideways rails (filter chips) use the `rail` utility (`styles/globals.css`):
   - `overflow-x: auto` and `overflow-y: hidden`;
   - `touch-action: pan-x` and `overscroll-behavior-x: contain`;
   - no scrollbar and no stray height.
-- Views only enter (`components/view-transition.tsx`). A leaving copy is never kept: rapid taps once left a blank screen (`test/view-transition.browser.test.ts`).
+- Views only enter (`@ncku-hsulab/ui/view-transition`). A leaving copy is never kept: rapid taps once left a blank screen (`test/view-transition.browser.test.ts`).
 
 ## 5a. Navigation: history, transitions, scroll (2026-12-06)
 
@@ -244,7 +249,7 @@ Never:
 - marketing tone, or "AI" phrasing (更安全、更便利地…, 讓你輕鬆…);
 - a sentence that restates the title;
 - a device sensor name. Say **Passkey**, not Touch ID, Face ID, Windows Hello or 指紋. A passkey's source is a short provider name such as 「iCloud 鑰匙圈」, never truncated mid-word.
-- a sensor icon. Every Passkey (a row, a 「用 Passkey …」 button, a ceremony hero) uses `PasskeyIcon` (`components/passkey-icon.tsx`, a person with a key), never a fingerprint or a face.
+- a sensor icon. Every Passkey (a row, a 「用 Passkey …」 button, a ceremony hero) uses `PasskeyIcon` (`@ncku-hsulab/ui/passkey-icon`, a person with a key), never a fingerprint or a face.
 
 Every explanation that matters still exists: it moves behind ⓘ, which opens by tap, click or keyboard.
 

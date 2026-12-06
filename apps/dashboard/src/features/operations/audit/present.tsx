@@ -1,5 +1,5 @@
 import type { AuditEvent } from "@/api/contract";
-import { StatusBadge } from "@/components/status-badge";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
 import {
   auditActionLabel,
   auditAreaLabel,

@@ -1,8 +1,8 @@
 import { MailX } from "lucide-react";
-import type { Crumb } from "@/components/breadcrumbs";
-import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
-import { ViewTransition } from "@/components/view-transition";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
 import { loadMailboxAdmin } from "../client";
 import { MailboxList, MailboxScreen, type MailboxNav } from "../components/mailbox-views";

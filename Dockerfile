@@ -4,9 +4,13 @@ FROM node:24.20.0-bookworm-slim AS dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-COPY package.json bun.lock ./
+COPY package.json bun.lock .npmrc ./
 COPY apps/dashboard/package.json ./apps/dashboard/package.json
-RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
+# @ncku-hsulab/ui is on GitHub Packages: the token is a BuildKit secret (never an ARG or ENV),
+# so it is in no layer: `docker build --secret id=node_auth_token,env=NODE_AUTH_TOKEN .`
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    --mount=type=secret,id=node_auth_token,env=NODE_AUTH_TOKEN \
+    bun install --frozen-lockfile
 
 FROM dependencies AS build
 COPY . .

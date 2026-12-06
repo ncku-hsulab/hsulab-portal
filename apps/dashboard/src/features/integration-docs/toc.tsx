@@ -1,7 +1,7 @@
 import { useReducedMotion } from "motion/react";
 import { useEffect, useState, type MouseEvent } from "react";
-import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
-import { cn } from "@/lib/utils";
+import { SCROLL_ROOT_ID } from "@ncku-hsulab/ui/lib/scroll-root";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 export type TocItem = { id: string; title: string };
 

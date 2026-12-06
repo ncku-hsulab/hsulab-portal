@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Section, ValueRow } from "@/components/list";
-import { Button } from "@/components/ui/button";
-import { EmptyState, Notice } from "@/components/page-layout";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { Button } from "@ncku-hsulab/ui/button";
+import { EmptyState, Notice } from "@ncku-hsulab/ui/page-layout";
 import { listMachines } from "../api/client";
 import { useConnect } from "../lib/query";
 import { RequestSheet } from "../requests/request-sheet";

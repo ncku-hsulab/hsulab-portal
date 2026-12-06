@@ -1,4 +1,4 @@
-import type { StatusTone } from "@/components/status-text";
+import type { StatusTone } from "@ncku-hsulab/ui/status-text";
 import type { NasOverview } from "./client";
 
 /** The NAS admin pages, from the URL below /admin/nas. */

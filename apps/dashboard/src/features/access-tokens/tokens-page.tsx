@@ -1,15 +1,16 @@
 import { KeyRound, Plus } from "lucide-react";
+import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { useEffect, useState } from "react";
-import type { Crumb } from "@/components/breadcrumbs";
-import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
-import { Section } from "@/components/list";
-import { TabIntro } from "@/components/tab-intro";
-import { Button } from "@/components/ui/button";
-import { ViewTransition } from "@/components/view-transition";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Section } from "@ncku-hsulab/ui/list";
+import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
+import { Button } from "@ncku-hsulab/ui/button";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
-import { useNestedPages } from "@/lib/nested-pages";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import {
   getApiTokens,
   apiTokenEnded,
@@ -420,9 +421,7 @@ function TokenList({
   // Administrators create service tokens only (never someone's API token).
   const canCreate = !admin || data.routes.length > 0;
   const createButton = canCreate && (
-    <NavButton strong={false} onClick={create}>
-      新增
-    </NavButton>
+    <NavAddButton label={admin ? "新增服務權杖" : "新增權杖"} onClick={create} />
   );
   const intro = admin ? (
     <PageHeader

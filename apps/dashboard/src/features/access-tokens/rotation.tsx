@@ -1,7 +1,7 @@
 import { History, RefreshCw, XCircle } from "lucide-react";
 import { useState } from "react";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ActionRow, Section, ValueRow } from "@/components/list";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { previousEnds, previousWorks, ROTATION_OVERLAP_HOURS } from "./rotation-model";
 
 /**

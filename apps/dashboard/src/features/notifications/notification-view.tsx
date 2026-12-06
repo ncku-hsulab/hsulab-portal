@@ -12,10 +12,10 @@ import {
 } from "lucide-react";
 import { ArrowUpRight, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { ActionRow, NavigationRow, RowIcon, Section } from "@/components/list";
-import { PageHeader } from "@/components/page-layout";
-import { formatShortDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
+import { ActionRow, NavigationRow, RowIcon, Section } from "@ncku-hsulab/ui/list";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { Category, InboxItem } from "./client";
 
 /** Each category's icon, the same in the list, the detail and 通知設定. */

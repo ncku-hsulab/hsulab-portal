@@ -2,7 +2,7 @@ import { Check, Copy } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { Mailbox } from "@/features/mailbox/model";
 
 /** Copies one mailbox address; the icon morphs to a check while the copy is fresh. */

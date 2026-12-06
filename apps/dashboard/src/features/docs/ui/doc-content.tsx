@@ -1,8 +1,8 @@
 import { AlertTriangle, ArrowUpRight, Info } from "lucide-react";
 import { Fragment, useState, type ComponentType, type ReactNode } from "react";
 import { CodeBlock, CodeTabs } from "@/features/integration-docs/code-block";
-import { AppLink } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { parseDocHref } from "../links";
 import type { Block, Inline } from "../model";
 import { DocLink } from "../doc-link";

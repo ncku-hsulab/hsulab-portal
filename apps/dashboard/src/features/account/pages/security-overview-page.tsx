@@ -1,18 +1,18 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, CircleAlert, Link2, MonitorSmartphone, Plus, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { getIdentities, getMfaStatus, getPasskeys, getSessions } from "@/api/client";
-import { ActionRow, NavigationRow, Section } from "@/components/list";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ActionRow, NavigationRow, Section } from "@ncku-hsulab/ui/list";
+import { Skeleton } from "@ncku-hsulab/ui/skeleton";
 import { getTokens } from "@/features/access-tokens/client";
 import { apiTokenEnded, getApiTokens } from "@/features/api-tokens/client";
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { useSigningState } from "@/features/connect/signing-devices/signers";
 import { DeviceApprovalRow } from "@/features/auth/device-approval/setting-rows";
 import { useResource } from "@/hooks/use-resource";
-import { useNavigate } from "@/lib/navigate";
+import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
 import { securityChecks, type SecurityCheck } from "../security-checks";
 

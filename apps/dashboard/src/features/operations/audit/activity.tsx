@@ -1,12 +1,12 @@
 import { ClipboardList } from "lucide-react";
 import type { AuditFilters } from "@/api/client";
-import { AutoLoadRow } from "@/components/auto-load-row";
-import { DataState, EmptyState } from "@/components/page-layout";
-import { sectionSurface } from "@/components/list";
+import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { sectionSurface } from "@ncku-hsulab/ui/list";
 import { useCursorList } from "@/hooks/use-cursor-list";
-import { cn } from "@/lib/utils";
-import { formatShortDate } from "@/lib/format-date";
-import { AppLink } from "@/lib/navigate";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { auditActionLabel } from "@/lib/audit-labels";
 import { auditQueryList } from "../audit-list";
 import { actorText, auditTargetHref, auditTargetText, OutcomeBadge } from "./present";
