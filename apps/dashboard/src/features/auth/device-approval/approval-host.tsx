@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { approvalOptions, approvalRequest, approve, deny, type ApprovalRequest } from "./api";
 import { subscribe } from "./live";
 import { DocLink } from "@/features/docs/doc-link";
+import { closeShownNotifications } from "@/features/notifications/push";
 
 /** The query a sign-in request's push opens: `/apps?sign-in-request=<id>`. */
 export const REQUEST_PARAM = "sign-in-request";
@@ -100,6 +101,11 @@ function ApprovalCeremony({
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [hasPasskey, setHasPasskey] = useState(true);
+
+  // The ceremony is on screen: this device's push for the request is not needed any more.
+  useEffect(() => {
+    void closeShownNotifications(`sign-in:${id}`).catch(() => undefined);
+  }, [id]);
 
   useEffect(() => {
     const controller = new AbortController();

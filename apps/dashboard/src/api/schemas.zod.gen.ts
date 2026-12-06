@@ -228,6 +228,7 @@ const SignInApprovalNumber = z.looseObject({ "number": z.int() });
 const SignInApprovalRequest = z.looseObject({ "id": z.string(), "device": z.string(), "ipAddress": z.nullable(z.string()), "createdAt": z.string(), "expiresAt": z.string(), "choices": z.array(z.int()), "state": z.enum(["pending", "approved", "denied", "mismatch", "expired", "cancelled"]), "hasPasskey": z.boolean() });
 const SignInBlock = z.looseObject({ "id": z.string(), "kind": z.enum(["ip", "account"]), "subject": z.string(), "reason": z.string(), "reasonLabel": z.string(), "level": z.int(), "hits": z.int(), "firstSeenAt": z.string(), "lastSeenAt": z.string(), "expiresAt": z.string(), "clearedAt": z.nullable(z.string()), "suggestedNetwork": z.nullable(z.string()) });
 const SignInDestination = z.looseObject({ "name": z.nullable(z.string()), "icon": z.boolean() });
+const SignInDevicesAsked = z.looseObject({ "expiresAt": z.string() });
 const TrustedNetwork = z.looseObject({ "id": z.string(), "cidr": z.string(), "label": z.string(), "createdAt": z.string() });
 const SignInProtection = z.looseObject({ "turnstile": z.boolean(), "you": z.looseObject({ "address": z.nullable(z.string()), "trusted": z.boolean() }), "blocks": z.array(SignInBlock), "networks": z.array(TrustedNetwork), "rules": z.array(z.looseObject({ "name": z.string(), "label": z.string(), "limit": z.string() })), "steps": z.array(z.int()), "strictDivisor": z.int() });
 const SignInRequestState = z.looseObject({ "state": z.enum(["pending", "approved", "denied", "mismatch", "expired", "cancelled"]), "user": z.optional(User) });
@@ -482,6 +483,7 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   SignInApprovalRequest,
   SignInBlock,
   SignInDestination,
+  SignInDevicesAsked,
   SignInProtection,
   SignInRequestState,
   SignInStarted,

@@ -4,7 +4,8 @@ import { PasskeyIcon } from "@/components/passkey-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HumanCheckDialog, useHumanCheck } from "@/features/auth/human-check";
-import { OtpInput } from "@/features/auth/components/otp-input";
+import { CodeActions } from "@/features/auth/components/code-actions";
+import { OtpInput, refocusCode } from "@/features/auth/components/otp-input";
 import type { Answer } from "./client";
 import { guestApi, type Next, type SignInInfo } from "./client";
 import { useLang, words } from "./i18n";
@@ -67,7 +68,7 @@ export function GuestSignInScreen() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [resendAt, setResendAt] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
+  const [resent, setResent] = useState(false);
 
   const follow = (next: Next) => {
     if (next.next === "redirect") return window.location.assign(next.url);
@@ -92,12 +93,6 @@ export function GuestSignInScreen() {
       );
     })();
   }, [f]);
-
-  useEffect(() => {
-    if (resendAt <= Date.now()) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [resendAt]);
 
   const human = useHumanCheck("guest_sign_in", lang);
 
@@ -139,14 +134,18 @@ export function GuestSignInScreen() {
       const answer = await guestApi.start(f, email.trim(), headers);
       if (!answer.ok) return setError(refusal(answer));
       setCode("");
+      setResent(step === "code");
       setResendAt(Date.now() + answer.data.resendAfter * 1000);
-      setNow(Date.now());
       setStep("code");
+      if (step === "code") refocusCode("guest-code");
     });
   const verify = () =>
     run(async () => {
       const answer = await guestApi.verify(f, code, stay);
-      if (!answer.ok) return setError(refusal(answer));
+      if (!answer.ok) {
+        setError(refusal(answer));
+        return refocusCode("guest-code");
+      }
       follow(answer.data);
     });
   const saveName = (value: string | null) =>
@@ -280,8 +279,7 @@ export function GuestSignInScreen() {
         </form>
       );
       break;
-    case "code": {
-      const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+    case "code":
       body = (
         <form onSubmit={submit(verify)}>
           <StepHeading title={t.checkTitle} line={t.checkHint(email.trim(), app)} />
@@ -290,10 +288,14 @@ export function GuestSignInScreen() {
               id="guest-code"
               length={6}
               value={code}
-              onChange={setCode}
+              onChange={(value) => {
+                setCode(value);
+                setError("");
+              }}
               label={t.codeLabel}
               invalid={Boolean(error)}
               disabled={busy}
+              focusOnMount
             />
           </div>
           {errorLine}
@@ -302,28 +304,26 @@ export function GuestSignInScreen() {
             {busy && <Loader2 className="animate-spin" />}
             {t.continue}
             {!busy && (
-              <ArrowRight className="-ml-1 transition-transform group-hover:translate-x-0.5" />
+              <ArrowRight className="-ml-1 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
             )}
           </Button>
-          <p className="mt-4 text-xs text-muted-foreground">{t.linkTip}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t.noCode}</p>
-          <div className="mt-6 flex justify-between gap-4">
-            <TextAction
-              onClick={() => {
-                setStep("email");
-                setError("");
-              }}
-            >
-              {t.otherEmail}
-            </TextAction>
-            <TextAction disabled={wait > 0 || busy} onClick={() => void send()}>
-              {wait > 0 ? t.resendIn(wait) : t.resend}
-            </TextAction>
-          </div>
+          <p role="status" className="mt-4 text-xs text-pretty text-muted-foreground">
+            {resent ? t.noCode : t.linkTip}
+          </p>
+          <CodeActions
+            resendAt={resendAt}
+            busy={busy}
+            onResend={() => void send()}
+            onChange={() => {
+              setStep("email");
+              setError("");
+              setResent(false);
+            }}
+            labels={{ change: t.otherEmail, resend: t.resend, resendIn: t.resendIn }}
+          />
         </form>
       );
       break;
-    }
     case "name":
       body = (
         <form onSubmit={submit(() => saveName(name.trim()))}>

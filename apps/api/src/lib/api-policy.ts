@@ -65,9 +65,10 @@ export const LIMITS = {
   emailLink: sending("email-link", 30, 10 * MINUTE, "ip"),
   emailLinkAll: sending("email-link-all", 600, 10 * MINUTE, "site"),
   guestStart: sending("guest-start", 10, 10 * MINUTE, "ip"),
-  /** 用其他裝置核准登入: a start pushes to the account's devices or mails the code. */
+  /** A member sign-in after the email step; then 寄送驗證碼 (mail) or 用其他裝置核准 (ask). */
   signInApprovalStart: sending("signin-approval-start", 30, 10 * MINUTE, "ip"),
   signInApprovalMail: sending("signin-approval-mail", 30, 10 * MINUTE, "ip"),
+  signInApprovalAsk: sending("signin-approval-ask", 30, 10 * MINUTE, "ip"),
   guestCheck: sending("guest-check", 30, 10 * MINUTE, "ip"),
   notificationTest: sending("notification-test", 1, 30_000, "user"),
   cliDeviceAddress: sending("cli-device-address", 10, MINUTE, "ip"),
@@ -242,6 +243,9 @@ export const POLICIES: Record<string, Policy> = {
   }),
   "POST /api/v1/auth/sign-in/requests/{id}/email": internal(["browser"], {
     limits: ["signInApprovalMail"],
+  }),
+  "POST /api/v1/auth/sign-in/requests/{id}/devices": internal(["browser"], {
+    limits: ["signInApprovalAsk"],
   }),
   "POST /api/v1/auth/logout": internal(["browser"]),
   "POST /api/v1/auth/passkey/options": internal(["browser"]),

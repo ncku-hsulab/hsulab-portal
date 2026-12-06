@@ -244,6 +244,18 @@
           "expiresAt"
         ]
       },
+      "SignInDevicesAsked": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "expiresAt"
+        ]
+      },
       "SignInRequestState": {
         "type": "object",
         "properties": {
@@ -11579,6 +11591,7 @@
     },
     "/api/v1/auth/logout": {
       "post": {
+        "description": "Signs this browser out of Portal: the member sign-in and an external person's sign-in, with every app session they opened, end; this browser's push subscriptions of that sign-in are forgotten; every sign-in cookie is cleared.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -11601,13 +11614,12 @@
         ],
         "x-hsulab-callers": [
           "browser"
-        ],
-        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+        ]
       }
     },
     "/api/v1/auth/sign-in/start": {
       "post": {
-        "description": "Starts a sign-in for any identity. The answer never says whether the account exists: recent devices are asked to approve, or the email code is sent, or (unknown identity) nothing happens. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "description": "Starts a sign-in for any identity, after which the browser chooses `email` or `devices`. Nobody is asked and nothing is mailed yet, and the answer never says whether the account exists. With Turnstile on, send the token in `X-HsuLab-Challenge` (403 `challenge_required` without one).\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -11697,6 +11709,96 @@
         "x-hsulab-rate-limits": [
           {
             "name": "signin-approval-start",
+            "limit": 30,
+            "windowSeconds": 600,
+            "per": "ip"
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/sign-in/requests/{id}/devices": {
+      "post": {
+        "description": "用其他裝置核准: asks the account's recent signed-in devices to approve (once). When none can be asked, the email code is sent instead. The same answer for every identity: the number's new expiry.\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDevicesAsked"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "signin-approval-ask",
             "limit": 30,
             "windowSeconds": 600,
             "per": "ip"
@@ -11809,7 +11911,7 @@
     },
     "/api/v1/auth/sign-in/requests/{id}/email": {
       "post": {
-        "description": "改寄驗證碼: stops asking the devices and mails the code instead. The same answer for every identity.\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
+        "description": "寄送驗證碼 (also 重新寄送, and 改用驗證碼 while devices are asked): mails the code and stops asking the devices. Works for 15 minutes after the start; the account's own cooldown and daily quota apply. The same answer for every identity.\n\n**呼叫方式**：瀏覽器　**限流**：每 10 分鐘 30 次（每個來源 IP）",
         "parameters": [
           {
             "schema": {

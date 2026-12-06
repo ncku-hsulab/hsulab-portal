@@ -1,13 +1,12 @@
 import { PasskeyIcon } from "@/components/passkey-icon";
-import { ArrowLeft, ArrowRight, Loader2, Mail } from "lucide-react";
+import { ArrowRight, Loader2, Mail } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
   getMe,
   getOAuthProviders,
   retryAfterOf,
-  startEmailLogin,
   startOAuth,
   verifyEmailLogin,
 } from "@/api/client";
@@ -21,17 +20,13 @@ import { CHALLENGE_FAILED, HumanCheckDialog, useHumanCheck, waitText } from "../
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/app/components/brand-mark";
 import { AutoHeight } from "../components/auto-height";
+import { CodeActions } from "../components/code-actions";
+import { BackLink, ChooseStep, DeviceStep, StepTitle } from "../components/email-steps";
 import { LoginBackdrop } from "../components/login-backdrop";
-import { OtpInput } from "../components/otp-input";
+import { OtpInput, refocusCode } from "../components/otp-input";
 import { ProviderButtons, SendCodeButton } from "../components/login-actions";
 import { SignInCeremony } from "../components/sign-in-ceremony";
-import {
-  mailCodeInstead,
-  startSignIn,
-  waitForApproval,
-  type RequestState,
-  type Started,
-} from "../device-approval/api";
+import { askDevices, mailCodeInstead, startSignIn, waitForApproval } from "../device-approval/api";
 import { SecondStep } from "../components/second-step";
 import {
   DestinationLine,
@@ -39,6 +34,7 @@ import {
   useSignInDestination,
 } from "../components/sign-in-destination";
 import { useChallengeCache } from "../lib/passkey-challenge";
+import { signInFlow, stepDepth } from "../lib/sign-in-flow";
 import { BLOCKED_TEXT, useProviderHop, WAITING_TEXT } from "../lib/use-provider-hop";
 import {
   conditionalPasskeyLogin,
@@ -67,8 +63,9 @@ function failure(error: unknown, fallback: string): string {
 }
 
 /**
- * Sign in with a Passkey, GitHub / Discord, or an 8-digit code sent by email; accounts with
- * an authenticator then enter its code (except after a Passkey).
+ * Sign in with a Passkey, GitHub / Discord, or the account (username or email): after its one
+ * human check, 寄送驗證碼 (an 8-digit code by email) or 用其他裝置核准. Accounts with an
+ * authenticator then enter its code (except after a Passkey or an approval).
  */
 export function LoginPage({
   onAuthenticated: complete,
@@ -89,10 +86,11 @@ export function LoginPage({
 }) {
   const [identity, setIdentity] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"identity" | "code" | "mfa">(
-    needsSecondStep ? "mfa" : "identity",
+  const [step, go] = useReducer(
+    signInFlow,
+    needsSecondStep ? { name: "mfa" as const } : { name: "identity" as const },
   );
-  const [busy, setBusy] = useState<"passkey" | "submit" | "resend" | null>(null);
+  const [busy, setBusy] = useState<"passkey" | "submit" | "mail" | "devices" | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(
     initialError
       ? { text: initialError, error: true }
@@ -103,11 +101,6 @@ export function LoginPage({
   const [providers, setProviders] = useState<ProviderKey[]>([]);
   const [sent, setSent] = useState(false);
   const human = useHumanCheck("sign_in");
-  // 用其他裝置核准登入: every identity gets a request and a number (2026-12-06), so the screen
-  // never says whether the account exists; the email code is always accepted on it too.
-  const [pending, setPending] = useState<Started | null>(null);
-  const [approval, setApproval] = useState<RequestState>("pending");
-  const [mailed, setMailed] = useState(false);
   // Signed in: the ceremony greets the person, then the app continues.
   const [welcome, setWelcome] = useState<Me | null>(null);
   const onAuthenticated = (me: Me) => setWelcome(me);
@@ -138,7 +131,7 @@ export function LoginPage({
         onResult: (result) => {
           setLeaving(null);
           setMessage(null);
-          if (result?.kind === "second-step") setStep("mfa");
+          if (result?.kind === "second-step") go({ type: "second-step" });
           else if (result?.kind === "error") setMessage({ error: true, text: result.message });
           else if (result?.kind === "signed-in")
             void getMe()
@@ -165,38 +158,103 @@ export function LoginPage({
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  const reduced = useReducedMotion() ?? false;
+
+  /** The email step: the one human check, then a request that looks alike for everyone. */
+  async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy("submit");
     setMessage(null);
     try {
-      if (step === "identity") {
-        const headers = await human.headers();
-        if (!headers) return; // 取消 in the check: stay here with the email kept.
-        setPending(await startSignIn(identity.trim(), headers));
-        setApproval("pending");
-        setMailed(false);
-        setSent(true);
-        await new Promise((resolve) => window.setTimeout(resolve, reduced ? 0 : 200));
-        setSent(false);
-        setStep("code");
-      } else {
-        const result = await verifyEmailLogin(identity.trim(), code);
-        if (result === "mfa") setStep("mfa");
-        else onAuthenticated(result);
-      }
+      const headers = await human.headers();
+      if (!headers) return; // 取消 in the check: stay here with the email kept.
+      const request = await startSignIn(identity.trim(), headers);
+      setSent(true);
+      await new Promise((resolve) => window.setTimeout(resolve, reduced ? 0 : 200));
+      setSent(false);
+      setCode("");
+      go({ type: "started", request });
     } catch (error) {
       if (error instanceof ApiError && error.code === "challenge_required") human.forget();
+      setMessage({ error: true, text: failure(error, "登入暫時無法完成，請稍後再試。") });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** 寄送驗證碼, 改用驗證碼 and 重新寄送: covered by the email step's check. */
+  async function mail() {
+    if (step.name !== "choose" && step.name !== "device" && step.name !== "code") return;
+    const resend = step.name === "code";
+    setBusy("mail");
+    setMessage(null);
+    try {
+      await mailCodeInstead(step.request.requestId);
+      go({ type: "mailed", at: Date.now() });
+      if (resend) {
+        setCode("");
+        setMessage({
+          error: false,
+          text: "已重新寄送。若仍未收到，可能是嘗試太多次，請稍後再試。",
+        });
+        refocusCode("login-code");
+      }
+    } catch (error) {
+      setMessage({ error: true, text: failure(error, "目前無法寄送驗證碼，請稍後再試。") });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function devices() {
+    if (step.name !== "choose") return;
+    setBusy("devices");
+    setMessage(null);
+    try {
+      await askDevices(step.request.requestId);
+      go({ type: "asked" });
+    } catch (error) {
+      setMessage({ error: true, text: failure(error, "目前無法詢問其他裝置，請改用驗證碼。") });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function verify(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (busy || code.length < 8) return;
+    setBusy("submit");
+    setMessage(null);
+    try {
+      const result = await verifyEmailLogin(identity.trim(), code);
+      if (result === "mfa") go({ type: "second-step" });
+      else onAuthenticated(result);
+    } catch (error) {
       setMessage({
         error: true,
         text:
           error instanceof ApiError && error.status === 401
-            ? "驗證碼無效或已過期，請重新確認。"
+            ? "驗證碼不對，請輸入最新的一組。"
             : failure(error, "登入暫時無法完成，請稍後再試。"),
       });
+      refocusCode("login-code");
     } finally {
       setBusy(null);
     }
+  }
+
+  /** 返回 / 使用其他帳號: back to the email, which stays typed. */
+  function restart(text?: string) {
+    setCode("");
+    setMessage(text ? { text, error: true } : null);
+    go({ type: "restart" });
+    // Ready to change: the address stays, selected, so typing replaces it.
+    window.requestAnimationFrame(() => {
+      const field = document.getElementById("login-identity");
+      if (!(field instanceof HTMLInputElement)) return;
+      field.focus({ preventScroll: true });
+      field.select();
+    });
   }
 
   // Passkey autofill on the identity field, only while that field has focus, re-armed before
@@ -213,12 +271,10 @@ export function LoginPage({
   // While the button's own sheet is open nothing re-arms autofill; it resumes afterwards.
   const ceremonyOpen = useRef(false);
   // Its own ready challenge, so focusing the field registers the request immediately.
-  const autofillChallenge = useChallengeCache(
-    getBoundLoginOptions,
-    step === "identity" && !welcome,
-  );
+  const onIdentity = step.name === "identity";
+  const autofillChallenge = useChallengeCache(getBoundLoginOptions, onIdentity && !welcome);
   useEffect(() => {
-    if (step !== "identity" || !identityFocused || ceremonyOpen.current) return;
+    if (!onIdentity || !identityFocused || ceremonyOpen.current) return;
     const controller = new AbortController();
     const rearm = window.setTimeout(() => {
       controller.abort();
@@ -243,7 +299,7 @@ export function LoginPage({
       window.clearTimeout(rearm);
       controller.abort();
     };
-  }, [step, identityFocused, autofillRound, autofillChallenge]);
+  }, [onIdentity, identityFocused, autofillRound, autofillChallenge]);
 
   /**
    * Moving to another control (the Passkey button, say) ends the autofill request right away,
@@ -260,7 +316,7 @@ export function LoginPage({
 
   // A challenge is kept ready so the click reaches navigator.credentials.get() without
   // awaiting the network: WebKit opens the sheet only within the click's user activation.
-  const loginChallenge = useChallengeCache(getBoundLoginOptions, step === "identity" && !welcome);
+  const loginChallenge = useChallengeCache(getBoundLoginOptions, onIdentity && !welcome);
 
   async function passkeyLogin() {
     // Everything up to loginWithPasskey() runs synchronously inside the click. The autofill
@@ -293,44 +349,22 @@ export function LoginPage({
     }
   }
 
-  async function resend() {
-    setBusy("resend");
-    try {
-      // 改寄驗證碼 follows the start: the server skips the human check for it.
-      if (pending) await mailCodeInstead(pending.requestId);
-      else {
-        const headers = await human.headers();
-        if (!headers) return;
-        await startEmailLogin(identity.trim(), headers);
-      }
-      setMessage({
-        error: false,
-        text: mailed ? "已重新寄送；伺服器可能有冷卻時間。" : "若帳號存在，驗證碼已寄出。",
-      });
-      setMailed(true);
-    } catch (error) {
-      if (error instanceof ApiError && error.code === "challenge_required") human.forget();
-      setMessage({ error: true, text: failure(error, "目前無法重新寄送。") });
-    } finally {
-      setBusy(null);
-    }
-  }
-
   // While the number is on screen, wait for the other device; the server holds each call.
   const signedIn = useRef(onAuthenticated);
   useEffect(() => {
     signedIn.current = onAuthenticated;
   });
+  const waitingOn =
+    step.name === "device" && step.state === "pending" ? step.request.requestId : null;
   useEffect(() => {
-    // After 改寄驗證碼 the screen is the code's alone, for every identity alike.
-    if (step !== "code" || !pending || approval !== "pending" || mailed) return;
+    if (!waitingOn) return;
     const controller = new AbortController();
     void (async () => {
       while (!controller.signal.aborted) {
         try {
-          const answer = await waitForApproval(pending.requestId, controller.signal);
+          const answer = await waitForApproval(waitingOn, controller.signal);
           if (answer.me) return signedIn.current(answer.me);
-          if (answer.state !== "pending") return setApproval(answer.state);
+          if (answer.state !== "pending") return go({ type: "answered", state: answer.state });
         } catch {
           if (controller.signal.aborted) return;
           await new Promise((resolve) => window.setTimeout(resolve, 3_000));
@@ -338,11 +372,46 @@ export function LoginPage({
       }
     })();
     return () => controller.abort();
-  }, [step, pending, approval, mailed]);
+  }, [waitingOn]);
 
-  const reduced = useReducedMotion() ?? false;
-  const direction = step === "identity" ? -1 : 1;
-  const verifying = busy === "passkey" || (busy === "submit" && step === "code");
+  // A complete code signs in by itself (typed, pasted or filled from Mail / Messages), once.
+  const tried = useRef("");
+  useEffect(() => {
+    if (step.name !== "code" || code.length < 8 || tried.current === code) return;
+    tried.current = code;
+    void verify();
+    // `verify` reads the current code; only a new complete code starts it.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [step.name, code]);
+
+  const depth = stepDepth[step.name];
+  const [lastDepth, setLastDepth] = useState(depth);
+  const [direction, setDirection] = useState(1);
+  if (lastDepth !== depth) {
+    setLastDepth(depth);
+    setDirection(depth > lastDepth ? 1 : -1);
+  }
+  const verifying = busy === "passkey" || (busy === "submit" && step.name === "code");
+  const messageLine = (
+    <AnimatePresence initial={false}>
+      {message && (
+        <m.p
+          key={message.text}
+          role={message.error ? "alert" : "status"}
+          initial={reduced ? false : { opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={reduced ? undefined : { opacity: 0, height: 0 }}
+          transition={{ duration: 0.25, ease }}
+          className={cn(
+            "overflow-hidden text-sm",
+            message.error ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {message.text}
+        </m.p>
+      )}
+    </AnimatePresence>
+  );
 
   return (
     <div className="relative isolate flex min-h-dvh flex-col">
@@ -363,10 +432,10 @@ export function LoginPage({
       >
         {/* One centred column on the page itself; the controls carry their own surfaces. */}
         <div className="m-auto w-full max-w-[360px]">
-          <AutoHeight step={step}>
+          <AutoHeight step={step.name}>
             <AnimatePresence mode="popLayout" initial={false} custom={direction}>
               <m.div
-                key={step}
+                key={step.name}
                 custom={direction}
                 variants={reduced ? undefined : slide}
                 initial="enter"
@@ -374,149 +443,62 @@ export function LoginPage({
                 exit="exit"
                 transition={{ duration: 0.28, ease }}
               >
-                {step === "mfa" ? (
-                  <SecondStep
-                    onAuthenticated={onAuthenticated}
-                    onRestart={(text) => {
-                      setStep("identity");
-                      setCode("");
-                      setMessage(text ? { text, error: true } : null);
-                    }}
-                  />
-                ) : (
+                {step.name === "mfa" ? (
+                  <SecondStep onAuthenticated={onAuthenticated} onRestart={restart} />
+                ) : step.name === "identity" ? (
                   <>
-                    {step === "identity" ? (
-                      <>
-                        <BrandMark className="size-12" />
-                        <h1 className="mt-6 text-[28px] leading-tight font-bold tracking-tight">
-                          登入 HsuLab
-                        </h1>
-                        <DestinationLine destination={destination} />
-                        <div>
-                          <Button
-                            type="button"
-                            onClick={() => void passkeyLogin()}
-                            disabled={busy !== null}
-                            className="mt-8 h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
-                          >
-                            <PasskeyIcon className="size-[18px]" />
-                            使用 Passkey 登入
-                          </Button>
-                        </div>
-                        <p className="mt-8 mb-3 text-xs text-muted-foreground">
-                          或用電子郵件收驗證碼
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStep("identity");
-                            setCode("");
-                            setMessage(null);
-                            setPending(null);
-                          }}
-                          className="group -ml-1 mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-                        >
-                          <ArrowLeft
-                            className="size-4 transition-transform group-hover:-translate-x-0.5"
+                    <BrandMark className="size-12" />
+                    <h1 className="mt-6 text-[28px] leading-tight font-bold tracking-tight">
+                      登入 HsuLab
+                    </h1>
+                    <DestinationLine destination={destination} />
+                    <div>
+                      <Button
+                        type="button"
+                        onClick={() => void passkeyLogin()}
+                        disabled={busy !== null}
+                        className="mt-8 h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
+                      >
+                        <PasskeyIcon className="size-[18px]" />
+                        使用 Passkey 登入
+                      </Button>
+                    </div>
+                    <p className="mt-8 mb-3 text-xs text-muted-foreground">或用帳號登入</p>
+                    <form onSubmit={start} className="grid gap-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="login-identity" className="sr-only">
+                          帳號或電子郵件
+                        </Label>
+                        <div className="relative">
+                          <Mail
                             aria-hidden
+                            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
                           />
-                          返回
-                        </button>
-                        <ApprovalWait
-                          number={pending?.number ?? null}
-                          state={approval}
-                          mailed={mailed}
-                          identity={identity}
-                        />
-                      </>
-                    )}
-
-                    <form onSubmit={submit} className={cn("grid gap-4", step === "code" && "mt-7")}>
-                      {step === "identity" ? (
-                        <div className="grid gap-2">
-                          <Label htmlFor="login-identity" className="sr-only">
-                            帳號或電子郵件
-                          </Label>
-                          <div className="relative">
-                            <Mail
-                              aria-hidden
-                              className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-                            />
-                            <Input
-                              placeholder="帳號或電子郵件"
-                              id="login-identity"
-                              required
-                              minLength={2}
-                              maxLength={254}
-                              value={identity}
-                              onChange={(event) => setIdentity(event.target.value)}
-                              onFocus={() => {
-                                setIdentityFocused(true);
-                                human.prepare();
-                              }}
-                              onBlur={leaveIdentity}
-                              autoComplete="username webauthn"
-                              className="h-12 rounded-2xl bg-card pr-32 pl-11 transition-[border-color,box-shadow]"
-                            />
-                            <SendCodeButton
-                              state={sent ? "sent" : busy === "submit" ? "sending" : "idle"}
-                              disabled={busy !== null || sent}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="grid gap-2">
-                          <Label htmlFor="login-code" className="text-sm text-muted-foreground">
-                            或輸入寄到信箱的驗證碼
-                          </Label>
-                          <OtpInput
-                            id="login-code"
-                            value={code}
-                            onChange={setCode}
-                            disabled={busy === "submit"}
-                            invalid={message?.error}
+                          <Input
+                            placeholder="帳號或電子郵件"
+                            id="login-identity"
+                            required
+                            minLength={2}
+                            maxLength={254}
+                            value={identity}
+                            onChange={(event) => setIdentity(event.target.value)}
+                            onFocus={() => {
+                              setIdentityFocused(true);
+                              human.prepare();
+                            }}
+                            onBlur={leaveIdentity}
+                            autoComplete="username webauthn"
+                            className="h-12 rounded-2xl bg-card pr-32 pl-11 transition-[border-color,box-shadow]"
+                          />
+                          <SendCodeButton
+                            state={sent ? "sent" : busy === "submit" ? "sending" : "idle"}
+                            disabled={busy !== null || sent}
                           />
                         </div>
-                      )}
-
-                      <AnimatePresence initial={false}>
-                        {message && (
-                          <m.p
-                            key={message.text}
-                            role={message.error ? "alert" : "status"}
-                            initial={reduced ? false : { opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: "auto" }}
-                            exit={reduced ? undefined : { opacity: 0, height: 0 }}
-                            transition={{ duration: 0.25, ease }}
-                            className={cn(
-                              "overflow-hidden text-sm",
-                              message.error ? "text-destructive" : "text-muted-foreground",
-                            )}
-                          >
-                            {message.text}
-                          </m.p>
-                        )}
-                      </AnimatePresence>
-
-                      {step === "code" && (
-                        <Button
-                          type="submit"
-                          disabled={busy !== null || code.length < 8}
-                          className="group h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
-                        >
-                          {busy === "submit" && <Loader2 className="animate-spin" />}
-                          登入
-                          {busy !== "submit" && (
-                            <ArrowRight className="-ml-1 transition-transform duration-300 group-hover:translate-x-0.5" />
-                          )}
-                        </Button>
-                      )}
+                      </div>
+                      {messageLine}
                     </form>
-
-                    {step === "identity" && providers.length > 0 && (
+                    {providers.length > 0 && (
                       <ProviderButtons
                         providers={providers}
                         leaving={leaving}
@@ -524,18 +506,72 @@ export function LoginPage({
                         onChoose={(provider) => void providerLogin(provider)}
                       />
                     )}
-
-                    {step === "code" && (
-                      <button
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => void resend()}
-                        className="mt-4 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
-                      >
-                        {busy === "resend" ? "寄送中…" : mailed ? "沒收到？重新寄送" : "改寄驗證碼"}
-                      </button>
-                    )}
                   </>
+                ) : step.name === "choose" ? (
+                  <>
+                    <BackLink onClick={() => restart()} disabled={busy !== null} />
+                    <ChooseStep
+                      identity={identity.trim()}
+                      busy={busy === "mail" || busy === "devices" ? busy : null}
+                      onMail={() => void mail()}
+                      onDevices={() => void devices()}
+                    />
+                    <div className="mt-4">{messageLine}</div>
+                  </>
+                ) : step.name === "device" ? (
+                  <>
+                    <BackLink onClick={() => restart()} disabled={busy !== null} />
+                    <DeviceStep
+                      number={step.request.number}
+                      state={step.state}
+                      busy={busy === "mail"}
+                      onMail={() => void mail()}
+                    />
+                    <div className="mt-4">{messageLine}</div>
+                  </>
+                ) : (
+                  <form onSubmit={(event) => void verify(event)}>
+                    <StepTitle
+                      title="輸入驗證碼"
+                      line={`若 ${identity.trim()} 可用電子郵件登入，驗證碼已寄出。`}
+                    />
+                    <div className="mt-7 grid gap-4">
+                      <OtpInput
+                        id="login-code"
+                        value={code}
+                        onChange={(value) => {
+                          setCode(value);
+                          if (message?.error) setMessage(null);
+                        }}
+                        disabled={busy === "submit"}
+                        invalid={message?.error}
+                        focusOnMount
+                      />
+                      {messageLine}
+                      <Button
+                        type="submit"
+                        disabled={busy !== null || code.length < 8}
+                        className="group h-12 w-full rounded-2xl text-[15px] transition-[background-color,scale] active:scale-[0.985]"
+                      >
+                        {busy === "submit" && <Loader2 className="animate-spin" />}
+                        登入
+                        {busy !== "submit" && (
+                          <ArrowRight className="-ml-1 transition-transform duration-300 group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                        )}
+                      </Button>
+                    </div>
+                    <CodeActions
+                      resendAt={step.resendAt}
+                      busy={busy !== null}
+                      onResend={() => void mail()}
+                      onChange={() => restart()}
+                      labels={{
+                        change: "使用其他帳號",
+                        resend: "重新寄送",
+                        resendIn: (seconds) => `${seconds} 秒後可重新寄送`,
+                      }}
+                    />
+                  </form>
                 )}
               </m.div>
             </AnimatePresence>
@@ -545,71 +581,6 @@ export function LoginPage({
       <footer className="px-5 pb-6 text-center text-xs text-muted-foreground">
         HsuLab 單一入口 · 國立成功大學 敏求智慧運算學院
       </footer>
-    </div>
-  );
-}
-
-/**
- * The number to tap on another signed-in device, or what ended the request. The same for every
- * identity: an unknown account or one without devices also shows a number (2026-12-06).
- */
-function ApprovalWait({
-  number,
-  state,
-  mailed,
-  identity,
-}: {
-  number: number | null;
-  state: RequestState;
-  mailed: boolean;
-  identity: string;
-}) {
-  const reduced = useReducedMotion() ?? false;
-  if (mailed)
-    return (
-      <div aria-live="polite">
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight">輸入驗證碼</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          若 <span className="text-foreground">{identity}</span> 可使用電子郵件登入，驗證碼已寄出。
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          如果幾分鐘內沒收到，可能是嘗試太多次，請稍後再試。
-        </p>
-      </div>
-    );
-  const ended =
-    state === "denied"
-      ? "這次登入沒有被核准"
-      : state === "mismatch"
-        ? "數字不符，這次登入已取消"
-        : state === "expired"
-          ? "請求已逾時"
-          : state === "cancelled"
-            ? "請求已取消"
-            : null;
-  return (
-    <div aria-live="polite">
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight">
-        {ended ?? "到你的其他裝置上核准"}
-      </h1>
-      {ended ? (
-        <p className="mt-1.5 text-sm text-muted-foreground">可以改用驗證碼登入。</p>
-      ) : (
-        <>
-          <m.p
-            initial={reduced ? false : { opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", stiffness: 420, damping: 28 }}
-            className="mt-6 text-[64px] leading-none font-semibold tracking-tight tabular-nums"
-            aria-label={number === null ? undefined : `數字 ${number}`}
-          >
-            {number ?? "··"}
-          </m.p>
-          <p className="mt-4 text-sm text-pretty text-muted-foreground">
-            點選 {number ?? ""}，並用 Passkey 確認。沒收到通知時，請在已登入的裝置上打開 Portal。
-          </p>
-        </>
-      )}
     </div>
   );
 }

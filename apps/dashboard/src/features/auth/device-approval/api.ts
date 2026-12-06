@@ -3,9 +3,9 @@ import { jsonBody, request } from "@/api/client";
 import { parseAs, schemas, type Me } from "@/api/contract";
 
 /**
- * 用其他裝置核准登入. The new device starts a sign-in (the answer is the same for every
- * identity) and waits; another signed-in device of the account taps the matching number and
- * confirms with a Passkey.
+ * A member sign-in after the email step. The new device starts it (the answer is the same for
+ * every identity), then mails the code or asks the account's other devices (用其他裝置核准
+ * 登入), where the person taps the matching number and confirms with a Passkey.
  */
 
 export type Started = z.infer<typeof schemas.SignInStarted>;
@@ -49,7 +49,15 @@ export async function waitForApproval(
     : { state: data.state };
 }
 
-/** 改寄驗證碼 / 重新寄送: stops asking the devices and mails the code. */
+/** 用其他裝置核准: asks the account's recent devices (or mails the code when none can be). */
+export async function askDevices(id: string): Promise<void> {
+  await request(`/auth/sign-in/requests/${encodeURIComponent(id)}/devices`, {
+    method: "POST",
+    headers: writeHeaders,
+  });
+}
+
+/** 寄送驗證碼, 改用驗證碼 and 重新寄送: mails the code and stops asking the devices. */
 export async function mailCodeInstead(id: string): Promise<void> {
   await request(`/auth/sign-in/requests/${encodeURIComponent(id)}/email`, {
     method: "POST",

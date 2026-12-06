@@ -152,6 +152,17 @@ export async function refreshPushHere(): Promise<void> {
   });
 }
 
+/**
+ * Closes this device's shown notifications with `tag`: the page shows the same thing, so the
+ * notification is not needed here (the server skips this device's closing push for it).
+ */
+export async function closeShownNotifications(tag: string): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration("/");
+  const shown = (await registration?.getNotifications({ tag })) ?? [];
+  for (const notification of shown) notification.close();
+}
+
 /** Removes a device; for this browser also ends its subscription. */
 export async function removePushDevice(id: string, endpoint: string): Promise<void> {
   await removeDevice(id);
