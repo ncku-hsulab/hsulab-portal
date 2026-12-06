@@ -41,7 +41,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
     <>
       <MachineHeader title="服務" />
       <Section
-        caption="服務"
+        caption="已公開"
         info={
           role.grantee
             ? `開著「掛載到我的電腦」時，用 名稱.${machine.name}.hsulab.internal 就能連到，連線經 HsuLab Connect 加密轉送。`
@@ -77,7 +77,7 @@ export function ServicesPage({ machine, role, nav }: MachineProps) {
         )}
       </Section>
       {machine.mine && (
-        <Section caption="擁有者連線" footer="你自己不必先公開，就能連到任何連接埠。">
+        <Section caption="擁有者連線" footer="把 5432 換成要連的連接埠；你自己不必先公開。">
           <Terminal
             lines={[`hsulab connect port ${machine.name} 5432`]}
             copy={`hsulab connect port ${machine.name} 5432`}

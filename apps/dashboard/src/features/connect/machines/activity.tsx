@@ -97,7 +97,7 @@ export function ActivityPage({ machine }: MachineProps) {
   }
   return (
     <>
-      <MachineHeader title="最近連線" />
+      <MachineHeader title="活動" />
       <div className="sticky top-[var(--sticky-top)] isolate z-10 -mx-4 mb-4 px-4 py-2 sm:mx-0 sm:px-0">
         <Bleed />
         <Segmented label="連線類型" value={kind} onChange={setKind} options={kinds} />

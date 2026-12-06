@@ -56,7 +56,7 @@ export function SshPage({ machine, role }: MachineProps) {
         <>
           {/* One row a beginner reads from its title and line; the how and why sit behind ⓘ
               (2026-12-06). */}
-          <Section caption="SSH">
+          <Section label="SSH">
             <ToggleRow
               icon={SquareTerminal}
               label="允許用 SSH 連到這台機器"

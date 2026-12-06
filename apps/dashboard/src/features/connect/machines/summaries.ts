@@ -16,7 +16,6 @@ export function machineSummaries(
   manage: boolean,
 ): Partial<Record<MachinePage, PageSummary>> {
   const effective = effectivePolicy(machine);
-  const published = effective.services.filter((service) => service.publicRoute).length;
   const services = effective.services.length;
   const pending = machine.pendingRequestCount ?? 0;
   const people = new Set(
@@ -26,11 +25,7 @@ export function machineSummaries(
   ).size;
   return {
     services: {
-      text: services
-        ? published
-          ? `${services} 個 · ${published} 個公開`
-          : `${services} 個`
-        : "還沒有服務",
+      text: services ? `已公開 ${services} 個` : "還沒有公開服務",
     },
     access: pending
       ? { text: `${pending} 個請求待核准`, tone: "warn" }

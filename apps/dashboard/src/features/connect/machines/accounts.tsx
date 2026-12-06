@@ -42,14 +42,12 @@ export function AccountsPage({ machine, role }: MachineProps) {
       ) : (
         <>
           {shared && (
-            <Section
-              caption="共用伺服器"
-              info={`連線的人沒有帳號時，經本人確認後由 hsulabd 建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
-            >
+            <Section label="共用伺服器">
               {role.manage ? (
                 <ToggleRow
                   icon={UsersRound}
                   label="共用伺服器模式"
+                  info={`連線的人沒有帳號時，經本人確認後由 hsulabd 建立一個${shared.groups.length ? `（群組 ${shared.groups.join("、")}）` : ""}。開啟需要簽署，關閉立即生效。`}
                   detail={
                     !sharedOn && !role.sign
                       ? "只有擁有者或簽署者可以開啟"
@@ -89,7 +87,7 @@ export function AccountsPage({ machine, role }: MachineProps) {
           ) : (
             <Section caption="由 HsuLab 建立的帳號">
               {accounts.value.length === 0 ? (
-                <ValueRow label="還沒有" disabled />
+                <ValueRow label="還沒有帳號" disabled />
               ) : (
                 accounts.value.map((account) => (
                   <ValueRow

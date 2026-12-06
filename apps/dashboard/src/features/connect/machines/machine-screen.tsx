@@ -96,7 +96,7 @@ const pageLabels: Record<MachinePage, string> = {
   ssh: "SSH",
   accounts: "本機帳號",
   confirm: "建立本機帳號",
-  activity: "最近連線",
+  activity: "活動",
   settings: "設定",
 };
 const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
@@ -299,7 +299,7 @@ export function MachineScreen({
       onSelect={(value) => nav.replace(at(value))}
       pages={tabs.map((value) => ({
         value,
-        label: value === "access" ? "存取" : value === "activity" ? "活動" : pageLabels[value],
+        label: pageLabels[value],
         icon: pageIcons[value] ?? LayoutList,
         href: nav.href(at(value)),
         badge: value === "access" ? <TabCount value={pending} /> : undefined,
