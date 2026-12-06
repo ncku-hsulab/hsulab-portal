@@ -1,6 +1,6 @@
 import { Pencil, Pin, Trash2 } from "lucide-react";
 import { NavMoreMenu } from "@ncku-hsulab/ui/nav-actions";
-import { MaintenanceLine } from "./maintenance-line";
+import { MaintenanceStrip } from "./maintenance-line";
 import { createElement, useState } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
@@ -41,7 +41,7 @@ export function audienceText(audience: Announcement["audience"]): string {
 
 /**
  * One announcement, read like one: the title, then one muted line (who, when, the category), the
- * maintenance window on one short line, the body as reading text, then who it is for and how it
+ * maintenance window as a strip under it, the body as reading text, then who it is for and how it
  * was sent. 編輯 for the author, 刪除 for the author
  * and administrators, both in the ⋯ menu; deleting shows what goes with it first.
  */
@@ -158,7 +158,7 @@ export function AnnouncementDetail({
             )}
           </p>
           {item.maintenance && (
-            <MaintenanceLine window={item.maintenance} now={now} className="mt-3 flex" />
+            <MaintenanceStrip window={item.maintenance} now={now} className="mt-4" />
           )}
           <AnnouncementBody body={item.body} className="mt-5" />
         </article>
