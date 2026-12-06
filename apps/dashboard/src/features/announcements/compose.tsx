@@ -27,7 +27,7 @@ import {
   type NewAnnouncement,
 } from "./client";
 import { AnnouncementBody } from "./markdown";
-import { MaintenanceLine } from "./maintenance-line";
+import { MaintenanceStrip } from "./maintenance-line";
 import { announcementError, categories, categoryIcon, categoryLabel } from "./meta";
 
 const HOUR = 3_600_000;
@@ -238,11 +238,7 @@ export function ComposeView({
                 {categoryLabel(preview.category)}
               </p>
               {preview.maintenance && (
-                <MaintenanceLine
-                  window={preview.maintenance}
-                  now={openedAt}
-                  className="mt-2 flex"
-                />
+                <MaintenanceStrip window={preview.maintenance} now={openedAt} className="mt-3" />
               )}
               <AnnouncementBody body={preview.body} className="mt-4" />
             </article>

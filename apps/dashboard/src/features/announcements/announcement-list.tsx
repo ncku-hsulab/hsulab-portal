@@ -1,14 +1,14 @@
 import { Pin } from "lucide-react";
-import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
+import { NavigationRow, RowIcon, Section } from "@ncku-hsulab/ui/list";
 import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { AnnouncementSummary } from "./client";
 import { MaintenanceLine } from "./maintenance-line";
-import { postedWhen } from "./meta";
+import { authorName, categoryIcon, categoryLabel, postedWhen } from "./meta";
 
 /**
- * One announcement as a row, read like an announcement (DESIGN.md §3): the title (semibold while
- * unread, a pin before it when pinned) and when, then one or two lines of the text, then a
- * maintenance window on one short line. Who sent it, to whom and the category are in the reader.
+ * One announcement as a row (Mail-like, the same shape as 通知): the unread dot in its own column,
+ * the category's tile, the title (semibold while unread, a pin before it when pinned) and when,
+ * then who · category, one or two lines of the text, and a maintenance window on one short line.
  */
 function AnnouncementRow({
   item,
@@ -35,6 +35,9 @@ function AnnouncementRow({
         onNavigate={() => onOpen(item)}
         // The unread dot in its own column (Mail), so read and unread titles share one edge.
         marker={unread ? <span className="size-2 rounded-full bg-link" /> : null}
+        leading={
+          <RowIcon icon={categoryIcon(item.category)} tone={unread ? "action" : undefined} />
+        }
         title={
           <span
             className={cn("inline-flex min-w-0 items-baseline gap-1.5", unread && "font-semibold")}
@@ -50,14 +53,15 @@ function AnnouncementRow({
           </span>
         }
         subtitle={
-          (item.excerpt || item.maintenance) && (
-            <>
-              {item.excerpt && <span className="line-clamp-2">{item.excerpt}</span>}
-              {item.maintenance && (
-                <MaintenanceLine window={item.maintenance} now={now} className="mt-1 flex" />
-              )}
-            </>
-          )
+          <>
+            <span className="block truncate text-foreground/75">
+              {authorName(item)} · {categoryLabel(item.category)}
+            </span>
+            {item.excerpt && <span className="mt-0.5 line-clamp-2">{item.excerpt}</span>}
+            {item.maintenance && (
+              <MaintenanceLine window={item.maintenance} now={now} className="mt-1 flex" />
+            )}
+          </>
         }
         value={
           <time dateTime={item.createdAt} className="text-[13px] tabular-nums">

@@ -492,12 +492,14 @@ function LiveStatusLine({ line, onRetry }: { line: LiveLine; onRetry: () => void
 }
 
 /** The live stream is flowing: a small pulse in 即時, still under reduced motion. The words are
- * for screen readers, after 即時. */
+ * for screen readers, after 即時. @ncku-hsulab/ui 0.1.4 lays a segment's label out inline, so the
+ * dot carries its own box and gap; drop `mr-1.5 inline-block align-middle` once the pin moves to
+ * a release whose labels are rows with a gap (hsulab-ui branch portal-fixes). */
 function LiveDot() {
   return (
     <span
       aria-hidden
-      className="size-1.5 shrink-0 animate-pulse rounded-full bg-success motion-reduce:animate-none"
+      className="mr-1.5 inline-block size-1.5 shrink-0 animate-pulse rounded-full bg-success align-middle motion-reduce:animate-none"
     />
   );
 }
