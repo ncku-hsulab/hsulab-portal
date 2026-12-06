@@ -508,20 +508,20 @@ export function MailboxPage({
       </div>
     );
 
-  // Another message from the list rises in place, like 公告's reader; the pane keeps its own
-  // scroll memory.
-  const readerPane = reader ? (
-    <ViewTransition viewKey={`message/${selectedId}`} depth={0}>
-      {reader}
+  // Every message from the list rises in place, the first one too (the empty reader is a view
+  // of the same stage), like 公告's reader; the pane keeps its own scroll memory.
+  const readerPane = (
+    <ViewTransition viewKey={reader ? `message/${selectedId}` : "none"} depth={0} fill>
+      {reader ?? (
+        <div className="flex flex-1 flex-col">
+          {/* The reader's bar stays, empty, so the panes' top rows line up. */}
+          <div className={paneBar} aria-hidden />
+          <div className="min-h-0 flex-1">
+            <PaneEmpty icon={<Mail />} title="沒有選擇信件" caption="↑↓ 或 j／k 切換信件" />
+          </div>
+        </div>
+      )}
     </ViewTransition>
-  ) : (
-    <div className="flex h-full flex-col">
-      {/* The reader's bar stays, empty, so the panes' top rows line up. */}
-      <div className={paneBar} aria-hidden />
-      <div className="min-h-0 flex-1">
-        <PaneEmpty icon={<Mail />} title="沒有選擇信件" caption="↑↓ 或 j／k 切換信件" />
-      </div>
-    </div>
   );
 
   // Desktop: panes from the window's top edge, beside the Portal sidebar; only they scroll.

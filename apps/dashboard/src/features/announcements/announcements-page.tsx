@@ -376,19 +376,24 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
             <div className="px-2 py-3">{listBody}</div>
           </Pane>
           <Pane aria-label="閱讀" bodyRef={readerBody}>
-            {view.name === "item" ? (
-              // Another post from the list rises in place; the pane keeps its own scroll memory.
-              <ViewTransition viewKey={`item/${view.id}`} depth={0}>
-                {reader}
-              </ViewTransition>
-            ) : (
-              <div className="flex h-full flex-col">
-                <div className={paneBar} aria-hidden />
-                <div className="min-h-0 flex-1">
-                  <PaneEmpty icon={<Megaphone />} title="沒有選擇公告" />
+            {/* Every post from the list rises in place, the first one too (the empty reader is
+                a view of the same stage); the pane keeps its own scroll memory. */}
+            <ViewTransition
+              viewKey={view.name === "item" ? `item/${view.id}` : "none"}
+              depth={0}
+              fill
+            >
+              {view.name === "item" ? (
+                reader
+              ) : (
+                <div className="flex flex-1 flex-col">
+                  <div className={paneBar} aria-hidden />
+                  <div className="min-h-0 flex-1">
+                    <PaneEmpty icon={<Megaphone />} title="沒有選擇公告" />
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </ViewTransition>
           </Pane>
         </SplitPanes>
       </ViewTransition>
