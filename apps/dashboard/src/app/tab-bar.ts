@@ -48,26 +48,15 @@ export const tabPriority: { [C in ConsoleContext]: TabId<C>[] } = {
 export const isTabId = (context: ConsoleContext, path: string): path is TabId =>
   (tabPriority[context] as string[]).includes(path);
 
-const tabItems = new WeakMap<NavNode, TabItem>();
-
-/**
- * A page as the shared tab bar sees it: its path is its ID, its short name the tab's. One object
- * per node, so the bar, the 更多 sheet and its editor see the same page as the same item
- * (@ncku-hsulab/ui 0.1.4 compares them by object in 編輯分頁列).
- */
+/** A page as the shared tab bar sees it: its path is its ID, its short name the tab's. */
 export function toTabItem(node: NavNode): TabItem {
-  let item = tabItems.get(node);
-  if (!item) {
-    item = {
-      id: node.path,
-      href: node.path,
-      label: node.short,
-      title: node.label,
-      icon: node.icon,
-    };
-    tabItems.set(node, item);
-  }
-  return item;
+  return {
+    id: node.path,
+    href: node.path,
+    label: node.short,
+    title: node.label,
+    icon: node.icon,
+  };
 }
 
 /**
