@@ -137,7 +137,7 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_sign_out_test bun run db:deploy
           node apps/api/test/sign-out.integration.ts
-      - name: Check token 輪替: 24-hour overlap, 立即撤銷舊密鑰, owner-only and rate-limited
+      - name: "Check token 輪替: 24-hour overlap, 立即撤銷舊密鑰, owner-only and rate-limited"
         run: |
           node --input-type=module <<'NODE'
           import pg from 'pg';
@@ -148,7 +148,7 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_token_rotation_test bun run db:deploy
           node apps/api/test/token-rotation.integration.ts
-      - name: Check per-device 接收登入請求: own sessions only, on needs a recent check
+      - name: "Check per-device 接收登入請求: own sessions only, on needs a recent check"
         run: |
           node --input-type=module <<'NODE'
           import pg from 'pg';
