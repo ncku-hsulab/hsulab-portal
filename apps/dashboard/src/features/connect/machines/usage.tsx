@@ -277,25 +277,33 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
               step={step}
               startLabel={startLabel}
             />
-            {gpus.map((gpu, index) => (
-              <Metric
-                key={index}
-                label={`GPU ${index}${gpu.model ? ` · ${gpu.model}` : ""}`}
-                series={series((sample) => {
-                  const value = sample.gpus?.[index]?.utilizationPercent;
-                  return value === undefined ? null : value / 100;
-                })}
-                detail={() => {
-                  const used = latest?.gpus?.[index]?.memoryUsedBytes;
-                  return used !== undefined && gpu.memoryBytes
-                    ? `${bytesText(used)} / ${bytesText(gpu.memoryBytes)}`
-                    : undefined;
-                }}
-                end={end}
-                step={step}
-                startLabel={startLabel}
-              />
-            ))}
+            {gpus.map((gpu, index) => {
+              const utilization = series((sample) => {
+                const value = sample.gpus?.[index]?.utilizationPercent;
+                return value === undefined ? null : value / 100;
+              });
+              // A vGPU reports memory but no utilization: show "—" and the memory, without an
+              // empty chart.
+              const reported = latest?.gpus?.[index] !== undefined;
+              const noUtilization = reported && utilization.values.every((value) => value === null);
+              return (
+                <Metric
+                  key={index}
+                  label={`GPU ${index}${gpu.model ? ` · ${gpu.model}` : ""}`}
+                  series={utilization}
+                  chart={!noUtilization}
+                  detail={() => {
+                    const used = latest?.gpus?.[index]?.memoryUsedBytes;
+                    return used !== undefined && gpu.memoryBytes
+                      ? `${bytesText(used)} / ${bytesText(gpu.memoryBytes)}`
+                      : undefined;
+                  }}
+                  end={end}
+                  step={step}
+                  startLabel={startLabel}
+                />
+              );
+            })}
             {hasNetwork && (
               <Network
                 receive={series((sample) => sample.networkRxBytesPerSec)}
@@ -353,6 +361,7 @@ function Metric({
   label,
   series,
   detail,
+  chart = true,
   end,
   step,
   startLabel,
@@ -360,6 +369,7 @@ function Metric({
   label: string;
   series: Series;
   detail?: (value: number | null) => string | undefined;
+  chart?: boolean;
   end: number;
   step: number;
   startLabel: string;
@@ -378,19 +388,21 @@ function Metric({
         tone={usageTone(value)}
         stacked
       />
-      <LineChart
-        series={[{ label, values: series.values, tone: "ink" }]}
-        ceiling={1}
-        format={percentWhole}
-        end={endIso}
-        stepSeconds={step}
-        startLabel={startLabel}
-        summary={`${label}，${startLabel}到現在，目前 ${percentWhole(series.now)}`}
-        scrub={scrub}
-        height={56}
-        readout="none"
-        className="mt-3"
-      />
+      {chart && (
+        <LineChart
+          series={[{ label, values: series.values, tone: "ink" }]}
+          ceiling={1}
+          format={percentWhole}
+          end={endIso}
+          stepSeconds={step}
+          startLabel={startLabel}
+          summary={`${label}，${startLabel}到現在，目前 ${percentWhole(series.now)}`}
+          scrub={scrub}
+          height={56}
+          readout="none"
+          className="mt-3"
+        />
+      )}
     </div>
   );
 }

@@ -1706,7 +1706,10 @@ function sample(m: MockMachine, at: number) {
     cpuPercent: wave(0, 18, 37),
     memoryUsedBytes: Math.round(memory * (wave(1, 6, 41) / 100)),
     gpus: ((m.inventory.gpus as JsonObject[] | undefined) ?? []).map((gpu, index) => ({
-      utilizationPercent: index === 0 ? wave(2, 6, 90) : wave(3, 3, 4),
+      // lab-a100 is a vGPU like gpu-lab: nvidia-smi answers "[N/A]", so only memory is sent.
+      ...(m.name === "lab-a100"
+        ? {}
+        : { utilizationPercent: index === 0 ? wave(2, 6, 90) : wave(3, 3, 4) }),
       memoryUsedBytes: Math.round(Number(gpu.memoryBytes) * (index === 0 ? 0.9 : 0.02)),
     })),
     // Like the relay: mounts and used bytes; the sizes are in the inventory.
