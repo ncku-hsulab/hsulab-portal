@@ -120,6 +120,13 @@ Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-
   - `RowButton`: a text button at a row's end (「登出」). `Row` is the shared base; prefer the named variants.
 - `inset`: a `Section` inside a sheet or dialog is always rounded, never edge to edge.
 - `DrillList` (`components/drill-list.tsx`): rows that each open a nested page.
+- `SwipeRow` (`components/swipe-row.tsx`, 2026-12-06): a row that can be deleted, the iOS Mail way; wrap a `NavigationRow as="div"`. Built on Motion's drag (`drag="x"`, `dragDirectionLock`, started only by a touch through `useDragControls`), the row's `x` a motion value, so a drag only changes a transform.
+  - Touch: the row follows the finger 1:1 and stays opaque (its tints are mixed into `--card`, never translucent). The actions ride on its trailing edge, so 刪除 grows with the drag. Past closed a rubber band. On release `settle()` decides by distance and speed: past 60 % of the row (or flung hard past the buttons) 刪除 runs, with a tick (`navigator.vibrate` where there is one) and a pulse at the point it arms; else it springs open (88 px a button) or closed. The axis locks on the first move and the row is `touch-action: pan-y`, so vertical scrolling is never taken.
+  - One row open at a time; a tap anywhere else or 編輯 closes it; a tap on an open row only closes it.
+  - Deleting slides the row out, closes its height, then calls `onDelete` (the list hides it and offers 復原; deletion is never blocked). A list that keeps the row gets it back.
+  - Mouse and keyboard: a trash button after the value on hover or focus (「刪除」 tooltip); on touch screens it stays for screen readers and shows when focused.
+  - `actions`: more buttons beside 刪除 (left of it); a full swipe lets 刪除 cover them.
+  - Reduced motion: the row still follows the finger (the person moves it), but settles, opens and deletes without animation.
 - `ColumnsRow` / `ColumnsHeader`: on wide pages, a log whose entries share fields (a machine's 活動) reads as columns from `md` up, with the header in the sticky bar; phones keep the two-line row from `label`/`detail`/`value`.
 - `DataState` shows a loading section of placeholder rows, or the error with 再試一次. `EmptyState`: one line, `info`, at most one action.
 
