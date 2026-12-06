@@ -57,6 +57,11 @@ export type NavNode = {
   pages?: RoutePath[];
   /** Phone tab bar label. */
   short: string;
+  /**
+   * Sections the product's phone tab also stands for (個人 holds 帳號安全, which is never a tab):
+   * the tab stays selected there. The sidebar keeps them as products of their own.
+   */
+  tabHolds?: RoutePath[];
   icon: LucideIcon;
   children?: NavChild[];
   /** Shown only while HsuLab Connect answers (internal testing, 2026-11-30). */
@@ -94,7 +99,8 @@ const workspaceTree: NavGroup[] = [
       {
         path: "/services/apps",
         label: "我的應用",
-        short: "應用",
+        // Not 「應用」: that is the launcher's tab.
+        short: "我的應用",
         icon: AppWindow,
       },
       {
@@ -119,8 +125,9 @@ const workspaceTree: NavGroup[] = [
         path: "/account",
         label: "個人資料",
         ownNav: true,
-        short: "帳號",
+        short: "個人",
         icon: UserRound,
+        tabHolds: ["/security"],
         children: [
           { href: "/account", label: "個人資料" },
           { href: "/account/notifications", label: "通知設定" },
@@ -226,15 +233,13 @@ export function navTree(context: ConsoleContext, options: NavOptions): NavGroup[
     .filter((group) => group.items.length > 0);
 }
 
-/** The first entries of a context, for the phone tab bar; the rest are under 「更多」. */
-export const tabBarPaths: Record<ConsoleContext, RoutePath[]> = {
-  // Connect is left out while it does not answer (navTree drops it), and 更多 comes last.
-  workspace: ["/", "/mailbox", "/connect", "/security"],
-  console: ["/admin", "/admin/users", "/admin/apps", "/admin/connect"],
-};
-
 const isAt = (pathname: string, href: string) =>
   pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+
+/** Whether a phone tab is the current one: its product's pages, or a section it stands for. */
+export function tabHolds(node: NavNode, route: RoutePath): boolean {
+  return holds(node, route) || (node.tabHolds ?? []).some((section) => isAt(route, section));
+}
 
 /** The child whose href matches the path best (the longest one), if any. */
 export function activeChild(node: NavNode, pathname: string): NavChild | undefined {

@@ -8,7 +8,13 @@ import { schemas } from "./schemas.zod.gen";
 
 export { schemas };
 
-export type Me = components["schemas"]["User"];
+/**
+ * The signed-in person. GET /me adds what the shell paints first (the phone tab bar); a sign-in
+ * reply is the plain account, so the app reads /me before showing the dashboard.
+ */
+export type Me = components["schemas"]["User"] & { tabBar?: TabBar };
+export type TabBar = components["schemas"]["TabBar"];
+export type TabBarUpdate = components["schemas"]["TabBarUpdate"];
 export type Passkey = components["schemas"]["Passkey"];
 export type ReauthStatus = components["schemas"]["ReauthStatus"];
 export type ReauthResult = components["schemas"]["ReauthResult"];
@@ -66,6 +72,8 @@ export const parseListOf = <T>(schema: z.ZodMiniType<T>) => parseAs(z.array(sche
 export const parseOk = parseAs(schemas.Ok);
 
 export const parseMe = parseAs(schemas.User);
+export const parseFullMe = parseAs(schemas.Me);
+export const parseTabBar = parseAs(schemas.TabBar);
 export const parsePasskey = parseAs(schemas.Passkey);
 export const parsePasskeys = parseListOf(schemas.Passkey);
 export const parseReauthStatus = parseAs(schemas.ReauthStatus);

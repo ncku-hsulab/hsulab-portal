@@ -657,7 +657,11 @@ export function App() {
           else {
             queryClient.clear();
             setSignedOut(false);
-            setSession({ status: "ready", me });
+            // The sign-in reply is the plain account: /me adds the tab bar, so the shell's first
+            // frame is already the person's own (no default bar that then jumps).
+            void getMe()
+              .catch(() => me)
+              .then((full) => setSession({ status: "ready", me: full }));
           }
         }}
       />

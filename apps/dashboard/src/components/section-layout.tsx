@@ -71,6 +71,7 @@ export function SectionLayout<T extends string>({
   listCaption,
   onSelect,
   onPrefetch,
+  phoneRows,
   children,
 }: {
   /** Accessible name of the sub-page nav (「帳號安全頁面」). */
@@ -91,6 +92,11 @@ export function SectionLayout<T extends string>({
   onSelect?: (value: T) => void;
   /** Hover or focus on a tab: warm its data so the switch shows no loading. */
   onPrefetch?: (value: T) => void;
+  /**
+   * Phones: rows after the sub-pages that open other sections (個人 lists 帳號安全, which is a
+   * section of its own in the sidebar).
+   */
+  phoneRows?: ReactNode;
   children: ReactNode;
 }) {
   const wide = useMediaQuery(DRILL_IN_QUERY);
@@ -123,19 +129,22 @@ export function SectionLayout<T extends string>({
   if (!wide) {
     const atRoot = value === root || !current;
     const list = pages.filter((page) => page.value !== root);
-    const pageRows = list.map((page) => (
-      <Row
-        key={page.value}
-        icon={page.icon}
-        label={page.label}
-        value={page.summary}
-        tone={page.tone}
-        trailing={page.summary ? undefined : page.badge}
-        href={page.href}
-        onNavigate={open(page)}
-        tour={page.tour ?? `tab-${page.value}`}
-      />
-    ));
+    const pageRows = [
+      ...list.map((page) => (
+        <Row
+          key={page.value}
+          icon={page.icon}
+          label={page.label}
+          value={page.summary}
+          tone={page.tone}
+          trailing={page.summary ? undefined : page.badge}
+          href={page.href}
+          onNavigate={open(page)}
+          tour={page.tour ?? `tab-${page.value}`}
+        />
+      )),
+      phoneRows,
+    ];
     return (
       <ViewTransition viewKey={atRoot ? "section" : `page/${value}`} depth={atRoot ? 0 : 1}>
         {atRoot ? (
@@ -144,7 +153,7 @@ export function SectionLayout<T extends string>({
             {phoneRoot === "content+list" ? (
               <>
                 <SubPage.Provider value={subPage}>{children}</SubPage.Provider>
-                {list.length > 0 && (
+                {(list.length > 0 || phoneRows) && (
                   <Section caption={listCaption} label={label} tour="section-pages">
                     {pageRows}
                   </Section>
@@ -152,7 +161,7 @@ export function SectionLayout<T extends string>({
               </>
             ) : (
               <>
-                {phoneRoot !== "content" && list.length > 0 && (
+                {phoneRoot !== "content" && (list.length > 0 || phoneRows) && (
                   <Section label={label} tour="section-pages">
                     {pageRows}
                   </Section>

@@ -38,6 +38,8 @@ import { prepareRouteData } from "../route-data";
 import { canOpenRoute, routeOf, type RoutePath } from "../routes";
 import { BrandLockup } from "./brand-mark";
 import { ContextSwitcher } from "./context-switcher";
+import { tabBarUpdate, tabNodes } from "../tab-bar";
+import { useTabBar } from "../use-tab-bar";
 import { MobileTabBar, MoreSheet } from "./mobile-nav";
 import { PhoneNavBar } from "./phone-nav-bar";
 import { SidebarNav } from "./sidebar-nav";
@@ -134,13 +136,8 @@ function AccountMenu({
 
 /** A product's tab-bar name (「Connect」 for HsuLab Connect), for the phone's back link. */
 function shortLabel(groups: NavGroup[], href: string): string | undefined {
-  const nodes = groups.flatMap((group) => group.items);
-  const node = nodes.find((item) => item.path === href);
-  if (!node || node.short === node.label) return undefined;
-  // 我的應用's 「應用」 would read as the launcher: keep the full name then.
-  return nodes.some((other) => other !== node && other.label === node.short)
-    ? undefined
-    : node.short;
+  const node = groups.flatMap((group) => group.items).find((item) => item.path === href);
+  return node && node.short !== node.label ? node.short : undefined;
 }
 
 /** ⌘K on Macs, Ctrl K elsewhere. */
@@ -195,6 +192,11 @@ export function AppShell({
   // The page header's parent, or (pages without one) the shell's trail.
   const back: Crumb | undefined = bar.back ?? (trail.length >= 3 ? trail.at(-2) : undefined);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [editingTabs, setEditingTabs] = useState(false);
+  const tabBar = useTabBar(me.tabBar);
+  const nodes = groups.flatMap((group) => group.items);
+  const tabs = tabNodes(context, tabBar.bar[context], nodes);
+  const defaultTabs = tabNodes(context, undefined, nodes);
   const inConsole = context === "console";
   const warmLink = (event: SyntheticEvent) => {
     if (!(event.target instanceof Element)) return;
@@ -349,20 +351,28 @@ export function AppShell({
 
       <MobileTabBar
         hidden={focus}
-        context={context}
-        groups={groups}
+        tabs={tabs}
+        others={nodes.filter((node) => !tabs.includes(node))}
         route={route}
         onNavigate={navigate}
         onMore={() => setMoreOpen(true)}
+        onEdit={() => {
+          setEditingTabs(true);
+          setMoreOpen(true);
+        }}
         badges={badges}
       />
       <MoreSheet
         open={moreOpen}
         onOpenChange={setMoreOpen}
+        editing={editingTabs}
+        onEditingChange={setEditingTabs}
         context={context}
         isAdmin={isAdmin}
         groups={groups}
-        route={route}
+        tabs={tabs}
+        defaultTabs={defaultTabs}
+        onSaveTabs={(paths) => void tabBar.save(tabBarUpdate(context, paths))}
         onNavigate={navigate}
         onSwitch={onSwitchContext}
         onSearch={onOpenPalette}

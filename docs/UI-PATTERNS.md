@@ -81,6 +81,17 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 
 **Sticky bars bleed (2026-12-04).** The desktop compact title bar, a list's toolbar and a section's tab row keep their contents on the page's column, but their backdrop (translucent, blurred) and hairline span the whole area they pin in: the content area from the sidebar edge to the window edge, or a split view's own pane (`data-bleed-area`). They draw it with `Bleed` (`components/bleed.tsx`); pages never style a sticky bar's background themselves. The compact bar's refresh spinner sits after the title, outside its box, so the centred title never moves.
 
+### 2a. Phone tab bar (2026-12-06)
+
+Below 1024 px the shell's bottom bar has four tabs, then 「更多」 (`app/tab-bar.ts`, `app/components/mobile-nav.tsx`).
+
+- **Default order**, by priority: 我的工作區 個人 · 應用 · 信箱 · Connect; 管理主控台 總覽 · 成員 · 目錄 · Connect. A page the person cannot open (Connect not answering) is replaced by the next one in `tabPriority`, so the bar always has four.
+- **個人** (`/account`) also stands for 帳號安全 (`tabHolds`): the tab stays selected on `/security/**`, and the 個人 list on phones has a 帳號安全 row. 帳號安全 is never a tab of its own.
+- **Each person chooses the four**, per context: 「更多」 › 編輯, or hold 「更多」. Edit mode is iOS Control Center style: the tabs with ⊖ and a ≡ handle (drag, or ↑ ↓ on the focused handle, announced), the other pages with ⊕, and 回復預設順序. 完成 saves; fewer than four fill up from the default order.
+- **Stored on the account** (`User.workspaceTabs`, `consoleTabs`), written by `PUT /api/v1/me/tab-bar`, which accepts only the tab IDs in the contract (four different ones, or none for the default; the console's only for administrators). `GET /api/v1/me` carries `tabBar`, and the dashboard renders nothing but the sign-in check until `/me` answers (after a sign-in it reads `/me` once more), so the bar is the person's own from its first frame: no default that then jumps, and no local copy to reconcile.
+- Anything held for a long press is a button, never a link (iOS would open its link preview), with `select-none` and `-webkit-touch-callout: none`, and is timed with pointer events.
+- 「更多」 is a sheet of inset groups (the sidebar's groups, without the pages already in the bar), any number of rows reads evenly. It never repeats a grid.
+
 ## 3. Lists, sections and rows
 
 `components/list.tsx`:

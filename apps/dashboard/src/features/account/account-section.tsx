@@ -3,7 +3,8 @@ import { useEffect } from "react";
 import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { PageHeader } from "@/components/page-layout";
-import { Bell, HardDrive, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, HardDrive, Shield, UserRound, type LucideIcon } from "lucide-react";
+import { Row } from "@/components/list";
 import { SectionLayout } from "@/components/section-layout";
 import { ViewTransition } from "@/components/view-transition";
 import { getMyNas } from "@/features/nas/client";
@@ -93,6 +94,8 @@ export function AccountSection({
           value={tab}
           root="profile"
           phoneRoot="list+content"
+          // The phone tab 個人 stands for 帳號安全 too (it is not a tab of its own).
+          phoneRows={<Row key="security" icon={Shield} label="帳號安全" href="/security" />}
         >
           {content}
         </SectionLayout>
