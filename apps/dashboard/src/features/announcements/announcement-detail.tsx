@@ -122,7 +122,7 @@ export function AnnouncementDetail({
     item.can.edit || item.can.delete ? (
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="公告選項"
+          aria-label="這則公告的選項"
           className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
         >
           <Ellipsis className="size-5" aria-hidden />
