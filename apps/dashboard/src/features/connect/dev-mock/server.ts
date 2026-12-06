@@ -406,7 +406,8 @@ const machines: MockMachine[] = [
     ssh: {
       enabled: true,
       portalCert: true,
-      accountMap: [],
+      // 李老師 maps to "lab", which hsulabd reports missing (本機沒有這個帳號).
+      accountMap: [{ grantee: { type: "user", id: people.li.id }, accounts: ["lab"] }],
       sharedServer: { enabled: true, groups: ["docker", "gpu"] },
     },
     signers: [
@@ -574,7 +575,8 @@ const usernameOf = (id: string) =>
 
 /**
  * `sshLogin` and `sshd` (Connect 2026-12-07): the caller's certificate accounts, and OpenSSH on
- * the machine. A Mac mock has 遠端登入 off; on gpu1 one mapped account does not exist.
+ * the machine. A Mac mock has 遠端登入 off, lab-a100's sshd is stopped, and gpu1 has no host keys
+ * and one mapped account that does not exist.
  */
 function sshFacts(m: MockMachine) {
   if (!m.online) return { sshLogin: null, sshd: null };
@@ -587,8 +589,8 @@ function sshFacts(m: MockMachine) {
   return {
     sshLogin: m.ssh.enabled && mine ? { accounts, sameNameDefault: !map.length } : null,
     sshd: {
-      listening: !mac,
-      hostKeys: !mac,
+      listening: !mac && m.name !== "lab-a100",
+      hostKeys: !mac && m.name !== "gpu1",
       accounts: [me.username, "lab", ...m.grants.flatMap((g) => g.sshAccounts)]
         .filter((name, index, all) => all.indexOf(name) === index)
         .map((username) => ({ username, exists: username !== "lab", system: false })),
