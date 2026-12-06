@@ -11604,7 +11604,7 @@
           }
         },
         "tags": [
-          "內部"
+          "帳號"
         ],
         "security": [
           {}
@@ -20533,7 +20533,7 @@
     },
     "/api/v1/cli/automation/challenge": {
       "post": {
-        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：不限",
+        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 10 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -20556,24 +20556,55 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
           }
         },
         "tags": [
-          "內部"
+          "帳號"
         ],
         "security": [
           {}
         ],
         "x-hsulab-callers": [
           "anyone"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "automation-challenge",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
         ]
       }
     },

@@ -65,6 +65,9 @@ test("the public document hides internal operations and lists categories in orde
   ])
     assert.ok(!keys.includes(hidden), hidden);
   assert.ok(keys.includes("GET /api/v1/me"));
+  // The CLI calls these before it has a token; it vendors its contract from this document.
+  for (const cli of ["GET /api/v1/cli/config", "POST /api/v1/cli/automation/challenge"])
+    assert.ok(keys.includes(cli), cli);
   const order = TAGS.map((tag) => tag.name as string);
   const listed = doc.tags.map((tag) => tag.name);
   assert.ok(!listed.includes("內部"));

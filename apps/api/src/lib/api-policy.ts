@@ -98,6 +98,8 @@ export const LIMITS = {
   tokenRotate: limit("token-rotate", 30, HOUR, "user", "policy"),
   /** Passkey challenges for approving a sign-in. */
   signInApprovalOptions: limit("signin-approval-options", 10, MINUTE, "user"),
+  /** Key sign-in challenges per automation test account (counted from the stored challenges). */
+  automationChallenge: limit("automation-challenge", 10, MINUTE, "user"),
 
   // Stopped by a sending limit again and again: an audit event, then administrators are told.
   limitedAudit: limit("api-limited-audit", 20, 10 * MINUTE, "user", "policy"),
@@ -231,8 +233,11 @@ const internal = (callers: readonly Caller[], extra: Omit<Policy, "tag" | "calle
 export const POLICIES: Record<string, Policy> = {
   "GET /health": internal(["anyone"]),
   "GET /api/v1/version": scoped("帳號", "profile:read"),
-  "GET /api/v1/cli/config": internal(["anyone"]),
-  "POST /api/v1/cli/automation/challenge": internal(["anyone"]),
+  // CLI sign-in: hsulab reads these before it has a token, so they are in the public contract.
+  "GET /api/v1/cli/config": p("帳號", ["anyone"]),
+  "POST /api/v1/cli/automation/challenge": p("帳號", ["anyone"], {
+    limits: ["automationChallenge"],
+  }),
 
   // Sign-in: the Portal pages only.
   "POST /api/v1/auth/email/start": internal(["browser"], { limits: ["emailStart"] }),
