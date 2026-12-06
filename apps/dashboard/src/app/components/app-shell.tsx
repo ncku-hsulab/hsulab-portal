@@ -24,12 +24,14 @@ import {
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { AppLink, type Navigate } from "@/lib/navigate";
+import { parentOf } from "@/lib/navigation/parent";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import { useFocusLayoutState } from "../focus-layout";
 import {
   contextHome,
   contextLabel,
+  fallbackParent,
   navTree,
   type ConsoleContext,
   type NavGroup,
@@ -190,8 +192,9 @@ export function AppShell({
   // A confirmation or binding step (ceremony) fills the screen: no bars, no sidebar.
   const [focus, withFocus] = useFocusLayoutState();
   const bar = useNavBarState();
-  // The page header's parent, or (pages without one) the shell's trail.
-  const back: Crumb | undefined = bar.back ?? (trail.length >= 3 ? trail.at(-2) : undefined);
+  // The page header's parent, else the shell's trail, else the navigation's (UI-PATTERNS §5a).
+  const back: Crumb | undefined =
+    bar.back ?? parentOf(trail) ?? fallbackParent(groups, route, pathname);
   const [moreOpen, setMoreOpen] = useState(false);
   const scrollArea = useRef<HTMLDivElement>(null);
   const [editingTabs, setEditingTabs] = useState(false);

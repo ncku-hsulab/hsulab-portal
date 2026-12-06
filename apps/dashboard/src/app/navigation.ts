@@ -241,6 +241,24 @@ export function tabHolds(node: NavNode, route: RoutePath): boolean {
   return holds(node, route) || (node.tabHolds ?? []).some((section) => isAt(route, section));
 }
 
+/**
+ * The phone's back link when the page names no parent itself (its header's breadcrumbs, else
+ * the shell's trail, `parentOf`): a section a phone tab stands for goes back to that tab (帳號安全
+ * to 個人), and a page below its route (an item, even one that failed to load) to the route.
+ */
+export function fallbackParent(
+  groups: NavGroup[],
+  route: RoutePath,
+  pathname: string,
+): Crumb | undefined {
+  const holder = groups
+    .flatMap((group) => group.items)
+    .find((item) => item.tabHolds?.includes(route));
+  if (holder && pathname === route) return { label: holder.label, href: holder.path };
+  if (pathname !== route && isAt(pathname, route)) return { label: routeLabel(route), href: route };
+  return undefined;
+}
+
 /** The child whose href matches the path best (the longest one), if any. */
 export function activeChild(node: NavNode, pathname: string): NavChild | undefined {
   return (node.children ?? [])
