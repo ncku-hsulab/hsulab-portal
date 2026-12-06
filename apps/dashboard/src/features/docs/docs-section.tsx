@@ -5,6 +5,7 @@ import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { SPLIT_QUERY } from "@ncku-hsulab/ui/navigation/breakpoints";
 import { usePathname } from "@/hooks/use-pathname";
 import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { DOCS_BASE, DOCS_TITLE } from "./config";
@@ -15,18 +16,19 @@ import type { DocTopic } from "./model";
 import type { DocHit } from "./search";
 import { TopicView } from "./ui/topic-view";
 
-/** Split view from here up (iPadOS Settings); drill-in below. */
-const SPLIT_QUERY = "(min-width: 768px)";
-
 /**
  * 說明 (`/docs`, `/docs/<topic>#<section>`): the topic list beside the topic on tablets and
- * desktops, a drill-in list on phones. It reads topics only through `docs` and `docsIndex`.
+ * desktops (from SPLIT_QUERY), a drill-in list on phones. It reads topics only through `docs`
+ * and `docsIndex`. Each topic is a view of one stage: deeper than the list on phones, a sibling
+ * of the others beside the list.
  */
 export function DocsSection() {
   const pathname = usePathname();
   const target = readDocPath(pathname, typeof window === "undefined" ? "" : window.location.hash);
   const topic = target ? docs.topic(target.topic) : undefined;
   const split = useMediaQuery(SPLIT_QUERY);
+  // The topic in the URL, also one that does not exist (its own 找不到 page).
+  const viewKey = target ? `doc/${target.topic}` : "docs";
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query.trim());
   const hits = deferred ? docsIndex.search(deferred) : null;
@@ -41,7 +43,7 @@ export function DocsSection() {
 
   if (!split)
     return (
-      <ViewTransition viewKey={topic ? `doc/${topic.id}` : "docs"} depth={topic ? 1 : 0}>
+      <ViewTransition viewKey={viewKey} depth={target ? 1 : 0}>
         {target ? (
           <>
             <PageHeader
@@ -68,6 +70,8 @@ export function DocsSection() {
     <div className="grid grid-cols-[13rem_minmax(0,1fr)] items-start gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <nav
         aria-label="說明主題"
+        // Back puts a long topic list where it was (navigation/scroll-memory).
+        data-scroll-memory="說明主題"
         className="sticky top-[calc(var(--sticky-top)+1rem)] max-h-[calc(100dvh-var(--sticky-top)-2rem)] overflow-y-auto overscroll-contain pb-6"
       >
         <label className="relative mb-4 block">
@@ -86,21 +90,23 @@ export function DocsSection() {
         </label>
         {hits ? <SideHits hits={hits} /> : <SideList current={topic?.id} />}
       </nav>
-      <div className="min-w-0" data-bleed-start="">
-        <PageHeader
-          title={topic?.title ?? DOCS_TITLE}
-          phoneTitle={topic ? "bar" : "large"}
-          breadcrumbs={
-            topic
-              ? [
-                  { label: DOCS_TITLE, href: DOCS_BASE },
-                  { label: topic.title, href: docPath({ topic: topic.id }) },
-                ]
-              : undefined
-          }
-        />
-        {content ?? <Catalog />}
-      </div>
+      <ViewTransition viewKey={viewKey} depth={0}>
+        <div data-bleed-start="">
+          <PageHeader
+            title={topic?.title ?? DOCS_TITLE}
+            phoneTitle={topic ? "bar" : "large"}
+            breadcrumbs={
+              topic
+                ? [
+                    { label: DOCS_TITLE, href: DOCS_BASE },
+                    { label: topic.title, href: docPath({ topic: topic.id }) },
+                  ]
+                : undefined
+            }
+          />
+          {content ?? <Catalog />}
+        </div>
+      </ViewTransition>
     </div>
   );
 }
