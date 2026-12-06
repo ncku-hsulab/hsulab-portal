@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Section, sectionSurface } from "@/components/list";
 import { Segmented } from "@/components/segmented";
 import { cn } from "@/lib/utils";
-import type { StatusTone } from "@/components/status-text";
+import { StatusText, type StatusTone } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { UsageBar } from "@/features/operations/status/charts";
 import {
@@ -14,13 +14,7 @@ import {
   usageTone,
 } from "@/features/operations/status/model";
 import { getMetrics } from "../api/client";
-import {
-  LIVE_SLOTS,
-  LIVE_STEP_SECONDS,
-  useLiveSamples,
-  type LiveFailure,
-  type LiveStatus,
-} from "../api/live";
+import { LIVE_SLOTS, LIVE_STEP_SECONDS, useLiveSamples, type LiveStatus } from "../api/live";
 import type { MachineDetail, MetricsSample } from "../api/types";
 import { coresText, memoryKind, speedText, usageDisks, withVendor } from "../lib/hardware";
 import { ChartTile, GpuRows, NetworkTile, rangeStats, type GpuReading } from "./usage-groups";
@@ -81,78 +75,69 @@ const clock = (at: number) =>
     hour12: false,
   });
 
-const failureText: Record<LiveFailure, string> = {
-  forbidden: "你沒有權限查看這台機器的即時資料",
-  busy: "即時資料開啟太頻繁",
-  offline: "連不到機器",
-  unreadable: "這個頁面讀不懂機器的資料，請重新整理頁面",
-};
-
 export type LiveLine = {
-  /** One line: what is happening and, when it matters, when it changes. */
+  /** A short word or two (DESIGN-LANGUAGE §6): what is wrong, never a countdown or a cause. */
   text: string;
   tone: StatusTone;
-  /** What the person can do: try now, or reload the page for a newer build. */
+  /** Only when it will not recover by itself: try again, or reload for a newer build. */
   action?: "retry" | "reload";
-  /** Behind ⓘ. */
+  /** Behind ⓘ: the detail and the last update time. */
   info?: string;
 };
 
 /**
- * The 即時 state in words (2026-12-06: 「希望可以寫得比較清楚一點」). `lastAt` is the newest
- * sample's time, kept on a stall so the chart and its time stay.
+ * The 即時 state for the header row. Connecting, waiting and live say nothing (level 0–1: the
+ * dot in 即時 is enough). A stall or failure is a short word beside the title, its detail behind
+ * ⓘ; a button only when nothing retries on its own.
  */
-export function liveLine(status: LiveStatus, now: number, lastAt: number | null): LiveLine {
-  const inSeconds = (at: number | null) =>
-    at === null ? "" : `，${Math.max(1, Math.ceil((at - now) / 1000))} 秒後重試`;
-  const kept = lastAt === null ? "" : ` · 最後更新 ${clock(lastAt)}`;
+export function liveLine(status: LiveStatus, lastAt: number | null): LiveLine | null {
+  const kept = lastAt === null ? "" : `最後更新 ${clock(lastAt)}。`;
+  const retrying = (retryAt: number | null) =>
+    retryAt === null ? "已停止自動重試。" : "會自動重新連線。";
   switch (status.kind) {
     case "connecting":
-      return { text: "正在連線…", tone: "pending" };
     case "waiting":
-      return {
-        text: "已連線，等待機器回傳第一筆資料…",
-        tone: "pending",
-        info: "有人查看時，機器改為每 2 秒回報一次。",
-      };
     case "live":
-      return { text: "即時更新中", tone: "good", info: "每 2 秒更新一次。" };
+      return null;
     case "stalled":
-      return status.cause === "quiet"
-        ? {
-            text: `機器暫時沒有回傳資料${inSeconds(status.retryAt)}${kept}`,
-            tone: "warn",
-            action: "retry",
-            info: "連線正常，但機器 10 秒內沒有送出資料；可能正忙或網路不穩。",
-          }
-        : {
-            text: `連線中斷${inSeconds(status.retryAt)}${kept}`,
-            tone: "warn",
-            action: "retry",
-          };
+      return {
+        text: status.cause === "quiet" ? "資料延遲" : "已中斷",
+        tone: "warn",
+        action: status.retryAt === null ? "retry" : undefined,
+        info:
+          (status.cause === "quiet"
+            ? "連線正常，但機器 10 秒內沒有送出資料，可能正忙或網路不穩。"
+            : "和機器的即時連線中斷了。") +
+          retrying(status.retryAt) +
+          kept,
+      };
     case "failed":
       switch (status.reason) {
         case "forbidden":
-          return { text: failureText.forbidden, tone: "bad", action: "retry" };
+          return { text: "無權查看", tone: "bad", info: "你沒有權限查看這台機器的即時資料。" };
         case "unreadable":
           return {
-            text: failureText.unreadable,
+            text: "需要更新",
             tone: "bad",
             action: "reload",
-            info: "重新整理後仍是這樣，請回報管理員：機器回傳的格式和這個頁面不同。",
+            info: "這個頁面讀不懂機器回傳的資料，重新整理頁面即可。仍是這樣時請回報管理員。",
           };
         case "busy":
           return {
-            text: `${failureText.busy}${inSeconds(status.retryAt)}${kept}`,
+            text: "稍後再試",
             tone: "warn",
-            info: "每個帳號每分鐘最多開啟 10 次即時資料；關掉其他分頁裡的這個頁面即可。",
+            action: status.retryAt === null ? "retry" : undefined,
+            info:
+              "每個帳號每分鐘最多開啟 10 次即時資料；關掉其他分頁裡的這個頁面即可。" +
+              retrying(status.retryAt) +
+              kept,
           };
         case "offline":
           return {
-            text: `${failureText.offline}${inSeconds(status.retryAt)}${kept}`,
+            text: "連不到機器",
             tone: "warn",
-            action: "retry",
-            info: "機器可能剛離線，或網路暫時不通。",
+            action: status.retryAt === null ? "retry" : undefined,
+            info: "機器可能剛離線，或網路暫時不通。" + retrying(status.retryAt) + kept,
           };
       }
   }
@@ -171,11 +156,7 @@ function useNow(stepMs: number) {
 export function UsagePanel({ machine }: { machine: MachineDetail }) {
   const [range, setRange] = useState<Range>(machine.online ? "live" : "24h");
   const live = useLiveSamples(machine.id, range === "live" && machine.online);
-  const counting =
-    range === "live" &&
-    (live.status.kind === "stalled" || live.status.kind === "failed") &&
-    live.status.retryAt !== null;
-  const now = useNow(counting ? 1000 : range === "live" ? LIVE_STEP_SECONDS * 1000 : 60_000);
+  const now = useNow(range === "live" ? LIVE_STEP_SECONDS * 1000 : 60_000);
   const [day, retryDay] = useConnect(
     ["metrics", machine.id, "24h"],
     (signal) => getMetrics(machine.id, "24h", signal),
@@ -199,19 +180,24 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
   );
   const series = (read: (sample: MetricsSample) => number | null | undefined) =>
     toSlots(samples, read, slots, step, end);
-  const line = showLive ? liveLine(live.status, now, lastAt) : null;
+  const line = showLive ? liveLine(live.status, lastAt) : null;
 
-  // Connecting and live need no words; only a stall or a failure is spelled out.
-  const quiet = live.status.kind === "live" || live.status.kind === "connecting";
   const status = showLive ? (
-    line && !quiet && <LiveStatusLine line={line} onRetry={live.retry} />
+    line && <LiveStatusLine line={line} onRetry={live.retry} />
   ) : !machine.online ? (
-    <span className="truncate text-[13px] text-muted-foreground">
-      機器離線{lastAt !== null && ` · 最後資料 ${clock(lastAt).slice(0, 5)}`}
-    </span>
+    <StatusText
+      label="離線"
+      tone="quiet"
+      info={lastAt !== null ? `機器離線，最後資料 ${clock(lastAt).slice(0, 5)}。` : "機器離線。"}
+    />
   ) : day.status === "error" ? (
     <LiveStatusLine
-      line={{ text: day.message ?? "讀不到 24 小時的資料", tone: "bad", action: "retry" }}
+      line={{
+        text: "讀取失敗",
+        tone: "bad",
+        action: "retry",
+        info: day.message ?? "讀不到 24 小時的資料。",
+      }}
       onRetry={retryDay}
     />
   ) : null;
@@ -380,15 +366,8 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
 
 function LiveStatusLine({ line, onRetry }: { line: LiveLine; onRetry: () => void }) {
   return (
-    <span className="flex min-w-0 items-center gap-1">
-      <span
-        className={cn(
-          "min-w-0 truncate text-[13px]",
-          line.tone === "bad" ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {line.text}
-      </span>
+    <span className="flex min-w-0 items-center gap-2">
+      <StatusText label={line.text} tone={line.tone} info={line.info} />
       {line.action && (
         <Button
           variant="ghost"
