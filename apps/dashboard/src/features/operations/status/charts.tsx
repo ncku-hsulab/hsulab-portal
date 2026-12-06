@@ -147,11 +147,20 @@ export function HistoryStrip({
 export type LineSeries = {
   label: string;
   values: readonly (number | null)[];
-  /** The first series is ink, the second the chart blue. */
-  tone: "ink" | "blue";
+  /** Ink by default; green and blue for two series that read apart (網路's 接收 and 傳送). */
+  tone: "ink" | "blue" | "green";
 };
-const strokeClass = { ink: "text-foreground/80", blue: "text-chart-2" } as const;
-const keyClass = { ink: "bg-foreground", blue: "bg-chart-2" } as const;
+const strokeClass = {
+  ink: "text-foreground/80",
+  blue: "text-chart-2",
+  green: "text-success",
+} as const;
+export const seriesKey = {
+  ink: "bg-foreground/80",
+  blue: "bg-chart-2",
+  green: "bg-success",
+} as const;
+const keyClass = seriesKey;
 
 /** An SVG path through the slot centres; nulls lift the pen, lone points draw a dot. */
 export function linePath(
@@ -215,6 +224,7 @@ export function LineChart({
   scrub: shared,
   height = 140,
   readout = "values",
+  axis = "always",
   className,
 }: {
   series: readonly LineSeries[];
@@ -229,6 +239,9 @@ export function LineChart({
   height?: number;
   /** "values": time and readings above the plot; "legend": series keys only; "none". */
   readout?: "values" | "legend" | "none";
+  /** The time axis under the plot; "wide" hides it on phones, where charts stack and the
+   * group's last chart carries it. */
+  axis?: "always" | "wide" | "none";
   className?: string;
 }) {
   const count = series[0]?.values.length ?? 0;
@@ -366,7 +379,13 @@ export function LineChart({
           {format(ceiling)}
         </span>
       </div>
-      <figcaption className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+      <figcaption
+        className={cn(
+          "mt-1.5 flex justify-between text-[11px] text-muted-foreground",
+          axis === "none" && "sr-only",
+          axis === "wide" && "max-sm:sr-only",
+        )}
+      >
         <span>{startLabel}</span>
         <span>現在</span>
       </figcaption>

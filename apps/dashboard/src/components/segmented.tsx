@@ -15,6 +15,7 @@ export function Segmented<T extends string>({
   kind = "radio",
   id,
   disabled,
+  size = "md",
   className,
 }: {
   label: string;
@@ -25,6 +26,9 @@ export function Segmented<T extends string>({
   /** Tabs: the prefix linking each tab to its panel. */
   id?: string;
   disabled?: boolean;
+  /** "sm": 28 px, for a control beside a group's title (使用狀況's 即時 | 24 小時). Its tap
+   * area still reaches 44 px. */
+  size?: "md" | "sm";
   className?: string;
 }) {
   const tabs = kind === "tabs";
@@ -72,7 +76,10 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={onKeyDown}
             className={cn(
-              "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 pointer-coarse:min-h-10",
+              "inline-flex items-center gap-1.5 rounded-full whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50",
+              size === "sm"
+                ? "relative h-7 px-2.5 text-[12px] before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']"
+                : "min-h-9 px-3.5 text-[13px] pointer-coarse:min-h-10",
               on
                 ? "bg-card font-medium text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
