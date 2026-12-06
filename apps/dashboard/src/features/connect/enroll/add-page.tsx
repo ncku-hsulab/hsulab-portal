@@ -105,8 +105,8 @@ export function AddMachineBody({
               info="終端機會顯示 QR code 與代碼，用手機掃描或在下面輸入。"
             >
               <Terminal
-                lines={["sudo hsulab machine add", "→ 代碼 WDJB-MJHT"]}
-                copy="sudo hsulab machine add"
+                lines={["hsulab machine add", "→ 代碼 WDJB-MJHT"]}
+                copy="hsulab machine add"
               />
             </Section>
             <div className="mb-6">

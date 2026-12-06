@@ -94,7 +94,7 @@ export const help: HelpSection[] = [
     id: "enroll",
     title: "加入機器",
     paragraphs: [
-      "在電腦上執行 hsulab machine add --ssh user@host，或在機器上執行 sudo hsulab machine add 取得代碼。",
+      "在電腦上執行 hsulab machine add --ssh user@host，或在機器上執行 hsulab machine add 取得代碼。",
       "頁面會顯示要求加入的機器與它的金鑰指紋。確認後簽署，機器就只接受你簽署的設定，並在幾秒內上線。",
     ],
   },
