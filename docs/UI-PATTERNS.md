@@ -179,6 +179,17 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
   - no scrollbar and no stray height.
 - Views only enter (`components/view-transition.tsx`). A leaving copy is never kept: rapid taps once left a blank screen (`test/view-transition.browser.test.ts`).
 
+## 5a. Navigation: history, transitions, scroll (2026-12-06)
+
+One module, `src/lib/navigation/`, owns the History API, whether a change of page animates, and scroll positions. Pages never call `history.pushState`, `history.back` or restore a scroll position themselves: the app's `navigate`, `useNestedPages` and `SectionLayout` go through it (`pushUrl`, `replaceUrl`, `appBack`). `installNavigation()` runs first in `main.tsx`.
+
+- Every entry carries a key and its index in the session (`history.state.hsulabNav`), and the module keeps each entry's URL (sessionStorage), so it knows a back from a forward and what the previous page was.
+- **What animates.** A push or replace (a tap, a link) animates as before. A traverse animates only when the app started it: the nav bar's ‹, a breadcrumb, a section's up (`navigate(href, { back: true })` pops when the previous entry is that page, else opens it). Any other traverse is the browser's or the system's: the iOS edge swipe (Safari and the home-screen app), Android's back gesture, the browser's back/forward buttons. The system has already shown its own transition, so the page appears still, where it was. `PopStateEvent.hasUAVisualTransition` (Safari 18, Chrome 118, Firefox 149) is a second veto, never required: no documentation says an iOS home-screen app sets it on a swipe.
+- `ViewTransition` and the phone bar's back link read `useNavigationMotion()`; reduced motion is always still.
+- **Scroll memory.** `history.scrollRestoration = "manual"`. Positions are kept per entry for the shell's `#app-scroll` and every inner scroller marked `data-scroll-memory="<name>"` (each `Pane`'s body, by its label). A push starts at the top; a traverse puts each scroller back and holds the position on every frame until the page can show it and has stopped growing (a lazy chunk, rows that arrive after back), up to 3 s; any touch, wheel or key ends that. Positions survive a reload (sessionStorage).
+- Long virtual lists also keep their measured row sizes per entry (`useRowSizes`), so they are as tall as before at once.
+- Tests: `test/navigation-history.browser.test.ts` (browser back still and restored, the app's back animated, late content, forward).
+
 ## 6. Copy
 
 | Kind | Rule | Good | Bad |

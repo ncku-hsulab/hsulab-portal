@@ -69,7 +69,12 @@ export const Pane = forwardRef<HTMLElement, PaneProps>(function Pane(
     >
       {bar !== undefined && <div className={paneBar}>{bar}</div>}
       {subBar !== undefined && <div className={paneBar}>{subBar}</div>}
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* Back returns each pane to where it was (lib/navigation), by the pane's name. */}
+      <div
+        ref={bodyRef}
+        data-scroll-memory={rest["aria-label"]}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
         {children}
       </div>
     </section>

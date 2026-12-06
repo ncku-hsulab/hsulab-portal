@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useConnectAvailability } from "@/features/connect/lib/availability";
 import { NotificationBell } from "@/features/notifications/notification-bell";
-import { AppLink } from "@/lib/navigate";
+import { AppLink, type Navigate } from "@/lib/navigate";
 import { SCROLL_ROOT_ID } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 import { useFocusLayoutState } from "../focus-layout";
@@ -174,7 +174,7 @@ export function AppShell({
   context: ConsoleContext;
   /** The shell-level breadcrumbs of the page; phones show its parent in the top bar. */
   trail: Crumb[];
-  navigate: (href: string) => void;
+  navigate: Navigate;
   onSwitchContext: (to: ConsoleContext) => void;
   onOpenPalette: () => void;
   onSignOut: () => void;
@@ -296,7 +296,7 @@ export function AppShell({
           className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] lg:hidden"
           back={back}
           shortLabel={back ? shortLabel(groups, back.href) : undefined}
-          onBack={() => back && navigate(back.href)}
+          onBack={() => back && navigate(back.href, { back: true })}
           title={bar.title}
           collapsed={bar.collapsed}
           pinned={bar.pinned}

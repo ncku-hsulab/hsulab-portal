@@ -10,6 +10,7 @@ import { retainKeyboardViewport } from "@/lib/keyboard-viewport";
 import { installChunkRecovery, watchForNewRelease } from "@/lib/chunk-recovery";
 import { reportRouteFailure } from "@/lib/route-diagnostics";
 import { watchSlowAssets } from "@/lib/slow-requests";
+import { installNavigation } from "@/lib/navigation/history";
 import { captureInstallPrompt } from "@/features/device-setup/store";
 import "@/styles/globals.css";
 
@@ -21,6 +22,8 @@ if (import.meta.env.DEV) {
   if (sessionStorage.getItem("skipMotion") === "1") MotionGlobalConfig.skipAnimations = true;
 }
 
+// First: it names history entries and hears popstate before the app does.
+installNavigation();
 installChunkRecovery();
 watchSlowAssets();
 watchForNewRelease();

@@ -4,6 +4,7 @@ import { m, useReducedMotion } from "motion/react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { AppLink } from "@/lib/navigate";
+import { appBack, pushUrl } from "@/lib/navigation/history";
 import { cn } from "@/lib/utils";
 import type { Crumb } from "./breadcrumbs";
 import { Section, Row, type RowTone } from "./list";
@@ -107,14 +108,14 @@ export function SectionLayout<T extends string>({
   const open = (page: SectionPage<T>) =>
     onSelect
       ? () => {
-          window.history.pushState({ inSection: true }, "", window.location.href);
+          pushUrl(window.location.pathname + window.location.search, { inSection: true });
           onSelect(page.value);
         }
       : undefined;
   const up = (page: SectionPage<T>) =>
     onSelect
       ? () => {
-          if (window.history.state?.inSection) window.history.back();
+          if (window.history.state?.inSection) appBack();
           else onSelect(page.value);
         }
       : undefined;
