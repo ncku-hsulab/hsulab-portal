@@ -50,6 +50,8 @@ type Route = {
   category: string;
   rules: Rule[];
   tokenHeader: string | null;
+  status: "live" | "waiting_machine";
+  statusReason: string | null;
   lease: null | {
     kind: string;
     expiresAt: string | null;
@@ -102,6 +104,8 @@ let routes: Route[] = [
       { id: "r-4", prefix: "/admin", methods: [], mode: "SSO", audience: "MEMBERS" },
     ],
     tokenHeader: null,
+    status: "live",
+    statusReason: null,
     lease: null,
     updatedAt: iso(-2 * HOUR),
   },
@@ -128,6 +132,8 @@ let routes: Route[] = [
     category: "研究工具",
     rules: [{ id: "r-3", prefix: "/api", methods: [], mode: "TOKEN" }],
     tokenHeader: "X-Api-Key",
+    status: "live",
+    statusReason: null,
     lease: {
       kind: "SERVICE",
       expiresAt: null,
@@ -154,6 +160,8 @@ let routes: Route[] = [
     category: "實驗室服務",
     rules: [],
     tokenHeader: null,
+    status: "live",
+    statusReason: null,
     lease: null,
     updatedAt: iso(-9 * 24 * HOUR),
   },
@@ -384,6 +392,8 @@ export async function adminRoutesMock(
       revision: 1,
       rules: [],
       tokenHeader: null,
+      status: "live",
+      statusReason: null,
       lease: null,
       updatedAt: iso(),
     };

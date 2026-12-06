@@ -37,7 +37,13 @@ import {
 import { leaseLabel, useNow } from "../lib/lease";
 import { recordEdit, useGatewaySync, useRouteSave } from "../lib/route-saves";
 import type { RouteSection } from "../lib/sub-path";
-import { latestTarget, receiptTarget, syncStatus, type SyncStatus } from "../lib/sync-status";
+import {
+  latestTarget,
+  receiptTarget,
+  syncStatus,
+  waitingStatus,
+  type SyncStatus,
+} from "../lib/sync-status";
 import { SaveFeedback } from "./save-feedback";
 import { AccessRows } from "./access-pages";
 import { revokeRouteSessions } from "../access-client";
@@ -58,6 +64,7 @@ export function useRouteStatus(data: AppRoutesOverview, route: AppRoute): SyncSt
   const sync = useGatewaySync(data.sync);
   const save = useRouteSave(route.id);
   const now = useNow(1_000);
+  if (route.status === "waiting_machine") return waitingStatus(route.statusReason);
   return data.configured
     ? syncStatus(
         sync,
@@ -302,7 +309,11 @@ export function RouteSync({
   const sync = useGatewaySync(data.sync);
   const status = useRouteStatus(data, route);
   const Icon =
-    status.state === "applied" ? CheckCircle2 : status.state === "syncing" ? Clock3 : CircleAlert;
+    status.state === "applied"
+      ? CheckCircle2
+      : status.state === "syncing" || status.state === "waiting"
+        ? Clock3
+        : CircleAlert;
   return (
     <>
       <SaveFeedback route={route} sync={sync} onDeleted={onDeleted} className="-mt-2 mb-3" />

@@ -44,7 +44,8 @@ import {
   signConfig,
   type Cidr,
 } from "./gateway-config.ts";
-import { compilable, compileInTx, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
+import { checkChange, compilable, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
+import { recordChange, settleChange } from "./config-changes.ts";
 import { upstreamAddresses } from "./cluster-dns.ts";
 import {
   commitRemoval,
@@ -54,7 +55,7 @@ import {
   type ChangeResult,
 } from "./route-changes.ts";
 import { answerChange } from "./change-response.ts";
-import type { MachineServicePolicy } from "./machine-target.ts";
+import { machineConfirmations, machineWait, type MachineServicePolicy } from "./machine-target.ts";
 import { registerRevisionRoutes } from "./revision-routes.ts";
 import { registerAccessRoutes } from "./access-routes.ts";
 import type { GuestService } from "../gateway-guests/service.ts";
@@ -169,7 +170,13 @@ export function registerAppRouteRoutes(
         db.gatewayAgentReport.findMany({ orderBy: { agentId: "asc" } }),
       ]);
       const now = Date.now();
-      const reaches = await upstreamAddresses(routes.map((route) => route.upstreamHost));
+      const [reaches, confirmed] = await Promise.all([
+        upstreamAddresses(routes.map((route) => route.upstreamHost)),
+        machineConfirmations(
+          db,
+          routes.flatMap((route) => (route.machineId ? [route.machineId] : [])),
+        ),
+      ]);
       return c.json(
         {
           configured: publishable,
@@ -190,7 +197,7 @@ export function registerAppRouteRoutes(
                 : false;
             }).length,
           })),
-          routes: routes.map((route) => routeView(route, suffixes)),
+          routes: routes.map((route) => routeView(route, suffixes, machineWait(route, confirmed))),
           gateways: reports.map((report) => ({
             agentId: report.agentId,
             appliedVersion: report.appliedVersion,
@@ -217,7 +224,7 @@ export function registerAppRouteRoutes(
       method: "post",
       path: "/api/v1/admin/app-routes",
       description:
-        "Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.",
+        "Creates the route and its Portal entry; it takes effect at once (the answer comes after the gateway configuration that contains it is signed, see `receipt`). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. A route to a HsuLab Connect machine service is saved before the machine confirms that the service is public (or before Portal knows the machine): it answers `status: waiting_machine` and goes live by itself when Connect reports the machine's signed policy. Only the machine's owner and administrators may attach (`machine_owner_required`).",
       request: { body: json(appRouteInputSchema) },
       responses: {
         200: json(appRouteChangedSchema),
@@ -459,10 +466,15 @@ export function registerAppRouteRoutes(
               detail: { cidr: network.text },
             },
           });
-          await compileInTx(tx, config, { actorId: result.auth.user.id, touched: [] });
-          return row;
+          // Gateway-wide rules first; the compile after the commit applies it.
+          await checkChange(tx, config, []);
+          return { row, change: await recordChange(tx) };
         });
-        return c.json({ id: created.id, cidr: created.cidr, label: created.label, routes: 0 }, 200);
+        await settleChange(db, config, created.change, { actorId: result.auth.user.id });
+        return c.json(
+          { id: created.row.id, cidr: created.row.cidr, label: created.row.label, routes: 0 },
+          200,
+        );
       } catch (error) {
         if (error instanceof ConfigInvalidError)
           return c.json({ error: "gateway_config_invalid" }, 422);
@@ -596,7 +608,6 @@ export function registerAppRouteRoutes(
       const outcome = await db
         .$transaction(
           async (tx) => {
-            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('gateway_config'))::text`;
             const network = await tx.upstreamNetwork.findUnique({ where: { id } });
             if (!network) return null;
             const { unserved } = await networkImpact(tx, network);
@@ -611,12 +622,16 @@ export function registerAppRouteRoutes(
                 detail: { cidr: network.cidr, unserved: unserved.map((route) => route.id) },
               },
             });
-            // Untouched routes that no longer pass are left out, not refused (settle()).
-            await compileInTx(tx, config, { actorId: result.auth.user.id, touched: [] });
-            return { unserved };
+            // Routes that no longer pass are left out by the compile, not refused (settle()).
+            return { unserved, change: await recordChange(tx) };
           },
           { timeout: 15_000 },
         )
+        .then(async (removed) => {
+          if (removed)
+            await settleChange(db, config, removed.change, { actorId: result.auth.user.id });
+          return removed;
+        })
         .catch((error: unknown) => {
           if (error instanceof ConfigInvalidError) return "config_invalid" as const;
           throw error;

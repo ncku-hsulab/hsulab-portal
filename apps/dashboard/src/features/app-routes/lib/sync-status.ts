@@ -13,6 +13,7 @@ export type SyncState =
   | "lagging"
   | "offline"
   | "unserved"
+  | "waiting"
   | "outdated";
 export type SyncStatus = { state: SyncState; label: string; hint: string; tone: Tone };
 
@@ -26,12 +27,15 @@ export type SyncTarget = {
   generation: number | null;
   /** When the target appeared (the save, or the configuration's signing time). */
   since: number;
+  /** A saved change answered before its compile finished: the newest version stands in. */
+  compiling?: boolean;
 };
 
 export const receiptTarget = (receipt: ChangeReceipt, savedAt: number): SyncTarget => ({
   configVersion: receipt.configVersion,
   generation: receipt.generation,
   since: savedAt,
+  compiling: receipt.configVersion === null && receipt.change != null,
 });
 
 /** Without a save to wait for: the newest configuration, from when it was signed. */
@@ -52,9 +56,27 @@ export function syncPending(sync: GatewaySync): boolean {
   );
 }
 
+/**
+ * Saved, but no gateway serves it until its machine confirms (DESIGN.md §6 level 2: it goes
+ * live by itself, so a quiet word and the details behind ⓘ).
+ */
+const waitingHints: Record<string, string> = {
+  service_not_public: "機器的服務設定確認開放這個服務後，自動生效；在那之前不會有流量。",
+  machine_owner_required: "這台機器的擁有者不是建立路由的人，閘道不會提供。",
+};
+
+/** The route's own state says it waits for its machine: the status before any gateway's. */
+export function waitingStatus(reason: string | null): SyncStatus {
+  return status(
+    "waiting",
+    reason === "machine_owner_required" ? "不是機器擁有者" : "等待機器確認",
+    waitingHints[reason ?? ""] ?? waitingHints.service_not_public!,
+    reason === "machine_owner_required" ? "warn" : "neutral",
+  );
+}
+
 const unservedCodes: Record<string, string> = {
   wan_disabled: "這個閘道還沒開 WAN 入口；開啟後自動生效。",
-  service_not_public: "機器沒有開放這個服務的網址，閘道暫停提供；機器重新開放後自動恢復。",
   relay_not_configured: "這個閘道還沒設定 HsuLab Connect 中繼，無法提供經中繼的服務。",
   invalid_config: "設定不符合閘道規則（例如目的位址已被封鎖），閘道沒有提供。",
   network_not_approved:
@@ -84,9 +106,11 @@ export function syncStatus(
   routeId: string | null,
   now: number,
 ): SyncStatus {
-  if (target.configVersion === null)
+  const version = target.configVersion ?? (target.compiling ? sync.configVersion : null);
+  if (version === null)
     return status("unconfigured", "尚未完成設定", "伺服器尚未完成路由服務設定。", "warn");
   const notServed = routeId ? sync.notServed.find((item) => item.routeId === routeId) : undefined;
+  if (notServed && notServed.code in waitingHints) return waitingStatus(notServed.code);
   if (notServed)
     return status(
       "unserved",
@@ -122,7 +146,7 @@ export function syncStatus(
   }
   const behind = online.filter(
     (agent) =>
-      (agent.appliedVersion ?? 0) < target.configVersion! ||
+      (agent.appliedVersion ?? 0) < version ||
       (target.generation !== null && (agent.accessGeneration ?? -1) < target.generation),
   );
   const tunnelled = routeId

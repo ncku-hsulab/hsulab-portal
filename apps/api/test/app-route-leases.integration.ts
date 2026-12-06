@@ -192,7 +192,7 @@ try {
     }),
     1,
   );
-  // The expiry compiled the configuration without it, in the same transaction.
+  // The expiry compiled the configuration without it right after its commit.
   const after = await latestPublished(db);
   assert.equal(after!.version, versionBeforeExpiry + 1);
   assert.deepEqual(
@@ -240,7 +240,7 @@ try {
   assert.deepEqual(await served(), []);
 
   process.stdout.write(
-    "App route leases: create temporary/service, heartbeat permissions, no revival after expiry, expiry through the change service (compiled in its transaction), 410 after web delete.\n",
+    "App route leases: create temporary/service, heartbeat permissions, no revival after expiry, expiry through the change service (compiled after its commit), 410 after web delete.\n",
   );
 } finally {
   const routes = await db.appRoute.findMany({ select: { id: true, applicationId: true } });

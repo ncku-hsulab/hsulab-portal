@@ -3634,7 +3634,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * @description Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.
+         * @description Creates the route and its Portal entry; it takes effect at once (the answer comes after the gateway configuration that contains it is signed, see `receipt`). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. A route to a HsuLab Connect machine service is saved before the machine confirms that the service is public (or before Portal knows the machine): it answers `status: waiting_machine` and goes live by itself when Connect reports the machine's signed policy. Only the machine's owner and administrators may attach (`machine_owner_required`).
          *
          *     **呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限
          */
@@ -19213,6 +19213,10 @@ export interface components {
             })[];
             tokenHeader: string | null;
             lease: components["schemas"]["AppRouteLease"];
+            /** @enum {string} */
+            status: "live" | "waiting_machine";
+            /** @enum {string|null} */
+            statusReason: "service_not_public" | "machine_owner_required" | null;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -19311,6 +19315,7 @@ export interface components {
             revision: number;
             configVersion: number | null;
             generation: number;
+            change?: number | null;
         };
         GatewayConfigInvalid: {
             /** @enum {string} */

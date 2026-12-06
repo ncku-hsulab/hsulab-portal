@@ -6,7 +6,10 @@ import type { RouteSuffixes } from "./suffixes.ts";
 /** A route change's answer: the route with its receipt, or why nothing was saved. */
 export function answerChange(c: Context, result: ChangeResult, suffixes: RouteSuffixes | null) {
   if (result.ok)
-    return c.json({ ...routeView(result.route, suffixes), receipt: result.receipt }, 200);
+    return c.json(
+      { ...routeView(result.route, suffixes, result.wait), receipt: result.receipt },
+      200,
+    );
   switch (result.kind) {
     case "not_found":
       return c.json({ error: "not_found" }, 404);

@@ -76,6 +76,8 @@ test.skipIf(!chrome)(
           category: "未分類",
           rules: [],
           tokenHeader: null,
+          status: "live",
+          statusReason: null,
           lease: null,
           updatedAt: new Date().toISOString(),
         },

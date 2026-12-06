@@ -888,6 +888,9 @@ model AppRoute {
   /// Where the gateway can reach the machine's service directly (`ip:port` or `[ipv6]:port`),
   /// as Connect last reported it (P5) and Portal validated it; null for tunnel only.
   machineDirectCandidate String?                 @db.VarChar(60)
+  /// Set when a member attached the route before Portal knew the machine: the route waits until
+  /// Connect reports this member as the machine's owner (administrators attach without it).
+  machineClaimedBy       String?                 @db.Uuid
   rules                  AppRouteRule[]
   gatewaySessions        GatewaySession[]
   accessTokens           AccessTokenRoute[]
@@ -946,6 +949,20 @@ model GatewayConfigVersion {
   signature   String
   publishedBy String?  @db.Uuid
   createdAt   DateTime @default(now())
+}
+
+/// A saved change the gateway configuration must include. Changes commit without compiling; one
+/// compiler (whoever takes the `gateway_config` advisory lock) compiles a burst at once and
+/// stamps each change it included with that version, so a change's receipt can say "applied".
+model GatewayConfigChange {
+  id         BigInt    @id @default(autoincrement())
+  /// When a compile included it; null while it waits.
+  compiledAt DateTime?
+  /// The configuration version that contains it (null while the gateway is not configured).
+  version    Int?
+  createdAt  DateTime  @default(now())
+
+  @@index([compiledAt])
 }
 
 /// What each apps-gateway agent last reported: heartbeats, plus acks on its state stream.

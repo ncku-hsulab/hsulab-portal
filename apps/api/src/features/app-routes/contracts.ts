@@ -191,6 +191,19 @@ export const appRouteSchema = z
     rules: z.array(appRouteRuleSchema.extend({ id: z.uuid() })),
     tokenHeader: z.string().nullable(),
     lease: appRouteLeaseSchema.nullable(),
+    /**
+     * `waiting_machine`: saved, but no gateway serves it until its HsuLab Connect machine
+     * confirms it (no traffic); it goes live by itself. `live`: nothing on Portal's side holds
+     * it back (whether every gateway loaded it is the sync status).
+     */
+    status: z.enum(["live", "waiting_machine"]),
+    /**
+     * Why it waits: `service_not_public` (the machine's signed policy does not allow public
+     * routes for the service, or Portal has not heard from the machine yet) or
+     * `machine_owner_required` (attached before Portal knew the machine; Connect named someone
+     * else its owner). Null when live.
+     */
+    statusReason: z.enum(["service_not_public", "machine_owner_required"]).nullable(),
     updatedAt: z.iso.datetime(),
   })
   .openapi("AppRoute");
@@ -233,9 +246,15 @@ export const changeReceiptSchema = z
   .object({
     /** The route revision the change created (the current one when nothing changed). */
     revision: z.number().int().positive(),
-    /** Null while the gateway is not configured. */
+    /**
+     * The configuration version that contains the change. Null while the gateway is not
+     * configured, or (rarely) while the change is still waiting for its compile: then the
+     * newest version in the sync status takes over.
+     */
     configVersion: z.number().int().positive().nullable(),
     generation: z.number().int().nonnegative(),
+    /** The change's sequence (null when nothing changed); compiles include changes in bursts. */
+    change: z.number().int().positive().nullable().optional(),
   })
   .openapi("RouteChangeReceipt");
 

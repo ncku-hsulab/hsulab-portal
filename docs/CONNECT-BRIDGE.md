@@ -319,10 +319,19 @@ same `n`. The old 501 answer is gone.
 
 `machine.services_changed` is applied at once (not batched), in one transaction per machine:
 the stored set (`ConnectMachinePolicy` + `ConnectMachineService`) is replaced as a whole, and the
-gateway configuration is compiled in the same transaction. A route attached to a service that is
-no longer in the set or has `publicRoute: false` is **kept** but left out of the signed
-configuration; the route's sync status reports `service_not_public`, and it comes back by itself
-when a later set allows it again (audit `app_route.machine_service`). `service.removed` still
+gateway configuration is compiled right after the commit. A route attached to a service that is
+not (or no longer) in the set or has `publicRoute: false` is **kept** but left out of the signed
+configuration (`status: waiting_machine`, sync status `service_not_public`), and goes live by
+itself when a later set allows it (audit `app_route.machine_service` with `live`).
+
+2026-12-07: attaching no longer waits for that set. A route to a service that is not public yet,
+or to a machine Portal has no set for, is saved as `waiting_machine` (`hsulab expose --via
+connect` creates it once and waits for it to go live). The owner rule is decided at once for a
+known machine (`machine_owner_required`); for an unknown machine a member's route records
+`machineClaimedBy` and goes live only when Connect names that member the owner (otherwise it keeps
+waiting with `machine_owner_required`). A removed machine is refused (`service_not_public`).
+Temporary routes still expire two minutes after the CLI's heartbeats stop; permanent ones keep
+waiting and show it. `service.removed` still
 deletes the routes (and that service's stored row); `machine.removed` deletes the routes and the
 machine's stored services, and keeps a tombstone (`ConnectMachinePolicy.removedAt` with the last
 `policyVersion`, also for a machine Portal never had a set for). Connect never reuses a machine

@@ -16,6 +16,7 @@ import {
   upstreamProblem,
 } from "./gateway-config.ts";
 import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
+import type { MachineWait } from "./machine-target.ts";
 
 export type AccessPolicy = z.infer<typeof accessPolicySchema>;
 export type LegacyAccess = z.infer<typeof legacyAccessSchema>;
@@ -128,7 +129,15 @@ export function targetColumns(input: Pick<RouteInput, "upstream" | "machine">) {
   };
 }
 
-export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
+/**
+ * `wait`: why the route waits for its machine (machineWait), null when nothing on Portal's side
+ * holds it back. Whether every gateway loaded it is the sync status.
+ */
+export function routeView(
+  record: RouteRecord,
+  suffixes: RouteSuffixes | null,
+  wait: MachineWait | null,
+) {
   return {
     id: record.id,
     revision: record.revision,
@@ -173,6 +182,8 @@ export function routeView(record: RouteRecord, suffixes: RouteSuffixes | null) {
           device: record.leaseDevice,
         }
       : null,
+    status: wait ? ("waiting_machine" as const) : ("live" as const),
+    statusReason: wait,
     updatedAt: record.updatedAt.toISOString(),
   };
 }

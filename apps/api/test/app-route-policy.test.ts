@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { unusedProtection } from "./fake-protection.ts";
+import { fakeConfigChanges } from "./fake-config-changes.ts";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Db } from "../src/lib/db.ts";
@@ -148,8 +149,10 @@ test("restricted-mode route validation permits only explicitly registered public
 });
 
 test("overview exposes the deployment policy without claiming activation", async () => {
+  const changes = fakeConfigChanges();
   const overviewDb = {
     ...db,
+    gatewayConfigChange: changes,
     application: {
       async findMany() {
         return [];
@@ -193,6 +196,10 @@ test("overview exposes the deployment policy without claiming activation", async
           },
         },
         auditEvent: { async create() {} },
+        gatewayConfigChange: changes,
+        async $queryRaw() {
+          return [{ locked: true }];
+        },
       });
     },
   } as unknown as Db;
