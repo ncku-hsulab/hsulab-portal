@@ -97,6 +97,7 @@ One sticky row above a list: a search field (it takes the room) and 「篩選」
 
 - `Section`: `caption`, `info` (ⓘ after the caption; only with a caption), `action`, `footer` (one line), `label` (accessible name without a caption), `inset` (always rounded: sheets and dialogs). One surface (`bg-card`), edge to edge on phones, inset and rounded from `sm` up, no border; hairlines run between rows. `List` optionally wraps a page of sections.
 - Every row is ≥ 44 px (48 px on touch), takes `info` for its ⓘ, and adapts on its own:
+  - The trailing controls and the chevron never wrap: they stay at the row's end, centred on the row. A long text value (`stack`) moves under the label on phones; otherwise the value truncates (2026-12-06).
   - `NavigationRow`: opens a page. `icon` or `leading`, `title`, `badges` (chips after the title), `subtitle`, `value`, chevron. Lists of things (apps, routes, tokens, mailboxes) are NavigationRows in a Section, never loose on the background.
   - `ProfileRow`: a person or account: `avatar`, `name`, `badges`, `subtitle`, link or `trailing` `RowButton`.
   - `ValueRow`: label · value to read. A long text value goes under the label on phones (`stack`); `mono` for addresses.
