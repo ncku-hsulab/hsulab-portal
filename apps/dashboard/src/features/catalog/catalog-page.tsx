@@ -42,7 +42,6 @@ import { kindOf, mergeCategories, ownedByViewer } from "./model";
 import { NewItemChooser, type RouteVia } from "./new-item";
 import type { NewKind } from "./views";
 import {
-  catalogDepth,
   catalogPath,
   entryView,
   isConsoleBase,
@@ -552,13 +551,13 @@ export function CatalogPage({
     );
   }
 
-  // Tabs of one list or of one entry keep one key, so only a change of depth slides. The list
-  // stays still under 新增應用's dialog.
+  // One key per level: the list (it stays still under 新增應用's dialog) and an entry, whose tabs
+  // and the pages below them are stages inside it (entry-screen.tsx).
   const viewKey =
     listLevel || inFlow ? "list" : "id" in view ? `entry/${view.id}` : catalogPath(base, view);
   return (
     <>
-      <ViewTransition viewKey={viewKey} depth={inFlow ? 0 : catalogDepth(view)}>
+      <ViewTransition viewKey={viewKey} depth={listLevel || inFlow ? 0 : 1}>
         {content}
       </ViewTransition>
       {flow}

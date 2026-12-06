@@ -16,7 +16,7 @@ import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
 import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
 import { DRILL_IN_QUERY, SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
-import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { NavLevel } from "@ncku-hsulab/ui/navigation/nav-level";
 import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { Button } from "@ncku-hsulab/ui/button";
@@ -405,13 +405,7 @@ export function EntryScreen({
   }
 
   let content: ReactNode;
-  if (sub)
-    content = (
-      <>
-        <TabIntro title={sub.title} info={sub.info} />
-        {sub.content}
-      </>
-    );
+  if (sub) content = null;
   else if (isRoute && !ready) content = pending;
   else if (isRoute && ready)
     switch (tab) {
@@ -600,96 +594,111 @@ export function EntryScreen({
     ...(sub ? [{ label: sub.title, href: "" }] : []),
   ]);
 
-  // Phones: a page below a tab is its own screen, titled by itself, with the tab as its back link.
-  if (!wide && sub)
-    return (
-      <ViewTransition
-        viewKey={`sub/${view.name}${view.name === "access" ? `/${view.page}/${view.key ?? ""}` : ""}`}
-        depth={catalogDepth(view)}
-      >
-        <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={sub.title} info={sub.info} />
-        {sub.content}
-      </ViewTransition>
-    );
+  const section = (body: ReactNode) => (
+    <SectionLayout
+      label={`${app.name} 的頁面`}
+      value={tab}
+      onSelect={(value) => nav.replace(at(value))}
+      pages={withIcons(
+        tabs.map((value) => ({
+          value,
+          label: tabLabels[value],
+          href: nav.hrefOf(at(value)),
+        })),
+        {
+          overview: LayoutList,
+          sso: KeyRound,
+          routes: Network,
+          rules: ListChecks,
+          access: UsersRound,
+          sync: RefreshCcw,
+          activity: Activity,
+          settings: Settings2,
+        },
+        LayoutList,
+      )}
+      title={app.name}
+      crumbs={nav.crumbs([
+        {
+          label: app.name,
+          href: nav.hrefOf(at("overview")),
+          onNavigate: () => nav.replace(at("overview")),
+        },
+      ])}
+      root="overview"
+      phoneRoot="list+content"
+      header={
+        <PageHeader
+          phoneTitle="bar"
+          breadcrumbs={crumbs}
+          title={app.name}
+          refreshing={refreshing}
+          copyId={{ value: app.slug, label: "識別碼" }}
+          status={
+            isRoute ? (
+              ready ? (
+                <RouteStatus data={ready.data} route={ready.route} />
+              ) : undefined
+            ) : (
+              <StatusText
+                label={!app.enabled ? "未啟用" : app.maintenance ? "維護中" : "已啟用"}
+                tone={!app.enabled ? "quiet" : app.maintenance ? "warn" : "good"}
+              />
+            )
+          }
+          subtitle={[
+            kindLabel(app),
+            isRoute && ready ? ready.route.hostname : hostOf(app.url),
+            console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          actions={
+            <a
+              href={app.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="-mr-2 inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+            >
+              開啟
+              <ArrowUpRight className="size-4" aria-hidden />
+            </a>
+          }
+        />
+      }
+    >
+      {body}
+    </SectionLayout>
+  );
 
-  return (
-    <>
-      <SectionLayout
-        label={`${app.name} 的頁面`}
-        value={tab}
-        onSelect={(value) => nav.replace(at(value))}
-        pages={withIcons(
-          tabs.map((value) => ({
-            value,
-            label: tabLabels[value],
-            href: nav.hrefOf(at(value)),
-          })),
-          {
-            overview: LayoutList,
-            sso: KeyRound,
-            routes: Network,
-            rules: ListChecks,
-            access: UsersRound,
-            sync: RefreshCcw,
-            activity: Activity,
-            settings: Settings2,
-          },
-          LayoutList,
+  // The tabs are one level (SectionLayout: siblings rise, phones drill in); a page below a tab is
+  // the item of a NavLevel over the tab, as deep below it as it sits (外部人員 › 訪客名單 › a
+  // guest), at every width (DESIGN.md §7).
+  const subKey = sub ? nav.hrefOf(view) : null;
+  // A route's SSO 設定 sits under 存取, and its 接入設定 under that.
+  const subDepth = view.name === "sso-edit" && isRoute ? 2 : Math.max(1, catalogDepth(view) - 1);
+  // Phones: a page below a tab is its own screen, titled by itself, with the tab as its back link.
+  if (!wide)
+    return (
+      <NavLevel open={subKey} depth={subDepth} list={section(content)}>
+        {sub && (
+          <>
+            <PageHeader phoneTitle="bar" breadcrumbs={crumbs} title={sub.title} info={sub.info} />
+            {sub.content}
+          </>
         )}
-        title={app.name}
-        crumbs={nav.crumbs([
-          {
-            label: app.name,
-            href: nav.hrefOf(at("overview")),
-            onNavigate: () => nav.replace(at("overview")),
-          },
-        ])}
-        root="overview"
-        phoneRoot="list+content"
-        header={
-          <PageHeader
-            phoneTitle="bar"
-            breadcrumbs={crumbs}
-            title={app.name}
-            refreshing={refreshing}
-            copyId={{ value: app.slug, label: "識別碼" }}
-            status={
-              isRoute ? (
-                ready ? (
-                  <RouteStatus data={ready.data} route={ready.route} />
-                ) : undefined
-              ) : (
-                <StatusText
-                  label={!app.enabled ? "未啟用" : app.maintenance ? "維護中" : "已啟用"}
-                  tone={!app.enabled ? "quiet" : app.maintenance ? "warn" : "good"}
-                />
-              )
-            }
-            subtitle={[
-              kindLabel(app),
-              isRoute && ready ? ready.route.hostname : hostOf(app.url),
-              console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            actions={
-              <a
-                href={app.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="-mr-2 inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[17px] text-link transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-              >
-                開啟
-                <ArrowUpRight className="size-4" aria-hidden />
-              </a>
-            }
-          />
-        }
-      >
-        {" "}
-        {content}
-      </SectionLayout>
-    </>
+      </NavLevel>
+    );
+  // Wider: beside or under the tabs, the tab's own content or the page below it.
+  return section(
+    <NavLevel open={subKey} depth={subDepth} list={content}>
+      {sub && (
+        <>
+          <TabIntro title={sub.title} info={sub.info} />
+          {sub.content}
+        </>
+      )}
+    </NavLevel>,
   );
 }
 
