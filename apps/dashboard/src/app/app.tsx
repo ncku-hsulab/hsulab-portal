@@ -1,6 +1,6 @@
 import { scrollContentTo } from "@/lib/scroll-root";
 import { RefreshCw, ShieldAlert } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
 import type { Me } from "@/api/contract";
@@ -54,7 +54,7 @@ import type { GuestMe } from "@/features/guest-access/client";
 import { errorMessage } from "@/lib/errors";
 import { safeReturnTo } from "@/lib/return-to";
 import { hasNewRelease } from "@/lib/chunk-recovery";
-import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
+import { queryClient, SESSION_EXPIRED, signOutHere } from "@/lib/query-client";
 import { useEventStream } from "@/lib/realtime/use-realtime-event";
 import { AppShell } from "./components/app-shell";
 import { BrandMark } from "./components/brand-mark";
@@ -417,8 +417,10 @@ function Dashboard({
   async function signOut() {
     setSigningOut(true);
     try {
-      await logout();
-      onLogout();
+      await signOutHere(async () => {
+        await logout();
+        onLogout();
+      });
     } catch (failure) {
       toast.error(errorMessage(failure, "登出失敗，請稍後重試。"));
     } finally {
@@ -504,6 +506,11 @@ export function App() {
   /** The external person signed in on this browser: undefined while unknown, null for none. */
   const [guestMe, setGuestMe] = useState<GuestMe | null | undefined>(undefined);
   const [wantsMemberLogin, setWantsMemberLogin] = useState(false);
+  /** A member was signed in on this page, so an ended session means theirs ended. */
+  const memberHere = useRef(false);
+  useEffect(() => {
+    if (session.status === "ready") memberHere.current = true;
+  }, [session.status]);
   const [revision, setRevision] = useState(0);
   // Signed out here: the sign-in page says so, instead of looking like nothing happened.
   const [signedOut, setSignedOut] = useState(false);
@@ -511,9 +518,17 @@ export function App() {
     queryClient.clear();
     setSession({ status: "guest" });
   }
+  /**
+   * 登出 here ended every sign-in of this browser on the server, an external person's too:
+   * straight to the member sign-in, never another account's page.
+   */
+  function endedHere() {
+    setGuestMe(null);
+    endSession();
+  }
   function signedOutHere() {
     setSignedOut(true);
-    endSession();
+    endedHere();
   }
   async function refreshMe() {
     const me = await getMe();
@@ -524,7 +539,10 @@ export function App() {
   useEffect(() => {
     // Any query or action that finds the central session ended lands here once: private data
     // is already cleared; show sign-in and say why (only if someone was signed in).
-    const expired = () =>
+    const expired = () => {
+      // A member's session ended while in use: their sign-in page, not a guest page. (The
+      // first check of a signed-out browser also ends here; that one may show a guest page.)
+      if (memberHere.current) setWantsMemberLogin(true);
       setSession((current) => {
         if (current.status === "ready")
           toast.info("登入已結束，請重新登入。", {
@@ -533,6 +551,7 @@ export function App() {
           });
         return { status: "guest" };
       });
+    };
     window.addEventListener(SESSION_EXPIRED, expired);
     return () => window.removeEventListener(SESSION_EXPIRED, expired);
   }, []);
@@ -639,7 +658,7 @@ export function App() {
         />
       </Suspense>
     );
-  else if (session.status === "guest" && guestMe === undefined) screen = null;
+  else if (session.status === "guest" && guestMe === undefined && !wantsMemberLogin) screen = null;
   else if (session.status === "guest")
     screen = (
       <LoginPage
@@ -670,21 +689,24 @@ export function App() {
             <Suspense fallback={<RoutePending route="/security/authenticator" />}>
               <AuthenticatorPage
                 recovery
-                onRecovered={async () => {
-                  await logout();
-                  endSession();
-                }}
+                onRecovered={() =>
+                  signOutHere(async () => {
+                    await logout();
+                    endedHere();
+                  })
+                }
               />
             </Suspense>
             <Button
               className="mt-5 rounded-full"
               variant="ghost"
               onClick={() =>
-                void logout()
-                  .then(endSession)
-                  .catch((failure: unknown) =>
-                    toast.error(errorMessage(failure, "登出失敗，請稍後重試。")),
-                  )
+                void signOutHere(async () => {
+                  await logout();
+                  endedHere();
+                }).catch((failure: unknown) =>
+                  toast.error(errorMessage(failure, "登出失敗，請稍後重試。")),
+                )
               }
             >
               登出

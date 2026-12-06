@@ -41,7 +41,21 @@ export function isSessionEnded(error: unknown): boolean {
 export function expireSession(): void {
   queryClient.cancelQueries().catch(() => undefined);
   queryClient.clear();
-  window.dispatchEvent(new Event(SESSION_EXPIRED));
+  if (!signingOut) window.dispatchEvent(new Event(SESSION_EXPIRED));
+}
+
+let signingOut = false;
+/**
+ * 登出 from this browser is under way: a query that meets the session it just ended is not an
+ * unexpected end, so it says nothing; the sign-in page says 已登出 instead.
+ */
+export async function signOutHere<T>(work: () => Promise<T>): Promise<T> {
+  signingOut = true;
+  try {
+    return await work();
+  } finally {
+    signingOut = false;
+  }
 }
 
 /** Private, memory-only data for the current signed-in browser session. */

@@ -126,6 +126,17 @@ jobs:
           NODE
           DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_jobs_notify_test bun run db:deploy
           node apps/api/test/jobs-notify.integration.ts
+      - name: Check that 登出 ends every sign-in and pushes skip the device that started them
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          await client.connect();
+          try { await client.query('CREATE DATABASE portal_sign_out_test'); }
+          finally { await client.end(); }
+          NODE
+          DATABASE_URL=postgresql://portal:ci-only-password@127.0.0.1:55432/portal_sign_out_test bun run db:deploy
+          node apps/api/test/sign-out.integration.ts
       - run: bun deploy/k8s/check-receive.mjs
       - run: node deploy/k8s/check-delivery.mjs
       - run: node deploy/k8s/check-tunnel-route.mjs

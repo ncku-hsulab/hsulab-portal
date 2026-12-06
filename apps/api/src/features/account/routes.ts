@@ -3,6 +3,7 @@ import { errorSchema, okSchema, sessionSchema, userSchema } from "../../http/con
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
 import { deviceLabel } from "../../lib/device.ts";
+import { forgetPushDevices } from "../notifications/preferences.ts";
 
 /** The signed-in person: profile and active sessions. */
 export function registerAccountRoutes({
@@ -83,10 +84,19 @@ export function registerAccountRoutes({
       const auth = await authenticateRequest(c);
       if (!auth) return c.json({ error: "unauthorized" }, 401);
       await db.$transaction(async (tx) => {
-        await tx.session.updateMany({
+        const ended = await tx.session.findMany({
           where: { userId: auth.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+          select: { id: true },
+        });
+        await tx.session.updateMany({
+          where: { id: { in: ended.map((session) => session.id) }, revokedAt: null },
           data: { revokedAt: new Date() },
         });
+        // Signed-out devices stop getting this account's pushes.
+        await forgetPushDevices(
+          tx,
+          ended.map((session) => session.id),
+        );
         await tx.auditEvent.create({
           data: {
             actorId: auth.user.id,
@@ -119,6 +129,7 @@ export function registerAccountRoutes({
           data: { revokedAt: new Date() },
         });
         if (changed.count !== 1) return false;
+        await forgetPushDevices(tx, [id]);
         await tx.auditEvent.create({
           data: {
             actorId: auth.user.id,
