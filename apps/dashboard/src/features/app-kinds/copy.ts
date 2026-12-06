@@ -42,6 +42,23 @@ export const connections = {
   },
 } as const;
 
+/**
+ * The 新增應用 picture's one line per choice, and the ⓘ behind it (the mechanism, precisely; the
+ * 說明 link goes after it). Plain first, accurate underneath (copy in two layers).
+ */
+export const stageNotes = {
+  bookmark: { line: "只是目錄裡的連結，網址本身不受保護。" },
+  sso: { line: "服務自己向 HsuLab 確認身分，不經入口。" },
+  "route-address": {
+    line: "服務要能從實驗室內網連到。",
+    info: "入口直接連到你填的位址：管理員核准網段裡的機器，或叢集內的服務。",
+  },
+  "route-machine": {
+    line: "在哪都能用：機器主動連到中繼，不必開連入埠。",
+    info: "機器上的 hsulabd 連出到中繼，入口經這條連線送出請求。入口能直接連到機器時，「自動」會改走直連。",
+  },
+} as const;
+
 /** Connect's paths, for the 路徑 choice. */
 export const paths = {
   AUTO: { name: "自動", line: "能直連就直連" },
@@ -94,7 +111,7 @@ export const help: HelpSection[] = [
     id: "enroll",
     title: "加入機器",
     paragraphs: [
-      "在電腦上執行 hsulab machine add --ssh user@host，或在機器上執行 sudo hsulab machine add 取得代碼。",
+      "在電腦上執行 hsulab machine add --ssh user@host，或在機器上執行 hsulab machine add 取得代碼。",
       "頁面會顯示要求加入的機器與它的金鑰指紋。確認後簽署，機器就只接受你簽署的設定，並在幾秒內上線。",
     ],
   },
