@@ -350,6 +350,13 @@ const machines: MockMachine[] = [
           memoryBytes: 24 * GB,
           driverVersion: "550.54.15",
         },
+        // Mixed models: the GPU group lists one line per model.
+        {
+          vendor: "NVIDIA",
+          model: "NVIDIA RTX A6000",
+          memoryBytes: 48 * GB,
+          driverVersion: "550.54.15",
+        },
       ],
       drives: [
         { model: "SAMSUNG MZQL21T9HCJR", sizeBytes: 1_920_383_410_176, kind: "nvme" },
@@ -523,6 +530,41 @@ const machines: MockMachine[] = [
         policyVersion: 7,
       },
     ],
+  }),
+  // Eight identical GPUs and two identical GPUs: the GPU group's one-line model summary.
+  machine({
+    id: "c26e9107-8f3d-4a02-a176-0d5f3e7a4c65",
+    name: "gpu-h100",
+    kind: "LAB",
+    inventory: {
+      cpu: { vendor: "AMD", model: "AMD EPYC 9454", cores: 48, threads: 96 },
+      memory: { totalBytes: 1024 * GB, type: "DDR5", speedMTs: 4800 },
+      gpus: Array.from({ length: 8 }, () => ({
+        vendor: "NVIDIA",
+        model: "NVIDIA H100 80GB HBM3",
+        memoryBytes: 80 * GB,
+        driverVersion: "550.54.15",
+      })),
+      drives: [],
+      interfaces: [{ name: "ens1f0", kind: "ethernet", speedMbps: 100_000 }],
+      disks: [{ mount: "/", totalBytes: 3.5 * 1024 * GB }],
+    },
+  }),
+  machine({
+    id: "d37fa218-9a4e-4b13-b287-1e6a4f8b5d76",
+    name: "gpu-duo",
+    inventory: {
+      cpu: { vendor: "Intel", model: "Intel(R) Core(TM) i9-14900K", cores: 24, threads: 32 },
+      memory: { totalBytes: 64 * GB, type: "DDR5", speedMTs: 5600 },
+      gpus: [0, 1].map(() => ({
+        vendor: "NVIDIA",
+        model: "NVIDIA GeForce RTX 3090",
+        memoryBytes: 24 * GB,
+      })),
+      drives: [],
+      interfaces: [{ name: "enp5s0", kind: "ethernet", speedMbps: 2500 }],
+      disks: [{ mount: "/", totalBytes: 2 * 1024 * GB }],
+    },
   }),
   machine({
     id: "b15d8096-7e2c-4fa1-9065-9c4e2d6f3b54",
@@ -1733,8 +1775,16 @@ function sample(m: MockMachine, at: number) {
       // lab-a100 is a vGPU like gpu-lab: nvidia-smi answers "[N/A]", so only memory is sent.
       ...(m.name === "lab-a100"
         ? {}
-        : { utilizationPercent: index === 0 ? wave(2, 6, 90) : wave(3, 3, 4) }),
-      memoryUsedBytes: Math.round(Number(gpu.memoryBytes) * (index === 0 ? 0.9 : 0.02)),
+        : {
+            utilizationPercent:
+              index === 0 ? wave(2, 6, 90) : wave(3 + index, 6, (index * 37) % 80),
+          }),
+      // A GPU without its own memory (Apple's unified memory) reports 0, like the daemon.
+      memoryUsedBytes: gpu.memoryBytes
+        ? Math.round(
+            Number(gpu.memoryBytes) * (index === 0 ? 0.9 : ((index * 29) % 70) / 100 + 0.02),
+          )
+        : 0,
     })),
     // Like the relay: mounts and used bytes; the sizes are in the inventory.
     disks: ((m.inventory.disks as JsonObject[] | undefined) ?? []).map((disk, index) => ({

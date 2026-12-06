@@ -336,6 +336,21 @@ describe("requests, enrollment and wording", () => {
     expect(series.values).toEqual([40, null, null, null, null, 60]);
     expect(series.now).toBe(60);
   });
+
+  test("one empty slot between two readings is bridged; longer gaps stay empty", () => {
+    const end = Date.parse("2026-11-30T12:00:10Z");
+    const at = (second: number, cpu: number) => ({
+      t: `2026-11-30T12:00:${String(second).padStart(2, "0")}Z`,
+      cpuPercent: cpu,
+      memoryUsedBytes: 0,
+    });
+    const slots = (samples: ReturnType<typeof at>[]) =>
+      toSlots(samples, (sample) => sample.cpuPercent, 6, 2, end).values;
+    // Lone empty slots between readings are filled with their neighbours' mean.
+    expect(slots([at(0, 10), at(1, 30), at(5, 40), at(9, 60)])).toEqual([10, 30, 35, 40, 50, 60]);
+    // Two empty slots in a row are an outage: the pen lifts.
+    expect(slots([at(0, 10), at(5, 40), at(9, 60)])).toEqual([10, null, null, 40, 50, 60]);
+  });
 });
 
 describe("reductions, history, confirmations and re-pin", () => {
