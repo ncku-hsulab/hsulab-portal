@@ -7,6 +7,7 @@ import type { Verify, VerifyResult } from "../src/features/sign-in-protection/tu
 import { LIMITS, SIGN_IN_STRICT_DIVISOR } from "../src/lib/api-policy.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
+import { forgetKnownLimits } from "../src/lib/rate-limit.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
 // A dedicated local container database (any local port; CI uses 55432), never the app's.
@@ -90,6 +91,7 @@ try {
       data: { expiresAt: new Date(Date.now() - 1000) },
     });
     await db.rateLimitBucket.deleteMany({ where: { key: { endsWith: `:${ip}` } } });
+    forgetKnownLimits(db);
     assert.equal((await attempt(ip)).ok, true, "an expired block lets the address in again");
     // A second block in a day lasts an hour.
     for (let count = 0; count < limit; count++) await attempt(ip);
@@ -158,6 +160,7 @@ try {
       "解除 is audited",
     );
     await db.rateLimitBucket.deleteMany({ where: { key: { endsWith: `:${ip}` } } });
+    forgetKnownLimits(db);
     assert.equal((await attempt(ip)).ok, true, "解除 lets the address in at once");
 
     // Blocked again, then its /24 is trusted: the block ends and limits stop applying.

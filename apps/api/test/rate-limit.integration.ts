@@ -27,13 +27,17 @@ try {
   assert.equal(await hitsSoFar(db, rule, "a"), 3);
   assert.equal(await hitsSoFar(db, rule, "unknown"), 0);
 
-  // A window that has passed starts over.
+  // The replica that was told "limited" refuses from memory until that window ends: no write.
+  assert.equal(await overLimit(db, rule, "a"), true);
+  assert.equal(await hitsSoFar(db, rule, "a"), 3, "answered without the database");
+
+  // A window that has passed starts over (seen from a replica that was not told "limited").
   await db.rateLimitBucket.update({
     where: { key: "test:a" },
     data: { windowEnd: new Date(Date.now() - 1000) },
   });
   assert.equal(await hitsSoFar(db, rule, "a"), 0);
-  assert.equal(await overLimit(db, rule, "a"), false);
+  assert.equal(await overLimit(other, rule, "a"), false);
   assert.equal(await hitsSoFar(db, rule, "a"), 1);
 
   // Concurrent hits are all counted: exactly `limit` pass.
