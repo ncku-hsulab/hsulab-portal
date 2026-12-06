@@ -11,8 +11,7 @@ import {
   type GatewayConfig,
 } from "./gateway-config.ts";
 import { upstreamAddresses } from "./cluster-dns.ts";
-import { servable } from "./config-compiler.ts";
-import { publicServices } from "./machine-target.ts";
+import { machineConfirmations, machineWait, type MachineWait } from "./machine-target.ts";
 import { agentCurrent } from "./agent-release.ts";
 import { AGENT_ONLINE_MS } from "./probe.ts";
 
@@ -64,8 +63,10 @@ function routeErrorsOf(raw: unknown, visible: ReadonlySet<string>) {
 
 /** A route that exists but is not in the newest configuration was left out by the compiler. */
 const NOT_IN_CONFIG = "invalid_config";
-/** Left out because its machine's current policy does not allow public routes (D12). */
-const NOT_PUBLIC = "service_not_public";
+/**
+ * Waiting for its machine (D12): `service_not_public` until the machine's signed policy allows
+ * public routes for the service, `machine_owner_required` when Connect named another owner.
+ */
 /** Left out because no approved network covers its address (say, the network was removed). */
 const OUTSIDE_NETWORKS = "network_not_approved";
 /** Left out because its Service name does not resolve (yet). */
@@ -86,7 +87,7 @@ async function notServed(
   const [machines, addresses] = await Promise.all([
     db.appRoute.findMany({
       where: { id: { in: missing }, machineId: { not: null } },
-      select: { id: true, machineId: true, machineService: true },
+      select: { id: true, machineId: true, machineService: true, machineClaimedBy: true },
     }),
     db.appRoute.findMany({
       where: { id: { in: missing }, upstreamHost: { not: null } },
@@ -113,22 +114,24 @@ async function notServed(
           )
           .map((route) => route.id),
   );
-  const allowed = await publicServices(
+  const confirmed = await machineConfirmations(
     db,
     machines.flatMap((route) => (route.machineId ? [route.machineId] : [])),
   );
-  const unpublished = new Set(
-    machines.filter((route) => !servable(route, allowed)).map((route) => route.id),
-  );
+  const waiting = new Map<string, MachineWait>();
+  for (const route of machines) {
+    const wait = machineWait(route, confirmed);
+    if (wait) waiting.set(route.id, wait);
+  }
   return missing.map((routeId) => ({
     routeId,
-    code: unpublished.has(routeId)
-      ? NOT_PUBLIC
-      : unresolved.has(routeId)
+    code:
+      waiting.get(routeId) ??
+      (unresolved.has(routeId)
         ? NO_SERVICE
         : outside.has(routeId)
           ? OUTSIDE_NETWORKS
-          : NOT_IN_CONFIG,
+          : NOT_IN_CONFIG),
   }));
 }
 

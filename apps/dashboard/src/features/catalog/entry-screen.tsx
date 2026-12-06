@@ -121,7 +121,11 @@ export function tabsOf(app: AdminApp, console: boolean): EntryTab[] {
 function RouteStatus({ data, route }: { data: AppRoutesOverview; route: AppRoute }) {
   const status = useRouteStatus(data, route);
   return route.enabled ? (
-    <StatusText label={status.label} tone={syncTone(status)} />
+    <StatusText
+      label={status.label}
+      tone={syncTone(status)}
+      info={status.state === "waiting" ? status.hint : undefined}
+    />
   ) : (
     <StatusText label="已停用" tone="quiet" />
   );

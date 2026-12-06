@@ -265,7 +265,7 @@ model ExternalSession {           // per app host, like GatewaySession
 - `ExternalPortalSession` (`UPDATE OF revokedAt` and DELETE),
 - `AppRoute` (extend the `UPDATE OF` list with `accessMode, membersEnabled, externalsEnabled`).
 
-The config plane does not use triggers. `ConfigCompiler` writes the new version inside the same transaction as the change.
+The config plane does not use triggers. 2026-12-07: a change commits with a `GatewayConfigChange` row and no global lock; right after the commit, whoever takes the `gateway_config` advisory lock (try-lock; the others wait and re-check) compiles once for every change committed so far and stamps each with the version that contains it, so the change's answer still names its version (`config-changes.ts`). A burst signs a few versions instead of one per change; the 30-second lease job sweeps what is left. The touched routes are still checked before the commit (422 as before).
 
 `ProxyRouteDraft` (legacy, flagged in REQUIREMENTS §8) can be dropped in the same migration.
 

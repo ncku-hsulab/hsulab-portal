@@ -20,9 +20,10 @@ function addressOf(route: { upstream: GatewayRoute["upstream"] }) {
   return route.upstream;
 }
 
-// The auto-apply write path against a real database: each change signs its configuration in
-// its own transaction, concurrent saves serialize (advisory lock) without losing a change,
-// stale saves merge by field or answer 409, revert is validated again, CLI saves are recorded.
+// The auto-apply write path against a real database: each change commits, then waits for the
+// coalesced compile that contains it (a burst signs a few versions, none is lost, every receipt
+// names a version that serves its change), stale saves merge by field or answer 409, revert is
+// validated again, CLI saves are recorded, machine routes wait for their machine (D12).
 // Run: node --env-file=.env.local apps/api/test/route-changes.integration.ts
 // (an isolated, migrated database; ROUTE_CHANGES_TEST_DATABASE picks it)
 const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
@@ -123,21 +124,57 @@ try {
     directoryRoles: [],
   });
 
-  // Create: revision 1 and a signed version in the same transaction.
+  // Create: revision 1, answered once a signed version contains it.
   const route = await ok("/admin/app-routes", input("one"));
   assert.equal(route.receipt.revision, 1);
   assert.equal((await served()).routes[0]!.id, route.id);
   assert.equal(route.receipt.configVersion, (await latestPublished(db))!.version);
   assert.ok(route.receipt.generation >= 0);
 
-  // Ten saves at once, each from revision 1 and each to its own route: all of them land and
-  // the newest version carries every one (compiles are serialized by the advisory lock).
+  /** Whether signed version `version` serves route `id` as `check` expects. */
+  const servedIn = async (version: number, id: string) => {
+    const row = await db.gatewayConfigVersion.findUniqueOrThrow({ where: { version } });
+    return (JSON.parse(row.body) as { routes: GatewayRoute[] }).routes.find(
+      (item) => item.id === id,
+    );
+  };
+  // Fifty changes at once (creates, then a rename of each): every one lands, the burst signs a
+  // few versions instead of one each, and each receipt names a version that contains it.
+  const versionsBefore = await db.gatewayConfigVersion.count();
+  const burstStarted = performance.now();
   const many = await Promise.all(
-    Array.from({ length: 10 }, (_, index) => ok("/admin/app-routes", input(`many${index}`))),
+    Array.from({ length: 50 }, (_, index) => ok("/admin/app-routes", input(`many${index}`))),
   );
-  const versions = many.map((item) => item.receipt.configVersion).sort((a, b) => a - b);
-  assert.equal(new Set(versions).size, 10, "one version per change");
-  assert.equal((await served()).routes.length, 11, "nothing was lost");
+  const burstMs = performance.now() - burstStarted;
+  for (const item of many)
+    assert.ok(await servedIn(item.receipt.configVersion, item.id), "its version serves it");
+  const burstVersions = new Set(many.map((item) => item.receipt.configVersion)).size;
+  assert.ok(burstVersions < 50, `coalesced: ${burstVersions} versions for 50 creates`);
+  assert.equal(
+    (await db.gatewayConfigVersion.count()) - versionsBefore,
+    burstVersions,
+    "no version without a change it answered",
+  );
+  assert.equal((await served()).routes.length, 51, "nothing was lost");
+  const renamedAll = await Promise.all(
+    many.map((item) =>
+      ok(`/admin/app-routes/${item.id}`, { expectedRevision: 1, enabled: false }, "PATCH"),
+    ),
+  );
+  for (const item of renamedAll)
+    assert.equal(
+      (await servedIn(item.receipt.configVersion, item.id))?.enabled,
+      false,
+      "its version has its own change",
+    );
+  assert.equal(
+    await db.gatewayConfigChange.count({ where: { compiledAt: null } }),
+    0,
+    "every change was compiled",
+  );
+  process.stdout.write(
+    `Burst: 50 creates in ${burstMs.toFixed(0)} ms, ${burstVersions} versions; 50 patches, ${new Set(renamedAll.map((item) => item.receipt.configVersion)).size} versions.\n`,
+  );
 
   // Two editors on revision 1 at once, different fields: both apply (one merges).
   const [port, name] = await Promise.all([
@@ -236,12 +273,20 @@ try {
       directoryRoles: [],
       category: "lab",
     });
-    const refused = await changes.create(actor, admin.id, machineInput("nb", "AUTO"));
-    assert.deepEqual(refused, { ok: false, kind: "invalid", problem: "service_not_public" });
+    const signedRoute = async (id: string) =>
+      (await served()).routes.find((item) => item.id === id)?.upstream;
+    // Before Portal knows the machine: saved, waiting, never signed.
+    const early = await changes.create(actor, admin.id, machineInput("nb-early", "AUTO"));
+    assert.ok(early.ok, JSON.stringify(early));
+    assert.equal(early.wait, "service_not_public");
+    assert.equal(early.route.machineClaimedBy, null, "an administrator attaches anywhere");
+    assert.ok(await servedIn(early.receipt.configVersion!, route.id), "its receipt is a version");
+    assert.equal(await signedRoute(early.route.id), undefined, "no traffic while it waits");
     const jupyter = (publicRoute: boolean) => [
       { name: "jupyter", publicRoute },
       { name: "ssh", publicRoute: false },
     ];
+    // Known, but not public: still waiting (nothing changed for it).
     assert.equal(
       (
         (await changes.applyMachineServices(machineId, 1, jupyter(false))) as {
@@ -250,16 +295,24 @@ try {
       ).routes,
       0,
     );
-    assert.deepEqual(
-      await changes.create(actor, admin.id, machineInput("nb", "AUTO")),
-      refused,
-      "present but not public",
-    );
-    await changes.applyMachineServices(machineId, 2, jupyter(true));
+    assert.equal(await signedRoute(early.route.id), undefined);
+    assert.deepEqual((await gatewaySync(db, [early.route.id])).notServed, [
+      { routeId: early.route.id, code: "service_not_public" },
+    ]);
+    // The machine confirms: live by itself, in the version the event's compile signed.
+    const confirmed = await changes.applyMachineServices(machineId, 2, jupyter(true));
+    assert.ok(!("ignored" in confirmed) && confirmed.routes === 1);
+    assert.equal((await signedRoute(early.route.id))?.kind, "machine", "pending → live");
+    assert.ok(await servedIn(confirmed.configVersion!, early.route.id));
+    const liveAudit = await db.auditEvent.findFirstOrThrow({
+      where: { action: "app_route.machine_service", targetId: early.route.id },
+      orderBy: { createdAt: "desc" },
+    });
+    assert.equal((liveAudit.detail as { live?: boolean }).live, true);
+    assert.equal((await call(`/admin/app-routes/${early.route.id}/delete`, {})).status, 200);
     const created = await changes.create(actor, admin.id, machineInput("nb", "AUTO"));
     assert.ok(created.ok);
-    const signedRoute = async (id: string) =>
-      (await served()).routes.find((item) => item.id === id)?.upstream;
+    assert.equal(created.wait, null, "a confirmed service is live at once");
     assert.deepEqual(await signedRoute(created.route.id), {
       kind: "machine",
       machineId,
@@ -387,7 +440,8 @@ try {
     });
     assert.equal(await db.connectMachineService.count({ where: { machineId } }), 0);
 
-    // D12 owner rule: a member who is not the owner is refused; the owner may attach.
+    // D12 owner rule: a member who is not the owner is refused at once (also while the service
+    // is not public yet); the owner may attach.
     const ownerMachine = randomUUID();
     const member = await db.user.create({
       data: {
@@ -401,16 +455,38 @@ try {
       ...machineInput(label, "TUNNEL"),
       machine: { machineId: ownerMachine, service: "jupyter", mode: "TUNNEL" },
     });
-    await changes.applyMachineServices(ownerMachine, 1, jupyter(true));
     const asMember = { id: member.id, source: "CLI" as const };
+    // Unknown machine: a member's route waits for Connect to confirm the service and that this
+    // member owns the machine.
+    const claimed = await changes.create(asMember, member.id, ownerInput("own-early"));
+    assert.ok(claimed.ok, JSON.stringify(claimed));
+    assert.equal(claimed.route.machineClaimedBy, member.id);
+    assert.equal(claimed.wait, "service_not_public");
+    await changes.applyMachineServices(ownerMachine, 1, jupyter(true));
+    assert.equal(await signedRoute(claimed.route.id), undefined, "public, owner unknown: waits");
+    assert.deepEqual((await gatewaySync(db, [claimed.route.id])).notServed, [
+      { routeId: claimed.route.id, code: "machine_owner_required" },
+    ]);
     assert.deepEqual(await changes.create(asMember, member.id, ownerInput("own-a")), {
       ok: false,
       kind: "invalid",
       problem: "machine_owner_required",
     });
-    await changes.applyMachineServices(ownerMachine, 2, jupyter(true), member.id);
+    await changes.applyMachineServices(ownerMachine, 2, jupyter(false), admin.id);
+    assert.deepEqual(
+      await changes.create(asMember, member.id, ownerInput("own-a")),
+      { ok: false, kind: "invalid", problem: "machine_owner_required" },
+      "not public and not the owner: refused at once, not waiting",
+    );
+    await changes.applyMachineServices(ownerMachine, 3, jupyter(true), member.id);
+    assert.equal((await signedRoute(claimed.route.id))?.kind, "machine", "owner confirmed: live");
     const owned = await changes.create(asMember, member.id, ownerInput("own-b"));
     assert.ok(owned.ok, JSON.stringify(owned));
+    // The service stops being public: both wait again (no traffic), kept.
+    await changes.applyMachineServices(ownerMachine, 4, jupyter(false), member.id);
+    assert.equal(await signedRoute(claimed.route.id), undefined, "live → waiting");
+    assert.equal(await signedRoute(owned.route.id), undefined);
+    assert.equal(await db.appRoute.count({ where: { machineId: ownerMachine } }), 2);
     await changes.applyMachineEvents(ownerMachine, [{ type: "machine_removed" }]);
     await db.connectMachinePolicy.deleteMany({
       where: { machineId: { in: [machineId, ownerMachine] } },
@@ -444,7 +520,7 @@ try {
   }
 
   process.stdout.write(
-    "Route changes: version per change in the same transaction, 10 concurrent creates without loss, concurrent field merge and 409 naming the editor, CLI source, revert revalidated, history, machine routes (P5, leases).\n",
+    "Route changes: coalesced compiles (50-change bursts, receipts name a containing version), concurrent field merge and 409 naming the editor, CLI source, revert revalidated, history, machine routes (waiting → live → waiting, owner rule, P5, leases).\n",
   );
 } finally {
   const routes = await db.appRoute.findMany({ select: { id: true, applicationId: true } });

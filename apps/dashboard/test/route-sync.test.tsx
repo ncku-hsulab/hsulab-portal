@@ -8,6 +8,7 @@ import {
   receiptTarget,
   SYNC_GRACE_MS,
   syncStatus,
+  waitingStatus,
 } from "../src/features/app-routes/lib/sync-status";
 import { widening } from "../src/features/app-routes/lib/widening";
 import { machinePath, upstreamText } from "../src/features/app-routes/components/shared";
@@ -97,6 +98,26 @@ test("routes a gateway cannot serve say so, whatever the versions", () => {
   expect(
     syncStatus(sync(), { configVersion: null, generation: null, since: now }, routeId, now).state,
   ).toBe("unconfigured");
+});
+
+test("a route waiting for its machine is a quiet word with the details behind ⓘ", () => {
+  const waiting = syncStatus(
+    sync({ notServed: [{ routeId, code: "service_not_public" }] }),
+    receiptTarget(receipt, now),
+    routeId,
+    now,
+  );
+  expect([waiting.state, waiting.label, waiting.tone]).toEqual([
+    "waiting",
+    "等待機器確認",
+    "neutral",
+  ]);
+  expect(waiting.hint).toContain("自動生效");
+  expect(waitingStatus("machine_owner_required").tone).toBe("warn");
+  // Answered before its compile finished: the newest version stands in, not "unconfigured".
+  const compiling = receiptTarget({ ...receipt, configVersion: null, change: 12 }, now);
+  expect(syncStatus(sync(), compiling, routeId, now).state).toBe("applied");
+  expect(syncStatus(sync({ configVersion: 8 }), compiling, routeId, now).state).toBe("syncing");
 });
 
 test("machine routes: no relay is unserved, a dropped direct path is served through the tunnel", () => {

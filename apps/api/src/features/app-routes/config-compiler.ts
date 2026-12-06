@@ -20,14 +20,15 @@ import {
   type MachineMode,
   type Requirement,
 } from "./gateway-config.ts";
-import { publicServices, serviceKey } from "./machine-target.ts";
+import { machineConfirmations, machineWait, type MachineConfirmations } from "./machine-target.ts";
 import { serviceResolver, type ServiceResolver } from "./cluster-dns.ts";
 import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 
 /**
- * The gateway configuration follows the database: every change compiles the whole desired
- * configuration inside its own transaction and signs a new version when anything differs.
- * There is no draft state and no separate publish step.
+ * The gateway configuration follows the database: a change commits its rows (and a
+ * GatewayConfigChange), then one compiler signs the whole desired configuration for every change
+ * committed so far, as a new version when anything differs (config-changes.ts). There is no
+ * draft state and no separate publish step.
  */
 
 type Client = Db | Prisma.TransactionClient;
@@ -112,35 +113,45 @@ export function signedPolicy(route: {
   };
 }
 
-/** Whether a stored route may be signed: any IP route, a machine route whose service is public. */
+/** Whether a stored route may be signed: any IP route, a machine route its machine confirmed. */
 export function servable(
-  route: { machineId: string | null; machineService: string | null },
-  allowed: ReadonlySet<string>,
+  route: {
+    machineId: string | null;
+    machineService: string | null;
+    machineClaimedBy: string | null;
+  },
+  confirmed: MachineConfirmations,
 ): boolean {
-  return !route.machineId || allowed.has(serviceKey(route.machineId, route.machineService ?? ""));
+  return machineWait(route, confirmed) === null;
 }
 
-/** What the gateway should serve right now, without version or time. */
+/**
+ * What the gateway should serve right now, without version or time. `only` limits it to some
+ * routes (to check a change before it commits).
+ */
 export async function desiredConfig(
   db: Client,
   suffixes: RouteSuffixes,
   allowAnyUpstream = false,
+  only?: readonly string[],
 ): Promise<Desired> {
   const [networks, stored] = await Promise.all([
     db.upstreamNetwork.findMany({ orderBy: { cidr: "asc" }, select: { cidr: true } }),
     db.appRoute.findMany({
+      ...(only ? { where: { id: { in: [...only] } } } : {}),
       orderBy: { hostnameLabel: "asc" },
       include: { rules: { orderBy: { position: "asc" } } },
     }),
   ]);
   // D12: a machine route is served only while its service's current policy allows public
-  // routes. Others are left out (kept in the database; the sync status says why) and come
-  // back on their own when a later policy allows it again.
-  const allowed = await publicServices(
+  // routes (and, when it was attached before Portal knew the machine, its owner is the member
+  // who attached it). Others wait (kept in the database; the route and the sync status say
+  // why) and come in on their own with the compile that follows Connect's next set.
+  const confirmed = await machineConfirmations(
     db,
     stored.flatMap((route) => (route.machineId ? [route.machineId] : [])),
   );
-  const routes = stored.filter((route) => servable(route, allowed));
+  const routes = stored.filter((route) => servable(route, confirmed));
   return {
     suffix: suffixes.wan,
     // Sent only when it differs, so agents without the field keep accepting the config.
@@ -254,6 +265,28 @@ export function withoutRefusedCandidates(desired: Desired, blocked: readonly Cid
       return { ...route, upstream: rest };
     }),
   };
+}
+
+/**
+ * Checks a change before it commits, without the compile lock: the gateway-wide rules and the
+ * rules of the routes it touched, as settle() would apply them. Throws ConfigInvalidError. The
+ * compile that follows the commit leaves out any route that a concurrent change made invalid.
+ */
+export async function checkChange(
+  tx: Prisma.TransactionClient,
+  config: Config,
+  touched: readonly string[],
+  resolver?: ServiceResolver,
+): Promise<void> {
+  const suffixes = routeSuffixes(config);
+  if (!suffixes || !compilable(config)) return;
+  const desired = await desiredConfig(tx, suffixes, config.GATEWAY_ALLOW_ANY_UPSTREAM, touched);
+  settle(
+    desired,
+    config.GATEWAY_BLOCKED_CIDRS,
+    touched,
+    await desiredResolutions(desired, resolver),
+  );
 }
 
 /** Whether Portal can sign configurations: a suffix, the signing key and the agent token. */

@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, TriangleAlert, Undo2 } from "lucide-react";
+import { CheckCircle2, Clock3, Loader2, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -68,7 +68,9 @@ export function SaveFeedback({
       ? CheckCircle2
       : status.state === "syncing"
         ? Loader2
-        : TriangleAlert;
+        : status.state === "waiting"
+          ? Clock3
+          : TriangleAlert;
   return (
     <div
       className={cn(

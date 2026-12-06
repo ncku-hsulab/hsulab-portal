@@ -1539,6 +1539,24 @@
           "lease": {
             "$ref": "#/components/schemas/AppRouteLease"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "live",
+              "waiting_machine"
+            ]
+          },
+          "statusReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "service_not_public",
+              "machine_owner_required",
+              null
+            ]
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -1565,6 +1583,8 @@
           "rules",
           "tokenHeader",
           "lease",
+          "status",
+          "statusReason",
           "updatedAt"
         ]
       },
@@ -2004,6 +2024,13 @@
           "generation": {
             "type": "integer",
             "minimum": 0
+          },
+          "change": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "exclusiveMinimum": 0
           }
         },
         "required": [
@@ -15710,7 +15737,7 @@
         "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       },
       "post": {
-        "description": "Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "description": "Creates the route and its Portal entry; it takes effect at once (the answer comes after the gateway configuration that contains it is signed, see `receipt`). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. A route to a HsuLab Connect machine service is saved before the machine confirms that the service is public (or before Portal knows the machine): it answers `status: waiting_machine` and goes live by itself when Connect reports the machine's signed policy. Only the machine's owner and administrators may attach (`machine_owner_required`).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {

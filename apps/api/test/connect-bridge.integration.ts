@@ -1161,13 +1161,37 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
       directoryRoles: [],
     });
   const target = { machineId, service: "jupyter", mode: "AUTO" };
-  // Default: Connect does not tell Portal which services allow public routes yet.
+  // A removed machine can never confirm a service: refused.
   const refused = await api.request(
     "/api/v1/admin/app-routes",
     asPerson(admin, { method: "POST", body: routeBody(target) }),
   );
   assert.equal(refused.status, 400);
   assert.deepEqual(await refused.json(), { error: "service_not_public" });
+  // A machine Connect has not told Portal about yet: the route is saved and waits for the
+  // machine (no gateway serves it until then).
+  const early = await api.request(
+    "/api/v1/admin/app-routes",
+    asPerson(admin, {
+      method: "POST",
+      body: routeBody({ ...target, machineId: randomUUID() }),
+    }),
+  );
+  assert.equal(early.status, 200);
+  const waiting = (await early.json()) as { id: string; status: string; statusReason: string };
+  assert.deepEqual(
+    [waiting.status, waiting.statusReason],
+    ["waiting_machine", "service_not_public"],
+  );
+  assert.equal(
+    (
+      await api.request(
+        `/api/v1/admin/app-routes/${waiting.id}/delete`,
+        asPerson(admin, { method: "POST", body: "{}" }),
+      )
+    ).status,
+    200,
+  );
   assert.equal(await db.appRoute.count({ where: { hostnameLabel: "notebook" } }), 0);
   const both = await api.request(
     "/api/v1/admin/app-routes",
@@ -1189,7 +1213,7 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
     machineServices: {
       async attachProblem(item) {
         asked.push(item);
-        return item.service === "jupyter" ? null : "service_not_public";
+        return item.service === "jupyter" ? null : "machine_owner_required";
       },
     },
   });
@@ -1231,7 +1255,7 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
       }),
     }),
   );
-  assert.deepEqual(await other.json(), { error: "service_not_public" });
+  assert.deepEqual(await other.json(), { error: "machine_owner_required" });
   // A mode change on the same service is not a new attachment.
   const tunnel = await attaching.request(
     `/api/v1/admin/app-routes/${route.id}`,
@@ -1359,12 +1383,12 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
       }),
     );
   const before = await attach();
-  assert.deepEqual(await before.json(), { error: "service_not_public" });
-  // The set is replaced as a whole: web is gone, jupyter now allows public routes.
-  assert.deepEqual(await services(3, [["jupyter", true]]), { status: 200, body: { routes: 0 } });
+  assert.equal(before.status, 200, "saved before the machine allows it");
+  assert.equal(((await before.json()) as { status: string }).status, "waiting_machine");
+  // The set is replaced as a whole: web is gone, jupyter now allows public routes, and the
+  // waiting route goes live.
+  assert.deepEqual(await services(3, [["jupyter", true]]), { status: 200, body: { routes: 1 } });
   assert.deepEqual(await stored(), [["jupyter", true]]);
-  const after = await attach();
-  assert.equal(after.status, 200, "attach allowed after publicRoute=true");
   assert.deepEqual(await services(4, [["jupyter", false]]), { status: 200, body: { routes: 1 } });
   assert.equal(await db.appRoute.count({ where: { machineId: machine } }), 1, "kept, not deleted");
 

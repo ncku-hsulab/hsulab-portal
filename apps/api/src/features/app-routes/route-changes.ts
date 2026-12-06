@@ -2,18 +2,15 @@ import { Prisma } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { currentGeneration } from "../gateway/access-state.ts";
-import {
-  compileInTx,
-  ConfigInvalidError,
-  latestVersion,
-  type Compiled,
-} from "./config-compiler.ts";
+import { checkChange, ConfigInvalidError, latestVersion } from "./config-compiler.ts";
+import { recordChange, settleChange, sweepChanges, type Pass } from "./config-changes.ts";
 import { leaseColumns } from "./leases.ts";
 import {
-  publicServices,
-  serviceKey,
+  machineConfirmations,
+  machineWait,
   storedServicePolicy,
   type MachineRouteEvent,
+  type MachineWait,
   type MachineServicePolicy,
 } from "./machine-target.ts";
 import { deleteApplicationRecord } from "./sso-link.ts";
@@ -47,9 +44,10 @@ import { routeHost, routeSuffixes, type RouteSuffixes } from "./suffixes.ts";
 
 /**
  * RouteChangeService: every change to a route (create, patch, revert, delete, lease expiry) is
- * one transaction that validates it, writes the route and its revision, compiles the gateway
- * configuration and audits it. The answer carries a receipt: what the gateways must hold for
- * the change to be in effect.
+ * one transaction that validates it, writes the route and its revision, records a
+ * GatewayConfigChange and audits it. After the commit the change waits (briefly) for the
+ * coalesced compile that contains it (config-changes.ts). The answer carries a receipt: what the
+ * gateways must hold for the change to be in effect.
  */
 
 /** Revisions kept per route (older ones go with the next change; retention removes old ones). */
@@ -57,7 +55,14 @@ export const KEPT_REVISIONS = 50;
 
 export type Source = "WEB" | "CLI" | "LEASE" | "REVERT" | "SYSTEM" | "MACHINE" | "API";
 export type Actor = { id: string | null; source: Source };
-export type Receipt = { revision: number; configVersion: number | null; generation: number };
+export type Receipt = {
+  revision: number;
+  /** The configuration version that contains the change (null: not configured or still compiling). */
+  configVersion: number | null;
+  generation: number;
+  /** The change's sequence; null when nothing changed. */
+  change: number | null;
+};
 
 export type ChangeFailure =
   | { kind: "not_found" }
@@ -72,7 +77,7 @@ export type ChangeFailure =
   | { kind: "revision_not_found" }
   | { kind: "config_invalid"; problem: string; routeId: string | null };
 export type ChangeResult =
-  | { ok: true; route: RouteRecord; receipt: Receipt }
+  | { ok: true; route: RouteRecord; receipt: Receipt; wait: MachineWait | null }
   | (ChangeFailure & { ok: false });
 /**
  * Fields to change; undefined leaves a field as it is (null is a value). `legacyAccess` is an
@@ -83,7 +88,8 @@ export type RoutePatch = { [K in keyof RouteInput]?: RouteInput[K] | undefined }
 };
 
 type Tx = Prisma.TransactionClient;
-type Write = { route: RouteRecord; revision: number; compiled: Compiled | null };
+/** `change`: the recorded GatewayConfigChange, null when nothing changed. */
+type Write = { route: RouteRecord; revision: number; change: number | null };
 
 const roleLinks = (keys: string[]) => ({
   create: keys.map((key) => ({ role: { connect: { key } } })),
@@ -113,23 +119,33 @@ export function createRouteChanges(
     allowAnyUpstream: config.GATEWAY_ALLOW_ANY_UPSTREAM,
   });
 
-  async function receipt(revision: number, compiled: Compiled | null): Promise<Receipt> {
+  async function receipt(written: Write, actor: Actor): Promise<Receipt> {
+    const settled =
+      written.change === null
+        ? { configVersion: await latestVersion(db) }
+        : await settleChange(db, config, written.change, { actorId: actor.id });
     return {
-      revision,
-      configVersion: compiled ? compiled.version : await latestVersion(db),
+      revision: written.revision,
+      configVersion: settled.configVersion,
       // Read after the commit, so it is at least the generation the change produced.
       generation: await currentGeneration(db),
+      change: written.change,
     };
   }
 
   /** Runs a change; refusals and unique-name races become answers. */
-  async function run(change: (tx: Tx) => Promise<Write>): Promise<ChangeResult> {
+  async function run(actor: Actor, change: (tx: Tx) => Promise<Write>): Promise<ChangeResult> {
     try {
       const written = await db.$transaction(change, { timeout: 15_000 });
+      const [answer, confirmed] = await Promise.all([
+        receipt(written, actor),
+        machineConfirmations(db, written.route.machineId ? [written.route.machineId] : []),
+      ]);
       return {
         ok: true,
         route: written.route,
-        receipt: await receipt(written.revision, written.compiled),
+        receipt: answer,
+        wait: machineWait(written.route, confirmed),
       };
     } catch (error) {
       if (error instanceof Refused) return { ok: false, ...error.failure };
@@ -156,21 +172,30 @@ export function createRouteChanges(
     machine: { machineId: string; service: string } | null,
     current: Pick<
       RouteRecord,
-      "id" | "machineId" | "machineService" | "machineDirectCandidate"
+      "id" | "machineId" | "machineService" | "machineDirectCandidate" | "machineClaimedBy"
     > | null,
     actor: Actor,
-  ): Promise<string | null> {
-    if (!machine) return null;
+  ): Promise<{ machineDirectCandidate: string | null; machineClaimedBy: string | null }> {
+    if (!machine) return { machineDirectCandidate: null, machineClaimedBy: null };
     if (current?.machineId === machine.machineId && current.machineService === machine.service)
-      return current.machineDirectCandidate;
-    // D12: only a service whose signed policy allows public routes may be attached, and only
-    // by the machine's owner or an administrator.
+      return {
+        machineDirectCandidate: current.machineDirectCandidate,
+        machineClaimedBy: current.machineClaimedBy,
+      };
+    // D12: only the machine's owner or an administrator may attach. Whether the signed policy
+    // allows public routes for the service is not waited for: the route is saved and served
+    // once the stored set says so (machineWait). A machine Portal has not heard of yet waits for
+    // Connect to name this member its owner too.
     const problem = await machines.attachProblem({
       machineId: machine.machineId,
       service: machine.service,
       actorId: actor.id,
     });
-    if (problem) throw new Refused({ kind: "invalid", problem });
+    if (problem === "machine_owner_required")
+      throw new Refused({ kind: "invalid", problem: "machine_owner_required" });
+    if (problem === "machine_removed")
+      throw new Refused({ kind: "invalid", problem: "service_not_public" });
+    const machineClaimedBy = problem === "machine_unknown" ? actor.id : null;
     const sibling = await tx.appRoute.findFirst({
       where: {
         machineId: machine.machineId,
@@ -180,11 +205,14 @@ export function createRouteChanges(
       },
       select: { machineDirectCandidate: true },
     });
-    return sibling?.machineDirectCandidate ?? null;
+    return { machineDirectCandidate: sibling?.machineDirectCandidate ?? null, machineClaimedBy };
   }
 
-  const compile = (tx: Tx, actor: Actor, touched: string[]) =>
-    compileInTx(tx, config, { actorId: actor.id, touched });
+  /** Checks the touched routes against the gateway rules and records the change to compile. */
+  async function compileLater(tx: Tx, touched: string[]): Promise<number> {
+    await checkChange(tx, config, touched);
+    return recordChange(tx);
+  }
 
   async function audit(
     tx: Tx,
@@ -263,14 +291,14 @@ export function createRouteChanges(
     const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
     if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
     const revision = route.revision + 1;
-    const machineDirectCandidate = await candidateFor(tx, input.machine ?? null, route, actor);
+    const attached = await candidateFor(tx, input.machine ?? null, route, actor);
     await tx.appRoute.update({
       where: { id: route.id },
       data: {
         hostnameLabel: input.hostnameLabel,
         ingress: input.ingress,
         ...targetColumns(input),
-        machineDirectCandidate,
+        ...attached,
         enabled: input.enabled,
         ...policyColumns(input.access),
         sourceAllowlist: checked.sourceAllowlist,
@@ -324,7 +352,7 @@ export function createRouteChanges(
         leaseDevice?: string | undefined;
       },
     ): Promise<ChangeResult> {
-      return run(async (tx) => {
+      return run(actor, async (tx) => {
         if (!suffixes) throw new Refused({ kind: "invalid", problem: "invalid_hostname" });
         const checked = await checkRouteInput(tx, input, checkOptions(suffixes));
         if ("problem" in checked) throw new Refused({ kind: "invalid", problem: checked.problem });
@@ -337,13 +365,13 @@ export function createRouteChanges(
             directoryRoles: roleLinks(input.directoryRoles),
           },
         });
-        const machineDirectCandidate = await candidateFor(tx, input.machine ?? null, null, actor);
+        const attached = await candidateFor(tx, input.machine ?? null, null, actor);
         const route = await tx.appRoute.create({
           data: {
             hostnameLabel: input.hostnameLabel,
             ingress: input.ingress,
             ...targetColumns(input),
-            machineDirectCandidate,
+            ...attached,
             enabled: input.enabled,
             ...policyColumns(input.access),
             sourceAllowlist: checked.sourceAllowlist,
@@ -355,16 +383,22 @@ export function createRouteChanges(
           include: routeInclude,
         });
         await recordRevision(tx, route.id, 1, snapshotOf(route), [], actor);
-        const compiled = await compile(tx, actor, [route.id]);
+        const change = await compileLater(tx, [route.id]);
         await audit(tx, actor, "app_route.create", route.id, {
           hostname: routeHost(suffixes, input.hostnameLabel, input.ingress),
           revision: 1,
           source: actor.source,
-          configVersion: compiled.version,
+          change,
+          ...(machineWait(
+            route,
+            await machineConfirmations(tx, route.machineId ? [route.machineId] : []),
+          )
+            ? { waiting: "machine" }
+            : {}),
           ...(route.leaseKind ? { lease: route.leaseKind, device: route.leaseDevice } : {}),
           ...(storedMachine(route) ? { machine: storedMachine(route) } : {}),
         });
-        return { route, revision: 1, compiled };
+        return { route, revision: 1, change };
       });
     },
 
@@ -381,7 +415,7 @@ export function createRouteChanges(
       // Choosing one target clears the other (a route has exactly one).
       if (patch.machine && patch.upstream === undefined) patch = { ...patch, upstream: null };
       if (patch.upstream && patch.machine === undefined) patch = { ...patch, machine: null };
-      return run(async (tx) => {
+      return run(actor, async (tx) => {
         const route = await lockRoute(tx, id);
         const current = snapshotOf(route);
         const { legacyAccess, ...fields } = patch;
@@ -420,16 +454,16 @@ export function createRouteChanges(
           next = merged.next;
           changed = merged.changed;
         }
-        if (!changed.length) return { route, revision: route.revision, compiled: null };
+        if (!changed.length) return { route, revision: route.revision, change: null };
         const written = await writeSnapshot(tx, route, next, changed, actor);
-        const compiled = await compile(tx, actor, [id]);
+        const change = await compileLater(tx, [id]);
         await audit(tx, actor, "app_route.update", id, {
           revision: written.revision,
           changed,
           source: actor.source,
-          configVersion: compiled.version,
+          change,
         });
-        return { route: written.record, revision: written.revision, compiled };
+        return { route: written.record, revision: written.revision, change };
       });
     },
 
@@ -443,7 +477,7 @@ export function createRouteChanges(
       toRevision: number,
       expectedRevision: number,
     ): Promise<ChangeResult> {
-      return run(async (tx) => {
+      return run(actor, async (tx) => {
         const route = await lockRoute(tx, id);
         if (route.revision !== expectedRevision)
           throw new Refused({
@@ -453,8 +487,7 @@ export function createRouteChanges(
               ...SNAPSHOT_FIELDS,
             ])),
           });
-        if (toRevision >= route.revision)
-          return { route, revision: route.revision, compiled: null };
+        if (toRevision >= route.revision) return { route, revision: route.revision, change: null };
         const targetRow = await tx.appRouteRevision.findUnique({
           where: { routeId_revision: { routeId: id, revision: toRevision } },
         });
@@ -462,19 +495,19 @@ export function createRouteChanges(
         if (!target) throw new Refused({ kind: "revision_not_found" });
         const since = await changedSince(tx, route, toRevision);
         const { next, changed } = revertTo(target, snapshotOf(route), since.fields);
-        if (!changed.length) return { route, revision: route.revision, compiled: null };
+        if (!changed.length) return { route, revision: route.revision, change: null };
         const written = await writeSnapshot(tx, route, next, changed, {
           ...actor,
           source: "REVERT",
         });
-        const compiled = await compile(tx, actor, [id]);
+        const change = await compileLater(tx, [id]);
         await audit(tx, actor, "app_route.revert", id, {
           revision: written.revision,
           toRevision,
           changed,
-          configVersion: compiled.version,
+          change,
         });
-        return { route: written.record, revision: written.revision, compiled };
+        return { route: written.record, revision: written.revision, change };
       });
     },
 
@@ -571,11 +604,12 @@ export function createRouteChanges(
 
     /**
      * P5 `machine.services_changed`: replaces the machine's stored service set (D12) with the
-     * one from its newest verified policy, in one transaction that also compiles the gateway
-     * configuration. A set older than the stored one, or for a removed machine, is ignored; the
-     * set records `ownerUserId` (null when Connect did not send it). Routes whose service stops
-     * allowing public routes are kept but left out of the signed configuration; they return
-     * when a later set allows it again. Returns how many attached routes changed that way.
+     * one from its newest verified policy, in one transaction; the compile that follows it signs
+     * the result. A set older than the stored one, or for a removed machine, is ignored; the
+     * set records `ownerUserId` (null when Connect did not send it). Routes that waited for the
+     * service (or their owner) go live; routes whose service stops allowing public routes wait
+     * again, kept but left out of the signed configuration. Returns how many attached routes
+     * changed either way.
      */
     async applyMachineServices(
       machineId: string,
@@ -592,7 +626,11 @@ export function createRouteChanges(
         const stored = await tx.connectMachinePolicy.findUnique({ where: { machineId } });
         // Older than the stored set, or for a removed machine (Connect never reuses its ID).
         if (stored && (stored.policyVersion > policyVersion || stored.removedAt)) return null;
-        const before = await publicServices(tx, [machineId]);
+        const attached = await tx.appRoute.findMany({
+          where: { machineId },
+          select: { id: true, machineId: true, machineService: true, machineClaimedBy: true },
+        });
+        const before = await machineConfirmations(tx, [machineId]);
         await tx.connectMachinePolicy.upsert({
           where: { machineId },
           create: { machineId, policyVersion, ownerUserId },
@@ -607,20 +645,20 @@ export function createRouteChanges(
               publicRoute: item.publicRoute,
             })),
           });
-        const after = await publicServices(tx, [machineId]);
-        const attached = await tx.appRoute.findMany({
-          where: { machineId },
-          select: { id: true, machineService: true },
-        });
+        const after = await machineConfirmations(tx, [machineId]);
         let changed = 0;
         for (const route of attached) {
-          const key = serviceKey(machineId, route.machineService ?? "");
-          if (before.has(key) === after.has(key)) continue;
+          const waitedBefore = machineWait(route, before);
+          const waits = machineWait(route, after);
+          if (waitedBefore === waits) continue;
           changed += 1;
+          // live: the next compile serves it; otherwise it waits again (no traffic) and why.
           await audit(tx, actor, "app_route.machine_service", route.id, {
             machineId,
             service: route.machineService,
-            publicRoute: after.has(key),
+            publicRoute: waits !== "service_not_public",
+            live: waits === null,
+            ...(waits ? { waiting: waits } : {}),
             policyVersion,
             source: "MACHINE",
           });
@@ -651,10 +689,11 @@ function definedFields(patch: RoutePatch): Partial<RouteInput> {
 }
 
 /**
- * A deletion (or several, e.g. expired leases): `remove` deletes inside the transaction and
- * returns what it removed, then the configuration is compiled in the same transaction.
- * Deleting is never refused: when the remaining configuration cannot be compiled, the deletion
- * commits alone and the next lease pass compiles (`removalPending`).
+ * A deletion (or several, e.g. expired leases) and other changes that are never refused:
+ * `remove` writes inside the transaction and returns what it did; a GatewayConfigChange is
+ * recorded with it, and after the commit the change waits for the compile that contains it.
+ * When the configuration cannot be compiled yet, the change stays committed and the sweep
+ * compiles it later (`removalPending`).
  */
 export async function commitRemoval<T>(
   db: Db,
@@ -667,39 +706,24 @@ export async function commitRemoval<T>(
   removalPending: boolean;
   generation: number;
 }> {
-  const finish = async (result: T, configVersion: number | null, removalPending: boolean) => ({
+  const { result, change } = await db.$transaction(
+    async (tx) => ({ result: await remove(tx), change: await recordChange(tx) }),
+    { timeout: 15_000 },
+  );
+  const settled = await settleChange(db, config, change, { actorId });
+  return {
     result,
-    configVersion,
-    removalPending,
+    configVersion: settled.pending ? await latestVersion(db) : settled.configVersion,
+    removalPending: settled.pending,
     generation: await currentGeneration(db),
-  });
-  try {
-    const { result, compiled } = await db.$transaction(
-      async (tx) => {
-        const result = await remove(tx);
-        return { result, compiled: await compileInTx(tx, config, { actorId, touched: [] }) };
-      },
-      { timeout: 15_000 },
-    );
-    return finish(result, compiled.version, false);
-  } catch (error) {
-    if (!(error instanceof ConfigInvalidError)) throw error;
-    const result = await db.$transaction(remove, { timeout: 15_000 });
-    return finish(result, await latestVersion(db), true);
-  }
+  };
 }
 
 /**
- * Compiles without a change: applies deployment settings (suffix, upstream policy) and finishes
- * removals whose compile failed. Null when nothing could be compiled.
+ * Compiles without a change of its own: whatever is left uncompiled, deployment settings
+ * (suffix, upstream policy) and removals whose compile failed. Null when nothing could be
+ * compiled now (another compile holds the lock, or a gateway-wide problem).
  */
-export async function reconcileConfig(db: Db, config: Config): Promise<Compiled | null> {
-  try {
-    return await db.$transaction((tx) => compileInTx(tx, config, { actorId: null, touched: [] }), {
-      timeout: 15_000,
-    });
-  } catch (error) {
-    if (error instanceof ConfigInvalidError) return null;
-    throw error;
-  }
+export async function reconcileConfig(db: Db, config: Config): Promise<Pass | null> {
+  return sweepChanges(db, config);
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { unusedProtection } from "./fake-protection.ts";
+import { fakeConfigChanges } from "./fake-config-changes.ts";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import test from "node:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -116,9 +117,11 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
   };
   const tx = {
     appRoute,
+    gatewayConfigChange: fakeConfigChanges(),
     async $queryRaw() {
       assert.equal(inTransaction, true, "locks are taken inside the transaction");
-      return [];
+      // The one row a try-lock answers; the other locks ignore what they get back.
+      return [{ locked: true }];
     },
     application: {
       async findMany() {
@@ -191,7 +194,7 @@ function harness(extra: Record<string, string> = {}, role: string | null = "admi
         return versions.find((row) => row.version === where.version) ?? null;
       },
       async create({ data }: { data: { version: number; body: string; signature: string } }) {
-        assert.equal(inTransaction, true, "a version is signed in the change's transaction");
+        assert.equal(inTransaction, true, "a version is signed inside the compile's transaction");
         versions.push({ ...data, createdAt: new Date() });
       },
     },
@@ -373,7 +376,7 @@ test("WAN routes save and apply while WAN is not set up; the agent quarantines o
     assert.equal(created.status, 200);
     const route = await created.json();
     assert.equal(route.ingress, "WAN");
-    assert.deepEqual(route.receipt, { revision: 1, configVersion: 1, generation: 7 });
+    assert.deepEqual(route.receipt, { revision: 1, configVersion: 1, generation: 7, change: 1 });
     const accepted = acceptConfig(h.published()!, null, publicKey, undefined, false);
     assert.ok("config" in accepted, "the configuration is applied");
     assert.deepEqual(accepted.quarantined, [{ routeId: route.id, code: "wan_disabled" }]);
@@ -385,7 +388,7 @@ test("WAN routes save and apply while WAN is not set up; the agent quarantines o
   }
 });
 
-test("every change signs a version in its transaction; stale saves merge by field", async () => {
+test("every change is compiled before it answers; stale saves merge by field", async () => {
   const h = harness({ GATEWAY_WAN_ENABLED: "true", GATEWAY_WAN_ADDRESS: "140.116.1.2" });
   const route = await (await h.call("", input)).json();
   const renamed = await h.call(`/${route.id}`, { name: "Renamed", expectedRevision: 1 }, "PATCH");
@@ -400,7 +403,7 @@ test("every change signs a version in its transaction; stale saves merge by fiel
   const afterMove = await moved.json();
   assert.equal(afterMove.name, "Renamed");
   assert.equal(afterMove.ingress, "INTERNAL");
-  assert.deepEqual(afterMove.receipt, { revision: 3, configVersion: 2, generation: 7 });
+  assert.deepEqual(afterMove.receipt, { revision: 3, configVersion: 2, generation: 7, change: 3 });
   assert.equal(JSON.parse(h.published()!.body).routes[0].ingress, "INTERNAL");
   // The same field from revision 1 conflicts and names the fields.
   const stale = await h.call(`/${route.id}`, { name: "Mine", expectedRevision: 1 }, "PATCH");
