@@ -81,7 +81,7 @@ export function DocsSection() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜尋說明"
-            className="h-10 w-full rounded-xl bg-muted pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:inset-ring focus-visible:inset-ring-ring/60"
+            className="h-10 w-full rounded-xl bg-muted pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus:inset-ring focus:inset-ring-ring/60"
           />
         </label>
         {hits ? <SideHits hits={hits} /> : <SideList current={topic?.id} />}
