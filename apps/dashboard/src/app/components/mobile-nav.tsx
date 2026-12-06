@@ -19,7 +19,7 @@ import { NavBadge, tourAnchor, type NavBadges } from "./sidebar-nav";
 import { TabBarEditor } from "./tab-bar-editor";
 
 const tabClass =
-  "flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-primary";
+  "flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground transition-opacity active:opacity-60 aria-[current=page]:font-semibold aria-[current=page]:text-primary";
 
 /** How long 更多 is held before it opens 編輯分頁列. */
 const LONG_PRESS_MS = 500;

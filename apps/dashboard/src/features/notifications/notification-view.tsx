@@ -110,7 +110,9 @@ export function NotificationDetail({
       <Section label="內容">
         <li className="flex gap-3 px-4 py-3">
           <NotificationLeading item={{ ...item, readAt: item.readAt ?? item.createdAt }} />
-          <NotificationBody text={item.body} />
+          <div data-selectable="" className="min-w-0 flex-1">
+            <NotificationBody text={item.body} />
+          </div>
         </li>
       </Section>
       <Section label="動作">

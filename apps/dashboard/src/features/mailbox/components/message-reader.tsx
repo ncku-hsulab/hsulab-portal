@@ -311,7 +311,10 @@ export function MessageReader({
             <MailHtmlFrame html={message.html} title={`信件內容：${message.subject}`} />
           </div>
         ) : (
-          <div className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90">
+          <div
+            data-selectable=""
+            className="mt-6 max-w-3xl text-[15px] leading-7 whitespace-pre-wrap text-foreground/90"
+          >
             {message.body}
           </div>
         )}

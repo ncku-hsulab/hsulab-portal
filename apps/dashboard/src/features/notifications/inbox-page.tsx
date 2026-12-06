@@ -399,7 +399,9 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
               >
                 <NavigationRow
                   as="div"
-                  onClick={() => open(item)}
+                  // A real link: ⌘/Ctrl-click opens it in a new tab.
+                  href={viewPath({ name: "item", id: item.id })}
+                  onNavigate={() => open(item)}
                   chevron={false}
                   leading={<NotificationLeading item={item} />}
                   title={

@@ -213,6 +213,15 @@ One module, `src/lib/navigation/`, owns the History API, whether a change of pag
 - Long virtual lists also keep their measured row sizes per entry (`useRowSizes`), so they are as tall as before at once.
 - Tests: `test/navigation-history.browser.test.ts` (browser back still and restored, the app's back animated, late content, forward).
 
+## 5b. Native feel: selection, long press, taps (2026-12-06)
+
+`styles/globals.css`, once for the whole app; pages add nothing but `data-selectable` where it is needed.
+
+- **Selection.** Interface text is not selectable (`user-select: none` on `body`): labels, titles, rows and buttons behave like an app's. Selectable by default: `input`, `textarea`, `contenteditable` (the editor), `pre`, `code`, `kbd`, `samp`, anything `font-mono` (IDs, commands, addresses, keys, a token shown once: `CopyRow` and `CopyId` are mono), and `article` (說明 topics, an announcement). Other reading content opts in with `data-selectable` (a notification's message, a plain-text mail). Copy buttons keep working either way.
+- **Long press on touch screens.** `@media (hover: none) and (pointer: coarse)`: links and buttons get `-webkit-touch-callout: none`, so holding one never opens iOS's link preview or callout; the app's own long presses (編輯分頁列 on 更多, the tab bar editor's handle) and swipe rows still work. Mice and trackpads keep the context menu, middle-click and ⌘/Ctrl-click.
+- **Every navigation is a real `<a href>`** (`AppLink`, rows with `href`, a `SwipeRow`'s row), so a new tab works everywhere on desktop; `AppLink` leaves modified and middle clicks to the browser. Buttons are for actions (新增, a sheet), not for going to a page.
+- **Taps.** No grey tap highlight (`-webkit-tap-highlight-color: transparent`); pressed states come from `:active` instead (rows tint, `Button` dims to 75 %, tab bar items to 60 %).
+
 ## 6. Copy
 
 | Kind | Rule | Good | Bad |

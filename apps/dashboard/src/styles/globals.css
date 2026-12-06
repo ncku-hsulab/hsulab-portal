@@ -167,6 +167,36 @@
   [hidden] {
     display: none !important;
   }
+  /* Native feel (docs/UI-PATTERNS.md §5b): interface text is not selectable, like an app's.
+     What is meant to be typed, copied or read stays selectable: fields, code and monospaced
+     values (IDs, commands, addresses, keys), articles, and anything marked data-selectable. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(
+    input,
+    textarea,
+    [contenteditable]:not([contenteditable="false"]),
+    pre,
+    code,
+    kbd,
+    samp,
+    .font-mono,
+    article,
+    [data-selectable]
+  ) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  /* Touch screens: holding a link or button never opens the link preview or callout (the
+     app has its own long presses). Mice keep the context menu, middle and ⌘/Ctrl-click. */
+  @media (hover: none) and (pointer: coarse) {
+    :is(a, button, [role="button"]) {
+      -webkit-touch-callout: none;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

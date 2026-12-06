@@ -25,7 +25,8 @@ test("account summary exposes username as a settings row without an inline edito
     </TooltipProvider>,
   );
   expect(html).toContain('href="#username"');
-  expect(html).toContain("帳號安全");
+  // Phones (and this render without a window) list 帳號安全 with the section's pages instead.
+  expect(html).not.toContain("帳號安全");
   expect(html).not.toContain("<form");
   expect(html).not.toContain("<input");
   expect(html).not.toContain("儲存使用者名稱");
