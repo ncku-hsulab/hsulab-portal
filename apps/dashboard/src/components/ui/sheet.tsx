@@ -42,6 +42,7 @@ function SheetOverlay({
 /**
  * Sheets sit on the visible screen: above a software keyboard (and its accessory bar), never
  * taller than what is left, easing with the keyboard (lib/keyboard-viewport, keyboard.css).
+ * `avoidKeyboard={false}` keeps a sheet still instead (styles/dialog.css).
  * A bottom sheet's height cap is `--sheet-max` (default 92dvh); its content scrolls inside.
  *
  * The look is the shared floating surface (2026-12-06): no outline borders, a large radius and
@@ -56,11 +57,14 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  avoidKeyboard = true,
   style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left" | "center";
   showCloseButton?: boolean;
+  /** As on `DialogContent`: false keeps the sheet still while a software keyboard is up. */
+  avoidKeyboard?: boolean;
 }) {
   useKeyboardViewport();
   const returnFocus = useReturnFocus();
@@ -70,6 +74,7 @@ function SheetContent({
         <SheetOverlay />
         <SheetPrimitive.Content
           data-slot="sheet-content"
+          data-keyboard-avoid={avoidKeyboard ? undefined : "off"}
           className={cn("sheet-center flex flex-col", className)}
           style={style}
           {...props}
@@ -101,6 +106,7 @@ function SheetContent({
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        data-keyboard-avoid={avoidKeyboard ? undefined : "off"}
         className={cn(
           "fixed z-50 flex flex-col gap-4 bg-background outline-none ease-[cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:ease-in data-[state=open]:animate-in data-[state=open]:duration-300 motion-reduce:data-[state=closed]:slide-out-to-bottom-0 motion-reduce:data-[state=open]:slide-in-from-bottom-0 motion-reduce:data-[state=closed]:fade-out-0 motion-reduce:data-[state=open]:fade-in-0",
           (side === "right" || side === "left") &&

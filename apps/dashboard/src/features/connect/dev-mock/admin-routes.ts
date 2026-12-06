@@ -300,6 +300,7 @@ export function mockRouteApps(context: MockContext) {
     managedBy: "app-route",
     enabled: route.enabled,
     listed: route.listed,
+    requiresNasAccount: false,
     oidcClientId: null,
     roles: route.accessRoles,
     directoryRoles: route.directoryRoles,

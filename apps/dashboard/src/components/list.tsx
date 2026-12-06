@@ -105,8 +105,25 @@ export function Section({
 }
 
 /** One line under a group. Longer text belongs behind an ⓘ. */
-export function Footnote({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn("mt-1.5 px-4", type.secondary, className)}>{children}</p>;
+export function Footnote({
+  children,
+  info,
+  infoLabel = "這一行",
+  className,
+}: {
+  children: ReactNode;
+  /** The line's ⓘ, after its last word. */
+  info?: ReactNode;
+  /** What the ⓘ is about, for screen readers. */
+  infoLabel?: string;
+  className?: string;
+}) {
+  return (
+    <p className={cn("mt-1.5 px-4", type.secondary, className)}>
+      {children}
+      {info && <InfoTip label={infoLabel}>{info}</InfoTip>}
+    </p>
+  );
 }
 
 export type RowTone = "default" | "good" | "warn" | "bad" | "muted";

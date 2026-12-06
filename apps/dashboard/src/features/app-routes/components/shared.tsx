@@ -7,8 +7,8 @@ import { routeErrors, type AccessPolicy, type AppRoute, type RouteAccess } from 
 
 export const accessMeta: Record<RouteAccess, { label: string; hint: string; icon: LucideIcon }> = {
   PUBLIC: { label: "免登入", hint: "任何人都能開啟", icon: Globe },
-  SSO: { label: "單一登入", hint: "任何 HsuLab 帳號", icon: Lock },
-  SSO_ROLES: { label: "單一登入＋角色", hint: "限指定角色", icon: ShieldCheck },
+  SSO: { label: "需要登入", hint: "任何 HsuLab 帳號", icon: Lock },
+  SSO_ROLES: { label: "限角色", hint: "只有指定角色能開啟", icon: ShieldCheck },
 };
 
 type MachineTarget = Pick<NonNullable<AppRoute["machine"]>, "machineId" | "service" | "mode">;
@@ -41,20 +41,29 @@ export function machinePath(machine: NonNullable<AppRoute["machine"]>): string {
   return `直連 ${direct}，連不到時經中繼`;
 }
 
-/** Who may sign in, in a few words: 「成員」「指定角色」「外部人員」 joined, or 「沒有人」. */
-export function audienceText(policy: AccessPolicy): string {
-  const who = [
-    ...(policy.members.enabled ? [policy.members.rolesOnly ? "指定角色" : "成員"] : []),
-    ...(policy.externals.enabled ? ["外部人員"] : []),
-  ];
-  return who.length ? who.join("、") : "沒有人";
+/**
+ * A route's access mode in the words every page uses (2026-12-06): 免登入, 需要登入, or 限角色
+ * (sign-in limited to the route's roles). 單一登入 is the app kind, never an access mode.
+ */
+export function policyMode(policy: AccessPolicy): { label: string; icon: LucideIcon } {
+  if (policy.mode === "PUBLIC") return { label: accessMeta.PUBLIC.label, icon: Globe };
+  if (policy.members.enabled && policy.members.rolesOnly)
+    return { label: accessMeta.SSO_ROLES.label, icon: ShieldCheck };
+  return { label: accessMeta.SSO.label, icon: Lock };
 }
 
-/** A route's policy in one line, e.g. 「需要登入 · 成員、外部人員」. */
+/** A route's policy in one line, e.g. 「需要登入 · 成員、外部人員」 or 「限角色＋外部人員」. */
 export function policyText(policy: AccessPolicy): string {
+  const mode = policyMode(policy).label;
   if (policy.mode === "PUBLIC")
-    return policy.members.enabled || policy.externals.enabled ? "免登入 · 可選擇登入" : "免登入";
-  return `需要登入 · ${audienceText(policy)}`;
+    return policy.members.enabled || policy.externals.enabled ? `${mode} · 可選擇登入` : mode;
+  if (policy.members.enabled && policy.members.rolesOnly)
+    return policy.externals.enabled ? `${mode}＋外部人員` : mode;
+  const who = [
+    ...(policy.members.enabled ? ["成員"] : []),
+    ...(policy.externals.enabled ? ["外部人員"] : []),
+  ];
+  return `${mode} · ${who.length ? who.join("、") : "沒有人"}`;
 }
 
 export function accessText(route: Pick<AppRoute, "access" | "accessRoles">, roles: Role[]) {

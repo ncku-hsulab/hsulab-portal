@@ -53,13 +53,20 @@ function DialogContent({
   children,
   showCloseButton = true,
   surface = "classic",
+  avoidKeyboard = true,
   style,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   surface?: DialogSurface;
+  /**
+   * true (default): the surface rides on top of a software keyboard and shrinks to the space
+   * left. false: it keeps its place and size, and the focused field scrolls into view inside
+   * the surface's own scroll area (a tall, full-height task such as 新增應用).
+   */
+  avoidKeyboard?: boolean;
 }) {
-  // Both surfaces stay on the visible screen above a software keyboard (keyboard-viewport).
+  // Tracks the visible screen (keyboard-viewport): the position, or only the field reveal.
   useKeyboardViewport();
   const returnFocus = useReturnFocus();
   return (
@@ -67,6 +74,7 @@ function DialogContent({
       <DialogOverlay surface={surface} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-keyboard-avoid={avoidKeyboard ? undefined : "off"}
         className={cn(
           surface === "adaptive"
             ? "dialog-surface"

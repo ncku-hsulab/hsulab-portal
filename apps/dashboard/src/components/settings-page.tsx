@@ -2,6 +2,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { ChevronLeft, Loader2, type LucideIcon } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { FlowFooter, useFlowDialog } from "@/components/flow-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { useNavBarState } from "@/components/nav-bar-state";
 import { NavButton } from "@/components/page-layout";
@@ -111,9 +112,54 @@ export function SaveBar({
 }) {
   const submitter = useRef<HTMLButtonElement>(null);
   const { actions, notice } = useNavBarState();
+  const flow = useFlowDialog();
   // Two actions (上一步 · 下一步) do not fit a phone's top bar beside its title: there they stay
   // in the bar at the bottom of the form. One action joins the top bar everywhere.
   const phone = useMediaQuery("(max-width: 1023.98px)");
+  // Inside a FlowDialog the pair goes to the dialog's footer, never to the page behind it.
+  if (flow?.footer)
+    return (
+      <>
+        <button
+          ref={submitter}
+          type="submit"
+          disabled={busy || disabled}
+          tabIndex={-1}
+          aria-hidden
+          className="sr-only"
+        />
+        <FlowFooter>
+          {error && (
+            <p role="alert" className="mb-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            {secondary && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 rounded-full px-4"
+                disabled={busy}
+                onClick={secondary.onClick}
+              >
+                {secondary.label}
+              </Button>
+            )}
+            <Button
+              type="button"
+              data-tour={tour}
+              className="ml-auto h-11 min-w-32 rounded-full max-sm:flex-1"
+              disabled={busy || disabled}
+              onClick={() => submitter.current?.form?.requestSubmit(submitter.current)}
+            >
+              {busy && <Loader2 className="animate-spin" />}
+              {label}
+            </Button>
+          </div>
+        </FlowFooter>
+      </>
+    );
   const live = actions?.isConnected && !(phone && secondary) ? actions : null;
   if (!live)
     return (

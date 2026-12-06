@@ -25,7 +25,7 @@ import { previewRouteAccess, type AccessPreview } from "../access-client";
 import { recordEdit, useGatewaySync } from "../lib/route-saves";
 import { widening, wideningText, type WideningReason } from "../lib/widening";
 import { SaveFeedback } from "./save-feedback";
-import { routeErrorMessage } from "./shared";
+import { policyMode, routeErrorMessage } from "./shared";
 
 type PageProps = { data: AppRoutesOverview; route: AppRoute; reload: () => void };
 type PolicyChange = { accessPolicy?: AccessPolicy; accessRoles?: string[] };
@@ -90,7 +90,10 @@ const withPolicy = (policy: AccessPolicy, patch: Partial<AccessPolicy>): AccessP
   ...patch,
 });
 
-/** 存取方式: 需要登入, or 免登入 (anyone; people already signed in arrive with identity). */
+/**
+ * 存取方式: 需要登入, or 免登入 (anyone; people already signed in arrive with identity). 限角色 is
+ * 需要登入 with members limited to roles, chosen on HsuLab 成員.
+ */
 export function AccessModePage({ data, route, reload }: PageProps) {
   const sync = useGatewaySync(data.sync);
   const { busy, save, dialog } = usePolicySave({ route, reload });
@@ -117,7 +120,12 @@ export function AccessModePage({ data, route, reload }: PageProps) {
           value={policy.mode}
           onChange={(mode) => !busy && save({ accessPolicy: withPolicy(policy, { mode }) })}
           options={[
-            { value: "SIGN_IN", label: "需要登入", hint: "登入後才能開啟", icon: Lock },
+            {
+              value: "SIGN_IN",
+              label: "需要登入",
+              hint: "登入後才能開啟；限角色在「HsuLab 成員」設定",
+              icon: Lock,
+            },
             { value: "PUBLIC", label: "免登入", hint: "任何人都能開啟", icon: Globe },
           ]}
         />
@@ -173,7 +181,7 @@ export function MembersPage({ data, route, reload }: PageProps) {
             }}
             options={[
               { value: "all", label: "所有成員", hint: "任何 HsuLab 帳號" },
-              { value: "roles", label: "指定角色" },
+              { value: "roles", label: "限角色", hint: "只有指定角色" },
             ]}
           />
         </Section>
@@ -359,9 +367,9 @@ export function AccessRows({
   return (
     <>
       <NavigationRow
-        icon={policy.mode === "PUBLIC" ? Globe : Lock}
+        icon={policyMode(policy).icon}
         title="存取方式"
-        value={policy.mode === "PUBLIC" ? "免登入" : "需要登入"}
+        value={policyMode(policy).label}
         tone={policy.mode === "PUBLIC" ? "warn" : "default"}
         {...link("mode")}
       />

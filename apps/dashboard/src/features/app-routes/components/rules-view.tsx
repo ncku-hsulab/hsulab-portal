@@ -21,7 +21,7 @@ import {
 } from "../client";
 import { recordEdit } from "../lib/route-saves";
 import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
-import { routeErrorMessage } from "./shared";
+import { policyMode, routeErrorMessage } from "./shared";
 import { DocLink } from "@/features/docs/doc-link";
 
 type Method = (typeof ruleMethods)[number];
@@ -41,11 +41,10 @@ const audiences: { value: RuleAudience; label: string }[] = [
 const audienceLabel = (audience: RuleAudience) =>
   audiences.find((item) => item.value === audience)!.label;
 /** What paths without a rule need: the route's own mode. */
-const routeModeLabel = (route: AppRoute) =>
-  route.accessPolicy.mode === "PUBLIC" ? "免登入" : "需要登入";
+const routeModeLabel = (route: AppRoute) => policyMode(route.accessPolicy).label;
 
 const modes: { value: RuleMode; label: string; hint: string; icon: typeof Globe }[] = [
-  { value: "PUBLIC", label: "公開", hint: "不需登入", icon: Globe },
+  { value: "PUBLIC", label: "免登入", hint: "任何人都能開啟", icon: Globe },
   { value: "SSO", label: "需要登入", hint: "照「存取」的設定", icon: Lock },
   { value: "SSO_OR_TOKEN", label: "登入或權杖", hint: "瀏覽器登入，或工具帶權杖", icon: KeyRound },
   { value: "TOKEN", label: "只限權杖", hint: "只給工具與腳本", icon: KeySquare },
