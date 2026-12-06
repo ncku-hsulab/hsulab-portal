@@ -2,6 +2,17 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { Db } from "../db.ts";
 
+/** What can change about a Connect machine (P8); the dashboard maps each to the queries it reads. */
+export const CONNECT_CHANGE_KINDS = [
+  "state",
+  "policy",
+  "services",
+  "access",
+  "requests",
+  "accounts",
+  "removed",
+] as const;
+
 /** The channel `RealtimeEvent` inserts notify on (with an empty payload; rows carry the rest). */
 export const EVENTS_CHANNEL = "hsulab_events";
 
@@ -21,6 +32,14 @@ export const eventData = {
   attention: z.object({}),
   /** The device setup checklist moved. */
   setup: z.object({}),
+  /**
+   * A HsuLab Connect machine changed (P8): which one and which parts. Connect names who may see
+   * it; the page refetches through the Connect API, which checks access again.
+   */
+  connect: z.object({
+    machineId: z.uuid(),
+    kinds: z.array(z.enum(CONNECT_CHANGE_KINDS)).min(1).max(CONNECT_CHANGE_KINDS.length),
+  }),
 } as const;
 
 export type EventKind = keyof typeof eventData;
@@ -29,7 +48,7 @@ export type EventData<K extends EventKind> = z.infer<(typeof eventData)[K]>;
 
 /** Who may receive an event; checked on the server for every connection. */
 export type Audience =
-  | { userIds: readonly string[] }
+  | { userIds: readonly string[]; roles?: readonly string[] }
   | { roles: readonly string[] }
   | { everyone: true };
 

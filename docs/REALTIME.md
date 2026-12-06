@@ -48,7 +48,8 @@ type RealtimeEvent =
   | { kind: "announcements"; data: { id: string } }
   | { kind: "signin-approval"; data: { type: "request" | "closed"; id: string } }
   | { kind: "attention"; data: Record<string, never> }   // the attention / setup counts moved
-  | { kind: "setup"; data: Record<string, never> };
+  | { kind: "setup"; data: Record<string, never> }
+  | { kind: "connect"; data: { machineId: string; kinds: ConnectChangeKind[] } };
 
 publish(tx: Prisma.TransactionClient | Db, event: RealtimeEvent & { audience: Audience }): Promise<void>
 ```
@@ -58,6 +59,16 @@ replicas). A statement trigger runs `pg_notify('hsulab_events', '')`; NOTIFY is 
 commit and dropped on rollback, so subscribers never see an event for a write that did not
 happen. The payload carries nothing: each replica reads rows after the last id it delivered, in
 one query, however many tabs are open.
+
+**Connect machines (`connect`, 2026-12-06).** HsuLab Connect posts which machines changed and who
+may see each (P8, `docs/CONNECT-BRIDGE.md`); Portal publishes one `connect` event per change to
+those people, their roles and the administrators. `kinds`: `state` (online, transport, daemon
+version, inventory, name), `policy` (accepted or applied version), `services`, `access` (grants,
+reductions), `requests`, `accounts` (local accounts), `removed`. Connect merges a burst per machine
+and sends at most one request a second. The dashboard's Connect feature
+(`features/connect/lib/realtime.ts`) maps the kinds to its queries, gathers events for 250 ms,
+and invalidates once; while the stream is down, Connect pages poll every 30 s instead, and a
+reconnect or `resync` refetches every Connect query.
 
 ### `GET /api/v1/events`
 

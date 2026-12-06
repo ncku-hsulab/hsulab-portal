@@ -480,6 +480,7 @@ export const POLICIES: Record<string, Policy> = {
   "POST /api/v1/connect-bridge/notify": internal(["bridge"]),
   "POST /api/v1/connect-bridge/leases/renew": internal(["bridge"]),
   "POST /api/v1/connect-bridge/machine-events": internal(["bridge"]),
+  "POST /api/v1/connect-bridge/machine-changes": internal(["bridge"]),
 
   // 管理
   "PATCH /api/v1/admin/users/{id}/username": p("管理", S),

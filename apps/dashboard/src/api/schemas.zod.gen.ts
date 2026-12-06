@@ -90,6 +90,8 @@ const ConnectDirectorySnapshot = z.looseObject({ "kind": z.enum(["snapshot"]), "
 const ConnectJwkSet = z.looseObject({ "keys": z.array(z.record(z.string(), z.string())) });
 const ConnectLeaseRenewal = z.looseObject({ "routeIds": z.array(z.string()) });
 const ConnectLeaseRenewalResult = z.looseObject({ "renewed": z.array(z.string()), "ignored": z.array(z.string()), "expiresAt": z.string() });
+const ConnectMachineChange = z.looseObject({ "machineId": z.string(), "kinds": z.array(z.enum(["state", "policy", "services", "access", "requests", "accounts", "removed"])), "userIds": z.array(z.string()), "roleIds": z.array(z.string()) });
+const ConnectMachineChanges = z.looseObject({ "changes": z.array(ConnectMachineChange) });
 const ConnectMachineEvent = z.union([z.looseObject({ "type": z.enum(["machine.addresses_changed"]), "machineId": z.string(), "services": z.array(z.looseObject({ "service": z.string(), "directCandidate": z.nullable(z.string()) })) }), z.looseObject({ "type": z.enum(["machine.removed"]), "machineId": z.string() }), z.looseObject({ "type": z.enum(["machine.services_changed"]), "machineId": z.string(), "policyVersion": z.int(), "ownerUserId": z.optional(z.string()), "services": z.array(z.looseObject({ "name": z.string(), "publicRoute": z.boolean() })) }), z.looseObject({ "type": z.enum(["service.removed"]), "machineId": z.string(), "service": z.string() })]);
 const ConnectMachineEventProblem = z.looseObject({ "error": z.string(), "code": z.string(), "service": z.optional(z.string()) });
 const ConnectNotifyEvent = z.looseObject({ "id": z.string(), "topic": z.string(), "recipient": z.string(), "data": z.record(z.string(), z.unknown()), "actions": z.optional(z.array(z.looseObject({ "id": z.string(), "method": z.string(), "url": z.string(), "token": z.string() }))) });
@@ -339,6 +341,8 @@ export const schemas: { [K in keyof Schemas]: z.ZodMiniType<Schemas[K]> } = {
   ConnectJwkSet,
   ConnectLeaseRenewal,
   ConnectLeaseRenewalResult,
+  ConnectMachineChange,
+  ConnectMachineChanges,
   ConnectMachineEvent,
   ConnectMachineEventProblem,
   ConnectNotifyBatch,

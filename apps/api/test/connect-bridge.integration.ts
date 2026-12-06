@@ -18,6 +18,7 @@ import { catalog } from "../src/features/notifications/catalog.ts";
 import type { ChannelAdapter, OutgoingMessage } from "../src/features/notifications/channels.ts";
 import { deliverNotifications } from "../src/features/notifications/delivery.ts";
 import { readConfig } from "../src/lib/config.ts";
+import { visibleTo } from "../src/lib/realtime/events.ts";
 import { createDb } from "../src/lib/db.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 
@@ -1459,6 +1460,89 @@ assert.deepEqual(outcome.ignoredActions, ["evt-wrong-target"]);
   assert.equal(statuses.filter((status) => status === 200).length, 60);
   assert.equal(statuses.filter((status) => status === 429).length, 10);
   await db.connectMachinePolicy.deleteMany({ where: { machineId: { in: machines } } });
+  await resetLimits();
+}
+
+// ── P8 machine changes: realtime events for the people Connect names ─────────
+
+{
+  await resetLimits();
+  const machine = randomUUID();
+  const viewer = await person("p8viewer", ["member"]);
+  const outsider = await person("p8outsider", ["member"]);
+  const team = await db.role.create({ data: { key: "team:p8", label: "P8 team", team: true } });
+  const send = (body: unknown) =>
+    api.request(
+      "/api/v1/connect-bridge/machine-changes",
+      asBridge(bridge, { method: "POST", body: JSON.stringify(body) }),
+    );
+  const before = await db.realtimeEvent.findFirst({
+    orderBy: { id: "desc" },
+    select: { id: true },
+  });
+  const ok = await send({
+    changes: [
+      {
+        machineId: machine,
+        kinds: ["state", "policy"],
+        userIds: [viewer.user.id],
+        roleIds: [team.id, randomUUID()],
+      },
+      { machineId: machine, kinds: ["removed"], userIds: [], roleIds: [] },
+    ],
+  });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { published: 2 });
+  const rows = await db.realtimeEvent.findMany({
+    where: { id: { gt: before?.id ?? 0n }, kind: "connect" },
+    orderBy: { id: "asc" },
+  });
+  assert.equal(rows.length, 2, "one event per change, in one insert");
+  assert.deepEqual(rows[0]!.data, { machineId: machine, kinds: ["state", "policy"] });
+  assert.deepEqual(rows[0]!.userIds, [viewer.user.id]);
+  assert.deepEqual(
+    [...rows[0]!.roles].sort(),
+    ["admin", "team:p8"],
+    "administrators and the named roles; an unknown role ID is dropped",
+  );
+  assert.equal(rows[0]!.everyone, false);
+  assert.deepEqual(rows[1]!.roles, ["admin"], "a removed machine still reaches administrators");
+  const roles = (who: { user: { id: string } }) =>
+    db.userRole
+      .findMany({ where: { userId: who.user.id }, select: { role: { select: { key: true } } } })
+      .then((list) => list.map((row) => row.role.key));
+  const sees = async (who: { user: { id: string } }, row: (typeof rows)[number]) =>
+    visibleTo(row, { userId: who.user.id, roles: await roles(who) });
+  assert.equal(await sees(viewer, rows[0]!), true);
+  assert.equal(await sees(admin, rows[0]!), true);
+  assert.equal(await sees(outsider, rows[0]!), false, "nobody outside the audience hears it");
+
+  const bad = [
+    { changes: [] },
+    { changes: [{ machineId: machine, kinds: ["online"], userIds: [], roleIds: [] }] },
+    { changes: [{ machineId: "gpu-1", kinds: ["state"], userIds: [], roleIds: [] }] },
+    { changes: [{ machineId: machine, kinds: ["state"], userIds: [], roleIds: [], data: {} }] },
+    {
+      changes: Array.from({ length: 201 }, () => ({
+        machineId: machine,
+        kinds: ["state"],
+        userIds: [],
+        roleIds: [],
+      })),
+    },
+  ];
+  for (const body of bad)
+    assert.equal((await send(body)).status, 400, JSON.stringify(body).slice(0, 80));
+  const asMember = await api.request(
+    "/api/v1/connect-bridge/machine-changes",
+    asPerson(viewer, {
+      method: "POST",
+      body: JSON.stringify({
+        changes: [{ machineId: machine, kinds: ["state"], userIds: [], roleIds: [] }],
+      }),
+    }),
+  );
+  assert.equal(asMember.status, 401, "only the bridge credential publishes");
   await resetLimits();
 }
 

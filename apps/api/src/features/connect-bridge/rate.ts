@@ -21,6 +21,8 @@ export const bridgeLimits = {
   machineEvents: { key: "machine-events", windowMs: 60_000, limit: 60 },
   /** P5 `machine.services_changed`: its own budget, so a resync of every machine fits. */
   machineServiceSets: { key: "machine-events:services", windowMs: 60_000, limit: 1000 },
+  /** P8: machine changes for open pages; Connect sends at most one request a second. */
+  machineChanges: { key: "machine-changes", windowMs: 60_000, limit: 120 },
   /** P1: unprompted full snapshots, once a minute. */
   snapshots: { key: "stream:snapshot", windowMs: 60_000, limit: 1 },
 } as const satisfies Record<string, RateWindow>;
