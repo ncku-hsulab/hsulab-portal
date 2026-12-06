@@ -11,7 +11,6 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode, type Ref } from "react";
 import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import { Notice } from "@ncku-hsulab/ui/page-layout";
@@ -151,17 +150,13 @@ export function MessageReader({
   live?: boolean;
   busy?: boolean;
 }) {
-  const reduced = useReducedMotion();
   // Plain-text view is a per-message choice; opening another message shows its layout again.
   const [plainFor, setPlainFor] = useState<string | null>(null);
   const plain = plainFor === message.id;
   const setPlain = (on: boolean) => setPlainFor(on ? message.id : null);
   return (
-    <m.article
-      key={message.id}
-      initial={reduced ? false : { opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+    // Another message enters through the page's stage (NavLevel or the reader pane's).
+    <article
       aria-labelledby="mail-subject"
       aria-busy={busy}
       className="flex min-h-full flex-col bg-card"
@@ -340,6 +335,6 @@ export function MessageReader({
           </Button>
         )}
       </div>
-    </m.article>
+    </article>
   );
 }
