@@ -1,14 +1,14 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { Check, Clock, Info, KeyRound, Laptop, Minus, Server, UserRound, X } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useFocusLayout } from "@/app/focus-layout";
-import { FocusScreen } from "@/components/focus-screen";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { Button } from "@/components/ui/button";
+import { useFocusLayout } from "@ncku-hsulab/ui/focus-layout";
+import { FocusScreen } from "@ncku-hsulab/ui/focus-screen";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { Button } from "@ncku-hsulab/ui/button";
 import { LoginBackdrop } from "@/features/auth/components/login-backdrop";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { dialogTitle, OverlayContext, useCeremonyEscape } from "./ceremony";
 
 /*

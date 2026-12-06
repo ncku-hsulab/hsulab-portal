@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { ChoiceRows } from "@/components/choice-rows";
-import { EditSheet } from "@/components/edit-sheet";
-import { ActionRow, FieldRow, Row, Section, insetControl } from "@/components/list";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { ActionRow, FieldRow, Row, Section, insetControl } from "@ncku-hsulab/ui/list";
 import { DocLink } from "@/features/docs/doc-link";
 import { listLocalAccounts } from "../api/client";
 import { isAccountName } from "../lib/format";

@@ -1,6 +1,6 @@
 import { Inbox, Ticket, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Callout, CalloutStack } from "@/components/callout";
+import { Callout, CalloutStack } from "@ncku-hsulab/ui/callout";
 import { getTokens } from "@/features/access-tokens/client";
 import { listRequests } from "@/features/connect/api/client";
 import { useConnectAvailability } from "@/features/connect/lib/availability";

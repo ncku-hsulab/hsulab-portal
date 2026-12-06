@@ -1,13 +1,20 @@
 import { ImageUp, Trash2 } from "lucide-react";
-import { NumberInput } from "@/components/number-input";
+import { NumberInput } from "@ncku-hsulab/ui/number-input";
 import { useRef, useState, type FormEvent } from "react";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
 import { ApplicationIcon } from "@/components/application-icon";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ActionRow, FieldRow, Footnote, Section, insetControl, ToggleRow } from "@/components/list";
-import { SaveBar } from "@/components/settings-page";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import {
+  ActionRow,
+  FieldRow,
+  Footnote,
+  Section,
+  insetControl,
+  ToggleRow,
+} from "@ncku-hsulab/ui/list";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { Input } from "@ncku-hsulab/ui/input";
+import { Textarea } from "@ncku-hsulab/ui/textarea";
 import type { AppSection } from "../lib/views";
 import { CategoryRows, RoleRows, textareaControl, type AppChanges } from "./app-shared";
 

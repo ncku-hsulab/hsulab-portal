@@ -1,12 +1,12 @@
 import { BookOpen, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { Section, NavigationRow } from "@/components/list";
-import { ListToolbar } from "@/components/list-toolbar";
-import { EmptyState, PageHeader } from "@/components/page-layout";
-import { ViewTransition } from "@/components/view-transition";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { Section, NavigationRow } from "@ncku-hsulab/ui/list";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { usePathname } from "@/hooks/use-pathname";
-import { AppLink } from "@/lib/navigate";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { DOCS_BASE, DOCS_TITLE } from "./config";
 import { docs, docsIndex } from "./docs";
 import { embeds } from "./diagrams/embeds";

@@ -1,4 +1,4 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";

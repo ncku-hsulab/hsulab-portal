@@ -1,10 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Bleed } from "@/components/bleed";
+import { Bleed } from "@ncku-hsulab/ui/bleed";
 import { Activity } from "lucide-react";
 import { useState } from "react";
-import { ActionRow, ColumnsHeader, ColumnsRow, Section } from "@/components/list";
-import { DataState, EmptyState } from "@/components/page-layout";
-import { Segmented } from "@/components/segmented";
+import { ActionRow, ColumnsHeader, ColumnsRow, Section } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { errorMessage } from "@/lib/errors";
 import { listActivity } from "../api/client";
 import type { ActivityEvent } from "../api/types";

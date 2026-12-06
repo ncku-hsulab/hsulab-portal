@@ -2,15 +2,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Moon } from "lucide-react";
-import { FieldRow, Section, ToggleRow } from "@/components/list";
-import { DataState } from "@/components/page-layout";
+import { FieldRow, Section, ToggleRow } from "@ncku-hsulab/ui/list";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@ncku-hsulab/ui/select";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {

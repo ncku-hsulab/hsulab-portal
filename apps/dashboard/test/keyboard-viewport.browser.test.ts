@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chrome, runFixture, source } from "./browser-fixture";
+import { chrome, pkg, runFixture, source } from "./browser-fixture";
 
 /**
  * The keyboard tracker in a real browser. Desktop Chrome has no software keyboard, so the
@@ -14,7 +14,7 @@ test.skipIf(!chrome)(
 const realMatch = window.matchMedia.bind(window);
 window.matchMedia = (query) =>
   query === "(pointer: coarse)" ? { matches: true, media: query, addEventListener() {}, removeEventListener() {} } : realMatch(query);
-const { keyboardTransition, retainKeyboardViewport } = await import(${source("lib/keyboard-viewport.ts")});
+const { keyboardTransition, retainKeyboardViewport } = await import(${pkg("lib/keyboard-viewport")});
 
 const vv = window.visualViewport;
 let keyboard = 0, offset = 0, scale = 1;

@@ -1,5 +1,5 @@
 import { assignedRoles, type AssignedRole } from "@/api/contract";
-import type { Role } from "@/components/settings-page";
+import type { Role } from "@ncku-hsulab/ui/settings-page";
 
 /** Readable names for the roles Portal assigns. */
 export const roleLabel: Record<AssignedRole, string> = {

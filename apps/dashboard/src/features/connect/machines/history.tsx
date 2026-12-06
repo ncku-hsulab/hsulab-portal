@@ -1,7 +1,7 @@
 import { History } from "lucide-react";
-import { Section, ValueRow } from "@/components/list";
-import { DataState, EmptyState } from "@/components/page-layout";
-import { formatShortDate } from "@/lib/format-date";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { listPolicyVersions } from "../api/client";
 import type { PolicyVersion } from "../api/types";
 import { useConnect } from "../lib/query";

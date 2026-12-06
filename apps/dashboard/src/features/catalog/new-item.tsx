@@ -1,15 +1,15 @@
 import { Check, Minus } from "lucide-react";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { FlowFooter } from "@/components/flow-dialog";
-import { Footnote } from "@/components/list";
-import { Segmented } from "@/components/segmented";
-import { Button } from "@/components/ui/button";
+import { FlowFooter } from "@ncku-hsulab/ui/flow-dialog";
+import { Footnote } from "@ncku-hsulab/ui/list";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
+import { Button } from "@ncku-hsulab/ui/button";
 import { connections, kindName, stageNotes } from "@/features/app-kinds/copy";
 import { picker } from "@/features/app-kinds/copy";
 import { KindStage, type RouteVia } from "@/features/app-kinds/kind-stage";
 import { DocLink } from "@/features/docs/doc-link";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { kindMeta } from "./model";
 import type { NewKind } from "./views";
 
@@ -51,7 +51,7 @@ export function NewItemChooser({
           label="要新增什麼"
           value={kind}
           onChange={setKind}
-          className="w-full [&>button]:flex-1 [&>button]:justify-center"
+          stretch
           options={ORDER.map((value) => ({
             value,
             label: value === "sso" ? "單一登入" : kindName[value],
@@ -92,9 +92,7 @@ export function NewItemChooser({
                   label="連線方式"
                   value={via}
                   onChange={setVia}
-                  className={
-                    phone ? "w-full [&>button]:flex-1 [&>button]:justify-center" : undefined
-                  }
+                  stretch={phone}
                   options={[
                     { value: "address", label: connections.address.name },
                     { value: "machine", label: "Connect" },

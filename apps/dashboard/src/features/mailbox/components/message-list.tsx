@@ -1,9 +1,9 @@
 import { Paperclip, Star } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useId, type KeyboardEvent } from "react";
-import { VirtualList } from "@/components/virtual-list";
-import { formatShortDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
+import { VirtualList } from "@ncku-hsulab/ui/virtual-list";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { MailMessage } from "@/features/mailbox/model";
 
 /** Arrow keys and j/k move between rows; Enter or Space opens the focused one. */

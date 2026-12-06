@@ -1,4 +1,4 @@
-import type { StatusTone } from "@/components/status-text";
+import type { StatusTone } from "@ncku-hsulab/ui/status-text";
 import type { Grant, Machine, Permission } from "../api/types";
 
 /** Words for machines, grants and times, shared by every Connect page. */

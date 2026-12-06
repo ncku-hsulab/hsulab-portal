@@ -2,7 +2,7 @@ import { CheckCircle2, Loader2, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { deleteAppRoute, revertAppRoute, type AppRoute, type GatewaySync } from "../client";
 import { forgetSave, recordSave, UNDO_MS, useRouteSave, useTicker } from "../lib/route-saves";
 import { receiptTarget, syncStatus } from "../lib/sync-status";

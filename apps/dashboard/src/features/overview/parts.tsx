@@ -1,10 +1,10 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavigationRow, Section, ValueRow } from "@/components/list";
-import { Skeleton } from "@/components/ui/skeleton";
-import { statusDot, type StatusTone } from "@/components/status-text";
-import { AppLink } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
+import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { statusDot, type StatusTone } from "@ncku-hsulab/ui/status-text";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { Attention } from "./model";
 
 /**

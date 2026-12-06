@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { FocusScreen } from "@/components/focus-screen";
+import { FocusScreen } from "@ncku-hsulab/ui/focus-screen";
 import { fromTourNote } from "@/features/tours/note-guard";
 import { createContext, useEffect, useRef, type ReactNode } from "react";
 

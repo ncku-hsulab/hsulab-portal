@@ -138,7 +138,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from ${JSON.stringify(join(dashboard, "src/lib/query-client.ts"))};
 import { CatalogPage } from ${JSON.stringify(join(dashboard, "src/features/catalog/catalog-page.tsx"))};
 import { ReauthProvider } from ${JSON.stringify(join(dashboard, "src/features/account/reauth/reauth-context.tsx"))};
-import { TooltipProvider } from ${JSON.stringify(join(dashboard, "src/components/ui/tooltip.tsx"))};
+import { TooltipProvider } from ${JSON.stringify(Bun.resolveSync("@ncku-hsulab/ui/tooltip", dashboard))};
 const seed = ${JSON.stringify(data)};
 queryClient.setQueryData(["admin", "app-routes"], seed);
 queryClient.setQueryData(["admin", "apps"], ${JSON.stringify(adminApps)});

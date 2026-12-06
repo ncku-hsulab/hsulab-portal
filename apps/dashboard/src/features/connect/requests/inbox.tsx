@@ -1,9 +1,9 @@
 import { Inbox } from "lucide-react";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { NavigationRow, Section } from "@/components/list";
-import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState } from "@/components/page-layout";
-import type { StatusTone } from "@/components/status-text";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { NavigationRow, Section } from "@ncku-hsulab/ui/list";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import type { StatusTone } from "@ncku-hsulab/ui/status-text";
 import { listRequests } from "../api/client";
 import type { AccessRequest } from "../api/types";
 import type { ConnectNav } from "../connect-page";

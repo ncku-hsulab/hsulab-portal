@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { StatusText } from "@/components/status-text";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
 import {
   LineChart,
   seriesKey,
@@ -15,7 +15,7 @@ import {
   usageTone,
   windowText,
 } from "@/features/operations/status/model";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { Inventory } from "../api/types";
 import { gpuModels, seriesStats, splitUnit } from "../lib/usage";
 

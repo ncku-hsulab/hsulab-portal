@@ -1,8 +1,8 @@
 import { Globe, KeyRound, KeySquare, Lock, Plus, Route as RouteIcon, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EditSheet } from "@/components/edit-sheet";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   ActionRow,
   FieldRow,
@@ -10,8 +10,8 @@ import {
   NavigationRow,
   Section,
   ValueRow,
-} from "@/components/list";
-import { cn } from "@/lib/utils";
+} from "@ncku-hsulab/ui/list";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   ruleMethods,
   updateAppRoute,
@@ -20,7 +20,7 @@ import {
   type RuleMode,
 } from "../client";
 import { recordEdit } from "../lib/route-saves";
-import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
+import { CheckRows, ChoiceRows, InsetSelect } from "@ncku-hsulab/ui/choice-rows";
 import { policyMode, routeErrorMessage } from "./shared";
 import { DocLink } from "@/features/docs/doc-link";
 

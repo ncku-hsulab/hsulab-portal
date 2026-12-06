@@ -17,6 +17,10 @@ const dashboard = fileURLToPath(new URL("../", import.meta.url));
 /** Absolute import path of a dashboard source file, for a fixture's imports. */
 export const source = (path: string) => JSON.stringify(join(dashboard, "src", path));
 
+/** Absolute import path of a shared UI module (@ncku-hsulab/ui), for a fixture's imports. */
+export const pkg = (path: string) =>
+  JSON.stringify(Bun.resolveSync(`@ncku-hsulab/ui/${path}`, dashboard));
+
 /**
  * Bundles a TSX fixture with the dashboard's resolution, serves it, and loads it in headless
  * Chrome at each window size. The fixture sets `document.body.dataset.result` to "PASS" or to

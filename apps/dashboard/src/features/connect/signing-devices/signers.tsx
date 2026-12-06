@@ -2,13 +2,13 @@ import { Globe, Laptop, PenLine, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Passkey } from "@/api/contract";
-import { EditSheet } from "@/components/edit-sheet";
-import { ActionRow, RowButton, Section, ToggleRow, ValueRow } from "@/components/list";
-import { Notice } from "@/components/page-layout";
-import { Segmented } from "@/components/segmented";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { ActionRow, RowButton, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { errorMessage } from "@/lib/errors";
-import { formatShortDate } from "@/lib/format-date";
-import { useNavigate } from "@/lib/navigate";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { useNavigate } from "@ncku-hsulab/ui/navigation/link";
 import {
   addDeviceKey,
   createPendingPasskeyLink,

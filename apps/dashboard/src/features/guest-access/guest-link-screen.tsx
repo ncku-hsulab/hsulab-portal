@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import { guestApi, type LinkInfo } from "./client";
 import { GuestShell, StayPicker, StepHeading } from "./guest-shell";
 import { stepOfNext } from "./guest-sign-in-screen";

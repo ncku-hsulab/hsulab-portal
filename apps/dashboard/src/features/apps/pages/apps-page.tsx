@@ -1,5 +1,6 @@
 import { groupBySection, sectionTitle } from "@/lib/application-category";
-import { Ellipsis, LayoutGrid, Search } from "lucide-react";
+import { NavMoreMenu } from "@ncku-hsulab/ui/nav-actions";
+import { LayoutGrid, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -10,16 +11,11 @@ import {
   setShowRecentApps,
 } from "@/api/client";
 import type { DirectoryApp } from "@/api/contract";
-import { Section } from "@/components/list";
-import { ListToolbar } from "@/components/list-toolbar";
-import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Section } from "@ncku-hsulab/ui/list";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
+import { DropdownMenuCheckboxItem } from "@ncku-hsulab/ui/dropdown-menu";
 import { useListQuery } from "@/hooks/use-list-query";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
@@ -126,23 +122,14 @@ export function AppsPage({ services }: { services: boolean }) {
         title="應用"
         refreshing={resource.status === "ready" && resource.refreshing}
         actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label="應用選項"
-              data-tour="apps-recent"
-              className="grid size-10 place-items-center rounded-full text-primary hover:bg-muted data-[state=open]:bg-muted"
+          <NavMoreMenu label="應用選項" tour="apps-recent">
+            <DropdownMenuCheckboxItem
+              checked={showRecent}
+              onCheckedChange={(next) => void toggleRecent(next === true)}
             >
-              <Ellipsis className="size-5" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuCheckboxItem
-                checked={showRecent}
-                onCheckedChange={(next) => void toggleRecent(next === true)}
-              >
-                顯示最近使用
-              </DropdownMenuCheckboxItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              顯示最近使用
+            </DropdownMenuCheckboxItem>
+          </NavMoreMenu>
         }
       />
       <AttentionStrip services={services} />

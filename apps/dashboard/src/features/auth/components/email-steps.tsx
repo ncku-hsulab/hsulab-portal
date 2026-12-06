@@ -1,8 +1,8 @@
 import { ArrowLeft, Loader2, Mail, MonitorSmartphone } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@ncku-hsulab/ui/button";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { RequestState } from "../device-approval/api";
 import { endedTitle } from "../lib/sign-in-flow";
 

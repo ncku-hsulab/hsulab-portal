@@ -1,11 +1,11 @@
 import { UserRound, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DeletionReview } from "@/components/deletion-review";
-import { DataState } from "@/components/page-layout";
-import { RowButton, Section, ToggleRow, ValueRow } from "@/components/list";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
+import { RowButton, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import { bytesText } from "@/features/operations/status/model";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { listLocalAccounts } from "../api/client";
 import type { LocalAccount } from "../api/types";
 import { removalFailure, removalPreparer, runRemoval } from "../deletion/account-removal";

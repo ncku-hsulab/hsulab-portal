@@ -2,7 +2,7 @@ import { CheckCircle2, Loader2, MailX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "@/app/components/brand-mark";
 import { BackToPortal } from "@/components/back-to-portal";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import { errorMessage } from "@/lib/errors";
 import { confirmEmailLink, previewEmailLink, type LinkPreview } from "./client";
 

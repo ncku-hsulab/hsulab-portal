@@ -1,4 +1,4 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { getOAuthProviders } from "@/api/client";
@@ -12,10 +12,10 @@ import {
   Smartphone,
   type LucideIcon,
 } from "lucide-react";
-import { PageHeader } from "@/components/page-layout";
-import { TabCount } from "@/components/resource-tabs";
-import { SectionLayout } from "@/components/section-layout";
-import { ViewTransition } from "@/components/view-transition";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { TabCount } from "@ncku-hsulab/ui/resource-tabs";
+import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { MyTokensPage } from "@/features/access-tokens/tokens-page";
 import { DeviceLinkRoutes } from "@/features/connect/signing-devices/device-link-routes";
 import { usePathname } from "@/hooks/use-pathname";

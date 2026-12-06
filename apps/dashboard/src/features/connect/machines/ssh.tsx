@@ -1,6 +1,6 @@
 import { BadgeCheck, Clock, SquareTerminal, UserRound } from "lucide-react";
-import { Section, ToggleRow, ValueRow } from "@/components/list";
-import { Notice } from "@/components/page-layout";
+import { Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
 import type { MachineDetail } from "../api/types";
 import { left, sshAddress } from "../lib/format";
 import { Columns, Terminal } from "../lib/ui";

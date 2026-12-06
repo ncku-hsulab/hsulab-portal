@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Mail, Pin, Send, Timer, Wrench } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { createElement, useState, type FormEvent } from "react";
-import type { Crumb } from "@/components/breadcrumbs";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
 import {
   FieldRow,
   Section,
@@ -10,11 +10,11 @@ import {
   ValueRow,
   insetControl,
   sectionSurface,
-} from "@/components/list";
-import { PageHeader } from "@/components/page-layout";
-import { SaveBar } from "@/components/settings-page";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+} from "@ncku-hsulab/ui/list";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { Input } from "@ncku-hsulab/ui/input";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { audienceText } from "./announcement-detail";
 import { AudiencePicker } from "./audience-picker";
 import {
@@ -27,7 +27,8 @@ import {
   type NewAnnouncement,
 } from "./client";
 import { AnnouncementBody } from "./markdown";
-import { announcementError, categories, categoryIcon, categoryLabel, windowText } from "./meta";
+import { MaintenanceLine } from "./maintenance-line";
+import { announcementError, categories, categoryIcon, categoryLabel } from "./meta";
 
 const HOUR = 3_600_000;
 
@@ -145,6 +146,8 @@ export function ComposeView({
   const [step, setStep] = useState<"form" | "review">("form");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The preview's 「維護中」 reads the time the composer opened.
+  const [openedAt] = useState(() => Date.now());
   const set = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setError("");
@@ -224,21 +227,22 @@ export function ComposeView({
         {step === "review" ? (
           <>
             <article className={cn(sectionSurface, "px-4 py-5 sm:px-6")}>
-              <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-link">
+              <h2 className="text-[22px] leading-tight font-semibold tracking-tight">
+                {preview.title}
+              </h2>
+              <p className="mt-1.5 inline-flex items-center gap-1 text-[14px] text-muted-foreground">
                 {createElement(categoryIcon(preview.category), {
                   className: "size-3.5",
                   "aria-hidden": true,
                 })}
                 {categoryLabel(preview.category)}
               </p>
-              <h2 className="mt-1.5 text-[22px] leading-tight font-bold tracking-tight">
-                {preview.title}
-              </h2>
               {preview.maintenance && (
-                <p className="mt-3 inline-flex items-center gap-2 rounded-xl bg-warning/12 px-3 py-2 text-[14px] font-medium">
-                  <Wrench className="size-4 text-warning" aria-hidden />
-                  {windowText(preview.maintenance)}
-                </p>
+                <MaintenanceLine
+                  window={preview.maintenance}
+                  now={openedAt}
+                  className="mt-2 flex"
+                />
               )}
               <AnnouncementBody body={preview.body} className="mt-4" />
             </article>

@@ -1,4 +1,5 @@
 import type { ServiceSummary } from "./client";
+import { formatRange } from "@ncku-hsulab/ui/lib/format";
 
 /** Words and tones for the status page; pure so they can be tested without a browser. */
 
@@ -127,26 +128,13 @@ export function slotWindow(end: number, stepSeconds: number, count: number, inde
   return { start: until - stepSeconds * 1000, end: until };
 }
 
-const dayTime = new Intl.DateTimeFormat("zh-TW", {
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 const clock = new Intl.DateTimeFormat("zh-TW", {
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
 });
-const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
-
-/** "11/27 14:00–14:15", or both dates when the window crosses midnight. */
-export function windowText(start: number, end: number): string {
-  return sameDay(start, end - 1)
-    ? `${dayTime.format(start)}–${clock.format(end)}`
-    : `${dayTime.format(start)} – ${dayTime.format(end)}`;
-}
+/** "11/27 14:00–14:15", "11/27 14:00–11/28 14:00": the shared range format (DESIGN.md §5). */
+export const windowText = (start: number, end: number): string => formatRange(start, end);
 
 export const clockText = (value: string) => clock.format(Date.parse(value));
 

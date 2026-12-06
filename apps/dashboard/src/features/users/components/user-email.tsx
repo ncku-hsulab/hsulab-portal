@@ -3,15 +3,15 @@ import { useCallback, useId, useState, type FormEvent, type ReactNode } from "re
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
-import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
-import { NavButton, Notice } from "@/components/page-layout";
-import { Input } from "@/components/ui/input";
+import { FieldRow, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
+import { NavButton, Notice } from "@ncku-hsulab/ui/page-layout";
+import { Input } from "@ncku-hsulab/ui/input";
 import { getUserPendingEmail, startUserEmailChange } from "@/features/account/email/client";
 import { looksLikeEmail } from "@/features/account/email/email-editor";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 
 /**
  * A member's Email: an administrator asks for a new address. The system mails a link there;

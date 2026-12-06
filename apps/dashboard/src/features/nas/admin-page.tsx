@@ -1,14 +1,14 @@
 import { useIsFetching } from "@tanstack/react-query";
-import type { Crumb } from "@/components/breadcrumbs";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { DataState, Notice, PageHeader } from "@/components/page-layout";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { DataState, Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Settings2, UsersRound } from "lucide-react";
-import { SectionLayout } from "@/components/section-layout";
-import { StatusText } from "@/components/status-text";
-import { ViewTransition } from "@/components/view-transition";
+import { SectionLayout } from "@ncku-hsulab/ui/section-layout";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
-import { AppLink } from "@/lib/navigate";
-import { useNestedPages } from "@/lib/nested-pages";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { NasAccountDetail } from "./admin-account-detail";
 import { NasAccountList } from "./admin-accounts";
 import {

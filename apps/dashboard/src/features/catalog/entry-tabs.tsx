@@ -15,15 +15,15 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { AdminApp } from "@/api/contract";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { CopyRow, NavigationRow, Section, ToggleRow, ValueRow } from "@/components/list";
-import { EmptyState } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { CopyRow, NavigationRow, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
 import { DocLink } from "@/features/docs/doc-link";
 import { AppLinks } from "@/features/applications/components/app-links";
 import { roleText, typeNote } from "@/features/applications/components/app-shared";
-import { formatDate } from "@/lib/format-date";
-import { AppLink } from "@/lib/navigate";
+import { formatDate } from "@ncku-hsulab/ui/lib/format";
+import { AppLink } from "@ncku-hsulab/ui/navigation/link";
 import { hostOf, kindLabel, kindMeta, kindOf } from "./model";
 import { entryView, type CatalogView, type SettingPage } from "./views";
 

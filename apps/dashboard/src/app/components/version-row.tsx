@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { getPortalVersion } from "@/api/client";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@ncku-hsulab/ui/dropdown-menu";
 import { useResource } from "@/hooks/use-resource";
 
 /** The release this dashboard was built from; null in development. */

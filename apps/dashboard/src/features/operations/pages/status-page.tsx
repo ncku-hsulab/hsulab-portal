@@ -1,12 +1,12 @@
 import { useIsFetching } from "@tanstack/react-query";
 import { Activity, Boxes, Server, TriangleAlert } from "lucide-react";
-import type { Crumb } from "@/components/breadcrumbs";
-import { Section, ValueRow } from "@/components/list";
-import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
-import { ViewTransition } from "@/components/view-transition";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
-import { formatShortDate } from "@/lib/format-date";
-import { useNestedPages } from "@/lib/nested-pages";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { loadServiceStatus } from "../client";
 import { StateDot } from "../status/charts";
 import { loadMonitoring, type Monitoring } from "../status/client";
@@ -14,7 +14,7 @@ import { ClusterView } from "../status/cluster-view";
 import { IncidentsView } from "../status/incidents-view";
 import { ServiceSections, SummaryLine } from "../status/overview";
 import { ServiceView } from "../status/service-view";
-import { SectionLayout, withIcons } from "@/components/section-layout";
+import { SectionLayout, withIcons } from "@ncku-hsulab/ui/section-layout";
 import { parseView, statusTabs, viewPath } from "../status/view-path";
 
 const REFRESH_MS = 60_000;

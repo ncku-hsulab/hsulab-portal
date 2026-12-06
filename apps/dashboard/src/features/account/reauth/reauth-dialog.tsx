@@ -1,4 +1,4 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { AlertCircle, ChevronDown, KeyRound, Loader2, Mail, Smartphone } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -11,15 +11,15 @@ import {
   verifyReauthMfa,
 } from "@/api/client";
 import type { ReauthResult, ReauthStatus } from "@/api/contract";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+} from "@ncku-hsulab/ui/dialog";
+import { Input } from "@ncku-hsulab/ui/input";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import {
@@ -30,7 +30,7 @@ import {
   reverifyWithPasskey,
 } from "@/features/auth/lib/passkeys";
 import { errorMessage, UserFacingError } from "@/lib/errors";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { codeReady, reauthMethods, type ReauthMethod } from "./reauth-methods";
 
 type CodeMethod = Exclude<ReauthMethod, "passkey">;

@@ -1,6 +1,6 @@
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import { saveTextFile } from "@/lib/save-file";
 
 /** Freshly issued recovery codes: shown once, to copy or download before leaving. */

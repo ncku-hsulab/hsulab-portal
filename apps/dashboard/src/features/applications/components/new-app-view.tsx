@@ -1,15 +1,15 @@
 import { DEFAULT_CATEGORY } from "@/lib/application-category";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
-import { useFlowDialog } from "@/components/flow-dialog";
+import { useFlowDialog } from "@ncku-hsulab/ui/flow-dialog";
 import { isAssignedRole, type AdminApp, type DirectoryApp } from "@/api/contract";
 import type { CreateApplicationInput } from "@/api/client";
-import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
-import { SaveBar } from "@/components/settings-page";
-import { StepHeading, StepList } from "@/components/step-list";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { scrollContentTo } from "@/lib/scroll-root";
+import { FieldRow, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { StepHeading, StepList } from "@ncku-hsulab/ui/step-list";
+import { Input } from "@ncku-hsulab/ui/input";
+import { Textarea } from "@ncku-hsulab/ui/textarea";
+import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import {
   DirectoryFields,
   afterFor,

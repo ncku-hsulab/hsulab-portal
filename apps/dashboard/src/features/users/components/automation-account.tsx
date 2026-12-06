@@ -3,15 +3,22 @@ import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { getAutomationAccount, replaceAutomationKey, revokeAutomationAccount } from "@/api/client";
 import type { AdminUser } from "@/api/contract";
-import { DeletionReview } from "@/components/deletion-review";
-import { EditSheet } from "@/components/edit-sheet";
-import { ActionRow, CopyRow, FieldRow, Section, ValueRow, insetControl } from "@/components/list";
-import { DataState } from "@/components/page-layout";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import {
+  ActionRow,
+  CopyRow,
+  FieldRow,
+  Section,
+  ValueRow,
+  insetControl,
+} from "@ncku-hsulab/ui/list";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { useResource } from "@/hooks/use-resource";
-import { formatDate } from "@/lib/format-date";
+import { formatDate } from "@ncku-hsulab/ui/lib/format";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 const PUBLIC_KEY = /^[A-Za-z0-9_-]{43}$/;
 

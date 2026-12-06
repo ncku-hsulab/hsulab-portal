@@ -15,8 +15,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DeletionReview } from "@/components/deletion-review";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
 import {
   ActionRow,
   NavigationRow,
@@ -24,7 +24,7 @@ import {
   ToggleRow,
   ValueRow,
   type RowTone,
-} from "@/components/list";
+} from "@ncku-hsulab/ui/list";
 import { DocLink } from "@/features/docs/doc-link";
 import { relativeTime } from "@/features/operations/sync/model";
 import {

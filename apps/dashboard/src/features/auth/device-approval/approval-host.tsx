@@ -1,4 +1,4 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
@@ -6,7 +6,7 @@ import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-con
 import { passkeyError, registerPasskey } from "@/features/auth/lib/passkeys";
 import { CeremonyOverlay } from "@/features/connect/lib/ceremony";
 import { Ceremony } from "@/features/connect/lib/ceremony-stage";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { approvalOptions, approvalRequest, approve, deny, type ApprovalRequest } from "./api";
 import { subscribe } from "./live";
 import { DocLink } from "@/features/docs/doc-link";

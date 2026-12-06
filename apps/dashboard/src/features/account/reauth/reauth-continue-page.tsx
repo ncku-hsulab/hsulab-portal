@@ -2,7 +2,7 @@ import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { BrandMark } from "@/app/components/brand-mark";
 import { BackToPortal } from "@/components/back-to-portal";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import { ReauthDialog } from "./reauth-dialog";
 
 /**

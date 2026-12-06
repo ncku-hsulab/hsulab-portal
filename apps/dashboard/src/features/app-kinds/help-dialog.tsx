@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, CircleHelp } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
-import { cn } from "@/lib/utils";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@ncku-hsulab/ui/dialog";
 import { help, type HelpSection } from "./copy";
 import { HelpDiagram } from "./diagrams";
 

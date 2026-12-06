@@ -1,7 +1,7 @@
 import { UsersRound } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { InitialAvatar } from "@/components/initial-avatar";
+import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
 import {
   FieldRow,
   Footnote,
@@ -11,8 +11,8 @@ import {
   Section,
   ValueRow,
   insetControl,
-} from "@/components/list";
-import { Input } from "@/components/ui/input";
+} from "@ncku-hsulab/ui/list";
+import { Input } from "@ncku-hsulab/ui/input";
 import { searchPeople, uploadPolicy, revokeGrant } from "../api/client";
 import type { Grantee, MachineDetail, Permission } from "../api/types";
 import { durations, durationSeconds, isAccountName, type DurationValue } from "../lib/format";

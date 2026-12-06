@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { useEffect, useRef, type MouseEvent } from "react";
 import { useEventStreamConnected } from "@/lib/realtime/use-realtime-event";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { getUnreadCount } from "./client";
 import { NAVIGATE_MESSAGE, followLink, registerNotificationsWorker } from "./push";
 

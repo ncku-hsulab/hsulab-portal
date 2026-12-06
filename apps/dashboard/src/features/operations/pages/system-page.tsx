@@ -12,13 +12,13 @@ import {
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { RoutePath } from "@/app/routes";
-import { NavigationRow, Section, ValueRow } from "@/components/list";
-import { DataState, PageHeader } from "@/components/page-layout";
-import { ViewTransition } from "@/components/view-transition";
+import { NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { NetworksPage } from "@/features/app-routes/components/networks-view";
 import { loadAppRoutes } from "@/features/app-routes/client";
-import { useNestedPages } from "@/lib/nested-pages";
-import { StatusText } from "@/components/status-text";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { useResource } from "@/hooks/use-resource";
 import { backupAge, backupScheduleLabel, loadBackups, loadServiceStatus } from "../client";
 import { RolesList, RoleView } from "../roles/roles-view";

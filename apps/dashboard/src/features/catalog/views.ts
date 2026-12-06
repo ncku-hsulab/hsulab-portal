@@ -1,4 +1,4 @@
-import { useNestedPages } from "@/lib/nested-pages";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 
 /**
  * 應用目錄 (管理主控台) and 我的應用 (我的工作區) share one set of pages: an entry's page with

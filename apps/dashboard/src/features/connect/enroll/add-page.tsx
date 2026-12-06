@@ -1,10 +1,10 @@
 import { ArrowRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { PageHeader } from "@/components/page-layout";
-import { Section } from "@/components/list";
-import { Segmented } from "@/components/segmented";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Section } from "@ncku-hsulab/ui/list";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { OtpInput } from "@/features/auth/components/otp-input";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { ConnectNav, Viewer } from "../connect-page";
 import { cliCommands, copyable } from "../lib/cli-commands";
 import { Terminal } from "../lib/ui";

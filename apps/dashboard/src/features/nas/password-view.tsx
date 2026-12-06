@@ -2,15 +2,22 @@ import { Check, Circle, Eye, EyeOff, Loader2, PenLine, Sparkles, X } from "lucid
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/api/client";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import type { Crumb } from "@/components/breadcrumbs";
-import { Notice, PageHeader } from "@/components/page-layout";
-import { ActionRow, CopyRow, FieldRow, Section, ValueRow, insetControl } from "@/components/list";
-import { SaveBar } from "@/components/settings-page";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { Notice, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import {
+  ActionRow,
+  CopyRow,
+  FieldRow,
+  Section,
+  ValueRow,
+  insetControl,
+} from "@ncku-hsulab/ui/list";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { Button } from "@ncku-hsulab/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { changeNasPassword, checkNasPassword, getVaultOptions, type NasAccount } from "./client";
 import { randomPassword } from "./password";

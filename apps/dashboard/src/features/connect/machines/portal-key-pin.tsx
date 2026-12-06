@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { request } from "@/api/client";
 import { parseAs, schemas } from "@/api/contract";
-import { ActionRow, Section, ValueRow } from "@/components/list";
+import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
 import { getDeviceChain, pinPortalKeys } from "../api/client";
 import type { Machine } from "../api/types";
 import type { Viewer } from "../connect-page";

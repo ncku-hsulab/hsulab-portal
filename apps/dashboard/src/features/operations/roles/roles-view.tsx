@@ -3,9 +3,9 @@ import { AppWindow, Pencil, Plus, Shield, Trash2, UserRound, UsersRound } from "
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { getUsers } from "@/api/client";
-import { ChoiceRows } from "@/components/choice-rows";
-import { DeletionReview } from "@/components/deletion-review";
-import { EditSheet } from "@/components/edit-sheet";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   ActionRow,
   FieldRow,
@@ -14,8 +14,8 @@ import {
   RowButton,
   Section,
   ValueRow,
-} from "@/components/list";
-import { DataState } from "@/components/page-layout";
+} from "@ncku-hsulab/ui/list";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {

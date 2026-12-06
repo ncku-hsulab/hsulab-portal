@@ -1,19 +1,16 @@
-import { Ellipsis, Pencil, Pin, Trash2, Wrench } from "lucide-react";
+import { Pencil, Pin, Trash2 } from "lucide-react";
+import { NavMoreMenu } from "@ncku-hsulab/ui/nav-actions";
+import { MaintenanceLine } from "./maintenance-line";
 import { createElement, useState } from "react";
 import { toast } from "sonner";
-import type { Crumb } from "@/components/breadcrumbs";
-import { DeletionReview } from "@/components/deletion-review";
-import { Section, ValueRow } from "@/components/list";
-import { PageHeader } from "@/components/page-layout";
-import { paneBar } from "@/components/split-panes";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { formatDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { paneBar } from "@ncku-hsulab/ui/split-panes";
+import { DropdownMenuItem } from "@ncku-hsulab/ui/dropdown-menu";
+import { formatDate } from "@ncku-hsulab/ui/lib/format";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   deleteAnnouncement,
   getDeletion,
@@ -21,15 +18,7 @@ import {
   type AnnouncementDeletion,
 } from "./client";
 import { AnnouncementBody } from "./markdown";
-import {
-  announcementError,
-  authorName,
-  categoryIcon,
-  categoryLabel,
-  postedWhen,
-  windowState,
-  windowText,
-} from "./meta";
+import { announcementError, authorName, categoryIcon, categoryLabel, postedWhen } from "./meta";
 
 const emailText: Record<Announcement["delivery"]["email"], string> = {
   OFF: "未寄送",
@@ -50,44 +39,10 @@ export function audienceText(audience: Announcement["audience"]): string {
     : names.join("、");
 }
 
-/** The maintenance window as a strip under the title: when, and whether it is on now. */
-function MaintenanceStrip({
-  window,
-  now,
-}: {
-  window: { start: string; end: string };
-  now: number;
-}) {
-  const state = windowState(window, now);
-  return (
-    <div
-      className={cn(
-        "mt-4 flex items-center gap-3 rounded-2xl px-4 py-3",
-        state === "over" ? "bg-muted text-muted-foreground" : "bg-warning/12",
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-xl",
-          state === "over" ? "bg-background/60" : "bg-warning/18 text-warning",
-        )}
-      >
-        <Wrench className="size-[18px]" />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[13px] font-medium text-muted-foreground">
-          {state === "now" ? "維護中" : state === "upcoming" ? "維護時間" : "維護已結束"}
-        </span>
-        <span className="block text-[16px] font-semibold tabular-nums">{windowText(window)}</span>
-      </span>
-    </div>
-  );
-}
-
 /**
- * One announcement: the title, who posted it and when, the maintenance window up front, the body
- * as reading text, then who it is for and how it was sent. 編輯 for the author, 刪除 for the author
+ * One announcement, read like one: the title, then one muted line (who, when, the category), the
+ * maintenance window on one short line, the body as reading text, then who it is for and how it
+ * was sent. 編輯 for the author, 刪除 for the author
  * and administrators, both in the ⋯ menu; deleting shows what goes with it first.
  */
 export function AnnouncementDetail({
@@ -120,28 +75,20 @@ export function AnnouncementDetail({
 
   const menu =
     item.can.edit || item.can.delete ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label="這則公告的選項"
-          className="grid size-10 place-items-center rounded-full text-link hover:bg-muted data-[state=open]:bg-muted"
-        >
-          <Ellipsis className="size-5" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          {item.can.edit && (
-            <DropdownMenuItem onSelect={onEdit}>
-              <Pencil aria-hidden />
-              編輯
-            </DropdownMenuItem>
-          )}
-          {item.can.delete && (
-            <DropdownMenuItem variant="destructive" onSelect={() => void askDelete()}>
-              <Trash2 aria-hidden />
-              刪除
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <NavMoreMenu label="這則公告的選項" contentClassName="w-44">
+        {item.can.edit && (
+          <DropdownMenuItem onSelect={onEdit}>
+            <Pencil aria-hidden />
+            編輯
+          </DropdownMenuItem>
+        )}
+        {item.can.delete && (
+          <DropdownMenuItem variant="destructive" onSelect={() => void askDelete()}>
+            <Trash2 aria-hidden />
+            刪除
+          </DropdownMenuItem>
+        )}
+      </NavMoreMenu>
     ) : undefined;
 
   const removed = impact
@@ -171,36 +118,48 @@ export function AnnouncementDetail({
       )}
       <div className={layout === "pane" ? "mx-auto max-w-3xl px-8 py-6" : undefined}>
         <article aria-labelledby={`announcement-${item.id}`}>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 text-link">
+          <h2
+            id={`announcement-${item.id}`}
+            className="text-[24px] leading-tight font-semibold tracking-tight sm:text-[28px]"
+          >
+            {item.pinned && (
+              <Pin
+                className="mr-2 inline size-[0.7em] -translate-y-[0.08em] fill-current text-link"
+                aria-label="置頂"
+              />
+            )}
+            {item.title}
+          </h2>
+          <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[14px] text-muted-foreground">
+            <span>{authorName(item)}</span>
+            <span aria-hidden>·</span>
+            <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
+              {postedWhen(item.createdAt, now)}
+            </time>
+            <span aria-hidden>·</span>
+            <span className="inline-flex items-center gap-1">
               {createElement(categoryIcon(item.category), {
                 className: "size-3.5",
                 "aria-hidden": true,
               })}
               {categoryLabel(item.category)}
             </span>
-            {item.pinned && (
-              <span className="inline-flex items-center gap-1">
-                <Pin className="size-3.5" aria-hidden />
-                置頂
-              </span>
+            {item.editedAt && (
+              <>
+                <span aria-hidden>·</span>
+                <span>已編輯</span>
+              </>
             )}
-            {item.expired && <span className="rounded-full bg-muted px-2 py-0.5">已下架</span>}
+            {item.expired && (
+              <>
+                <span aria-hidden>·</span>
+                <span>已下架</span>
+              </>
+            )}
           </p>
-          <h2
-            id={`announcement-${item.id}`}
-            className="mt-1.5 text-[24px] leading-tight font-bold tracking-tight sm:text-[28px]"
-          >
-            {item.title}
-          </h2>
-          <p className="mt-2 text-[14px] text-muted-foreground">
-            {authorName(item)} ·{" "}
-            <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
-              {postedWhen(item.createdAt, now)}
-            </time>
-            {item.editedAt && " · 已編輯"}
-          </p>
-          {item.maintenance && <MaintenanceStrip window={item.maintenance} now={now} />}
+          {item.maintenance && (
+            <MaintenanceLine window={item.maintenance} now={now} className="mt-3 flex" />
+          )}
           <AnnouncementBody body={item.body} className="mt-5" />
         </article>
         <div className="mt-8">

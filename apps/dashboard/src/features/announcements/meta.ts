@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { errorMessage } from "@/lib/errors";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import type { AnnouncementSummary, Category } from "./client";
 
 /** The categories in the order the composer offers them (the API's names). */
@@ -42,19 +42,6 @@ const dayTime = new Intl.DateTimeFormat("zh-TW", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-const timeOnly = new Intl.DateTimeFormat("zh-TW", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-
-/** 「12/8（週一）22:00 – 02:00」: the end's date only when it is another day. */
-export function windowText(window: { start: string; end: string }): string {
-  const start = new Date(window.start);
-  const end = new Date(window.end);
-  return `${dayTime.format(start)} – ${(sameDay(start, end) ? timeOnly : dayTime).format(end)}`;
-}
 
 /** Where a maintenance window stands now. */
 export function windowState(

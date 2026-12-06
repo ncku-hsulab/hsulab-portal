@@ -3,14 +3,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/app/app";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { MotionFeatures } from "@/lib/motion";
+import { MotionFeatures } from "@ncku-hsulab/ui/lib/motion";
 import { queryClient } from "@/lib/query-client";
 import { lockZoomWhenInstalled } from "@/lib/app-zoom-lock";
-import { retainKeyboardViewport } from "@/lib/keyboard-viewport";
+import { retainKeyboardViewport } from "@ncku-hsulab/ui/lib/keyboard-viewport";
 import { installChunkRecovery, watchForNewRelease } from "@/lib/chunk-recovery";
 import { reportRouteFailure } from "@/lib/route-diagnostics";
 import { watchSlowAssets } from "@/lib/slow-requests";
-import { installNavigation } from "@/lib/navigation/history";
+import { installNavigation } from "@ncku-hsulab/ui/navigation/history";
 import { captureInstallPrompt } from "@/features/device-setup/store";
 import "@/styles/globals.css";
 

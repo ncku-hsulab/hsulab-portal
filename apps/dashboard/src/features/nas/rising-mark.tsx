@@ -1,6 +1,6 @@
 import { m, useReducedMotion } from "motion/react";
 import { markAccent, markFaces, markViewBox } from "@/components/brand-faces";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /**
  * The lab mark assembling itself: faces rise from below in a short wave (lowest first) and

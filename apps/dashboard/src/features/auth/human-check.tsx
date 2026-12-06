@@ -1,7 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@ncku-hsulab/ui/dialog";
 
 /**
  * The one human check of a sign-in start (Cloudflare Turnstile): the member's email step, and the

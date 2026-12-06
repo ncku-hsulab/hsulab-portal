@@ -1,13 +1,13 @@
 import { FlaskConical, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@ncku-hsulab/ui/select";
 import { MailboxPage, type MailboxScenario } from "./mailbox-page";
 import { sampleMailboxes, sampleMessages, sampleCheckedAt } from "@/features/mailbox/sample-data";
 

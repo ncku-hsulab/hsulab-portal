@@ -1,7 +1,7 @@
 import { Compass } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@ncku-hsulab/ui/button";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { TourId } from "./catalog";
 import { startTour, useTourAvailable } from "./store";
 

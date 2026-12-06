@@ -1,8 +1,8 @@
 import { Plus } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { Field, settingsInput } from "@/components/settings-page";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { Field, settingsInput } from "@ncku-hsulab/ui/settings-page";
+import { Input } from "@ncku-hsulab/ui/input";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 const chip = "min-h-11 rounded-full px-4 text-sm transition-colors";
 

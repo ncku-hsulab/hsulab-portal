@@ -1,10 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { MotionFeatures } from "@/lib/motion";
+import { MotionFeatures } from "@ncku-hsulab/ui/lib/motion";
 import { AppShell } from "@/app/components/app-shell";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@ncku-hsulab/ui/sonner";
+import { TooltipProvider } from "@ncku-hsulab/ui/tooltip";
 import "@/styles/globals.css";
 import { MailboxPreviewPage } from "@/features/mailbox/pages/mailbox-preview-page";
 import { queryClient } from "@/lib/query-client";

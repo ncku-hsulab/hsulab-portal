@@ -1,11 +1,11 @@
 import { ArrowUpRight, FolderOpen, HardDrive, KeyRound, RefreshCcw } from "lucide-react";
 import { useState } from "react";
-import { CopyRow, NavigationRow, Section, ValueRow } from "@/components/list";
-import { DataState, EmptyState } from "@/components/page-layout";
-import { TabIntro } from "@/components/tab-intro";
-import { ViewTransition } from "@/components/view-transition";
+import { CopyRow, NavigationRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { TabIntro } from "@ncku-hsulab/ui/tab-intro";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
-import { useNestedPages } from "@/lib/nested-pages";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 import { accountCrumbs } from "@/features/account/crumbs";
 import { DocLink } from "@/features/docs/doc-link";
 import { getMyNas, nasStatus, type NasAccount } from "./client";

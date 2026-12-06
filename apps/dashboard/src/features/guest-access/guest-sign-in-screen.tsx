@@ -1,8 +1,8 @@
 import { ArrowRight, Loader2, Mail, UserRound, UsersRound } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { PasskeyIcon } from "@/components/passkey-icon";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Input } from "@ncku-hsulab/ui/input";
 import { HumanCheckDialog, useHumanCheck } from "@/features/auth/human-check";
 import { CodeActions } from "@/features/auth/components/code-actions";
 import { OtpInput, refocusCode } from "@/features/auth/components/otp-input";

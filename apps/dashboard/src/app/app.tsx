@@ -1,12 +1,12 @@
-import { scrollContentTo } from "@/lib/scroll-root";
+import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ApiError, getMe, logout } from "@/api/client";
 import type { Me } from "@/api/contract";
-import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Toaster } from "@ncku-hsulab/ui/sonner";
+import { TooltipProvider } from "@ncku-hsulab/ui/tooltip";
 import { finishAuthPopup } from "@/features/auth/lib/auth-popup";
 import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
@@ -81,12 +81,12 @@ import {
   type ConsoleContext,
 } from "./navigation";
 import { routeWidth } from "./page-width";
-import { Breadcrumbs } from "@/components/breadcrumbs";
-import { NavigateProvider, type NavigateOptions } from "@/lib/navigate";
-import { appBack, previousIs, pushUrl } from "@/lib/navigation/history";
+import { Breadcrumbs } from "@ncku-hsulab/ui/breadcrumbs";
+import { NavigateProvider, type NavigateOptions } from "@ncku-hsulab/ui/navigation/link";
+import { appBack, previousIs, pushUrl } from "@ncku-hsulab/ui/navigation/history";
 import { CommandPalette } from "./components/command-palette";
 import { prepareRouteData } from "./route-data";
-import { ViewTransition } from "@/components/view-transition";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
 import { RouteBoundary, RoutePending } from "./components/route-boundary";
 import {
   AppsPage,

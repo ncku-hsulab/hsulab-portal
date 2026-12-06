@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { changeUsername } from "@/api/client";
-import { FieldRow, insetControl, Section } from "@/components/list";
-import { SaveBar } from "@/components/settings-page";
-import { EditSheet } from "@/components/edit-sheet";
-import { Input } from "@/components/ui/input";
+import { FieldRow, insetControl, Section } from "@ncku-hsulab/ui/list";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { Input } from "@ncku-hsulab/ui/input";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";
 

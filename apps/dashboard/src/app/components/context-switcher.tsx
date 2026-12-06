@@ -4,8 +4,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+} from "@ncku-hsulab/ui/dropdown-menu";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { contextDescription, contextLabel, type ConsoleContext } from "../navigation";
 
 const icons = { workspace: UserRound, console: ShieldCheck } as const;

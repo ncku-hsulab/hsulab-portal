@@ -91,8 +91,9 @@ test("slot windows end at the series end and step back one slot at a time", () =
     end: end - 95 * 900_000,
   });
   const local = new Date(2026, 10, 27, 14, 0).getTime();
-  expect(windowText(local, local + 15 * 60_000)).toBe("11/27 14:00–14:15");
-  expect(windowText(local, local + 24 * 3600_000)).toContain(" – ");
+  // The year shows only outside the current one.
+  expect(windowText(local, local + 15 * 60_000)).toEndWith("11/27 14:00–14:15");
+  expect(windowText(local, local + 24 * 3600_000)).toEndWith("11/27 14:00–11/28 14:00");
 });
 
 test("series statistics skip gaps", () => {

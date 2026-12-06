@@ -1,4 +1,4 @@
-import { useNestedPages } from "@/lib/nested-pages";
+import { useNestedPages } from "@ncku-hsulab/ui/navigation/nested-pages";
 
 export const USERS_BASE = "/admin/users";
 

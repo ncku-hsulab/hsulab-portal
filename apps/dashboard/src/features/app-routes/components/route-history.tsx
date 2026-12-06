@@ -2,9 +2,9 @@ import { Check, History, Pencil, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ActionRow, RowButton, Section, ValueRow } from "@/components/list";
-import { DataState } from "@/components/page-layout";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { ActionRow, RowButton, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
 import {
   loadRouteHistory,
   revertAppRoute,

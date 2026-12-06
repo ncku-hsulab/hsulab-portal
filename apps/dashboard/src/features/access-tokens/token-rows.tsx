@@ -1,7 +1,7 @@
 import { Bot, KeyRound } from "lucide-react";
 import { ApiError } from "@/api/client";
-import { NavigationRow } from "@/components/list";
-import { Chip, type ResourceChip } from "@/components/resource-list";
+import { NavigationRow } from "@ncku-hsulab/ui/list";
+import { Chip, type ResourceChip } from "@ncku-hsulab/ui/resource-list";
 import { errorMessage } from "@/lib/errors";
 import { expired, idle, tokenErrors, type AccessToken } from "./client";
 

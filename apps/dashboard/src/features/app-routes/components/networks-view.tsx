@@ -1,10 +1,17 @@
 import { Network, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DeletionReview } from "@/components/deletion-review";
-import { EditSheet } from "@/components/edit-sheet";
-import { ActionRow, FieldRow, insetControl, RowButton, Section, ValueRow } from "@/components/list";
-import { cn } from "@/lib/utils";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import {
+  ActionRow,
+  FieldRow,
+  insetControl,
+  RowButton,
+  Section,
+  ValueRow,
+} from "@ncku-hsulab/ui/list";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   addUpstreamNetwork,
   deleteUpstreamNetwork,

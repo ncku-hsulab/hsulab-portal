@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckRows, ChoiceRows } from "@/components/choice-rows";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EditSheet } from "@/components/edit-sheet";
+import { CheckRows, ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
 import {
   ActionRow,
   CopyRow,
@@ -13,10 +13,10 @@ import {
   NavigationRow,
   Section,
   ValueRow,
-} from "@/components/list";
-import { Notice } from "@/components/page-layout";
+} from "@ncku-hsulab/ui/list";
+import { Notice } from "@ncku-hsulab/ui/page-layout";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
-import { formatDate } from "@/lib/format-date";
+import { formatDate } from "@ncku-hsulab/ui/lib/format";
 import { errorMessage } from "@/lib/errors";
 import {
   createServiceToken,

@@ -1,8 +1,8 @@
 import { Server } from "lucide-react";
-import { DataState, EmptyState } from "@/components/page-layout";
+import { DataState, EmptyState } from "@ncku-hsulab/ui/page-layout";
 import { useResource } from "@/hooks/use-resource";
-import { formatShortDate } from "@/lib/format-date";
-import { cn } from "@/lib/utils";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { Figure, LineChart, Sparkline, UsageBar, useScrub, type LineSeries } from "./charts";
 import { loadCluster, type ClusterDetail } from "./client";
 import {

@@ -1,24 +1,25 @@
-import { PasskeyIcon } from "@/components/passkey-icon";
+import { PasskeyIcon } from "@ncku-hsulab/ui/passkey-icon";
+import { NavAddButton } from "@ncku-hsulab/ui/nav-actions";
 import { Plus, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isAutomation, type UserListItem } from "@/api/contract";
-import { AutoLoadRow } from "@/components/auto-load-row";
-import type { Crumb } from "@/components/breadcrumbs";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { ListToolbar } from "@/components/list-toolbar";
-import { ProfileRow, sectionSurface } from "@/components/list";
-import { DataState, EmptyState, NavButton, PageHeader } from "@/components/page-layout";
-import { Chip } from "@/components/resource-list";
-import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
-import { ViewTransition } from "@/components/view-transition";
-import { VirtualList } from "@/components/virtual-list";
+import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
+import type { Crumb } from "@ncku-hsulab/ui/breadcrumbs";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { ProfileRow, sectionSurface } from "@ncku-hsulab/ui/list";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Chip } from "@ncku-hsulab/ui/resource-list";
+import { StatusBadge } from "@ncku-hsulab/ui/status-badge";
+import { Button } from "@ncku-hsulab/ui/button";
+import { ViewTransition } from "@ncku-hsulab/ui/view-transition";
+import { VirtualList } from "@ncku-hsulab/ui/virtual-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
-import { useRowSizes } from "@/hooks/use-row-sizes";
+import { useRowSizes } from "@ncku-hsulab/ui/hooks/use-row-sizes";
 import { queryClient } from "@/lib/query-client";
 import { roleChoices, roleText } from "@/lib/roles";
-import { Segmented, segmentedPanelId, segmentedTabId } from "@/components/segmented";
+import { Segmented, segmentedPanelId, segmentedTabId } from "@ncku-hsulab/ui/segmented";
 import { NewAutomationView } from "../components/new-automation";
 import { NewUserView } from "../components/new-user";
 import { UserScreen, type UserNav } from "../components/user-screen";
@@ -169,11 +170,7 @@ function UserList({ go }: { go: (view: View) => void }) {
               : `共 ${total} 個帳號。`
         }
         refreshing={list.status === "ready" && list.refreshing}
-        actions={
-          <NavButton strong={false} onClick={() => go({ name: "new" })}>
-            新增
-          </NavButton>
-        }
+        actions={<NavAddButton label="新增成員" onClick={() => go({ name: "new" })} />}
       />
       <ListToolbar
         search={{ value: text, onChange: setText, placeholder: "搜尋成員" }}

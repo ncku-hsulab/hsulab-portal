@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Callout } from "@/components/callout";
+import { Callout } from "@ncku-hsulab/ui/callout";
 import { useTourActive } from "@/features/tours";
 import { cardSnoozeMs, cardVisible, shortNames } from "./model";
 import { openGettingStarted, remember } from "./store";

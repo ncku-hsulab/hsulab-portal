@@ -7,10 +7,10 @@ import {
   updateApplicationLink,
 } from "@/api/client";
 import { isAssignedRole, type AdminApp } from "@/api/contract";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EditSheet } from "@/components/edit-sheet";
-import { ActionRow, FieldRow, Row, Section, ToggleRow, insetControl } from "@/components/list";
-import { Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@ncku-hsulab/ui/confirm-dialog";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { ActionRow, FieldRow, Row, Section, ToggleRow, insetControl } from "@ncku-hsulab/ui/list";
+import { Input } from "@ncku-hsulab/ui/input";
 import { RoleRows, roleText } from "./app-shared";
 
 type Link = AdminApp["links"][number];

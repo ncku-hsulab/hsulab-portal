@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
-import { NumberInput } from "@/components/number-input";
-import { Segmented } from "@/components/segmented";
+import { NumberInput } from "@ncku-hsulab/ui/number-input";
+import { Segmented } from "@ncku-hsulab/ui/segmented";
 import { DEFAULT_CATEGORY, sortCategories } from "@/lib/application-category";
 import {
   Cable,
@@ -14,13 +14,13 @@ import {
 } from "lucide-react";
 import { suffixOf } from "../client";
 import { CategoryField } from "@/components/category-field";
-import { FieldRow, insetControl, Section, ToggleRow } from "@/components/list";
-import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { FieldRow, insetControl, Section, ToggleRow } from "@ncku-hsulab/ui/list";
+import { Skeleton } from "@ncku-hsulab/ui/skeleton";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import type { AppRouteInput, RouteAccess, UpstreamNetwork } from "../client";
 import type { RouteSection } from "../lib/sub-path";
 import type { MachineScope } from "./machine-picker";
-import { CheckRows, ChoiceRows, InsetSelect } from "@/components/choice-rows";
+import { CheckRows, ChoiceRows, InsetSelect } from "@ncku-hsulab/ui/choice-rows";
 import { accessOptions, type Role } from "./shared";
 import { connections, paths } from "@/features/app-kinds/copy";
 

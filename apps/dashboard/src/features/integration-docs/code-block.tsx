@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
-import { Segmented, segmentedPanelId, segmentedTabId } from "@/components/segmented";
+import { Segmented, segmentedPanelId, segmentedTabId } from "@ncku-hsulab/ui/segmented";
 import { CopyButton } from "@/features/nas/copy-button";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /** A dark code surface with a copy button; the code keeps its own line breaks. */
 export function CodeBlock({

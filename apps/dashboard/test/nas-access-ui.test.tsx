@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import type { AdminUser } from "../src/api/contract";
-import { TooltipProvider } from "../src/components/ui/tooltip";
+import { TooltipProvider } from "@ncku-hsulab/ui/tooltip";
 import { ReauthProvider } from "../src/features/account/reauth/reauth-context";
 import { NasAdminPage } from "../src/features/nas/admin-page";
 import type { NasOverview } from "../src/features/nas/client";

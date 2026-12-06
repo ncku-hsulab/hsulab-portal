@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { EditSheet } from "@/components/edit-sheet";
-import { FieldRow, insetControl, Section } from "@/components/list";
-import { Input } from "@/components/ui/input";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { FieldRow, insetControl, Section } from "@ncku-hsulab/ui/list";
+import { Input } from "@ncku-hsulab/ui/input";
 import { OtpInput } from "@/features/auth/components/otp-input";
 import { errorMessage } from "@/lib/errors";
 import { ReauthCancelled, useReauth } from "../reauth/reauth-context";

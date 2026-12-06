@@ -1,5 +1,8 @@
 import type { TabBar, TabBarUpdate } from "@/api/contract";
+import { pickTabs, type TabItem } from "@ncku-hsulab/ui/tab-model";
 import type { ConsoleContext, NavNode } from "./navigation";
+
+export { moveItem, TAB_COUNT } from "@ncku-hsulab/ui/tab-model";
 
 /**
  * The phone tab bar (docs/UI-PATTERNS.md §2a): four entries, then 更多. Each person may choose
@@ -7,7 +10,6 @@ import type { ConsoleContext, NavNode } from "./navigation";
  * the API accepts only the IDs below (TabBar in the contract).
  */
 export type TabId<C extends ConsoleContext = ConsoleContext> = TabBar[C][number];
-export const TAB_COUNT = 4;
 
 /**
  * Every page that may be a tab, most important first. The default bar is the first four that
@@ -46,6 +48,15 @@ export const tabPriority: { [C in ConsoleContext]: TabId<C>[] } = {
 export const isTabId = (context: ConsoleContext, path: string): path is TabId =>
   (tabPriority[context] as string[]).includes(path);
 
+/** A page as the shared tab bar sees it: its path is its ID, its short name the tab's. */
+export const toTabItem = (node: NavNode): TabItem => ({
+  id: node.path,
+  href: node.path,
+  label: node.short,
+  title: node.label,
+  icon: node.icon,
+});
+
 /**
  * The bar's four nodes: the person's choice (or the default order), keeping only pages they can
  * open now, filled from the priority list so the bar always has four when there are four.
@@ -55,15 +66,10 @@ export function tabNodes(
   chosen: readonly string[] | undefined,
   nodes: readonly NavNode[],
 ): NavNode[] {
-  const byPath = new Map(nodes.map((node) => [node.path as string, node]));
-  const order = [...(chosen?.length ? chosen : []), ...tabPriority[context]];
-  const tabs: NavNode[] = [];
-  for (const path of order) {
-    const node = byPath.get(path);
-    if (node && isTabId(context, path) && !tabs.includes(node)) tabs.push(node);
-    if (tabs.length === TAB_COUNT) break;
-  }
-  return tabs;
+  const items = nodes.map((node) => ({ ...toTabItem(node), node }));
+  return pickTabs(chosen?.length ? chosen : undefined, tabPriority[context], items).map(
+    (item) => item.node,
+  );
 }
 
 /** The request that stores `paths` (four tab IDs, or none for the default) for a context. */
@@ -77,12 +83,3 @@ export function tabBarUpdate(context: ConsoleContext, paths: readonly string[]):
 }
 const byOrder = (paths: readonly string[]) => (a: string, b: string) =>
   paths.indexOf(a) - paths.indexOf(b);
-
-/** Moves one item within a list (編輯分頁列: a drag, or ↑ ↓ on the handle). */
-export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
-  const next = [...items];
-  if (from < 0 || from >= next.length || to < 0 || to >= next.length) return next;
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item!);
-  return next;
-}

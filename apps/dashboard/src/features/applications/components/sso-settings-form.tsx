@@ -1,5 +1,5 @@
-import { FieldRow, Section, ToggleRow } from "@/components/list";
-import { Textarea } from "@/components/ui/textarea";
+import { FieldRow, Section, ToggleRow } from "@ncku-hsulab/ui/list";
+import { Textarea } from "@ncku-hsulab/ui/textarea";
 import { SelectRows, textareaControl } from "./app-shared";
 import type { SsoSettings } from "../sso-client";
 

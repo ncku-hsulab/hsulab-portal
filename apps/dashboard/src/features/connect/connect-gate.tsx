@@ -1,7 +1,7 @@
 import { CloudOff, RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { DataState, EmptyState, PageHeader } from "@/components/page-layout";
-import { Button } from "@/components/ui/button";
+import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
+import { Button } from "@ncku-hsulab/ui/button";
 import { listMachines } from "./api/client";
 import { setTokenSource, exchangePortalSession } from "./api/token";
 import { useConnect } from "./lib/query";

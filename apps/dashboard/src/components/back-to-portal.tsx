@@ -1,6 +1,6 @@
-import { Button } from "@/components/ui/button";
+import { Button } from "@ncku-hsulab/ui/button";
 import { isStandalone } from "@/lib/display-mode";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 
 /**
  * The way into the portal from a page outside it (an email link, a sign-in step). Installed,

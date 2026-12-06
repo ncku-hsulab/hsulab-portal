@@ -1,7 +1,7 @@
-import { Section, Row } from "@/components/list";
-import { DataState } from "@/components/page-layout";
+import { Section, Row } from "@ncku-hsulab/ui/list";
+import { DataState } from "@ncku-hsulab/ui/page-layout";
 import { useResource } from "@/hooks/use-resource";
-import { formatShortDate } from "@/lib/format-date";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import { StateDot } from "./charts";
 import { loadIncidents } from "./client";
 import { byDay, clockText, durationText, incidentTotals } from "./model";

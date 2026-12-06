@@ -2,8 +2,8 @@ import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { refreshInventory } from "@/api/client";
 import type { SyncJob, SyncOverview } from "@/api/contract";
-import { ActionRow, Section, ValueRow } from "@/components/list";
-import { StatusText } from "@/components/status-text";
+import { ActionRow, Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
 import { errorMessage } from "@/lib/errors";
 import { isActive, sourceHealth } from "./model";
 

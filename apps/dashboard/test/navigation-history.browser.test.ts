@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { classifyTraverse } from "../src/lib/navigation/history";
-import { chrome, runFixture, source } from "./browser-fixture";
+import { classifyTraverse } from "@ncku-hsulab/ui/navigation/history";
+import { chrome, pkg, runFixture, source } from "./browser-fixture";
 
 test("only the app's own back animates; a swipe or the browser's buttons never do", () => {
   const at = (index: number) => ({ key: String(index), index });
@@ -27,8 +27,8 @@ test.skipIf(!chrome)(
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import { LazyMotion, domMax } from "motion/react";
-import { ViewTransition } from ${source("components/view-transition.tsx")};
-import { installNavigation, pushUrl, appBack, navigationMotion } from ${source("lib/navigation/history.ts")};
+import { ViewTransition } from ${pkg("view-transition")};
+import { installNavigation, pushUrl, appBack, navigationMotion } from ${pkg("navigation/history")};
 
 installNavigation();
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

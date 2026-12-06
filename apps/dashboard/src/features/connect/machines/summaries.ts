@@ -1,4 +1,4 @@
-import type { RowTone } from "@/components/list";
+import type { RowTone } from "@ncku-hsulab/ui/list";
 import type { MachineDetail } from "../api/types";
 import { hasUpdate } from "../lib/format";
 import { hardwareSummary } from "../lib/hardware";

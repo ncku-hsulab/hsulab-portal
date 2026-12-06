@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { kindName } from "./copy";
 import { sceneOf, type Point, type RouteVia, type Scene, type SceneNode } from "./kind-scenes";
 

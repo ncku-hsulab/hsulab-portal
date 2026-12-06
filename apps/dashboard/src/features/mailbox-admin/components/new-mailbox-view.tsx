@@ -3,14 +3,14 @@ import { m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
-import { InitialAvatar } from "@/components/initial-avatar";
-import { ChoiceRows } from "@/components/choice-rows";
-import { FieldRow, Section, ValueRow, insetControl } from "@/components/list";
-import { SaveBar } from "@/components/settings-page";
-import { StepHeading, StepList } from "@/components/step-list";
-import { Input } from "@/components/ui/input";
-import { scrollContentTo } from "@/lib/scroll-root";
-import { cn } from "@/lib/utils";
+import { InitialAvatar } from "@ncku-hsulab/ui/initial-avatar";
+import { ChoiceRows } from "@ncku-hsulab/ui/choice-rows";
+import { FieldRow, Section, ValueRow, insetControl } from "@ncku-hsulab/ui/list";
+import { SaveBar } from "@ncku-hsulab/ui/settings-page";
+import { StepHeading, StepList } from "@ncku-hsulab/ui/step-list";
+import { Input } from "@ncku-hsulab/ui/input";
+import { scrollContentTo } from "@ncku-hsulab/ui/lib/scroll-root";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import {
   createMailbox,
   type MailboxAdminOverview,

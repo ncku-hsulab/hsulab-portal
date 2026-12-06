@@ -2,8 +2,8 @@ import { Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { AdminApp } from "@/api/contract";
-import { DeletionReview } from "@/components/deletion-review";
-import { ActionRow, Section } from "@/components/list";
+import { DeletionReview } from "@ncku-hsulab/ui/deletion-review";
+import { ActionRow, Section } from "@ncku-hsulab/ui/list";
 import { errorMessage } from "@/lib/errors";
 import { appDeletionLines, deleteApp, getAppDeletion, type AppDeletion } from "./app-deletion";
 

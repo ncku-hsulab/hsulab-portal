@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountPage } from "../src/features/account/pages/account-page";
 import { ReauthProvider } from "../src/features/account/reauth/reauth-context";
-import { TooltipProvider } from "../src/components/ui/tooltip";
+import { TooltipProvider } from "@ncku-hsulab/ui/tooltip";
 
 test("account summary exposes username as a settings row without an inline editor", () => {
   const html = renderToStaticMarkup(

@@ -3,9 +3,9 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { ApiError, verifyMfa } from "@/api/client";
 import type { Me } from "@/api/contract";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@ncku-hsulab/ui/button";
+import { Input } from "@ncku-hsulab/ui/input";
+import { Label } from "@ncku-hsulab/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { OtpInput } from "./otp-input";
 

@@ -1,10 +1,10 @@
 import type { SyncJob, SyncOverview } from "@/api/contract";
 import { Cloud, History } from "lucide-react";
-import { Section, ValueRow } from "@/components/list";
-import { ListToolbar } from "@/components/list-toolbar";
-import { EmptyState } from "@/components/page-layout";
-import { StatusText } from "@/components/status-text";
-import { formatShortDate } from "@/lib/format-date";
+import { Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
+import { EmptyState } from "@ncku-hsulab/ui/page-layout";
+import { StatusText } from "@ncku-hsulab/ui/status-text";
+import { formatShortDate } from "@ncku-hsulab/ui/lib/format";
 import {
   describeFailure,
   filterJobs,

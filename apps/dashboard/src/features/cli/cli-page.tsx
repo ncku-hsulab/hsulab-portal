@@ -2,10 +2,17 @@ import { ArrowUpRight, BookOpen, Braces, Check, Copy, FileText, ListTree } from 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { getWebsiteApiBase } from "@/api/client";
-import { InsetSelect } from "@/components/choice-rows";
-import { EditSheet } from "@/components/edit-sheet";
-import { ActionRow, CopyRow, FieldRow, NavigationRow, RowIcon, Section } from "@/components/list";
-import { cn } from "@/lib/utils";
+import { InsetSelect } from "@ncku-hsulab/ui/choice-rows";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import {
+  ActionRow,
+  CopyRow,
+  FieldRow,
+  NavigationRow,
+  RowIcon,
+  Section,
+} from "@ncku-hsulab/ui/list";
+import { cn } from "@ncku-hsulab/ui/lib/utils";
 import { useResource } from "@/hooks/use-resource";
 import { AGENT_PROMPT } from "./agent-prompt";
 import { capabilities } from "./capabilities";

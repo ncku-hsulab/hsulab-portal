@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { contextHome, fallbackParent, navTree } from "../src/app/navigation";
-import { HOME_PATHS, parentOf } from "../src/lib/navigation/parent";
+import { HOME_PATHS, parentOf } from "@ncku-hsulab/ui/navigation/parent";
 
 const crumb = (href: string) => ({ label: href, href });
 

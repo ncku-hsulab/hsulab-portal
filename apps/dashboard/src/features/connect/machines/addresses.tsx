@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { EditSheet } from "@/components/edit-sheet";
-import { CopyRow, Row, Section } from "@/components/list";
+import { EditSheet } from "@ncku-hsulab/ui/edit-sheet";
+import { CopyRow, Row, Section } from "@ncku-hsulab/ui/list";
 
 /**
  * A machine's addresses (2026-12-06: the 位址 row ran off the screen). The row shows the first
