@@ -11,11 +11,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
+/** What an app is, in the three kinds members know (書籤 · 單一登入 · 自架服務), not protocols. */
 export const kindNames: Record<DirectoryApp["type"], string> = {
-  OIDC: "OIDC",
-  SAML: "SAML",
-  FORWARD_AUTH: "前置驗證",
-  BOOKMARK: "外部連結",
+  OIDC: "單一登入",
+  SAML: "單一登入",
+  FORWARD_AUTH: "自架服務",
+  BOOKMARK: "書籤",
 };
 
 const hostOf = (url: string) => {

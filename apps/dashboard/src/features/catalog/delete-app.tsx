@@ -32,7 +32,7 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
       const { removalPending } = await deleteApp(app.id);
       toast.success(
         removalPending
-          ? `已刪除「${app.name}」，閘道將在 30 秒內停止提供它的路由`
+          ? `已刪除「${app.name}」，入口在 30 秒內停止提供它的網址`
           : `已刪除「${app.name}」`,
       );
       onDeleted();

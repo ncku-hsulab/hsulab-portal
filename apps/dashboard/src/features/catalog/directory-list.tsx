@@ -124,13 +124,13 @@ export function DirectoryList({
       <div data-tour="apps-directory">
         <EmptyState
           icon={<AppWindow />}
-          title={viewer.isAdmin ? "還沒有項目" : "你還沒有建立項目"}
-          info="新的應用先是未啟用的草稿。"
+          title={viewer.isAdmin ? "還沒有應用" : "你還沒有建立應用"}
+          info="書籤和單一登入應用建立後是草稿，啟用後才會出現；自架服務建立後立即生效。"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button className="rounded-full" onClick={create}>
                 <Plus />
-                新增第一個項目
+                新增應用
               </Button>
               {!viewer.isAdmin && <TourLink id="app.add" />}
             </div>
@@ -182,14 +182,14 @@ export function DirectoryList({
         }}
       />
       <p className="sr-only" aria-live="polite">
-        顯示 {shown.length} 個項目
+        顯示 {shown.length} 個應用
       </p>
       {shown.length === 0 ? (
         <EmptyState
-          title={term ? `找不到「${term}」` : "沒有符合的項目"}
+          title={term ? `找不到「${term}」` : "沒有符合的應用"}
           info={
             query.owner === "mine"
-              ? "你建立的項目裡沒有符合的。"
+              ? "你建立的應用裡沒有符合的。"
               : term && !isFiltered({ ...query, q: "" })
                 ? "名稱和網址都沒有這幾個字。"
                 : "換個關鍵字或篩選條件看看。"
@@ -227,7 +227,7 @@ export function DirectoryList({
                 count={shown.length}
               />
             }
-            label="項目"
+            label="應用"
           >
             {rows(shown)}
           </Section>

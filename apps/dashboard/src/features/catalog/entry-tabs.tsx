@@ -188,24 +188,24 @@ export function AppRoutesTab({ app, newRouteHref }: { app: AdminApp; newRouteHre
     return (
       <EmptyState
         icon={<RouteIcon />}
-        title="由另一條路由使用"
-        info="在那條路由的「存取」解除連結。"
+        title="已附加在另一個自架服務"
+        info="在那個自架服務的「存取」解除連結。"
       />
     );
   return (
     <EmptyState
       icon={<RouteIcon />}
-      title="沒有路由"
+      title="還沒有附加"
       info={
         kind === "sso"
-          ? "建立路由後，在路由的「存取」附加這個應用。"
-          : "要有實驗室網址並要求登入，就建立一條路由。"
+          ? "建立自架服務後，在它的「存取」附加這個應用。"
+          : "要有實驗室網址並要求登入，就建立自架服務。"
       }
       action={
         <Button asChild className="rounded-full">
           <AppLink href={newRouteHref}>
             <Plus aria-hidden />
-            新增路由
+            新增自架服務
           </AppLink>
         </Button>
       }
@@ -273,7 +273,7 @@ export function EntrySettings({
 
       <AppLinks app={app} busy={busy} run={run} />
 
-      <Section caption="識別資訊" info="建立後不能更改；需要時建立新的項目。">
+      <Section caption="識別資訊" info="建立後不能更改；需要時建立新的應用。">
         <CopyRow label="識別碼" value={app.slug} />
         {app.oidcClientId && <CopyRow label="OIDC client ID" value={app.oidcClientId} />}
       </Section>

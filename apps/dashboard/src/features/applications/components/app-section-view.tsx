@@ -150,7 +150,7 @@ export function AppSectionView({
         <>
           <Section
             label="名稱與網址"
-            footer={ownUrl ? urlInfo : "網址跟著路由，在路由的「概覽」修改。"}
+            footer={ownUrl ? urlInfo : "網址跟著自架服務，在它的「概覽」修改。"}
           >
             <FieldRow id="app-name" label="名稱">
               <Input
@@ -228,7 +228,7 @@ export function AppSectionView({
             <Footnote>
               {app.managedBy === "nas"
                 ? "誰能登入 NAS 在 NAS 帳號設定。"
-                : "誰能開啟在路由的「存取」設定。"}
+                : "誰能開啟在自架服務的「存取」設定。"}
             </Footnote>
           )}
         </>

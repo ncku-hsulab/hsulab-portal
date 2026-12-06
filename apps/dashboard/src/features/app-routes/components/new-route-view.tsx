@@ -299,8 +299,8 @@ export function NewRouteView({
       <ConfirmDialog
         open={unreachable !== null}
         onOpenChange={(open) => !open && setUnreachable(null)}
-        title={`目的服務沒有回應（${unreachable?.reason ?? ""}），仍要建立？`}
-        description={unreachable?.hint ?? "服務開始監聽前，網址會回應錯誤。"}
+        title="服務沒有回應，仍要建立？"
+        description={`${unreachable?.reason ?? "無法連線"}。${unreachable?.hint ?? "服務開始監聽前，網址會回應錯誤。"}`}
         confirmLabel="仍要建立"
         onConfirm={() => {
           setUnreachable(null);

@@ -113,7 +113,7 @@ export function RouteSso({
                   hint: app.type === "OIDC" ? (app.oidcClientId ?? "OIDC") : `SAML · ${app.slug}`,
                   icon: app.type === "OIDC" ? KeyRound : ShieldCheck,
                 })),
-                { value: NEW, label: "建立新的", hint: "從這條路由帶入", icon: Plus },
+                { value: NEW, label: "建立新的", hint: "從這個自架服務帶入", icon: Plus },
               ]}
             />
           </Section>
@@ -124,7 +124,7 @@ export function RouteSso({
   return (
     <Section
       caption="單一登入"
-      info="服務用這個應用向 HsuLab 登入。入口只顯示這個路由；登入資格照這裡的設定另外檢查。"
+      info="服務用這個應用向 HsuLab 登入。我的應用只顯示這個自架服務；登入資格照這裡的設定另外檢查。"
       footer={linked ? undefined : "設定由管理員管理。"}
     >
       {linked ? (
@@ -178,7 +178,7 @@ export function RouteSso({
             ? "它變回應用目錄裡的獨立項目，設定與憑證不變。"
             : confirm === "enable"
               ? "伺服器會再檢查一次 SSO 設定。"
-              : "服務之後無法再用 HsuLab 登入；路由照常運作。"
+              : "服務之後無法再用 HsuLab 登入；自架服務照常運作。"
         }
         confirmLabel={confirm === "unlink" ? "解除連結" : confirm === "enable" ? "允許" : "停止"}
         onConfirm={async () => {

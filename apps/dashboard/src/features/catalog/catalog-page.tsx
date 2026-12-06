@@ -25,6 +25,7 @@ import { NewRouteView } from "@/features/app-routes/components/new-route-view";
 import { syncPending } from "@/features/app-routes/lib/sync-status";
 import type { AppChanges } from "@/features/applications/components/app-shared";
 import { AppKindsHelpButton } from "@/features/app-kinds/help-dialog";
+import { DocLink } from "@/features/docs/doc-link";
 import {
   NewAppView,
   type DirectoryPlacement,
@@ -69,9 +70,17 @@ function routeBlocked(data: AppRoutesOverview | null): string | null {
   return null;
 }
 
-const descriptions: Record<CatalogBase, string> = {
-  "/admin/apps": "實驗室所有成員的書籤、單一登入應用與自架服務。",
-  "/services/apps": "你建立的書籤、單一登入應用與自架服務。",
+const descriptions: Record<CatalogBase, ReactNode> = {
+  "/admin/apps": (
+    <>
+      實驗室所有成員的書籤、單一登入應用與自架服務。 <DocLink topic="app-kinds" variant="info" />
+    </>
+  ),
+  "/services/apps": (
+    <>
+      你建立的書籤、單一登入應用與自架服務。 <DocLink topic="app-kinds" variant="info" />
+    </>
+  ),
 };
 
 /**
@@ -331,7 +340,7 @@ export function CatalogPage({
         // Checked before the first step: a form that cannot succeed is not offered.
         <EmptyState
           icon={<Network />}
-          title="還不能新增路由"
+          title="還不能新增自架服務"
           info={blocked}
           action={
             viewer.isAdmin &&
@@ -379,11 +388,23 @@ export function CatalogPage({
           breadcrumbs={crumbs(levels)}
           title={kind ? newTitles[kind] : "新增應用"}
           info={
-            kind === "route"
-              ? "用 名稱.apps.hsulab.net 開放你架的服務，可以要求先登入 HsuLab。建立後立即生效。"
-              : kind
-                ? "建立後是未啟用的草稿，確認設定後再啟用。"
-                : "選擇這個應用怎麼讓人開啟。"
+            kind === "route" ? (
+              <>
+                用 名稱.apps.hsulab.net 開放你架的服務，可以要求先登入 HsuLab。建立後立即生效。{" "}
+                <DocLink topic="access-protection" variant="info" />
+              </>
+            ) : kind === "sso" ? (
+              <>
+                建立後是未啟用的草稿：填好服務端的設定再啟用。{" "}
+                <DocLink topic="sso-apps" variant="info" />
+              </>
+            ) : kind ? (
+              "建立後是未啟用的草稿：確認設定後再啟用。"
+            ) : (
+              <>
+                三種應用差在誰檢查登入。 <DocLink topic="app-kinds" variant="info" />
+              </>
+            )
           }
           actions={kind ? undefined : <AppKindsHelpButton compact />}
         />
@@ -396,11 +417,11 @@ export function CatalogPage({
         <PageHeader
           phoneTitle="bar"
           breadcrumbs={crumbs([{ label: "找不到", href: "" }])}
-          title="找不到這個項目"
+          title="找不到應用"
         />
         <EmptyState
           icon={<AppWindow />}
-          title="找不到這個項目"
+          title="找不到這個應用"
           info="可能已被刪除，或不是你管理的。"
           action={
             <Button

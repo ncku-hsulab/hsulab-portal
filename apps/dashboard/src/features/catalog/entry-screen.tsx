@@ -93,7 +93,7 @@ export type EntryNav = {
 const tabLabels: Record<EntryTab, string> = {
   overview: "概覽",
   sso: "登入設定",
-  routes: "路由",
+  routes: "自架服務",
   rules: "規則",
   access: "存取",
   sync: "同步",
@@ -301,7 +301,7 @@ export function EntryScreen({
   } else if (view.name === "sso-new") {
     sub = {
       title: "新增單一登入",
-      info: "名稱與網址從這條路由帶入；建立後附加在路由上，入口只顯示路由。",
+      info: "名稱與網址從這個自架服務帶入；建立後附加在它上面，我的應用只顯示自架服務。",
       content:
         ready && !app.ssoApplicationId ? (
           <NewAppView
@@ -316,7 +316,7 @@ export function EntryScreen({
             onSubmit={createSso}
           />
         ) : (
-          (pending ?? missing("這條路由已經有單一登入"))
+          (pending ?? missing("這個自架服務已經有單一登入"))
         ),
     };
   } else if (view.name === "item" && view.tab === "sso" && isRoute) {
@@ -356,7 +356,7 @@ export function EntryScreen({
     };
     const [title, info] = titles[page] ?? ["存取", undefined];
     const body = !props ? (
-      (pending ?? missing("找不到這條路由"))
+      (pending ?? missing("找不到這個自架服務"))
     ) : page === "mode" ? (
       <AccessModePage key={`${app.id}:mode`} {...props} />
     ) : page === "members" ? (
