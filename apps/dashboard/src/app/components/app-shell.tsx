@@ -316,9 +316,9 @@ export function AppShell({
                 onOpen={() => navigate("/notifications")}
                 current={route === "/notifications"}
               />
-              {accountMenu(true)}
             </>
           }
+          account={accountMenu(true)}
         />
       }
       tabBar={
