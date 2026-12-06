@@ -5,14 +5,13 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from
 import { getUser } from "@/api/client";
 import type { AuditEvent } from "@/api/contract";
 import { AutoLoadRow } from "@ncku-hsulab/ui/auto-load-row";
-import { Section, ValueRow } from "@ncku-hsulab/ui/list";
+import { DataTable, DataTableGroup, DataTableRow } from "@ncku-hsulab/ui/data-table";
 import { ListToolbar } from "@ncku-hsulab/ui/list-toolbar";
 import { DataState, EmptyState, PageHeader } from "@ncku-hsulab/ui/page-layout";
 import { Button } from "@ncku-hsulab/ui/button";
 import { VIRTUAL_FROM, type VirtualListHandle } from "@ncku-hsulab/ui/virtual-list";
 import { useCursorList } from "@/hooks/use-cursor-list";
 import { useListQuery } from "@/hooks/use-list-query";
-import { useMediaQuery } from "@ncku-hsulab/ui/hooks/use-media-query";
 import { useRowSizes } from "@ncku-hsulab/ui/hooks/use-row-sizes";
 import {
   auditActionGroups,
@@ -60,8 +59,6 @@ export function AuditPage() {
   const memory = useRowSizes(`audit:${JSON.stringify(filters)}`);
   const rows = list.items;
   const narrowed = isAuditNarrowed(query);
-  // Phones read events as stacked rows; the table needs the width.
-  const wide = useMediaQuery("(min-width: 640px)");
   return (
     <>
       <PageHeader
@@ -93,47 +90,15 @@ export function AuditPage() {
         />
       ) : (
         <>
-          {wide ? (
-            <div className="-mx-4 sm:mx-0">
-              {/* Focusable so keyboard users can scroll the wide table sideways. */}
-              <section
-                aria-busy={list.refreshing}
-                className="overflow-x-auto"
-                aria-label="稽核事件，可橫向捲動"
-                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard scrolling
-                tabIndex={0}
-              >
-                <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
-                  <caption className="sr-only">稽核事件列表</caption>
-                  {/* Fixed columns: rows come and go while scrolling without shifting widths. */}
-                  <colgroup>
-                    <col className="w-[19%]" />
-                    <col className="w-[20%]" />
-                    <col className="w-[27%]" />
-                    <col className="w-[22%]" />
-                    <col className="w-[12%]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="border-b border-border text-xs text-muted-foreground">
-                      {["時間", "操作者", "動作", "對象", "結果"].map((name) => (
-                        <th key={name} scope="col" className="px-4 py-3 font-medium">
-                          {name}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <AuditRows
-                    rows={rows}
-                    handle={memory.handle}
-                    initialSizes={memory.initialSizes}
-                    onActor={(actor) => setQuery({ actor })}
-                  />
-                </table>
-              </section>
-            </div>
-          ) : (
-            <AuditCards rows={rows} onActor={(actor) => setQuery({ actor })} />
-          )}
+          {/* One grid for the header and the rows where the table fits; a list on phones. */}
+          <DataTable label="稽核事件" columns={auditColumns} busy={list.refreshing}>
+            <AuditRows
+              rows={rows}
+              handle={memory.handle}
+              initialSizes={memory.initialSizes}
+              onActor={(actor) => setQuery({ actor })}
+            />
+          </DataTable>
           <AutoLoadRow
             className="mt-3"
             hasMore={list.hasMore}
@@ -260,56 +225,20 @@ function AuditFilterBar({
   );
 }
 
-/** Phones: one event per row, in words; tap the actor to see only theirs. */
-function AuditCards({ rows, onActor }: { rows: AuditEvent[]; onActor: (actor: string) => void }) {
-  return (
-    <Section label="稽核事件">
-      {rows.map((event) => {
-        const target = auditTargetHref(event);
-        return (
-          <ValueRow
-            key={event.id}
-            label={auditActionLabel(event.action)}
-            detail={
-              <>
-                {event.actorId ? (
-                  <button
-                    type="button"
-                    onClick={() => onActor(event.actorId!)}
-                    className="underline-offset-4 hover:underline"
-                  >
-                    {actorText(event)}
-                  </button>
-                ) : (
-                  actorText(event)
-                )}
-                {" · "}
-                {target ? (
-                  <AppLink href={target} className="underline-offset-4 hover:underline">
-                    {auditTargetText(event)}
-                  </AppLink>
-                ) : (
-                  auditTargetText(event)
-                )}
-                {" · "}
-                <time dateTime={event.createdAt} className="tabular-nums">
-                  {formatShortDate(event.createdAt)}
-                </time>
-              </>
-            }
-            trailing={<OutcomeBadge outcome={event.outcome} />}
-          />
-        );
-      })}
-    </Section>
-  );
-}
+/** The table's columns; a long actor, action or target runs to a second line. */
+const auditColumns = [
+  { key: "time", label: "時間", width: "7.5rem", muted: true },
+  { key: "actor", label: "操作者", width: "minmax(6rem,1fr)", wrap: true },
+  { key: "action", label: "動作", width: "minmax(8rem,1.4fr)", wrap: true },
+  { key: "target", label: "對象", width: "minmax(7rem,1.1fr)", wrap: true, muted: true },
+  { key: "outcome", label: "結果", width: "4.5rem" },
+];
 
 const appScrollRoot = () => document.getElementById(SCROLL_ROOT_ID);
 
 /**
- * The table body. Past `VIRTUAL_FROM` rows only those near the viewport are rendered, between
- * two spacer rows that keep the table's height; row heights are measured as they render.
+ * The table's rows. Past `VIRTUAL_FROM` rows only those near the viewport are rendered, between
+ * two spacers that keep the table's height; row heights are measured as they render.
  */
 function AuditRows({
   rows,
@@ -322,13 +251,13 @@ function AuditRows({
   initialSizes?: VirtualItem[];
   onActor: (actor: string) => void;
 }) {
-  const body = useRef<HTMLTableSectionElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const [initial] = useState(() => initialSizes ?? []);
   const virtual = rows.length >= VIRTUAL_FROM;
   // Not compiled by React Compiler; the instance re-renders this component itself.
   // oxlint-disable-next-line react/incompatible-library
-  const virtualizer = useVirtualizer<HTMLElement, HTMLTableRowElement>({
+  const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: rows.length,
     enabled: virtual,
     getScrollElement: appScrollRoot,
@@ -369,71 +298,85 @@ function AuditRows({
   const after = last ? virtualizer.getTotalSize() - (last.end - scrollMargin) : 0;
 
   return (
-    <tbody ref={body} className="divide-y divide-border">
-      {before > 0 && (
-        <tr aria-hidden style={{ height: before }}>
-          <td colSpan={5} aria-hidden className="p-0" />
-        </tr>
-      )}
-      {shown.map(({ index, key }) => {
-        const event = rows[index]!;
-        const target = auditTargetHref(event);
-        return (
-          <tr
-            key={key}
-            ref={virtual ? virtualizer.measureElement : undefined}
-            data-index={index}
-            className="align-top transition-colors hover:bg-muted/40"
-          >
-            <td className="px-4 py-3 whitespace-nowrap text-muted-foreground tabular-nums">
-              <time dateTime={event.createdAt} title={formatDate(event.createdAt)}>
-                {formatShortDate(event.createdAt)}
-              </time>
-            </td>
-            <td className="px-4 py-3 break-words">
-              {event.actorId ? (
-                <button
-                  type="button"
-                  onClick={() => onActor(event.actorId!)}
-                  title="只看這個人的紀錄"
-                  className="text-left hover:underline focus-visible:underline focus-visible:outline-none"
-                >
-                  {actorText(event)}
-                </button>
-              ) : (
-                <span className="text-muted-foreground">{actorText(event)}</span>
-              )}
-            </td>
-            <th scope="row" className="px-4 py-3 font-normal break-words">
-              <ActionText action={event.action} />
-            </th>
-            <td className="px-4 py-3 break-words text-muted-foreground">
-              {auditTargetLabel(event.targetType)}
-              {event.targetId &&
-                (target ? (
-                  <AppLink
-                    href={target}
-                    className="mt-0.5 block font-mono text-[12px] text-foreground/80 hover:underline"
-                  >
-                    {event.targetId.slice(0, 8)}
-                  </AppLink>
-                ) : (
-                  <span className="mt-0.5 block font-mono text-[12px] break-all">
-                    {event.targetId.length > 24 ? `${event.targetId.slice(0, 8)}…` : event.targetId}
-                  </span>
-                ))}
-            </td>
-            <td className="px-4 py-3">
-              <OutcomeBadge outcome={event.outcome} />
-            </td>
-          </tr>
-        );
-      })}
-      {after > 0 && (
-        <tr aria-hidden style={{ height: after }}>
-          <td colSpan={5} aria-hidden className="p-0" />
-        </tr>
-      )}
-    </tbody>
+    <DataTableGroup>
+      <div ref={body}>
+        {before > 0 && <div aria-hidden style={{ height: before }} />}
+        {shown.map(({ index, key }) => {
+          const event = rows[index]!;
+          const target = auditTargetHref(event);
+          const actor = event.actorId ? (
+            <button
+              type="button"
+              onClick={() => onActor(event.actorId!)}
+              title="只看這個人的紀錄"
+              className="text-left hover:underline focus-visible:underline focus-visible:outline-none"
+            >
+              {actorText(event)}
+            </button>
+          ) : (
+            <span className="text-muted-foreground">{actorText(event)}</span>
+          );
+          const targetName = target ? (
+            <AppLink href={target} className="underline-offset-4 hover:underline">
+              {auditTargetText(event)}
+            </AppLink>
+          ) : (
+            auditTargetText(event)
+          );
+          const time = (
+            <time dateTime={event.createdAt} title={formatDate(event.createdAt)}>
+              {formatShortDate(event.createdAt)}
+            </time>
+          );
+          return (
+            <DataTableRow
+              key={key}
+              ref={virtual ? virtualizer.measureElement : undefined}
+              index={index}
+              align="start"
+              cells={{
+                time,
+                actor,
+                action: <ActionText action={event.action} />,
+                target: (
+                  <>
+                    {auditTargetLabel(event.targetType)}
+                    {event.targetId &&
+                      (target ? (
+                        <AppLink
+                          href={target}
+                          className="mt-0.5 block font-mono text-[12px] text-foreground/80 hover:underline"
+                        >
+                          {event.targetId.slice(0, 8)}
+                        </AppLink>
+                      ) : (
+                        <span className="mt-0.5 block font-mono text-[12px] break-all">
+                          {event.targetId.length > 24
+                            ? `${event.targetId.slice(0, 8)}…`
+                            : event.targetId}
+                        </span>
+                      ))}
+                  </>
+                ),
+                outcome: <OutcomeBadge outcome={event.outcome} />,
+              }}
+              compact={{
+                title: auditActionLabel(event.action),
+                subtitle: (
+                  <>
+                    {actor}
+                    {" · "}
+                    {targetName}
+                  </>
+                ),
+                trailing: time,
+                trailingDetail: <OutcomeBadge outcome={event.outcome} />,
+              }}
+            />
+          );
+        })}
+        {after > 0 && <div aria-hidden style={{ height: after }} />}
+      </div>
+    </DataTableGroup>
   );
 }

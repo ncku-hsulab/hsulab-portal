@@ -1,14 +1,13 @@
-import { BadgeCheck, Clock, SquareTerminal, UserRound } from "lucide-react";
-import { Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
-import { Notice } from "@ncku-hsulab/ui/page-layout";
+import { BadgeCheck, Clock, SquareTerminal, TriangleAlert, UserRound } from "lucide-react";
+import { Row, Section, ToggleRow, ValueRow } from "@ncku-hsulab/ui/list";
 import type { MachineDetail } from "../api/types";
 import { left, sshAddress } from "../lib/format";
-import { Columns, Terminal } from "../lib/ui";
+import { Terminal } from "../lib/ui";
 import { MachineHeader, type MachineProps } from "./machine-screen";
 import { usePolicySigner } from "./policy-signer";
 import { effectivePolicy, useReductions } from "./reductions";
-import { SshAccounts } from "./ssh-accounts";
-import { sshdProblems } from "./ssh-people";
+import { presenceWord, SshAccounts } from "./ssh-accounts";
+import { accountPresence, sshdProblems } from "./ssh-people";
 import { DocLink } from "@/features/docs/doc-link";
 
 /** SSH (proposal §2.5): how to connect, and (owner) how logins work. */
@@ -28,12 +27,19 @@ export function SshPage({ machine, role }: MachineProps) {
   return (
     <>
       <MachineHeader title="SSH" />
-      {effective.sshEnabled &&
-        sshdProblems(machine).map((text) => (
-          <Notice key={text} tone="warning" className="mb-5">
-            {text}
-          </Notice>
-        ))}
+      {/* Something to do on the machine (DESIGN.md §6, level 3): one row, what and where. */}
+      {effective.sshEnabled && sshdProblems(machine).length > 0 && (
+        <Section label="需要處理">
+          {sshdProblems(machine).map((problem) => (
+            <Row
+              key={problem.title}
+              leading={<TriangleAlert className="size-5 text-warning" aria-hidden />}
+              label={problem.title}
+              detail={problem.fix}
+            />
+          ))}
+        </Section>
+      )}
       <Section
         caption="連線方式"
         info={
@@ -59,84 +65,79 @@ export function SshPage({ machine, role }: MachineProps) {
 
       {role.manage && ssh && (
         <>
-          {/* One row a beginner reads from its title and line; the how and why sit behind ⓘ
-              (2026-12-06). */}
-          <Columns>
-            <div>
-              <Section label="SSH">
-                <ToggleRow
-                  icon={SquareTerminal}
-                  label="允許用 SSH 連到這台機器"
-                  info={
-                    <>
-                      SSH 經 HsuLab Connect 中繼加密轉送，機器不需公開
-                      IP，也不開放連入的連接埠。開啟要用 Passkey
-                      簽署，關閉立即生效並中斷進行中的連線。{" "}
-                      <DocLink topic="connect-signing" section="mechanism" variant="info" />
-                    </>
-                  }
-                  detail={
-                    !effective.sshEnabled && !role.sign
-                      ? "只有擁有者或簽署者可以開啟"
-                      : effective.sshEnabled
-                        ? "經由 HsuLab Connect，不需公開 IP"
-                        : "沒有人能透過 Connect 連 SSH"
-                  }
-                  checked={effective.sshEnabled}
-                  busy={reducer.busy("disable_ssh")}
-                  disabled={!effective.sshEnabled && !role.sign}
-                  onChange={(value) =>
-                    value
-                      ? signer.sign("開啟 SSH", { kind: "set-ssh", enabled: true })
-                      : void reducer.reduce("disable_ssh", `${machine.name} 的 SSH 已關閉`)
-                  }
-                />
-              </Section>
-              <Section caption="登入方式" footer="你自己的金鑰和密碼照常可用。">
-                {machine.portalCertSupported === false || remoteWindows ? (
-                  <ValueRow
-                    icon={BadgeCheck}
-                    label="用 HsuLab 帳號登入"
-                    value="Windows 不支援"
-                    tone="muted"
-                  />
-                ) : (
-                  <ToggleRow
-                    icon={BadgeCheck}
-                    label="用 HsuLab 帳號登入"
-                    info="hsulab ssh 向入口取得 8 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。開啟要簽署，關閉立即生效。"
-                    detail={
-                      !effective.portalCert && !role.sign
-                        ? "只有擁有者或簽署者可以開啟"
-                        : effective.portalCert
-                          ? "有權限的人用 hsulab ssh 免密碼登入"
-                          : "只能用各自的金鑰或密碼登入"
-                    }
-                    checked={effective.portalCert}
-                    busy={reducer.busy("disable_portal_cert")}
-                    disabled={!effective.portalCert && !role.sign}
-                    onChange={(value) =>
-                      value
-                        ? signer.sign("開啟 HsuLab 帳號登入", {
-                            kind: "set-portal-cert",
-                            enabled: true,
-                          })
-                        : void reducer.reduce("disable_portal_cert", "HsuLab 帳號登入已關閉")
-                    }
-                  />
-                )}
-              </Section>
-            </div>
-            {effective.portalCert && (
-              <SshAccounts
-                machine={machine}
-                role={role}
-                effective={effective}
-                signer={signer}
-                reducer={reducer}
+          {/* One column of groups (2026-12-07): the switch, how people log in, then who logs in
+              as which local account. The how and why sit behind ⓘ. */}
+          <Section label="SSH">
+            <ToggleRow
+              icon={SquareTerminal}
+              label="允許用 SSH 連到這台機器"
+              info={
+                <>
+                  SSH 經 HsuLab Connect 中繼加密轉送，機器不需公開
+                  IP，也不開放連入的連接埠。開啟要用 Passkey 簽署，關閉立即生效並中斷進行中的連線。{" "}
+                  <DocLink topic="connect-signing" section="mechanism" variant="info" />
+                </>
+              }
+              detail={
+                !effective.sshEnabled && !role.sign
+                  ? "只有擁有者或簽署者可以開啟"
+                  : effective.sshEnabled
+                    ? "經由 HsuLab Connect，不需公開 IP"
+                    : "沒有人能透過 Connect 連 SSH"
+              }
+              checked={effective.sshEnabled}
+              busy={reducer.busy("disable_ssh")}
+              disabled={!effective.sshEnabled && !role.sign}
+              onChange={(value) =>
+                value
+                  ? signer.sign("開啟 SSH", { kind: "set-ssh", enabled: true })
+                  : void reducer.reduce("disable_ssh", `${machine.name} 的 SSH 已關閉`)
+              }
+            />
+          </Section>
+          <Section caption="登入方式" footer="你自己的金鑰和密碼照常可用。">
+            {machine.portalCertSupported === false || remoteWindows ? (
+              <ValueRow
+                icon={BadgeCheck}
+                label="用 HsuLab 帳號登入"
+                value="Windows 不支援"
+                tone="muted"
+              />
+            ) : (
+              <ToggleRow
+                icon={BadgeCheck}
+                label="用 HsuLab 帳號登入"
+                info="hsulab ssh 向入口取得 8 小時有效的 SSH 憑證並自動更新；這台機器信任入口簽發的憑證，所以不用密碼或金鑰。開啟要簽署，關閉立即生效。"
+                detail={
+                  !effective.portalCert && !role.sign
+                    ? "只有擁有者或簽署者可以開啟"
+                    : effective.portalCert
+                      ? "有權限的人用 hsulab ssh 免密碼登入"
+                      : "只能用各自的金鑰或密碼登入"
+                }
+                checked={effective.portalCert}
+                busy={reducer.busy("disable_portal_cert")}
+                disabled={!effective.portalCert && !role.sign}
+                onChange={(value) =>
+                  value
+                    ? signer.sign("開啟 HsuLab 帳號登入", {
+                        kind: "set-portal-cert",
+                        enabled: true,
+                      })
+                    : void reducer.reduce("disable_portal_cert", "HsuLab 帳號登入已關閉")
+                }
               />
             )}
-          </Columns>
+          </Section>
+          {effective.portalCert && (
+            <SshAccounts
+              machine={machine}
+              role={role}
+              effective={effective}
+              signer={signer}
+              reducer={reducer}
+            />
+          )}
         </>
       )}
       {signer.sheet}
@@ -149,16 +150,22 @@ function MyLogin({ machine, granted }: { machine: MachineDetail; granted: string
   const login = machine.sshLogin;
   // Connect before 2026-12-07 has no sshLogin: the grant's accounts are the best we know.
   const accounts = login?.accounts ?? granted;
-  const missing = accounts.filter(
-    (name) => machine.sshd?.accounts.find((account) => account.username === name)?.exists === false,
-  );
+  const missing = accounts.some((name) => accountPresence(machine, name) === "missing");
   return (
     <ValueRow
       icon={UserRound}
-      label="登入帳號"
-      value={accounts.length ? accounts.join("、") : "不能用 HsuLab 帳號登入"}
-      detail={missing.length ? "本機沒有這個帳號" : login?.sameNameDefault ? "預設同名" : undefined}
-      tone={missing.length ? "warn" : accounts.length ? "default" : "muted"}
+      label="本機帳號"
+      info="用 hsulab ssh 登入時，你以這個帳號進入這台機器。"
+      value={accounts.length ? accounts.join("、") : "不能登入"}
+      mono={accounts.length > 0}
+      detail={
+        missing
+          ? presenceWord.missing
+          : login?.sameNameDefault && accounts.length
+            ? "預設：與你的 HsuLab 帳號同名"
+            : undefined
+      }
+      tone={missing ? "warn" : accounts.length ? "default" : "muted"}
     />
   );
 }
