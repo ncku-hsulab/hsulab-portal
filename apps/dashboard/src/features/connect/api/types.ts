@@ -87,11 +87,29 @@ export type ServiceView = Service & {
   mounted: boolean | null;
 };
 
+/**
+ * `Inventory`: the machine's hardware as hsulabd read it. A fact it could not read is absent,
+ * never zero or a placeholder (PROTOCOL.md 8.6).
+ */
 export type Inventory = {
-  cpu?: { model?: string; cores?: number };
-  memoryBytes?: number;
-  gpus?: { name?: string; memoryBytes?: number }[];
-  disks?: { mount: string; totalBytes?: number }[];
+  cpu?: {
+    vendor?: string;
+    model?: string;
+    /** Physical cores. */
+    cores?: number;
+    /** Logical processors. */
+    threads?: number;
+    baseHz?: number;
+    maxHz?: number;
+  };
+  memory?: { totalBytes?: number; type?: string; speedMTs?: number };
+  system?: { vendor?: string; model?: string };
+  /** In the order of MetricsSample.gpus. */
+  gpus: { vendor?: string; model?: string; memoryBytes?: number; driverVersion?: string }[];
+  drives: { model?: string; sizeBytes?: number; kind?: "nvme" | "ssd" | "hdd" }[];
+  interfaces: { name: string; kind?: "ethernet" | "wifi" | "other"; speedMbps?: number }[];
+  /** Mounted filesystems. */
+  disks: { mount: string; totalBytes?: number }[];
 };
 
 export type Signer = {

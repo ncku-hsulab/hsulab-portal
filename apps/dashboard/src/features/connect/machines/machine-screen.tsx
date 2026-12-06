@@ -1,6 +1,7 @@
 import {
   Activity,
   Boxes,
+  Cpu,
   LayoutList,
   Settings2,
   Share2,
@@ -26,6 +27,7 @@ import { AccessPage } from "./access";
 import { AccountConfirmPage } from "./account-confirm";
 import { AccountsPage } from "./accounts";
 import { ActivityPage } from "./activity";
+import { HardwarePage } from "./hardware";
 import { HistoryPage } from "./history";
 import { OverviewPage } from "./overview";
 import { ServicePage, ServicesPage } from "./services";
@@ -89,6 +91,7 @@ export type MachineProps = {
 
 const pageLabels: Record<MachinePage, string> = {
   overview: "概覽",
+  hardware: "硬體",
   services: "服務",
   service: "服務",
   access: "存取與分享",
@@ -101,6 +104,7 @@ const pageLabels: Record<MachinePage, string> = {
 };
 const pageIcons: Partial<Record<MachinePage, LucideIcon>> = {
   overview: LayoutList,
+  hardware: Cpu,
   services: Boxes,
   access: Share2,
   ssh: SquareTerminal,
@@ -215,10 +219,13 @@ export function MachineScreen({
   const tabs: MachinePage[] = limited
     ? []
     : role.manage
-      ? ["overview", "services", "access", "ssh", "accounts", "activity", "settings"]
+      ? ["overview", "hardware", "services", "access", "ssh", "accounts", "activity", "settings"]
       : ["overview", "services", "ssh"];
   let content;
   switch (page) {
+    case "hardware":
+      content = <HardwarePage {...props} />;
+      break;
     case "services":
       content = <ServicesPage {...props} />;
       break;

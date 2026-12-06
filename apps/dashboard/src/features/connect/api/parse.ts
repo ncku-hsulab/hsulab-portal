@@ -158,22 +158,48 @@ const service = (value: unknown): ServiceView => {
 
 const inventory = (value: unknown): Inventory => {
   const data = obj(value);
-  const cpu = optional(data.cpu, obj);
+  const group = <T>(raw: unknown, read: (item: Record<string, unknown>) => T) =>
+    raw === undefined || raw === null ? undefined : read(obj(raw));
+  const s = (raw: unknown) => optional(raw, str);
+  const n = (raw: unknown) => optional(raw, num);
+  const rows = <T>(raw: unknown, read: (item: Record<string, unknown>) => T) =>
+    optional(raw, (items) => list(items, (item) => read(obj(item)))) ?? [];
+  const oneOf = <T extends string>(raw: unknown, allowed: readonly T[]) => {
+    const value = s(raw);
+    return allowed.includes(value as T) ? (value as T) : undefined;
+  };
   return {
-    cpu: cpu && { model: optional(cpu.model, str), cores: optional(cpu.cores, num) },
-    memoryBytes: optional(data.memoryBytes, num),
-    gpus: optional(data.gpus, (gpus) =>
-      list(gpus, (gpu) => {
-        const item = obj(gpu);
-        return { name: optional(item.name, str), memoryBytes: optional(item.memoryBytes, num) };
-      }),
-    ),
-    disks: optional(data.disks, (disks) =>
-      list(disks, (disk) => {
-        const item = obj(disk);
-        return { mount: str(item.mount), totalBytes: optional(item.totalBytes, num) };
-      }),
-    ),
+    cpu: group(data.cpu, (cpu) => ({
+      vendor: s(cpu.vendor),
+      model: s(cpu.model),
+      cores: n(cpu.cores),
+      threads: n(cpu.threads),
+      baseHz: n(cpu.baseHz),
+      maxHz: n(cpu.maxHz),
+    })),
+    memory: group(data.memory, (memory) => ({
+      totalBytes: n(memory.totalBytes),
+      type: s(memory.type),
+      speedMTs: n(memory.speedMTs),
+    })),
+    system: group(data.system, (system) => ({ vendor: s(system.vendor), model: s(system.model) })),
+    gpus: rows(data.gpus, (gpu) => ({
+      vendor: s(gpu.vendor),
+      model: s(gpu.model),
+      memoryBytes: n(gpu.memoryBytes),
+      driverVersion: s(gpu.driverVersion),
+    })),
+    drives: rows(data.drives, (drive) => ({
+      model: s(drive.model),
+      sizeBytes: n(drive.sizeBytes),
+      kind: oneOf(drive.kind, ["nvme", "ssd", "hdd"] as const),
+    })),
+    interfaces: rows(data.interfaces, (item) => ({
+      name: str(item.name),
+      kind: oneOf(item.kind, ["ethernet", "wifi", "other"] as const),
+      speedMbps: n(item.speedMbps),
+    })),
+    disks: rows(data.disks, (disk) => ({ mount: str(disk.mount), totalBytes: n(disk.totalBytes) })),
   };
 };
 

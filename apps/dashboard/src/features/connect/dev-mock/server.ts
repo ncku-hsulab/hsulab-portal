@@ -322,14 +322,41 @@ const machines: MockMachine[] = [
     kind: "LAB",
     policyVersion: 13,
     inventory: {
-      cpu: { model: "AMD EPYC 7543", cores: 32 },
-      memoryBytes: 128 * GB,
+      cpu: {
+        vendor: "AMD",
+        model: "AMD EPYC 7543",
+        cores: 32,
+        threads: 64,
+        baseHz: 2_800_000_000,
+        maxHz: 3_700_000_000,
+      },
+      memory: { totalBytes: 128 * GB, type: "DDR4", speedMTs: 3200 },
+      system: { vendor: "Supermicro", model: "AS-4124GS-TNR" },
       gpus: [
-        { name: "RTX 4090", memoryBytes: 24 * GB },
-        { name: "RTX 4090", memoryBytes: 24 * GB },
+        {
+          vendor: "NVIDIA",
+          model: "NVIDIA GeForce RTX 4090",
+          memoryBytes: 24 * GB,
+          driverVersion: "550.54.15",
+        },
+        {
+          vendor: "NVIDIA",
+          model: "NVIDIA GeForce RTX 4090",
+          memoryBytes: 24 * GB,
+          driverVersion: "550.54.15",
+        },
+      ],
+      drives: [
+        { model: "SAMSUNG MZQL21T9HCJR", sizeBytes: 1_920_383_410_176, kind: "nvme" },
+        { model: "ST8000NM017B", sizeBytes: 8_001_563_222_016, kind: "hdd" },
+      ],
+      interfaces: [
+        { name: "eno1", kind: "ethernet", speedMbps: 10_000 },
+        { name: "eno2", kind: "ethernet" },
       ],
       disks: [
         { mount: "/", totalBytes: 2000 * GB },
+        { mount: "/boot/efi", totalBytes: GB / 2 },
         { mount: "/data", totalBytes: 8000 * GB },
       ],
     },
@@ -413,9 +440,16 @@ const machines: MockMachine[] = [
     os: "macOS 26.1",
     arch: "arm64",
     inventory: {
-      cpu: { model: "Apple M4 Pro", cores: 14 },
-      memoryBytes: 48 * GB,
-      disks: [{ mount: "/", totalBytes: 1000 * GB }],
+      cpu: { vendor: "Apple", model: "Apple M4 Pro", cores: 14, threads: 14 },
+      memory: { totalBytes: 48 * GB, type: "LPDDR5" },
+      system: { vendor: "Apple", model: "MacBook Pro" },
+      gpus: [{ vendor: "Apple", model: "Apple M4 Pro" }],
+      drives: [{ model: "APPLE SSD AP1024Z", sizeBytes: 1_000_555_581_440, kind: "nvme" }],
+      interfaces: [{ name: "en0", kind: "wifi" }],
+      disks: [
+        { mount: "/", totalBytes: 1000 * GB },
+        { mount: "/System/Volumes/Data", totalBytes: 1000 * GB },
+      ],
     },
     addresses: ["192.168.1.23"],
   }),
@@ -441,8 +475,11 @@ const machines: MockMachine[] = [
       },
     ],
     inventory: {
-      cpu: { model: "Intel N100", cores: 4 },
-      memoryBytes: 16 * GB,
+      cpu: { vendor: "Intel", model: "Intel(R) N100", cores: 4, threads: 4, maxHz: 3_400_000_000 },
+      memory: { totalBytes: 16 * GB, type: "DDR5", speedMTs: 4800 },
+      gpus: [],
+      drives: [{ model: "WD Red SN700 500GB", sizeBytes: 500_107_862_016, kind: "nvme" }],
+      interfaces: [{ name: "enp1s0", kind: "ethernet", speedMbps: 2500 }],
       disks: [{ mount: "/", totalBytes: 500 * GB }],
     },
   }),
@@ -457,9 +494,12 @@ const machines: MockMachine[] = [
       { userId: people.li.id, name: "李老師" },
     ],
     inventory: {
-      cpu: { model: "Intel Xeon Gold 6338", cores: 64 },
-      memoryBytes: 512 * GB,
-      gpus: [{ name: "A100", memoryBytes: 80 * GB }],
+      cpu: { vendor: "Intel", model: "Intel(R) Xeon(R) Gold 6338", cores: 32, threads: 64 },
+      memory: { totalBytes: 512 * GB },
+      gpus: [{ vendor: "NVIDIA", model: "NVIDIA A100-SXM4-80GB", memoryBytes: 80 * GB }],
+      drives: [],
+      interfaces: [],
+      disks: [],
     },
     services: [
       { name: "jupyter", protocol: "HTTP", port: 8888, publicRoute: false, mounted: true },
@@ -1634,7 +1674,7 @@ function sample(m: MockMachine, at: number) {
         base + amplitude * Math.sin(phase / 7 + offset) + 4 * Math.sin(phase * 1.7 + offset),
       ),
     );
-  const memory = Number(m.inventory.memoryBytes ?? 32 * GB);
+  const memory = Number((m.inventory.memory as JsonObject | undefined)?.totalBytes ?? 32 * GB);
   return {
     t: new Date(at).toISOString(),
     cpuPercent: wave(0, 18, 37),
@@ -1643,9 +1683,9 @@ function sample(m: MockMachine, at: number) {
       utilizationPercent: index === 0 ? wave(2, 6, 90) : wave(3, 3, 4),
       memoryUsedBytes: Math.round(Number(gpu.memoryBytes) * (index === 0 ? 0.9 : 0.02)),
     })),
+    // Like the relay: mounts and used bytes; the sizes are in the inventory.
     disks: ((m.inventory.disks as JsonObject[] | undefined) ?? []).map((disk, index) => ({
       mount: disk.mount,
-      totalBytes: disk.totalBytes,
       usedBytes: Math.round(Number(disk.totalBytes) * (index === 0 ? 0.71 : 0.38)),
     })),
     networkRxBytesPerSec: Math.round(wave(4, 30, 45) * 260_000),

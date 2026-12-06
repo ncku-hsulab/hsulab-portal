@@ -30,6 +30,7 @@ import {
   type LiveStatus,
 } from "../api/live";
 import type { MachineDetail, MetricsSample } from "../api/types";
+import { usageDisks } from "../lib/hardware";
 import { useConnect } from "../lib/query";
 
 /**
@@ -185,10 +186,15 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
   const lastAt = samples.length ? Date.parse(samples[samples.length - 1]!.t) : null;
   const end = machine.online ? now : (lastAt ?? now);
   const startLabel = showLive ? "5 分鐘前" : "24 小時前";
-  const memoryTotal = machine.inventory?.memoryBytes ?? null;
+  const memoryTotal = machine.inventory?.memory?.totalBytes ?? null;
   const gpus = machine.inventory?.gpus ?? [];
   const latest = samples[samples.length - 1];
-  const hasNetwork = samples.some((sample) => sample.networkRxBytesPerSec !== undefined);
+  const disks = usageDisks(latest?.disks ?? [], machine.inventory?.disks ?? []);
+  // A machine always moves some bytes (hsulabd talks to the relay), so all zeros means the
+  // daemon does not measure it (before 2026-12-06): no chart rather than a flat false line.
+  const hasNetwork = samples.some(
+    (sample) => (sample.networkRxBytesPerSec ?? 0) > 0 || (sample.networkTxBytesPerSec ?? 0) > 0,
+  );
   const series = (read: (sample: MetricsSample) => number | null | undefined) =>
     toSlots(samples, read, slots, step, end);
   const line = showLive ? liveLine(live.status, now, lastAt) : null;
@@ -274,7 +280,7 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
             {gpus.map((gpu, index) => (
               <Metric
                 key={index}
-                label={`GPU ${index}${gpu.name ? ` · ${gpu.name}` : ""}`}
+                label={`GPU ${index}${gpu.model ? ` · ${gpu.model}` : ""}`}
                 series={series((sample) => {
                   const value = sample.gpus?.[index]?.utilizationPercent;
                   return value === undefined ? null : value / 100;
@@ -299,22 +305,17 @@ export function UsagePanel({ machine }: { machine: MachineDetail }) {
                 startLabel={startLabel}
               />
             )}
-            {(latest?.disks ?? []).length > 0 && (
+            {disks.length > 0 && (
               <div className="col-span-full grid gap-3 sm:grid-cols-2 sm:gap-x-10">
-                {(latest?.disks ?? []).map((disk) => {
-                  const ratio =
-                    disk.usedBytes !== undefined && disk.totalBytes
-                      ? disk.usedBytes / disk.totalBytes
-                      : null;
+                {disks.map((disk) => {
+                  const ratio = disk.usedBytes / disk.totalBytes;
                   return (
                     <div key={disk.mount} className="grid gap-1.5">
                       <p className="flex justify-between text-[13px]">
-                        <span className="text-muted-foreground">
-                          磁碟 {mountLabel(disk.mount ?? "")}
-                        </span>
+                        <span className="text-muted-foreground">磁碟 {mountLabel(disk.mount)}</span>
                         <span className="tabular-nums">
-                          {percentWhole(ratio)}
-                          {disk.totalBytes ? ` · ${bytesText(disk.totalBytes)}` : ""}
+                          {percentWhole(ratio)} · {bytesText(disk.usedBytes)} /{" "}
+                          {bytesText(disk.totalBytes)}
                         </span>
                       </p>
                       <UsageBar value={ratio} tone={usageTone(ratio)} />
