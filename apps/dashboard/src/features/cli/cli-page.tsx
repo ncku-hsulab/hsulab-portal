@@ -131,9 +131,8 @@ export function CliPage() {
   );
   const platform = chosenPlatform ?? detected;
 
-  // The section is wide for 裝置's two columns; this page keeps the usual column.
   return (
-    <div className="max-w-3xl">
+    <>
       <Section
         caption="安裝與登入"
         info={
@@ -210,6 +209,6 @@ export function CliPage() {
       </Section>
 
       <PromptSheet open={promptOpen} onOpenChange={setPromptOpen} />
-    </div>
+    </>
   );
 }

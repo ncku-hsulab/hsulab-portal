@@ -134,7 +134,6 @@ export function StatusPage({
     <ViewTransition
       viewKey={view.name === "service" ? `service:${view.id}` : "tabs"}
       depth={view.name === "service" ? 1 : 0}
-      className="max-w-3xl"
     >
       {body}
     </ViewTransition>

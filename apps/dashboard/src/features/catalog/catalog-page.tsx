@@ -491,11 +491,7 @@ export function CatalogPage({
   // Tabs of one list or of one entry keep one key, so only a change of depth slides.
   const viewKey = listLevel ? "list" : "id" in view ? `entry/${view.id}` : catalogPath(base, view);
   return (
-    <ViewTransition
-      viewKey={viewKey}
-      depth={catalogDepth(view)}
-      className={listLevel ? "max-w-4xl" : "max-w-3xl"}
-    >
+    <ViewTransition viewKey={viewKey} depth={catalogDepth(view)}>
       {content}
     </ViewTransition>
   );

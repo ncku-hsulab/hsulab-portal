@@ -74,7 +74,7 @@ export function CliDevicesPage() {
 
   return (
     <>
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-12">
+      <div className="grid gap-6">
         <div className="min-w-0">
           {error && (
             <Notice tone="error" className="mb-3">

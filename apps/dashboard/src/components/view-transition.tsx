@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { m, useReducedMotion, type Variants } from "motion/react";
 import { useState, type ReactNode } from "react";
+import { pageWidth, type PageWidth } from "./tokens";
 
 const variants: Variants = {
   enter: (direction: number) =>
@@ -25,6 +26,7 @@ export function ViewTransition({
   depth,
   children,
   viewportFixed = false,
+  width,
   className,
 }: {
   viewKey: string;
@@ -32,6 +34,8 @@ export function ViewTransition({
   children: ReactNode;
   /** A full-height reader (the mailbox): it fades instead of sliding. */
   viewportFixed?: boolean;
+  /** The page's width (app/page-width.ts); unset keeps the parent's. */
+  width?: PageWidth;
   className?: string;
 }) {
   const reduced = useReducedMotion();
@@ -50,8 +54,8 @@ export function ViewTransition({
         initial={reduced ? false : "enter"}
         animate="center"
         transition={{ duration: reduced ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
-        // Narrow pages (a max-w-* className) sit in the middle of the shell, not against its left.
-        className={cn("mx-auto w-full", className)}
+        // Narrow pages sit in the middle of the shell, not against its left.
+        className={cn("mx-auto w-full", width && pageWidth[width], className)}
         data-view-key={viewKey}
       >
         {children}

@@ -159,7 +159,13 @@ export function ConnectPage({ me, scope = "workspace" }: { me: Me; scope?: Conne
     tab !== null ? "list" : view.name === "machine" ? `machine/${view.machine}` : href(view);
   return (
     <ConnectGate>
-      <ViewTransition viewKey={viewKey} depth={tab !== null ? 0 : connectDepth(view)}>
+      <ViewTransition
+        viewKey={viewKey}
+        depth={tab !== null ? 0 : connectDepth(view)}
+        // A machine's split view and charts use the whole width; lists and flows of plain rows
+        // keep the narrow column (app/page-width.ts).
+        width={view.name === "machine" ? "wide" : "narrow"}
+      >
         {tab !== null ? (
           <ConnectSection tab={tab} adminScope={adminScope} nav={nav}>
             {content}

@@ -38,11 +38,7 @@ export function NasAccountPage() {
   const data = resource.value;
   const account = data.account;
   return (
-    <ViewTransition
-      viewKey={viewPath(view)}
-      depth={view.name === "overview" ? 0 : 1}
-      className="max-w-3xl"
-    >
+    <ViewTransition viewKey={viewPath(view)} depth={view.name === "overview" ? 0 : 1}>
       {view.name === "password" && account && data.configured ? (
         <PasswordView
           account={account}

@@ -119,7 +119,7 @@ export function UsersPage({
         ? `user/${view.id}/${view.section}`
         : viewPath(view);
   return (
-    <ViewTransition viewKey={viewKey} depth={viewDepth(view)} className="max-w-3xl">
+    <ViewTransition viewKey={viewKey} depth={viewDepth(view)}>
       {content}
     </ViewTransition>
   );

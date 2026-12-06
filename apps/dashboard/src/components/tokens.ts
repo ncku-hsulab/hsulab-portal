@@ -43,3 +43,13 @@ export const row = {
     "transition-colors hover:bg-muted/50 active:bg-muted/70 focus-visible:bg-muted/70 focus-visible:outline-none",
   iconTile: "grid size-8 shrink-0 place-items-center rounded-[9px] bg-muted text-foreground/75",
 } as const;
+
+/**
+ * The two page widths (app/page-width.ts assigns one to every page). Narrow is one centred
+ * column for forms, settings and reading; wide is the shell's whole content area.
+ */
+export type PageWidth = "narrow" | "wide";
+export const pageWidth: Record<PageWidth, string> = {
+  narrow: "max-w-3xl",
+  wide: "max-w-none",
+};

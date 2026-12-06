@@ -107,7 +107,7 @@ export function MailboxAdminPage() {
   // One key per mailbox: its tabs keep the header mounted.
   const viewKey = view.name === "mailbox" ? `mailbox/${view.id}` : viewPath(view);
   return (
-    <ViewTransition viewKey={viewKey} depth={viewDepth(view)} className="max-w-3xl">
+    <ViewTransition viewKey={viewKey} depth={viewDepth(view)}>
       {content}
     </ViewTransition>
   );

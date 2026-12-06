@@ -80,6 +80,7 @@ import {
   trailFor,
   type ConsoleContext,
 } from "./navigation";
+import { routeWidth } from "./page-width";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { NavigateProvider } from "@/lib/navigate";
 import { CommandPalette } from "./components/command-palette";
@@ -449,7 +450,7 @@ function Dashboard({
             viewKey={sectionOf(route)}
             depth={Math.max(trail.length - 2, 0)}
             viewportFixed={route === "/mailbox"}
-            className={wideRoutes.has(route) ? undefined : "max-w-3xl"}
+            width={routeWidth[route]}
           >
             {/* Wide screens: where the page sits; phones show its parent in the top bar. */}
             {!ownHeader.has(route) && trail.length > 1 && route !== "/mailbox" && (
@@ -492,17 +493,6 @@ function Dashboard({
     </NavigateProvider>
   );
 }
-
-/** Lists and tables that use the whole width; every other page is a centered column. */
-const wideRoutes = new Set<RoutePath>([
-  "/admin",
-  "/mailbox",
-  "/status",
-  "/admin/audit",
-  "/cli",
-  "/cli/devices",
-  "/docs",
-]);
 
 function CenteredScreen({ children }: { children: ReactNode }) {
   return <div className="grid min-h-dvh place-items-center px-6">{children}</div>;

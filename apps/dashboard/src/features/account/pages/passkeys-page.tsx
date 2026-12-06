@@ -314,7 +314,7 @@ export function PasskeysPage() {
 
   return (
     <>
-      <ViewTransition viewKey={viewPath(view)} depth={depth(view)} className="max-w-3xl">
+      <ViewTransition viewKey={viewPath(view)} depth={depth(view)}>
         {content}
       </ViewTransition>
       <ConfirmDialog

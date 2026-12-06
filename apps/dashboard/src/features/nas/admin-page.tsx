@@ -143,7 +143,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
   const viewKey =
     view.name === "list" || view.name === "settings" ? "/admin/nas" : nasViewPath(view);
   return (
-    <ViewTransition viewKey={viewKey} depth={nasDepth(view)} className="max-w-3xl">
+    <ViewTransition viewKey={viewKey} depth={nasDepth(view)}>
       {content}
     </ViewTransition>
   );
