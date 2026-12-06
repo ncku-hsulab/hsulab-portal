@@ -50,11 +50,19 @@ export function clientInfo(
   return { userAgent, ipAddress };
 }
 
+/**
+ * Whether a session is an hsulab CLI sign-in: Portal labels those itself
+ * (features/cli-access/client.ts `cliSessionLabel`), never from a client's User-Agent. A CLI
+ * sign-in never takes part in 用其他裝置核准登入: it is not asked, not counted and has no
+ * 接收登入請求 switch (2026-12-07). A browser that sends such a User-Agent only opts itself out.
+ */
+export const isCliSession = (userAgent: string | null): boolean =>
+  userAgent !== null && /^HsuLab CLI(?: \(.*\))?$/.test(userAgent);
+
 /** "Chrome · macOS" style label from a User-Agent; good enough to recognise one's devices. */
 export function deviceLabel(userAgent: string | null): string {
   if (!userAgent) return "裝置資訊未記錄";
-  // CLI sessions are labelled by Portal itself, never by a client-supplied User-Agent.
-  if (/^HsuLab CLI(?: \(.*\))?$/.test(userAgent)) return userAgent;
+  if (isCliSession(userAgent)) return userAgent;
   const ua = userAgent;
   const browser = /Edg\//.test(ua)
     ? "Edge"

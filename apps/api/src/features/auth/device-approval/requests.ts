@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { Prisma, SignInRequestState } from "../../../generated/prisma/client.ts";
 import type { Db } from "../../../lib/db.ts";
-import { deviceLabel } from "../../../lib/device.ts";
+import { deviceLabel, isCliSession } from "../../../lib/device.ts";
 import type { PushSender } from "../../notifications/web-push.ts";
 import { publish } from "../../../lib/realtime/events.ts";
 import { PRESENCE_MS } from "../../../lib/realtime/presence.ts";
@@ -53,7 +53,7 @@ type Eligible = {
 };
 
 /**
- * The devices that may be asked: live, full (not recovery) sessions that accept requests;
+ * The devices that may be asked: live, full (not recovery, not CLI) sessions that accept requests;
  * those with a push subscription and seen within 7 days get a push, and those with Portal open
  * right now (an open realtime stream, lib/realtime/presence.ts) get it in the app.
  */
@@ -62,7 +62,7 @@ export async function eligibleDevices(
   userId: string,
   now: Date,
 ): Promise<Eligible> {
-  const sessions = await tx.session.findMany({
+  const found = await tx.session.findMany({
     where: {
       userId,
       revokedAt: null,
@@ -72,11 +72,14 @@ export async function eligibleDevices(
     },
     select: {
       id: true,
+      userAgent: true,
       createdAt: true,
       streamSeenAt: true,
       pushSubscriptions: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
     },
   });
+  // A CLI sign-in is never asked, even if it registered a push subscription with its token.
+  const sessions = found.filter((session) => !isCliSession(session.userAgent));
   const recent = new Date(now.getTime() - RECENT_MS);
   const live = new Date(now.getTime() - PRESENCE_MS);
   return {

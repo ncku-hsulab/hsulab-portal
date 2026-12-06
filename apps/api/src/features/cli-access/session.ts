@@ -131,6 +131,8 @@ export async function createCliSession(
         verifiedAt: approving.verifiedAt,
         expiresAt: new Date(now.getTime() + CLI_SESSION_SECONDS * 1000),
         userAgent: cliSessionLabel(device.name),
+        // Never asked to approve a sign-in (lib/device.ts isCliSession).
+        acceptsSignInRequests: false,
         ipAddress: device.ipAddress?.slice(0, 64) ?? null,
       },
       select: { id: true },

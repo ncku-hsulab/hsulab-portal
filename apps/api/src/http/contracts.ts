@@ -137,9 +137,11 @@ export const sessionSchema = z
     createdAt: z.iso.datetime(),
     expiresAt: z.iso.datetime(),
     current: z.boolean(),
+    /** A browser sign-in, or the hsulab CLI's (listed under 命令列). */
+    kind: z.enum(["browser", "cli"]),
     /**
      * 接收登入請求: whether 用其他裝置核准登入 may ask this device. Null for a sign-in that can
-     * never approve (a recovery-only or automation key sign-in).
+     * never approve (a recovery-only, automation key or CLI sign-in).
      */
     acceptsSignInRequests: z.boolean().nullable(),
   })

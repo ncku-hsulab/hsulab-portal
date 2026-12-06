@@ -6,7 +6,7 @@ import { tabBarOf, tabBarSchema } from "../tab-bar/tabs.ts";
 const meSchema = userSchema.extend({ tabBar: tabBarSchema }).openapi("Me");
 import type { RouteContext } from "../../http/context.ts";
 import { json } from "../../http/context.ts";
-import { deviceLabel } from "../../lib/device.ts";
+import { deviceLabel, isCliSession } from "../../lib/device.ts";
 import { forgetPushDevices } from "../notifications/preferences.ts";
 
 /** The signed-in person: profile and active sessions. */
@@ -75,8 +75,11 @@ export function registerAccountRoutes({
           createdAt: session.createdAt.toISOString(),
           expiresAt: session.expiresAt.toISOString(),
           current: session.id === auth.sessionId,
+          kind: isCliSession(session.userAgent) ? ("cli" as const) : ("browser" as const),
           acceptsSignInRequests:
-            session.recoveryOnly || session.authMethod === "AUTOMATION_KEY"
+            session.recoveryOnly ||
+            session.authMethod === "AUTOMATION_KEY" ||
+            isCliSession(session.userAgent)
               ? null
               : session.acceptsSignInRequests,
         })),
