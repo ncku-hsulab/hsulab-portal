@@ -133,6 +133,40 @@ test("a locked job runs only while this process holds its lock, and runs when it
   assert.deepEqual(released, ["job:locked job"], "stopping lets the lock go");
 });
 
+test("a replica without the lock asks again at the takeover retry, not the job's interval", async () => {
+  let holder = false;
+  let asked = 0;
+  let runs = 0;
+  const job = every(
+    "hourly job",
+    3_600_000,
+    async () => {
+      runs++;
+    },
+    {
+      takeoverRetryMs: 10,
+      locks: {
+        async hold() {
+          asked++;
+          return holder;
+        },
+        async release() {},
+      },
+    },
+  );
+  await sleep(45);
+  assert.equal(runs, 0, "another replica holds it");
+  assert.ok(asked >= 3, `it keeps asking (asked ${asked})`);
+  holder = true;
+  await sleep(20);
+  assert.equal(runs, 1, "the holder died: it takes over and runs once");
+  const settled = asked;
+  await sleep(40);
+  assert.equal(asked, settled, "as the holder it waits the job's interval");
+  assert.equal(runs, 1);
+  await job.stop();
+});
+
 test("a job on a topic wakes on its notification and polls only as a safety net", async () => {
   const changes = fakeChanges();
   let runs = 0;

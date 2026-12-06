@@ -25,6 +25,14 @@ export interface JobLocks {
   release(key: string): Promise<void>;
 }
 
+/**
+ * How often a replica that does not hold a job asks for it again, whatever the job's interval:
+ * when the holder dies, an hourly job moves to another replica within a minute. The replica
+ * that takes it runs it at once; it cannot see when the old holder last ran it, so a job may
+ * run once more than its interval after a takeover (every locked job is safe to repeat).
+ */
+export const TAKEOVER_RETRY_MS = 60_000;
+
 /** What makes a job coordinate with the other replicas; both parts are optional. */
 export type JobCoordination = {
   /** Run on one replica at a time: the others skip their turn while one holds the job. */
@@ -37,6 +45,8 @@ type Options = {
   initialDelayMs?: number;
   /** Takes the job's lock before each run; see `JobCoordination.locks`. */
   locks?: JobLocks | undefined;
+  /** How often to ask for the lock again while another replica holds it. */
+  takeoverRetryMs?: number;
   /**
    * Runs at once when `topic` is notified on the jobs channel (by a trigger or any replica's
    * `wake`). `intervalMs` is then only the safety net while the listener is up; while it is
@@ -49,12 +59,13 @@ export function every(
   name: string,
   intervalMs: number,
   run: () => Promise<void>,
-  { initialDelayMs = 0, locks, wakeOn }: Options = {},
+  { initialDelayMs = 0, locks, takeoverRetryMs = TAKEOVER_RETRY_MS, wakeOn }: Options = {},
 ): ScheduledJob {
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> | undefined;
   let again = false;
   let stopped = false;
+  let skipped = false;
   const changes = wakeOn?.changes;
   const interval = () => (!wakeOn || changes?.listening ? intervalMs : wakeOn.pollMs);
   const lockKey = `job:${name}`;
@@ -67,7 +78,11 @@ export function every(
   };
   /** Skips the turn while another replica holds the job; an unknown answer runs it. */
   async function turn() {
-    if (locks && (await locks.hold(lockKey)) === false) return;
+    skipped = false;
+    if (locks && (await locks.hold(lockKey)) === false) {
+      skipped = true;
+      return;
+    }
     await run();
   }
   function tick() {
@@ -86,7 +101,7 @@ export function every(
         if (again) {
           again = false;
           schedule(0);
-        } else schedule(interval());
+        } else schedule(skipped ? Math.min(interval(), takeoverRetryMs) : interval());
       });
   }
   const wake = () => {
