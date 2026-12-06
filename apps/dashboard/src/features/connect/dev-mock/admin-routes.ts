@@ -132,7 +132,8 @@ let routes: Route[] = [
     category: "研究工具",
     rules: [{ id: "r-3", prefix: "/api", methods: [], mode: "TOKEN" }],
     tokenHeader: "X-Api-Key",
-    status: "live",
+    // MOCK_ROUTE_WAITING=1: the machine route waits for Connect to confirm it (等待機器確認).
+    status: process.env.MOCK_ROUTE_WAITING ? "waiting_machine" : "live",
     statusReason: null,
     lease: {
       kind: "SERVICE",

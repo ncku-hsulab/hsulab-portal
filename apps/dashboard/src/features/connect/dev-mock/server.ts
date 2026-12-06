@@ -1373,9 +1373,61 @@ const mockNotifications = [
 ];
 
 // Portal ----------------------------------------------------------------------------------------
+const mockMail = [
+  [
+    "m-1",
+    "mb-me",
+    "王小明",
+    "wang@lab.example.test",
+    "週會投影片",
+    "明天的週會投影片放在共用資料夾了，請先看第 3 頁的實驗結果。",
+    -2,
+  ],
+  [
+    "m-2",
+    "mb-me",
+    "GitHub",
+    "noreply@github.example.test",
+    "[hsulab/portal] CI 通過",
+    "main 上的檢查都通過了。",
+    -5,
+  ],
+  [
+    "m-3",
+    "mb-lab",
+    "計算中心",
+    "hpc@university.example.test",
+    "GPU 叢集維護通知",
+    "12/10 22:00–02:00 進行維護，期間無法提交工作。",
+    -26,
+  ],
+].map(([id, mailboxId, name, address, subject, body, hours], index) => ({
+  id,
+  mailboxId,
+  recipient: mailboxId === "mb-me" ? "lin@lab.example.test" : "lab@lab.example.test",
+  from: { name, address },
+  subject,
+  receivedAt: new Date(Date.now() + Number(hours) * 3_600_000).toISOString(),
+  body,
+  html: null,
+  attachments: [],
+  remoteContentBlocked: false,
+  read: index > 0,
+  starred: false,
+  archived: false,
+  trashedAt: null,
+  version: 1,
+  stateVersion: 1,
+  parseStatus: "parsed",
+}));
+
+const LATENCY_MS = Number(process.env.MOCK_LATENCY_MS ?? 0);
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname.replace(/^\/api\/v1/, "");
+  // MOCK_LATENCY_MS: slow reads, to see the placeholders (the live stream stays immediate).
+  if (LATENCY_MS && req.method === "GET" && path !== "/events")
+    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
   if (path.startsWith("/admin/") || path.startsWith("/status/")) {
     let parsed: Record<string, unknown> | undefined;
     const reply = await adminMock(
@@ -1656,6 +1708,49 @@ createServer(async (req, res) => {
   if (path === "/apps") return send(res, 200, mockApps);
   // The API's release (the dashboard's own is its build's; 開發版 here).
   if (path === "/version") return send(res, 200, { version: "v0.1.91" });
+  // 收件匣: two mailboxes and a few messages (read-only; actions answer 404).
+  if (path === "/mail/mailboxes")
+    return send(res, 200, [
+      {
+        id: "mb-me",
+        label: "個人",
+        address: "lin@lab.example.test",
+        kind: "personal",
+        canManage: false,
+        unread: 2,
+      },
+      {
+        id: "mb-lab",
+        label: "實驗室",
+        address: "lab@lab.example.test",
+        kind: "shared",
+        canManage: true,
+        unread: 1,
+      },
+    ]);
+  if (path === "/mail/messages" && req.method === "GET")
+    return send(res, 200, {
+      items: mockMail,
+      nextCursor: null,
+      checkedAt: new Date().toISOString(),
+    });
+  if (/^\/mail\/messages\/[^/]+\/state$/.test(path) && req.method === "PATCH") {
+    const found = mockMail.find(
+      (message) => message.id === decodeURIComponent(path.split("/")[3] ?? ""),
+    );
+    if (!found) return send(res, 404, { error: "not_found" });
+    const change = (await body(req)) as Partial<Record<"read" | "starred" | "archived", boolean>>;
+    for (const key of ["read", "starred", "archived"] as const)
+      if (typeof change[key] === "boolean") found[key] = change[key];
+    found.stateVersion++;
+    return send(res, 200, found);
+  }
+  if (path.startsWith("/mail/messages/") && req.method === "GET") {
+    const found = mockMail.find(
+      (message) => message.id === decodeURIComponent(path.split("/")[3] ?? ""),
+    );
+    return found ? send(res, 200, found) : send(res, 404, { error: "not_found" });
+  }
   if (path === "/me/directory-settings") return send(res, 200, { showRecent: true });
   if (path === "/admin/apps")
     return send(
