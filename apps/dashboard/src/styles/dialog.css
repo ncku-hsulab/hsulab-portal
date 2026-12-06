@@ -3,6 +3,19 @@
    Phones: a full-width bottom sheet with safe-area padding that slides up.
    In the components layer so call-site utilities (max-width, overflow) still win. */
 @layer components {
+  /* Every surface reads the visible screen from <html> (lib/keyboard-viewport). One that keeps
+     still while a software keyboard is up (`avoidKeyboard={false}`) reads the whole screen
+     instead; its content can still pad by the keyboard's height (`--keyboard-inset`), so the
+     focused field scrolls above the keyboard inside the surface's own scroll area. */
+  :root {
+    --keyboard-inset: var(--dialog-viewport-bottom, 0px);
+  }
+  [data-keyboard-avoid="off"] {
+    --dialog-viewport-top: 0px;
+    --dialog-viewport-height: 100dvh;
+    --dialog-viewport-bottom: 0px;
+  }
+
   .dialog-overlay {
     background: rgb(20 24 18 / 0.42);
   }
@@ -81,6 +94,26 @@
     }
     .dialog-surface[data-state="closed"] {
       animation: sheet-out 200ms ease-in forwards;
+    }
+  }
+
+  /* A task of several steps in one dialog (FlowDialog): one size for every step, so moving
+     between them never resizes the card; a header, a scrolling body and a footer. On phones it
+     is a full-height sheet. */
+  .dialog-surface.flow-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    max-width: 44rem;
+    height: min(48rem, calc(var(--dialog-viewport-height, 100dvh) - 2rem));
+  }
+  @media (max-width: 639.98px) {
+    .dialog-surface.flow-dialog {
+      height: calc(var(--dialog-viewport-height, 100dvh) - max(0.75rem, env(safe-area-inset-top)));
+      max-height: none;
+      padding: 0;
     }
   }
 
