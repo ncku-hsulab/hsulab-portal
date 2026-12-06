@@ -184,7 +184,10 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
   - `ListToolbar` (search, 篩選, active filter chips, scopes);
   - long-list section captions, when useful.
 - A sticky element must be a direct child of the page container, or it stops at its parent's end.
-- Scroll containers use `overscroll-behavior: contain`. The scroll root reserves its scrollbar gutter, so the layout never jumps.
+- Scroll containers use `overscroll-behavior: contain`.
+- **Scroll indicator (2026-12-06).** `#app-scroll` and every `Pane` body hide the native scrollbar and draw `ScrollIndicator` (`components/scroll-indicator.tsx`) instead, like iOS's scroll indicator insets: it runs only between the bars pinned at the top and bottom edges, never under them, while content still passes under a translucent bar. A pinned bar is anything marked `data-scroll-inset`; every `Bleed` backdrop is, so a new sticky bar with `Bleed` needs nothing more. A sticky bar without `Bleed` (a save bar, a pane's reader bar) adds the attribute. A bar set aside with `inert` (the desktop compact title before it shows) does not count.
+  - Classic scrollbars (Windows, Linux, macOS "always show"): always shown, the thumb drags, a click beside it pages. Overlay scrollbars (macOS, iOS, Android): shown while scrolling or hovered, then fades. Touch never grabs it. No layout gutter either way.
+  - Tests: `test/scroll-indicator.browser.test.ts`.
 - Sideways rails (filter chips) use the `rail` utility (`styles/globals.css`):
   - `overflow-x: auto` and `overflow-y: hidden`;
   - `touch-action: pan-x` and `overscroll-behavior-x: contain`;

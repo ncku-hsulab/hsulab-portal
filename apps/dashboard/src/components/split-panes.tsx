@@ -1,5 +1,13 @@
-import { forwardRef, type ComponentPropsWithoutRef, type ReactNode, type Ref } from "react";
+import {
+  forwardRef,
+  useImperativeHandle,
+  useRef,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { cn } from "@/lib/utils";
+import { ScrollIndicator } from "./scroll-indicator";
 
 /**
  * Every pane's top row (docs/UI-PATTERNS.md §4a): the same height in every pane, with a hairline
@@ -69,17 +77,41 @@ export const Pane = forwardRef<HTMLElement, PaneProps>(function Pane(
     >
       {bar !== undefined && <div className={paneBar}>{bar}</div>}
       {subBar !== undefined && <div className={paneBar}>{subBar}</div>}
-      {/* Back returns each pane to where it was (lib/navigation), by the pane's name. */}
-      <div
-        ref={bodyRef}
-        data-scroll-memory={rest["aria-label"]}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-      >
+      <PaneBody bodyRef={bodyRef} name={rest["aria-label"]}>
         {children}
-      </div>
+      </PaneBody>
     </section>
   );
 });
+
+/**
+ * The pane's scrolling body. Back returns it to where it was (lib/navigation), by the pane's
+ * name; its indicator runs below the bars pinned in it (a reader's actions).
+ */
+function PaneBody({
+  bodyRef,
+  name,
+  children,
+}: {
+  bodyRef?: Ref<HTMLDivElement>;
+  name?: string;
+  children: ReactNode;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  useImperativeHandle(bodyRef, () => body.current!, []);
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={body}
+        data-scroll-memory={name}
+        className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        {children}
+      </div>
+      <ScrollIndicator target={body} />
+    </div>
+  );
+}
 
 /** A pane with nothing chosen yet: an icon and one line, the hint as a small caption. */
 export function PaneEmpty({

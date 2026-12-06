@@ -167,6 +167,7 @@ export function MessageReader({
       className="flex min-h-full flex-col bg-card"
     >
       <div
+        data-scroll-inset=""
         className={cn(
           "sticky top-0 z-20 bg-card/95 backdrop-blur",
           // Desktop panes: the same bar as the sidebar's title and the list's search.

@@ -7,11 +7,12 @@ import {
   SquareTerminal,
   UserRound,
 } from "lucide-react";
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { pageInfo, useNavBarState } from "@/components/nav-bar-state";
+import { ScrollIndicator } from "@/components/scroll-indicator";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -192,6 +193,7 @@ export function AppShell({
   // The page header's parent, or (pages without one) the shell's trail.
   const back: Crumb | undefined = bar.back ?? (trail.length >= 3 ? trail.at(-2) : undefined);
   const [moreOpen, setMoreOpen] = useState(false);
+  const scrollArea = useRef<HTMLDivElement>(null);
   const [editingTabs, setEditingTabs] = useState(false);
   const tabBar = useTabBar(me.tabBar);
   const nodes = groups.flatMap((group) => group.items);
@@ -332,20 +334,25 @@ export function AppShell({
             </>
           }
         />
-        {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. */}
-        <div
-          id={SCROLL_ROOT_ID}
-          // --sticky-top: where sticky tab rows and filter bars pin (under the wide-screen
-          // compact title bar; phones and tablets have the shell's own bar outside this area).
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable] [--sticky-top:0px] lg:[--sticky-top:3rem]"
-        >
-          <main
-            id="main-content"
-            tabIndex={-1}
-            className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
+        {/* The only scroll container: bars stay put, and fitting pages do not scroll at all. Its
+            indicator runs between the bars pinned in it, never under them. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={scrollArea}
+            id={SCROLL_ROOT_ID}
+            // --sticky-top: where sticky tab rows and filter bars pin (under the wide-screen
+            // compact title bar; phones and tablets have the shell's own bar outside this area).
+            className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] [--sticky-top:0px] lg:[--sticky-top:3rem]"
           >
-            {children}
-          </main>
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="mx-auto w-full max-w-6xl px-4 pt-5 pb-6 outline-none sm:px-6 lg:px-10 lg:py-9"
+            >
+              {children}
+            </main>
+          </div>
+          <ScrollIndicator target={scrollArea} />
         </div>
       </div>
 
