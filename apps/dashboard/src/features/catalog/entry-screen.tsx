@@ -343,8 +343,8 @@ export function EntryScreen({
     const page = view.page;
     const props = ready && { data: ready.data, route: ready.route, reload };
     const titles: Partial<Record<AccessPage, [string, string | undefined]>> = {
-      mode: ["存取方式", "需要登入，或任何人都能開啟。"],
-      members: ["HsuLab 成員", "所有成員，或只限指定角色。"],
+      mode: ["存取方式", "免登入、需要登入，或限角色。"],
+      members: ["HsuLab 成員", "所有成員，或限角色。"],
       externals: ["外部人員", "實驗室以外的人用 email 收驗證碼登入。"],
       patterns: ["可以登入的信箱", "允許整個網域，或排除特定信箱。"],
       guests: ["訪客名單", undefined],
