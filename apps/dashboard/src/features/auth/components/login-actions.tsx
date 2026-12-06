@@ -29,7 +29,7 @@ export function SendCodeButton({
     <button
       type="submit"
       disabled={disabled}
-      className="group absolute inset-y-1.5 right-1.5 grid min-w-[6.75rem] place-items-center overflow-hidden rounded-xl bg-primary/[0.07] px-3.5 text-sm font-medium text-primary transition-[background-color,scale] outline-none hover:bg-primary/[0.12] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:scale-[0.97] disabled:cursor-default"
+      className="group absolute inset-y-1.5 right-1.5 grid min-w-[6.75rem] place-items-center overflow-hidden rounded-xl bg-primary/[0.07] px-3.5 text-sm font-medium text-primary transition-[background-color,scale] hover:bg-primary/[0.12] focus-inset active:scale-[0.97] disabled:cursor-default"
     >
       <AnimatePresence mode="popLayout" initial={false}>
         <m.span key={state} className="inline-flex items-center gap-1.5" {...swap}>
@@ -87,7 +87,7 @@ export function ProviderButtons({
           className={cn(
             "group inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-card text-sm font-medium text-foreground/85 shadow-soft transition-[translate,box-shadow,color,scale] duration-200 outline-none",
             "hover:-translate-y-px hover:text-foreground hover:shadow-[0_6px_16px_-8px_rgb(25_28_24/0.25),0_1px_2px_rgb(25_28_24/0.06)]",
-            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:translate-y-0 active:scale-[0.985]",
+            "focus-inset active:translate-y-0 active:scale-[0.985]",
             "disabled:pointer-events-none disabled:opacity-60 motion-reduce:hover:translate-y-0",
           )}
         >

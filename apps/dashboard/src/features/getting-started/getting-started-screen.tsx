@@ -148,7 +148,7 @@ function Overview({
                   type="button"
                   aria-expanded={open === "tours"}
                   onClick={() => toggle("tours")}
-                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus-visible:bg-muted focus-inset"
                 >
                   <Tile icon={Compass} />
                   <span className="min-w-0 flex-1">

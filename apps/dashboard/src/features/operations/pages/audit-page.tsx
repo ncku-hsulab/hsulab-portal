@@ -309,7 +309,7 @@ function AuditRows({
               type="button"
               onClick={() => onActor(event.actorId!)}
               title="只看這個人的紀錄"
-              className="text-left hover:underline focus-visible:underline focus-visible:outline-none"
+              className="text-left hover:underline focus-inset"
             >
               {actorText(event)}
             </button>

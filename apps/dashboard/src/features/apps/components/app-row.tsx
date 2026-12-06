@@ -29,7 +29,7 @@ const hostOf = (url: string) => {
 };
 
 const trailingButton =
-  "relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50 data-[state=open]:bg-muted data-[state=open]:text-foreground";
+  "relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-inset disabled:opacity-50 data-[state=open]:bg-muted data-[state=open]:text-foreground";
 
 /**
  * One app as a row of the launcher's groups (docs/UI-PATTERNS.md §3, §7): icon · name · one

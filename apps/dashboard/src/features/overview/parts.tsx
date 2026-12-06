@@ -30,7 +30,7 @@ export function OverviewSection({
         more && (
           <AppLink
             href={more.href}
-            className="group -mr-2 inline-flex min-h-9 items-center gap-0.5 rounded-full px-2.5 text-[13px] text-link hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="group -mr-2 inline-flex min-h-9 items-center gap-0.5 rounded-full px-2.5 text-[13px] text-link hover:bg-muted focus-visible:bg-muted focus-inset"
           >
             {more.label}
             <ChevronRight

@@ -61,7 +61,7 @@ export function MessageList({
             onClick={() => onOpen(message.id)}
             onKeyDown={moveFocus}
             className={cn(
-              "relative isolate flex w-full gap-3 px-4 py-3 text-left transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+              "relative isolate flex w-full gap-3 px-4 py-3 text-left transition-colors focus-visible:z-10 focus-inset",
               !current && "hover:bg-muted/70",
             )}
           >

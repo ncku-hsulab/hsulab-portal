@@ -106,7 +106,7 @@ function CommandChip({ command }: { command: string }) {
       type="button"
       onClick={() => void copyText(command).then(setCopied)}
       aria-label={copied ? `已複製 ${command}` : `複製 ${command}`}
-      className="mt-3 flex w-full min-w-0 items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-left font-mono text-[12.5px] text-foreground/85 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      className="mt-3 flex w-full min-w-0 items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-left font-mono text-[12.5px] text-foreground/85 transition-colors hover:bg-muted focus-inset"
     >
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
         <span aria-hidden className="mr-[1ch] text-muted-foreground select-none">

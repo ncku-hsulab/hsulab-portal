@@ -68,7 +68,7 @@ function CodeTextAction({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="-mx-2 min-h-11 rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:text-muted-foreground/70 disabled:hover:no-underline"
+      className="-mx-2 min-h-11 rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-inset disabled:text-muted-foreground/70 disabled:hover:no-underline"
     >
       {children}
     </button>

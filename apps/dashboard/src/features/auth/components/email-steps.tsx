@@ -16,7 +16,7 @@ export function BackLink({ onClick, disabled }: { onClick: () => void; disabled?
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="group -ml-1 mb-6 inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+      className="group -ml-1 mb-6 inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm text-muted-foreground hover:text-foreground focus-inset disabled:opacity-50"
     >
       <ArrowLeft
         className="size-4 transition-transform group-hover:-translate-x-0.5 motion-reduce:transition-none"
@@ -131,7 +131,7 @@ export function DeviceStep({
         type="button"
         onClick={onMail}
         disabled={busy}
-        className="-mx-2 mt-6 min-h-11 rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+        className="-mx-2 mt-6 min-h-11 rounded-lg px-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-inset disabled:opacity-50"
       >
         {busy ? "寄送中…" : "改用驗證碼"}
       </button>

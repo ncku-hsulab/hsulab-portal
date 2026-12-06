@@ -85,7 +85,7 @@ export function AppKindsHelp({
               onClick={() => move(-1)}
               disabled={at === 0}
               aria-label="上一則"
-              className="grid size-10 place-items-center rounded-full text-primary hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-30"
+              className="grid size-10 place-items-center rounded-full text-primary hover:bg-muted focus-inset disabled:opacity-30"
             >
               <ChevronLeft className="size-5" aria-hidden />
             </button>
@@ -97,7 +97,7 @@ export function AppKindsHelp({
                   aria-label={item.title}
                   aria-current={position === at ? "step" : undefined}
                   onClick={() => setIndex(position)}
-                  className="grid size-8 place-items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  className="grid size-8 place-items-center rounded-full focus-inset"
                 >
                   <span
                     className={cn(
@@ -113,7 +113,7 @@ export function AppKindsHelp({
               onClick={() => move(1)}
               disabled={at === sections.length - 1}
               aria-label="下一則"
-              className="grid size-10 place-items-center rounded-full text-primary hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-30"
+              className="grid size-10 place-items-center rounded-full text-primary hover:bg-muted focus-inset disabled:opacity-30"
             >
               <ChevronRight className="size-5" aria-hidden />
             </button>
@@ -144,7 +144,7 @@ export function AppKindsHelpButton({
         onClick={() => setOpen(true)}
         aria-label={label}
         className={cn(
-          "inline-flex h-10 items-center gap-1.5 rounded-full text-[15px] text-primary hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "inline-flex h-10 items-center gap-1.5 rounded-full text-[15px] text-primary hover:bg-muted focus-inset",
           // In a phone's top bar it is the icon alone, so the title keeps its room.
           compact ? "w-10 justify-center lg:w-auto lg:px-3" : "px-3",
         )}

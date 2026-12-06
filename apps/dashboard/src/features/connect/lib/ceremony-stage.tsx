@@ -350,7 +350,7 @@ export function Ceremony({
               {waiting.cancel && (
                 <button
                   type="button"
-                  className="mt-1 h-11 rounded-full px-5 text-[15px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  className="mt-1 h-11 rounded-full px-5 text-[15px] font-medium text-muted-foreground hover:text-foreground focus-inset"
                   onClick={waiting.cancel.onClick}
                 >
                   {waiting.cancel.label}
@@ -501,7 +501,7 @@ function QuietRow({ items }: { items: QuietAction[] }) {
 function Technical({ children }: { children: ReactNode }) {
   return (
     <details className="group mt-8 w-full text-left">
-      <summary className="mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-full px-3 py-2 text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+      <summary className="mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-full px-3 py-2 text-[13px] text-muted-foreground hover:text-foreground focus-inset [&::-webkit-details-marker]:hidden">
         <Info className="size-3.5" aria-hidden />
         技術細節
       </summary>

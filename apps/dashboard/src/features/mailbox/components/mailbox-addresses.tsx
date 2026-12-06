@@ -32,7 +32,7 @@ export function CopyAddressButton({ address, className }: { address: string; cla
       onClick={copy}
       aria-label={`複製 ${address}`}
       className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:size-10",
+        "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-inset pointer-coarse:size-10",
         className,
       )}
     >

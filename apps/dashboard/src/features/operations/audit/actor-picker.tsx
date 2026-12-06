@@ -57,7 +57,7 @@ export function ActorPicker({
               <button
                 type="button"
                 onClick={() => onPick(person.id)}
-                className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-muted focus-visible:bg-muted focus-inset"
               >
                 <InitialAvatar name={person.displayName} className="size-8 text-xs" />
                 <span className="min-w-0 flex-1">

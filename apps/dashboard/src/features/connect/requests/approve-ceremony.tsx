@@ -423,7 +423,7 @@ function DurationChip({
       <DropdownMenuTrigger
         disabled={disabled}
         aria-label={`存取時間：${label(value)}。可以改短`}
-        className="inline-flex h-10 items-center gap-1.5 rounded-full bg-foreground/[0.06] px-4 text-[15px] font-medium hover:bg-foreground/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+        className="inline-flex h-10 items-center gap-1.5 rounded-full bg-foreground/[0.06] px-4 text-[15px] font-medium hover:bg-foreground/10 focus-inset disabled:opacity-60"
       >
         {label(value)}
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
@@ -484,7 +484,7 @@ function Accounts({
                 onChange(on ? chosen.filter((item) => item !== account) : [...chosen, account])
               }
               className={cn(
-                "h-9 rounded-full px-3.5 font-mono text-[13.5px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "h-9 rounded-full px-3.5 font-mono text-[13.5px] transition-colors focus-inset",
                 on ? "bg-foreground/[0.08] text-foreground" : "text-muted-foreground line-through",
               )}
             >

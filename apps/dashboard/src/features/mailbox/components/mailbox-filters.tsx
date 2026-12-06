@@ -87,7 +87,7 @@ function NavButton({
       aria-pressed={current}
       onClick={onClick}
       className={cn(
-        "relative isolate flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        "relative isolate flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-inset",
         current
           ? "font-medium text-foreground"
           : "text-sidebar-foreground hover:bg-sidebar-accent/60",

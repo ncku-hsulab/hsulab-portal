@@ -117,7 +117,7 @@ export function StayPicker({
         {choices.map((choice) => (
           <label
             key={choice}
-            className="relative cursor-pointer rounded-xl px-2 py-2 text-center text-[13px] whitespace-nowrap transition-colors has-checked:bg-card has-checked:font-medium has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
+            className="relative cursor-pointer rounded-xl px-2 py-2 text-center text-[13px] whitespace-nowrap transition-colors has-checked:bg-card has-checked:font-medium has-checked:shadow-sm focus-inset-within"
           >
             <input
               type="radio"

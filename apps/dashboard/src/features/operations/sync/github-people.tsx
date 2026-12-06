@@ -113,7 +113,7 @@ function PersonRow({ person, mode }: { person: GithubPerson; mode: GithubPeople[
             href={person.profileUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:underline focus-visible:decoration-current focus-visible:decoration-2 focus-visible:underline-offset-4"
+            className="rounded-sm underline-offset-4 hover:underline focus-inset"
           >
             @{person.login}
           </a>

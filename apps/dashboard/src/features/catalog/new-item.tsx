@@ -181,7 +181,7 @@ function Tiles({ kind, setKind }: { kind: NewKind; setKind: (kind: NewKind) => v
               on
                 ? "text-foreground ring-2 ring-primary"
                 : "text-muted-foreground ring-0 hover:bg-muted/60",
-              "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring",
+              "focus-inset [--focus-offset:-4px]",
             )}
           >
             <span
